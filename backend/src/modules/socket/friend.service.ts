@@ -239,7 +239,7 @@ export class FriendService {
         // sender is not live
         client.emit('message', {
           status: 200,
-          message: `${findUser.data.first_name + ' ' + findUser.data.last_name} is now your friend!`,
+          message: `Friend request accepted successfully!`,
         });
       }
 
