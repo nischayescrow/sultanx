@@ -260,13 +260,13 @@ export class FriendService {
         String(findReqest.sender_id),
       );
 
-      // sentFriendRequests remove into sender;
+      // sentFriendRequests remove from sender;
       await this.userService.removeSentFriendReq(
         String(findReqest.sender_id),
         payload.requestId,
       );
 
-      // receviedFriendRequests remove into receiver;
+      // receviedFriendRequests remove from receiver;
       await this.userService.removeReceviedFriendReq(
         String(findReqest.receiver_id),
         payload.requestId,
@@ -337,7 +337,7 @@ export class FriendService {
         FriendReqStatus.REJECTED,
       );
 
-      // receviedFriendRequests remove into receiver;
+      // receviedFriendRequests remove from receiver;
       await this.userService.removeReceviedFriendReq(
         String(findReqest.receiver_id),
         payload.requestId,
