@@ -92,18 +92,14 @@ export class FriendService {
         sender.data.sentFriendRequests &&
         sender.data.sentFriendRequests.length > 0
       ) {
-        const exist = await Promise.all(
-          sender.data.sentFriendRequests.map(async (r) => {
-            if (
-              r &&
-              r.receiver &&
-              r.receiver.id === receiver.data.id &&
-              r.status === FriendReqStatus.PENDING
-            ) {
-              return r;
-            }
-          }),
-        );
+        const exist = sender.data.sentFriendRequests.filter(async (r) => {
+          r &&
+            r.receiver &&
+            r.receiver.id === receiver.data.id &&
+            r.status === FriendReqStatus.PENDING;
+        });
+
+        console.log('friend-req-exist: ', exist);
 
         if (exist && exist.length > 0) {
           client.emit('message', {
