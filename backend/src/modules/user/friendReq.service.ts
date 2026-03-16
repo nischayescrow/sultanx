@@ -58,11 +58,11 @@ export class FriendReqService {
   }
 
   async updateFriendReqStatus(id: string, status: FriendReqStatus) {
-    console.log('updateFriendReqStatus: ', id);
+    // console.log('updateFriendReqStatus: ', id);
     try {
       const findReq = await this.friendReqRepo.findById(id);
 
-      console.log('findReq: ', findReq);
+      // console.log('findReq: ', findReq);
 
       if (!findReq) {
         throw new NotFoundException('Request do not found!');
@@ -81,7 +81,7 @@ export class FriendReqService {
 
   async deleteById(id: string) {
     try {
-      console.log('UpdateId: ', id);
+      // console.log('UpdateId: ', id);
       const findReq = await this.findById(id);
 
       await this.friendReqRepo.delete(findReq.id);

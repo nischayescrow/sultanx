@@ -17,7 +17,7 @@ export class FriendReqRepository {
 
   async findById(id: string): Promise<FriendReqDocument | null> {
     const isObjectId = isObjectIdOrHexString(id);
-    console.log(id, isObjectId);
+    // console.log(id, isObjectId);
 
     if (!isObjectId) {
       throw new BadRequestException('Invalid request id!');

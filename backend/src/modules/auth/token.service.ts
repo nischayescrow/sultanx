@@ -7,11 +7,6 @@ export class TokenService {
   constructor(private readonly jwtService: JwtService) {}
 
   async signAccessToken(payload: TokenPayloadType) {
-    console.log(
-      process.env.ACCESS_EXPIRES_AT_MS,
-      typeof parseInt(process.env.ACCESS_EXPIRES_AT_MS!),
-    );
-
     const access_token = await this.jwtService.signAsync(payload, {
       secret: process.env.ACCESS_TOKEN_SECRET,
       expiresIn: process.env.ACCESS_EXPIRES_AT_MS! as any,
@@ -21,11 +16,6 @@ export class TokenService {
   }
 
   async signRefreshToken(payload: TokenPayloadType) {
-    console.log(
-      process.env.REFRESH_EXPIRES_AT_MS,
-      typeof parseInt(process.env.REFRESH_EXPIRES_AT_MS!),
-    );
-
     const refresh_token = await this.jwtService.signAsync(payload, {
       secret: process.env.REFRESH_TOKEN_SECRET,
       expiresIn: process.env.REFRESH_EXPIRES_AT_MS! as any,

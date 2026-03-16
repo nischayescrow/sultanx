@@ -92,7 +92,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const token =
         client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-      console.log('token: ', token);
+      // console.log('token: ', token);
 
       if (!token) {
         client.emit('message', {
@@ -107,7 +107,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         String(token),
       );
 
-      console.log(tokenDecoded);
+      // console.log(tokenDecoded);
 
       if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
         client.emit('message', {
@@ -131,7 +131,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         client.disconnect();
         return;
       }
-      console.log('userData: ', userData);
+      // console.log('userData: ', userData);
 
       client.data.user = userData.user.id;
 

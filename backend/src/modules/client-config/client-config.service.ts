@@ -84,7 +84,7 @@ export class ClientConfigService {
         createClientConfigDto.clientBuildVersion,
       );
 
-      console.log('findConfig: ', findConfig);
+      // console.log('findConfig: ', findConfig);
 
       if (findConfig) {
         throw new BadRequestException(
@@ -139,7 +139,7 @@ export class ClientConfigService {
 
   async deleteById(id: string) {
     try {
-      console.log('UpdateId: ', id);
+      // console.log('UpdateId: ', id);
 
       await this.updateById(id, { isDeleted: true });
 

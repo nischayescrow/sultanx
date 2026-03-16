@@ -113,7 +113,7 @@ export class GameSettingService {
         throw new NotFoundException('Game Setting do not found!');
       }
 
-      console.log('UpdateId: ', id);
+      // console.log('UpdateId: ', id);
 
       await this.gameSettingRepo.delete(id);
 

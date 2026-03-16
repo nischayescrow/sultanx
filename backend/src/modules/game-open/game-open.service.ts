@@ -73,7 +73,7 @@ export class GameOpenService {
           lastOpenedAt: createGameOpenLogDto.lastOpenedAt,
         });
 
-        console.log('updated: ', updated);
+        // console.log('updated: ', updated);
       } else {
         await this.gameOpenLogRepo.create({
           user_id: createGameOpenLogDto.user_id,
@@ -112,7 +112,7 @@ export class GameOpenService {
 
   async deleteById(id: string) {
     try {
-      console.log('UpdateId: ', id);
+      // console.log('UpdateId: ', id);
 
       await this.gameOpenLogRepo.delete(id);
 

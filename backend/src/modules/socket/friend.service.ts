@@ -29,7 +29,7 @@ export class FriendService {
     payload: { sender_id: string; receiver_id: string },
   ) {
     try {
-      console.log('sentFriendReq:Payload: ', payload);
+      // console.log('sentFriendReq:Payload: ', payload);
 
       // Check if they are already friends
       const sender = await this.userService.findById(
@@ -114,18 +114,18 @@ export class FriendService {
         'socket_id',
       );
 
-      console.log('findReceiverSocket: ', findReceiverSocket);
+      // console.log('findReceiverSocket: ', findReceiverSocket);
 
       const liveUser = sockets.filter((sck) => sck.id === findReceiverSocket);
 
-      console.log('liveUser: ', liveUser ? true : false);
+      // console.log('liveUser: ', liveUser ? true : false);
 
       const friendRequest = await this.friendReqService.createFriendRequest(
         payload.sender_id,
         payload.receiver_id,
       );
 
-      console.log('friendRequest: ', friendRequest);
+      // console.log('friendRequest: ', friendRequest);
 
       if (liveUser && liveUser.length > 0) {
         const findUser = await this.userService.findById(client.data.user);
@@ -154,7 +154,7 @@ export class FriendService {
           FriendReqStatus.SENT,
         );
 
-        console.log('friendRequest: ', friendRequest);
+        // console.log('friendRequest: ', friendRequest);
 
         client.emit('message', {
           status: 200,
@@ -310,7 +310,7 @@ export class FriendService {
         'socket_id',
       );
 
-      console.log('findSenderSocket: ', findSenderSocket);
+      // console.log('findSenderSocket: ', findSenderSocket);
 
       const liveUser = sockets.filter((sck) => sck.id === findSenderSocket);
 

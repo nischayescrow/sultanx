@@ -39,7 +39,7 @@ export class UserService {
     try {
       const findUser = await this.userRepo.findById(id, all);
 
-      console.log('findUser-findById', findUser);
+      // console.log('findUser-findById', findUser);
 
       if (!findUser) {
         return null;
@@ -162,7 +162,7 @@ export class UserService {
         return null;
       }
 
-      console.log('findUser', findUser);
+      // console.log('findUser', findUser);
 
       let data: findByIdResType = {
         id: findUser.id,
@@ -194,7 +194,7 @@ export class UserService {
     try {
       const findUsers = await this.userRepo.search(text, limit, page, all);
 
-      console.log(findUsers);
+      // console.log(findUsers);
 
       const data = findUsers.users.map((usr) => {
         return {
@@ -281,7 +281,7 @@ export class UserService {
 
   async deleteById(id: string) {
     try {
-      console.log('UpdateId: ', id);
+      // console.log('UpdateId: ', id);
       const findUser = await this.findById(id, true);
 
       if (!findUser) {
@@ -304,7 +304,7 @@ export class UserService {
     try {
       const findUser = await this.userRepo.findById(id, false);
 
-      console.log('findUser-findById', findUser);
+      // console.log('findUser-findById', findUser);
 
       if (!findUser) {
         return null;
@@ -495,7 +495,7 @@ export class UserService {
     try {
       const findFriends = await this.userRepo.getFriends(id);
 
-      console.log('getFriendsOnlineStatus-findFriends', findFriends);
+      // console.log('getFriendsOnlineStatus-findFriends', findFriends);
 
       if (!findFriends) {
         throw new NotFoundException('User do not found!');
@@ -512,7 +512,7 @@ export class UserService {
       for (let frn of findFriends.friends) {
         const frnStatus = await this.getUserOnlineStatus(frn.id);
 
-        console.log('frnStatus: ', frnStatus);
+        // console.log('frnStatus: ', frnStatus);
 
         if (frnStatus !== null) {
           friendsStatus.push({

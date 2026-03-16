@@ -94,7 +94,7 @@ export class AuthService {
         `sessions:${user_id}`,
       )) as unknown as SessionHash;
 
-      console.log('verifySession-findSession: ', findSession);
+      // console.log('verifySession-findSession: ', findSession);
 
       if (
         !findSession ||
@@ -112,7 +112,7 @@ export class AuthService {
         true,
       );
 
-      console.log('verifySession-findUser: ', findUser);
+      // console.log('verifySession-findUser: ', findUser);
 
       if (!findUser) {
         return null;
@@ -133,7 +133,7 @@ export class AuthService {
       // Create user
       const createUserRes = await this.userService.create(createUserDto);
 
-      console.log('createUserRes: ', createUserRes);
+      // console.log('createUserRes: ', createUserRes);
 
       return {
         message: 'You have signed up successfully',
@@ -157,7 +157,7 @@ export class AuthService {
         picture: userData.picture,
       });
 
-      console.log('createUserRes: ', createUserRes);
+      // console.log('createUserRes: ', createUserRes);
 
       return createUserRes;
     } catch (error) {
@@ -184,11 +184,11 @@ export class AuthService {
 
       const userData = await this.getUserDataGoogle(authCode);
 
-      console.log('userData: ', userData);
+      // console.log('userData: ', userData);
 
       const findUser = await this.userService.findByEmail(userData.email);
 
-      console.log('findUser: ', findUser);
+      // console.log('findUser: ', findUser);
 
       if (!findUser) {
         throw new BadRequestException('User is not registered!');
@@ -200,7 +200,7 @@ export class AuthService {
 
       const createdSession = randomUUID();
 
-      console.log('storing session in redis');
+      // console.log('storing session in redis');
 
       const access_token = await this.tokenService.signAccessToken({
         session_id: createdSession,
@@ -224,6 +224,7 @@ export class AuthService {
         hashedToken: refresh_token_hashed,
         status: SessionStatus.ACTIVE,
         createdAt: Date.now(),
+        expiresAt: refresh_token_expires,
       });
 
       await this.redis.pexpire(
@@ -234,6 +235,7 @@ export class AuthService {
       return {
         message: 'You have logged in successfully',
         user: {
+          id: findUser.data.id,
           first_name: findUser.data.first_name,
           last_name: findUser.data.last_name,
           email: findUser.data.email,
@@ -241,7 +243,9 @@ export class AuthService {
           picture: findUser.data.picture,
           status: findUser.data.status,
           friends: findUser.data.friends,
-          id: findUser.data.id,
+          sentFriendRequests: findUser.data.sentFriendRequests,
+          receviedFriendRequests: findUser.data.receviedFriendRequests,
+          createdAt: findUser.data.createdAt,
         },
         access_token,
         refresh_token,
@@ -312,11 +316,8 @@ export class AuthService {
         Date.now() + 7 * 24 * 60 * 60 * 1000,
       );
 
-      const aceess_token_hashed = await bcrypt.hash(access_token, 10);
       const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
-
-      console.log('aceess_token_hashed: ', aceess_token_hashed);
-      console.log('refresh_token_hashed: ', refresh_token_hashed);
+      // console.log('refresh_token_hashed: ', refresh_token_hashed);
 
       await this.redis.hset(`sessions:${findUser.data.id}`, {
         session_id: createdSession,
@@ -378,14 +379,14 @@ export class AuthService {
         throw new UnauthorizedException();
       }
 
-      console.log('refresh_tokenDecoded: ', tokenDecoded);
+      // console.log('refresh_tokenDecoded: ', tokenDecoded);
 
       const userData = await this.verifySession(
         tokenDecoded.session_id,
         tokenDecoded.user_id,
       );
 
-      console.log('userData: ', userData);
+      // console.log('userData: ', userData);
 
       if (!userData) {
         throw new UnauthorizedException(

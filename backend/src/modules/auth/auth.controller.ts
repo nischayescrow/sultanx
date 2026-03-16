@@ -41,7 +41,7 @@ export class AuthController {
   async loginWithGoogle(@Req() req: Request) {
     const authCode = req.headers.authorization;
 
-    console.log('authCode: ', authCode);
+    // console.log('authCode: ', authCode);
 
     if (!authCode) {
       throw new UnauthorizedException('Unauthorized request!');
@@ -61,7 +61,7 @@ export class AuthController {
   async loginWithEmail(@Body() emailLoginDto: EmailLoginDto) {
     const loginRes = await this.authService.loginWithEmail(emailLoginDto);
 
-    console.log('loginRes: ', loginRes);
+    // console.log('loginRes: ', loginRes);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login!');
@@ -76,7 +76,7 @@ export class AuthController {
     const authorization = req.headers.authorization;
     const refresh_token = authorization?.split(' ')[1];
 
-    console.log('REFRESH TOKEN: ', authorization);
+    // console.log('REFRESH TOKEN: ', authorization);
 
     if (
       !authorization ||
@@ -88,7 +88,7 @@ export class AuthController {
 
     const refreshRes = await this.authService.refreshToken(refresh_token);
 
-    console.log('refreshRes: ', refreshRes);
+    // console.log('refreshRes: ', refreshRes);
 
     if (!refreshRes || !refreshRes.access_token || !refreshRes.refresh_token) {
       throw new InternalServerErrorException('Failed to refresh!');
