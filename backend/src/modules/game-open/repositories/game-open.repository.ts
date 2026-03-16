@@ -75,7 +75,7 @@ export class GameOpenLogRepository {
     data: UpdateGameOpenLogDto,
   ): Promise<GameOpenLogDocument | null> {
     return await this.gameOpenLogModel.findByIdAndUpdate(id, data, {
-      new: true,
+      returnDocument: 'after',
     });
   }
 

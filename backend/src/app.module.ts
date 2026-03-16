@@ -76,7 +76,6 @@ import { UserModule } from './modules/user/user.module';
     SocketModule,
     GameOpenModule,
     GameSettingModule,
-    CarsModule,
   ],
   controllers: [AppController],
   providers: [AppService],
