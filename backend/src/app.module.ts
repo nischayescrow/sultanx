@@ -20,7 +20,6 @@ import { SocketModule } from './modules/socket/socket.module';
 import { GameOpenModule } from './modules/game-open/game-open.module';
 import { GameSettingModule } from './modules/game-setting/game-setting.module';
 import { UserModule } from './modules/user/user.module';
-import { CarsModule } from './modules/cars/cars.module';
 
 @Module({
   imports: [
