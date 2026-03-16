@@ -80,6 +80,13 @@ export class FriendService {
         return;
       }
 
+      console.log(
+        'sender.data.sentFriendRequests: ',
+        sender.data.sentFriendRequests,
+        'receiver.data.id: ',
+        receiver.data.id,
+      );
+
       // if there is already pending request
       if (
         sender.data.sentFriendRequests &&
@@ -89,7 +96,8 @@ export class FriendService {
           sender.data.sentFriendRequests.map(async (r) => {
             if (
               r &&
-              String(r) === receiver.data.id &&
+              r.receiver &&
+              r.receiver.id === receiver.data.id &&
               r.status === FriendReqStatus.PENDING
             ) {
               return r;
@@ -99,7 +107,7 @@ export class FriendService {
 
         if (exist && exist.length > 0) {
           client.emit('message', {
-            status: 200,
+            status: 400,
             message: `Friend request still pending from user`,
           });
           return;
