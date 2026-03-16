@@ -11,6 +11,7 @@ import { UpdateUserDto } from './dto/update-user.dto';
 import * as bcrypt from 'bcrypt';
 import {
   findByIdResType,
+  FriendReqType,
   FrinedsListType,
   UserOnlineStatus,
   UserProj,
@@ -29,13 +30,7 @@ export class UserService {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
-  async findById(
-    id: string,
-    all: boolean = false,
-    pass: boolean = false,
-    sentReq: boolean = false,
-    receiveReq: boolean = false,
-  ) {
+  async findById(id: string, all: boolean = false, pass: boolean = false) {
     try {
       const findUser = await this.userRepo.findById(id, all);
 
@@ -57,91 +52,6 @@ export class UserService {
       };
 
       if (pass) data.password = findUser.password;
-
-      if (sentReq) {
-        if (
-          findUser &&
-          findUser.sentFriendRequests &&
-          findUser.sentFriendRequests.length > 0
-        ) {
-          data.sentFriendRequests = [];
-          for (let frnReq of findUser.sentFriendRequests) {
-            const findReq = await this.friendReqRepo.findById(String(frnReq));
-            if (!findReq) continue;
-
-            const sender = await this.userRepo.findById(
-              String(findReq.sender_id),
-            );
-
-            const receiver = await this.userRepo.findById(
-              String(findReq.receiver_id),
-            );
-
-            if (!sender || !receiver) {
-              continue;
-            }
-
-            data.sentFriendRequests.push({
-              id: findReq.id,
-              receiver: {
-                id: receiver.id,
-                first_name: receiver.first_name,
-                last_name: receiver.last_name,
-                email: receiver.email,
-                email_verified: receiver.email_verified,
-                picture: receiver.picture,
-              },
-              status: findReq.status,
-              createdAt: findReq.createdAt,
-              updatedAt: findReq.updatedAt,
-            });
-          }
-        } else {
-          data.sentFriendRequests = [];
-        }
-      }
-
-      if (receiveReq) {
-        if (
-          findUser &&
-          findUser.receviedFriendRequests &&
-          findUser.receviedFriendRequests.length > 0
-        ) {
-          data.receviedFriendRequests = [];
-          for (let frnReq of findUser.receviedFriendRequests) {
-            const findReq = await this.friendReqRepo.findById(String(frnReq));
-            if (!findReq) continue;
-
-            const sender = await this.userRepo.findById(
-              String(findReq.sender_id),
-            );
-
-            const receiver = await this.userRepo.findById(
-              String(findReq.receiver_id),
-            );
-
-            if (!sender || !receiver) {
-              continue;
-            }
-            data.receviedFriendRequests.push({
-              id: findReq.id,
-              sender: {
-                id: sender.id,
-                first_name: sender.first_name,
-                last_name: sender.last_name,
-                email: sender.email,
-                email_verified: sender.email_verified,
-                picture: sender.picture,
-              },
-              status: findReq.status,
-              createdAt: findReq.createdAt,
-              updatedAt: findReq.updatedAt,
-            });
-          }
-        } else {
-          data.receviedFriendRequests = [];
-        }
-      }
 
       return { data };
     } catch (error) {
@@ -503,7 +413,7 @@ export class UserService {
 
       if (findFriends && findFriends.friends.length <= 0) {
         return {
-          message: 'User do not hane friends!',
+          data: [],
         };
       }
 
@@ -528,6 +438,119 @@ export class UserService {
 
       return {
         data: friendsStatus,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  //Friend: User requests
+  async getUserSentReq(id: string) {
+    try {
+      const findUser = await this.userRepo.findById(id, true);
+
+      let data: FriendReqType[] = [];
+
+      if (!findUser) {
+        return null;
+      }
+
+      if (
+        findUser &&
+        findUser.sentFriendRequests &&
+        findUser.sentFriendRequests.length > 0
+      ) {
+        for (let frnReq of findUser.sentFriendRequests) {
+          const findReq = await this.friendReqRepo.findById(String(frnReq));
+          if (!findReq) {
+            throw new InternalServerErrorException('Invalid Receiver Id!');
+          }
+
+          const receiver = await this.userRepo.findById(
+            String(findReq.receiver_id),
+          );
+
+          if (!receiver) {
+            throw new InternalServerErrorException('Invalid Receiver Id!');
+          }
+
+          data.push({
+            id: findReq.id,
+            receiver: {
+              id: receiver.id,
+              first_name: receiver.first_name,
+              last_name: receiver.last_name,
+              email: receiver.email,
+              email_verified: receiver.email_verified,
+              picture: receiver.picture,
+            },
+            status: findReq.status,
+            createdAt: findReq.createdAt,
+            updatedAt: findReq.updatedAt,
+          });
+        }
+      } else {
+        data = [];
+      }
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getUserReceivedReq(id: string) {
+    try {
+      const findUser = await this.userRepo.findById(id, true);
+
+      let data: FriendReqType[] = [];
+
+      if (!findUser) {
+        return null;
+      }
+
+      if (
+        findUser &&
+        findUser.receviedFriendRequests &&
+        findUser.receviedFriendRequests.length > 0
+      ) {
+        for (let frnReq of findUser.receviedFriendRequests) {
+          const findReq = await this.friendReqRepo.findById(String(frnReq));
+          if (!findReq) continue;
+
+          const sender = await this.userRepo.findById(
+            String(findReq.sender_id),
+          );
+
+          if (!sender) {
+            throw new InternalServerErrorException('Invalid Sender Id!');
+          }
+
+          data.push({
+            id: findReq.id,
+            sender: {
+              id: sender.id,
+              first_name: sender.first_name,
+              last_name: sender.last_name,
+              email: sender.email,
+              email_verified: sender.email_verified,
+              picture: sender.picture,
+            },
+            status: findReq.status,
+            createdAt: findReq.createdAt,
+            updatedAt: findReq.updatedAt,
+          });
+        }
+      } else {
+        data = [];
+      }
+
+      return {
+        data,
       };
     } catch (error) {
       console.log(error);

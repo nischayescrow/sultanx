@@ -108,8 +108,6 @@ export class AuthService {
         findSession.user_id,
         false,
         false,
-        true,
-        true,
       );
 
       // console.log('verifySession-findUser: ', findUser);
@@ -272,8 +270,6 @@ export class AuthService {
         findUser.data.id,
         false,
         false,
-        true,
-        true,
       );
 
       if (!findUserById) {
@@ -343,9 +339,6 @@ export class AuthService {
           email_verified: findUserById.data.email_verified,
           picture: findUserById.data.picture,
           status: findUserById.data.status,
-          friends: findUserById.data.friends,
-          sentFriendRequests: findUserById.data.sentFriendRequests,
-          receviedFriendRequests: findUserById.data.receviedFriendRequests,
           createdAt: findUserById.data.createdAt,
         },
         access_token,

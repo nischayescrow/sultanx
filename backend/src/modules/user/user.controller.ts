@@ -12,6 +12,7 @@ import {
   HttpStatus,
   NotFoundException,
   UnauthorizedException,
+  BadRequestException,
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import { CreateUserDto } from './dto/create-user.dto';
@@ -28,17 +29,8 @@ export class UserController {
     @Param('id') id: string,
     @Query('all') all: boolean,
     @Query('pass') pass: boolean,
-    @Query('friends') friends: boolean,
-    @Query('sentReq') pasentReqss: boolean,
-    @Query('receiveReq') receiveReq: boolean,
   ) {
-    const findUser = await this.userService.findById(
-      id.trim(),
-      all,
-      pass,
-      pasentReqss,
-      receiveReq,
-    );
+    const findUser = await this.userService.findById(id.trim(), all, pass);
 
     if (!findUser) throw new NotFoundException('User do not found!');
 
@@ -75,6 +67,7 @@ export class UserController {
     return this.userService.deleteById(id.trim());
   }
 
+  // Friends
   @Get('friends/status')
   @HttpCode(HttpStatus.OK)
   async getFriendsLiveStatus(@Req() req: Request) {
@@ -82,5 +75,27 @@ export class UserController {
       throw new UnauthorizedException();
     }
     return await this.userService.getFriendsList(req.user.id);
+  }
+
+  // Friend reqest
+  @Get('friend/requests')
+  @HttpCode(HttpStatus.OK)
+  async getUserFriendReqs(
+    @Req() req: Request,
+    @Query('type') reqType: 'sent' | 'received',
+  ) {
+    if (!req.user || !req.user.id) {
+      throw new UnauthorizedException();
+    }
+
+    if (reqType === 'sent') {
+      return await this.userService.getUserSentReq(req.user.id);
+    }
+
+    if (reqType === 'received') {
+      return await this.userService.getUserReceivedReq(req.user.id);
+    }
+
+    throw new BadRequestException('Invalid request type!');
   }
 }

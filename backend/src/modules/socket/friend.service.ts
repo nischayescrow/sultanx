@@ -28,8 +28,6 @@ export class FriendService {
         payload.sender_id,
         false,
         false,
-        true,
-        true,
       );
 
       if (!sender) {
@@ -41,8 +39,6 @@ export class FriendService {
         payload.receiver_id,
         false,
         false,
-        true,
-        true,
       );
 
       if (!receiver) {
@@ -58,6 +54,8 @@ export class FriendService {
       const getSenderFriends = await this.userService.getFriendsList(
         sender.data.id,
       );
+
+      console.log('getSenderFriends: ', getSenderFriends);
 
       if (
         getSenderFriends &&
@@ -80,19 +78,15 @@ export class FriendService {
         return;
       }
 
-      console.log(
-        'sender.data.sentFriendRequests: ',
-        sender.data.sentFriendRequests,
-        'receiver.data.id: ',
-        receiver.data.id,
+      const getUserSentReqs = await this.userService.getUserSentReq(
+        sender.data.id,
       );
 
+      console.log('getUserSentReqs: ', getUserSentReqs);
+
       // if there is already pending request
-      if (
-        sender.data.sentFriendRequests &&
-        sender.data.sentFriendRequests.length > 0
-      ) {
-        const exist = sender.data.sentFriendRequests.filter(
+      if (getUserSentReqs && getUserSentReqs.data.length > 0) {
+        const exist = getUserSentReqs.data.filter(
           (r) =>
             r.receiver &&
             r.receiver.id === receiver.data.id &&
@@ -193,7 +187,7 @@ export class FriendService {
     } catch (error) {
       console.log(error);
 
-      client.emit('error', {
+      client.emit('message', {
         status: 500,
         message: error.message,
       });
@@ -282,7 +276,7 @@ export class FriendService {
     } catch (error) {
       console.log(error);
 
-      client.emit('error', {
+      client.emit('message', {
         status: 500,
         message: error.message,
       });
@@ -327,12 +321,13 @@ export class FriendService {
 
       if (liveUser && liveUser.length > 0) {
         server.to(String(findSenderSocket)).emit('message', {
+          status: 200,
           message: `Friend request rejected by "${findUser.data.first_name + ' ' + findUser.data.last_name}"`,
         });
       } else {
         // sender is not live
         client.emit('message', {
-          status: 401,
+          status: 200,
           message: `${findUser.data.first_name + ' ' + findUser.data.last_name} rejected you request!`,
         });
       }
@@ -350,7 +345,7 @@ export class FriendService {
     } catch (error) {
       console.log(error);
 
-      client.emit('error', {
+      client.emit('message', {
         status: 500,
         message: error.message,
       });
