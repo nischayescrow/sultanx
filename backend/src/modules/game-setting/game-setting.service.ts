@@ -3,6 +3,7 @@ import { GameSettingRepository } from './repositories/game-setting.repository';
 import { Types } from 'mongoose';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
 import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
+import { GameSettingDocument } from './schemas/game-setting.schema';
 
 @Injectable()
 export class GameSettingService {
@@ -18,8 +19,17 @@ export class GameSettingService {
         throw new NotFoundException('Game Setting do not found!');
       }
 
+      const data: Partial<GameSettingDocument> & { id: string } = {
+        id: findSetting.id,
+        user_id: findSetting.user_id,
+        gameplay: findSetting.gameplay,
+        controls: findSetting.controls,
+        graphics: findSetting.graphics,
+        sound: findSetting.sound,
+      };
+
       return {
-        data: findSetting,
+        data,
       };
     } catch (error) {
       console.log(error);
@@ -37,8 +47,17 @@ export class GameSettingService {
         throw new NotFoundException('Game Setting do not found!');
       }
 
+      const data: Partial<GameSettingDocument> & { id: string } = {
+        id: findSetting.id,
+        user_id: findSetting.user_id,
+        gameplay: findSetting.gameplay,
+        controls: findSetting.controls,
+        graphics: findSetting.graphics,
+        sound: findSetting.sound,
+      };
+
       return {
-        data: findSetting,
+        data,
       };
     } catch (error) {
       console.log(error);

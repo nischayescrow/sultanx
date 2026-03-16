@@ -49,9 +49,19 @@ export class GameSettingRepository {
       return null;
     }
 
-    const findSetting = await this.gameSettingModel.findOne({
-      user_id: findUser.data.id,
-    });
+    const findSetting = await this.gameSettingModel.findOne(
+      {
+        user_id: findUser.data.id,
+      },
+      {
+        _id: 1,
+        user_id: 1,
+        gameplay: 1,
+        controls: 1,
+        graphics: 1,
+        sound: 1,
+      },
+    );
 
     return findSetting;
   }
@@ -63,9 +73,19 @@ export class GameSettingRepository {
       throw new BadRequestException('Invalid user id!');
     }
 
-    const findSetting = await this.gameSettingModel.findOne({
-      _id: id,
-    });
+    const findSetting = await this.gameSettingModel.findOne(
+      {
+        _id: id,
+      },
+      {
+        _id: 1,
+        user_id: 1,
+        gameplay: 1,
+        controls: 1,
+        graphics: 1,
+        sound: 1,
+      },
+    );
 
     return findSetting;
   }
