@@ -77,7 +77,7 @@ export class UserController {
     return await this.userService.getFriendsList(req.user.id);
   }
 
-  // Friend reqest
+  // Friend request
   @Get('friend/requests')
   @HttpCode(HttpStatus.OK)
   async getUserFriendReqs(
@@ -97,5 +97,19 @@ export class UserController {
     }
 
     throw new BadRequestException('Invalid request type!');
+  }
+
+  // Unfriend request
+  @Get('friend/remove/:friend_id')
+  @HttpCode(HttpStatus.OK)
+  async removeFriend(
+    @Req() req: Request,
+    @Param('friend_id') friend_id: string,
+  ) {
+    if (!req.user || !req.user.id) {
+      throw new UnauthorizedException();
+    }
+
+    return await this.userService.removeFriend(req.user.id, friend_id);
   }
 }

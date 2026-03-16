@@ -270,20 +270,44 @@ export class UserService {
     }
   }
 
-  async removeFriend(id: string, friendId: string) {
+  async removeFriend(id: string, friend_id: string) {
     try {
       const findUser = await this.findById(id);
-      const findFriend = await this.findById(friendId);
+      const findFriend = await this.findById(friend_id);
 
       if (!findUser || !findFriend) {
         throw new NotFoundException('User do not found!');
       }
 
-      await this.userRepo.removeValInSetField(id, 'friends', friendId);
+      const getUserFriend = await this.getFriendsList(findUser.data.id);
 
-      return {
-        message: 'Friends removed successfully',
-      };
+      if (
+        !getUserFriend ||
+        !getUserFriend.data ||
+        getUserFriend.data.length <= 0
+      ) {
+        throw new BadRequestException('User do no have any friends to remove!');
+      } else {
+        const findFriend = getUserFriend.data.filter(
+          (frn) => frn.friend_id === friend_id,
+        );
+
+        if (!findFriend) {
+          throw new BadRequestException(
+            'User do no have any friends to with given id!',
+          );
+        }
+
+        // remove friend from sender one who request
+        await this.userRepo.removeValInSetField(id, 'friends', friend_id);
+
+        // remove user from friend's account
+        await this.userRepo.removeValInSetField(friend_id, 'friends', id);
+
+        return {
+          message: 'Friends removed successfully',
+        };
+      }
     } catch (error) {
       console.log(error);
       throw error;
