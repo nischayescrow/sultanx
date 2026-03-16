@@ -32,6 +32,7 @@ export class TokenService {
 
       return access_token_decoded;
     } catch (error) {
+      console.log(error);
       if (
         error instanceof TokenExpiredError ||
         error instanceof JsonWebTokenError

@@ -107,7 +107,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         String(token),
       );
 
-      // console.log(tokenDecoded);
+      // console.log('tokenDecoded: ', tokenDecoded);
 
       if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
         client.emit('message', {
@@ -123,6 +123,8 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         tokenDecoded.user_id,
       );
 
+      // console.log('userData: ', userData);
+
       if (!userData) {
         client.emit('message', {
           status: 401,
@@ -131,7 +133,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         client.disconnect();
         return;
       }
-      // console.log('userData: ', userData);
 
       client.data.user = userData.user.id;
 

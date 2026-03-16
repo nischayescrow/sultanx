@@ -1,16 +1,8 @@
-import {
-  Inject,
-  Injectable,
-  NotFoundException,
-  UnauthorizedException,
-} from '@nestjs/common';
-import { InjectModel } from '@nestjs/mongoose';
+import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import Redis from 'ioredis';
-import { Model, Types } from 'mongoose';
-import { FriendReq, FriendReqStatus } from '../user/schemas/friendReq.schema';
-import { User } from '../user/schemas/user.schema';
+import { FriendReqStatus } from '../user/schemas/friendReq.schema';
 import { UserService } from '../user/user.service';
 import { FriendReqService } from '../user/friendReq.service';
 
@@ -63,9 +55,17 @@ export class FriendService {
 
       let isAlreadyFriend: boolean = false;
 
-      if (receiver.data.friends && receiver.data.friends.length > 1) {
-        for (let frn of receiver.data.friends) {
-          if (frn.id === sender.data.id) {
+      const getSenderFriends = await this.userService.getFriendsList(
+        sender.data.id,
+      );
+
+      if (
+        getSenderFriends &&
+        getSenderFriends.data &&
+        getSenderFriends.data.length > 0
+      ) {
+        for (let frn of getSenderFriends.data) {
+          if (frn.friend_id === receiver.data.id) {
             isAlreadyFriend = true;
             break;
           }
@@ -92,12 +92,12 @@ export class FriendService {
         sender.data.sentFriendRequests &&
         sender.data.sentFriendRequests.length > 0
       ) {
-        const exist = sender.data.sentFriendRequests.filter(async (r) => {
-          r &&
+        const exist = sender.data.sentFriendRequests.filter(
+          (r) =>
             r.receiver &&
             r.receiver.id === receiver.data.id &&
-            r.status === FriendReqStatus.PENDING;
-        });
+            r.status === FriendReqStatus.PENDING,
+        );
 
         console.log('friend-req-exist: ', exist);
 
