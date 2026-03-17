@@ -416,6 +416,8 @@ export class UserService {
         requestId,
       );
 
+      console.log('receviedFriendRequests removed successfully');
+
       return {
         message: 'receviedFriendRequests removed successfully',
       };
@@ -543,7 +545,14 @@ export class UserService {
       ) {
         for (let frnReq of findUser.receviedFriendRequests) {
           const findReq = await this.friendReqRepo.findById(String(frnReq));
-          if (!findReq || findReq.status !== FriendReqStatus.PENDING) continue;
+          if (
+            !findReq ||
+            findReq.status === FriendReqStatus.NOTSEND ||
+            findReq.status === FriendReqStatus.ACCEPTED ||
+            findReq.status === FriendReqStatus.REJECTED
+          ) {
+            continue;
+          }
 
           const sender = await this.userRepo.findById(
             String(findReq.sender_id),
