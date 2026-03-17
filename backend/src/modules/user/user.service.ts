@@ -21,6 +21,7 @@ import { FriendReqRepository } from './repositories/friendRequest.repository';
 import { REDIS_CLIENT } from '../redis/redis.module';
 import Redis from 'ioredis';
 import { SessionHash } from '../auth/types/auth.type';
+import { FriendReqStatus } from './schemas/friendReq.schema';
 
 @Injectable()
 export class UserService {
@@ -487,9 +488,7 @@ export class UserService {
       ) {
         for (let frnReq of findUser.sentFriendRequests) {
           const findReq = await this.friendReqRepo.findById(String(frnReq));
-          if (!findReq) {
-            throw new InternalServerErrorException('Invalid Receiver Id!');
-          }
+          if (!findReq || findReq.status !== FriendReqStatus.PENDING) continue;
 
           const receiver = await this.userRepo.findById(
             String(findReq.receiver_id),
@@ -544,7 +543,7 @@ export class UserService {
       ) {
         for (let frnReq of findUser.receviedFriendRequests) {
           const findReq = await this.friendReqRepo.findById(String(frnReq));
-          if (!findReq) continue;
+          if (!findReq || findReq.status !== FriendReqStatus.PENDING) continue;
 
           const sender = await this.userRepo.findById(
             String(findReq.sender_id),
