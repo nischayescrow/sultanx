@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { UserService } from './user.service';
 import { UserController } from './user.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -7,6 +7,7 @@ import { FriendReq, FriendReqSchema } from './schemas/friendReq.schema';
 import { FriendReqService } from './friendReq.service';
 import { UserRepository } from './repositories/user.repository';
 import { FriendReqRepository } from './repositories/friendRequest.repository';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { FriendReqRepository } from './repositories/friendRequest.repository';
       { name: User.name, schema: UserSchema },
       { name: FriendReq.name, schema: FriendReqSchema },
     ]),
+    forwardRef(() => GameSettingModule),
   ],
   controllers: [UserController],
   providers: [
@@ -22,6 +24,6 @@ import { FriendReqRepository } from './repositories/friendRequest.repository';
     UserRepository,
     FriendReqRepository,
   ],
-  exports: [UserService, FriendReqService, MongooseModule],
+  exports: [UserService, FriendReqService],
 })
 export class UserModule {}

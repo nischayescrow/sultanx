@@ -3,7 +3,10 @@ import { GameSettingRepository } from './repositories/game-setting.repository';
 import { Types } from 'mongoose';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
 import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
-import { GameSettingDocument } from './schemas/game-setting.schema';
+import {
+  DefaultGameSetting,
+  GameSettingDocument,
+} from './schemas/game-setting.schema';
 
 @Injectable()
 export class GameSettingService {
@@ -44,7 +47,10 @@ export class GameSettingService {
       // console.log('findById', findSetting);
 
       if (!findSetting) {
-        throw new NotFoundException('Game Setting do not found!');
+        // throw new NotFoundException('Game Setting do not found!');
+        await this.create(String(user_id), DefaultGameSetting);
+
+        return this.findByUserId(user_id);
       }
 
       const data: Partial<GameSettingDocument> & { id: string } = {

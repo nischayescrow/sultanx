@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
 
 export enum SwitchStatus {
   OFF = 0,
@@ -230,3 +231,43 @@ export class GameSetting extends Document {
 export type GameSettingDocument = HydratedDocument<GameSetting>;
 
 export const GameSettingSchema = SchemaFactory.createForClass(GameSetting);
+
+export const DefaultGameSetting: CreateGameSettingDto = {
+  gameplay: {
+    speed_unit: 1,
+    show_minimap: 0,
+    language: Language.ENGLISH,
+  },
+  controls: {
+    acceleration_paddle: 1,
+    transmission: 0,
+    sensitivity: 75,
+    char_look_sensitivity: 75,
+    char_camera_sensitivity: 75,
+    game_control_type: 0,
+    drift_tunning: {
+      forward_grip: 1,
+      steering_grip: 0.75,
+      steering_angle: 0.75,
+      dynamic_steering_grip: 0,
+    },
+  },
+  graphics: {
+    graphics_quality: 0,
+    resolution: 50,
+    game_fps: 0,
+    texture_resolution: 0,
+    shadow_resolution: 0,
+    tone_map: 0,
+    lut: 0,
+    bloom: 0,
+    vignet: 0,
+    fps: 0,
+  },
+  sound: {
+    master: 50,
+    music: 50,
+    sfx: 50,
+    engine: 50,
+  },
+};

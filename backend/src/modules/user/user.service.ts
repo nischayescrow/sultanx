@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  forwardRef,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -22,6 +23,8 @@ import { REDIS_CLIENT } from '../redis/redis.module';
 import Redis from 'ioredis';
 import { SessionHash } from '../auth/types/auth.type';
 import { FriendReqStatus } from './schemas/friendReq.schema';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class UserService {
@@ -29,6 +32,8 @@ export class UserService {
     private readonly userRepo: UserRepository,
     private readonly friendReqRepo: FriendReqRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
   async findById(id: string, all: boolean = false, pass: boolean = false) {
@@ -145,7 +150,10 @@ export class UserService {
 
       createUserDto.status = UserStatus.ACTIVE;
 
-      await this.userRepo.create(createUserDto);
+      const createdUser = await this.userRepo.create(createUserDto);
+
+      // create user default Game settings
+      // await this.gameSettingService.create(createdUser.id, DefaultGameSetting);
 
       return {
         message: 'User created successfully',

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { GameSettingService } from './game-setting.service';
 import { GameSettingController } from './game-setting.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -11,9 +11,10 @@ import { UserModule } from '../user/user.module';
     MongooseModule.forFeature([
       { name: GameSetting.name, schema: GameSettingSchema },
     ]),
-    UserModule,
+    forwardRef(() => UserModule),
   ],
   controllers: [GameSettingController],
   providers: [GameSettingService, GameSettingRepository],
+  exports: [GameSettingService],
 })
 export class GameSettingModule {}
