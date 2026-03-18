@@ -21,6 +21,7 @@ import { GameOpenModule } from './modules/game-open/game-open.module';
 import { GameSettingModule } from './modules/game-setting/game-setting.module';
 import { UserModule } from './modules/user/user.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
+import { GamemodeModule } from './modules/gamemode/gamemode.module';
 
 @Module({
   imports: [
@@ -78,6 +79,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     GameOpenModule,
     GameSettingModule,
     FeedbackModule,
+    GamemodeModule,
   ],
   controllers: [AppController],
   providers: [AppService],

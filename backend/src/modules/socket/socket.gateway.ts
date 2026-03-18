@@ -12,8 +12,8 @@ import Redis from 'ioredis';
 import type { Cache } from 'cache-manager';
 import { Inject } from '@nestjs/common';
 import { REDIS_CLIENT } from '../redis/redis.module';
-import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { FriendService } from './friend.service';
+import { SocketService } from './socket.service';
 
 export enum SocketStatus {
   DISCONNECTED = 'disconnected',
@@ -30,6 +30,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @Inject(AuthService) private readonly authService: AuthService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(FriendService) private readonly friendService: FriendService,
+    @Inject(SocketService) private readonly socketService: SocketService,
   ) {}
 
   @WebSocketServer()
@@ -192,36 +193,43 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   //<=================== Friend Events ===================>
-  @SubscribeMessage('player:connected')
-  async playerConnecte(client: Socket, payload: any) {
-    //This is heartbeat for online user, here client must send tick every 5/10 seconds
-    // otherwise we wait for 20 seconds then remove user from redis and mark user as offline.
-    if (this.playerStatusTime) clearTimeout(this.playerStatusTime);
-
-    console.log('checking player status...');
-
-    const session = await this.redis.hget(
-      `sessions:${client.data.user}`,
-      'socket_id',
-    );
-
-    if (!session) {
-      await this.removeUser(client);
-      return;
-    }
-
-    // update user with new TTL to redis for anonther 20 seconds
-    await this.addUserIntoRedis(client.id, client.data.user);
-
-    this.playerStatusTime = setTimeout(async () => {
-      client.disconnect();
-      client.emit('player:logout');
-    }, 20000);
-
-    console.log('player:connected');
-
+  @SubscribeMessage('undermaintainance:get-status')
+  async checkMaintainanceStatus(client: Socket, payload: { version: string }) {
+    await this.socketService.checkUnderMaintainanceStatus(client, payload);
     return { ok: true };
   }
+
+  //<=================== Friend Events ===================>
+  // @SubscribeMessage('player:connected')
+  // async playerConnecte(client: Socket, payload: any) {
+  //   //This is heartbeat for online user, here client must send tick every 5/10 seconds
+  //   // otherwise we wait for 20 seconds then remove user from redis and mark user as offline.
+  //   if (this.playerStatusTime) clearTimeout(this.playerStatusTime);
+
+  //   console.log('checking player status...');
+
+  //   const session = await this.redis.hget(
+  //     `sessions:${client.data.user}`,
+  //     'socket_id',
+  //   );
+
+  //   if (!session) {
+  //     await this.removeUser(client);
+  //     return;
+  //   }
+
+  //   // update user with new TTL to redis for anonther 20 seconds
+  //   await this.addUserIntoRedis(client.id, client.data.user);
+
+  //   this.playerStatusTime = setTimeout(async () => {
+  //     client.disconnect();
+  //     client.emit('player:logout');
+  //   }, 20000);
+
+  //   console.log('player:connected');
+
+  //   return { ok: true };
+  // }
 
   @SubscribeMessage('friend:request:send')
   async sentFriendReq(

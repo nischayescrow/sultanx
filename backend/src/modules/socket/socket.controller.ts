@@ -8,8 +8,6 @@ import {
   Delete,
 } from '@nestjs/common';
 import { SocketService } from './socket.service';
-import { CreateSocketDto } from './dto/create-socket.dto';
-import { UpdateSocketDto } from './dto/update-socket.dto';
 
 @Controller('socket')
 export class SocketController {

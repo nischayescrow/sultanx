@@ -21,14 +21,10 @@ import {
   Transmission,
 } from '../schemas/game-setting.schema';
 
-export class UpldateGamePlaySettingDto extends PartialType(
-  GamePlaySettingDto,
-) {}
-export class UpldateGraphicsSettingDto extends PartialType(
-  GraphicsSettingDto,
-) {}
-export class UpldateSoundSettingDto extends PartialType(SoundSettingDto) {}
-export class UpldateDriftTunningSettingDto extends PartialType(
+export class UpdateGamePlaySettingDto extends PartialType(GamePlaySettingDto) {}
+export class UpdateGraphicsSettingDto extends PartialType(GraphicsSettingDto) {}
+export class UpdateSoundSettingDto extends PartialType(SoundSettingDto) {}
+export class UpdateDriftTunningSettingDto extends PartialType(
   DriftTunningSettingDto,
 ) {}
 
@@ -71,15 +67,15 @@ export class UpdateControlSettingDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => UpldateDriftTunningSettingDto)
-  drift_tunning?: UpldateDriftTunningSettingDto;
+  @Type(() => UpdateDriftTunningSettingDto)
+  drift_tunning?: UpdateDriftTunningSettingDto;
 }
 
 export class UpdateGameSettingDto {
   @IsOptional()
   @ValidateNested()
-  @Type(() => GamePlaySettingDto)
-  gameplay?: GamePlaySettingDto;
+  @Type(() => UpdateGamePlaySettingDto)
+  gameplay?: UpdateGamePlaySettingDto;
 
   @IsOptional()
   @ValidateNested()
@@ -88,11 +84,11 @@ export class UpdateGameSettingDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => GraphicsSettingDto)
-  graphics?: GraphicsSettingDto;
+  @Type(() => UpdateGraphicsSettingDto)
+  graphics?: UpdateGraphicsSettingDto;
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => SoundSettingDto)
-  sound?: SoundSettingDto;
+  @Type(() => UpdateSoundSettingDto)
+  sound?: UpdateSoundSettingDto;
 }

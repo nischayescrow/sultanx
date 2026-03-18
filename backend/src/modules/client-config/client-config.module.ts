@@ -16,5 +16,6 @@ import { ClientConfigRepository } from './repositories/client-config.repository'
   ],
   controllers: [ClientConfigController],
   providers: [ClientConfigService, ClientConfigRepository],
+  exports: [ClientConfigService],
 })
 export class ClientConfigModule {}
