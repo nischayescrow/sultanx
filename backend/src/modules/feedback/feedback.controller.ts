@@ -1,34 +1,60 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  HttpCode,
+  HttpStatus,
+  Query,
+  UnauthorizedException,
+  Req,
+} from '@nestjs/common';
 import { FeedbackService } from './feedback.service';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { UpdateFeedbackDto } from './dto/update-feedback.dto';
+import type { Request } from 'express';
 
 @Controller('feedback')
 export class FeedbackController {
   constructor(private readonly feedbackService: FeedbackService) {}
 
-  @Post()
-  create(@Body() createFeedbackDto: CreateFeedbackDto) {
-    return this.feedbackService.create(createFeedbackDto);
+  @Get('find/:id')
+  @HttpCode(HttpStatus.OK)
+  findById(@Param('id') id: string, @Query('all') all: boolean) {
+    return this.feedbackService.findById(id.trim(), all);
   }
 
-  @Get()
-  findAll() {
-    return this.feedbackService.findAll();
+  @Get('get/user/:id')
+  @HttpCode(HttpStatus.OK)
+  findByUserId(@Param('id') id: string, @Query('all') all: boolean) {
+    return this.feedbackService.findByUserId(id.trim(), all);
   }
 
-  @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.feedbackService.findOne(+id);
+  @Post('create')
+  @HttpCode(HttpStatus.CREATED)
+  create(@Body() createFeedbackDto: CreateFeedbackDto, @Req() req: Request) {
+    if (!req || !req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.feedbackService.create(req.user.id, createFeedbackDto);
   }
 
-  @Patch(':id')
-  update(@Param('id') id: string, @Body() updateFeedbackDto: UpdateFeedbackDto) {
-    return this.feedbackService.update(+id, updateFeedbackDto);
+  @Patch('update/:id')
+  @HttpCode(HttpStatus.OK)
+  updateById(
+    @Param('id') id: string,
+    @Body() updateFeedbackDto: UpdateFeedbackDto,
+  ) {
+    return this.feedbackService.updateById(id.trim(), updateFeedbackDto);
   }
 
-  @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.feedbackService.remove(+id);
+  @Delete('delete/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteById(@Param('id') id: string) {
+    return this.feedbackService.deleteById(id.trim());
   }
 }

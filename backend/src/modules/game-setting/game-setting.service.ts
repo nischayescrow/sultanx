@@ -73,11 +73,22 @@ export class GameSettingService {
 
   async create(id: string, createGameSettingDto: CreateGameSettingDto) {
     try {
-      await this.gameSettingRepo.create(id, createGameSettingDto);
+      const findSetting = await this.findByUserId(id);
 
-      return {
-        message: 'Game Setting created successfully',
-      };
+      if (!findSetting) {
+        await this.gameSettingRepo.create(id, createGameSettingDto);
+
+        return {
+          message: 'Game Setting created successfully',
+        };
+      } else {
+        this.updateById(findSetting.data.is, createGameSettingDto);
+
+        return {
+          status: true,
+          message: 'Game Setting updated successfully',
+        };
+      }
     } catch (error) {
       console.log(error);
       throw error;
@@ -92,14 +103,7 @@ export class GameSettingService {
         throw new NotFoundException('Game Setting do not found!');
       }
 
-      const updated = await this.gameSettingRepo.update(
-        id,
-        updateGameSettingDto,
-      );
-
-      if (!updated) {
-        throw new NotFoundException('Game Setting do not found!');
-      }
+      await this.gameSettingRepo.update(id, updateGameSettingDto);
 
       return {
         status: true,
