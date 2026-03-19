@@ -122,31 +122,60 @@ export class GameSettingService {
         throw new NotFoundException('Game Setting do not found!');
       }
 
-      const newSettings: Partial<GameSettingDocument> = {};
+      const removeUndefinedDeep = (obj: any) => {
+        if (Array.isArray(obj)) {
+          return obj
+            .map((v) => removeUndefinedDeep(v))
+            .filter((v) => v !== undefined);
+        } else if (typeof obj === 'object' && obj !== null) {
+          return Object.entries(obj)
+            .filter(([_, v]) => v !== undefined)
+            .reduce((acc, [k, v]) => {
+              acc[k] = removeUndefinedDeep(v);
+              return acc;
+            }, {});
+        }
+        return obj;
+      };
 
-      if (updateGameSettingDto.gameplay && findSetting.data.gameplay) {
-        Object.assign(findSetting.data.gameplay, updateGameSettingDto.gameplay);
+      const cleanedObjectImmutable = removeUndefinedDeep(updateGameSettingDto);
+
+      console.log('cleanedObjectImmutable: ', cleanedObjectImmutable);
+
+      if (cleanedObjectImmutable.gameplay && findSetting.data.gameplay) {
+        Object.assign(
+          findSetting.data.gameplay,
+          cleanedObjectImmutable.gameplay,
+        );
       }
 
-      if (updateGameSettingDto.controls && findSetting.data.controls) {
-        if (updateGameSettingDto.controls.drift_tunning) {
+      if (cleanedObjectImmutable.controls && findSetting.data.controls) {
+        if (cleanedObjectImmutable.controls.drift_tunning) {
           Object.assign(
             findSetting.data.controls.drift_tunning,
-            updateGameSettingDto.controls.drift_tunning,
+            cleanedObjectImmutable.controls.drift_tunning,
           );
 
-          delete updateGameSettingDto.controls.drift_tunning;
+          delete cleanedObjectImmutable.controls.drift_tunning;
         }
 
-        Object.assign(findSetting.data.controls, updateGameSettingDto.controls);
+        console.log('cleanedObjectImmutable:', cleanedObjectImmutable);
+
+        Object.assign(
+          findSetting.data.controls,
+          cleanedObjectImmutable.controls,
+        );
       }
 
-      if (updateGameSettingDto.graphics && findSetting.data.graphics) {
-        Object.assign(findSetting.data.graphics, updateGameSettingDto.graphics);
+      if (cleanedObjectImmutable.graphics && findSetting.data.graphics) {
+        Object.assign(
+          findSetting.data.graphics,
+          cleanedObjectImmutable.graphics,
+        );
       }
 
-      if (updateGameSettingDto.sound && findSetting.data.sound) {
-        Object.assign(findSetting.data.sound, updateGameSettingDto.sound);
+      if (cleanedObjectImmutable.sound && findSetting.data.sound) {
+        Object.assign(findSetting.data.sound, cleanedObjectImmutable.sound);
       }
 
       await this.gameSettingRepo.update(id, {
