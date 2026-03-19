@@ -7,10 +7,14 @@ import {
   DefaultGameSetting,
   GameSettingDocument,
 } from './schemas/game-setting.schema';
+import { UserService } from '../user/user.service';
 
 @Injectable()
 export class GameSettingService {
-  constructor(private readonly gameSettingRepo: GameSettingRepository) {}
+  constructor(
+    private readonly gameSettingRepo: GameSettingRepository,
+    private readonly userService: UserService,
+  ) {}
 
   async findById(id: string) {
     try {
@@ -42,6 +46,14 @@ export class GameSettingService {
 
   async findByUserId(user_id: string) {
     try {
+      const findUser = await this.userService.findById(String(user_id));
+
+      console.log('findByUserId-findUser: ', findUser);
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
+
       const findSetting = await this.gameSettingRepo.findByUserId(user_id);
 
       console.log('findByUserId', findSetting);
