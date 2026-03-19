@@ -40,7 +40,7 @@ export class GameSettingService {
     }
   }
 
-  async findByUserId(user_id: Types.ObjectId | string) {
+  async findByUserId(user_id: string) {
     try {
       const findSetting = await this.gameSettingRepo.findByUserId(user_id);
 

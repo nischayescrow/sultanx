@@ -48,6 +48,8 @@ export class GameSettingRepository {
 
     const findUser = await this.userService.findById(String(user_id));
 
+    console.log('findByUserId-findUser: ', findUser);
+
     if (!findUser || !findUser.data) {
       return null;
     }

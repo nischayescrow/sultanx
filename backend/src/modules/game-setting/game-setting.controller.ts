@@ -30,7 +30,7 @@ export class GameSettingController {
   @Get('user/:id')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Param('id') id: string) {
-    return this.gameSettingService.findByUserId(new Types.ObjectId(id.trim()));
+    return this.gameSettingService.findByUserId(id.trim());
   }
 
   @Post('create')
