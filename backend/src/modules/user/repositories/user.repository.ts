@@ -55,6 +55,41 @@ export class UserRepository {
     };
   }
 
+  async getRecentPlayers(id: string, all: boolean = false) {
+    const isObjectId = isObjectIdOrHexString(id);
+
+    if (!isObjectId) {
+      throw new BadRequestException('Invalid user id!');
+    }
+
+    const findQuery = all
+      ? {
+          _id: id,
+        }
+      : {
+          $and: [{ _id: id }, { status: UserStatus.ACTIVE }],
+        };
+
+    const findUser = await this.userModel.findOne(findQuery);
+
+    if (!findUser) {
+      return null;
+    }
+
+    if (!findUser.recent_players || findUser.recent_players.length < 1) {
+      return [];
+    }
+
+    const recent_players: UserDocument[] = [];
+
+    for (let ply of findUser.recent_players) {
+      const recent_player = await this.userModel.findOne({ _id: ply });
+      if (recent_player) recent_players.push(recent_player);
+    }
+
+    return recent_players;
+  }
+
   async findByEmail(email: string, all: boolean = false) {
     const findQuery = all
       ? {

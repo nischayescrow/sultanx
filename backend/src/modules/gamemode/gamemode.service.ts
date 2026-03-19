@@ -28,9 +28,6 @@ export class GamemodeService {
             purpose: md.purpose,
             map: md.map,
             players: md.players,
-            status: md.status,
-            createdAt: md.createdAt,
-            updatedAt: md.updatedAt,
           };
         });
 
