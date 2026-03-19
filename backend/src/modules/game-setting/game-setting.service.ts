@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { GameSettingRepository } from './repositories/game-setting.repository';
 import { Types } from 'mongoose';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
@@ -13,6 +18,8 @@ import { UserService } from '../user/user.service';
 export class GameSettingService {
   constructor(
     private readonly gameSettingRepo: GameSettingRepository,
+
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
 
@@ -111,11 +118,43 @@ export class GameSettingService {
     try {
       const findSetting = await this.findById(id);
 
-      if (!findSetting) {
+      if (!findSetting || !findSetting.data) {
         throw new NotFoundException('Game Setting do not found!');
       }
 
-      await this.gameSettingRepo.update(id, updateGameSettingDto);
+      const newSettings: Partial<GameSettingDocument> = {};
+
+      if (updateGameSettingDto.gameplay && findSetting.data.gameplay) {
+        Object.assign(findSetting.data.gameplay, updateGameSettingDto.gameplay);
+      }
+
+      if (updateGameSettingDto.controls && findSetting.data.controls) {
+        if (updateGameSettingDto.controls.drift_tunning) {
+          Object.assign(
+            findSetting.data.controls.drift_tunning,
+            updateGameSettingDto.controls.drift_tunning,
+          );
+
+          delete updateGameSettingDto.controls.drift_tunning;
+        }
+
+        Object.assign(findSetting.data.controls, updateGameSettingDto.controls);
+      }
+
+      if (updateGameSettingDto.graphics && findSetting.data.graphics) {
+        Object.assign(findSetting.data.graphics, updateGameSettingDto.graphics);
+      }
+
+      if (updateGameSettingDto.sound && findSetting.data.sound) {
+        Object.assign(findSetting.data.sound, updateGameSettingDto.sound);
+      }
+
+      await this.gameSettingRepo.update(id, {
+        gameplay: findSetting.data.gameplay,
+        controls: findSetting.data.controls,
+        graphics: findSetting.data.graphics,
+        sound: findSetting.data.sound,
+      });
 
       return {
         status: true,

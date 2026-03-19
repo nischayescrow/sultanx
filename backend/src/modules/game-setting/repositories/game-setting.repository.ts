@@ -101,7 +101,7 @@ export class GameSettingRepository {
 
   async update(
     id: string,
-    data: UpdateGameSettingDto,
+    data: Partial<GameSettingDocument>,
   ): Promise<GameSettingDocument | null> {
     const findSetting = await this.findById(id);
 
