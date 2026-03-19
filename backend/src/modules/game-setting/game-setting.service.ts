@@ -44,7 +44,7 @@ export class GameSettingService {
     try {
       const findSetting = await this.gameSettingRepo.findByUserId(user_id);
 
-      // console.log('findById', findSetting);
+      console.log('findByUserId', findSetting);
 
       if (!findSetting) {
         // throw new NotFoundException('Game Setting do not found!');
