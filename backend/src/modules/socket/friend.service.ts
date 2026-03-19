@@ -30,7 +30,7 @@ export class FriendService {
         false,
       );
 
-      if (!sender) {
+      if (!sender || !sender.data) {
         client.emit('message', { status: 400, message: 'Invalid Sender id!' });
         return;
       }
@@ -41,7 +41,7 @@ export class FriendService {
         false,
       );
 
-      if (!receiver) {
+      if (!receiver || !receiver.data) {
         client.emit('message', {
           status: 400,
           message: 'Invalid Receiver id!',
@@ -128,7 +128,7 @@ export class FriendService {
       if (liveUser && liveUser.length > 0) {
         const findUser = await this.userService.findById(client.data.user);
 
-        if (!findUser) {
+        if (!findUser || !findUser.data) {
           client.disconnect();
           throw new UnauthorizedException('User do not found!');
         }
@@ -225,7 +225,7 @@ export class FriendService {
 
       const findUser = await this.userService.findById(client.data.user);
 
-      if (!findUser) {
+      if (!findUser || !findUser.data) {
         client.disconnect();
         throw new UnauthorizedException('User do not found!');
       }
@@ -314,7 +314,7 @@ export class FriendService {
 
       const findUser = await this.userService.findById(client.data.user);
 
-      if (!findUser) {
+      if (!findUser || !findUser.data) {
         client.disconnect();
         throw new UnauthorizedException('User do not found!');
       }

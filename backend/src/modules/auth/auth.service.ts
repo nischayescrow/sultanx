@@ -112,7 +112,7 @@ export class AuthService {
 
       // console.log('verifySession-findUser: ', findUser);
 
-      if (!findUser) {
+      if (!findUser || !findUser.data) {
         return null;
       }
 
@@ -188,7 +188,7 @@ export class AuthService {
 
       // console.log('findUser: ', findUser);
 
-      if (!findUser) {
+      if (!findUser || !findUser.data) {
         throw new BadRequestException('User is not registered!');
       }
 
@@ -262,7 +262,7 @@ export class AuthService {
         true,
       );
 
-      if (!findUser) {
+      if (!findUser || !findUser.data) {
         throw new UnauthorizedException('Incorrect credentials!');
       }
 
@@ -272,7 +272,7 @@ export class AuthService {
         false,
       );
 
-      if (!findUserById) {
+      if (!findUserById || !findUserById.data) {
         throw new UnauthorizedException('Incorrect credentials!');
       }
 
