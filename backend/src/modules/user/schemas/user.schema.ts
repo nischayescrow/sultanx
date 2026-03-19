@@ -48,6 +48,9 @@ export class User {
   })
   receviedFriendRequests: Types.ObjectId[];
 
+  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
+  recent_players: Types.ObjectId[];
+
   createdAt?: Date;
   updatedAt?: Date;
 }

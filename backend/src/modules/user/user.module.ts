@@ -8,6 +8,7 @@ import { FriendReqService } from './friendReq.service';
 import { UserRepository } from './repositories/user.repository';
 import { FriendReqRepository } from './repositories/friendRequest.repository';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { RecentPlayerService } from './recentPlayer.service';
 
 @Module({
   imports: [
@@ -23,7 +24,8 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     FriendReqService,
     UserRepository,
     FriendReqRepository,
+    RecentPlayerService,
   ],
-  exports: [UserService, FriendReqService],
+  exports: [UserService, FriendReqService, RecentPlayerService],
 })
 export class UserModule {}

@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { FriendReqStatus } from '../schemas/friendReq.schema';
 import { UserStatus } from '../schemas/user.schema';
 
@@ -39,6 +40,7 @@ export interface findByIdResType {
   friends?: findByIdResType[];
   sentFriendRequests?: FriendReqType[];
   receviedFriendRequests?: FriendReqType[];
+  recent_players?: Types.ObjectId[];
   createdAt?: Date;
   updatedAt?: Date;
 }

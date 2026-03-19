@@ -24,7 +24,7 @@ export class GameSettingRepository {
   constructor(
     @InjectModel(GameSetting.name)
     private gameSettingModel: Model<GameSettingDocument>,
-    @Inject (forwardRef(() => UserService))
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
 
@@ -48,7 +48,7 @@ export class GameSettingRepository {
 
     const findUser = await this.userService.findById(String(user_id));
 
-    if (!findUser) {
+    if (!findUser || !findUser.data) {
       return null;
     }
 

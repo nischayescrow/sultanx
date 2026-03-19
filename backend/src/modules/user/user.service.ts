@@ -43,7 +43,7 @@ export class UserService {
       // console.log('findUser-findById', findUser);
 
       if (!findUser) {
-        return null;
+        return { data: null };
       }
 
       let data: findByIdResType = {
@@ -75,7 +75,7 @@ export class UserService {
       const findUser = await this.userRepo.findByEmail(email, all);
 
       if (!findUser) {
-        return null;
+        return { data: null };
       }
 
       // console.log('findUser', findUser);
@@ -111,6 +111,10 @@ export class UserService {
       const findUsers = await this.userRepo.search(text, limit, page, all);
 
       // console.log(findUsers);
+
+      if (!findUsers.users || findUsers.users.length <= 0) {
+        return { data: [], total: 0, page, limit };
+      }
 
       const data = findUsers.users.map((usr) => {
         return {
@@ -203,7 +207,7 @@ export class UserService {
       // console.log('UpdateId: ', id);
       const findUser = await this.findById(id, true);
 
-      if (!findUser) {
+      if (!findUser || !findUser.data) {
         throw new NotFoundException('User do not found!');
       }
 
@@ -284,7 +288,7 @@ export class UserService {
       const findUser = await this.findById(id);
       const findFriend = await this.findById(friend_id);
 
-      if (!findUser || !findFriend) {
+      if (!findUser || !findFriend || !findUser.data) {
         throw new NotFoundException('User do not found!');
       }
 

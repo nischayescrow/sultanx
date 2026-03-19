@@ -18,10 +18,14 @@ import { UserService } from './user.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import type { Request } from 'express';
+import { RecentPlayerService } from './recentPlayer.service';
 
 @Controller('user')
 export class UserController {
-  constructor(private readonly userService: UserService) {}
+  constructor(
+    private readonly userService: UserService,
+    private readonly recentPlayerService: RecentPlayerService,
+  ) {}
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
@@ -111,5 +115,15 @@ export class UserController {
     }
 
     return await this.userService.removeFriend(req.user.id, friend_id);
+  }
+
+  //Recent players
+  @Get('get/recent-players')
+  @HttpCode(HttpStatus.OK)
+  async getRecentPlayers(@Req() req: Request) {
+    if (!req.user || !req.user.id) {
+      throw new UnauthorizedException();
+    }
+    return await this.recentPlayerService.getRecentPlayer(req.user.id);
   }
 }
