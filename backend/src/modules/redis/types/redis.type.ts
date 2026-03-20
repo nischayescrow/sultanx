@@ -1,6 +1,7 @@
 export interface UnderMaintenanceDoc {
   clientBuildVersion: number;
   isUnderMaintainance: boolean;
-  appliedAt: Date;
+  appliedAt?: number;
+  removedAt?: number;
   isBroadcatedOnce: boolean;
 }

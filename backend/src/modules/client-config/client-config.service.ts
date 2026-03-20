@@ -1,21 +1,21 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isObjectIdOrHexString, Model } from 'mongoose';
-import { UpdateClientConfigDto } from './dto/update-config.dto';
-import { CreateClientConfigDto } from './dto/create-config.dto';
-import { InjectModel } from '@nestjs/mongoose';
-import { ClientConfig } from './schemas/client-config.schema';
 import { ClientConfigRepository } from './repositories/client-config.repository';
-import { ClientConfigProj } from './types/client-config.type';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class ClientConfigService {
-  constructor(private readonly clientConfigRepo: ClientConfigRepository) {}
+  constructor(
+    private readonly clientConfigRepo: ClientConfigRepository,
+    @Inject(REDIS_CLIENT) private redis: Redis,
+  ) {}
 
-  async findByVersion(version: string, all: boolean = false) {
+  async findByVersion(version: string) {
     try {
       const findConfig = await this.clientConfigRepo.findByBuildVer(
         parseInt(version),
@@ -24,9 +24,7 @@ export class ClientConfigService {
       // console.log('findById', findConfig);
 
       if (!findConfig) {
-        return {
-          data: null,
-        };
+        throw new NotFoundException('Client config do not found!');
       }
 
       return {

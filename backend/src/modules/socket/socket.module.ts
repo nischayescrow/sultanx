@@ -5,7 +5,6 @@ import { SocketGateway } from '../../common/gateway/socket.gateway';
 import { AuthModule } from '../auth/auth.module';
 import { UserModule } from '../user/user.module';
 import { FriendService } from './friend.service';
-import { ClientConfig } from '../client-config/schemas/client-config.schema';
 import { ClientConfigModule } from '../client-config/client-config.module';
 
 @Module({

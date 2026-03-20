@@ -104,6 +104,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
             clientBuildVersion: newVer,
             isUnderMaintainance: true,
             appliedAt: Date.now(),
+            isBroadcatedOnce: true,
           };
 
           console.log('Maintenance Broadcasted....!!');
@@ -113,6 +114,40 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
             JSON.stringify(maintainancePayload),
           );
         }
+      } else if (
+        allUnderMaintenanceNow.length < this.prevMaintenanceState.length
+      ) {
+        this.prevMaintenanceState = allUnderMaintenanceNow;
+
+        const removedVer = this.prevMaintenanceState.filter(
+          (v) => !allUnderMaintenanceNow.includes(v),
+        );
+
+        await Promise.all(
+          removedVer.map(async (rv) => {
+            const removedVerDoc = (await this.redis.hgetall(
+              `undermaintainance:version:${rv}`,
+            )) as unknown as UnderMaintenanceDoc;
+
+            console.log('removedVerDoc: ', removedVerDoc);
+
+            if (!removedVerDoc || Object.entries(removedVerDoc).length <= 0) {
+              const maintainancePayload = {
+                clientBuildVersion: rv,
+                isUnderMaintainance: false,
+                removedAt: Date.now(),
+                isBroadcatedOnce: true,
+              };
+
+              console.log('Maintenance removal Broadcasted....!!');
+
+              this.socketGateway.server.emit(
+                'undermaintainance:status',
+                JSON.stringify(maintainancePayload),
+              );
+            }
+          }),
+        );
       }
     }, 10000);
   }
