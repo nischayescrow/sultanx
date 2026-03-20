@@ -8,7 +8,7 @@ import { Model } from 'mongoose';
 import { Socket } from 'socket.io';
 import { AuthService } from '../../modules/auth/auth.service';
 import { TokenService } from '../../modules/auth/token.service';
-import { REDIS_CLIENT } from '../../modules/redis/redis.module';
+import { REDIS_CLIENT } from '../../modules/redis/redis.constant';
 
 export abstract class BaseWsGateway
   implements OnGatewayConnection, OnGatewayDisconnect

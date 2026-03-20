@@ -18,10 +18,10 @@ import { UserDocument, UserStatus } from '../user/schemas/user.schema';
 import { CreateUserDto } from '../user/dto/create-user.dto';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import * as bcrypt from 'bcrypt';
-import { REDIS_CLIENT } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { randomUUID } from 'crypto';
-import { SocketStatus } from '../socket/socket.gateway';
+import { SocketStatus } from '../../common/gateway/socket.gateway';
 import { OAuth2Client } from 'google-auth-library';
 
 @Injectable()

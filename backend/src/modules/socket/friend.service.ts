@@ -1,6 +1,6 @@
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { Server, Socket } from 'socket.io';
-import { REDIS_CLIENT } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { FriendReqStatus } from '../user/schemas/friendReq.schema';
 import { UserService } from '../user/user.service';

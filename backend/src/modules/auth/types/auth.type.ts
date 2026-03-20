@@ -1,5 +1,5 @@
 import { findByIdResType } from 'src/modules/user/types/user.type';
-import { SocketStatus } from 'src/modules/socket/socket.gateway';
+import { SocketStatus } from 'src/common/gateway/socket.gateway';
 
 export interface LoginUserRes {
   message: string;

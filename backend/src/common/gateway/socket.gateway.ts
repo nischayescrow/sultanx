@@ -6,14 +6,14 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { TokenService } from '../auth/token.service';
-import { AuthService } from '../auth/auth.service';
 import Redis from 'ioredis';
 import type { Cache } from 'cache-manager';
-import { Inject } from '@nestjs/common';
-import { REDIS_CLIENT } from '../redis/redis.module';
-import { FriendService } from './friend.service';
-import { SocketService } from './socket.service';
+import { forwardRef, Inject } from '@nestjs/common';
+import { REDIS_CLIENT } from '../../modules/redis/redis.constant';
+import { TokenService } from 'src/modules/auth/token.service';
+import { AuthService } from 'src/modules/auth/auth.service';
+import { FriendService } from 'src/modules/socket/friend.service';
+import { SocketService } from 'src/modules/socket/socket.service';
 
 export enum SocketStatus {
   DISCONNECTED = 'disconnected',
@@ -34,7 +34,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {}
 
   @WebSocketServer()
-  private server: Server;
+  server: Server;
 
   private playerStatusTime: any;
 

@@ -19,7 +19,7 @@ import {
 } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
 import { FriendReqRepository } from './repositories/friendRequest.repository';
-import { REDIS_CLIENT } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { SessionHash } from '../auth/types/auth.type';
 import { FriendReqStatus } from './schemas/friendReq.schema';

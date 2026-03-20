@@ -1,7 +1,7 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Inject, Injectable } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
-import { REDIS_CLIENT } from './modules/redis/redis.module';
+import { REDIS_CLIENT } from './modules/redis/redis.constant';
 import Redis from 'ioredis';
 
 @Injectable()

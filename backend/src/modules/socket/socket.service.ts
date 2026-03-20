@@ -1,6 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { ClientConfigService } from '../client-config/client-config.service';
-import { REDIS_CLIENT } from '../redis/redis.module';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { Socket } from 'socket.io';
 
