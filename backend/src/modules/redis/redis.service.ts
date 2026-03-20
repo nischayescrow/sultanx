@@ -95,7 +95,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
         console.log('newVerDoc: ', newVerDoc);
 
-        if (newVerDoc && !newVerDoc.isBroadcatedOnce) {
+        if (
+          newVerDoc &&
+          Object.hasOwn(newVerDoc, 'isBroadcatedOnce') &&
+          !newVerDoc.isBroadcatedOnce
+        ) {
           const maintainancePayload = {
             clientBuildVersion: newVer,
             isUnderMaintainance: true,
