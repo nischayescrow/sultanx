@@ -13,7 +13,7 @@ export class SocketService {
 
   async checkUnderMaintainanceStatus(
     client: Socket,
-    payload: { version: string },
+    payload: { version: number },
   ) {
     try {
       const findMaintainanceStatus =

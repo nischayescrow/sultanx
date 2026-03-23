@@ -15,11 +15,9 @@ export class ClientConfigService {
     @Inject(REDIS_CLIENT) private redis: Redis,
   ) {}
 
-  async findByVersion(version: string) {
+  async findByVersion(version: number) {
     try {
-      const findConfig = await this.clientConfigRepo.findByBuildVer(
-        parseInt(version),
-      );
+      const findConfig = await this.clientConfigRepo.findByBuildVer(version);
 
       // console.log('findById', findConfig);
 

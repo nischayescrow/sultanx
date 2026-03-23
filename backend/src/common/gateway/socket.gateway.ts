@@ -194,7 +194,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   //<=================== Friend Events ===================>
   @SubscribeMessage('undermaintainance:get-status')
-  async checkMaintainanceStatus(client: Socket, payload: { version: string }) {
+  async checkMaintainanceStatus(client: Socket, payload: { version: number }) {
     await this.socketService.checkUnderMaintainanceStatus(client, payload);
     return { ok: true };
   }
