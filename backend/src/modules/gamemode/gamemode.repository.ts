@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { isObjectIdOrHexString, Model } from 'mongoose';
 import {
   GameMode,
   GameModeDocument,
@@ -13,6 +13,27 @@ export class GameModeRepository {
     @InjectModel(GameMode.name)
     private gameModeModel: Model<GameModeDocument>,
   ) {}
+
+  async findById(id: string, all: boolean): Promise<GameModeDocument | null> {
+    const isObjectId = isObjectIdOrHexString(id);
+
+    if (!isObjectId) {
+      throw new BadRequestException('Invalid Game mode id!');
+    }
+
+    // console.log('findById: ', id);
+
+    const findQuery = all
+      ? {
+          _id: id,
+        }
+      : {
+          _id: id,
+          status: GameModeStatus.ACTIVE,
+        };
+
+    return await this.gameModeModel.findOne(findQuery);
+  }
 
   async findAll(
     limit: number,

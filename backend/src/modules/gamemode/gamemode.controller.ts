@@ -12,7 +12,6 @@ import { GamemodeService } from './gamemode.service';
 export class GamemodeController {
   constructor(private readonly gamemodeService: GamemodeService) {}
 
-  // <============== GameMode ==============>
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   findAllGameMode(@Query('limit') limit: number, @Query('page') page: number) {

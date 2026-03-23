@@ -36,7 +36,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;
 
-  private playerStatusTime: any;
+  private playerStatusTime: NodeJS.Timeout;
 
   // <=================== Redis operations ===================>
   async addUserIntoRedis(socket_id: string, user_id: string) {

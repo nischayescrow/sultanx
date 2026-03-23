@@ -22,6 +22,7 @@ import { GameSettingModule } from './modules/game-setting/game-setting.module';
 import { UserModule } from './modules/user/user.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { GamemodeModule } from './modules/gamemode/gamemode.module';
+import { MatchHistoryModule } from './modules/match-history/match-history.module';
 
 @Module({
   imports: [
@@ -80,6 +81,7 @@ import { GamemodeModule } from './modules/gamemode/gamemode.module';
     GameSettingModule,
     FeedbackModule,
     GamemodeModule,
+    MatchHistoryModule,
   ],
   controllers: [AppController],
   providers: [AppService],
