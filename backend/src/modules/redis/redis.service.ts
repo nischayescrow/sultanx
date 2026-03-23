@@ -72,84 +72,85 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       }
     });
 
-    this.umInteralId = setInterval(async () => {
-      console.log('UnderMaintenance-check running...');
-      const allUnderMaintenanceNow = await this.redis.smembers(
-        `undermaintainance:list`,
-      );
+    // Under maintenance fall back interval continously check redis "undermaintainance:list"
+    // this.umInteralId = setInterval(async () => {
+    //   console.log('UnderMaintenance-check running...');
+    //   const allUnderMaintenanceNow = await this.redis.smembers(
+    //     `undermaintainance:list`,
+    //   );
 
-      console.log('allUnderMaintenanceNow: ', allUnderMaintenanceNow);
+    //   console.log('allUnderMaintenanceNow: ', allUnderMaintenanceNow);
 
-      if (allUnderMaintenanceNow.length > this.prevMaintenanceState.length) {
-        this.prevMaintenanceState = allUnderMaintenanceNow;
+    //   if (allUnderMaintenanceNow.length > this.prevMaintenanceState.length) {
+    //     this.prevMaintenanceState = allUnderMaintenanceNow;
 
-        const newVer = allUnderMaintenanceNow.filter(
-          (v) => !this.prevMaintenanceState.includes(v),
-        );
+    //     const newVer = allUnderMaintenanceNow.filter(
+    //       (v) => !this.prevMaintenanceState.includes(v),
+    //     );
 
-        console.log('newVer: ', newVer);
+    //     console.log('newVer: ', newVer);
 
-        const newVerDoc = (await this.redis.hgetall(
-          `undermaintainance:version:${newVer}`,
-        )) as unknown as UnderMaintenanceDoc;
+    //     const newVerDoc = (await this.redis.hgetall(
+    //       `undermaintainance:version:${newVer}`,
+    //     )) as unknown as UnderMaintenanceDoc;
 
-        console.log('newVerDoc: ', newVerDoc);
+    //     console.log('newVerDoc: ', newVerDoc);
 
-        if (
-          newVerDoc &&
-          Object.hasOwn(newVerDoc, 'isBroadcatedOnce') &&
-          !newVerDoc.isBroadcatedOnce
-        ) {
-          const maintainancePayload = {
-            clientBuildVersion: newVer,
-            isUnderMaintainance: true,
-            appliedAt: Date.now(),
-            isBroadcatedOnce: true,
-          };
+    //     if (
+    //       newVerDoc &&
+    //       Object.hasOwn(newVerDoc, 'isBroadcatedOnce') &&
+    //       !newVerDoc.isBroadcatedOnce
+    //     ) {
+    //       const maintainancePayload = {
+    //         clientBuildVersion: newVer,
+    //         isUnderMaintainance: true,
+    //         appliedAt: Date.now(),
+    //         isBroadcatedOnce: true,
+    //       };
 
-          console.log('Maintenance Broadcasted....!!');
+    //       console.log('Maintenance Broadcasted....!!');
 
-          this.socketGateway.server.emit(
-            'undermaintainance:status',
-            JSON.stringify(maintainancePayload),
-          );
-        }
-      } else if (
-        allUnderMaintenanceNow.length < this.prevMaintenanceState.length
-      ) {
-        this.prevMaintenanceState = allUnderMaintenanceNow;
+    //       this.socketGateway.server.emit(
+    //         'undermaintainance:status',
+    //         JSON.stringify(maintainancePayload),
+    //       );
+    //     }
+    //   } else if (
+    //     allUnderMaintenanceNow.length < this.prevMaintenanceState.length
+    //   ) {
+    //     this.prevMaintenanceState = allUnderMaintenanceNow;
 
-        const removedVer = this.prevMaintenanceState.filter(
-          (v) => !allUnderMaintenanceNow.includes(v),
-        );
+    //     const removedVer = this.prevMaintenanceState.filter(
+    //       (v) => !allUnderMaintenanceNow.includes(v),
+    //     );
 
-        await Promise.all(
-          removedVer.map(async (rv) => {
-            const removedVerDoc = (await this.redis.hgetall(
-              `undermaintainance:version:${rv}`,
-            )) as unknown as UnderMaintenanceDoc;
+    //     await Promise.all(
+    //       removedVer.map(async (rv) => {
+    //         const removedVerDoc = (await this.redis.hgetall(
+    //           `undermaintainance:version:${rv}`,
+    //         )) as unknown as UnderMaintenanceDoc;
 
-            console.log('removedVerDoc: ', removedVerDoc);
+    //         console.log('removedVerDoc: ', removedVerDoc);
 
-            if (!removedVerDoc || Object.entries(removedVerDoc).length <= 0) {
-              const maintainancePayload = {
-                clientBuildVersion: rv,
-                isUnderMaintainance: false,
-                removedAt: Date.now(),
-                isBroadcatedOnce: true,
-              };
+    //         if (!removedVerDoc || Object.entries(removedVerDoc).length <= 0) {
+    //           const maintainancePayload = {
+    //             clientBuildVersion: rv,
+    //             isUnderMaintainance: false,
+    //             removedAt: Date.now(),
+    //             isBroadcatedOnce: true,
+    //           };
 
-              console.log('Maintenance removal Broadcasted....!!');
+    //           console.log('Maintenance removal Broadcasted....!!');
 
-              this.socketGateway.server.emit(
-                'undermaintainance:status',
-                JSON.stringify(maintainancePayload),
-              );
-            }
-          }),
-        );
-      }
-    }, 10000);
+    //           this.socketGateway.server.emit(
+    //             'undermaintainance:status',
+    //             JSON.stringify(maintainancePayload),
+    //           );
+    //         }
+    //       }),
+    //     );
+    //   }
+    // }, 10000);
   }
 
   onModuleDestroy() {
