@@ -23,6 +23,7 @@ import { UserModule } from './modules/user/user.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { GamemodeModule } from './modules/gamemode/gamemode.module';
 import { MatchHistoryModule } from './modules/match-history/match-history.module';
+import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
 
 @Module({
   imports: [
@@ -82,6 +83,7 @@ import { MatchHistoryModule } from './modules/match-history/match-history.module
     FeedbackModule,
     GamemodeModule,
     MatchHistoryModule,
+    LeaderboardModule,
   ],
   controllers: [AppController],
   providers: [AppService],
