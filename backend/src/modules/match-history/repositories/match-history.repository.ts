@@ -52,15 +52,15 @@ export class MatchHistoryRepository {
       return null;
     }
 
-    const updatedGameSettings = await this.matchHistoryModel.findByIdAndUpdate(
+    const updatedMatchHistory = await this.matchHistoryModel.findByIdAndUpdate(
       id,
       data,
       { returnDocument: 'after' },
     );
 
-    console.log('updatedGameSettings: ', updatedGameSettings);
+    console.log('updatedMatchHistory: ', updatedMatchHistory);
 
-    return updatedGameSettings;
+    return updatedMatchHistory;
   }
 
   async delete(id: string): Promise<MatchHistoryDocument | null> {

@@ -1,13 +1,6 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { UserService } from 'src/modules/user/user.service';
+import { Model } from 'mongoose';
 import {
   Leaderboard,
   LeaderboardDocument,
@@ -20,7 +13,6 @@ export class LeaderboardRepository {
   constructor(
     @InjectModel(Leaderboard.name)
     private leaderboardModel: Model<LeaderboardDocument>,
-    private readonly userService: UserService,
   ) {}
 
   async create(data: CreateLeaderboardDto): Promise<LeaderboardDocument> {
@@ -32,12 +24,25 @@ export class LeaderboardRepository {
       leaderboard.totalXp * 0.3 +
       leaderboard.matchesPlayed * 10;
 
-    const findPlayerAboveMe = await this.leaderboardModel.countDocuments({
-      scope: leaderboard.scope,
-      leaderboardScore: { $ge: { value: leaderboard.leaderboardScore } },
-    });
+    // const findQuery =
+    //   data.game_mode && data.game_mode.length > 0
+    //     ? {
+    //         scope: leaderboard.scope,
+    //         game_mode: data.game_mode,
+    //         leaderboardScore: { $gt: { value: leaderboard.leaderboardScore } },
+    //       }
+    //     : {
+    //         scope: leaderboard.scope,
+    //         leaderboardScore: { $gt: { value: leaderboard.leaderboardScore } },
+    //       };
 
-    leaderboard.rank = findPlayerAboveMe + 1;
+    // const findPlayerAboveMe = await this.leaderboardModel.countDocuments({
+    //   where: findQuery,
+    // });
+
+    // console.log('findPlayerAboveMe: ', findPlayerAboveMe);
+
+    // leaderboard.rank = findPlayerAboveMe + 1;
 
     return await leaderboard.save();
   }
@@ -45,11 +50,21 @@ export class LeaderboardRepository {
   async findByUserId(
     user_id: string,
     scope: LeaderboardScope,
+    game_mode?: string,
   ): Promise<LeaderboardDocument | null> {
-    const findLeaderboard = await this.leaderboardModel.findOne({
-      user_id,
-      scope,
-    });
+    const findQuery =
+      game_mode && game_mode.length > 0
+        ? {
+            user_id,
+            scope,
+            game_mode,
+          }
+        : {
+            user_id,
+            scope,
+          };
+
+    const findLeaderboard = await this.leaderboardModel.findOne(findQuery);
 
     return findLeaderboard;
   }
@@ -68,9 +83,29 @@ export class LeaderboardRepository {
     id: string,
     data: Partial<LeaderboardDocument>,
   ): Promise<LeaderboardDocument | null> {
+    const findLeaderboard = await this.findById(id);
+
+    if (!findLeaderboard) {
+      throw new NotFoundException('Leaderboard do not found!');
+    }
+
+    Object.assign(findLeaderboard, data);
+
+    findLeaderboard.leaderboardScore =
+      findLeaderboard.totalDriftScore * 1.0 +
+      findLeaderboard.wins * 800 +
+      findLeaderboard.totalXp * 0.3 +
+      findLeaderboard.matchesPlayed * 10;
+
     const updatedLeaderboard = await this.leaderboardModel.findByIdAndUpdate(
       id,
-      data,
+      {
+        totalDriftScore: findLeaderboard.totalDriftScore,
+        totalXp: findLeaderboard.totalXp,
+        matchesPlayed: findLeaderboard.matchesPlayed,
+        wins: findLeaderboard.wins,
+        leaderboardScore: findLeaderboard.leaderboardScore,
+      },
       { returnDocument: 'after' },
     );
 

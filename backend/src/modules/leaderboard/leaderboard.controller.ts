@@ -8,6 +8,8 @@ import {
   Delete,
   HttpCode,
   HttpStatus,
+  Query,
+  BadRequestException,
 } from '@nestjs/common';
 import { LeaderboardService } from './leaderboard.service';
 import { CreateLeaderboardDto } from './dto/create-leaderboard.dto';
@@ -25,8 +27,18 @@ export class LeaderboardController {
 
   @Get('user/:id')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string) {
-    return this.leaderboardService.findByUserId(id.trim());
+  findByUserId(
+    @Param('id') id: string,
+    @Query('scope') scope: number,
+    @Query('game_mode') game_mode?: string,
+  ) {
+    if (scope > 0 && (game_mode === undefined || game_mode.length <= 0)) {
+      throw new BadRequestException('Game mode required!');
+    } else if (scope === 0 && game_mode !== undefined) {
+      throw new BadRequestException('Global scope do not require game mode!');
+    }
+
+    return this.leaderboardService.findByUserId(id.trim(), scope, game_mode);
   }
 
   @Post('create')

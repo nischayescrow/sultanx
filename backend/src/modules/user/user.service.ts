@@ -144,7 +144,7 @@ export class UserService {
     try {
       const findUser = await this.findByEmail(createUserDto.email, true);
 
-      if (findUser) {
+      if (findUser.data) {
         throw new BadRequestException('User already registered!');
       }
 

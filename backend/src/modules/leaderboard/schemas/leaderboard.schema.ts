@@ -4,6 +4,7 @@ import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 export enum LeaderboardScope {
   GLOBAL = 0,
   MODE = 1,
+  FRIEND = 2,
 }
 
 @Schema({
@@ -15,7 +16,6 @@ export class Leaderboard {
     type: SchemaTypes.ObjectId,
     ref: 'User',
     require: true,
-    unique: true,
   })
   user_id: Types.ObjectId;
 
@@ -47,10 +47,6 @@ export class Leaderboard {
 
   @Prop({ type: Number, default: 0 })
   leaderboardScore: number;
-
-  @Prop({ type: Number, default: 0 })
-  rank: number;
- 
 
   createdAt?: Date;
   updatedAt?: Date;

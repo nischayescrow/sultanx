@@ -47,7 +47,6 @@ export class LeaderboardService {
         matchesPlayed: findLeaderboard.matchesPlayed,
         wins: findLeaderboard.wins,
         leaderboardScore: findLeaderboard.leaderboardScore,
-        rank: findLeaderboard.rank,
         createdAt: findLeaderboard.createdAt,
         updatedAt: findLeaderboard.updatedAt,
       };
@@ -61,12 +60,14 @@ export class LeaderboardService {
     }
   }
 
-  async findByUserId(user_id: string, scope: number) {
+  async findByUserId(user_id: string, scope: number, game_mode?: string) {
     try {
-      const isObjectId = isObjectIdOrHexString(user_id);
+      if (!isObjectIdOrHexString(user_id)) {
+        throw new BadRequestException('Invalid user id!');
+      }
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid user user_id!');
+      if (game_mode !== undefined && !isObjectIdOrHexString(game_mode)) {
+        throw new BadRequestException('Invalid user game mode!');
       }
 
       const findUser = await this.userService.findById(user_id);
@@ -80,6 +81,7 @@ export class LeaderboardService {
       const findLeaderboard = await this.leaderboardRepo.findByUserId(
         findUser.data.id,
         scope,
+        game_mode,
       );
 
       // console.log('findById', findLeaderboard);
@@ -98,7 +100,6 @@ export class LeaderboardService {
         matchesPlayed: findLeaderboard.matchesPlayed,
         wins: findLeaderboard.wins,
         leaderboardScore: findLeaderboard.leaderboardScore,
-        rank: findLeaderboard.rank,
         createdAt: findLeaderboard.createdAt,
         updatedAt: findLeaderboard.updatedAt,
       };
@@ -130,21 +131,31 @@ export class LeaderboardService {
         throw new NotFoundException('User do not found!');
       }
 
-      const findLeaderboard = await this.leaderboardRepo.findByUserId(
-        createLeaderboardDto.user_id,
-        createLeaderboardDto.scope,
-      );
-
-      if (findLeaderboard) {
-        throw new BadRequestException('User already have Leaderboard!');
+      if (
+        createLeaderboardDto.scope !== LeaderboardScope.GLOBAL &&
+        createLeaderboardDto.game_mode === undefined
+      ) {
+        throw new BadRequestException('Game mode is required!');
       }
 
       if (
-        createLeaderboardDto.scope === LeaderboardScope.MODE &&
-        createLeaderboardDto.game_mode === undefined
+        createLeaderboardDto.scope === LeaderboardScope.GLOBAL &&
+        createLeaderboardDto.game_mode !== undefined
       ) {
+        throw new BadRequestException('Global scope do not require game mode!');
+      }
+
+      const findLeaderboard = await this.leaderboardRepo.findByUserId(
+        createLeaderboardDto.user_id,
+        createLeaderboardDto.scope,
+        createLeaderboardDto.game_mode,
+      );
+
+      console.log('findLeaderboard: ', findLeaderboard);
+
+      if (findLeaderboard) {
         throw new BadRequestException(
-          'Leaderboard with scope mode game_mode is required!',
+          'User already have Leaderboard with given scope or game mode!',
         );
       }
 
@@ -164,26 +175,10 @@ export class LeaderboardService {
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid user id!');
+        throw new BadRequestException('Invalid leaderboard id!');
       }
 
-      const findLeaderboard = await this.findById(id);
-
-      if (!findLeaderboard || !findLeaderboard.data) {
-        throw new NotFoundException('Leaderboard do not found!');
-      }
-
-      await this.leaderboardRepo.update(id, {
-        user_id: findLeaderboard.data.user_id,
-        scope: findLeaderboard.data.scope,
-        game_mode: findLeaderboard.data.game_mode,
-        totalDriftScore: findLeaderboard.data.totalDriftScore,
-        totalXp: findLeaderboard.data.totalXp,
-        matchesPlayed: findLeaderboard.data.matchesPlayed,
-        wins: findLeaderboard.data.wins,
-        leaderboardScore: findLeaderboard.data.leaderboardScore,
-        rank: findLeaderboard.data.rank,
-      });
+      await this.leaderboardRepo.update(id, updateLeaderboardDto);
 
       return {
         status: true,
@@ -203,11 +198,7 @@ export class LeaderboardService {
         throw new BadRequestException('Invalid id!');
       }
 
-      const findLeaderboard = await this.findById(id);
-
-      if (!findLeaderboard) {
-        throw new NotFoundException('Leaderboard do not found!');
-      }
+      await this.findById(id);
 
       // console.log('UpdateId: ', id);
 
@@ -215,6 +206,59 @@ export class LeaderboardService {
 
       return {
         message: 'Leaderboard deleted successfully',
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getUserRank(user_id: string, scope: number, game_mode?: string) {
+    try {
+      if (!isObjectIdOrHexString(user_id)) {
+        throw new BadRequestException('Invalid user id!');
+      }
+
+      if (game_mode !== undefined && !isObjectIdOrHexString(game_mode)) {
+        throw new BadRequestException('Invalid user game mode!');
+      }
+
+      const findUser = await this.userService.findById(user_id);
+
+      // console.log('findByUserId-findUser: ', findUser);
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
+
+      const findLeaderboard = await this.leaderboardRepo.findByUserId(
+        findUser.data.id,
+        scope,
+        game_mode,
+      );
+
+      // console.log('findById', findLeaderboard);
+
+      if (!findLeaderboard) {
+        throw new NotFoundException('Leaderboard do not found!');
+      }
+
+      const data: Partial<LeaderboardDocument> & { id: string } = {
+        id: findLeaderboard.id,
+        user_id: findLeaderboard.user_id,
+        scope: findLeaderboard.scope,
+        game_mode: findLeaderboard.game_mode,
+        totalDriftScore: findLeaderboard.totalDriftScore,
+        totalXp: findLeaderboard.totalXp,
+        matchesPlayed: findLeaderboard.matchesPlayed,
+        wins: findLeaderboard.wins,
+        leaderboardScore: findLeaderboard.leaderboardScore,
+        createdAt: findLeaderboard.createdAt,
+        updatedAt: findLeaderboard.updatedAt,
+      };
+
+      return {
+        data,
       };
     } catch (error) {
       console.log(error);

@@ -1,4 +1,11 @@
-import { IsEnum, IsNotEmpty, IsNumber, IsString, Min } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
 import { Type } from 'class-transformer';
 import { LeaderboardScope } from '../schemas/leaderboard.schema';
 
@@ -11,6 +18,7 @@ export class CreateLeaderboardDto {
   @IsEnum(LeaderboardScope)
   scope: number;
 
+  @IsOptional()
   @IsNotEmpty()
   @IsString()
   game_mode?: string;

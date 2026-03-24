@@ -6,7 +6,6 @@ import {
   IsNotEmpty,
   IsNumber,
   IsString,
-  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -15,72 +14,6 @@ import {
   DoNotFinishReason,
   MatchStatus,
 } from '../schemas/match-history.schema';
-
-export class CreateParticipatedPlayerDto {
-  @IsNotEmpty()
-  @IsString()
-  id: string;
-
-  @IsNotEmpty()
-  @IsBoolean()
-  is_master: boolean;
-
-  @IsNotEmpty()
-  @IsString()
-  car_id: string;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(1)
-  position: number;
-
-  @IsNotEmpty()
-  @IsBoolean()
-  finished: boolean;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(1)
-  finish_time_ms: number;
-
-  @IsNotEmpty()
-  @IsEnum(DoNotFinishReason)
-  dnf_reason: number;
-}
-
-export class CreatePlayerRewardsDto {
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  xp: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  coins: number;
-}
-
-export class CreatePlayerStateDto {
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  drift_score: Number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  top_speed: Number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  nitro_usage: Number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  crashes: Number;
-}
 
 export class CreateMatchHistoryDto {
   @IsNotEmpty()
@@ -94,19 +27,6 @@ export class CreateMatchHistoryDto {
   @IsNotEmpty()
   @IsString()
   map_id: string;
-
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CreateParticipatedPlayerDto)
-  players: CreateParticipatedPlayerDto[];
-
-  @ValidateNested()
-  @Type(() => CreatePlayerRewardsDto)
-  rewards: CreatePlayerRewardsDto;
-
-  @ValidateNested()
-  @Type(() => CreatePlayerStateDto)
-  state: CreatePlayerStateDto;
 
   @IsNotEmpty()
   @IsEnum(MatchStatus)
