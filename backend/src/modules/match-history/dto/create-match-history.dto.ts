@@ -36,9 +36,4 @@ export class CreateMatchHistoryDto {
   @IsDate()
   @Type(() => Date)
   started_at: Date;
-
-  @IsNotEmpty()
-  @IsDate()
-  @Type(() => Date)
-  ended_at: Date;
 }

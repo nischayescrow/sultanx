@@ -14,19 +14,51 @@ import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
 import { UpdateMatchHistoryDto } from './dto/update-match-history.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
-import { Types } from 'mongoose';
+import { isObjectIdOrHexString, Types } from 'mongoose';
 
 @Injectable()
 export class MatchHistoryService {
   constructor(
     private readonly matchHistoryRepo: MatchHistoryRepository,
     private readonly gameModeService: GamemodeService,
-    private readonly userService: UserService,
   ) {}
 
   async findById(id: string) {
     try {
+      if (!isObjectIdOrHexString(id)) {
+        throw new BadRequestException('Invalid Match Id!');
+      }
+
       const findMatch = await this.matchHistoryRepo.findById(id);
+
+      // console.log('findById', findMatch);
+
+      if (!findMatch) {
+        throw new NotFoundException('Match do not found!');
+      }
+
+      const data: Partial<MatchHistoryDocument> & { id: string } = {
+        id: findMatch.id,
+        room_id: findMatch.room_id,
+        game_mode: findMatch.game_mode,
+        map_id: findMatch.map_id,
+        status: findMatch.status,
+        started_at: findMatch.started_at,
+        ended_at: findMatch.ended_at,
+      };
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByRoomId(id: string) {
+    try {
+      const findMatch = await this.matchHistoryRepo.findByRoomId(id);
 
       // console.log('findById', findMatch);
 
@@ -77,10 +109,13 @@ export class MatchHistoryService {
 
       // map_id validation go Headers....
 
-      await this.matchHistoryRepo.create(createMatchHistoryDto);
+      const createdMatch = await this.matchHistoryRepo.create(
+        createMatchHistoryDto,
+      );
 
       return {
         message: 'Match created successfully',
+        match_id: createdMatch.id,
       };
     } catch (error) {
       console.log(error);

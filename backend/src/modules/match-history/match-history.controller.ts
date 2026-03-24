@@ -23,11 +23,11 @@ export class MatchHistoryController {
     return this.matchHistoryService.findById(id.trim());
   }
 
-  // @Get('room/:id')
-  // @HttpCode(HttpStatus.OK)
-  // findByUserId(@Param('id') id: string) {
-  //   return this.matchHistoryService.findByRoomId(id.trim());
-  // }
+  @Get('room/:id')
+  @HttpCode(HttpStatus.OK)
+  findByUserId(@Param('id') id: string) {
+    return this.matchHistoryService.findByRoomId(id.trim());
+  }
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
