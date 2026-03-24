@@ -1,0 +1,63 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Patch,
+  Param,
+  Delete,
+  HttpStatus,
+  HttpCode,
+} from '@nestjs/common';
+import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
+import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
+import { MatchPlayerDataService } from './match-player-data.service';
+
+@Controller('match-player-data')
+export class MatchPlayerDataController {
+  constructor(
+    private readonly matchPlayerDataService: MatchPlayerDataService,
+  ) {}
+
+  @Get('find/:id')
+  @HttpCode(HttpStatus.OK)
+  findById(@Param('id') id: string) {
+    return this.matchPlayerDataService.findById(id.trim());
+  }
+
+  @Get('user/:id')
+  @HttpCode(HttpStatus.OK)
+  findByUserId(@Param('id') id: string) {
+    return this.matchPlayerDataService.findByUserId(id.trim());
+  }
+
+  @Get('match/:id')
+  @HttpCode(HttpStatus.OK)
+  findByMatchId(@Param('id') id: string) {
+    return this.matchPlayerDataService.findByMatchId(id.trim());
+  }
+
+  @Post('create')
+  @HttpCode(HttpStatus.CREATED)
+  create(@Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto) {
+    return this.matchPlayerDataService.create(createMatchPlayerDataDto);
+  }
+
+  @Patch('update/:id')
+  @HttpCode(HttpStatus.OK)
+  updateById(
+    @Param('id') id: string,
+    @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
+  ) {
+    return this.matchPlayerDataService.updateById(
+      id.trim(),
+      updateMatchPlayerDataDto,
+    );
+  }
+
+  @Delete('delete/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteById(@Param('id') id: string) {
+    return this.matchPlayerDataService.deleteById(id.trim());
+  }
+}

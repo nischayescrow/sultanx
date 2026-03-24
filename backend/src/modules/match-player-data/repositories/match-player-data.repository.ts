@@ -1,0 +1,85 @@
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { UserService } from 'src/modules/user/user.service';
+import {
+  MatchPlayerData,
+  MatchPlayerDataDocument,
+} from '../schemas/match-players-data.schema';
+import { CreateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
+import { UpdateMatchPlayerDataDto } from '../dto/update-match-player-data.dto';
+
+@Injectable()
+export class MatchPlayerDataRepository {
+  constructor(
+    @InjectModel(MatchPlayerData.name)
+    private readonly matchPlayerDataModel: Model<MatchPlayerDataDocument>,
+    private readonly userSerivce: UserService,
+  ) {}
+
+  async create(
+    data: CreateMatchPlayerDataDto,
+  ): Promise<MatchPlayerDataDocument> {
+    const matchPlayer = new this.matchPlayerDataModel(data);
+    return await matchPlayer.save();
+  }
+
+  async findById(id: string): Promise<MatchPlayerDataDocument | null> {
+    const findPlayer = await this.matchPlayerDataModel.findOne({ _id: id });
+
+    return findPlayer;
+  }
+
+  async findByUserId(id: string): Promise<MatchPlayerDataDocument | null> {
+    const findPlayer = await this.matchPlayerDataModel.findOne({
+      user_id: id,
+    });
+
+    return findPlayer;
+  }
+
+  async findByMatchId(id: string): Promise<MatchPlayerDataDocument[] | null> {
+    const findPlayer = await this.matchPlayerDataModel.find({
+      match_id: id,
+    });
+
+    return findPlayer;
+  }
+
+  async findAll(): Promise<MatchPlayerDataDocument[]> {
+    return await this.matchPlayerDataModel.find({});
+  }
+
+  async update(
+    id: string,
+    data: Partial<UpdateMatchPlayerDataDto>,
+  ): Promise<MatchPlayerDataDocument | null> {
+    const findPlayer = await this.findById(id);
+
+    if (!findPlayer) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    const updatedPlayer = await this.matchPlayerDataModel.findByIdAndUpdate(
+      id,
+      data,
+      {
+        returnDocument: 'after',
+      },
+    );
+
+    console.log('updatedPlayer: ', updatedPlayer);
+
+    return updatedPlayer;
+  }
+
+  async delete(id: string): Promise<MatchPlayerDataDocument | null> {
+    return await this.matchPlayerDataModel.findByIdAndDelete(id);
+  }
+}

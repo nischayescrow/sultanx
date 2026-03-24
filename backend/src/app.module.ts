@@ -24,6 +24,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
 import { GamemodeModule } from './modules/gamemode/gamemode.module';
 import { MatchHistoryModule } from './modules/match-history/match-history.module';
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
+import { MatchPlayerDataModule } from './modules/match-player-data/match-player-data.module';
 
 @Module({
   imports: [
@@ -84,6 +85,7 @@ import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
     GamemodeModule,
     MatchHistoryModule,
     LeaderboardModule,
+    MatchPlayerDataModule,
   ],
   controllers: [AppController],
   providers: [AppService],

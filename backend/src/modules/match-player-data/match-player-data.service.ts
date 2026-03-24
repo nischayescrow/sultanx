@@ -1,65 +1,221 @@
-// import {
-//   BadRequestException,
-//   Injectable,
-//   NotFoundException,
-// } from '@nestjs/common';
-// import { MatchHistoryRepository } from './repositories/match-history.repository';
-// import {
-//   DoNotFinishReason,
-//   MatchHistory,
-//   MatchHistoryDocument,
-//   MatchStatus,
-// } from './schemas/match-history.schema';
-// import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
-// import { UpdateMatchHistoryDto } from './dto/update-match-history.dto';
-// import { GamemodeService } from '../gamemode/gamemode.service';
-// import { UserService } from '../user/user.service';
-// import { Types } from 'mongoose';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { GamemodeService } from '../gamemode/gamemode.service';
+import { UserService } from '../user/user.service';
+import { Types } from 'mongoose';
+import { MatchPlayerDataDocument } from './schemas/match-players-data.schema';
+import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
+import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
+import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
+import { MatchHistoryService } from '../match-history/match-history.service';
 
-// @Injectable()
-// export class MatchHistoryService {
-//   constructor(
-//     private readonly matchHistoryRepo: MatchHistoryRepository,
-//     private readonly gameModeService: GamemodeService,
-//     private readonly userService: UserService,
-//   ) {}
+@Injectable()
+export class MatchPlayerDataService {
+  constructor(
+    private readonly matchPLayerDataRepo: MatchPlayerDataRepository,
+    private readonly gameModeService: GamemodeService,
+    private readonly userService: UserService,
+    private readonly matchHistoryService: MatchHistoryService,
+  ) {}
 
-//   async findById(id: string) {
-//     try {
-//       const findMatch = await this.matchHistoryRepo.findById(id);
+  async findById(id: string) {
+    try {
+      const findPlayer = await this.matchPLayerDataRepo.findById(id);
 
-//       // console.log('findById', findMatch);
+      // console.log('findById', findMatch);
 
-//       if (!findMatch) {
-//         throw new NotFoundException('Match do not found!');
-//       }
+      if (!findPlayer) {
+        throw new NotFoundException('Player data do not found!');
+      }
 
-//       const data: Partial<MatchHistoryDocument> & { id: string } = {
-//         id: findMatch.id,
-//         room_id: findMatch.room_id,
-//         game_mode: findMatch.game_mode,
-//         map_id: findMatch.map_id,
-//         players: findMatch.players,
-//         status: findMatch.status,
-//         started_at: findMatch.started_at,
-//         ended_at: findMatch.ended_at,
-//       };
+      const data: Partial<MatchPlayerDataDocument> & { id: string } = {
+        id: findPlayer.id,
+        user_id: findPlayer.user_id,
+        match_id: findPlayer.match_id,
+        is_master: findPlayer.is_master,
+        car_id: findPlayer.car_id,
+        position: findPlayer.position,
+        finished: findPlayer.finished,
+        finish_time_ms: findPlayer.finish_time_ms,
+        dnf_reason: findPlayer.dnf_reason,
+        xp: findPlayer.xp,
+        coins: findPlayer.coins,
+        drift_score: findPlayer.drift_score,
+        top_speed: findPlayer.top_speed,
+        nitro_usage: findPlayer.nitro_usage,
+        crashes: findPlayer.crashes,
+        createdAt: findPlayer.createdAt,
+        updatedAt: findPlayer.updatedAt,
+      };
 
-//       return {
-//         data,
-//       };
-//     } catch (error) {
-//       console.log(error);
-//       throw error;
-//     }
-//   }
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
 
-//   async create(createMatchHistoryDto: CreateMatchHistoryDto) {
+  async findByUserId(id: string) {
+    try {
+      const findPlayer = await this.matchPLayerDataRepo.findByUserId(id);
+
+      // console.log('findById', findMatch);
+
+      if (!findPlayer) {
+        throw new NotFoundException('Player data do not found!');
+      }
+
+      const data: Partial<MatchPlayerDataDocument> & { id: string } = {
+        id: findPlayer.id,
+        user_id: findPlayer.user_id,
+        match_id: findPlayer.match_id,
+        is_master: findPlayer.is_master,
+        car_id: findPlayer.car_id,
+        position: findPlayer.position,
+        finished: findPlayer.finished,
+        finish_time_ms: findPlayer.finish_time_ms,
+        dnf_reason: findPlayer.dnf_reason,
+        xp: findPlayer.xp,
+        coins: findPlayer.coins,
+        drift_score: findPlayer.drift_score,
+        top_speed: findPlayer.top_speed,
+        nitro_usage: findPlayer.nitro_usage,
+        crashes: findPlayer.crashes,
+        createdAt: findPlayer.createdAt,
+        updatedAt: findPlayer.updatedAt,
+      };
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByMatchId(id: string) {
+    try {
+      const findPlayers = await this.matchPLayerDataRepo.findByMatchId(id);
+
+      // console.log('findById', findMatch);
+
+      if (!findPlayers || findPlayers.length <= 0) {
+        throw new NotFoundException('Players data do not found!');
+      }
+
+      let data: Partial<MatchPlayerDataDocument> & { id: string }[] = [];
+
+      data = findPlayers.map((pl) => ({
+        id: pl.id,
+        user_id: pl.user_id,
+        match_id: pl.match_id,
+        is_master: pl.is_master,
+        car_id: pl.car_id,
+        position: pl.position,
+        finished: pl.finished,
+        finish_time_ms: pl.finish_time_ms,
+        dnf_reason: pl.dnf_reason,
+        xp: pl.xp,
+        coins: pl.coins,
+        drift_score: pl.drift_score,
+        top_speed: pl.top_speed,
+        nitro_usage: pl.nitro_usage,
+        crashes: pl.crashes,
+        createdAt: pl.createdAt,
+        updatedAt: pl.updatedAt,
+      }));
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async create(createMatchPlayerDataDto: CreateMatchPlayerDataDto) {
+    console.log('createMatchPlayerDataDto: ', createMatchPlayerDataDto);
+
+    try {
+      const findPlayers = await this.matchPLayerDataRepo.findByMatchId(
+        createMatchPlayerDataDto.match_id,
+      );
+
+      if (findPlayers) {
+        const exist = findPlayers.filter(
+          (pl) => String(pl.user_id) === createMatchPlayerDataDto.user_id,
+        );
+
+        if (exist) {
+          throw new BadRequestException('Player data for match already exist!');
+        }
+      }
+
+      await this.matchPLayerDataRepo.create(createMatchPlayerDataDto);
+
+      return {
+        message: 'Player data added successfully',
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateById(
+    id: string,
+    updateMatchHistoryDto: UpdateMatchPlayerDataDto,
+  ) {
+    console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
+    delete updateMatchHistoryDto.user_id;
+    delete updateMatchHistoryDto.match_id;
+
+    try {
+      await this.findById(id);
+
+      await this.matchPLayerDataRepo.update(id, updateMatchHistoryDto);
+
+      return {
+        status: true,
+        message: 'Player data updated successfully',
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteById(id: string) {
+    try {
+      await this.findById(id);
+
+      // console.log('UpdateId: ', id);
+
+      await this.matchPLayerDataRepo.delete(id);
+
+      return {
+        message: 'Player data deleted successfully',
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+}
+
+//   async create(createMatchHistoryDto: CreateMatchPlayerDataDto) {
 //     console.log('createMatchHistoryDto: ', createMatchHistoryDto);
 
 //     try {
 //       // Duplication match with same room id
-//       const findmatch = await this.matchHistoryRepo.findByRoomId(
+//       const findmatch = await this.matchPLayerDataRepo.findByRoomId(
 //         createMatchHistoryDto.room_id,
 //       );
 
@@ -130,7 +286,7 @@
 //         }),
 //       );
 
-//       await this.matchHistoryRepo.create(createMatchHistoryDto);
+//       await this.matchPLayerDataRepo.create(createMatchHistoryDto);
 
 //       return {
 //         message: 'Match created successfully',
@@ -141,14 +297,14 @@
 //     }
 //   }
 
-//   async updateById(id: string, updateMatchHistoryDto: UpdateMatchHistoryDto) {
+//   async updateById(id: string, updateMatchHistoryDto: UpdateMatchPlayerDataDto) {
 //     console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
 //     try {
 //       const findMatch = (await this.findById(id)) as { data: MatchHistory };
 
 //       // Duplication match with same room id
 //       if (updateMatchHistoryDto.room_id) {
-//         const findmatchByRoom = await this.matchHistoryRepo.findByRoomId(
+//         const findmatchByRoom = await this.matchPLayerDataRepo.findByRoomId(
 //           updateMatchHistoryDto.room_id,
 //         );
 
@@ -347,7 +503,7 @@
 //         findMatch.data.ended_at = new Date(updateMatchHistoryDto.ended_at);
 //       }
 
-//       await this.matchHistoryRepo.update(id, {
+//       await this.matchPLayerDataRepo.update(id, {
 //         room_id: findMatch.data.room_id,
 //         game_mode: findMatch.data.game_mode,
 //         map_id: findMatch.data.map_id,
@@ -366,21 +522,3 @@
 //       throw error;
 //     }
 //   }
-
-//   async deleteById(id: string) {
-//     try {
-//       await this.findById(id);
-
-//       // console.log('UpdateId: ', id);
-
-//       await this.matchHistoryRepo.delete(id);
-
-//       return {
-//         message: 'Match deleted successfully',
-//       };
-//     } catch (error) {
-//       console.log(error);
-//       throw error;
-//     }
-//   }
-// }
