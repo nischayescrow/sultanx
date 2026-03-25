@@ -13,12 +13,15 @@ import {
   LeaderboardScope,
 } from './schemas/leaderboard.schema';
 import { isObjectIdOrHexString } from 'mongoose';
+import { GlobalLeaderboardDoc } from './types/leaderboard.type';
+import { GamemodeService } from '../gamemode/gamemode.service';
 
 @Injectable()
 export class LeaderboardService {
   constructor(
     private readonly leaderboardRepo: LeaderboardRepository,
     private readonly userService: UserService,
+    private readonly gameModeService: GamemodeService,
   ) {}
 
   async findById(id: string) {
@@ -123,6 +126,7 @@ export class LeaderboardService {
 
       const findUser = await this.userService.findById(
         createLeaderboardDto.user_id,
+        true,
       );
 
       // console.log('findByUserId-findUser: ', findUser);
@@ -162,7 +166,7 @@ export class LeaderboardService {
       await this.leaderboardRepo.create(createLeaderboardDto);
 
       return {
-        message: 'Leaderboard created successfully',
+        message: 'Leaderboard Record created successfully',
       };
     } catch (error) {
       console.log(error);
@@ -182,7 +186,7 @@ export class LeaderboardService {
 
       return {
         status: true,
-        message: 'Leaderboard updated successfully',
+        message: 'Leaderboard Record updated successfully',
       };
     } catch (error) {
       console.log(error);
@@ -205,7 +209,7 @@ export class LeaderboardService {
       await this.leaderboardRepo.delete(id);
 
       return {
-        message: 'Leaderboard deleted successfully',
+        message: 'Leaderboard Record deleted successfully',
       };
     } catch (error) {
       console.log(error);
@@ -213,56 +217,85 @@ export class LeaderboardService {
     }
   }
 
-  async getUserRank(user_id: string, scope: number, game_mode?: string) {
-    try {
-      if (!isObjectIdOrHexString(user_id)) {
-        throw new BadRequestException('Invalid user id!');
-      }
+  async getLeaderboard(
+    scope: number,
+    limit: number,
+    page: number,
+    mode?: string,
+  ) {
+    if (![0, 1].includes(scope)) {
+      throw new BadRequestException('Scope musr be from [0, 1]');
+    }
 
-      if (game_mode !== undefined && !isObjectIdOrHexString(game_mode)) {
-        throw new BadRequestException('Invalid user game mode!');
-      }
+    let leaderBoard: {
+      data: LeaderboardDocument[];
+      total: number;
+    } = {
+      data: [],
+      total: 0,
+    };
 
-      const findUser = await this.userService.findById(user_id);
-
-      // console.log('findByUserId-findUser: ', findUser);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      const findLeaderboard = await this.leaderboardRepo.findByUserId(
-        findUser.data.id,
+    if (scope === 0) {
+      leaderBoard = await this.leaderboardRepo.getLeaderboard(
         scope,
-        game_mode,
+        limit,
+        page,
+      );
+    } else if (scope === 1) {
+      if (mode === undefined) {
+        throw new BadRequestException('Game mode is required!');
+      } else if (!isObjectIdOrHexString(mode)) {
+        throw new BadRequestException('invalid game mode id!');
+      } else if (mode !== undefined) {
+        await this.gameModeService.findById(mode);
+      }
+      leaderBoard = await this.leaderboardRepo.getLeaderboard(
+        scope,
+        limit,
+        page,
+        mode,
+      );
+    }
+
+    if (!leaderBoard || leaderBoard.data.length <= 0) {
+      throw new NotFoundException('Leaderboard has no records!');
+    }
+
+    if (leaderBoard && leaderBoard.data.length > 0) {
+      const data: GlobalLeaderboardDoc[] = await Promise.all(
+        leaderBoard.data.map(async (doc, inx) => {
+          const findUser = await this.userService.findById(
+            String(doc.user_id),
+            true,
+          );
+
+          if (!findUser || !findUser.data) {
+            throw new BadRequestException('User do not found!');
+          }
+
+          return {
+            id: doc.id,
+            rank: (page - 1) * limit + inx + 1,
+            user_id: doc.user_id,
+            first_name: findUser.data.first_name,
+            last_name: findUser.data.last_name,
+            email: findUser.data.email,
+            picture: findUser.data.picture,
+            totalDriftScore: doc.totalDriftScore,
+            totalXp: doc.totalXp,
+            matchesPlayed: doc.matchesPlayed,
+            wins: doc.wins,
+            leaderboardScore: doc.leaderboardScore,
+          };
+        }),
       );
 
-      // console.log('findById', findLeaderboard);
-
-      if (!findLeaderboard) {
-        throw new NotFoundException('Leaderboard do not found!');
-      }
-
-      const data: Partial<LeaderboardDocument> & { id: string } = {
-        id: findLeaderboard.id,
-        user_id: findLeaderboard.user_id,
-        scope: findLeaderboard.scope,
-        game_mode: findLeaderboard.game_mode,
-        totalDriftScore: findLeaderboard.totalDriftScore,
-        totalXp: findLeaderboard.totalXp,
-        matchesPlayed: findLeaderboard.matchesPlayed,
-        wins: findLeaderboard.wins,
-        leaderboardScore: findLeaderboard.leaderboardScore,
-        createdAt: findLeaderboard.createdAt,
-        updatedAt: findLeaderboard.updatedAt,
-      };
-
       return {
+        total: leaderBoard.total,
         data,
+        limit,
+        page,
       };
-    } catch (error) {
-      console.log(error);
-      throw error;
     }
   }
 }

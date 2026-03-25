@@ -10,6 +10,11 @@ import {
 export class UpdateLeaderboardDto {
   @IsOptional()
   @IsNotEmpty()
+  @IsString()
+  game_mode?: string;
+
+  @IsOptional()
+  @IsNotEmpty()
   @IsNumber()
   @Min(0)
   totalDriftScore?: number;

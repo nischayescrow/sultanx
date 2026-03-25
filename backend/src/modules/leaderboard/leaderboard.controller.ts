@@ -61,4 +61,15 @@ export class LeaderboardController {
   deleteById(@Param('id') id: string) {
     return this.leaderboardService.deleteById(id.trim());
   }
+
+  @Get('table')
+  @HttpCode(HttpStatus.OK)
+  getLeaderboardTable(
+    @Query('scope') scope: number,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+    @Query('mode') mode?: string,
+  ) {
+    return this.leaderboardService.getLeaderboard(scope, limit, page, mode);
+  }
 }

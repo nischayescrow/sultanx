@@ -89,37 +89,82 @@ export class LeaderboardRepository {
   }
 
   async update(
-    data: UpdateLeaderboardDto,
     id: string,
+    data: UpdateLeaderboardDto,
   ): Promise<LeaderboardDocument | null> {
-    const findLeaderboardDoc = (await this.findById(id)) as LeaderboardDocument;
+    for (let key of Object.keys(data)) {
+      if (data[key] === undefined) {
+        delete data[key];
+      }
+    }
 
-    Object.assign(findLeaderboardDoc, data);
+    console.log('data: ', data);
 
-    findLeaderboardDoc.leaderboardScore =
+    let findLeaderboardDoc = (await this.findById(id)) as LeaderboardDocument;
+
+    console.log('findLeaderboardDoc: ', findLeaderboardDoc);
+
+    console.log('Old score: ', findLeaderboardDoc.leaderboardScore);
+
+    findLeaderboardDoc = Object.assign(findLeaderboardDoc, data);
+
+    console.log('updatedData: ', findLeaderboardDoc);
+
+    const newScore =
       findLeaderboardDoc.totalDriftScore * 1.0 +
       findLeaderboardDoc.wins * 800 +
       findLeaderboardDoc.totalXp * 0.3 +
       findLeaderboardDoc.matchesPlayed * 10;
 
+    console.log('New score: ', newScore);
+
     const updatedLeaderboardDoc = await this.leaderboardModel.findByIdAndUpdate(
       id,
       {
-        totalDriftScore: findLeaderboardDoc.totalDriftScore,
-        totalXp: findLeaderboardDoc.totalXp,
-        matchesPlayed: findLeaderboardDoc.matchesPlayed,
-        wins: findLeaderboardDoc.wins,
-        leaderboardScore: findLeaderboardDoc.leaderboardScore,
+        leaderboardScore: newScore,
+        ...data,
       },
       { returnDocument: 'after' },
     );
 
-    // console.log('updatedLeaderboardDoc: ', updatedLeaderboardDoc);
+    console.log('updatedLeaderboardDoc: ', updatedLeaderboardDoc);
 
     return updatedLeaderboardDoc;
   }
 
   async delete(id: string): Promise<LeaderboardDocument | null> {
     return await this.leaderboardModel.findByIdAndDelete(id);
+  }
+
+  async getLeaderboard(
+    scope: number,
+    limit: number = 5,
+    page: number = 1,
+    mode?: string,
+  ): Promise<{ data: LeaderboardDocument[]; total: number }> {
+    const skip = (page - 1) * limit;
+
+    const findQuery =
+      mode !== undefined
+        ? {
+            scope,
+            game_mode: mode,
+          }
+        : {
+            scope,
+          };
+
+    const findDocs = await this.leaderboardModel
+      .find(findQuery)
+      .sort({ leaderboardScore: -1 })
+      .limit(limit)
+      .skip(skip);
+
+    const totalDocs = await this.leaderboardModel.countDocuments(findQuery);
+
+    return {
+      data: findDocs,
+      total: totalDocs,
+    };
   }
 }
