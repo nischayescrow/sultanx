@@ -32,13 +32,6 @@ export class MatchHistory extends Document {
   })
   game_mode: Types.ObjectId;
 
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    // ref: '',
-    required: true,
-  })
-  map_id: Types.ObjectId;
-
   @Prop({ type: Number, enum: MatchStatus, default: MatchStatus.CREATED })
   status: number;
 

@@ -25,10 +25,6 @@ export class CreateMatchHistoryDto {
   game_mode: string;
 
   @IsNotEmpty()
-  @IsString()
-  map_id: string;
-
-  @IsNotEmpty()
   @IsEnum(MatchStatus)
   status: number;
 

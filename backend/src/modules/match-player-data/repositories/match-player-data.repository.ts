@@ -36,12 +36,24 @@ export class MatchPlayerDataRepository {
     return findPlayer;
   }
 
-  async findByUserId(id: string): Promise<MatchPlayerDataDocument | null> {
-    const findPlayer = await this.matchPlayerDataModel.findOne({
+  async findByUserId(id: string): Promise<MatchPlayerDataDocument[] | null> {
+    const findPlayer = await this.matchPlayerDataModel.find({
       user_id: id,
     });
 
     return findPlayer;
+  }
+
+  async findByUserIdAndMatchId(
+    user_id: string,
+    match_id: string,
+  ): Promise<MatchPlayerDataDocument | null> {
+    const findPlayerData = await this.matchPlayerDataModel.findOne({
+      user_id,
+      match_id,
+    });
+
+    return findPlayerData;
   }
 
   async findByMatchId(id: string): Promise<MatchPlayerDataDocument[] | null> {

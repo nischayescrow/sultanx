@@ -20,5 +20,6 @@ import { UserModule } from '../user/user.module';
   ],
   controllers: [MatchHistoryController],
   providers: [MatchHistoryService, MatchHistoryRepository],
+  exports: [MatchHistoryService],
 })
 export class MatchHistoryModule {}

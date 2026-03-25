@@ -41,7 +41,6 @@ export class MatchHistoryService {
         id: findMatch.id,
         room_id: findMatch.room_id,
         game_mode: findMatch.game_mode,
-        map_id: findMatch.map_id,
         status: findMatch.status,
         started_at: findMatch.started_at,
         ended_at: findMatch.ended_at,
@@ -70,7 +69,6 @@ export class MatchHistoryService {
         id: findMatch.id,
         room_id: findMatch.room_id,
         game_mode: findMatch.game_mode,
-        map_id: findMatch.map_id,
         status: findMatch.status,
         started_at: findMatch.started_at,
         ended_at: findMatch.ended_at,
@@ -156,10 +154,6 @@ export class MatchHistoryService {
         );
       }
 
-      // map_id validation
-      if (updateMatchHistoryDto.map_id) {
-      }
-
       if (
         updateMatchHistoryDto.status !== undefined &&
         updateMatchHistoryDto.status >= 0
@@ -178,7 +172,6 @@ export class MatchHistoryService {
       await this.matchHistoryRepo.update(id, {
         room_id: findMatch.data.room_id,
         game_mode: findMatch.data.game_mode,
-        map_id: findMatch.data.map_id,
         status: findMatch.data.status,
         started_at: findMatch.data.started_at,
         ended_at: findMatch.data.ended_at,
