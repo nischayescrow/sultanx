@@ -1,17 +1,16 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
 import { AppService } from './app.service';
 
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
-  @Get()
-  getHello() {
-    return this.appService.getHello();
-  }
-
-  @Get('/key')
-  getHello2() {
-    return this.appService.getHello2();
+  @Get('health')
+  @HttpCode(HttpStatus.OK)
+  serverHealthCheck() {
+    return {
+      status: '✅ DriftGame User API & WebSocket is Healthy.!',
+      timestamp: new Date().toISOString(),
+    };
   }
 }
