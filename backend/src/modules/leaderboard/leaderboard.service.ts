@@ -236,6 +236,10 @@ export class LeaderboardService {
     };
 
     if (scope === 0) {
+      if (mode !== undefined) {
+        throw new BadRequestException('Game mode is not required!');
+      }
+
       leaderBoard = await this.leaderboardRepo.getLeaderboard(
         scope,
         limit,
