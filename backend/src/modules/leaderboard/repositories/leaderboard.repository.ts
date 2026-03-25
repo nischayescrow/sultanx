@@ -1,12 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { isObjectIdOrHexString, Model } from 'mongoose';
 import {
   Leaderboard,
   LeaderboardDocument,
   LeaderboardScope,
 } from '../schemas/leaderboard.schema';
 import { CreateLeaderboardDto } from '../dto/create-leaderboard.dto';
+import { UpdateLeaderboardDto } from '../dto/update-leaderboard.dto';
 
 @Injectable()
 export class LeaderboardRepository {
@@ -70,48 +75,48 @@ export class LeaderboardRepository {
   }
 
   async findById(id: string): Promise<LeaderboardDocument | null> {
+    if (!isObjectIdOrHexString(id)) {
+      throw new BadRequestException('Invalid Leaderboard document id!');
+    }
+
     const findLeaderboard = await this.leaderboardModel.findOne({ _id: id });
+
+    if (!findLeaderboard) {
+      throw new NotFoundException('Leaderboard document do not found!');
+    }
 
     return findLeaderboard;
   }
 
-  async findAll(): Promise<LeaderboardDocument[]> {
-    return await this.leaderboardModel.find({});
-  }
-
   async update(
+    data: UpdateLeaderboardDto,
     id: string,
-    data: Partial<LeaderboardDocument>,
   ): Promise<LeaderboardDocument | null> {
-    const findLeaderboard = await this.findById(id);
+    const findLeaderboardDoc = (await this.findById(id)) as LeaderboardDocument;
 
-    if (!findLeaderboard) {
-      throw new NotFoundException('Leaderboard do not found!');
-    }
+    Object.assign(findLeaderboardDoc, data);
 
-    Object.assign(findLeaderboard, data);
+    findLeaderboardDoc.leaderboardScore =
+      findLeaderboardDoc.totalDriftScore * 1.0 +
+      findLeaderboardDoc.wins * 800 +
+      findLeaderboardDoc.totalXp * 0.3 +
+      findLeaderboardDoc.matchesPlayed * 10;
 
-    findLeaderboard.leaderboardScore =
-      findLeaderboard.totalDriftScore * 1.0 +
-      findLeaderboard.wins * 800 +
-      findLeaderboard.totalXp * 0.3 +
-      findLeaderboard.matchesPlayed * 10;
-
-    const updatedLeaderboard = await this.leaderboardModel.findByIdAndUpdate(
+    const updatedLeaderboardDoc = await this.leaderboardModel.findByIdAndUpdate(
       id,
       {
-        totalDriftScore: findLeaderboard.totalDriftScore,
-        totalXp: findLeaderboard.totalXp,
-        matchesPlayed: findLeaderboard.matchesPlayed,
-        wins: findLeaderboard.wins,
-        leaderboardScore: findLeaderboard.leaderboardScore,
+        totalDriftScore: findLeaderboardDoc.totalDriftScore,
+        totalXp: findLeaderboardDoc.totalXp,
+        matchesPlayed: findLeaderboardDoc.matchesPlayed,
+        wins: findLeaderboardDoc.wins,
+        leaderboardScore: findLeaderboardDoc.leaderboardScore,
       },
       { returnDocument: 'after' },
     );
 
-    // console.log('updatedLeaderboard: ', updatedLeaderboard);
+    // console.log('updatedLeaderboardDoc: ', updatedLeaderboardDoc);
 
-    return updatedLeaderboard;
+    return updatedLeaderboardDoc;
   }
 
   async delete(id: string): Promise<LeaderboardDocument | null> {

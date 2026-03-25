@@ -4,7 +4,6 @@ import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 export enum LeaderboardScope {
   GLOBAL = 0,
   MODE = 1,
-  FRIEND = 2,
 }
 
 @Schema({
