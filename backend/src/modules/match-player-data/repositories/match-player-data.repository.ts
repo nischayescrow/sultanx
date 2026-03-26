@@ -24,7 +24,7 @@ export class MatchPlayerDataRepository {
   ) {}
 
   async create(
-    data: CreateMatchPlayerDataDto,
+    data: CreateMatchPlayerDataDto & { user_id: string },
   ): Promise<MatchPlayerDataDocument> {
     const matchPlayer = new this.matchPlayerDataModel(data);
     return await matchPlayer.save();

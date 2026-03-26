@@ -33,24 +33,6 @@ export class User {
   @Prop({ type: Number, enum: UserStatus, default: UserStatus.NOTACTIVE })
   status: number;
 
-  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
-  friends: Types.ObjectId[];
-
-  @Prop({
-    type: [{ type: SchemaTypes.ObjectId, ref: 'FriendReq' }],
-    default: [],
-  })
-  sentFriendRequests: Types.ObjectId[];
-
-  @Prop({
-    type: [{ type: SchemaTypes.ObjectId, ref: 'FriendReq' }],
-    default: [],
-  })
-  receviedFriendRequests: Types.ObjectId[];
-
-  @Prop({ type: [{ type: SchemaTypes.ObjectId, ref: 'User' }], default: [] })
-  recent_players: Types.ObjectId[];
-
   createdAt?: Date;
   updatedAt?: Date;
 }

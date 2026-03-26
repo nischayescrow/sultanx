@@ -3,29 +3,19 @@ import { UserService } from './user.service';
 import { UserController } from './user.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { User, UserSchema } from './schemas/user.schema';
-import { FriendReq, FriendReqSchema } from './schemas/friendReq.schema';
-import { FriendReqService } from './friendReq.service';
 import { UserRepository } from './repositories/user.repository';
-import { FriendReqRepository } from './repositories/friendRequest.repository';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { RecentPlayerService } from './recentPlayer.service';
+import { FriendReqModule } from '../friend-req/friend-req.module';
 
 @Module({
   imports: [
-    MongooseModule.forFeature([
-      { name: User.name, schema: UserSchema },
-      { name: FriendReq.name, schema: FriendReqSchema },
-    ]),
+    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
     forwardRef(() => GameSettingModule),
+    forwardRef(() => FriendReqModule),
   ],
   controllers: [UserController],
-  providers: [
-    UserService,
-    FriendReqService,
-    UserRepository,
-    FriendReqRepository,
-    RecentPlayerService,
-  ],
-  exports: [UserService, FriendReqService, RecentPlayerService],
+  providers: [UserService, UserRepository],
+  exports: [UserService],
 })
 export class UserModule {}

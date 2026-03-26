@@ -4,13 +4,14 @@ import { SocketController } from './socket.controller';
 import { SocketGateway } from '../../common/gateway/socket.gateway';
 import { AuthModule } from '../auth/auth.module';
 import { UserModule } from '../user/user.module';
-import { FriendService } from './friend.service';
 import { ClientConfigModule } from '../client-config/client-config.module';
+import { FriendReqService } from '../friend-req/friend-req.service';
+import { FriendReqModule } from '../friend-req/friend-req.module';
 
 @Module({
-  imports: [AuthModule, UserModule, ClientConfigModule],
+  imports: [AuthModule, UserModule, ClientConfigModule, FriendReqModule],
   controllers: [SocketController],
-  providers: [SocketService, SocketGateway, FriendService],
+  providers: [SocketService, SocketGateway],
   exports: [SocketService, SocketGateway],
 })
 export class SocketModule {}

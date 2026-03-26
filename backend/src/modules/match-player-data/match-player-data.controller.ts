@@ -9,10 +9,13 @@ import {
   HttpStatus,
   HttpCode,
   Query,
+  Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
 import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
+import type { Request } from 'express';
 
 @Controller('match-player-data')
 export class MatchPlayerDataController {
@@ -40,8 +43,18 @@ export class MatchPlayerDataController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto) {
-    return this.matchPlayerDataService.create(createMatchPlayerDataDto);
+  create(
+    @Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto,
+    @Req() req: Request,
+  ) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.matchPlayerDataService.create(
+      req.user.id,
+      createMatchPlayerDataDto,
+    );
   }
 
   @Patch('update/:id')

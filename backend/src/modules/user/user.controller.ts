@@ -22,10 +22,7 @@ import { RecentPlayerService } from './recentPlayer.service';
 
 @Controller('user')
 export class UserController {
-  constructor(
-    private readonly userService: UserService,
-    private readonly recentPlayerService: RecentPlayerService,
-  ) {}
+  constructor(private readonly userService: UserService) {}
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
@@ -49,8 +46,13 @@ export class UserController {
     @Query('page') page: number,
     @Query('all') all: boolean,
     @Query('pass') pass: boolean,
+    @Req() req: Request,
   ) {
-    return this.userService.search(text, limit, page, all, pass);
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.userService.search(req.user.id, text, limit, page, all, pass);
   }
 
   @Post('create')
@@ -71,59 +73,13 @@ export class UserController {
     return this.userService.deleteById(id.trim());
   }
 
-  // Friends
-  @Get('friends/status')
-  @HttpCode(HttpStatus.OK)
-  async getFriendsLiveStatus(@Req() req: Request) {
-    if (!req.user || !req.user.id) {
-      throw new UnauthorizedException();
-    }
-    return await this.userService.getFriendsList(req.user.id);
-  }
-
-  // Friend request
-  @Get('friend/requests')
-  @HttpCode(HttpStatus.OK)
-  async getUserFriendReqs(
-    @Req() req: Request,
-    @Query('type') reqType: 'sent' | 'received',
-  ) {
-    if (!req.user || !req.user.id) {
-      throw new UnauthorizedException();
-    }
-
-    if (reqType === 'sent') {
-      return await this.userService.getUserSentReq(req.user.id);
-    }
-
-    if (reqType === 'received') {
-      return await this.userService.getUserReceivedReq(req.user.id);
-    }
-
-    throw new BadRequestException('Invalid request type!');
-  }
-
-  // Unfriend request
-  @Get('friend/remove/:friend_id')
-  @HttpCode(HttpStatus.OK)
-  async removeFriend(
-    @Req() req: Request,
-    @Param('friend_id') friend_id: string,
-  ) {
-    if (!req.user || !req.user.id) {
-      throw new UnauthorizedException();
-    }
-
-    return await this.userService.removeFriend(req.user.id, friend_id);
-  }
-
   //Recent players
-  @Get('get/recent-players')
-  @HttpCode(HttpStatus.OK)
-  async getRecentPlayers(@Req() req: Request) {
-    if (!req.user || !req.user.id) {
-      throw new UnauthorizedException();
-    }
-    return await this.recentPlayerService.getRecentPlayer(req.user.id);
-  }
+  // @Get('get/recent-players')
+  // @HttpCode(HttpStatus.OK)
+  // async getRecentPlayers(@Req() req: Request) {
+  //   if (!req.user || !req.user.id) {
+  //     throw new UnauthorizedException();
+  //   }
+  //   return await this.recentPlayerService.getRecentPlayer(req.user.id);
+  // }
 }

@@ -4,12 +4,6 @@ import { RedisController } from './redis.controller';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from './redis.constant';
 import { SocketGateway } from '../../common/gateway/socket.gateway';
-import { TokenService } from '../auth/token.service';
-import { FriendService } from '../socket/friend.service';
-import { AuthService } from '../auth/auth.service';
-import { SocketService } from '../socket/socket.service';
-import { UserService } from '../user/user.service';
-import { FriendReqService } from '../user/friendReq.service';
 import { SocketModule } from '../socket/socket.module';
 
 // export const REDIS_CLIENT = 'REDIS_CLIENT';

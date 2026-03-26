@@ -12,8 +12,8 @@ import { forwardRef, Inject } from '@nestjs/common';
 import { REDIS_CLIENT } from '../../modules/redis/redis.constant';
 import { TokenService } from 'src/modules/auth/token.service';
 import { AuthService } from 'src/modules/auth/auth.service';
-import { FriendService } from 'src/modules/socket/friend.service';
 import { SocketService } from 'src/modules/socket/socket.service';
+import { FriendReqService } from 'src/modules/friend-req/friend-req.service';
 
 export enum SocketStatus {
   DISCONNECTED = 'disconnected',
@@ -29,7 +29,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @Inject(TokenService) private readonly tokenService: TokenService,
     @Inject(AuthService) private readonly authService: AuthService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    @Inject(FriendService) private readonly friendService: FriendService,
+    @Inject(FriendReqService) private readonly friendService: FriendReqService,
     @Inject(SocketService) private readonly socketService: SocketService,
   ) {}
 
@@ -192,14 +192,14 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
-  //<=================== Friend Events ===================>
+  //<=================== Undermaintenance Events ===================>
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: { version: number }) {
     await this.socketService.checkUnderMaintainanceStatus(client, payload);
     return { ok: true };
   }
 
-  //<=================== Friend Events ===================>
+  //<=================== Player Heartbeat Events ===================>
   // @SubscribeMessage('player:connected')
   // async playerConnecte(client: Socket, payload: any) {
   //   //This is heartbeat for online user, here client must send tick every 5/10 seconds
@@ -231,6 +231,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //   return { ok: true };
   // }
 
+  //<=================== Friend request Events ===================>
   @SubscribeMessage('friend:request:send')
   async sentFriendReq(
     client: Socket,

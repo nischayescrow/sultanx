@@ -3,16 +3,13 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsOptional,
   IsString,
   Min,
 } from 'class-validator';
 import { DoNotFinishReason } from '../schemas/match-players-data.schema';
 
 export class CreateMatchPlayerDataDto {
-  @IsNotEmpty()
-  @IsString()
-  user_id: string;
-
   @IsNotEmpty()
   @IsString()
   match_id: string;
@@ -39,9 +36,10 @@ export class CreateMatchPlayerDataDto {
   @Min(1)
   finish_time_ms: number;
 
+  @IsOptional()
   @IsNotEmpty()
   @IsEnum(DoNotFinishReason)
-  dnf_reason: number;
+  dnf_reason?: number;
 
   @IsNotEmpty()
   @IsNumber()

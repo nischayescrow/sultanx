@@ -18,22 +18,22 @@ import {
   UserProj,
 } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
-import { FriendReqRepository } from './repositories/friendRequest.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { SessionHash } from '../auth/types/auth.type';
-import { FriendReqStatus } from './schemas/friendReq.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
+import { FriendReqService } from '../friend-req/friend-req.service';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepo: UserRepository,
-    private readonly friendReqRepo: FriendReqRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => FriendReqService))
+    private readonly friendReqService: FriendReqService,
   ) {}
 
   async findById(id: string, all: boolean = false, pass: boolean = false) {
@@ -101,6 +101,7 @@ export class UserService {
   }
 
   async search(
+    user_id: string,
     text: string,
     limit: number = 10,
     page: number = 1,
@@ -108,7 +109,13 @@ export class UserService {
     pass: boolean = false,
   ) {
     try {
-      const findUsers = await this.userRepo.search(text, limit, page, all);
+      const findUsers = await this.userRepo.search(
+        user_id,
+        text,
+        limit,
+        page,
+        all,
+      );
 
       // console.log(findUsers);
 
@@ -256,346 +263,6 @@ export class UserService {
       }
 
       return UserOnlineStatus.ONLINE;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  //Friend CRUD
-  async addFriend(id: string, friendId: string) {
-    try {
-      const findUser = await this.findById(id);
-      const findFriend = await this.findById(friendId);
-
-      if (!findUser || !findFriend) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      await this.userRepo.addValInSetField(id, 'friends', friendId);
-
-      return {
-        message: 'Friends added successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async removeFriend(id: string, friend_id: string) {
-    try {
-      const findUser = await this.findById(id);
-      const findFriend = await this.findById(friend_id);
-
-      if (!findUser || !findFriend || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      const getUserFriend = await this.getFriendsList(findUser.data.id);
-
-      if (
-        !getUserFriend ||
-        !getUserFriend.data ||
-        getUserFriend.data.length <= 0
-      ) {
-        throw new BadRequestException('User do no have any friends to remove!');
-      } else {
-        const findFriend = getUserFriend.data.filter(
-          (frn) => frn.friend_id === friend_id,
-        );
-
-        if (!findFriend) {
-          throw new BadRequestException(
-            'User do no have any friends to with given id!',
-          );
-        }
-
-        // remove friend from sender one who request
-        await this.userRepo.removeValInSetField(id, 'friends', friend_id);
-
-        // remove user from friend's account
-        await this.userRepo.removeValInSetField(friend_id, 'friends', id);
-
-        return {
-          message: 'Friends removed successfully',
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  //Friend: sentFriendRequests
-  async addSentFriendReq(id: string, requestId: string) {
-    try {
-      const findUser = await this.findById(id);
-      const findReq = await this.friendReqRepo.findById(requestId);
-
-      if (!findUser) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      if (!findReq) {
-        throw new NotFoundException('Request do not found!');
-      }
-
-      await this.userRepo.addValInSetField(id, 'sentFriendRequests', requestId);
-
-      return {
-        message: 'sentFriendRequests added successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async removeSentFriendReq(id: string, requestId: string) {
-    try {
-      const findUser = await this.findById(id);
-      const findReq = await this.friendReqRepo.findById(requestId);
-
-      if (!findUser) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      if (!findReq) {
-        throw new NotFoundException('Request do not found!');
-      }
-
-      await this.userRepo.removeValInSetField(
-        id,
-        'sentFriendRequests',
-        requestId,
-      );
-
-      return {
-        message: 'sentFriendRequests removed successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  //Friend: receivedFriendRequests
-  async addReceviedFriendReq(id: string, requestId: string) {
-    try {
-      const findUser = await this.findById(id);
-      const findReq = await this.friendReqRepo.findById(requestId);
-
-      if (!findUser) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      if (!findReq) {
-        throw new NotFoundException('Request do not found!');
-      }
-
-      await this.userRepo.addValInSetField(
-        id,
-        'receviedFriendRequests',
-        requestId,
-      );
-
-      return {
-        message: 'receviedFriendRequests added successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async removeReceviedFriendReq(id: string, requestId: string) {
-    try {
-      const findUser = await this.findById(id);
-      const findReq = await this.friendReqRepo.findById(requestId);
-
-      if (!findUser) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      if (!findReq) {
-        throw new NotFoundException('Request do not found!');
-      }
-
-      await this.userRepo.removeValInSetField(
-        id,
-        'receviedFriendRequests',
-        requestId,
-      );
-
-      console.log('receviedFriendRequests removed successfully');
-
-      return {
-        message: 'receviedFriendRequests removed successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  //Friend: getFriendsOnlineStatus
-  async getFriendsList(id: string) {
-    try {
-      const findFriends = await this.userRepo.getFriends(id);
-
-      // console.log('getFriendsOnlineStatus-findFriends', findFriends);
-
-      if (!findFriends) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      if (findFriends && findFriends.friends.length <= 0) {
-        return {
-          data: [],
-        };
-      }
-
-      const friendsStatus: FrinedsListType[] = [];
-
-      for (let frn of findFriends.friends) {
-        const frnStatus = await this.getUserOnlineStatus(frn.id);
-
-        // console.log('frnStatus: ', frnStatus);
-
-        if (frnStatus !== null) {
-          friendsStatus.push({
-            friend_id: frn.id,
-            first_name: frn.first_name,
-            last_name: frn.last_name,
-            email: frn.email,
-            picture: frn.picture,
-            liveStatus: frnStatus,
-          });
-        }
-      }
-
-      return {
-        data: friendsStatus,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  //Friend: User requests
-  async getUserSentReq(id: string) {
-    try {
-      const findUser = await this.userRepo.findById(id, true);
-
-      let data: FriendReqType[] = [];
-
-      if (!findUser) {
-        return null;
-      }
-
-      if (
-        findUser &&
-        findUser.sentFriendRequests &&
-        findUser.sentFriendRequests.length > 0
-      ) {
-        for (let frnReq of findUser.sentFriendRequests) {
-          const findReq = await this.friendReqRepo.findById(String(frnReq));
-          if (!findReq || findReq.status !== FriendReqStatus.PENDING) continue;
-
-          const receiver = await this.userRepo.findById(
-            String(findReq.receiver_id),
-          );
-
-          if (!receiver) {
-            throw new InternalServerErrorException('Invalid Receiver Id!');
-          }
-
-          data.push({
-            id: findReq.id,
-            receiver: {
-              id: receiver.id,
-              first_name: receiver.first_name,
-              last_name: receiver.last_name,
-              email: receiver.email,
-              email_verified: receiver.email_verified,
-              picture: receiver.picture,
-            },
-            status: findReq.status,
-            createdAt: findReq.createdAt,
-            updatedAt: findReq.updatedAt,
-          });
-        }
-      } else {
-        data = [];
-      }
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async getUserReceivedReq(id: string) {
-    try {
-      const findUser = await this.userRepo.findById(id, true);
-
-      let data: FriendReqType[] = [];
-
-      if (!findUser) {
-        return null;
-      }
-
-      if (
-        findUser &&
-        findUser.receviedFriendRequests &&
-        findUser.receviedFriendRequests.length > 0
-      ) {
-        for (let frnReq of findUser.receviedFriendRequests) {
-          const findReq = await this.friendReqRepo.findById(String(frnReq));
-          if (
-            !findReq ||
-            findReq.status === FriendReqStatus.NOTSEND ||
-            findReq.status === FriendReqStatus.ACCEPTED ||
-            findReq.status === FriendReqStatus.REJECTED
-          ) {
-            continue;
-          }
-
-          const sender = await this.userRepo.findById(
-            String(findReq.sender_id),
-          );
-
-          if (!sender) {
-            throw new InternalServerErrorException('Invalid Sender Id!');
-          }
-
-          data.push({
-            id: findReq.id,
-            sender: {
-              id: sender.id,
-              first_name: sender.first_name,
-              last_name: sender.last_name,
-              email: sender.email,
-              email_verified: sender.email_verified,
-              picture: sender.picture,
-            },
-            status: findReq.status,
-            createdAt: findReq.createdAt,
-            updatedAt: findReq.updatedAt,
-          });
-        }
-      } else {
-        data = [];
-      }
-
-      return {
-        data,
-      };
     } catch (error) {
       console.log(error);
       throw error;

@@ -2,14 +2,13 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum FriendReqStatus {
-  NOTSEND = 0,
-  SENT = 1,
-  ACCEPTED = 2,
-  REJECTED = 3,
-  PENDING = 4,
+  PENDING = 0,
+  ACCEPTED = 1,
+  REJECTED = 2,
 }
 
 @Schema({
+  collection: 'friend-req',
   timestamps: true,
 })
 export class FriendReq {
@@ -22,7 +21,7 @@ export class FriendReq {
   @Prop({
     type: Number,
     enum: FriendReqStatus,
-    default: FriendReqStatus.NOTSEND,
+    default: FriendReqStatus.PENDING,
   })
   status: number;
 
