@@ -89,7 +89,7 @@ export class FriendReqRepository {
 
     const data: GetUserReceivedReqs[] = requests.map((rq) => ({
       id: rq.id,
-      sender: String(rq.receiver_id),
+      sender: String(rq.sender_id),
       status: rq.status,
       createdAt: rq.createdAt,
       updatedAt: rq.updatedAt,
