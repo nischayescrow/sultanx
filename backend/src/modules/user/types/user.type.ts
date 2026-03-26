@@ -36,6 +36,7 @@ export interface findByIdResType {
   password?: string;
   email_verified?: boolean;
   picture?: string;
+  avatar_id?: number;
   status?: UserStatus;
   friends?: findByIdResType[];
   sentFriendRequests?: FriendReqType[];
@@ -57,5 +58,6 @@ export interface FrinedsListType {
   last_name: string;
   email: string;
   picture: string;
+  avatar_id?: number;
   liveStatus: UserOnlineStatus;
 }

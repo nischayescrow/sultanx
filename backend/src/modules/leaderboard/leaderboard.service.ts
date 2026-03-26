@@ -285,6 +285,7 @@ export class LeaderboardService {
             last_name: findUser.data.last_name,
             email: findUser.data.email,
             picture: findUser.data.picture,
+            avatar_id: findUser.data.avatar_id,
             totalDriftScore: doc.totalDriftScore,
             totalXp: doc.totalXp,
             matchesPlayed: doc.matchesPlayed,

@@ -30,6 +30,9 @@ export class User {
   @Prop({ type: String, required: false })
   picture: string;
 
+  @Prop({ type: Number, required: true, default: 0 })
+  avatar_id: number;
+
   @Prop({ type: Number, enum: UserStatus, default: UserStatus.NOTACTIVE })
   status: number;
 

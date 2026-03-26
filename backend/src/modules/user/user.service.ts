@@ -53,6 +53,7 @@ export class UserService {
         email: findUser.email,
         email_verified: findUser.email_verified,
         picture: findUser.picture,
+        avatar_id: findUser.avatar_id,
         status: findUser.status,
         createdAt: findUser.createdAt,
       };
@@ -87,6 +88,7 @@ export class UserService {
         email: findUser.email,
         email_verified: findUser.email_verified,
         picture: findUser.picture,
+        avatar_id: findUser.avatar_id,
         status: findUser.status,
         createdAt: findUser.createdAt,
       };
@@ -131,6 +133,7 @@ export class UserService {
           email: usr.email,
           email_verified: usr.email_verified,
           picture: usr.picture,
+          avatar_id: usr.avatar_id,
           status: usr.status,
         };
       });
@@ -200,6 +203,7 @@ export class UserService {
           email: updated.email,
           email_verified: updated.email_verified,
           picture: updated.picture,
+          avatar_id: updated.avatar_id,
           status: updated.status,
         },
       };

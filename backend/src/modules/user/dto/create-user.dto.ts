@@ -3,6 +3,7 @@ import {
   IsEmail,
   IsEnum,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
 } from 'class-validator';
@@ -26,14 +27,16 @@ export class CreateUserDto {
   password?: string;
 
   @IsOptional()
-  @IsNotEmpty()
   @IsBoolean()
   email_verified?: boolean;
 
   @IsOptional()
-  @IsNotEmpty()
   @IsString()
   picture?: string;
+
+  @IsOptional()
+  @IsNumber()
+  avatar_id?: number;
 
   @IsOptional()
   @IsEnum(UserStatus)

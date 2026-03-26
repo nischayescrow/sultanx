@@ -139,6 +139,7 @@ export class FriendReqService {
           last_name: findUser.data.last_name,
           email: findUser.data.email,
           picture: findUser.data.picture,
+          avatar_id: findUser.data.avatar_id,
           liveStatus,
         };
       }),
@@ -166,6 +167,7 @@ export class FriendReqService {
             last_name: findUser.data.last_name,
             email: findUser.data.email,
             email_verified: findUser.data.email_verified,
+            avatar_id: findUser.data.avatar_id,
             picture: findUser.data.picture,
           },
           status: rq.status,
@@ -197,6 +199,7 @@ export class FriendReqService {
             last_name: findUser.data.last_name,
             email: findUser.data.email,
             email_verified: findUser.data.email_verified,
+            avatar_id: findUser.data.avatar_id,
             picture: findUser.data.picture,
           },
           status: rq.status,

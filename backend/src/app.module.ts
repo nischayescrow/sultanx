@@ -26,6 +26,7 @@ import { MatchHistoryModule } from './modules/match-history/match-history.module
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
 import { MatchPlayerDataModule } from './modules/match-player-data/match-player-data.module';
 import { FriendReqModule } from './modules/friend-req/friend-req.module';
+import { RecentPlayerModule } from './modules/recent-player/recent-player.module';
 
 @Module({
   imports: [
@@ -88,6 +89,7 @@ import { FriendReqModule } from './modules/friend-req/friend-req.module';
     LeaderboardModule,
     MatchPlayerDataModule,
     FriendReqModule,
+    RecentPlayerModule,
   ],
   controllers: [AppController],
   providers: [AppService],

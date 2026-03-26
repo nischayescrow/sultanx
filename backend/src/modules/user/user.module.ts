@@ -5,7 +5,6 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { User, UserSchema } from './schemas/user.schema';
 import { UserRepository } from './repositories/user.repository';
 import { GameSettingModule } from '../game-setting/game-setting.module';
-import { RecentPlayerService } from './recentPlayer.service';
 import { FriendReqModule } from '../friend-req/friend-req.module';
 
 @Module({
