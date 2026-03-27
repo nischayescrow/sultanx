@@ -9,6 +9,7 @@ import {
   Leaderboard,
   LeaderboardDocument,
   LeaderboardScope,
+  LeaderboardTimeFilters,
 } from '../schemas/leaderboard.schema';
 import { CreateLeaderboardDto } from '../dto/create-leaderboard.dto';
 import { UpdateLeaderboardDto } from '../dto/update-leaderboard.dto';
@@ -98,17 +99,17 @@ export class LeaderboardRepository {
       }
     }
 
-    console.log('data: ', data);
+    // console.log('data: ', data);
 
     let findLeaderboardDoc = (await this.findById(id)) as LeaderboardDocument;
 
-    console.log('findLeaderboardDoc: ', findLeaderboardDoc);
+    // console.log('findLeaderboardDoc: ', findLeaderboardDoc);
 
-    console.log('Old score: ', findLeaderboardDoc.leaderboardScore);
+    // console.log('Old score: ', findLeaderboardDoc.leaderboardScore);
 
     findLeaderboardDoc = Object.assign(findLeaderboardDoc, data);
 
-    console.log('updatedData: ', findLeaderboardDoc);
+    // console.log('updatedData: ', findLeaderboardDoc);
 
     const newScore =
       findLeaderboardDoc.totalDriftScore * 1.0 +
@@ -116,7 +117,7 @@ export class LeaderboardRepository {
       findLeaderboardDoc.totalXp * 0.3 +
       findLeaderboardDoc.matchesPlayed * 10;
 
-    console.log('New score: ', newScore);
+    // console.log('New score: ', newScore);
 
     const updatedLeaderboardDoc = await this.leaderboardModel.findByIdAndUpdate(
       id,
@@ -127,7 +128,7 @@ export class LeaderboardRepository {
       { returnDocument: 'after' },
     );
 
-    console.log('updatedLeaderboardDoc: ', updatedLeaderboardDoc);
+    // console.log('updatedLeaderboardDoc: ', updatedLeaderboardDoc);
 
     return updatedLeaderboardDoc;
   }

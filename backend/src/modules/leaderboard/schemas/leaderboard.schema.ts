@@ -6,6 +6,12 @@ export enum LeaderboardScope {
   MODE = 1,
 }
 
+export enum LeaderboardTimeFilters {
+  DAILY = 0,
+  WEEKLY = 1,
+  MONTHLY = 2,
+}
+
 @Schema({
   collection: 'leaderboard',
   timestamps: true,

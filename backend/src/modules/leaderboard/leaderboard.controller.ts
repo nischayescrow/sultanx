@@ -14,6 +14,11 @@ import {
 import { LeaderboardService } from './leaderboard.service';
 import { CreateLeaderboardDto } from './dto/create-leaderboard.dto';
 import { UpdateLeaderboardDto } from './dto/update-leaderboard.dto';
+import {
+  LeaderboardScope,
+  LeaderboardTimeFilters,
+} from './schemas/leaderboard.schema';
+import { isObjectIdOrHexString } from 'mongoose';
 
 @Controller('leaderboard')
 export class LeaderboardController {
@@ -65,11 +70,41 @@ export class LeaderboardController {
   @Get('table')
   @HttpCode(HttpStatus.OK)
   getLeaderboardTable(
-    @Query('scope') scope: number,
+    @Query('scope') scope: LeaderboardScope,
     @Query('limit') limit: number,
     @Query('page') page: number,
     @Query('mode') mode?: string,
+    @Query('filter') filter?: LeaderboardTimeFilters,
   ) {
-    return this.leaderboardService.getLeaderboard(scope, limit, page, mode);
+    // Query parameters validation
+    if (![0, 1].includes(scope)) {
+      throw new BadRequestException('Scope must be from [0, 1]');
+    } else {
+      if (scope === LeaderboardScope.GLOBAL) {
+        if (mode !== undefined) {
+          throw new BadRequestException('Game mode is not required!');
+        }
+      }
+
+      if (scope === LeaderboardScope.MODE) {
+        if (mode === undefined) {
+          throw new BadRequestException('Game mode is required!');
+        } else if (!isObjectIdOrHexString(mode)) {
+          throw new BadRequestException('invalid game mode id!');
+        }
+      }
+    }
+
+    if (filter !== undefined && ![0, 1, 2].includes(filter)) {
+      throw new BadRequestException('Filter must be from [0, 1, 2]');
+    }
+
+    return this.leaderboardService.getLeaderboard(
+      scope,
+      limit,
+      page,
+      mode,
+      filter,
+    );
   }
 }

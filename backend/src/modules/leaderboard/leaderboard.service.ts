@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { CreateLeaderboardDto } from './dto/create-leaderboard.dto';
@@ -11,14 +13,19 @@ import {
   Leaderboard,
   LeaderboardDocument,
   LeaderboardScope,
+  LeaderboardTimeFilters,
 } from './schemas/leaderboard.schema';
 import { isObjectIdOrHexString } from 'mongoose';
 import { GlobalLeaderboardDoc } from './types/leaderboard.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
+import { randomUUID } from 'crypto';
 
 @Injectable()
 export class LeaderboardService {
   constructor(
+    @Inject(REDIS_CLIENT) private redis: Redis,
     private readonly leaderboardRepo: LeaderboardRepository,
     private readonly userService: UserService,
     private readonly gameModeService: GamemodeService,
@@ -176,11 +183,7 @@ export class LeaderboardService {
 
   async updateById(id: string, updateLeaderboardDto: UpdateLeaderboardDto) {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid leaderboard id!');
-      }
+      const findDoc = await this.findById(id);
 
       await this.leaderboardRepo.update(id, updateLeaderboardDto);
 
@@ -222,43 +225,48 @@ export class LeaderboardService {
     limit: number,
     page: number,
     mode?: string,
+    filter?: LeaderboardTimeFilters,
   ) {
-    if (![0, 1].includes(scope)) {
-      throw new BadRequestException('Scope musr be from [0, 1]');
-    }
-
     let leaderBoard: {
-      data: LeaderboardDocument[];
+      data: LeaderboardDocument[] | Partial<LeaderboardDocument>[];
       total: number;
     } = {
       data: [],
       total: 0,
     };
 
-    if (scope === 0) {
-      if (mode !== undefined) {
-        throw new BadRequestException('Game mode is not required!');
-      }
+    if (filter !== undefined) {
+      // From redis
 
-      leaderBoard = await this.leaderboardRepo.getLeaderboard(
+      const redisData = await this.getTimeBasedLeaderboard(
         scope,
-        limit,
-        page,
-      );
-    } else if (scope === 1) {
-      if (mode === undefined) {
-        throw new BadRequestException('Game mode is required!');
-      } else if (!isObjectIdOrHexString(mode)) {
-        throw new BadRequestException('invalid game mode id!');
-      } else if (mode !== undefined) {
-        await this.gameModeService.findById(mode);
-      }
-      leaderBoard = await this.leaderboardRepo.getLeaderboard(
-        scope,
+        filter,
         limit,
         page,
         mode,
       );
+
+      console.log('redisData: ', redisData);
+
+      leaderBoard = redisData;
+    } else {
+      // From mongoDB
+      if (scope === 0) {
+        leaderBoard = await this.leaderboardRepo.getLeaderboard(
+          scope,
+          limit,
+          page,
+        );
+      } else if (scope === 1) {
+        if (mode) await this.gameModeService.findById(mode);
+
+        leaderBoard = await this.leaderboardRepo.getLeaderboard(
+          scope,
+          limit,
+          page,
+          mode,
+        );
+      }
     }
 
     if (!leaderBoard || leaderBoard.data.length <= 0) {
@@ -267,13 +275,14 @@ export class LeaderboardService {
 
     if (leaderBoard && leaderBoard.data.length > 0) {
       const data: GlobalLeaderboardDoc[] = await Promise.all(
-        leaderBoard.data.map(async (doc, inx) => {
+        leaderBoard.data.map(async (doc: LeaderboardDocument, inx: number) => {
           const findUser = await this.userService.findById(
             String(doc.user_id),
             true,
           );
 
           if (!findUser || !findUser.data) {
+            console.log(String(doc.user_id));
             throw new BadRequestException('User do not found!');
           }
 
@@ -302,5 +311,260 @@ export class LeaderboardService {
         page,
       };
     }
+  }
+
+  // Helper functions
+  async updateTimeBasedLeaderboard(data: {
+    user_id: string;
+    scope: number;
+    driftScore: number;
+    xp: number;
+    isWin: boolean;
+    game_mode?: string;
+  }) {
+    const players: {
+      user_id: string;
+      scope: number;
+      driftScore: number;
+      xp: number;
+      isWin: boolean;
+      game_mode?: string;
+    }[] = [
+      {
+        user_id: '69aa6bfd3d1cc3638a33fceb',
+        scope: 0,
+        driftScore: 12450,
+        xp: 28900,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fcec',
+        scope: 0,
+        driftScore: 8750,
+        xp: 15600,
+        isWin: false,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fced',
+        scope: 0,
+        driftScore: 15200,
+        xp: 32400,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fcee',
+        scope: 0,
+        driftScore: 6300,
+        xp: 9800,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fcef',
+        scope: 0,
+        driftScore: 9800,
+        xp: 21400,
+        isWin: false,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fcf0',
+        scope: 0,
+        driftScore: 11200,
+        xp: 18700,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd01',
+        scope: 0,
+        driftScore: 14500,
+        xp: 31200,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd02',
+        scope: 0,
+        driftScore: 7200,
+        xp: 13400,
+        isWin: false,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd03',
+        scope: 0,
+        driftScore: 16800,
+        xp: 29500,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd04',
+        scope: 0,
+        driftScore: 8900,
+        xp: 16700,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd05',
+        scope: 0,
+        driftScore: 10300,
+        xp: 22100,
+        isWin: false,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd06',
+        scope: 0,
+        driftScore: 13700,
+        xp: 27800,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd07',
+        scope: 0,
+        driftScore: 6400,
+        xp: 11900,
+        isWin: false,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd08',
+        scope: 0,
+        driftScore: 15900,
+        xp: 33600,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd09',
+        scope: 0,
+        driftScore: 8100,
+        xp: 14800,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd0a',
+        scope: 0,
+        driftScore: 12100,
+        xp: 25300,
+        isWin: false,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd0b',
+        scope: 0,
+        driftScore: 9400,
+        xp: 19200,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd0c',
+        scope: 0,
+        driftScore: 17600,
+        xp: 34100,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd0d',
+        scope: 0,
+        driftScore: 7500,
+        xp: 12900,
+        isWin: false,
+      },
+      {
+        user_id: '69aa6bfd3d1cc3638a33fd0e',
+        scope: 0,
+        driftScore: 10800,
+        xp: 20400,
+        isWin: true,
+      },
+      {
+        user_id: '69aa6ca0f5919110129ac1e8',
+        scope: 0,
+        driftScore: 13200,
+        xp: 26700,
+        isWin: true,
+      },
+    ];
+
+    await Promise.all(
+      players.map(async (pl) => {
+        await Promise.all(
+          // ['daily', 'weekly', 'monthly'].map(async (flt) => {
+          ['monthly', 'monthly', 'monthly', 'monthly'].map(async (flt) => {
+            const scoreKey = `leaderBoard:${pl.scope}${pl.game_mode ? `:${pl.game_mode}` : ''}:${flt}:score`;
+            const statsKey = `leaderBoard:${pl.scope}${pl.game_mode ? `:${pl.game_mode}` : ''}:${flt}:stats:${pl.user_id}`;
+
+            console.log('scoreKey: ', scoreKey);
+            console.log('statsKey: ', statsKey);
+
+            const newScore =
+              pl.driftScore * 1.0 + (pl.isWin ? 800 : 0) + pl.xp * 0.3 + 10;
+
+            console.log('newScore: ', newScore);
+
+            await this.redis.hincrby(
+              statsKey,
+              `totalDriftScore`,
+              pl.driftScore,
+            );
+
+            await this.redis.hincrby(statsKey, 'totalXp', pl.xp);
+
+            await this.redis.hincrby(statsKey, `matchesPlayed`, 1);
+
+            if (pl.isWin) {
+              await this.redis.hincrby(statsKey, `wins`, 1);
+            }
+
+            const updatedScore = await this.redis.hincrby(
+              statsKey,
+              `leaderboardScore`,
+              newScore,
+            );
+            console.log('updatedScore: ', updatedScore);
+
+            await this.redis.zadd(scoreKey, updatedScore, pl.user_id);
+          }),
+        );
+      }),
+    );
+
+    return { ok: true };
+  }
+
+  async getTimeBasedLeaderboard(
+    scope: number,
+    filter: LeaderboardTimeFilters,
+    limit: number,
+    page: number,
+    game_mode?: string,
+  ) {
+    const FILTERS = ['daily', 'weekly', 'monthly'];
+
+    const scoreKey = `leaderBoard:${scope}${game_mode ? `:${game_mode}` : ''}:${FILTERS[filter]}:score`;
+    const statsKey = `leaderBoard:${scope}${game_mode ? `:${game_mode}` : ''}:${FILTERS[filter]}:stats`;
+    const start = (page - 1) * limit;
+    const end = start + limit;
+
+    console.log('scoreKey', scoreKey);
+
+    const totalPlayers = await this.redis.zcard(scoreKey);
+
+    const players = await this.redis.zrevrange(
+      scoreKey,
+      start,
+      end,
+      'WITHSCORES',
+    );
+
+    const data: Partial<LeaderboardDocument>[] = [];
+
+    for (let i = 0; i < players.length; i += 2) {
+      const playerStat = await this.redis.hgetall(`${statsKey}:${players[i]}`);
+      const plData: Record<string, string | number> = {
+        user_id: players[i],
+      };
+
+      Object.keys(playerStat).map((key) => {
+        plData[key] = parseFloat(playerStat[key]);
+      });
+
+      data.push(plData);
+    }
+
+    return { data, total: totalPlayers };
   }
 }
