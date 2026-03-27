@@ -107,4 +107,24 @@ export class LeaderboardController {
       filter,
     );
   }
+
+  // @Post('update/score')
+  // @HttpCode(HttpStatus.CREATED)
+  // updateScore(
+  //   @Body()
+  //   data: {
+  //     user_id: string;
+  //     scope: number;
+  //     game_mode?: string;
+  //     driftScore: number;
+  //     xp: number;
+  //     isWin: boolean;
+  //   },
+  // ) {
+  //   if (data.scope === 1 && data.game_mode === undefined) {
+  //     throw new BadRequestException('game node required!');
+  //   }
+
+  //   return this.leaderboardService.updateTimeBasedLeaderboard(data);
+  // }
 }

@@ -332,147 +332,168 @@ export class LeaderboardService {
     }[] = [
       {
         user_id: '69aa6bfd3d1cc3638a33fceb',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 12450,
         xp: 28900,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fcec',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 8750,
         xp: 15600,
         isWin: false,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fced',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 15200,
         xp: 32400,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fcee',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 6300,
         xp: 9800,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fcef',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 9800,
         xp: 21400,
         isWin: false,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fcf0',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 11200,
         xp: 18700,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd01',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 14500,
         xp: 31200,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd02',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 7200,
         xp: 13400,
         isWin: false,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd03',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 16800,
         xp: 29500,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd04',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 8900,
         xp: 16700,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd05',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 10300,
         xp: 22100,
         isWin: false,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd06',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 13700,
         xp: 27800,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd07',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 6400,
         xp: 11900,
         isWin: false,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd08',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 15900,
         xp: 33600,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd09',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 8100,
         xp: 14800,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd0a',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 12100,
         xp: 25300,
         isWin: false,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd0b',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 9400,
         xp: 19200,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd0c',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 17600,
         xp: 34100,
         isWin: true,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd0d',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 7500,
         xp: 12900,
         isWin: false,
       },
       {
         user_id: '69aa6bfd3d1cc3638a33fd0e',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 10800,
         xp: 20400,
         isWin: true,
       },
       {
         user_id: '69aa6ca0f5919110129ac1e8',
-        scope: 0,
+        game_mode: '69aecc56411bd36e86411b8c',
+        scope: 1,
         driftScore: 13200,
         xp: 26700,
         isWin: true,
@@ -483,7 +504,15 @@ export class LeaderboardService {
       players.map(async (pl) => {
         await Promise.all(
           // ['daily', 'weekly', 'monthly'].map(async (flt) => {
-          ['monthly', 'monthly', 'monthly', 'monthly'].map(async (flt) => {
+          [
+            'daily',
+            'weekly',
+            'weekly',
+            'monthly',
+            'monthly',
+            'monthly',
+            'monthly',
+          ].map(async (flt) => {
             const scoreKey = `leaderBoard:${pl.scope}${pl.game_mode ? `:${pl.game_mode}` : ''}:${flt}:score`;
             const statsKey = `leaderBoard:${pl.scope}${pl.game_mode ? `:${pl.game_mode}` : ''}:${flt}:stats:${pl.user_id}`;
 
@@ -507,6 +536,8 @@ export class LeaderboardService {
 
             if (pl.isWin) {
               await this.redis.hincrby(statsKey, `wins`, 1);
+            } else {
+              await this.redis.hincrby(statsKey, `wins`, 0);
             }
 
             const updatedScore = await this.redis.hincrby(
@@ -537,7 +568,7 @@ export class LeaderboardService {
     const scoreKey = `leaderBoard:${scope}${game_mode ? `:${game_mode}` : ''}:${FILTERS[filter]}:score`;
     const statsKey = `leaderBoard:${scope}${game_mode ? `:${game_mode}` : ''}:${FILTERS[filter]}:stats`;
     const start = (page - 1) * limit;
-    const end = start + limit;
+    const end = start + limit - 1;
 
     console.log('scoreKey', scoreKey);
 
