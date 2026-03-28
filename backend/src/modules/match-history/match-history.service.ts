@@ -93,7 +93,9 @@ export class MatchHistoryService {
       );
 
       if (findmatch) {
-        throw new BadRequestException('Match with room id already exist!');
+        return {
+          match_id: findmatch.id,
+        };
       }
 
       // Game mode validation
