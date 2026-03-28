@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { FriendReq, FriendReqSchema } from './schemas/friend-req.schema';
 import { UserModule } from '../user/user.module';
 import { FriendReqRepository } from './repository/friend-req.repository';
+import { RecentPlayerModule } from '../recent-player/recent-player.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { FriendReqRepository } from './repository/friend-req.repository';
       { name: FriendReq.name, schema: FriendReqSchema },
     ]),
     forwardRef(() => UserModule),
+    forwardRef(() => RecentPlayerModule),
   ],
   controllers: [FriendReqController],
   providers: [FriendReqService, FriendReqRepository],

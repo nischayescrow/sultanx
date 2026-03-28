@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { RecentPlayerService } from './recent-player.service';
 import { RecentPlayerController } from './recent-player.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -8,13 +8,15 @@ import {
 } from './schemas/recent-player.schema';
 import { RecentPlayerRepository } from './repositories/recent-player.repository';
 import { UserModule } from '../user/user.module';
+import { FriendReqModule } from '../friend-req/friend-req.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: RecentPlayer.name, schema: RecentPlayerSchema },
     ]),
-    UserModule,
+    forwardRef(() => UserModule),
+    forwardRef(() => FriendReqModule),
   ],
   controllers: [RecentPlayerController],
   providers: [RecentPlayerService, RecentPlayerRepository],

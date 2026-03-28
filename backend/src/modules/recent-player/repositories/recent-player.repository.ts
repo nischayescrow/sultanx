@@ -21,7 +21,6 @@ export class RecentPlayerRepository {
   constructor(
     @InjectModel(RecentPlayer.name)
     private readonly recentPlayerModel: Model<RecentPlayerDocument>,
-    private readonly userSerivce: UserService,
   ) {}
 
   async create(
@@ -50,7 +49,7 @@ export class RecentPlayerRepository {
 
     const findPlayers = await this.recentPlayerModel
       .find({
-        user_id,
+        $or: [{ user_id }, { recent_player_id: user_id }],
       })
       .limit(limit)
       .skip(skip)
@@ -60,6 +59,18 @@ export class RecentPlayerRepository {
       total: totalPlayers,
       data: findPlayers,
     };
+  }
+
+  async findByRecentPlayerId(
+    user_id: string,
+    recent_player_id: string,
+  ): Promise<RecentPlayerDocument | null> {
+    const findPlayer = await this.recentPlayerModel.findOne({
+      user_id,
+      recent_player_id,
+    });
+
+    return findPlayer;
   }
 
   async update(

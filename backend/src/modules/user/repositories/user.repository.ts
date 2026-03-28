@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { User, UserDocument, UserStatus } from '../schemas/user.schema';
+import { User, UserAccStatus, UserDocument } from '../schemas/user.schema';
 import { FriendReqService } from 'src/modules/friend-req/friend-req.service';
 
 @Injectable()
@@ -29,7 +29,7 @@ export class UserRepository {
           $and: [{ email }],
         }
       : {
-          $and: [{ email }, { status: UserStatus.ACTIVE }],
+          $and: [{ email }, { acc_status: UserAccStatus.ACTIVE }],
         };
 
     const findUser = await this.userModel.findOne(findQuery);
@@ -42,20 +42,12 @@ export class UserRepository {
   }
 
   async findById(id: string, all: boolean = false) {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid user id!');
-    }
-
-    // console.log('findById: ', id);
-
     const findQuery = all
       ? {
           _id: id,
         }
       : {
-          $and: [{ _id: id }, { status: UserStatus.ACTIVE }],
+          $and: [{ _id: id }, { acc_status: UserAccStatus.ACTIVE }],
         };
 
     const findUser = await this.userModel.findOne(findQuery);
@@ -102,7 +94,7 @@ export class UserRepository {
                 { email: { $regex: text, $options: 'i' } },
               ],
             },
-            { status: UserStatus.ACTIVE },
+            { acc_status: UserAccStatus.ACTIVE },
           ],
         };
 

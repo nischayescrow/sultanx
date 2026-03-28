@@ -1,5 +1,5 @@
 import { Types } from 'mongoose';
-import { UserStatus } from '../schemas/user.schema';
+import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
 import { FriendReqStatus } from 'src/modules/friend-req/schemas/friend-req.schema';
 
 export interface UserProj {
@@ -10,10 +10,9 @@ export interface UserProj {
   password?: 0 | 1;
   email_verified?: 0 | 1;
   picture?: 0 | 1;
-  status?: 0 | 1;
-  friends?: 0 | 1;
-  sentFriendRequests?: 0 | 1;
-  receviedFriendRequests?: 0 | 1;
+  avatar_id?: 0 | 1;
+  acc_status?: 0 | 1;
+  live_status?: 0 | 1;
   createdAt?: 0 | 1;
   updatedAt?: 0 | 1;
 }
@@ -37,11 +36,10 @@ export interface findByIdResType {
   email_verified?: boolean;
   picture?: string;
   avatar_id?: number;
-  status?: UserStatus;
-  friends?: findByIdResType[];
-  sentFriendRequests?: FriendReqType[];
-  receviedFriendRequests?: FriendReqType[];
-  recent_players?: Types.ObjectId[];
+  totalCoins?: number;
+  totalXp?: number;
+  acc_status?: UserAccStatus;
+  live_status?: UserLiveStatus;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -49,7 +47,8 @@ export interface findByIdResType {
 export enum UserOnlineStatus {
   OFFLINE = 0,
   ONLINE = 1,
-  IN_MATCH = 2,
+  IN_GAME = 2,
+  IN_PRIVATE_ROOM = 3,
 }
 
 export interface FrinedsListType {

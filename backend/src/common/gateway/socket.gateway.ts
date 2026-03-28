@@ -14,6 +14,8 @@ import { TokenService } from 'src/modules/auth/token.service';
 import { AuthService } from 'src/modules/auth/auth.service';
 import { SocketService } from 'src/modules/socket/socket.service';
 import { FriendReqService } from 'src/modules/friend-req/friend-req.service';
+import { UserService } from 'src/modules/user/user.service';
+import { UserLiveStatus } from 'src/modules/user/schemas/user.schema';
 
 export enum SocketStatus {
   DISCONNECTED = 'disconnected',
@@ -31,6 +33,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(FriendReqService) private readonly friendService: FriendReqService,
     @Inject(SocketService) private readonly socketService: SocketService,
+    @Inject(UserService) private readonly userService: UserService,
   ) {}
 
   @WebSocketServer()
@@ -39,34 +42,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   private playerStatusTime: NodeJS.Timeout;
 
   // <=================== Redis operations ===================>
-  async addUserIntoRedis(socket_id: string, user_id: string) {
-    // Redis:userData
-    await this.redis.hset(`sessions:${user_id}`, {
-      socket_id: socket_id,
-      socketStatus: SocketStatus.CONNECTED,
-      lastSeen: Date.now(),
-    });
-
-    await this.redis.hexpire(
-      `sessions:${user_id}`,
-      15 * 60,
-      'FIELDS',
-      3,
-      'socket_id',
-      'socketStatus',
-      'lastSeen',
-    );
-
-    // Redis:Socket
-    await this.redis.set(`sockets:${socket_id}`, user_id, 'EX', 15 * 60);
-    // await this.redis.set(`sockets:${socket_id}`, user_id);
-
-    //Redis:online total users
-    await this.redis.set(`online:${user_id}`, user_id, 'EX', 15 * 60);
-    // await this.redis.set(`online:${user_id}`, user_id);
-  }
-
-  async removeUser(client: Socket) {
+  async removeSessionFromRedis(client: Socket) {
     if (client) client.disconnect();
 
     //Clear Redis:userData
@@ -80,9 +56,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     //Clear Redis:Socket
     await this.redis.del(`sockets:${client?.id}`);
 
-    //Clear Redis:online total users
-    await this.redis.del(`online:${client?.data.user}`);
-
     delete client?.data.user;
   }
 
@@ -93,7 +66,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const token =
         client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-      // console.log('token: ', token);
+      console.log('token: ', token);
 
       if (!token) {
         client.emit('message', {
@@ -138,28 +111,48 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.data.user = userData.user.id;
 
       // Only one user per session allows if user connect with another socket/session we end old one and start new one
-      const oldUserSocket = await this.redis.hget(
-        `sessions:${client.data.user}`,
-        'socket_id',
-      );
+      // const oldUserSocket = await this.redis.hget(
+      //   `sessions:${client.data.user}`,
+      //   'socket_id',
+      // );
 
-      if (oldUserSocket && oldUserSocket !== client.id) {
-        const sockets = await this.server.fetchSockets();
+      // if (oldUserSocket && oldUserSocket !== client.id) {
+      //   const sockets = await this.server.fetchSockets();
 
-        const targetSocket = sockets.find((s) => s.id === oldUserSocket);
+      //   const targetSocket = sockets.find((s) => s.id === oldUserSocket);
 
-        if (targetSocket) targetSocket.disconnect();
-      }
+      //   if (targetSocket) targetSocket.disconnect();
+      // }
 
       // Add user to redis
-      await this.addUserIntoRedis(client.id, client.data.user);
+      await this.redis.hset(`sessions:${client.data.user}`, {
+        socket_id: client.id,
+        socketStatus: SocketStatus.CONNECTED,
+        lastSeen: Date.now(),
+      });
 
-      // if (this.playerStatusTime) clearTimeout(this.playerStatusTime);
+      await this.redis.hexpire(
+        `sessions:${client.data.user}`,
+        15 * 60,
+        'FIELDS',
+        3,
+        'socket_id',
+        'socketStatus',
+        'lastSeen',
+      );
 
-      // this.playerStatusTime = setTimeout(async () => {
-      //   await this.removeUser(client);
-      //   client.emit('player:logout');
-      // }, 20000);
+      // Redis:Socket
+      await this.redis.set(
+        `sockets:${client.id}`,
+        client.data.user,
+        'EX',
+        15 * 60,
+      );
+
+      // update user live_status
+      await this.userService.updateById(client.data.user, {
+        live_status: UserLiveStatus.ONLINE,
+      });
 
       console.log('Client connected: ', client.id);
     } catch (error) {
@@ -180,11 +173,13 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         SocketStatus.DISCONNECTED,
       );
 
-      //wait for 20 seconds if user reconnect again other wise remove user from redis
-      // await this.addUserIntoRedis(client.id, client.data.user);
+      // update user live_status
+      await this.userService.updateById(client.data.user, {
+        live_status: UserLiveStatus.OFFLINE,
+      });
 
       this.playerStatusTime = setTimeout(async () => {
-        await this.removeUser(client);
+        await this.removeSessionFromRedis(client);
       }, 20000);
     } catch (error) {
       console.log(error);
@@ -198,38 +193,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     await this.socketService.checkUnderMaintainanceStatus(client, payload);
     return { ok: true };
   }
-
-  //<=================== Player Heartbeat Events ===================>
-  // @SubscribeMessage('player:connected')
-  // async playerConnecte(client: Socket, payload: any) {
-  //   //This is heartbeat for online user, here client must send tick every 5/10 seconds
-  //   // otherwise we wait for 20 seconds then remove user from redis and mark user as offline.
-  //   if (this.playerStatusTime) clearTimeout(this.playerStatusTime);
-
-  //   console.log('checking player status...');
-
-  //   const session = await this.redis.hget(
-  //     `sessions:${client.data.user}`,
-  //     'socket_id',
-  //   );
-
-  //   if (!session) {
-  //     await this.removeUser(client);
-  //     return;
-  //   }
-
-  //   // update user with new TTL to redis for anonther 20 seconds
-  //   await this.addUserIntoRedis(client.id, client.data.user);
-
-  //   this.playerStatusTime = setTimeout(async () => {
-  //     client.disconnect();
-  //     client.emit('player:logout');
-  //   }, 20000);
-
-  //   console.log('player:connected');
-
-  //   return { ok: true };
-  // }
 
   //<=================== Friend request Events ===================>
   @SubscribeMessage('friend:request:send')

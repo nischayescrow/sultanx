@@ -14,19 +14,24 @@ import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
 import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
 import { MatchHistoryService } from '../match-history/match-history.service';
+import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { RecentActivityType } from '../recent-player/schemas/recent-player.schema';
 
 @Injectable()
 export class MatchPlayerDataService {
   constructor(
-    private readonly matchPLayerDataRepo: MatchPlayerDataRepository,
+    private readonly matchPlayerDataRepo: MatchPlayerDataRepository,
     private readonly gameModeService: GamemodeService,
     private readonly userService: UserService,
     private readonly matchHistoryService: MatchHistoryService,
+    private readonly recentPlayerService: RecentPlayerService,
   ) {}
+
+  private addRecentPlayerTime: NodeJS.Timeout | null = null;
 
   async findById(id: string) {
     try {
-      const findPlayer = await this.matchPLayerDataRepo.findById(id);
+      const findPlayer = await this.matchPlayerDataRepo.findById(id);
 
       // console.log('findById', findMatch);
 
@@ -65,7 +70,7 @@ export class MatchPlayerDataService {
 
   async findByUserId(id: string) {
     try {
-      const findMatchs = await this.matchPLayerDataRepo.findByUserId(id);
+      const findMatchs = await this.matchPlayerDataRepo.findByUserId(id);
 
       // console.log('findById', findMatch);
 
@@ -116,7 +121,7 @@ export class MatchPlayerDataService {
           throw new BadRequestException('Invalid user id!');
         }
 
-        findPlayers = await this.matchPLayerDataRepo.findByUserIdAndMatchId(
+        findPlayers = await this.matchPlayerDataRepo.findByUserIdAndMatchId(
           user_id,
           match_id,
         );
@@ -149,7 +154,7 @@ export class MatchPlayerDataService {
           data,
         };
       } else {
-        findPlayers = await this.matchPLayerDataRepo.findByMatchId(match_id);
+        findPlayers = await this.matchPlayerDataRepo.findByMatchId(match_id);
 
         if (!findPlayers || findPlayers.length <= 0) {
           throw new NotFoundException('Players data do not found!');
@@ -187,6 +192,82 @@ export class MatchPlayerDataService {
     }
   }
 
+  async getMatchScoreBoard(match_id: string) {
+    try {
+      const findPlayers =
+        await this.matchPlayerDataRepo.findByMatchId(match_id);
+
+      // console.log('findById', findMatch);
+
+      if (!findPlayers || findPlayers.length <= 0) {
+        throw new NotFoundException('Player data do not found!');
+      }
+
+      const data = await Promise.all(
+        findPlayers.map(async (usr) => {
+          const findUser = await this.userService.findById(String(usr.user_id));
+
+          if (!findUser || !findUser.data) {
+            throw new NotFoundException('User do not found!');
+          }
+
+          return {
+            user_id: findUser.data.user_id,
+            first_name: findUser.data.first_name,
+            last_name: findUser.data.last_name,
+            drift_score: usr.drift_score,
+            xp: usr.xp,
+            coins: usr.coins,
+          };
+        }),
+      );
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async addRecentPlayers(match_id: string) {
+    console.log('addRecentPlayers-triggered');
+    const findMatch = await this.matchHistoryService.findById(match_id);
+
+    console.log('findMatch:', findMatch);
+
+    if (!findMatch) {
+      throw new NotFoundException('Match do not found!');
+    }
+
+    const findPlayers = await this.matchPlayerDataRepo.findByMatchId(match_id);
+
+    console.log('findPlayers:', findPlayers);
+
+    if (findPlayers && findPlayers.length > 0) {
+      const users = findPlayers.map((u) => String(u.user_id));
+      console.log('users: ', users);
+
+      for (let usr of users) {
+        const filteredUsers = users.filter((u) => u !== usr);
+        console.log('filteredUsers: ', filteredUsers);
+
+        for (let fUser of filteredUsers) {
+          const data = await this.recentPlayerService.create(usr, {
+            recent_player_id: fUser,
+            recent_activity: RecentActivityType.MATCH,
+            meta_data: {
+              match_id,
+            },
+          });
+
+          console.log('fUser:', fUser, 'data: ', data);
+        }
+      }
+    }
+  }
+
   async create(
     user_id: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
@@ -208,52 +289,60 @@ export class MatchPlayerDataService {
         throw new NotFoundException('Match do not found!');
       }
 
-      const findPlayers = await this.matchPLayerDataRepo.findByMatchId(
-        createMatchPlayerDataDto.match_id,
-      );
+      // const findPlayers = await this.matchPlayerDataRepo.findByMatchId(
+      //   createMatchPlayerDataDto.match_id,
+      // );
 
-      if (findPlayers && findPlayers.length > 0) {
-        const dupPLayer = findPlayers.filter(
-          (pl) => String(pl.user_id) === user_id,
-        );
+      // if (findPlayers && findPlayers.length > 0) {
+      //   const dupPLayer = findPlayers.filter(
+      //     (pl) => String(pl.user_id) === user_id,
+      //   );
 
-        if (dupPLayer && dupPLayer.length > 0) {
-          throw new BadRequestException('Player data for match already exist!');
-        }
+      //   if (dupPLayer && dupPLayer.length > 0) {
+      //     throw new BadRequestException('Player data for match already exist!');
+      //   }
 
-        const dupPosition = findPlayers.some(
-          (pl) => pl.position === createMatchPlayerDataDto.position,
-        );
+      //   const dupPosition = findPlayers.some(
+      //     (pl) => pl.position === createMatchPlayerDataDto.position,
+      //   );
 
-        if (dupPosition) {
-          throw new BadRequestException(
-            'Player can not have same position in match!',
-          );
-        }
-      }
+      //   if (dupPosition) {
+      //     throw new BadRequestException(
+      //       'Player can not have same position in match!',
+      //     );
+      //   }
+      // }
 
-      if (createMatchPlayerDataDto.is_master) {
-        const isMasterExist =
-          findPlayers && findPlayers.filter((pl) => pl.is_master === true);
+      // if (createMatchPlayerDataDto.is_master) {
+      //   const isMasterExist =
+      //     findPlayers && findPlayers.filter((pl) => pl.is_master === true);
 
-        if (isMasterExist && isMasterExist.length > 0) {
-          throw new BadRequestException('Master already exist in match!');
-        }
-      }
+      //   if (isMasterExist && isMasterExist.length > 0) {
+      //     throw new BadRequestException('Master already exist in match!');
+      //   }
+      // }
 
-      if (
-        !createMatchPlayerDataDto.finished &&
-        createMatchPlayerDataDto.dnf_reason === DoNotFinishReason.NONE
-      ) {
-        throw new BadRequestException(
-          'If player has not finished the race then must have dnf_reason!',
-        );
-      }
+      // if (
+      //   !createMatchPlayerDataDto.finished &&
+      //   createMatchPlayerDataDto.dnf_reason === DoNotFinishReason.NONE
+      // ) {
+      //   throw new BadRequestException(
+      //     'If player has not finished the race then must have dnf_reason!',
+      //   );
+      // }
 
-      await this.matchPLayerDataRepo.create({
+      await this.matchPlayerDataRepo.create({
         user_id,
         ...createMatchPlayerDataDto,
       });
+
+      //add all other players in recent players list
+      if (!this.addRecentPlayerTime) {
+        this.addRecentPlayerTime = setTimeout(
+          () => this.addRecentPlayers(findMatch.data.id),
+          15 * 1000,
+        );
+      }
 
       return {
         message: 'Player data added successfully',
@@ -275,7 +364,7 @@ export class MatchPlayerDataService {
         throw new NotFoundException('Players data do not found!');
       }
 
-      const findPlayers = await this.matchPLayerDataRepo.findByMatchId(
+      const findPlayers = await this.matchPlayerDataRepo.findByMatchId(
         String(findPlayerData.data.match_id),
       );
 
@@ -305,7 +394,7 @@ export class MatchPlayerDataService {
         );
       }
 
-      await this.matchPLayerDataRepo.update(id, updateMatchHistoryDto);
+      await this.matchPlayerDataRepo.update(id, updateMatchHistoryDto);
 
       return {
         status: true,
@@ -323,7 +412,7 @@ export class MatchPlayerDataService {
 
       // console.log('UpdateId: ', id);
 
-      await this.matchPLayerDataRepo.delete(id);
+      await this.matchPlayerDataRepo.delete(id);
 
       return {
         message: 'Player data deleted successfully',

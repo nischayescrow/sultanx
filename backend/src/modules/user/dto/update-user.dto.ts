@@ -1,8 +1,7 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { CreateUserDto } from './create-user.dto';
 import { Types } from 'mongoose';
-import { IsOptional } from 'class-validator';
+import { IsEnum, IsOptional } from 'class-validator';
+import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
 
-export class UpdateUserDto extends PartialType(CreateUserDto) {
-
-}
+export class UpdateUserDto extends PartialType(CreateUserDto) {}

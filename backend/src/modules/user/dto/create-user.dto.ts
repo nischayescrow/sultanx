@@ -7,7 +7,7 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
-import { UserStatus } from '../schemas/user.schema';
+import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
 
 export class CreateUserDto {
   @IsNotEmpty()
@@ -39,6 +39,18 @@ export class CreateUserDto {
   avatar_id?: number;
 
   @IsOptional()
-  @IsEnum(UserStatus)
-  status?: UserStatus;
+  @IsEnum(UserLiveStatus)
+  live_status?: UserLiveStatus;
+
+  @IsOptional()
+  @IsEnum(UserAccStatus)
+  acc_status?: UserAccStatus;
+
+  @IsOptional()
+  @IsNumber()
+  totalCoins?: number;
+
+  @IsOptional()
+  @IsNumber()
+  totalXp?: number;
 }

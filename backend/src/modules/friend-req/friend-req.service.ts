@@ -7,7 +7,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { Types } from 'mongoose';
+import { isObjectIdOrHexString, Types } from 'mongoose';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import { UserService } from '../user/user.service';
 import { FriendReqStatus } from './schemas/friend-req.schema';
@@ -16,6 +16,7 @@ import { UpdateFriendReqDto } from './dto/update-friend-req.dto';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
+import { RecentPlayerService } from '../recent-player/recent-player.service';
 
 @Injectable()
 export class FriendReqService {
@@ -24,6 +25,8 @@ export class FriendReqService {
     private readonly friendReqRepo: FriendReqRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    @Inject(forwardRef(() => RecentPlayerService))
+    private readonly recentPlayerService: RecentPlayerService,
   ) {}
 
   async create(createFriendReqDto: CreateFriendReqDto) {
@@ -60,6 +63,12 @@ export class FriendReqService {
 
   async findById(id: string) {
     try {
+      const isObjectId = isObjectIdOrHexString(id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid request id!');
+      }
+
       const findReq = await this.friendReqRepo.findById(id);
 
       if (!findReq) {
@@ -90,6 +99,33 @@ export class FriendReqService {
 
       if (!findReq) {
         throw new NotFoundException('Request do not found!');
+      }
+
+      // Remove recent players from from sender and receiver after become friend
+      if (updateFriendReqDto.status === FriendReqStatus.ACCEPTED) {
+        const getSenderRecentPlayers =
+          await this.recentPlayerService.findByRecentPlayerId(
+            String(findReq.sender_id),
+            String(findReq.receiver_id),
+          );
+
+        if (getSenderRecentPlayers && getSenderRecentPlayers.data) {
+          await this.recentPlayerService.deleteById(
+            getSenderRecentPlayers.data.id,
+          );
+        }
+
+        const getReceiverRecentPlayers =
+          await this.recentPlayerService.findByRecentPlayerId(
+            String(findReq.receiver_id),
+            String(findReq.sender_id),
+          );
+
+        if (getReceiverRecentPlayers && getReceiverRecentPlayers.data) {
+          await this.recentPlayerService.deleteById(
+            getReceiverRecentPlayers.data.id,
+          );
+        }
       }
 
       await this.friendReqRepo.update(id, updateFriendReqDto);
@@ -129,10 +165,7 @@ export class FriendReqService {
         if (!findUser || !findUser.data) {
           throw new NotFoundException('User do not found!');
         }
-
-        const liveStatus = await this.userService.getUserOnlineStatus(
-          findUser.data.id,
-        );
+        
         return {
           friend_id: findUser.data.id,
           first_name: findUser.data.first_name,
@@ -140,7 +173,7 @@ export class FriendReqService {
           email: findUser.data.email,
           picture: findUser.data.picture,
           avatar_id: findUser.data.avatar_id,
-          liveStatus,
+          live_status: findUser.data.live_status,
         };
       }),
     );
@@ -166,7 +199,6 @@ export class FriendReqService {
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
             email: findUser.data.email,
-            email_verified: findUser.data.email_verified,
             avatar_id: findUser.data.avatar_id,
             picture: findUser.data.picture,
           },
@@ -341,9 +373,10 @@ export class FriendReqService {
               last_name: sender.data.last_name,
               email: sender.data.email,
               picture: sender.data.picture,
+              avatar_id: sender.data.avatar_id,
             },
           },
-          message: `Friend request received from "${findUser.data.first_name + ' ' + findUser.data.last_name}"`,
+          message: `Friend request received from ${findUser.data.first_name + ' ' + findUser.data.last_name}.`,
         });
 
         await this.friendReqRepo.update(String(friendRequest.id), {

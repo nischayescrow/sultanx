@@ -41,6 +41,12 @@ export class MatchPlayerDataController {
     return this.matchPlayerDataService.findByMatchId(id.trim(), user_id);
   }
 
+  @Get('scoardboard/:match_id')
+  @HttpCode(HttpStatus.OK)
+  getMatchScoreBoard(@Param('match_id') match_id: string) {
+    return this.matchPlayerDataService.getMatchScoreBoard(match_id.trim());
+  }
+
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   create(

@@ -14,15 +14,14 @@ import {
   SessionStatus,
   verifySessionRes,
 } from './types/auth.type';
-import { UserDocument, UserStatus } from '../user/schemas/user.schema';
+import { UserAccStatus } from '../user/schemas/user.schema';
 import { CreateUserDto } from '../user/dto/create-user.dto';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import * as bcrypt from 'bcrypt';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { randomUUID } from 'crypto';
-import { SocketStatus } from '../../common/gateway/socket.gateway';
-import { OAuth2Client } from 'google-auth-library';
+import { findByIdResType } from '../user/types/user.type';
 
 @Injectable()
 export class AuthService {
@@ -192,7 +191,7 @@ export class AuthService {
         throw new BadRequestException('User is not registered!');
       }
 
-      if (findUser.data.status !== UserStatus.ACTIVE) {
+      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active!');
       }
 
@@ -240,8 +239,9 @@ export class AuthService {
           email_verified: findUser.data.email_verified,
           picture: findUser.data.picture,
           avatar_id: findUser.data.avatar_id,
-          status: findUser.data.status,
-          createdAt: findUser.data.createdAt,
+          totalCoins: findUser.data.totalCoins,
+          totalXp: findUser.data.totalXp,
+          live_status: findUser.data.live_status,
         },
         access_token,
         refresh_token,
@@ -274,7 +274,9 @@ export class AuthService {
         throw new UnauthorizedException('Incorrect credentials!');
       }
 
-      if (findUser.data.status !== UserStatus.ACTIVE) {
+      console.log('findUser.data: ', findUser.data);
+
+      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
       }
 
@@ -313,6 +315,7 @@ export class AuthService {
       const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
       // console.log('refresh_token_hashed: ', refresh_token_hashed);
 
+      //Store session data in redis
       await this.redis.hset(`sessions:${findUser.data.id}`, {
         session_id: createdSession,
         user_id: findUser.data.id,
@@ -327,19 +330,30 @@ export class AuthService {
         7 * 24 * 60 * 60 * 1000,
       );
 
+      const data: findByIdResType = {
+        id: findUserById.data.id,
+        first_name: findUserById.data.first_name,
+        last_name: findUserById.data.last_name,
+        email: findUserById.data.email,
+        email_verified: findUserById.data.email_verified,
+        picture: findUserById.data.picture,
+        avatar_id: findUserById.data.avatar_id,
+        totalCoins: findUserById.data.totalCoins,
+        totalXp: findUserById.data.totalXp,
+        live_status: findUserById.data.live_status,
+      };
+
+      //Update & Store user data in redis for 4 hr
+      await this.redis.set(
+        `userData:${data.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         message: 'You have logged in successfully',
-        user: {
-          id: findUserById.data.id,
-          first_name: findUserById.data.first_name,
-          last_name: findUserById.data.last_name,
-          email: findUserById.data.email,
-          email_verified: findUserById.data.email_verified,
-          picture: findUserById.data.picture,
-          avatar_id: findUserById.data.avatar_id,
-          status: findUserById.data.status,
-          createdAt: findUserById.data.createdAt,
-        },
+        data,
         access_token,
         refresh_token,
       };
@@ -427,7 +441,7 @@ export class AuthService {
 
       return {
         message: 'You have logged in successfully',
-        user: {
+        data: {
           id: userData.user.id,
           first_name: userData.user.first_name,
           last_name: userData.user.last_name,
@@ -435,8 +449,9 @@ export class AuthService {
           email_verified: userData.user.email_verified,
           picture: userData.user.picture,
           avatar_id: userData.user.avatar_id,
-          status: userData.user.status,
-          createdAt: userData.user.createdAt,
+          totalCoins: userData.user.totalCoins,
+          totalXp: userData.user.totalXp,
+          live_status: userData.user.live_status,
         },
         access_token: new_access_token,
         refresh_token: new_refresh_token,

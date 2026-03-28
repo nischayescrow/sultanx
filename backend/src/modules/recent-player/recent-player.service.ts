@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,12 +9,16 @@ import { CreateRecentPlayerDto } from './dto/create-recent-player.dto';
 import { UpdateRecentPlayerDto } from './dto/update-recent-player.dto';
 import { RecentPlayerRepository } from './repositories/recent-player.repository';
 import { UserService } from '../user/user.service';
+import { FriendReqService } from '../friend-req/friend-req.service';
 
 @Injectable()
 export class RecentPlayerService {
   constructor(
     private readonly recentPlayerRepo: RecentPlayerRepository,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    @Inject(forwardRef(() => FriendReqService))
+    private readonly friendReqService: FriendReqService,
   ) {}
 
   async findAllRecentPlayers(user_id: string, limit: number, page: number) {
@@ -48,6 +54,7 @@ export class RecentPlayerService {
             email: findUser.data.email,
             picture: findUser.data.picture,
             avatar_id: findUser.data.avatar_id,
+            live_status: findUser.data.live_status,
           };
         }),
       );
@@ -63,12 +70,33 @@ export class RecentPlayerService {
     try {
       const MAX_RECENT_PLAYERS_ALLOWED: number = 50;
 
+      if (user_id === createRecentPlayerDto.recent_player_id) {
+        return {
+          status: false,
+          message: 'Player itself',
+        };
+      }
+
       const findPlayer = await this.userService.findById(
         createRecentPlayerDto.recent_player_id,
       );
 
       if (!findPlayer) {
         throw new NotFoundException('User do not found!');
+      }
+
+      // check if recent player is friend or not
+      const getUserFriends = await this.friendReqService.getAllFriend(user_id);
+
+      const isFriend = getUserFriends.data.filter(
+        (frn) => frn.friend_id === createRecentPlayerDto.recent_player_id,
+      );
+
+      if (isFriend && isFriend.length > 0) {
+        return {
+          status: false,
+          message: 'Recent Player is friend',
+        };
       }
 
       const currRecentPlayers =
@@ -80,8 +108,13 @@ export class RecentPlayerService {
           createRecentPlayerDto.recent_player_id,
       );
 
+      console.log('isExit: ', isExit);
+
       if (isExit && isExit.length > 0) {
-        throw new BadRequestException('Recent player already exist!');
+        return {
+          status: false,
+          message: 'Recent Player already exist',
+        };
       }
 
       if (
@@ -97,7 +130,7 @@ export class RecentPlayerService {
       await this.recentPlayerRepo.create({ user_id, ...createRecentPlayerDto });
 
       return {
-        message: 'Recent player created successfully',
+        status: true,
       };
     } catch (error) {
       console.log(error);
@@ -111,6 +144,35 @@ export class RecentPlayerService {
 
       if (!findPlayer) {
         throw new NotFoundException('User do not found!');
+      }
+
+      const data = {
+        id: findPlayer.id,
+        user_id: findPlayer.user_id,
+        recent_player_id: findPlayer.recent_player_id,
+        recent_activity: findPlayer.recent_activity,
+        meta_data: findPlayer.meta_data,
+        createdAt: findPlayer.createdAt,
+      };
+
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByRecentPlayerId(user_id: string, recent_player_id: string) {
+    try {
+      const findPlayer = await this.recentPlayerRepo.findByRecentPlayerId(
+        user_id,
+        recent_player_id,
+      );
+
+      if (!findPlayer) {
+        return {
+          data: null,
+        };
       }
 
       const data = {

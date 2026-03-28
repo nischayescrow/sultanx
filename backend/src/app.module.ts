@@ -27,6 +27,8 @@ import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
 import { MatchPlayerDataModule } from './modules/match-player-data/match-player-data.module';
 import { FriendReqModule } from './modules/friend-req/friend-req.module';
 import { RecentPlayerModule } from './modules/recent-player/recent-player.module';
+import { PlayerlevelModule } from './modules/playerlevel/playerlevel.module';
+import { CarModule } from './modules/car/car.module';
 
 @Module({
   imports: [
@@ -90,6 +92,8 @@ import { RecentPlayerModule } from './modules/recent-player/recent-player.module
     MatchPlayerDataModule,
     FriendReqModule,
     RecentPlayerModule,
+    CarModule,
+    PlayerlevelModule,
   ],
   controllers: [AppController],
   providers: [AppService],

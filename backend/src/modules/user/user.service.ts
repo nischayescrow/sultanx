@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
-import { UserStatus } from './schemas/user.schema';
+import { UserAccStatus } from './schemas/user.schema';
 import { UpdateUserDto } from './dto/update-user.dto';
 import * as bcrypt from 'bcrypt';
 import {
@@ -21,26 +21,41 @@ import { UserRepository } from './repositories/user.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { SessionHash } from '../auth/types/auth.type';
-import { GameSettingService } from '../game-setting/game-setting.service';
-import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
-import { FriendReqService } from '../friend-req/friend-req.service';
+import { isObjectIdOrHexString } from 'mongoose';
+// import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepo: UserRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    @Inject(forwardRef(() => GameSettingService))
-    private readonly gameSettingService: GameSettingService,
-    @Inject(forwardRef(() => FriendReqService))
-    private readonly friendReqService: FriendReqService,
+    // @Inject(forwardRef(() => GameSettingService))
+    // private readonly gameSettingService: GameSettingService,
   ) {}
 
   async findById(id: string, all: boolean = false, pass: boolean = false) {
     try {
+      const isObjectId = isObjectIdOrHexString(id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid user id!');
+      }
+
+      //Get user from redis if exist
+      const getUserFromRedis = await this.redis.get(`userData:${id}`);
+
+      if (getUserFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getUserFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findUser = await this.userRepo.findById(id, all);
 
-      // console.log('findUser-findById', findUser);
+      console.log('findUser-findById', findUser);
 
       if (!findUser) {
         return { data: null };
@@ -54,9 +69,19 @@ export class UserService {
         email_verified: findUser.email_verified,
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
-        status: findUser.status,
-        createdAt: findUser.createdAt,
+        totalCoins: findUser.totalCoins,
+        totalXp: findUser.totalXp,
+        acc_status: findUser.acc_status,
+        live_status: findUser.live_status,
       };
+
+      //Store user data in redis for 4 hr
+      await this.redis.set(
+        `userData:${findUser.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       if (pass) data.password = findUser.password;
 
@@ -89,8 +114,10 @@ export class UserService {
         email_verified: findUser.email_verified,
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
-        status: findUser.status,
-        createdAt: findUser.createdAt,
+        totalCoins: findUser.totalCoins,
+        totalXp: findUser.totalXp,
+        acc_status: findUser.acc_status,
+        live_status: findUser.live_status,
       };
 
       if (pass) data.password = findUser.password;
@@ -129,12 +156,9 @@ export class UserService {
         return {
           id: usr.id,
           first_name: usr.first_name,
-          last_name: usr.last_name,
-          email: usr.email,
-          email_verified: usr.email_verified,
           picture: usr.picture,
           avatar_id: usr.avatar_id,
-          status: usr.status,
+          live_status: usr.live_status,
         };
       });
 
@@ -162,9 +186,9 @@ export class UserService {
         createUserDto.password = await bcrypt.hash(createUserDto.password, 10);
       }
 
-      createUserDto.status = UserStatus.ACTIVE;
+      createUserDto.acc_status = UserAccStatus.ACTIVE;
 
-      const createdUser = await this.userRepo.create(createUserDto);
+      await this.userRepo.create(createUserDto);
 
       // create user default Game settings
       // await this.gameSettingService.create(createdUser.id, DefaultGameSetting);
@@ -180,7 +204,10 @@ export class UserService {
 
   async updateById(id: string, updateUserDto: UpdateUserDto) {
     try {
-      await this.findById(id, true);
+      const findUser = await this.findById(id, true);
+
+      // remove userData from redis
+      await this.redis.del(`userData:${findUser.data.id}`);
 
       if (updateUserDto.password) {
         updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
@@ -194,18 +221,30 @@ export class UserService {
         );
       }
 
+      const data: findByIdResType = {
+        id: updated.id,
+        first_name: updated.first_name,
+        last_name: updated.last_name,
+        email: updated.email,
+        email_verified: updated.email_verified,
+        picture: updated.picture,
+        avatar_id: updated.avatar_id,
+        totalCoins: updated.totalCoins,
+        totalXp: updated.totalXp,
+        live_status: updated.live_status,
+      };
+
+      //Update & Store user data in redis for 4 hr
+      await this.redis.set(
+        `userData:${updated.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         message: 'User updated successfully',
-        data: {
-          id: updated.id,
-          first_name: updated.first_name,
-          last_name: updated.last_name,
-          email: updated.email,
-          email_verified: updated.email_verified,
-          picture: updated.picture,
-          avatar_id: updated.avatar_id,
-          status: updated.status,
-        },
+        data,
       };
     } catch (error) {
       console.log(error);
@@ -222,7 +261,9 @@ export class UserService {
         throw new NotFoundException('User do not found!');
       }
 
-      await this.updateById(findUser.data.id, { status: UserStatus.DELETED });
+      await this.updateById(findUser.data.id, {
+        acc_status: UserAccStatus.DELETED,
+      });
 
       return {
         message: 'User deleted successfully',

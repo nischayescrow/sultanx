@@ -32,7 +32,9 @@ export class UserController {
   ) {
     const findUser = await this.userService.findById(id.trim(), all, pass);
 
-    if (!findUser) throw new NotFoundException('User do not found!');
+    if (!findUser || !findUser.data) {
+      throw new NotFoundException('User do not found!');
+    }
 
     return findUser;
   }

@@ -3,7 +3,7 @@ import { SocketStatus } from 'src/common/gateway/socket.gateway';
 
 export interface LoginUserRes {
   message: string;
-  user: findByIdResType;
+  data: findByIdResType;
   access_token: string;
   refresh_token: string;
 }
