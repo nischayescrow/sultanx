@@ -27,7 +27,7 @@ export class MatchPlayerDataService {
     private readonly recentPlayerService: RecentPlayerService,
   ) {}
 
-  private addRecentPlayerTime: NodeJS.Timeout | null = null;
+  private addingRecentPlayer: boolean = false;
 
   async findById(id: string) {
     try {
@@ -232,36 +232,51 @@ export class MatchPlayerDataService {
   }
 
   async addRecentPlayers(user_id: string, match_id: string) {
-    console.log('addRecentPlayers-triggered');
-    const findMatch = await this.matchHistoryService.findById(match_id);
-
-    console.log('findMatch:', findMatch);
-
-    if (!findMatch) {
-      throw new NotFoundException('Match do not found!');
-    }
-
-    const findPlayers = await this.matchPlayerDataRepo.findByMatchId(match_id);
-
-    console.log('findPlayers:', findPlayers);
-
-    if (findPlayers && findPlayers.length > 0) {
-      const users = findPlayers
-        .map((u) => String(u.user_id))
-        .filter((usr) => usr !== user_id);
-      console.log('users: ', users);
-
-      for (let fUser of users) {
-        const data = await this.recentPlayerService.create(user_id, {
-          recent_player_id: fUser,
-          recent_activity: RecentActivityType.MATCH,
-          meta_data: {
-            match_id,
-          },
-        });
-
-        console.log('fUser:', fUser, 'data: ', data);
+    try {
+      if (this.addingRecentPlayer) {
+        setTimeout(() => this.addRecentPlayers(user_id, match_id), 300);
       }
+
+      this.addingRecentPlayer = true;
+
+      console.log('addRecentPlayers-triggered');
+
+      const findMatch = await this.matchHistoryService.findById(match_id);
+
+      console.log('findMatch:', findMatch);
+
+      if (!findMatch) {
+        throw new NotFoundException('Match do not found!');
+      }
+
+      const findPlayers =
+        await this.matchPlayerDataRepo.findByMatchId(match_id);
+
+      console.log('findPlayers:', findPlayers);
+
+      if (findPlayers && findPlayers.length > 0) {
+        const users = findPlayers
+          .map((u) => String(u.user_id))
+          .filter((usr) => usr !== user_id);
+        console.log('users: ', users);
+
+        for (let fUser of users) {
+          const data = await this.recentPlayerService.create(user_id, {
+            recent_player_id: fUser,
+            recent_activity: RecentActivityType.MATCH,
+            meta_data: {
+              match_id,
+            },
+          });
+
+          console.log('fUser:', fUser, 'data: ', data);
+        }
+      }
+    } catch (error) {
+      console.log(error);
+      throw error;
+    } finally {
+      this.addingRecentPlayer = false;
     }
   }
 
@@ -334,9 +349,9 @@ export class MatchPlayerDataService {
       });
 
       //add all other players in recent players list
-      this.addRecentPlayerTime = setTimeout(
+      setTimeout(
         () => this.addRecentPlayers(findUser.data.id, findMatch.data.id),
-        15 * 1000,
+        10 * 1000,
       );
 
       return {
