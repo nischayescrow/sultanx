@@ -73,7 +73,9 @@ export class FeedbackService {
       let data: FeedbackDocType[] = [];
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`feedBackData:${user_id}`);
+      const getDataFromRedis = await this.redis.get(
+        `feedBackData:user:${user_id}`,
+      );
 
       if (getDataFromRedis) {
         console.log('From redis');
@@ -102,7 +104,7 @@ export class FeedbackService {
 
         //Store data in redis for 4 hr
         await this.redis.set(
-          `feedBackData:${user_id}`,
+          `feedBackData:user:${user_id}`,
           JSON.stringify(data),
           'EX',
           4 * 60 * 60,
@@ -149,7 +151,7 @@ export class FeedbackService {
       // remove data from redis
       await this.redis.del(`feedBackData:${findFeedBack.data.id}`);
 
-      await this.redis.del(`feedBackData:${findFeedBack.data.user_id}`);
+      await this.redis.del(`feedBackData:user:${findFeedBack.data.user_id}`);
 
       return {
         message: 'Feedback updated successfully',
@@ -169,7 +171,7 @@ export class FeedbackService {
       // remove data from redis
       await this.redis.del(`feedBackData:${findFeedBack.data.id}`);
 
-      await this.redis.del(`feedBackData:${findFeedBack.data.user_id}`);
+      await this.redis.del(`feedBackData:user:${findFeedBack.data.user_id}`);
 
       return {
         message: 'Feedback deleted successfully',

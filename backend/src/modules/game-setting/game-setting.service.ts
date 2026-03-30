@@ -77,7 +77,7 @@ export class GameSettingService {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(
-        `gameSettingData:${user_id}`,
+        `gameSettingData:user:${user_id}`,
       );
 
       if (getDataFromRedis) {
@@ -119,7 +119,7 @@ export class GameSettingService {
 
       //Store data in redis for 4 hr
       await this.redis.set(
-        `gameSettingData:${user_id}`,
+        `gameSettingData:user:${user_id}`,
         JSON.stringify(data),
         'EX',
         4 * 60 * 60,
@@ -241,7 +241,7 @@ export class GameSettingService {
       await this.redis.del(`gameSettfromgData:${findSetting.data.id}`);
 
       //remove data in redis
-      await this.redis.del(`gameSettingData:${findSetting.data.user_id}`);
+      await this.redis.del(`gameSettingData:user:${findSetting.data.user_id}`);
 
       return {
         status: true,
@@ -269,7 +269,7 @@ export class GameSettingService {
       await this.redis.del(`gameSettfromgData:${findSetting.data.id}`);
 
       //remove data in redis
-      await this.redis.del(`gameSettingData:${findSetting.data.user_id}`);
+      await this.redis.del(`gameSettingData:user:${findSetting.data.user_id}`);
 
       return {
         message: 'Game Setting deleted successfully',
