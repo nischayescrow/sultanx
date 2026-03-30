@@ -449,13 +449,7 @@ export class MatchPlayerDataService {
       });
 
       // update user profile
-      const updatedUser = await this.userService.updateById(user_id, {
-        totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
-        totalCoins:
-          (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
-      });
-
-      console.log('Updated-userdata: ', updatedUser, {
+      await this.userService.updateById(user_id, {
         totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
         totalCoins:
           (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,

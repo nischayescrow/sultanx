@@ -29,6 +29,8 @@ import { FriendReqModule } from './modules/friend-req/friend-req.module';
 import { RecentPlayerModule } from './modules/recent-player/recent-player.module';
 import { PlayerlevelModule } from './modules/playerlevel/playerlevel.module';
 import { CarModule } from './modules/car/car.module';
+import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
+import { CarInventoryModule } from './modules/car-inventory/car-inventory.module';
 
 @Module({
   imports: [
@@ -94,6 +96,8 @@ import { CarModule } from './modules/car/car.module';
     RecentPlayerModule,
     CarModule,
     PlayerlevelModule,
+    PlayerInventoryModule,
+    CarInventoryModule,
   ],
   controllers: [AppController],
   providers: [AppService],
