@@ -1,18 +1,36 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { GameModeRepository } from './gamemode.repository';
 import { GameModeProj } from './types/gamemode.type';
 import { GameModeDocument, GameModeStatus } from './schemas/gameMode.schema';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class GamemodeService {
-  constructor(private readonly gameModeRepo: GameModeRepository) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly gameModeRepo: GameModeRepository,
+  ) {}
 
   async findById(id: string, all: boolean = false) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`gameModeData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findGameMode = await this.gameModeRepo.findById(id, all);
 
       // console.log('findById', findConfig);
@@ -33,6 +51,14 @@ export class GamemodeService {
         updatedAt: findGameMode.updatedAt,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `gameModeData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -44,6 +70,20 @@ export class GamemodeService {
 
   async findAll(limit: number = 10, page: number = 0) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `gameModeData:all:${limit}:${page}`,
+      );
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findGameModes = await this.gameModeRepo.findAll(limit, page);
 
       console.log('findGameModes', findGameModes);
@@ -61,6 +101,19 @@ export class GamemodeService {
             players: md.players,
           };
         });
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `gameModeData:all:${limit}:${page}`,
+          JSON.stringify({
+            data,
+            total: findGameModes.total,
+            page,
+            limit,
+          }),
+          'EX',
+          4 * 60 * 60,
+        );
 
         return {
           data,

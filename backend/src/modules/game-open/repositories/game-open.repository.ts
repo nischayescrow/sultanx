@@ -53,14 +53,6 @@ export class GameOpenLogRepository {
   }
 
   async findById(id: string): Promise<GameOpenLogDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid user id!');
-    }
-
-    // console.log('findById: ', id);
-
     return await this.gameOpenLogModel.findOne({
       _id: id,
     });

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -15,10 +16,13 @@ import { UpdateMatchHistoryDto } from './dto/update-match-history.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
 import { isObjectIdOrHexString, Types } from 'mongoose';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class MatchHistoryService {
   constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly matchHistoryRepo: MatchHistoryRepository,
     private readonly gameModeService: GamemodeService,
   ) {}
@@ -27,6 +31,18 @@ export class MatchHistoryService {
     try {
       if (!isObjectIdOrHexString(id)) {
         throw new BadRequestException('Invalid Match Id!');
+      }
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`matchHistoryData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
       }
 
       const findMatch = await this.matchHistoryRepo.findById(id);
@@ -46,6 +62,14 @@ export class MatchHistoryService {
         ended_at: findMatch.ended_at,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `matchHistoryData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -57,6 +81,18 @@ export class MatchHistoryService {
 
   async findByRoomId(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`matchHistoryData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findMatch = await this.matchHistoryRepo.findByRoomId(id);
 
       // console.log('findById', findMatch);
@@ -73,6 +109,14 @@ export class MatchHistoryService {
         started_at: findMatch.started_at,
         ended_at: findMatch.ended_at,
       };
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `matchHistoryData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return {
         data,
@@ -126,7 +170,7 @@ export class MatchHistoryService {
   async updateById(id: string, updateMatchHistoryDto: UpdateMatchHistoryDto) {
     console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
     try {
-      const findMatch = (await this.findById(id)) as { data: MatchHistory };
+      const findMatch = await this.findById(id);
 
       // Duplication match with same room id
       if (updateMatchHistoryDto.room_id) {
@@ -179,6 +223,12 @@ export class MatchHistoryService {
         ended_at: findMatch.data.ended_at,
       });
 
+      //remove data in redis
+      await this.redis.del(`matchHistoryData:${findMatch.data.id}`);
+
+      //remove data in redis
+      await this.redis.del(`matchHistoryData:${findMatch.data.room_id}`);
+
       return {
         status: true,
         message: 'Match history updated successfully',
@@ -191,11 +241,17 @@ export class MatchHistoryService {
 
   async deleteById(id: string) {
     try {
-      await this.findById(id);
+      const findMatch = await this.findById(id);
 
       // console.log('UpdateId: ', id);
 
       await this.matchHistoryRepo.delete(id);
+
+      //remove data in redis
+      await this.redis.del(`matchHistoryData:${findMatch.data.id}`);
+
+      //remove data in redis
+      await this.redis.del(`matchHistoryData:${findMatch.data.room_id}`);
 
       return {
         message: 'Match deleted successfully',

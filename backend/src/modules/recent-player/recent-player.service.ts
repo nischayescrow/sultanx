@@ -10,6 +10,8 @@ import { UpdateRecentPlayerDto } from './dto/update-recent-player.dto';
 import { RecentPlayerRepository } from './repositories/recent-player.repository';
 import { UserService } from '../user/user.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class RecentPlayerService {
@@ -19,10 +21,25 @@ export class RecentPlayerService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   async findAllRecentPlayers(user_id: string, limit: number, page: number) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `recentPlayerData:all:user:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findPlayers = await this.recentPlayerRepo.findAllRecentPlayers(
         user_id,
         limit,
@@ -65,6 +82,14 @@ export class RecentPlayerService {
             live_status: findUser.data.live_status,
           };
         }),
+      );
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `recentPlayerData:all:user:${user_id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
       );
 
       return { total: findPlayers.total, data, limit, page };
@@ -149,6 +174,18 @@ export class RecentPlayerService {
 
   async findById(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`recentPlayerData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findPlayer = await this.recentPlayerRepo.findById(id);
 
       if (!findPlayer) {
@@ -164,6 +201,14 @@ export class RecentPlayerService {
         createdAt: findPlayer.createdAt,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `recentPlayerData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return { data };
     } catch (error) {
       console.log(error);
@@ -173,6 +218,20 @@ export class RecentPlayerService {
 
   async findByRecentPlayerId(user_id: string, recent_player_id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `recentPlayerData:${user_id}:${recent_player_id}`,
+      );
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findPlayer = await this.recentPlayerRepo.findByRecentPlayerId(
         user_id,
         recent_player_id,
@@ -193,6 +252,14 @@ export class RecentPlayerService {
         createdAt: findPlayer.createdAt,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `recentPlayerData:${user_id}:${recent_player_id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return { data };
     } catch (error) {
       console.log(error);
@@ -212,6 +279,13 @@ export class RecentPlayerService {
 
       await this.recentPlayerRepo.update(id, updateRecentPlayerDto);
 
+      //Store data in redis for 4 hr
+      await this.redis.del(`recentPlayerData:${id}`);
+
+      await this.redis.del(
+        `recentPlayerData:${findDoc.user_id}:${findDoc.recent_player_id}`,
+      );
+
       return {
         message: 'Recent player updated successfully',
       };
@@ -224,9 +298,16 @@ export class RecentPlayerService {
   async deleteById(id: string) {
     try {
       // console.log('UpdateId: ', id);
-      const findReq = await this.findById(id);
+      const findDoc = await this.findById(id);
 
-      await this.recentPlayerRepo.delete(findReq.data.id);
+      await this.recentPlayerRepo.delete(findDoc.data.id);
+
+      //Store data in redis for 4 hr
+      await this.redis.del(`recentPlayerData:${id}`);
+
+      await this.redis.del(
+        `recentPlayerData:${findDoc.data.user_id}:${findDoc.data.recent_player_id}`,
+      );
 
       return {
         message: 'Recent player deleted successfully',

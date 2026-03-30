@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -10,13 +11,30 @@ import {
   PlayerLevelDocument,
   PlayerLevelStatus,
 } from './schemas/playerLevel.schema';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class PlayerlevelService {
-  constructor(private readonly playerLevelRepo: PlayerLevelRepository) {}
+  constructor(
+    private readonly playerLevelRepo: PlayerLevelRepository,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) {}
 
   async findById(id: string, all: boolean = false) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`playerLevelData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findPlayerLevel = await this.playerLevelRepo.findById(id, all);
 
       // console.log('findById', findConfig);
@@ -33,6 +51,14 @@ export class PlayerlevelService {
         status: findPlayerLevel.status,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `playerLevelData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -44,6 +70,20 @@ export class PlayerlevelService {
 
   async findAll(limit: number = 10, page: number = 0) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `playerLevelData:all:${limit}:${page}`,
+      );
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findPlayerLevels = await this.playerLevelRepo.findAll(limit, page);
 
       let data: Partial<PlayerLevelDocument> & { id: string }[] = [];
@@ -60,6 +100,19 @@ export class PlayerlevelService {
           displayName: lvl.displayName,
           status: lvl.status,
         }));
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `playerLevelData:all:${limit}:${page}`,
+          JSON.stringify({
+            data,
+            total: findPlayerLevels.total,
+            page,
+            limit,
+          }),
+          'EX',
+          4 * 60 * 60,
+        );
 
         return {
           data,

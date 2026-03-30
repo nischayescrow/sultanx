@@ -1,16 +1,45 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { GameOpenLogRepository } from './repositories/game-open.repository';
 import { CreateGameOpenLogDto } from './dto/create-game-open.dto';
 import { UpdateGameOpenLogDto } from './dto/update-game-open.dto';
-import { Types } from 'mongoose';
+import { isObjectIdOrHexString, Types } from 'mongoose';
 import { GameOpenLogDocument } from './schemas/game-open.schema';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
+import { GameOpenDataType } from './types/game-open.type';
 
 @Injectable()
 export class GameOpenService {
-  constructor(private readonly gameOpenLogRepo: GameOpenLogRepository) {}
+  constructor(
+    private readonly gameOpenLogRepo: GameOpenLogRepository,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+  ) {}
 
   async findById(id: string) {
     try {
+      const isObjectId = isObjectIdOrHexString(id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid log id!');
+      }
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`gameOpenData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findLog = await this.gameOpenLogRepo.findById(id);
 
       // console.log('findById', findLog);
@@ -18,6 +47,20 @@ export class GameOpenService {
       if (!findLog) {
         throw new NotFoundException('Game open log do not found!');
       }
+
+      const data: GameOpenDataType = {
+        id: findLog.id,
+        user_id: String(findLog.user_id),
+        lastOpenedAt: findLog.lastOpenedAt,
+      };
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `gameOpenData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return {
         data: findLog,
@@ -30,21 +73,29 @@ export class GameOpenService {
 
   async findByUserId(user_id: Types.ObjectId, min?: Date, max?: Date) {
     try {
-      const findLog = await this.gameOpenLogRepo.findByUserId(
+      const findLogs = await this.gameOpenLogRepo.findByUserId(
         user_id,
         min,
         max,
       );
 
-      // console.log('findById', findLog);
+      let data: GameOpenDataType[] = [];
 
-      if (!findLog) {
-        throw new NotFoundException('Game open log do not found!');
+      if (!findLogs || findLogs.length <= 0) {
+        return {
+          data: [],
+        };
+      } else {
+        data = findLogs.map((log) => ({
+          id: log.id,
+          user_id: String(log.user_id),
+          lastOpenedAt: log.lastOpenedAt,
+        }));
+
+        return {
+          data,
+        };
       }
-
-      return {
-        data: findLog,
-      };
     } catch (error) {
       console.log(error);
       throw error;
@@ -100,6 +151,9 @@ export class GameOpenService {
 
       await this.gameOpenLogRepo.update(id, updateGameOpenLogDto);
 
+      //remove data from redis
+      await this.redis.del(`gameOpenData:${id}`);
+
       return {
         status: true,
         message: 'Game open log updated successfully',
@@ -115,6 +169,9 @@ export class GameOpenService {
       // console.log('UpdateId: ', id);
 
       await this.gameOpenLogRepo.delete(id);
+
+      //remove data from redis
+      await this.redis.del(`gameOpenData:${id}`);
 
       return {
         message: 'Game Log deleted successfully',

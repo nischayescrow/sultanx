@@ -13,18 +13,32 @@ import {
   GameSettingDocument,
 } from './schemas/game-setting.schema';
 import { UserService } from '../user/user.service';
+import { REDIS_CLIENT } from '../redis/redis.constant';
+import Redis from 'ioredis';
 
 @Injectable()
 export class GameSettingService {
   constructor(
     private readonly gameSettingRepo: GameSettingRepository,
-
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
   ) {}
 
   async findById(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`gameSettingData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findSetting = await this.gameSettingRepo.findById(id);
 
       // console.log('findById', findSetting);
@@ -42,6 +56,14 @@ export class GameSettingService {
         sound: findSetting.sound,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `gameSettingData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -53,7 +75,21 @@ export class GameSettingService {
 
   async findByUserId(user_id: string) {
     try {
-      const findUser = await this.userService.findById(String(user_id));
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `gameSettingData:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
+      const findUser = await this.userService.findById(user_id);
 
       console.log('findByUserId-findUser: ', findUser);
 
@@ -80,6 +116,22 @@ export class GameSettingService {
         graphics: findSetting.graphics,
         sound: findSetting.sound,
       };
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `gameSettingData:${user_id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `gameSettingData:${findSetting.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return {
         data,
@@ -178,12 +230,18 @@ export class GameSettingService {
         Object.assign(findSetting.data.sound, cleanedObjectImmutable.sound);
       }
 
-      await this.gameSettingRepo.update(id, {
+      const updated = await this.gameSettingRepo.update(id, {
         gameplay: findSetting.data.gameplay,
         controls: findSetting.data.controls,
         graphics: findSetting.data.graphics,
         sound: findSetting.data.sound,
       });
+
+      //remove data from redis
+      await this.redis.del(`gameSettfromgData:${findSetting.data.id}`);
+
+      //remove data in redis
+      await this.redis.del(`gameSettingData:${findSetting.data.user_id}`);
 
       return {
         status: true,
@@ -206,6 +264,12 @@ export class GameSettingService {
       // console.log('UpdateId: ', id);
 
       await this.gameSettingRepo.delete(id);
+
+      //remove data from redis
+      await this.redis.del(`gameSettfromgData:${findSetting.data.id}`);
+
+      //remove data in redis
+      await this.redis.del(`gameSettingData:${findSetting.data.user_id}`);
 
       return {
         message: 'Game Setting deleted successfully',

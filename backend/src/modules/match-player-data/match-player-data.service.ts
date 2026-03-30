@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -16,10 +17,13 @@ import { MatchPlayerDataRepository } from './repositories/match-player-data.repo
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RecentActivityType } from '../recent-player/schemas/recent-player.schema';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class MatchPlayerDataService {
   constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly matchPlayerDataRepo: MatchPlayerDataRepository,
     private readonly gameModeService: GamemodeService,
     private readonly userService: UserService,
@@ -31,6 +35,18 @@ export class MatchPlayerDataService {
 
   async findById(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`matchPlayersData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findPlayer = await this.matchPlayerDataRepo.findById(id);
 
       // console.log('findById', findMatch);
@@ -59,6 +75,14 @@ export class MatchPlayerDataService {
         updatedAt: findPlayer.updatedAt,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `matchPlayersData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -70,6 +94,20 @@ export class MatchPlayerDataService {
 
   async findByUserId(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `matchPlayersData:user:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(id);
 
       // console.log('findById', findMatch);
@@ -100,6 +138,14 @@ export class MatchPlayerDataService {
         updatedAt: pl.updatedAt,
       }));
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `matchPlayersData:user:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -111,6 +157,20 @@ export class MatchPlayerDataService {
 
   async findByMatchId(match_id: string, user_id: string | undefined) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `matchPlayersData:match:${match_id}:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       let findPlayers:
         | MatchPlayerDataDocument
         | null
@@ -149,6 +209,14 @@ export class MatchPlayerDataService {
           createdAt: findPlayers.createdAt,
           updatedAt: findPlayers.updatedAt,
         };
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `matchPlayersData:match:${match_id}:${user_id}`,
+          JSON.stringify(data),
+          'EX',
+          4 * 60 * 60,
+        );
 
         return {
           data,
@@ -194,6 +262,20 @@ export class MatchPlayerDataService {
 
   async getMatchScoreBoard(match_id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `matchScoreBoardData:match:${match_id}`,
+      );
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findPlayers =
         await this.matchPlayerDataRepo.findByMatchId(match_id);
 
@@ -220,6 +302,14 @@ export class MatchPlayerDataService {
             coins: usr.coins,
           };
         }),
+      );
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `matchScoreBoardData:match:${match_id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
       );
 
       return {
@@ -412,6 +502,19 @@ export class MatchPlayerDataService {
 
       await this.matchPlayerDataRepo.update(id, updateMatchHistoryDto);
 
+      //remove data in redis
+      await this.redis.del(`matchPlayersData:${id}`);
+
+      await this.redis.del(`matchPlayersData:user:${id}`);
+
+      await this.redis.del(
+        `matchPlayersData:match:${findPlayerData.data.match_id}:${findPlayerData.data.user_id}`,
+      );
+
+      await this.redis.del(
+        `matchScoreBoardData:match:${findPlayerData.data.match_id}`,
+      );
+
       return {
         status: true,
         message: 'Player data updated successfully',
@@ -424,11 +527,24 @@ export class MatchPlayerDataService {
 
   async deleteById(id: string) {
     try {
-      await this.findById(id);
+      const findPlayerData = await this.findById(id);
 
       // console.log('UpdateId: ', id);
 
       await this.matchPlayerDataRepo.delete(id);
+
+      //remove data in redis
+      await this.redis.del(`matchPlayersData:${id}`);
+
+      await this.redis.del(`matchPlayersData:user:${id}`);
+
+      await this.redis.del(
+        `matchPlayersData:match:${findPlayerData.data.match_id}:${findPlayerData.data.user_id}`,
+      );
+
+      await this.redis.del(
+        `matchScoreBoardData:match:${findPlayerData.data.match_id}`,
+      );
 
       return {
         message: 'Player data deleted successfully',
