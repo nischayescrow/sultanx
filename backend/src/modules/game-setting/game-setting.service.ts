@@ -34,9 +34,7 @@ export class GameSettingService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findSetting = await this.gameSettingRepo.findById(id);
@@ -84,9 +82,7 @@ export class GameSettingService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findUser = await this.userService.findById(user_id);

@@ -42,9 +42,7 @@ export class MatchPlayerDataService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findPlayer = await this.matchPlayerDataRepo.findById(id);
@@ -103,9 +101,7 @@ export class MatchPlayerDataService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(id);
@@ -166,9 +162,7 @@ export class MatchPlayerDataService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       let findPlayers:
@@ -218,10 +212,20 @@ export class MatchPlayerDataService {
           4 * 60 * 60,
         );
 
-        return {
-          data,
-        };
+        return data;
       } else {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redis.get(
+          `matchPlayersData:match:${match_id}`,
+        );
+
+        if (getDataFromRedis) {
+          console.log('From redis');
+          const data = JSON.parse(getDataFromRedis);
+
+          return data;
+        }
+
         findPlayers = await this.matchPlayerDataRepo.findByMatchId(match_id);
 
         if (!findPlayers || findPlayers.length <= 0) {
@@ -250,6 +254,14 @@ export class MatchPlayerDataService {
           updatedAt: pl.updatedAt,
         }));
 
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `matchPlayersData:match:${match_id}`,
+          JSON.stringify(data),
+          'EX',
+          4 * 60 * 60,
+        );
+
         return {
           data,
         };
@@ -271,9 +283,7 @@ export class MatchPlayerDataService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findPlayers =

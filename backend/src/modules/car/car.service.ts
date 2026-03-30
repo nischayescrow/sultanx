@@ -27,9 +27,7 @@ export class CarService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findCar = await this.carRepo.findById(id, all);

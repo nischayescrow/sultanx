@@ -35,9 +35,7 @@ export class RecentPlayerService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findPlayers = await this.recentPlayerRepo.findAllRecentPlayers(
@@ -181,9 +179,7 @@ export class RecentPlayerService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findPlayer = await this.recentPlayerRepo.findById(id);
@@ -227,9 +223,7 @@ export class RecentPlayerService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findPlayer = await this.recentPlayerRepo.findByRecentPlayerId(

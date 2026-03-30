@@ -35,9 +35,7 @@ export class GameOpenService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findLog = await this.gameOpenLogRepo.findById(id);

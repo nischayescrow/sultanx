@@ -30,9 +30,7 @@ export class PlayerlevelService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findPlayerLevel = await this.playerLevelRepo.findById(id, all);
@@ -79,9 +77,7 @@ export class PlayerlevelService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findPlayerLevels = await this.playerLevelRepo.findAll(limit, page);

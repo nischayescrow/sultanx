@@ -29,9 +29,7 @@ export class FeedbackService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findFeedback = await this.feedbackRepo.findById(id, all);
@@ -81,9 +79,7 @@ export class FeedbackService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+        return data;
       }
 
       const findFeedback = await this.feedbackRepo.findByUserId(user_id, all);
