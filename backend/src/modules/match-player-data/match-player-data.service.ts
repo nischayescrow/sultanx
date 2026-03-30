@@ -384,7 +384,7 @@ export class MatchPlayerDataService {
     user_id: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
   ) {
-    // console.log('createMatchPlayerDataDto: ', createMatchPlayerDataDto);
+    console.log('createMatchPlayerDataDto: ', createMatchPlayerDataDto);
 
     try {
       const findUser = await this.userService.findById(user_id);
@@ -449,10 +449,16 @@ export class MatchPlayerDataService {
       });
 
       // update user profile
-      await this.userService.updateById(user_id, {
-        totalXp: findUser.data.totalXp ?? 0 + createMatchPlayerDataDto.xp,
+      const updatedUser = await this.userService.updateById(user_id, {
+        totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
         totalCoins:
           findUser.data.totalCoins ?? 0 + createMatchPlayerDataDto.coins,
+      });
+
+      console.log('Updated-userdata: ', updatedUser, {
+        totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
+        totalCoins:
+          (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
       });
 
       //add all other players in recent players list

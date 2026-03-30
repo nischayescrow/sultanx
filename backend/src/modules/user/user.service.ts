@@ -213,6 +213,8 @@ export class UserService {
         updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
       }
 
+      console.log('updateUserDto: ', updateUserDto);
+
       const updated = await this.userRepo.update(id, updateUserDto);
 
       if (!updated) {
