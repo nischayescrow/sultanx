@@ -105,7 +105,8 @@ export class RecentPlayerService {
       const isExit = currRecentPlayers.data.filter(
         (pl) =>
           String(pl.recent_player_id) ===
-          createRecentPlayerDto.recent_player_id,
+            createRecentPlayerDto.recent_player_id ||
+          String(pl.user_id) === createRecentPlayerDto.recent_player_id,
       );
 
       console.log('isExit: ', isExit);

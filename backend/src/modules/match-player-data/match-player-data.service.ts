@@ -231,7 +231,7 @@ export class MatchPlayerDataService {
     }
   }
 
-  async addRecentPlayers(match_id: string) {
+  async addRecentPlayers(user_id: string, match_id: string) {
     console.log('addRecentPlayers-triggered');
     const findMatch = await this.matchHistoryService.findById(match_id);
 
@@ -246,24 +246,21 @@ export class MatchPlayerDataService {
     console.log('findPlayers:', findPlayers);
 
     if (findPlayers && findPlayers.length > 0) {
-      const users = findPlayers.map((u) => String(u.user_id));
+      const users = findPlayers
+        .map((u) => String(u.user_id))
+        .filter((usr) => usr !== user_id);
       console.log('users: ', users);
 
-      for (let usr of users) {
-        const filteredUsers = users.filter((u) => u !== usr);
-        console.log('filteredUsers: ', filteredUsers);
+      for (let fUser of users) {
+        const data = await this.recentPlayerService.create(user_id, {
+          recent_player_id: fUser,
+          recent_activity: RecentActivityType.MATCH,
+          meta_data: {
+            match_id,
+          },
+        });
 
-        for (let fUser of filteredUsers) {
-          const data = await this.recentPlayerService.create(usr, {
-            recent_player_id: fUser,
-            recent_activity: RecentActivityType.MATCH,
-            meta_data: {
-              match_id,
-            },
-          });
-
-          console.log('fUser:', fUser, 'data: ', data);
-        }
+        console.log('fUser:', fUser, 'data: ', data);
       }
     }
   }
@@ -337,12 +334,10 @@ export class MatchPlayerDataService {
       });
 
       //add all other players in recent players list
-      if (!this.addRecentPlayerTime) {
-        this.addRecentPlayerTime = setTimeout(
-          () => this.addRecentPlayers(findMatch.data.id),
-          15 * 1000,
-        );
-      }
+      this.addRecentPlayerTime = setTimeout(
+        () => this.addRecentPlayers(findUser.data.id, findMatch.data.id),
+        15 * 1000,
+      );
 
       return {
         message: 'Player data added successfully',
