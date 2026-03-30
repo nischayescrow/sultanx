@@ -106,7 +106,6 @@ export class AuthService {
       const findUser = await this.userService.findById(
         findSession.user_id,
         false,
-        false,
       );
 
       // console.log('verifySession-findUser: ', findUser);
@@ -264,16 +263,6 @@ export class AuthService {
         throw new UnauthorizedException('Incorrect credentials!');
       }
 
-      const findUserById = await this.userService.findById(
-        findUser.data.id,
-        false,
-        false,
-      );
-
-      if (!findUserById || !findUserById.data) {
-        throw new UnauthorizedException('Incorrect credentials!');
-      }
-
       console.log('findUser.data: ', findUser.data);
 
       if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
@@ -331,16 +320,16 @@ export class AuthService {
       );
 
       const data: findByIdResType = {
-        id: findUserById.data.id,
-        first_name: findUserById.data.first_name,
-        last_name: findUserById.data.last_name,
-        email: findUserById.data.email,
-        email_verified: findUserById.data.email_verified,
-        picture: findUserById.data.picture,
-        avatar_id: findUserById.data.avatar_id,
-        totalCoins: findUserById.data.totalCoins,
-        totalXp: findUserById.data.totalXp,
-        live_status: findUserById.data.live_status,
+        id: findUser.data.id,
+        first_name: findUser.data.first_name,
+        last_name: findUser.data.last_name,
+        email: findUser.data.email,
+        email_verified: findUser.data.email_verified,
+        picture: findUser.data.picture,
+        avatar_id: findUser.data.avatar_id,
+        totalCoins: findUser.data.totalCoins,
+        totalXp: findUser.data.totalXp,
+        live_status: findUser.data.live_status,
       };
 
       //Update & Store user data in redis for 4 hr
@@ -439,20 +428,30 @@ export class AuthService {
         7 * 24 * 60 * 60 * 1000,
       );
 
+      const data: findByIdResType = {
+        id: userData.user.id,
+        first_name: userData.user.first_name,
+        last_name: userData.user.last_name,
+        email: userData.user.email,
+        email_verified: userData.user.email_verified,
+        picture: userData.user.picture,
+        avatar_id: userData.user.avatar_id,
+        totalCoins: userData.user.totalCoins,
+        totalXp: userData.user.totalXp,
+        live_status: userData.user.live_status,
+      };
+
+      //Update & Store user data in redis for 4 hr
+      await this.redis.set(
+        `userData:${data.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         message: 'You have logged in successfully',
-        data: {
-          id: userData.user.id,
-          first_name: userData.user.first_name,
-          last_name: userData.user.last_name,
-          email: userData.user.email,
-          email_verified: userData.user.email_verified,
-          picture: userData.user.picture,
-          avatar_id: userData.user.avatar_id,
-          totalCoins: userData.user.totalCoins,
-          totalXp: userData.user.totalXp,
-          live_status: userData.user.live_status,
-        },
+        data,
         access_token: new_access_token,
         refresh_token: new_refresh_token,
       };

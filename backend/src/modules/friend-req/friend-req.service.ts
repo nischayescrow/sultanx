@@ -69,6 +69,18 @@ export class FriendReqService {
         throw new BadRequestException('Invalid request id!');
       }
 
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`friendReqData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findReq = await this.friendReqRepo.findById(id);
 
       if (!findReq) {
@@ -84,6 +96,14 @@ export class FriendReqService {
         updatedAt: findReq.updatedAt,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `friendReqData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return { data };
     } catch (error) {
       console.log(error);
@@ -93,11 +113,11 @@ export class FriendReqService {
 
   async update(id: string, updateFriendReqDto: UpdateFriendReqDto) {
     try {
-      const findReq = await this.friendReqRepo.findById(id);
+      const findReq = await this.findById(id);
 
       // console.log('findReq: ', findReq);
 
-      if (!findReq) {
+      if (!findReq || !findReq.data) {
         throw new NotFoundException('Request do not found!');
       }
 
@@ -105,8 +125,8 @@ export class FriendReqService {
       if (updateFriendReqDto.status === FriendReqStatus.ACCEPTED) {
         const getSenderRecentPlayers =
           await this.recentPlayerService.findByRecentPlayerId(
-            String(findReq.sender_id),
-            String(findReq.receiver_id),
+            String(findReq.data.sender_id),
+            String(findReq.data.receiver_id),
           );
 
         if (getSenderRecentPlayers && getSenderRecentPlayers.data) {
@@ -117,8 +137,8 @@ export class FriendReqService {
 
         const getReceiverRecentPlayers =
           await this.recentPlayerService.findByRecentPlayerId(
-            String(findReq.receiver_id),
-            String(findReq.sender_id),
+            String(findReq.data.receiver_id),
+            String(findReq.data.sender_id),
           );
 
         if (getReceiverRecentPlayers && getReceiverRecentPlayers.data) {
@@ -129,6 +149,9 @@ export class FriendReqService {
       }
 
       await this.friendReqRepo.update(id, updateFriendReqDto);
+
+      //remove data from redis
+      await this.redis.del(`friendReqData:${id}`);
 
       return {
         message: 'Friend request updated successfully',
@@ -145,6 +168,9 @@ export class FriendReqService {
       const findReq = await this.findById(id);
 
       await this.friendReqRepo.delete(findReq.data.id);
+
+      //remove data from redis
+      await this.redis.del(`friendReqData:${id}`);
 
       return {
         message: 'Friend request deleted successfully',
@@ -165,7 +191,7 @@ export class FriendReqService {
         if (!findUser || !findUser.data) {
           throw new NotFoundException('User do not found!');
         }
-        
+
         return {
           friend_id: findUser.data.id,
           first_name: findUser.data.first_name,
@@ -263,11 +289,7 @@ export class FriendReqService {
       // console.log('sentFriendReq:Payload: ', payload);
 
       // Check if they are already friends
-      const sender = await this.userService.findById(
-        payload.sender_id,
-        false,
-        false,
-      );
+      const sender = await this.userService.findById(payload.sender_id, false);
 
       if (!sender || !sender.data) {
         client.emit('message', { status: 400, message: 'Invalid Sender id!' });
@@ -276,7 +298,6 @@ export class FriendReqService {
 
       const receiver = await this.userService.findById(
         payload.receiver_id,
-        false,
         false,
       );
 

@@ -348,6 +348,12 @@ export class MatchPlayerDataService {
         ...createMatchPlayerDataDto,
       });
 
+      // update user profile
+      await this.userService.updateById(user_id, {
+        totalXp: findUser.data.totalXp + createMatchPlayerDataDto.xp,
+        totalCoins: findUser.data.totalCoins + createMatchPlayerDataDto.coins,
+      });
+
       //add all other players in recent players list
       setTimeout(
         () => this.addRecentPlayers(findUser.data.id, findMatch.data.id),

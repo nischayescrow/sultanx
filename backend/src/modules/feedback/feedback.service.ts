@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,13 +10,30 @@ import { FeedbackDocument } from './schemas/feedback.schema';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { UpdateFeedbackDto } from './dto/update-feedback.dto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
+import { REDIS_CLIENT } from '../redis/redis.constant';
+import Redis from 'ioredis';
 
 @Injectable()
 export class FeedbackService {
-  constructor(private readonly feedbackRepo: FeedbackRepository) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly feedbackRepo: FeedbackRepository,
+  ) {}
 
   async findById(id: string, all: boolean = false) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`feedBackData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findFeedback = await this.feedbackRepo.findById(id, all);
 
       // console.log('findById', findFeedback);
@@ -24,7 +42,7 @@ export class FeedbackService {
         throw new NotFoundException('Feedback do not found!');
       }
 
-      const data = {
+      const data: FeedbackDocType = {
         id: findFeedback.id,
         user_id: findFeedback.user_id,
         rating: findFeedback.rating,
@@ -32,6 +50,14 @@ export class FeedbackService {
         createdAt: findFeedback.createdAt,
         updatedAt: findFeedback.updatedAt,
       };
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `feedBackData:${findFeedback.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return {
         data,
@@ -45,6 +71,18 @@ export class FeedbackService {
   async findByUserId(user_id: string, all: boolean = false) {
     try {
       let data: FeedbackDocType[] = [];
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`feedBackData:${user_id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
 
       const findFeedback = await this.feedbackRepo.findByUserId(user_id, all);
 
@@ -61,6 +99,14 @@ export class FeedbackService {
           createdAt: fb.createdAt,
           updatedAt: fb.updatedAt,
         }));
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `feedBackData:${user_id}`,
+          JSON.stringify(data),
+          'EX',
+          4 * 60 * 60,
+        );
       }
 
       return {
@@ -96,9 +142,14 @@ export class FeedbackService {
 
   async updateById(id: string, updateFeedbackDto: UpdateFeedbackDto) {
     try {
-      await this.findById(id, true);
+      const findFeedBack = await this.findById(id, true);
 
       await this.feedbackRepo.update(id, updateFeedbackDto);
+
+      // remove data from redis
+      await this.redis.del(`feedBackData:${findFeedBack.data.id}`);
+
+      await this.redis.del(`feedBackData:${findFeedBack.data.user_id}`);
 
       return {
         message: 'Feedback updated successfully',
@@ -111,9 +162,14 @@ export class FeedbackService {
 
   async deleteById(id: string) {
     try {
-      // console.log('UpdateId: ', id);
+      const findFeedBack = await this.findById(id, true);
 
       await this.updateById(id, { isDeleted: true });
+
+      // remove data from redis
+      await this.redis.del(`feedBackData:${findFeedBack.data.id}`);
+
+      await this.redis.del(`feedBackData:${findFeedBack.data.user_id}`);
 
       return {
         message: 'Feedback deleted successfully',

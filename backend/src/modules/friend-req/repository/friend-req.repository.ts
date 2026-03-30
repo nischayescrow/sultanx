@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
@@ -16,6 +17,8 @@ import {
   GetUserReceivedReqs,
   GetUserSentReqRes,
 } from '../types/friend-req.type';
+import { REDIS_CLIENT } from 'src/modules/redis/redis.constant';
+import Redis from 'ioredis';
 
 @Injectable()
 export class FriendReqRepository {

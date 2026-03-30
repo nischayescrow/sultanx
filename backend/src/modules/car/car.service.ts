@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -7,13 +8,30 @@ import { CreateCarDto } from './dto/create-car.dto';
 import { UpdateCarDto } from './dto/update-car.dto';
 import { CarRepository } from './car.repository';
 import { CarDocument, CarStatus } from './schemas/car.schema';
+import { REDIS_CLIENT } from '../redis/redis.constant';
+import Redis from 'ioredis';
 
 @Injectable()
 export class CarService {
-  constructor(private readonly carRepo: CarRepository) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly carRepo: CarRepository,
+  ) {}
 
   async findById(id: string, all: boolean = false) {
     try {
+      //Get user from redis if exist
+      const getDataFromRedis = await this.redis.get(`carData:${id}`);
+
+      if (getDataFromRedis) {
+        console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findCar = await this.carRepo.findById(id, all);
 
       // console.log('findById', findConfig);
@@ -36,6 +54,14 @@ export class CarService {
         offer_percentage: findCar.offer_percentage,
         status: findCar.status,
       };
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `userData:${findCar.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return {
         data,

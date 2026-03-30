@@ -33,7 +33,7 @@ export class UserService {
     // private readonly gameSettingService: GameSettingService,
   ) {}
 
-  async findById(id: string, all: boolean = false, pass: boolean = false) {
+  async findById(id: string, all: boolean = false) {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -41,12 +41,12 @@ export class UserService {
         throw new BadRequestException('Invalid user id!');
       }
 
-      //Get user from redis if exist
-      const getUserFromRedis = await this.redis.get(`userData:${id}`);
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`userData:${id}`);
 
-      if (getUserFromRedis) {
+      if (getDataFromRedis) {
         console.log('From redis');
-        const data = JSON.parse(getUserFromRedis);
+        const data = JSON.parse(getDataFromRedis);
 
         return {
           data,
@@ -75,15 +75,13 @@ export class UserService {
         live_status: findUser.live_status,
       };
 
-      //Store user data in redis for 4 hr
+      //Store data in redis for 4 hr
       await this.redis.set(
         `userData:${findUser.id}`,
         JSON.stringify(data),
         'EX',
         4 * 60 * 60,
       );
-
-      if (pass) data.password = findUser.password;
 
       return { data };
     } catch (error) {
@@ -120,6 +118,14 @@ export class UserService {
         live_status: findUser.live_status,
       };
 
+      //Store user data in redis for 4 hr
+      await this.redis.set(
+        `userData:${findUser.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       if (pass) data.password = findUser.password;
 
       return { data };
@@ -135,7 +141,6 @@ export class UserService {
     limit: number = 10,
     page: number = 1,
     all: boolean = false,
-    pass: boolean = false,
   ) {
     try {
       const findUsers = await this.userRepo.search(
@@ -204,10 +209,7 @@ export class UserService {
 
   async updateById(id: string, updateUserDto: UpdateUserDto) {
     try {
-      const findUser = await this.findById(id, true);
-
-      // remove userData from redis
-      await this.redis.del(`userData:${findUser.data.id}`);
+      await this.findById(id, true);
 
       if (updateUserDto.password) {
         updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
@@ -261,6 +263,9 @@ export class UserService {
         throw new NotFoundException('User do not found!');
       }
 
+      //remove data from redis
+      await this.redis.del(`userData:${findUser.data.id}`);
+
       await this.updateById(findUser.data.id, {
         acc_status: UserAccStatus.DELETED,
       });
@@ -268,46 +273,6 @@ export class UserService {
       return {
         message: 'User deleted successfully',
       };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  // User online status
-  async getUserOnlineStatus(id: string): Promise<UserOnlineStatus | null> {
-    try {
-      const findUser = await this.userRepo.findById(id, false);
-
-      // console.log('findUser-findById', findUser);
-
-      if (!findUser) {
-        return null;
-      }
-
-      const userSession = (await this.redis.hgetall(
-        `sessions:${id}`,
-      )) as unknown as SessionHash;
-
-      if (!userSession || !userSession.session_id) {
-        return UserOnlineStatus.OFFLINE;
-      }
-
-      const userSocket = await this.redis.get(
-        `sockets:${userSession.socket_id}`,
-      );
-
-      if (!userSocket) {
-        return UserOnlineStatus.OFFLINE;
-      }
-
-      const userOnlineStatus = await this.redis.get(`online:${id}`);
-
-      if (!userOnlineStatus) {
-        return UserOnlineStatus.OFFLINE;
-      }
-
-      return UserOnlineStatus.ONLINE;
     } catch (error) {
       console.log(error);
       throw error;

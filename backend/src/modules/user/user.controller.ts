@@ -30,7 +30,7 @@ export class UserController {
     @Query('all') all: boolean,
     @Query('pass') pass: boolean,
   ) {
-    const findUser = await this.userService.findById(id.trim(), all, pass);
+    const findUser = await this.userService.findById(id.trim(), all);
 
     if (!findUser || !findUser.data) {
       throw new NotFoundException('User do not found!');
@@ -53,7 +53,7 @@ export class UserController {
       throw new UnauthorizedException();
     }
 
-    return this.userService.search(req.user.id, text, limit, page, all, pass);
+    return this.userService.search(req.user.id, text, limit, page, all);
   }
 
   @Post('create')
