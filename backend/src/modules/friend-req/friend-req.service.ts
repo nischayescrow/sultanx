@@ -76,7 +76,9 @@ export class FriendReqService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return {
+          data,
+        };
       }
 
       const findReq = await this.friendReqRepo.findById(id);

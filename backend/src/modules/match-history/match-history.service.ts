@@ -40,7 +40,7 @@ export class MatchHistoryService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findMatch = await this.matchHistoryRepo.findById(id);
@@ -88,7 +88,7 @@ export class MatchHistoryService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findMatch = await this.matchHistoryRepo.findByRoomId(id);

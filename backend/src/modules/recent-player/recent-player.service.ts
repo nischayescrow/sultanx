@@ -12,6 +12,7 @@ import { UserService } from '../user/user.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { RecentPlayersDataType } from './types/recent-player.types';
 
 @Injectable()
 export class RecentPlayerService {
@@ -85,7 +86,12 @@ export class RecentPlayerService {
       //Store data in redis for 4 hr
       await this.redis.set(
         `recentPlayerData:all:user:${user_id}`,
-        JSON.stringify(data),
+        JSON.stringify({
+          total: findPlayers.total,
+          data,
+          limit,
+          page,
+        }),
         'EX',
         4 * 60 * 60,
       );
@@ -179,7 +185,7 @@ export class RecentPlayerService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findPlayer = await this.recentPlayerRepo.findById(id);
@@ -188,10 +194,10 @@ export class RecentPlayerService {
         throw new NotFoundException('User do not found!');
       }
 
-      const data = {
+      const data: RecentPlayersDataType = {
         id: findPlayer.id,
-        user_id: findPlayer.user_id,
-        recent_player_id: findPlayer.recent_player_id,
+        user_id: String(findPlayer.user_id),
+        recent_player_id: String(findPlayer.recent_player_id),
         recent_activity: findPlayer.recent_activity,
         meta_data: findPlayer.meta_data,
         createdAt: findPlayer.createdAt,
@@ -223,7 +229,7 @@ export class RecentPlayerService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findPlayer = await this.recentPlayerRepo.findByRecentPlayerId(
@@ -237,10 +243,10 @@ export class RecentPlayerService {
         };
       }
 
-      const data = {
+      const data: RecentPlayersDataType = {
         id: findPlayer.id,
-        user_id: findPlayer.user_id,
-        recent_player_id: findPlayer.recent_player_id,
+        user_id: String(findPlayer.user_id),
+        recent_player_id: String(findPlayer.recent_player_id),
         recent_activity: findPlayer.recent_activity,
         meta_data: findPlayer.meta_data,
         createdAt: findPlayer.createdAt,

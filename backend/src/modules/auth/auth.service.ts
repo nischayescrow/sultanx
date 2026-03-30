@@ -108,7 +108,7 @@ export class AuthService {
         false,
       );
 
-      // console.log('verifySession-findUser: ', findUser);
+      console.log('verifySession-findUser: ', findUser);
 
       if (!findUser || !findUser.data) {
         return null;

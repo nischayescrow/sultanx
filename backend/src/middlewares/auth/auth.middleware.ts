@@ -44,7 +44,7 @@ export class AuthMiddleware implements NestMiddleware {
         tokenDecoded.user_id,
       );
 
-      // console.log('userData: ', userData);
+      console.log('AuthMiddleware-userData: ', userData);
 
       if (!userData) {
         throw new UnauthorizedException(

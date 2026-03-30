@@ -42,7 +42,7 @@ export class MatchPlayerDataService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findPlayer = await this.matchPlayerDataRepo.findById(id);
@@ -101,7 +101,7 @@ export class MatchPlayerDataService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(id);
@@ -162,7 +162,7 @@ export class MatchPlayerDataService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       let findPlayers:
@@ -223,7 +223,7 @@ export class MatchPlayerDataService {
           console.log('From redis');
           const data = JSON.parse(getDataFromRedis);
 
-          return data;
+          return { data };
         }
 
         findPlayers = await this.matchPlayerDataRepo.findByMatchId(match_id);
@@ -283,7 +283,7 @@ export class MatchPlayerDataService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findPlayers =
@@ -304,7 +304,7 @@ export class MatchPlayerDataService {
           }
 
           return {
-            user_id: findUser.data.user_id,
+            user_id: findUser.data.id,
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
             drift_score: usr.drift_score,
@@ -389,7 +389,7 @@ export class MatchPlayerDataService {
     try {
       const findUser = await this.userService.findById(user_id);
 
-      if (!findUser) {
+      if (!findUser || !findUser.data) {
         throw new NotFoundException('User do not found!');
       }
 
@@ -450,8 +450,9 @@ export class MatchPlayerDataService {
 
       // update user profile
       await this.userService.updateById(user_id, {
-        totalXp: findUser.data.totalXp + createMatchPlayerDataDto.xp,
-        totalCoins: findUser.data.totalCoins + createMatchPlayerDataDto.coins,
+        totalXp: findUser.data.totalXp ?? 0 + createMatchPlayerDataDto.xp,
+        totalCoins:
+          findUser.data.totalCoins ?? 0 + createMatchPlayerDataDto.coins,
       });
 
       //add all other players in recent players list

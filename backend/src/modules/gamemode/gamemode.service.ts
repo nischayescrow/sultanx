@@ -26,7 +26,7 @@ export class GamemodeService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findGameMode = await this.gameModeRepo.findById(id, all);

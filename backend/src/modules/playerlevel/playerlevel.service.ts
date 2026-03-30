@@ -30,7 +30,7 @@ export class PlayerlevelService {
         console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
-        return data;
+        return { data };
       }
 
       const findPlayerLevel = await this.playerLevelRepo.findById(id, all);
