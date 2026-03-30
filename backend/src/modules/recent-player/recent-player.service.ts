@@ -38,8 +38,16 @@ export class RecentPlayerService {
 
       const data = await Promise.all(
         findPlayers.data.map(async (pl) => {
+          let recent_player_id: string = '';
+
+          if (String(pl.user_id) === user_id) {
+            recent_player_id = String(pl.recent_player_id);
+          } else {
+            recent_player_id = String(pl.user_id);
+          }
+
           const findUser = await this.userService.findById(
-            String(pl.recent_player_id),
+            String(recent_player_id),
             true,
           );
 
