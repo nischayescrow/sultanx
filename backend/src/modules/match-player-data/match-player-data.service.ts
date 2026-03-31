@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { GamemodeService } from '../gamemode/gamemode.service';
@@ -19,6 +20,8 @@ import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RecentActivityType } from '../recent-player/schemas/recent-player.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { LeaderboardService } from '../leaderboard/leaderboard.service';
+import { LeaderboardScope } from '../leaderboard/schemas/leaderboard.schema';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -29,6 +32,7 @@ export class MatchPlayerDataService {
     private readonly userService: UserService,
     private readonly matchHistoryService: MatchHistoryService,
     private readonly recentPlayerService: RecentPlayerService,
+    private readonly leaderboardService: LeaderboardService,
   ) {}
 
   private addingRecentPlayer: boolean = false;
@@ -449,15 +453,39 @@ export class MatchPlayerDataService {
       });
 
       // update user profile
-      await this.userService.updateById(user_id, {
-        totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
-        totalCoins:
-          (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
-      });
+      // await this.userService.updateById(user_id, {
+      //   totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
+      //   totalCoins:
+      //     (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
+      // });
+
+      // // update user leaderBoard
+      // const findUserGlobalLeaderBoard =
+      //   await this.leaderboardService.findByUserId(
+      //     findUser.data.id,
+      //     LeaderboardScope.GLOBAL,
+      //   );
+
+      // if (!findUserGlobalLeaderBoard || !findUserGlobalLeaderBoard.data) {
+      //   throw new InternalServerErrorException(
+      //     'User global leaderboard do not found!',
+      //   );
+      // }
+
+      // const findUserModeLeaderBoard =
+      //   await this.leaderboardService.findByUserId(
+      //     findUser.data.id,
+      //     String(findMatch.data.game_mode) !== undefined
+      //       ? LeaderboardScope.MODE
+      //       : LeaderboardScope.GLOBAL,
+      //     String(findMatch.data.game_mode) ?? undefined,
+      //   );
 
       //add all other players in recent players list
+
       setTimeout(
-        () => this.addRecentPlayers(findUser.data.id, findMatch.data.id),
+        () =>
+          this.addRecentPlayers(findUser.data?.id as string, findMatch.data.id),
         10 * 1000,
       );
 

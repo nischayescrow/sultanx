@@ -11,6 +11,7 @@ import { MatchPlayerDataService } from './match-player-data.service';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
 import { MatchHistoryModule } from '../match-history/match-history.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
+import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { RecentPlayerModule } from '../recent-player/recent-player.module';
     UserModule,
     MatchHistoryModule,
     RecentPlayerModule,
+    LeaderboardModule,
   ],
   controllers: [MatchPlayerDataController],
   providers: [MatchPlayerDataService, MatchPlayerDataRepository],

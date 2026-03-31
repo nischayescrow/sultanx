@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardController } from './leaderboard.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -12,10 +12,11 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
     MongooseModule.forFeature([
       { name: Leaderboard.name, schema: LeaderboardSchema },
     ]),
-    UserModule,
+    forwardRef(() => UserModule),
     GamemodeModule,
   ],
   controllers: [LeaderboardController],
   providers: [LeaderboardService, LeaderboardRepository],
+  exports: [LeaderboardService],
 })
 export class LeaderboardModule {}

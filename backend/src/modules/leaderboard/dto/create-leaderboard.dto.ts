@@ -6,7 +6,6 @@ import {
   IsString,
   Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
 import { LeaderboardScope } from '../schemas/leaderboard.schema';
 
 export class CreateLeaderboardDto {
@@ -19,27 +18,26 @@ export class CreateLeaderboardDto {
   scope: number;
 
   @IsOptional()
-  @IsNotEmpty()
   @IsString()
   game_mode?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  totalDriftScore: number;
+  totalDriftScore?: number;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  totalXp: number;
+  totalXp?: number;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  matchesPlayed: number;
+  matchesPlayed?: number;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  wins: number;
+  wins?: number;
 }

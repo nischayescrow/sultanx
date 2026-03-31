@@ -46,26 +46,26 @@ export class LeaderboardController {
     return this.leaderboardService.findByUserId(id.trim(), scope, game_mode);
   }
 
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createLeaderboardDto: CreateLeaderboardDto) {
-    return this.leaderboardService.create(createLeaderboardDto);
-  }
+  // @Post('create')
+  // @HttpCode(HttpStatus.CREATED)
+  // create(@Body() createLeaderboardDto: CreateLeaderboardDto) {
+  //   return this.leaderboardService.create(createLeaderboardDto);
+  // }
 
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateLeaderboardDto: UpdateLeaderboardDto,
-  ) {
-    return this.leaderboardService.updateById(id.trim(), updateLeaderboardDto);
-  }
+  // @Patch('update/:id')
+  // @HttpCode(HttpStatus.OK)
+  // updateById(
+  //   @Param('id') id: string,
+  //   @Body() updateLeaderboardDto: UpdateLeaderboardDto,
+  // ) {
+  //   return this.leaderboardService.updateById(id.trim(), updateLeaderboardDto);
+  // }
 
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.leaderboardService.deleteById(id.trim());
-  }
+  // @Delete('delete/:id')
+  // @HttpCode(HttpStatus.OK)
+  // deleteById(@Param('id') id: string) {
+  //   return this.leaderboardService.deleteById(id.trim());
+  // }
 
   @Get('table')
   @HttpCode(HttpStatus.OK)
@@ -108,23 +108,23 @@ export class LeaderboardController {
     );
   }
 
-  // @Post('update/score')
-  // @HttpCode(HttpStatus.CREATED)
-  // updateScore(
-  //   @Body()
-  //   data: {
-  //     user_id: string;
-  //     scope: number;
-  //     game_mode?: string;
-  //     driftScore: number;
-  //     xp: number;
-  //     isWin: boolean;
-  //   },
-  // ) {
-  //   if (data.scope === 1 && data.game_mode === undefined) {
-  //     throw new BadRequestException('game node required!');
-  //   }
+  @Post('update/score')
+  @HttpCode(HttpStatus.CREATED)
+  updateScore(
+    @Body()
+    data: {
+      user_id: string;
+      scope: number;
+      game_mode?: string;
+      driftScore: number;
+      xp: number;
+      isWin: boolean;
+    },
+  ) {
+    if (data.scope === 1 && data.game_mode === undefined) {
+      throw new BadRequestException('game node required!');
+    }
 
-  //   return this.leaderboardService.updateTimeBasedLeaderboard(data);
-  // }
+    return this.leaderboardService.updateTimeBasedLeaderboard(data);
+  }
 }

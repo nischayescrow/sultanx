@@ -318,7 +318,7 @@ export class FriendReqService {
       console.log('getSenderFriends: ', getSenderFriends);
 
       if (getSenderFriends && getSenderFriends.length > 0) {
-        const exist = getSenderFriends.some((frn) => frn === receiver.data.id);
+        const exist = getSenderFriends.some((frn) => frn === receiver.data?.id);
         if (exist) isAlreadyFriend = true;
       }
 
@@ -341,7 +341,7 @@ export class FriendReqService {
         const exist = getUserSentReqs.filter(
           (r) =>
             r.receiver &&
-            r.receiver === receiver.data.id &&
+            r.receiver === receiver.data?.id &&
             r.status === FriendReqStatus.PENDING,
         );
 

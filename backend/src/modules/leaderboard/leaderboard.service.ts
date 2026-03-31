@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  forwardRef,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -27,6 +28,7 @@ export class LeaderboardService {
   constructor(
     @Inject(REDIS_CLIENT) private redis: Redis,
     private readonly leaderboardRepo: LeaderboardRepository,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly gameModeService: GamemodeService,
   ) {}
@@ -170,7 +172,7 @@ export class LeaderboardService {
         );
       }
 
-      await this.leaderboardRepo.create(createLeaderboardDto);
+      const created = await this.leaderboardRepo.create(createLeaderboardDto);
 
       return {
         message: 'Leaderboard Record created successfully',
@@ -331,172 +333,60 @@ export class LeaderboardService {
       game_mode?: string;
     }[] = [
       {
-        user_id: '69aa6bfd3d1cc3638a33fceb',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 12450,
-        xp: 28900,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fcec',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 8750,
-        xp: 15600,
-        isWin: false,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fced',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 15200,
-        xp: 32400,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fcee',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 6300,
-        xp: 9800,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fcef',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 9800,
-        xp: 21400,
-        isWin: false,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fcf0',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 11200,
-        xp: 18700,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fd01',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
+        user_id: '69c7837ddc722b97daf0b5b8',
+        scope: 0,
         driftScore: 14500,
         xp: 31200,
         isWin: true,
       },
       {
-        user_id: '69aa6bfd3d1cc3638a33fd02',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 7200,
-        xp: 13400,
+        user_id: '69c783ccdc722b97daf0b5c4',
+        scope: 0,
+        driftScore: 9200,
+        xp: 16800,
         isWin: false,
       },
       {
-        user_id: '69aa6bfd3d1cc3638a33fd03',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
+        user_id: '69c7ac1f05cff25464390a65',
+        scope: 0,
         driftScore: 16800,
-        xp: 29500,
+        xp: 33400,
         isWin: true,
       },
       {
-        user_id: '69aa6bfd3d1cc3638a33fd04',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 8900,
-        xp: 16700,
+        user_id: '69c7b9ed05cff25464390b50',
+        scope: 0,
+        driftScore: 6800,
+        xp: 10500,
         isWin: true,
       },
       {
-        user_id: '69aa6bfd3d1cc3638a33fd05',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 10300,
-        xp: 22100,
+        user_id: '69c7bab405cff25464390b58',
+        scope: 0,
+        driftScore: 11900,
+        xp: 21900,
         isWin: false,
       },
       {
-        user_id: '69aa6bfd3d1cc3638a33fd06',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 13700,
-        xp: 27800,
+        user_id: '69c7c79705cff25464390bb9',
+        scope: 0,
+        driftScore: 15200,
+        xp: 28700,
         isWin: true,
       },
       {
-        user_id: '69aa6bfd3d1cc3638a33fd07',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 6400,
-        xp: 11900,
+        user_id: '69c7c7e705cff25464390bc8',
+        scope: 0,
+        driftScore: 8700,
+        xp: 15400,
+        isWin: true,
+      },
+      {
+        user_id: '69ca08706851ef21baeb19eb',
+        scope: 0,
+        driftScore: 13400,
+        xp: 25600,
         isWin: false,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fd08',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 15900,
-        xp: 33600,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fd09',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 8100,
-        xp: 14800,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fd0a',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 12100,
-        xp: 25300,
-        isWin: false,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fd0b',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 9400,
-        xp: 19200,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fd0c',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 17600,
-        xp: 34100,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fd0d',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 7500,
-        xp: 12900,
-        isWin: false,
-      },
-      {
-        user_id: '69aa6bfd3d1cc3638a33fd0e',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 10800,
-        xp: 20400,
-        isWin: true,
-      },
-      {
-        user_id: '69aa6ca0f5919110129ac1e8',
-        game_mode: '69aecc56411bd36e86411b8c',
-        scope: 1,
-        driftScore: 13200,
-        xp: 26700,
-        isWin: true,
       },
     ];
 
@@ -550,6 +440,30 @@ export class LeaderboardService {
             await this.redis.zadd(scoreKey, updatedScore, pl.user_id);
           }),
         );
+
+        // create user default leaderboards
+        await this.create({
+          user_id: pl.user_id,
+          scope: LeaderboardScope.GLOBAL,
+        });
+
+        const getAllGameModes = await this.gameModeService.findAll(10, 1, true);
+
+        if (
+          getAllGameModes &&
+          getAllGameModes.data &&
+          getAllGameModes.data.length > 0
+        ) {
+          await Promise.all(
+            getAllGameModes.data.map(async (mode) => {
+              await this.create({
+                user_id: pl.user_id,
+                scope: LeaderboardScope.MODE,
+                game_mode: mode.id,
+              });
+            }),
+          );
+        }
       }),
     );
 

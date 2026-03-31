@@ -54,20 +54,20 @@ export class CreateMatchPlayerDataDto {
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
-  drift_score: Number;
+  drift_score: number;
 
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
-  top_speed: Number;
+  top_speed: number;
 
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
-  nitro_usage: Number;
+  nitro_usage: number;
 
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
-  crashes: Number;
+  crashes: number;
 }

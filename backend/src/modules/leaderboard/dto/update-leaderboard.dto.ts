@@ -1,3 +1,4 @@
+import { PartialType } from '@nestjs/mapped-types';
 import {
   IsEnum,
   IsNotEmpty,
@@ -6,34 +7,6 @@ import {
   IsString,
   Min,
 } from 'class-validator';
+import { CreateLeaderboardDto } from './create-leaderboard.dto';
 
-export class UpdateLeaderboardDto {
-  @IsOptional()
-  @IsNotEmpty()
-  @IsString()
-  game_mode?: string;
-
-  @IsOptional()
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  totalDriftScore?: number;
-
-  @IsOptional()
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  totalXp?: number;
-
-  @IsOptional()
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  matchesPlayed?: number;
-
-  @IsOptional()
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  wins?: number;
-}
+export class UpdateLeaderboardDto extends PartialType(CreateLeaderboardDto) {}

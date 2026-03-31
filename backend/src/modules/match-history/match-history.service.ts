@@ -18,6 +18,7 @@ import { UserService } from '../user/user.service';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { MatchHistoryFindbyIdResType } from './types/match-history.types';
 
 @Injectable()
 export class MatchHistoryService {
@@ -27,7 +28,7 @@ export class MatchHistoryService {
     private readonly gameModeService: GamemodeService,
   ) {}
 
-  async findById(id: string) {
+  async findById(id: string): Promise<{ data: MatchHistoryFindbyIdResType }> {
     try {
       if (!isObjectIdOrHexString(id)) {
         throw new BadRequestException('Invalid Match Id!');
@@ -38,7 +39,7 @@ export class MatchHistoryService {
 
       if (getDataFromRedis) {
         console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: MatchHistoryFindbyIdResType = JSON.parse(getDataFromRedis);
 
         return { data };
       }
@@ -51,7 +52,7 @@ export class MatchHistoryService {
         throw new NotFoundException('Match do not found!');
       }
 
-      const data: Partial<MatchHistoryDocument> & { id: string } = {
+      const data: MatchHistoryFindbyIdResType = {
         id: findMatch.id,
         room_id: findMatch.room_id,
         game_mode: findMatch.game_mode,

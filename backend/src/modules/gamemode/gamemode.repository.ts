@@ -38,16 +38,19 @@ export class GameModeRepository {
   async findAll(
     limit: number,
     page: number,
+    all: boolean = false,
   ): Promise<{
     modes: GameModeDocument[];
     total: number;
   }> {
     const skip = page * limit;
 
-    const modes = await this.gameModeModel
-      .find({ status: GameModeStatus.ACTIVE })
-      .limit(limit)
-      .skip(skip);
+    const modes = all
+      ? await this.gameModeModel.find({ status: GameModeStatus.ACTIVE })
+      : await this.gameModeModel
+          .find({ status: GameModeStatus.ACTIVE })
+          .limit(limit)
+          .skip(skip);
 
     const totalModes = await this.gameModeModel.countDocuments({
       status: GameModeStatus.ACTIVE,

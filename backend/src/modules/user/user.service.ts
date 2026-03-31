@@ -10,18 +10,14 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { UserAccStatus } from './schemas/user.schema';
 import { UpdateUserDto } from './dto/update-user.dto';
 import * as bcrypt from 'bcrypt';
-import {
-  findByIdResType,
-  FriendReqType,
-  FrinedsListType,
-  UserOnlineStatus,
-  UserProj,
-} from './types/user.type';
+import { findByIdResType } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
-import { SessionHash } from '../auth/types/auth.type';
 import { isObjectIdOrHexString } from 'mongoose';
+import { LeaderboardService } from '../leaderboard/leaderboard.service';
+import { LeaderboardScope } from '../leaderboard/schemas/leaderboard.schema';
+import { GamemodeService } from '../gamemode/gamemode.service';
 // import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
@@ -31,9 +27,15 @@ export class UserService {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     // @Inject(forwardRef(() => GameSettingService))
     // private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => LeaderboardService))
+    private readonly leaderBoardService: LeaderboardService,
+    private readonly gameModeService: GamemodeService,
   ) {}
 
-  async findById(id: string, all: boolean = false) {
+  async findById(
+    id: string,
+    all: boolean = false,
+  ): Promise<{ data: findByIdResType | null }> {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -46,7 +48,7 @@ export class UserService {
 
       if (getDataFromRedis) {
         console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: findByIdResType = JSON.parse(getDataFromRedis);
 
         return { data };
       }
@@ -191,10 +193,36 @@ export class UserService {
 
       createUserDto.acc_status = UserAccStatus.ACTIVE;
 
-      await this.userRepo.create(createUserDto);
+      const created = await this.userRepo.create(createUserDto);
+
+      console.log('Created-USer: ', created);
 
       // create user default Game settings
       // await this.gameSettingService.create(createdUser.id, DefaultGameSetting);
+
+      // create user default leaderboards
+      await this.leaderBoardService.create({
+        user_id: created.id,
+        scope: LeaderboardScope.GLOBAL,
+      });
+
+      const getAllGameModes = await this.gameModeService.findAll(10, 1, true);
+
+      if (
+        getAllGameModes &&
+        getAllGameModes.data &&
+        getAllGameModes.data.length > 0
+      ) {
+        await Promise.all(
+          getAllGameModes.data.map(async (mode) => {
+            await this.leaderBoardService.create({
+              user_id: created.id,
+              scope: LeaderboardScope.MODE,
+              game_mode: mode.id,
+            });
+          }),
+        );
+      }
 
       return {
         message: 'User created successfully',

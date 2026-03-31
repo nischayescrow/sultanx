@@ -6,12 +6,16 @@ import { User, UserSchema } from './schemas/user.schema';
 import { UserRepository } from './repositories/user.repository';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { FriendReqModule } from '../friend-req/friend-req.module';
+import { LeaderboardModule } from '../leaderboard/leaderboard.module';
+import { GamemodeModule } from '../gamemode/gamemode.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
     forwardRef(() => GameSettingModule),
     forwardRef(() => FriendReqModule),
+    forwardRef(() => LeaderboardModule),
+    GamemodeModule,
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

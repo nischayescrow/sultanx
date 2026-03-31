@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { GameModeRepository } from './gamemode.repository';
-import { GameModeProj } from './types/gamemode.type';
+import { GameModeFindAllResType, GameModeProj } from './types/gamemode.type';
 import { GameModeDocument, GameModeStatus } from './schemas/gameMode.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
@@ -66,7 +66,11 @@ export class GamemodeService {
     }
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
+  async findAll(
+    limit: number = 10,
+    page: number = 0,
+    all: boolean = false,
+  ): Promise<GameModeFindAllResType> {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(
@@ -75,28 +79,26 @@ export class GamemodeService {
 
       if (getDataFromRedis) {
         console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: GameModeFindAllResType = JSON.parse(getDataFromRedis);
 
         return data;
       }
 
-      const findGameModes = await this.gameModeRepo.findAll(limit, page);
+      const findGameModes = await this.gameModeRepo.findAll(limit, page, all);
 
       console.log('findGameModes', findGameModes);
 
       if (!findGameModes || findGameModes.total <= 0) {
         throw new NotFoundException('Game mode do not found!');
       } else {
-        const data = findGameModes.modes.map((md) => {
-          return {
-            id: md.id,
-            name: md.name,
-            identity: md.identity,
-            purpose: md.purpose,
-            map: md.map,
-            players: md.players,
-          };
-        });
+        const data = findGameModes.modes.map((md) => ({
+          id: md.id,
+          name: md.name,
+          identity: md.identity,
+          purpose: md.purpose,
+          map: md.map,
+          players: md.players,
+        }));
 
         //Store data in redis for 4 hr
         await this.redis.set(
