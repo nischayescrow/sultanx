@@ -38,7 +38,7 @@ export class MatchPlayerDataService {
     private readonly leaderboardService: LeaderboardService,
   ) {}
 
-  private addingRecentPlayer: boolean = false;
+  private addingRecentPlayerFlag: boolean = false;
 
   async findById(id: string) {
     try {
@@ -340,11 +340,11 @@ export class MatchPlayerDataService {
 
   async addRecentPlayers(user_id: string, match_id: string) {
     try {
-      if (this.addingRecentPlayer) {
-        setTimeout(() => this.addRecentPlayers(user_id, match_id), 300);
+      if (this.addingRecentPlayerFlag) {
+        setTimeout(() => this.addRecentPlayers(user_id, match_id), 1000);
       }
 
-      this.addingRecentPlayer = true;
+      this.addingRecentPlayerFlag = true;
 
       console.log('addRecentPlayers-triggered');
 
@@ -383,7 +383,7 @@ export class MatchPlayerDataService {
       console.log(error);
       throw error;
     } finally {
-      this.addingRecentPlayer = false;
+      this.addingRecentPlayerFlag = false;
     }
   }
 
@@ -457,7 +457,7 @@ export class MatchPlayerDataService {
         await this.leaderboardService.updateTimeBasedLeaderboardByUser(
           findUser.data?.id as string,
           {
-            scope: 0,
+            scope: LeaderboardScope.GLOBAL,
             filter: flt,
             driftScore: createMatchPlayerDataDto.drift_score,
             xp: createMatchPlayerDataDto.xp,

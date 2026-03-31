@@ -139,6 +139,8 @@ export class RecentPlayerService {
       const currRecentPlayers =
         await this.recentPlayerRepo.findAllRecentPlayers(user_id, 50, 1);
 
+      console.log('currRecentPlayers: ', currRecentPlayers);
+
       const isExit = currRecentPlayers.data.filter(
         (pl) =>
           String(pl.recent_player_id) ===
