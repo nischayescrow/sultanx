@@ -172,7 +172,7 @@ export class LeaderboardService {
         );
       }
 
-      const created = await this.leaderboardRepo.create(createLeaderboardDto);
+      await this.leaderboardRepo.create(createLeaderboardDto);
 
       return {
         message: 'Leaderboard Record created successfully',
@@ -315,7 +315,7 @@ export class LeaderboardService {
     }
   }
 
-  // Helper functions
+  // text seed functions
   async updateTimeBasedLeaderboard(data: {
     user_id: string;
     scope: number;
@@ -333,59 +333,17 @@ export class LeaderboardService {
       game_mode?: string;
     }[] = [
       {
-        user_id: '69c7837ddc722b97daf0b5b8',
+        user_id: '69cb876467bca6e1e863a1d5',
         scope: 0,
-        driftScore: 14500,
-        xp: 31200,
+        driftScore: 0,
+        xp: 0,
         isWin: true,
       },
       {
-        user_id: '69c783ccdc722b97daf0b5c4',
+        user_id: '69cb9971ffaac68d5fcb62b3',
         scope: 0,
-        driftScore: 9200,
-        xp: 16800,
-        isWin: false,
-      },
-      {
-        user_id: '69c7ac1f05cff25464390a65',
-        scope: 0,
-        driftScore: 16800,
-        xp: 33400,
-        isWin: true,
-      },
-      {
-        user_id: '69c7b9ed05cff25464390b50',
-        scope: 0,
-        driftScore: 6800,
-        xp: 10500,
-        isWin: true,
-      },
-      {
-        user_id: '69c7bab405cff25464390b58',
-        scope: 0,
-        driftScore: 11900,
-        xp: 21900,
-        isWin: false,
-      },
-      {
-        user_id: '69c7c79705cff25464390bb9',
-        scope: 0,
-        driftScore: 15200,
-        xp: 28700,
-        isWin: true,
-      },
-      {
-        user_id: '69c7c7e705cff25464390bc8',
-        scope: 0,
-        driftScore: 8700,
-        xp: 15400,
-        isWin: true,
-      },
-      {
-        user_id: '69ca08706851ef21baeb19eb',
-        scope: 0,
-        driftScore: 13400,
-        xp: 25600,
+        driftScore: 0,
+        xp: 0,
         isWin: false,
       },
     ];
@@ -440,30 +398,6 @@ export class LeaderboardService {
             await this.redis.zadd(scoreKey, updatedScore, pl.user_id);
           }),
         );
-
-        // create user default leaderboards
-        await this.create({
-          user_id: pl.user_id,
-          scope: LeaderboardScope.GLOBAL,
-        });
-
-        const getAllGameModes = await this.gameModeService.findAll(10, 1, true);
-
-        if (
-          getAllGameModes &&
-          getAllGameModes.data &&
-          getAllGameModes.data.length > 0
-        ) {
-          await Promise.all(
-            getAllGameModes.data.map(async (mode) => {
-              await this.create({
-                user_id: pl.user_id,
-                scope: LeaderboardScope.MODE,
-                game_mode: mode.id,
-              });
-            }),
-          );
-        }
       }),
     );
 
@@ -511,5 +445,38 @@ export class LeaderboardService {
     }
 
     return { data, total: totalPlayers };
+  }
+
+  async updateTimeBasedLeaderboardByUser(
+    user_id: string,
+    data: {
+      scope: number;
+      filter?: LeaderboardTimeFilters;
+      driftScore: number;
+      xp: number;
+      game_mode?: string;
+    },
+  ) {
+    const scoreKey = `leaderBoard:${data.scope}${data.game_mode ? `:${data.game_mode}` : ''}:${data.filter}:score`;
+    const statsKey = `leaderBoard:${data.scope}${data.game_mode ? `:${data.game_mode}` : ''}:${data.filter}:stats:${user_id}`;
+
+    console.log('scoreKey: ', scoreKey);
+    console.log('statsKey: ', statsKey);
+
+    await this.redis.hincrby(statsKey, `totalDriftScore`, data.driftScore);
+
+    await this.redis.hincrby(statsKey, 'totalXp', data.xp);
+
+    const updatedScore = await this.redis.hincrby(
+      statsKey,
+      `leaderboardScore`,
+      data.driftScore,
+    );
+
+    console.log('updatedScore: ', updatedScore);
+
+    await this.redis.zadd(scoreKey, updatedScore, user_id);
+
+    return { ok: true };
   }
 }

@@ -36,7 +36,7 @@ export class PlayerInventory {
   @Prop({
     type: [SchemaTypes.ObjectId],
     ref: 'Car',
-    default: [],
+    required: true,
   })
   owned_car_ids: Types.ObjectId[];
 

@@ -21,7 +21,10 @@ import { RecentActivityType } from '../recent-player/schemas/recent-player.schem
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
-import { LeaderboardScope } from '../leaderboard/schemas/leaderboard.schema';
+import {
+  LeaderboardScope,
+  LeaderboardTimeFilters,
+} from '../leaderboard/schemas/leaderboard.schema';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -405,84 +408,94 @@ export class MatchPlayerDataService {
         throw new NotFoundException('Match do not found!');
       }
 
-      // const findPlayers = await this.matchPlayerDataRepo.findByMatchId(
-      //   createMatchPlayerDataDto.match_id,
-      // );
-
-      // if (findPlayers && findPlayers.length > 0) {
-      //   const dupPLayer = findPlayers.filter(
-      //     (pl) => String(pl.user_id) === user_id,
-      //   );
-
-      //   if (dupPLayer && dupPLayer.length > 0) {
-      //     throw new BadRequestException('Player data for match already exist!');
-      //   }
-
-      //   const dupPosition = findPlayers.some(
-      //     (pl) => pl.position === createMatchPlayerDataDto.position,
-      //   );
-
-      //   if (dupPosition) {
-      //     throw new BadRequestException(
-      //       'Player can not have same position in match!',
-      //     );
-      //   }
-      // }
-
-      // if (createMatchPlayerDataDto.is_master) {
-      //   const isMasterExist =
-      //     findPlayers && findPlayers.filter((pl) => pl.is_master === true);
-
-      //   if (isMasterExist && isMasterExist.length > 0) {
-      //     throw new BadRequestException('Master already exist in match!');
-      //   }
-      // }
-
-      // if (
-      //   !createMatchPlayerDataDto.finished &&
-      //   createMatchPlayerDataDto.dnf_reason === DoNotFinishReason.NONE
-      // ) {
-      //   throw new BadRequestException(
-      //     'If player has not finished the race then must have dnf_reason!',
-      //   );
-      // }
-
       await this.matchPlayerDataRepo.create({
         user_id,
         ...createMatchPlayerDataDto,
       });
 
       // update user profile
-      // await this.userService.updateById(user_id, {
-      //   totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
-      //   totalCoins:
-      //     (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
-      // });
+      await this.userService.updateById(user_id, {
+        totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
+        totalCoins:
+          (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
+      });
 
-      // // update user leaderBoard
-      // const findUserGlobalLeaderBoard =
-      //   await this.leaderboardService.findByUserId(
-      //     findUser.data.id,
-      //     LeaderboardScope.GLOBAL,
-      //   );
+      // <===================== update user global leaderBoard =====================>
+      const findUserGlobalLeaderBoard =
+        await this.leaderboardService.findByUserId(
+          findUser.data.id,
+          LeaderboardScope.GLOBAL,
+        );
 
-      // if (!findUserGlobalLeaderBoard || !findUserGlobalLeaderBoard.data) {
-      //   throw new InternalServerErrorException(
-      //     'User global leaderboard do not found!',
-      //   );
-      // }
+      console.log('findUserGlobalLeaderBoard: ', findUserGlobalLeaderBoard);
 
-      // const findUserModeLeaderBoard =
-      //   await this.leaderboardService.findByUserId(
-      //     findUser.data.id,
-      //     String(findMatch.data.game_mode) !== undefined
-      //       ? LeaderboardScope.MODE
-      //       : LeaderboardScope.GLOBAL,
-      //     String(findMatch.data.game_mode) ?? undefined,
-      //   );
+      if (!findUserGlobalLeaderBoard || !findUserGlobalLeaderBoard.data) {
+        throw new InternalServerErrorException(
+          'User global leaderboard do not found!',
+        );
+      }
+
+      const globalUpdated = await this.leaderboardService.updateById(
+        findUserGlobalLeaderBoard.data.id,
+        {
+          totalDriftScore:
+            (findUserGlobalLeaderBoard.data.totalDriftScore ?? 0) +
+            createMatchPlayerDataDto.drift_score,
+          totalXp:
+            (findUserGlobalLeaderBoard.data.totalXp ?? 0) +
+            createMatchPlayerDataDto.xp,
+        },
+      );
+
+      // console.log('globalUpdated: ', globalUpdated);
+
+      [
+        LeaderboardTimeFilters.DAILY,
+        LeaderboardTimeFilters.WEEKLY,
+        LeaderboardTimeFilters.MONTHLY,
+      ].map(async (flt) => {
+        await this.leaderboardService.updateTimeBasedLeaderboardByUser(
+          findUser.data?.id as string,
+          {
+            scope: 0,
+            filter: flt,
+            driftScore: createMatchPlayerDataDto.drift_score,
+            xp: createMatchPlayerDataDto.xp,
+          },
+        );
+      });
+
+      // <===================== update user mode leaderBoards =====================>
+      const findUserModeLeaderBoard =
+        await this.leaderboardService.findByUserId(
+          findUser.data.id,
+          LeaderboardScope.MODE,
+          String(findMatch.data.game_mode),
+        );
+
+      console.log('findUserModeLeaderBoard: ', findUserModeLeaderBoard);
+
+      if (!findUserModeLeaderBoard || !findUserModeLeaderBoard.data) {
+        throw new InternalServerErrorException(
+          'User global leaderboard do not found!',
+        );
+      }
+
+      const modeUpdated = await this.leaderboardService.updateById(
+        findUserModeLeaderBoard.data.id,
+        {
+          totalDriftScore:
+            (findUserModeLeaderBoard.data.totalDriftScore ?? 0) +
+            createMatchPlayerDataDto.drift_score,
+          totalXp:
+            (findUserModeLeaderBoard.data.totalXp ?? 0) +
+            createMatchPlayerDataDto.xp,
+        },
+      );
+
+      // console.log('modeUpdated: ', modeUpdated);
 
       //add all other players in recent players list
-
       setTimeout(
         () =>
           this.addRecentPlayers(findUser.data?.id as string, findMatch.data.id),

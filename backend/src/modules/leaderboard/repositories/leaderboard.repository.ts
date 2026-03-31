@@ -24,11 +24,13 @@ export class LeaderboardRepository {
   async create(data: CreateLeaderboardDto): Promise<LeaderboardDocument> {
     const leaderboard = new this.leaderboardModel(data);
 
-    leaderboard.leaderboardScore =
-      leaderboard.totalDriftScore * 1.0 +
-      leaderboard.wins * 800 +
-      leaderboard.totalXp * 0.3 +
-      leaderboard.matchesPlayed * 10;
+    // leaderboard.leaderboardScore =
+    //   leaderboard.totalDriftScore * 1.0 +
+    //   leaderboard.wins * 800 +
+    //   leaderboard.totalXp * 0.3 +
+    //   leaderboard.matchesPlayed * 10;
+
+    leaderboard.leaderboardScore = leaderboard.totalDriftScore;
 
     // const findQuery =
     //   data.game_mode && data.game_mode.length > 0
@@ -111,11 +113,13 @@ export class LeaderboardRepository {
 
     // console.log('updatedData: ', findLeaderboardDoc);
 
-    const newScore =
-      findLeaderboardDoc.totalDriftScore * 1.0 +
-      findLeaderboardDoc.wins * 800 +
-      findLeaderboardDoc.totalXp * 0.3 +
-      findLeaderboardDoc.matchesPlayed * 10;
+    // const newScore =
+    //   findLeaderboardDoc.totalDriftScore * 1.0 +
+    //   findLeaderboardDoc.wins * 800 +
+    //   findLeaderboardDoc.totalXp * 0.3 +
+    //   findLeaderboardDoc.matchesPlayed * 10;
+
+    const newScore = findLeaderboardDoc.totalDriftScore;
 
     // console.log('New score: ', newScore);
 
