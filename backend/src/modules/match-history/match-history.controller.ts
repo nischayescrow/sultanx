@@ -8,10 +8,13 @@ import {
   Delete,
   HttpStatus,
   HttpCode,
+  Req,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { MatchHistoryService } from './match-history.service';
 import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
 import { UpdateMatchHistoryDto } from './dto/update-match-history.dto';
+import type { Request } from 'express';
 
 @Controller('match-history')
 export class MatchHistoryController {
@@ -31,8 +34,15 @@ export class MatchHistoryController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createMatchHistoryDto: CreateMatchHistoryDto) {
-    return this.matchHistoryService.create(createMatchHistoryDto);
+  create(
+    @Body() createMatchHistoryDto: CreateMatchHistoryDto,
+    @Req() req: Request,
+  ) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.matchHistoryService.create(req.user.id, createMatchHistoryDto);
   }
 
   @Patch('update/:id')

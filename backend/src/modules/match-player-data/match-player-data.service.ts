@@ -38,8 +38,6 @@ export class MatchPlayerDataService {
     private readonly leaderboardService: LeaderboardService,
   ) {}
 
-  private addingRecentPlayerFlag: boolean = false;
-
   async findById(id: string) {
     try {
       //Get data from redis if exist
@@ -338,15 +336,17 @@ export class MatchPlayerDataService {
     }
   }
 
-  async addRecentPlayers(user_id: string, match_id: string) {
+  async addRecentPlayers(match_id: string) {
     try {
-      if (this.addingRecentPlayerFlag) {
-        setTimeout(() => this.addRecentPlayers(user_id, match_id), 1000);
-      }
-
-      this.addingRecentPlayerFlag = true;
-
       console.log('addRecentPlayers-triggered');
+
+      const matchTotalPlayers = await this.redis.smembers(
+        `match:${match_id}:players`,
+      );
+
+      if (!matchTotalPlayers || matchTotalPlayers.length < 2) {
+        console.log('Not enough players data received!');
+      }
 
       const findMatch = await this.matchHistoryService.findById(match_id);
 
@@ -356,34 +356,26 @@ export class MatchPlayerDataService {
         throw new NotFoundException('Match do not found!');
       }
 
-      const findPlayers =
-        await this.matchPlayerDataRepo.findByMatchId(match_id);
+      for (let user of matchTotalPlayers) {
+        const other = matchTotalPlayers.filter((u) => u !== user);
 
-      console.log('findPlayers:', findPlayers);
+        await Promise.all(
+          other.map(async (oth) => {
+            const data = await this.recentPlayerService.create(user, {
+              recent_player_id: oth,
+              recent_activity: RecentActivityType.MATCH,
+              meta_data: {
+                match_id,
+              },
+            });
 
-      if (findPlayers && findPlayers.length > 0) {
-        const users = findPlayers
-          .map((u) => String(u.user_id))
-          .filter((usr) => usr !== user_id);
-        console.log('users: ', users);
-
-        for (let fUser of users) {
-          const data = await this.recentPlayerService.create(user_id, {
-            recent_player_id: fUser,
-            recent_activity: RecentActivityType.MATCH,
-            meta_data: {
-              match_id,
-            },
-          });
-
-          console.log('fUser:', fUser, 'data: ', data);
-        }
+            console.log('oth:', oth, 'data: ', data);
+          }),
+        );
       }
     } catch (error) {
       console.log(error);
       throw error;
-    } finally {
-      this.addingRecentPlayerFlag = false;
     }
   }
 
@@ -420,87 +412,20 @@ export class MatchPlayerDataService {
           (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
       });
 
-      // <===================== update user global leaderBoard =====================>
-      const findUserGlobalLeaderBoard =
-        await this.leaderboardService.findByUserId(
-          findUser.data.id,
-          LeaderboardScope.GLOBAL,
-        );
+      await this.redis.sadd(`match:${findMatch.data.id}:players`, user_id);
 
-      console.log('findUserGlobalLeaderBoard: ', findUserGlobalLeaderBoard);
+      const matchTotalPlayers = await this.redis.smembers(
+        `match:${findMatch.data.id}:players`,
+      );
 
-      if (!findUserGlobalLeaderBoard || !findUserGlobalLeaderBoard.data) {
-        throw new InternalServerErrorException(
-          'User global leaderboard do not found!',
-        );
+      if (matchTotalPlayers && matchTotalPlayers.length === 1) {
+        //add all other players in recent players list
+        console.log('First players data received!!');
+
+        await this.redis.expire(`match:${findMatch.data.id}:players`, 30);
+
+        setTimeout(() => this.addRecentPlayers(findMatch.data.id), 15 * 1000);
       }
-
-      const globalUpdated = await this.leaderboardService.updateById(
-        findUserGlobalLeaderBoard.data.id,
-        {
-          totalDriftScore:
-            (findUserGlobalLeaderBoard.data.totalDriftScore ?? 0) +
-            createMatchPlayerDataDto.drift_score,
-          totalXp:
-            (findUserGlobalLeaderBoard.data.totalXp ?? 0) +
-            createMatchPlayerDataDto.xp,
-        },
-      );
-
-      // console.log('globalUpdated: ', globalUpdated);
-
-      [
-        LeaderboardTimeFilters.DAILY,
-        LeaderboardTimeFilters.WEEKLY,
-        LeaderboardTimeFilters.MONTHLY,
-      ].map(async (flt) => {
-        await this.leaderboardService.updateTimeBasedLeaderboardByUser(
-          findUser.data?.id as string,
-          {
-            scope: LeaderboardScope.GLOBAL,
-            filter: flt,
-            driftScore: createMatchPlayerDataDto.drift_score,
-            xp: createMatchPlayerDataDto.xp,
-          },
-        );
-      });
-
-      // <===================== update user mode leaderBoards =====================>
-      const findUserModeLeaderBoard =
-        await this.leaderboardService.findByUserId(
-          findUser.data.id,
-          LeaderboardScope.MODE,
-          String(findMatch.data.game_mode),
-        );
-
-      console.log('findUserModeLeaderBoard: ', findUserModeLeaderBoard);
-
-      if (!findUserModeLeaderBoard || !findUserModeLeaderBoard.data) {
-        throw new InternalServerErrorException(
-          'User global leaderboard do not found!',
-        );
-      }
-
-      const modeUpdated = await this.leaderboardService.updateById(
-        findUserModeLeaderBoard.data.id,
-        {
-          totalDriftScore:
-            (findUserModeLeaderBoard.data.totalDriftScore ?? 0) +
-            createMatchPlayerDataDto.drift_score,
-          totalXp:
-            (findUserModeLeaderBoard.data.totalXp ?? 0) +
-            createMatchPlayerDataDto.xp,
-        },
-      );
-
-      // console.log('modeUpdated: ', modeUpdated);
-
-      //add all other players in recent players list
-      setTimeout(
-        () =>
-          this.addRecentPlayers(findUser.data?.id as string, findMatch.data.id),
-        10 * 1000,
-      );
 
       return {
         message: 'Player data added successfully',

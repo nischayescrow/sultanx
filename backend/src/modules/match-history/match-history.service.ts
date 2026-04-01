@@ -126,7 +126,7 @@ export class MatchHistoryService {
     }
   }
 
-  async create(createMatchHistoryDto: CreateMatchHistoryDto) {
+  async create(user_id: string, createMatchHistoryDto: CreateMatchHistoryDto) {
     console.log('createMatchHistoryDto: ', createMatchHistoryDto);
 
     try {
