@@ -531,13 +531,13 @@ export class FriendReqService {
 
       if (liveUser && liveUser.length > 0) {
         server.to(String(findSenderSocket)).emit('message', {
-          status: 200,
+          status: 201,
           message: `Friend request rejected by "${findUser.data.first_name + ' ' + findUser.data.last_name}"`,
         });
       } else {
         // sender is not live
         client.emit('message', {
-          status: 200,
+          status: 201,
           message: `${findUser.data.first_name + ' ' + findUser.data.last_name} rejected you request!`,
         });
       }
