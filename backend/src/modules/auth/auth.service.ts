@@ -52,7 +52,7 @@ export class AuthService {
         },
       );
 
-      console.log('googleAccessTokenRes: ', googleAccessTokenRes.data);
+      // console.log('googleAccessTokenRes: ', googleAccessTokenRes.data);
 
       if (
         !googleAccessTokenRes.data ||
@@ -75,7 +75,7 @@ export class AuthService {
         throw new InternalServerErrorException('Failed to login with google!');
       }
 
-      console.log('UserInfoRes: ', UserInfoRes.data);
+      // console.log('UserInfoRes: ', UserInfoRes.data);
 
       return UserInfoRes.data;
     } catch (error) {
@@ -108,7 +108,7 @@ export class AuthService {
         false,
       );
 
-      console.log('verifySession-findUser: ', findUser);
+      // console.log('verifySession-findUser: ', findUser);
 
       if (!findUser || !findUser.data) {
         return null;
@@ -263,7 +263,7 @@ export class AuthService {
         throw new UnauthorizedException('Incorrect credentials!');
       }
 
-      console.log('findUser.data: ', findUser.data);
+      // console.log('findUser.data: ', findUser.data);
 
       if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');

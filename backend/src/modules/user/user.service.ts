@@ -201,28 +201,7 @@ export class UserService {
       // await this.gameSettingService.create(createdUser.id, DefaultGameSetting);
 
       // create user default leaderboards
-      await this.leaderBoardService.create({
-        user_id: created.id,
-        scope: LeaderboardScope.GLOBAL,
-      });
-
-      const getAllGameModes = await this.gameModeService.findAll(10, 1, true);
-
-      if (
-        getAllGameModes &&
-        getAllGameModes.data &&
-        getAllGameModes.data.length > 0
-      ) {
-        await Promise.all(
-          getAllGameModes.data.map(async (mode) => {
-            await this.leaderBoardService.create({
-              user_id: created.id,
-              scope: LeaderboardScope.MODE,
-              game_mode: mode.id,
-            });
-          }),
-        );
-      }
+      await this.leaderBoardService.createUserLeaderBoards(created.id);
 
       return {
         message: 'User created successfully',

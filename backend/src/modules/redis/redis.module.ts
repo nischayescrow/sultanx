@@ -3,16 +3,7 @@ import { RedisService } from './redis.service';
 import { RedisController } from './redis.controller';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from './redis.constant';
-import { SocketGateway } from '../../common/gateway/socket.gateway';
 import { SocketModule } from '../socket/socket.module';
-
-// export const REDIS_CLIENT = 'REDIS_CLIENT';
-
-console.log('SocketGateway class:', SocketGateway);
-console.log('Type of SocketGateway:', typeof SocketGateway);
-if (typeof SocketGateway !== 'function') {
-  throw new Error('SocketGateway is not a constructor / class!');
-}
 
 const redisClientFactory: Provider<Redis> = {
   provide: REDIS_CLIENT,

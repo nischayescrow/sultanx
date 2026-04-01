@@ -412,6 +412,15 @@ export class MatchPlayerDataService {
           (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
       });
 
+      //update all leaderboards
+      await this.leaderboardService.updateUserLeaderBoards({
+        user_id,
+        game_mode: String(findMatch.data.game_mode),
+        driftScore: createMatchPlayerDataDto.drift_score,
+        xp: createMatchPlayerDataDto.xp,
+      });
+
+      //add all recent players
       await this.redis.sadd(`match:${findMatch.data.id}:players`, user_id);
 
       const matchTotalPlayers = await this.redis.smembers(
@@ -419,7 +428,6 @@ export class MatchPlayerDataService {
       );
 
       if (matchTotalPlayers && matchTotalPlayers.length === 1) {
-        //add all other players in recent players list
         console.log('First players data received!!');
 
         await this.redis.expire(`match:${findMatch.data.id}:players`, 30);

@@ -12,6 +12,13 @@ export enum LeaderboardTimeFilters {
   MONTHLY = 2,
 }
 
+export enum LeaderboardPeriod {
+  ALL_TIME = 0,
+  DAILY = 1,
+  WEEKLY = 2,
+  MONTHLY = 3,
+}
+
 @Schema({
   collection: 'leaderboard',
   timestamps: true,
@@ -25,18 +32,18 @@ export class Leaderboard {
   user_id: Types.ObjectId;
 
   @Prop({
-    type: Number,
-    enum: LeaderboardScope,
-    default: LeaderboardScope.GLOBAL,
-  })
-  scope: number;
-
-  @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameMode',
-    required: false,
+    default: null,
   })
-  game_mode?: Types.ObjectId;
+  game_mode: Types.ObjectId | null;
+
+  @Prop({
+    type: Number,
+    enum: LeaderboardPeriod,
+    required: true,
+  })
+  period: number;
 
   @Prop({ type: Number, default: 0 })
   totalDriftScore: number;

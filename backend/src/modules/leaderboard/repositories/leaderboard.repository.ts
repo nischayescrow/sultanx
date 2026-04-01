@@ -8,6 +8,7 @@ import { isObjectIdOrHexString, Model } from 'mongoose';
 import {
   Leaderboard,
   LeaderboardDocument,
+  LeaderboardPeriod,
   LeaderboardScope,
   LeaderboardTimeFilters,
 } from '../schemas/leaderboard.schema';
@@ -57,20 +58,14 @@ export class LeaderboardRepository {
 
   async findByUserId(
     user_id: string,
-    scope: LeaderboardScope,
+    period: LeaderboardPeriod,
     game_mode?: string,
   ): Promise<LeaderboardDocument | null> {
-    const findQuery =
-      game_mode && game_mode.length > 0
-        ? {
-            user_id,
-            scope,
-            game_mode,
-          }
-        : {
-            user_id,
-            scope,
-          };
+    const findQuery = {
+      user_id,
+      game_mode: game_mode ?? null,
+      period,
+    };
 
     const findLeaderboard = await this.leaderboardModel.findOne(findQuery);
 
@@ -101,13 +96,7 @@ export class LeaderboardRepository {
       }
     }
 
-    // console.log('data: ', data);
-
     let findLeaderboardDoc = (await this.findById(id)) as LeaderboardDocument;
-
-    // console.log('findLeaderboardDoc: ', findLeaderboardDoc);
-
-    // console.log('Old score: ', findLeaderboardDoc.leaderboardScore);
 
     findLeaderboardDoc = Object.assign(findLeaderboardDoc, data);
 
@@ -142,22 +131,17 @@ export class LeaderboardRepository {
   }
 
   async getLeaderboard(
-    scope: number,
+    mode: string | null,
+    period: LeaderboardPeriod,
     limit: number = 5,
     page: number = 1,
-    mode?: string,
   ): Promise<{ data: LeaderboardDocument[]; total: number }> {
     const skip = (page - 1) * limit;
 
-    const findQuery =
-      mode !== undefined
-        ? {
-            scope,
-            game_mode: mode,
-          }
-        : {
-            scope,
-          };
+    const findQuery = {
+      period,
+      game_mode: mode ?? null,
+    };
 
     const findDocs = await this.leaderboardModel
       .find(findQuery)
