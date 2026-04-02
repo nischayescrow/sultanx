@@ -17,6 +17,7 @@ import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { SocketService } from '../socket/socket.service';
 
 @Injectable()
 export class FriendReqService {
@@ -27,6 +28,8 @@ export class FriendReqService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => RecentPlayerService))
     private readonly recentPlayerService: RecentPlayerService,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socketService: SocketService,
   ) {}
 
   async create(createFriendReqDto: CreateFriendReqDto) {
@@ -272,6 +275,15 @@ export class FriendReqService {
 
   async removeFriend(user_id: string, friend_id: string) {
     await this.friendReqRepo.removeFriend(user_id, friend_id);
+
+    await this.socketService.emitMessageToUser(user_id, 'friend:list:update', {
+      friendListUpdated: true,
+    });
+    await this.socketService.emitMessageToUser(
+      friend_id,
+      'friend:list:update',
+      { friendListUpdated: true },
+    );
 
     return {
       message: 'Friend removed successfully!',

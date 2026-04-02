@@ -6,6 +6,7 @@ import { FriendReq, FriendReqSchema } from './schemas/friend-req.schema';
 import { UserModule } from '../user/user.module';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
+import { SocketModule } from '../socket/socket.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { RecentPlayerModule } from '../recent-player/recent-player.module';
     ]),
     forwardRef(() => UserModule),
     forwardRef(() => RecentPlayerModule),
+    forwardRef(() => SocketModule),
   ],
   controllers: [FriendReqController],
   providers: [FriendReqService, FriendReqRepository],

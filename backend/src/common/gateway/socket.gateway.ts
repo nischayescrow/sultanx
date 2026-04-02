@@ -29,11 +29,15 @@ export enum SocketStatus {
 export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   constructor(
     @Inject(TokenService) private readonly tokenService: TokenService,
-    @Inject(AuthService) private readonly authService: AuthService,
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    @Inject(FriendReqService) private readonly friendService: FriendReqService,
-    @Inject(SocketService) private readonly socketService: SocketService,
-    @Inject(UserService) private readonly userService: UserService,
+    @Inject(forwardRef(() => FriendReqService))
+    private readonly friendService: FriendReqService,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socketService: SocketService,
+    @Inject(forwardRef(() => UserService))
+    private readonly userService: UserService,
   ) {}
 
   @WebSocketServer()

@@ -37,6 +37,7 @@ export class UserService {
     all: boolean = false,
   ): Promise<{ data: findByIdResType | null }> {
     try {
+      console.log('findUser-findById-Id:', id);
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {

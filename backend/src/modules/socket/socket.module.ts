@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { SocketService } from './socket.service';
 import { SocketController } from './socket.controller';
 import { SocketGateway } from '../../common/gateway/socket.gateway';
@@ -9,7 +9,12 @@ import { FriendReqService } from '../friend-req/friend-req.service';
 import { FriendReqModule } from '../friend-req/friend-req.module';
 
 @Module({
-  imports: [AuthModule, UserModule, ClientConfigModule, FriendReqModule],
+  imports: [
+    forwardRef(() => AuthModule),
+    forwardRef(() => UserModule),
+    forwardRef(() => ClientConfigModule),
+    forwardRef(() => FriendReqModule),
+  ],
   controllers: [SocketController],
   providers: [SocketService, SocketGateway],
   exports: [SocketService, SocketGateway],
