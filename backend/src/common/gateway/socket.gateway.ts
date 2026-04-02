@@ -22,6 +22,8 @@ export enum SocketStatus {
 }
 
 @WebSocketGateway({
+  pingInterval: 8000,
+  pingTimeout: 5000,
   cors: true,
   namespace: '/socket',
 })
