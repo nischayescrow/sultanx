@@ -44,21 +44,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private playerStatusTime: NodeJS.Timeout;
 
-  // <=================== Redis operations ===================>
-  async removeSessionFromRedis(client: Socket) {
-    if (client) client.disconnect();
-
-    //Clear Redis:userData
-    await this.redis.hdel(
-      `sessions:${client?.data.user}`,
-      'socket_id',
-      'socketStatus',
-      'lastSeen',
-    );
-
-    delete client?.data.user;
-  }
-
   //<=================== Socket Connection methods ===================>
   async handleConnection(client: Socket) {
     try {
@@ -158,12 +143,20 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       console.log(`Client disconnected:User:${client.data.user} `, client.id);
 
-      await this.removeSessionFromRedis(client);
-
       // update user live_status
       await this.userService.updateById(client.data.user, {
         live_status: UserLiveStatus.OFFLINE,
       });
+
+      //Clear Redis:userData
+      await this.redis.hdel(
+        `sessions:${client?.data.user}`,
+        'socket_id',
+        'socketStatus',
+        'lastSeen',
+      );
+
+      delete client?.data.user;
 
       // this.playerStatusTime = setTimeout(async () => {
       //   await this.removeSessionFromRedis(client);
