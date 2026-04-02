@@ -7,7 +7,6 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import Redis from 'ioredis';
-import type { Cache } from 'cache-manager';
 import { forwardRef, Inject } from '@nestjs/common';
 import { REDIS_CLIENT } from '../../modules/redis/redis.constant';
 import { TokenService } from 'src/modules/auth/token.service';
@@ -151,22 +150,24 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       // if (this.playerStatusTime) clearTimeout(this.playerStatusTime);
 
       // update user socket connecrted as disconnected in redis
-      await this.redis.hset(
-        `sessions:${client.data.user}`,
-        'socketStatus',
-        SocketStatus.DISCONNECTED,
-      );
+      // await this.redis.hset(
+      //   `sessions:${client.data.user}`,
+      //   'socketStatus',
+      //   SocketStatus.DISCONNECTED,
+      // );
 
       console.log(`Client disconnected:User:${client.data.user} `, client.id);
+
+      await this.removeSessionFromRedis(client);
 
       // update user live_status
       await this.userService.updateById(client.data.user, {
         live_status: UserLiveStatus.OFFLINE,
       });
 
-      this.playerStatusTime = setTimeout(async () => {
-        await this.removeSessionFromRedis(client);
-      }, 20000);
+      // this.playerStatusTime = setTimeout(async () => {
+      //   await this.removeSessionFromRedis(client);
+      // }, 20000);
     } catch (error) {
       console.log(error);
       client?.disconnect();
