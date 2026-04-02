@@ -57,9 +57,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       'lastSeen',
     );
 
-    //Clear Redis:Socket
-    await this.redis.del(`sockets:${client?.id}`);
-
     delete client?.data.user;
   }
 
@@ -136,24 +133,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         lastSeen: Date.now(),
       });
 
-      await this.redis.hexpire(
-        `sessions:${client.data.user}`,
-        15 * 60,
-        'FIELDS',
-        3,
-        'socket_id',
-        'socketStatus',
-        'lastSeen',
-      );
-
-      // Redis:Socket
-      await this.redis.set(
-        `sockets:${client.id}`,
-        client.data.user,
-        'EX',
-        15 * 60,
-      );
-
       // update user live_status
       await this.userService.updateById(client.data.user, {
         live_status: UserLiveStatus.ONLINE,
@@ -169,7 +148,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleDisconnect(client: Socket) {
     try {
       console.log('Client disconnected: ', client?.id);
-      if (this.playerStatusTime) clearTimeout(this.playerStatusTime);
+      // if (this.playerStatusTime) clearTimeout(this.playerStatusTime);
 
       // update user socket connecrted as disconnected in redis
       await this.redis.hset(
