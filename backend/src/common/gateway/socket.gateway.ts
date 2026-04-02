@@ -219,4 +219,10 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     await this.friendService.friendReqRejected(client, this.server, payload);
     return { ok: true };
   }
+
+  @SubscribeMessage('friend:list:get')
+  async getAllFriendList(client: Socket) {
+    await this.friendService.getFriendListReq(client);
+    return { ok: true };
+  }
 }

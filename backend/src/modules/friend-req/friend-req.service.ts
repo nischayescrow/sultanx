@@ -18,6 +18,7 @@ import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
+import { UserLiveStatus } from '../user/schemas/user.schema';
 
 @Injectable()
 export class FriendReqService {
@@ -276,9 +277,6 @@ export class FriendReqService {
   async removeFriend(user_id: string, friend_id: string) {
     await this.friendReqRepo.removeFriend(user_id, friend_id);
 
-    await this.socketService.emitMessageToUser(user_id, 'friend:list:update', {
-      friendListUpdated: true,
-    });
     await this.socketService.emitMessageToUser(
       friend_id,
       'friend:list:update',
@@ -298,9 +296,6 @@ export class FriendReqService {
     payload: { sender_id: string; receiver_id: string },
   ) {
     try {
-      // console.log('sentFriendReq:Payload: ', payload);
-
-      // Check if they are already friends
       const sender = await this.userService.findById(payload.sender_id, false);
 
       if (!sender || !sender.data) {
@@ -368,19 +363,12 @@ export class FriendReqService {
         }
       }
 
-      //Send friend request
-      const sockets = await server.fetchSockets();
-
       const findReceiverSocket = await this.redis.hget(
         `sessions:${payload.receiver_id}`,
         'socket_id',
       );
 
       // console.log('findReceiverSocket: ', findReceiverSocket);
-
-      const liveUser = sockets.filter((sck) => sck.id === findReceiverSocket);
-
-      // console.log('liveUser: ', liveUser ? true : false);
 
       const friendRequest = await this.friendReqRepo.create({
         sender_id: payload.sender_id,
@@ -389,7 +377,7 @@ export class FriendReqService {
 
       // console.log('friendRequest: ', friendRequest);
 
-      if (liveUser && liveUser.length > 0) {
+      if (receiver.data.live_status !== UserLiveStatus.OFFLINE) {
         const findUser = await this.userService.findById(client.data.user);
 
         if (!findUser || !findUser.data) {
@@ -423,10 +411,7 @@ export class FriendReqService {
           message: `Friend request sent successfully`,
         });
       } else {
-        // Receiver is not live
-        await this.friendReqRepo.update(String(friendRequest.id), {
-          status: FriendReqStatus.PENDING,
-        });
+        console.log('User is not live, pending req. added!!!');
 
         client.emit('message', {
           status: 200,
@@ -451,8 +436,6 @@ export class FriendReqService {
     payload: { requestId: string },
   ) {
     try {
-      const sockets = await server.fetchSockets();
-
       const findReqest = await this.friendReqRepo.findById(payload.requestId);
 
       if (!findReqest) {
@@ -468,27 +451,35 @@ export class FriendReqService {
         'socket_id',
       );
 
-      // console.log('findSenderSocket: ', findSenderSocket);
+      console.log('findSenderSocket: ', findSenderSocket);
 
-      const liveUser = sockets.filter((sck) => sck.id === findSenderSocket);
+      const sender = await this.userService.findById(
+        String(findReqest.sender_id),
+        false,
+      );
 
-      const findUser = await this.userService.findById(client.data.user);
-
-      if (!findUser || !findUser.data) {
-        client.disconnect();
-        throw new UnauthorizedException('User do not found!');
+      if (!sender || !sender.data) {
+        client.emit('message', { status: 400, message: 'Invalid Sender id!' });
+        return;
       }
 
-      if (liveUser && liveUser.length > 0) {
+      const receiver = await this.userService.findById(
+        String(findReqest.receiver_id),
+        false,
+      );
+
+      if (!receiver || !receiver.data) {
+        client.emit('message', {
+          status: 400,
+          message: 'Invalid Receiver id!',
+        });
+        return;
+      }
+
+      if (sender.data.live_status !== UserLiveStatus.OFFLINE) {
         server.to(String(findSenderSocket)).emit('message', {
           status: 200,
-          message: `Friend request accepted by "${findUser.data.first_name + ' ' + findUser.data.last_name}"`,
-        });
-      } else {
-        // sender is not live
-        client.emit('message', {
-          status: 200,
-          message: `Friend request accepted successfully!`,
+          message: `Friend request accepted by "${receiver.data.first_name + ' ' + receiver.data.last_name}"`,
         });
       }
 
@@ -513,8 +504,6 @@ export class FriendReqService {
     payload: { requestId: string },
   ) {
     try {
-      const sockets = await server.fetchSockets();
-
       const findReqest = await this.friendReqRepo.findById(payload.requestId);
 
       if (!findReqest) {
@@ -530,32 +519,70 @@ export class FriendReqService {
         'socket_id',
       );
 
-      // console.log('findSenderSocket: ', findSenderSocket);
+      console.log('findSenderSocket: ', findSenderSocket);
 
-      const liveUser = sockets.filter((sck) => sck.id === findSenderSocket);
+      const sender = await this.userService.findById(
+        String(findReqest.sender_id),
+        false,
+      );
 
-      const findUser = await this.userService.findById(client.data.user);
-
-      if (!findUser || !findUser.data) {
-        client.disconnect();
-        throw new UnauthorizedException('User do not found!');
+      if (!sender || !sender.data) {
+        client.emit('message', {
+          status: 400,
+          message: 'Invalid Sender id!',
+        });
+        return;
       }
 
-      if (liveUser && liveUser.length > 0) {
+      const receiver = await this.userService.findById(
+        String(findReqest.receiver_id),
+        false,
+      );
+
+      if (!receiver || !receiver.data) {
+        client.emit('message', {
+          status: 400,
+          message: 'Invalid Receiver id!',
+        });
+        return;
+      }
+
+      if (sender.data.live_status !== UserLiveStatus.OFFLINE) {
         server.to(String(findSenderSocket)).emit('message', {
           status: 201,
-          message: `Friend request rejected by "${findUser.data.first_name + ' ' + findUser.data.last_name}"`,
-        });
-      } else {
-        // sender is not live
-        client.emit('message', {
-          status: 201,
-          message: `${findUser.data.first_name + ' ' + findUser.data.last_name} rejected you request!`,
+          message: `Friend request rejected by "${receiver.data.first_name + ' ' + receiver.data.last_name}"`,
         });
       }
 
       this.friendReqRepo.update(String(payload.requestId), {
         status: FriendReqStatus.REJECTED,
+      });
+    } catch (error) {
+      console.log(error);
+
+      client.emit('message', {
+        status: 500,
+        message: error.message,
+      });
+    }
+  }
+
+  async getFriendListReq(client: Socket) {
+    try {
+      const findUser = await this.userService.findById(client.data.user, false);
+
+      if (!findUser || !findUser.data) {
+        client.emit('message', { status: 400, message: 'Invalid Sender id!' });
+        return;
+      }
+
+      const getFriends = await this.getAllFriend(findUser.data.id);
+
+      console.log('getFriends: ', getFriends);
+
+      client.emit('friend:list:update', {
+        friendListUpdated: true,
+        data: getFriends.data,
       });
     } catch (error) {
       console.log(error);
