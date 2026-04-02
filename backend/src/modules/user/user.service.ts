@@ -37,7 +37,7 @@ export class UserService {
     all: boolean = false,
   ): Promise<{ data: findByIdResType | null }> {
     try {
-      console.log('findUser-findById-Id:', id);
+      // console.log('findUser-findById-Id:', id);
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
@@ -48,7 +48,7 @@ export class UserService {
       const getDataFromRedis = await this.redis.get(`userData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data: findByIdResType = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -56,7 +56,7 @@ export class UserService {
 
       const findUser = await this.userRepo.findById(id, all);
 
-      console.log('findUser-findById', findUser);
+      // console.log('findUser-findById', findUser);
 
       if (!findUser) {
         return { data: null };
@@ -196,7 +196,7 @@ export class UserService {
 
       const created = await this.userRepo.create(createUserDto);
 
-      console.log('Created-USer: ', created);
+      // console.log('Created-USer: ', created);
 
       // create user default Game settings
       // await this.gameSettingService.create(createdUser.id, DefaultGameSetting);

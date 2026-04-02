@@ -86,7 +86,7 @@ export class MatchPlayerDataRepository {
       },
     );
 
-    console.log('updatedPlayer: ', updatedPlayer);
+    // console.log('updatedPlayer: ', updatedPlayer);
 
     return updatedPlayer;
   }

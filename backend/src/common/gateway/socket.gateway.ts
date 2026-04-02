@@ -66,6 +66,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //<=================== Socket Connection methods ===================>
   async handleConnection(client: Socket) {
     try {
+      console.log('Connecting to user.....');
       //<================ User Authentication ================>
       const token =
         client.handshake?.auth?.token || client.handshake?.headers?.auth;
@@ -158,7 +159,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         live_status: UserLiveStatus.ONLINE,
       });
 
-      console.log('Client connected: ', client.id);
+      console.log(`Client connected:User:${client.data.user} `, client.id);
     } catch (error) {
       console.log(error);
       throw error;
@@ -176,6 +177,8 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         'socketStatus',
         SocketStatus.DISCONNECTED,
       );
+
+      console.log(`Client disconnected:User:${client.data.user} `, client.id);
 
       // update user live_status
       await this.userService.updateById(client.data.user, {

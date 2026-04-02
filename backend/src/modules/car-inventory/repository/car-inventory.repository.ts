@@ -61,7 +61,7 @@ export class CarInvetoryRepository {
       },
     );
 
-    console.log('updatedMatchHistory: ', updatedMatchHistory);
+    // console.log('updatedMatchHistory: ', updatedMatchHistory);
 
     return updatedMatchHistory;
   }

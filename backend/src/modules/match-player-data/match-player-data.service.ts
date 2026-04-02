@@ -44,7 +44,7 @@ export class MatchPlayerDataService {
       const getDataFromRedis = await this.redis.get(`matchPlayersData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -103,7 +103,7 @@ export class MatchPlayerDataService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -164,7 +164,7 @@ export class MatchPlayerDataService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -225,7 +225,7 @@ export class MatchPlayerDataService {
         );
 
         if (getDataFromRedis) {
-          console.log('From redis');
+          // console.log('From redis');
           const data = JSON.parse(getDataFromRedis);
 
           return { data };
@@ -285,7 +285,7 @@ export class MatchPlayerDataService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -338,7 +338,7 @@ export class MatchPlayerDataService {
 
   async addRecentPlayers(match_id: string) {
     try {
-      console.log('addRecentPlayers-triggered');
+      // console.log('addRecentPlayers-triggered');
 
       const matchTotalPlayers = await this.redis.smembers(
         `match:${match_id}:players`,
@@ -350,7 +350,7 @@ export class MatchPlayerDataService {
 
       const findMatch = await this.matchHistoryService.findById(match_id);
 
-      console.log('findMatch:', findMatch);
+      // console.log('findMatch:', findMatch);
 
       if (!findMatch) {
         throw new NotFoundException('Match do not found!');
@@ -369,7 +369,7 @@ export class MatchPlayerDataService {
               },
             });
 
-            console.log('oth:', oth, 'data: ', data);
+            // console.log('oth:', oth, 'data: ', data);
           }),
         );
       }
@@ -383,7 +383,7 @@ export class MatchPlayerDataService {
     user_id: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
   ) {
-    console.log('createMatchPlayerDataDto: ', createMatchPlayerDataDto);
+    // console.log('createMatchPlayerDataDto: ', createMatchPlayerDataDto);
 
     try {
       const findUser = await this.userService.findById(user_id);
@@ -428,7 +428,7 @@ export class MatchPlayerDataService {
       );
 
       if (matchTotalPlayers && matchTotalPlayers.length === 1) {
-        console.log('First players data received!!');
+        // console.log('First players data received!!');
 
         await this.redis.expire(`match:${findMatch.data.id}:players`, 30);
 

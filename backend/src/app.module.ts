@@ -31,6 +31,7 @@ import { PlayerlevelModule } from './modules/playerlevel/playerlevel.module';
 import { CarModule } from './modules/car/car.module';
 import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
 import { CarInventoryModule } from './modules/car-inventory/car-inventory.module';
+import { TasksModule } from './modules/tasks/tasks.module';
 
 @Module({
   imports: [
@@ -98,6 +99,7 @@ import { CarInventoryModule } from './modules/car-inventory/car-inventory.module
     PlayerlevelModule,
     PlayerInventoryModule,
     CarInventoryModule,
+    TasksModule,
   ],
   controllers: [AppController],
   providers: [AppService],

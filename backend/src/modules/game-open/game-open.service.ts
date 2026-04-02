@@ -32,7 +32,7 @@ export class GameOpenService {
       const getDataFromRedis = await this.redis.get(`gameOpenData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return {

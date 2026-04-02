@@ -19,6 +19,12 @@ export enum LeaderboardPeriod {
   MONTHLY = 3,
 }
 
+export enum ResetBoardPeriod {
+  DAILY = 0,
+  WEEKLY = 1,
+  MONTHLY = 2,
+}
+
 @Schema({
   collection: 'leaderboard',
   timestamps: true,

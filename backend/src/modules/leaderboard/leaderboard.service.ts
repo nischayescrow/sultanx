@@ -157,7 +157,7 @@ export class LeaderboardService {
         createLeaderboardDto.game_mode,
       );
 
-      console.log('findLeaderboard: ', findLeaderboard);
+      // console.log('findLeaderboard: ', findLeaderboard);
 
       if (findLeaderboard) {
         throw new BadRequestException('User already have Leaderboard!');
@@ -179,7 +179,7 @@ export class LeaderboardService {
 
     const findUser = await this.userService.findById(user_id);
 
-    console.log('findUser: ', findUser);
+    // console.log('findUser: ', findUser);
 
     const gameModes = await this.gameModeService.findAll(10, 1, true);
 
@@ -188,7 +188,7 @@ export class LeaderboardService {
         ? gameModes.data.map((md) => md.id)
         : [];
 
-    console.log('gameModes: ', gameModes);
+    // console.log('gameModes: ', gameModes);
 
     const totalModes = ['global', ...gameModeIds];
 
@@ -232,7 +232,7 @@ export class LeaderboardService {
       throw new BadRequestException('User do not found!');
     }
 
-    console.log('findUser: ', findUser);
+    // console.log('findUser: ', findUser);
 
     const gameMode = await this.gameModeService.findById(data.game_mode);
 
@@ -322,7 +322,7 @@ export class LeaderboardService {
           );
 
           if (!findUser || !findUser.data) {
-            console.log(String(doc.user_id));
+            // console.log(String(doc.user_id));
             throw new BadRequestException('User do not found!');
           }
 
@@ -351,5 +351,9 @@ export class LeaderboardService {
         page,
       };
     }
+  }
+
+  async resetAllLeaderboards(period: LeaderboardPeriod) {
+    await this.leaderboardRepo.resetBoardsByPeriod(period);
   }
 }

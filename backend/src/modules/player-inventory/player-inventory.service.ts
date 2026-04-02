@@ -31,7 +31,7 @@ export class PlayerInventoryService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -83,7 +83,7 @@ export class PlayerInventoryService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -131,7 +131,7 @@ export class PlayerInventoryService {
     user_id: string,
     createPlayerInventoryDto: CreatePlayerInventoryDto,
   ) {
-    console.log('CreatePlayerInventoryDto: ', CreatePlayerInventoryDto);
+    // console.log('CreatePlayerInventoryDto: ', CreatePlayerInventoryDto);
 
     try {
       const findInvetory = await this.playerInvetoryRepo.findByUserId(user_id);
@@ -157,7 +157,7 @@ export class PlayerInventoryService {
     id: string,
     updatePlayerInventoryDto: UpdatePlayerInventoryDto,
   ) {
-    console.log('updatePlayerInventoryDto: ', updatePlayerInventoryDto);
+    // console.log('updatePlayerInventoryDto: ', updatePlayerInventoryDto);
     try {
       const findInvetory = await this.findById(id);
 

@@ -26,7 +26,7 @@ export class FeedbackService {
       const getDataFromRedis = await this.redis.get(`feedBackData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return {
@@ -78,7 +78,7 @@ export class FeedbackService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return {

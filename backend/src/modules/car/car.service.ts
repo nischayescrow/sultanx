@@ -24,7 +24,7 @@ export class CarService {
       const getDataFromRedis = await this.redis.get(`carData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return {

@@ -45,7 +45,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleInit() {
-    console.log('Redis client initialized (lazy connect)!');
+    // console.log('Redis client initialized (lazy connect)!');
 
     const InMaintainance = await this.redis.smembers(`undermaintainance:list`);
     console.log('InMaintainance: ', InMaintainance);

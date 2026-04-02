@@ -33,7 +33,7 @@ export class RecentPlayerService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return data;
@@ -139,7 +139,7 @@ export class RecentPlayerService {
       const currRecentPlayers =
         await this.recentPlayerRepo.findAllRecentPlayers(user_id, 50, 1);
 
-      console.log('currRecentPlayers: ', currRecentPlayers);
+      // console.log('currRecentPlayers: ', currRecentPlayers);
 
       const isExit = currRecentPlayers.data.filter(
         (pl) =>
@@ -148,7 +148,7 @@ export class RecentPlayerService {
           String(pl.user_id) === createRecentPlayerDto.recent_player_id,
       );
 
-      console.log('isExit: ', isExit);
+      // console.log('isExit: ', isExit);
 
       if (isExit && isExit.length > 0) {
         return {
@@ -184,7 +184,7 @@ export class RecentPlayerService {
       const getDataFromRedis = await this.redis.get(`recentPlayerData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -228,7 +228,7 @@ export class RecentPlayerService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };

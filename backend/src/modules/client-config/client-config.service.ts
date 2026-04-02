@@ -24,7 +24,7 @@ export class ClientConfigService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return {

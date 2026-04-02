@@ -31,7 +31,7 @@ export class GameSettingService {
       const getDataFromRedis = await this.redis.get(`gameSettingData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -79,7 +79,7 @@ export class GameSettingService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -87,7 +87,7 @@ export class GameSettingService {
 
       const findUser = await this.userService.findById(user_id);
 
-      console.log('findByUserId-findUser: ', findUser);
+      // console.log('findByUserId-findUser: ', findUser);
 
       if (!findUser || !findUser.data) {
         throw new NotFoundException('User do not found!');
@@ -95,7 +95,7 @@ export class GameSettingService {
 
       const findSetting = await this.gameSettingRepo.findByUserId(user_id);
 
-      console.log('findByUserId', findSetting);
+      // console.log('findByUserId', findSetting);
 
       if (!findSetting) {
         // throw new NotFoundException('Game Setting do not found!');
@@ -188,7 +188,7 @@ export class GameSettingService {
 
       const cleanedObjectImmutable = removeUndefinedDeep(updateGameSettingDto);
 
-      console.log('cleanedObjectImmutable: ', cleanedObjectImmutable);
+      // console.log('cleanedObjectImmutable: ', cleanedObjectImmutable);
 
       if (cleanedObjectImmutable.gameplay && findSetting.data.gameplay) {
         Object.assign(
@@ -207,7 +207,7 @@ export class GameSettingService {
           delete cleanedObjectImmutable.controls.drift_tunning;
         }
 
-        console.log('cleanedObjectImmutable:', cleanedObjectImmutable);
+        // console.log('cleanedObjectImmutable:', cleanedObjectImmutable);
 
         Object.assign(
           findSetting.data.controls,

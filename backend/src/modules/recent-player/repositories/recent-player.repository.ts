@@ -93,7 +93,7 @@ export class RecentPlayerRepository {
       },
     );
 
-    console.log('updatedPlayer: ', updatedPlayer);
+    // console.log('updatedPlayer: ', updatedPlayer);
 
     return updatedPlayer;
   }

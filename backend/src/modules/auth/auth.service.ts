@@ -260,7 +260,7 @@ export class AuthService {
       );
 
       if (!findUser || !findUser.data) {
-        throw new UnauthorizedException('Incorrect credentials!');
+        throw new BadRequestException('User is not registered!');
       }
 
       // console.log('findUser.data: ', findUser.data);
@@ -271,7 +271,7 @@ export class AuthService {
 
       if (!findUser.data.password) {
         throw new BadRequestException(
-          'You have not set any password, try login with Google!',
+          'You have not set any password, try login with other options!',
         );
       }
 

@@ -58,7 +58,7 @@ export class MatchHistoryRepository {
       { returnDocument: 'after' },
     );
 
-    console.log('updatedMatchHistory: ', updatedMatchHistory);
+    // console.log('updatedMatchHistory: ', updatedMatchHistory);
 
     return updatedMatchHistory;
   }

@@ -38,7 +38,7 @@ export class MatchHistoryService {
       const getDataFromRedis = await this.redis.get(`matchHistoryData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data: MatchHistoryFindbyIdResType = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -86,7 +86,7 @@ export class MatchHistoryService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -127,7 +127,7 @@ export class MatchHistoryService {
   }
 
   async create(user_id: string, createMatchHistoryDto: CreateMatchHistoryDto) {
-    console.log('createMatchHistoryDto: ', createMatchHistoryDto);
+    // console.log('createMatchHistoryDto: ', createMatchHistoryDto);
 
     try {
       // Duplication match with same room id
@@ -167,7 +167,7 @@ export class MatchHistoryService {
   }
 
   async updateById(id: string, updateMatchHistoryDto: UpdateMatchHistoryDto) {
-    console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
+    // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
     try {
       const findMatch = await this.findById(id);
 

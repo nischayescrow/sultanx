@@ -11,6 +11,7 @@ import {
   LeaderboardPeriod,
   LeaderboardScope,
   LeaderboardTimeFilters,
+  ResetBoardPeriod,
 } from '../schemas/leaderboard.schema';
 import { CreateLeaderboardDto } from '../dto/create-leaderboard.dto';
 import { UpdateLeaderboardDto } from '../dto/update-leaderboard.dto';
@@ -155,5 +156,26 @@ export class LeaderboardRepository {
       data: findDocs,
       total: totalDocs,
     };
+  }
+
+  async resetBoardsByPeriod(period: LeaderboardPeriod) {
+    if (period === LeaderboardPeriod.ALL_TIME) {
+      throw new BadRequestException('Invalid Period!');
+    }
+
+    await this.leaderboardModel.updateMany(
+      {
+        period,
+      },
+      {
+        $set: {
+          totalDriftScore: 0,
+          totalXp: 0,
+          matchesPlayed: 0,
+          wins: 0,
+          leaderboardScore: 0,
+        },
+      },
+    );
   }
 }

@@ -27,7 +27,7 @@ export class PlayerlevelService {
       const getDataFromRedis = await this.redis.get(`playerLevelData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -74,7 +74,7 @@ export class PlayerlevelService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return data;

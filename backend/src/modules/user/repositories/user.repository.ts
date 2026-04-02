@@ -115,7 +115,7 @@ export class UserRepository {
     id: string,
     data: Partial<UserDocument>,
   ): Promise<UserDocument | null> {
-    console.log('id', id, 'data: ', data);
+    // console.log('id', id, 'data: ', data);
 
     return await this.userModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',

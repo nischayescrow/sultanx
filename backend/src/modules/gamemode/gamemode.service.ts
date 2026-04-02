@@ -23,7 +23,7 @@ export class GamemodeService {
       const getDataFromRedis = await this.redis.get(`gameModeData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -78,7 +78,7 @@ export class GamemodeService {
       );
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data: GameModeFindAllResType = JSON.parse(getDataFromRedis);
 
         return data;
@@ -86,7 +86,7 @@ export class GamemodeService {
 
       const findGameModes = await this.gameModeRepo.findAll(limit, page, all);
 
-      console.log('findGameModes', findGameModes);
+      // console.log('findGameModes', findGameModes);
 
       if (!findGameModes || findGameModes.total <= 0) {
         throw new NotFoundException('Game mode do not found!');
