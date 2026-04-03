@@ -158,7 +158,7 @@ export class MatchPlayerDataService {
             xp: mt.xp,
             coins: mt.coins,
             play_time: ConvertMiliseconds(play_time),
-            createdAt: FormateDate(mt.createdAt as Date) as string,
+            createdAt: mt.createdAt as Date,
           });
         } catch (error) {
           console.log(error);

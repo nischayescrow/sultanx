@@ -6,5 +6,5 @@ export interface UserMatchHistoryDocs {
   xp: number;
   coins: number;
   play_time: string;
-  createdAt: string;
+  createdAt: Date;
 }
