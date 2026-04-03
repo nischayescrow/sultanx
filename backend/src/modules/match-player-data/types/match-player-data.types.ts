@@ -5,6 +5,6 @@ export interface UserMatchHistoryDocs {
   drift_score: number;
   xp: number;
   coins: number;
-  play_time: number;
+  play_time: string;
   createdAt: string;
 }

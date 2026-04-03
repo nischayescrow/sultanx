@@ -26,7 +26,7 @@ import {
   LeaderboardTimeFilters,
 } from '../leaderboard/schemas/leaderboard.schema';
 import { UserMatchHistoryDocs } from './types/match-player-data.types';
-import { FormateDate } from 'src/utils/helperFunctions';
+import { ConvertMiliseconds, FormateDate } from 'src/utils/helperFunctions';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -157,7 +157,7 @@ export class MatchPlayerDataService {
             drift_score: mt.drift_score,
             xp: mt.xp,
             coins: mt.coins,
-            play_time: play_time < 0 ? 0 : play_time,
+            play_time: ConvertMiliseconds(play_time),
             createdAt: FormateDate(mt.createdAt as Date) as string,
           });
         } catch (error) {
