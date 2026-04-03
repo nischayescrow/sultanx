@@ -44,7 +44,8 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   server: Server;
 
-  private playerStatusTime: NodeJS.Timeout;
+  private connectedSockets = new Map<string, Socket>();
+  private socketToUser = new Map<string, string>();
 
   //<=================== Socket Connection methods ===================>
   async handleConnection(client: Socket) {
@@ -105,13 +106,11 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       );
 
       if (oldUserSocket && oldUserSocket !== client.id) {
-        console.log('oldUserSocket:', oldUserSocket);
-
-        const targetSocketInst = this.server.sockets.sockets.get(oldUserSocket);
-
-        console.log('targetSocketInst: ', targetSocketInst);
+        const targetSocketInst = this.connectedSockets.get(oldUserSocket);
 
         if (targetSocketInst) targetSocketInst.disconnect(true);
+
+        console.log('Old socket disconnected: ', oldUserSocket);
       }
 
       // Add user to redis
@@ -126,6 +125,10 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         live_status: UserLiveStatus.ONLINE,
       });
 
+      //Add socket id into Map
+      this.connectedSockets.set(client.id, client);
+      this.socketToUser.set(client.id, userData.user.id);
+
       console.log(`Client connected:User:${client.data.user} `, client.id);
     } catch (error) {
       console.log(error);
@@ -135,24 +138,28 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   async handleDisconnect(client: Socket) {
     try {
-      console.log('Client disconnected: ', client?.id);
-
-      console.log(`Client disconnected:User:${client.data.user} `, client.id);
+      const user_id = client.data.user ?? this.socketToUser.get(client.id);
 
       // update user live_status
-      await this.userService.updateById(client.data.user, {
+      await this.userService.updateById(user_id, {
         live_status: UserLiveStatus.OFFLINE,
       });
 
       //Clear Redis:userData
       await this.redis.hdel(
-        `sessions:${client?.data.user}`,
+        `sessions:${user_id}`,
         'socket_id',
         'socketStatus',
         'lastSeen',
       );
 
-      delete client?.data.user;
+      //Add socket id into Map
+      this.connectedSockets.delete(client.id);
+      this.socketToUser.delete(client.id);
+
+      console.log(`Client disconnected:User:${user_id} `, client.id);
+
+      delete client.data.user;
     } catch (error) {
       console.log(error);
       client?.disconnect();

@@ -153,6 +153,12 @@ export class MatchPlayerDataService {
             String(findMatch.data.game_mode),
           );
 
+          const play_time =
+            new Date(mt.createdAt as Date).getTime() -
+            new Date(findMatch.data.started_at as Date).getTime();
+
+          console.log('play_time: ', play_time);
+
           data.push({
             id: mt.id,
             match_id: String(mt.match_id),
@@ -160,9 +166,7 @@ export class MatchPlayerDataService {
             drift_score: mt.drift_score,
             xp: mt.xp,
             coins: mt.coins,
-            play_time:
-              new Date(findMatch.data.ended_at as Date).getTime() -
-              new Date(findMatch.data.started_at as Date).getTime(),
+            play_time: play_time < 0 ? 0 : play_time,
           });
         } catch (error) {
           console.log(error);
