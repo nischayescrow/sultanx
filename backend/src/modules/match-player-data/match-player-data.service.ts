@@ -25,6 +25,7 @@ import {
   LeaderboardScope,
   LeaderboardTimeFilters,
 } from '../leaderboard/schemas/leaderboard.schema';
+import { UserMatchHistoryDocs } from './types/match-player-data.types';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -114,30 +115,64 @@ export class MatchPlayerDataService {
       // console.log('findById', findMatch);
 
       if (!findMatchs || findMatchs.length <= 0) {
-        throw new NotFoundException('Players data do not found!');
+        return {
+          data: [],
+        };
       }
 
-      let data: Partial<MatchPlayerDataDocument> & { id: string }[] = [];
+      // let data: Partial<MatchPlayerDataDocument> & { id: string }[] = [];
 
-      data = findMatchs.map((pl) => ({
-        id: pl.id,
-        user_id: pl.user_id,
-        match_id: pl.match_id,
-        is_master: pl.is_master,
-        car_id: pl.car_id,
-        position: pl.position,
-        finished: pl.finished,
-        finish_time_ms: pl.finish_time_ms,
-        dnf_reason: pl.dnf_reason,
-        xp: pl.xp,
-        coins: pl.coins,
-        drift_score: pl.drift_score,
-        top_speed: pl.top_speed,
-        nitro_usage: pl.nitro_usage,
-        crashes: pl.crashes,
-        createdAt: pl.createdAt,
-        updatedAt: pl.updatedAt,
-      }));
+      // data = findMatchs.map((pl) => ({
+      //   id: pl.id,
+      //   user_id: pl.user_id,
+      //   match_id: pl.match_id,
+      //   is_master: pl.is_master,
+      //   car_id: pl.car_id,
+      //   position: pl.position,
+      //   finished: pl.finished,
+      //   finish_time_ms: pl.finish_time_ms,
+      //   dnf_reason: pl.dnf_reason,
+      //   xp: pl.xp,
+      //   coins: pl.coins,
+      //   drift_score: pl.drift_score,
+      //   top_speed: pl.top_speed,
+      //   nitro_usage: pl.nitro_usage,
+      //   crashes: pl.crashes,
+      //   createdAt: pl.createdAt,
+      //   updatedAt: pl.updatedAt,
+      // }));
+
+      let data: UserMatchHistoryDocs[] = [];
+
+      for (let mt of findMatchs) {
+        const findMatch = await this.matchHistoryService.findById(
+          String(mt.match_id),
+        );
+        try {
+          const findGameMode = await this.gameModeService.findById(
+            String(findMatch.data.game_mode),
+          );
+
+          data.push({
+            id: mt.id,
+            match_id: String(mt.match_id),
+            mode_name: findGameMode.data.name,
+            drift_score: mt.drift_score,
+            xp: mt.xp,
+            coins: mt.coins,
+            play_time:
+              new Date(findMatch.data.ended_at as Date).getTime() -
+              new Date(findMatch.data.started_at as Date).getTime(),
+          });
+        } catch (error) {
+          console.log(error);
+          if (error instanceof NotFoundException) {
+            continue;
+          }
+
+          throw error;
+        }
+      }
 
       //Store data in redis for 4 hr
       await this.redis.set(

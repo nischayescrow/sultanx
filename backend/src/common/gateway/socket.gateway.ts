@@ -98,19 +98,21 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       client.data.user = userData.user.id;
 
-      // Only one user per session allows if user connect with another socket/session we end old one and start new one
-      // const oldUserSocket = await this.redis.hget(
-      //   `sessions:${client.data.user}`,
-      //   'socket_id',
-      // );
+      // Only one socket connection per user allows if user connect with another socket/session we will end old one and start new one
+      const oldUserSocket = await this.redis.hget(
+        `sessions:${client.data.user}`,
+        'socket_id',
+      );
 
-      // if (oldUserSocket && oldUserSocket !== client.id) {
-      //   const sockets = await this.server.fetchSockets();
+      if (oldUserSocket && oldUserSocket !== client.id) {
+        console.log('oldUserSocket:', oldUserSocket);
 
-      //   const targetSocket = sockets.find((s) => s.id === oldUserSocket);
+        const targetSocketInst = this.server.sockets.sockets.get(oldUserSocket);
 
-      //   if (targetSocket) targetSocket.disconnect();
-      // }
+        console.log('targetSocketInst: ', targetSocketInst);
+
+        if (targetSocketInst) targetSocketInst.disconnect(true);
+      }
 
       // Add user to redis
       await this.redis.hset(`sessions:${client.data.user}`, {
@@ -134,14 +136,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleDisconnect(client: Socket) {
     try {
       console.log('Client disconnected: ', client?.id);
-      // if (this.playerStatusTime) clearTimeout(this.playerStatusTime);
-
-      // update user socket connecrted as disconnected in redis
-      // await this.redis.hset(
-      //   `sessions:${client.data.user}`,
-      //   'socketStatus',
-      //   SocketStatus.DISCONNECTED,
-      // );
 
       console.log(`Client disconnected:User:${client.data.user} `, client.id);
 
@@ -159,10 +153,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       );
 
       delete client?.data.user;
-
-      // this.playerStatusTime = setTimeout(async () => {
-      //   await this.removeSessionFromRedis(client);
-      // }, 20000);
     } catch (error) {
       console.log(error);
       client?.disconnect();

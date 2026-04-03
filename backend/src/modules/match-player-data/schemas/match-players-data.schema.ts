@@ -74,16 +74,16 @@ export class MatchPlayerData {
   coins: number;
 
   @Prop({ type: Number, required: true, default: 0 })
-  drift_score: Number;
+  drift_score: number;
 
   @Prop({ type: Number, required: true, default: 0 })
-  top_speed: Number;
+  top_speed: number;
 
   @Prop({ type: Number, required: true, default: 0 })
-  nitro_usage: Number;
+  nitro_usage: number;
 
   @Prop({ type: Number, required: true, default: 0 })
-  crashes: Number;
+  crashes: number;
 
   createdAt?: Date;
   updatedAt?: Date;

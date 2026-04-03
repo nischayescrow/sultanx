@@ -39,7 +39,7 @@ export class MatchHistory extends Document {
   started_at: Date;
 
   @Prop({ type: Date, default: null, nullable: true })
-  ended_at: Date | null;
+  ended_at: Date;
 
   createdAt?: Date;
   updatedAt?: Date;

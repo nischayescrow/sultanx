@@ -29,10 +29,12 @@ export class MatchPlayerDataController {
     return this.matchPlayerDataService.findById(id.trim());
   }
 
-  @Get('user/:id')
+  @Get('user')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string) {
-    return this.matchPlayerDataService.findByUserId(id.trim());
+  findByUserId(@Req() req: Request) {
+    if (!req.user) throw new UnauthorizedException();
+
+    return this.matchPlayerDataService.findByUserId(req.user.id);
   }
 
   @Get('match/:id')
