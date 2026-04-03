@@ -336,14 +336,23 @@ export class FriendReqService {
         sender.data.id,
       );
 
+      const getUserReceivedReqs = await this.friendReqRepo.getUserReceivedReqs(
+        sender.data.id,
+      );
+
+      const userAllPendingReqs: any = [
+        ...getUserSentReqs,
+        ...getUserReceivedReqs,
+      ];
+
       // console.log('getUserSentReqs: ', getUserSentReqs);
 
       // if there is already pending request
-      if (getUserSentReqs && getUserSentReqs.length > 0) {
-        const exist = getUserSentReqs.filter(
-          (r) =>
-            r.receiver &&
-            r.receiver === receiver.data?.id &&
+      if (userAllPendingReqs && userAllPendingReqs.length > 0) {
+        const exist = userAllPendingReqs.filter(
+          (r: any) =>
+            ((r?.receiver && r.receiver === receiver.data?.id) ||
+              (r?.sender && r?.sender === receiver.data?.id)) &&
             r.status === FriendReqStatus.PENDING,
         );
 
@@ -413,7 +422,7 @@ export class FriendReqService {
       });
 
       // console.log('result: ', result);
-    } catch (error) {
+    } catch (error: any) {
       console.log(error);
 
       client.emit('message', {
@@ -482,7 +491,7 @@ export class FriendReqService {
       });
 
       // console.log('result: ', result);
-    } catch (error) {
+    } catch (error: any) {
       console.log(error);
 
       client.emit('message', {
@@ -552,7 +561,7 @@ export class FriendReqService {
       this.friendReqRepo.update(String(payload.requestId), {
         status: FriendReqStatus.REJECTED,
       });
-    } catch (error) {
+    } catch (error: any) {
       console.log(error);
 
       client.emit('message', {
@@ -580,7 +589,7 @@ export class FriendReqService {
         friendListUpdated: true,
         data: getFriends.data,
       });
-    } catch (error) {
+    } catch (error: any) {
       console.log(error);
 
       client.emit('message', {

@@ -2,6 +2,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  InternalServerErrorException,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
@@ -58,6 +59,10 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       if (channel === 'under-maintenance:changed') {
         const payload = JSON.parse(message) as UnderMaintenanceDoc;
         payload.isBroadcatedOnce = true;
+
+        if (!this.socketGateway.server) {
+          throw new InternalServerErrorException('Socket server do not found!');
+        }
 
         this.socketGateway.server.emit(
           'undermaintainance:status',

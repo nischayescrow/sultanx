@@ -72,7 +72,19 @@ export class UserRepository {
 
     const userSentReqs = await this.friendReqService.getUserSentReqs(user_id);
 
+    const userReceviedReqs =
+      await this.friendReqService.getUserReceivedReqs(user_id);
+
     const userSentReqReceivers = userSentReqs.data.map((rq) => rq.receiver.id);
+
+    const userReceviedReqSenders = userReceviedReqs.data.map(
+      (rq) => rq.sender.id,
+    );
+
+    const pendingReqUsers = [
+      ...userSentReqReceivers,
+      ...userReceviedReqSenders,
+    ];
 
     const findQuery = all
       ? {
@@ -86,7 +98,7 @@ export class UserRepository {
           $and: [
             { _id: { $ne: user_id } },
             { _id: { $nin: friendsList } },
-            { _id: { $nin: userSentReqReceivers } },
+            { _id: { $nin: pendingReqUsers } },
             {
               $or: [
                 { first_name: { $regex: text, $options: 'i' } },

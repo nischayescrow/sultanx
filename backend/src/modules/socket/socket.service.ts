@@ -1,4 +1,9 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  Injectable,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
@@ -28,7 +33,7 @@ export class SocketService {
 
       if (client)
         client.emit('undermaintainance:status', findMaintainanceStatus);
-    } catch (error) {
+    } catch (error: any) {
       console.log(error);
 
       client.emit('message', {
@@ -50,6 +55,10 @@ export class SocketService {
     );
 
     if (userSocketId && userSocketStatus === SocketStatus.CONNECTED) {
+      if (!this.socketGateway.server) {
+        throw new InternalServerErrorException('Socket server do not found!');
+      }
+
       this.socketGateway.server
         .to(userSocketId)
         .emit('friend:list:update', { friendListUpdated: true });

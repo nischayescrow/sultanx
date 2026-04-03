@@ -97,7 +97,7 @@ export class MatchPlayerDataService {
     }
   }
 
-  async findByUserId(id: string, limit: number = 10, page: number = 1) {
+  async findByUserId(id: string, limit: number = 50, page: number = 1) {
     try {
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         id,

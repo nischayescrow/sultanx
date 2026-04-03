@@ -38,7 +38,7 @@ export class MatchPlayerDataRepository {
 
   async findByUserId(
     id: string,
-    limit: number = 10,
+    limit: number = 50,
     page: number = 1,
   ): Promise<{ total: number; data: MatchPlayerDataDocument[] }> {
     const findQuery = {

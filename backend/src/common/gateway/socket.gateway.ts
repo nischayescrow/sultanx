@@ -7,7 +7,11 @@ import {
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
 import Redis from 'ioredis';
-import { forwardRef, Inject } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  InternalServerErrorException,
+} from '@nestjs/common';
 import { REDIS_CLIENT } from '../../modules/redis/redis.constant';
 import { TokenService } from 'src/modules/auth/token.service';
 import { AuthService } from 'src/modules/auth/auth.service';
@@ -42,7 +46,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {}
 
   @WebSocketServer()
-  server: Server;
+  public server: Server | null = null;
 
   private connectedSockets = new Map<string, Socket>();
   private socketToUser = new Map<string, string>();
@@ -140,24 +144,26 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     try {
       const user_id = client.data.user ?? this.socketToUser.get(client.id);
 
-      // update user live_status
-      await this.userService.updateById(user_id, {
-        live_status: UserLiveStatus.OFFLINE,
-      });
+      if (user_id) {
+        // update user live_status
+        await this.userService.updateById(user_id, {
+          live_status: UserLiveStatus.OFFLINE,
+        });
 
-      //Clear Redis:userData
-      await this.redis.hdel(
-        `sessions:${user_id}`,
-        'socket_id',
-        'socketStatus',
-        'lastSeen',
-      );
+        //Clear Redis:userData
+        await this.redis.hdel(
+          `sessions:${user_id}`,
+          'socket_id',
+          'socketStatus',
+          'lastSeen',
+        );
+
+        console.log(`Client disconnected:User:${user_id} `, client.id);
+      }
 
       //Add socket id into Map
       this.connectedSockets.delete(client.id);
       this.socketToUser.delete(client.id);
-
-      console.log(`Client disconnected:User:${user_id} `, client.id);
 
       delete client.data.user;
     } catch (error) {
@@ -179,19 +185,31 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: Socket,
     payload: { sender_id: string; receiver_id: string },
   ) {
-    await this.friendService.sentFriendReq(client, this.server, payload);
+    if (this.server) {
+      await this.friendService.sentFriendReq(client, this.server, payload);
+    } else {
+      throw new InternalServerErrorException('Socket server do not found!');
+    }
     return { ok: true };
   }
 
   @SubscribeMessage('friend:request:accept')
   async invitationAccepted(client: Socket, payload: { requestId: string }) {
-    await this.friendService.friendReqAccepted(client, this.server, payload);
+    if (this.server) {
+      await this.friendService.friendReqAccepted(client, this.server, payload);
+    } else {
+      throw new InternalServerErrorException('Socket server do not found!');
+    }
     return { ok: true };
   }
 
   @SubscribeMessage('friend:request:reject')
   async invitationRejected(client: Socket, payload: { requestId: string }) {
-    await this.friendService.friendReqRejected(client, this.server, payload);
+    if (this.server) {
+      await this.friendService.friendReqRejected(client, this.server, payload);
+    } else {
+      throw new InternalServerErrorException('Socket server do not found!');
+    }
     return { ok: true };
   }
 
