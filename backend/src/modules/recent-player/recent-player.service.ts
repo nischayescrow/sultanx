@@ -169,6 +169,20 @@ export class RecentPlayerService {
 
       await this.recentPlayerRepo.create({ user_id, ...createRecentPlayerDto });
 
+      //Remove data in redis
+      await this.redis.del(
+        `recentPlayerData:${user_id}:${createRecentPlayerDto.recent_player_id}`,
+      );
+
+      await this.redis.del(
+        `recentPlayerData:${createRecentPlayerDto.recent_player_id}:${user_id}`,
+      );
+
+      await this.redis.del(`recentPlayerData:all:user:${user_id}`);
+      await this.redis.del(
+        `recentPlayerData:all:user:${createRecentPlayerDto.recent_player_id}`,
+      );
+
       return {
         status: true,
       };
@@ -281,11 +295,20 @@ export class RecentPlayerService {
 
       await this.recentPlayerRepo.update(id, updateRecentPlayerDto);
 
-      //Store data in redis for 4 hr
+      //Remove data in redis
       await this.redis.del(`recentPlayerData:${id}`);
 
       await this.redis.del(
         `recentPlayerData:${findDoc.user_id}:${findDoc.recent_player_id}`,
+      );
+
+      await this.redis.del(
+        `recentPlayerData:${findDoc.recent_player_id}:${findDoc.user_id}`,
+      );
+
+      await this.redis.del(`recentPlayerData:all:user:${findDoc.user_id}`);
+      await this.redis.del(
+        `recentPlayerData:all:user:${findDoc.recent_player_id}`,
       );
 
       return {
@@ -304,11 +327,20 @@ export class RecentPlayerService {
 
       await this.recentPlayerRepo.delete(findDoc.data.id);
 
-      //Store data in redis for 4 hr
+      //Remove data in redis
       await this.redis.del(`recentPlayerData:${id}`);
 
       await this.redis.del(
         `recentPlayerData:${findDoc.data.user_id}:${findDoc.data.recent_player_id}`,
+      );
+
+      await this.redis.del(
+        `recentPlayerData:${findDoc.data.recent_player_id}:${findDoc.data.user_id}`,
+      );
+
+      await this.redis.del(`recentPlayerData:all:user:${findDoc.data.user_id}`);
+      await this.redis.del(
+        `recentPlayerData:all:user:${findDoc.data.recent_player_id}`,
       );
 
       return {

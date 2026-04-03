@@ -26,6 +26,7 @@ import {
   LeaderboardTimeFilters,
 } from '../leaderboard/schemas/leaderboard.schema';
 import { UserMatchHistoryDocs } from './types/match-player-data.types';
+import { FormateDate } from 'src/utils/helperFunctions';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -96,28 +97,18 @@ export class MatchPlayerDataService {
     }
   }
 
-  async findByUserId(id: string) {
+  async findByUserId(id: string, limit: number = 10, page: number = 1) {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `matchPlayersData:user:${id}`,
+      const findMatchs = await this.matchPlayerDataRepo.findByUserId(
+        id,
+        limit,
+        page,
       );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
-
-        return { data };
-      }
-
-      const findMatchs = await this.matchPlayerDataRepo.findByUserId(id);
 
       // console.log('findById', findMatch);
 
-      if (!findMatchs || findMatchs.length <= 0) {
-        return {
-          data: [],
-        };
+      if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
+        return { data: [], total: 0, page, limit };
       }
 
       // let data: Partial<MatchPlayerDataDocument> & { id: string }[] = [];
@@ -144,7 +135,7 @@ export class MatchPlayerDataService {
 
       let data: UserMatchHistoryDocs[] = [];
 
-      for (let mt of findMatchs) {
+      for (let mt of findMatchs.data) {
         const findMatch = await this.matchHistoryService.findById(
           String(mt.match_id),
         );
@@ -167,6 +158,7 @@ export class MatchPlayerDataService {
             xp: mt.xp,
             coins: mt.coins,
             play_time: play_time < 0 ? 0 : play_time,
+            createdAt: FormateDate(mt.createdAt as Date) as string,
           });
         } catch (error) {
           console.log(error);
@@ -178,16 +170,11 @@ export class MatchPlayerDataService {
         }
       }
 
-      //Store data in redis for 4 hr
-      await this.redis.set(
-        `matchPlayersData:user:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
-
       return {
         data,
+        total: findMatchs.total,
+        page,
+        limit,
       };
     } catch (error) {
       console.log(error);
@@ -385,6 +372,7 @@ export class MatchPlayerDataService {
 
       if (!matchTotalPlayers || matchTotalPlayers.length < 2) {
         console.log('Not enough players data received!');
+        return;
       }
 
       const findMatch = await this.matchHistoryService.findById(match_id);
@@ -474,6 +462,13 @@ export class MatchPlayerDataService {
         setTimeout(() => this.addRecentPlayers(findMatch.data.id), 15 * 1000);
       }
 
+      //remove data in redis
+      await this.redis.del(
+        `matchPlayersData:match:${findMatch.data.id}:${findUser.data.id}`,
+      );
+
+      await this.redis.del(`matchScoreBoardData:match:${findMatch.data.id}`);
+
       return {
         message: 'Player data added successfully',
       };
@@ -529,8 +524,6 @@ export class MatchPlayerDataService {
       //remove data in redis
       await this.redis.del(`matchPlayersData:${id}`);
 
-      await this.redis.del(`matchPlayersData:user:${id}`);
-
       await this.redis.del(
         `matchPlayersData:match:${findPlayerData.data.match_id}:${findPlayerData.data.user_id}`,
       );
@@ -559,8 +552,6 @@ export class MatchPlayerDataService {
 
       //remove data in redis
       await this.redis.del(`matchPlayersData:${id}`);
-
-      await this.redis.del(`matchPlayersData:user:${id}`);
 
       await this.redis.del(
         `matchPlayersData:match:${findPlayerData.data.match_id}:${findPlayerData.data.user_id}`,

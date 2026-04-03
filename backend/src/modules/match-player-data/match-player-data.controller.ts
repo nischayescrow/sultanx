@@ -31,10 +31,14 @@ export class MatchPlayerDataController {
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Req() req: Request) {
+  findByUserId(
+    @Req() req: Request,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
     if (!req.user) throw new UnauthorizedException();
 
-    return this.matchPlayerDataService.findByUserId(req.user.id);
+    return this.matchPlayerDataService.findByUserId(req.user.id, limit, page);
   }
 
   @Get('match/:id')

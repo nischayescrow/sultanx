@@ -244,13 +244,8 @@ export class UserService {
         live_status: updated.live_status,
       };
 
-      //Update & Store user data in redis for 4 hr
-      await this.redis.set(
-        `userData:${updated.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      //remove data from redis
+      await this.redis.del(`userData:${updated.id}`);
 
       return {
         message: 'User updated successfully',
