@@ -456,6 +456,8 @@ export class MatchPlayerDataService {
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
   ) {
     try {
+      console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
+
       const findUser = await this.userService.findById(user_id);
 
       if (!findUser || !findUser.data) {
@@ -486,12 +488,15 @@ export class MatchPlayerDataService {
         updateMatchHistoryDto.coins &&
         updateMatchHistoryDto.drift_score
       ) {
+        console.log('Updating the user profile...');
         // update user profile
         await this.userService.updateById(user_id, {
           totalXp: (findUser.data.totalXp ?? 0) + updateMatchHistoryDto.xp,
           totalCoins:
             (findUser.data.totalCoins ?? 0) + updateMatchHistoryDto.coins,
         });
+
+        console.log('Updating the user leaderboard...');
 
         //update all leaderboards
         await this.leaderboardService.updateUserLeaderBoards({
@@ -503,6 +508,7 @@ export class MatchPlayerDataService {
       }
 
       //Add all other players as recent players who has not finished the race till now
+      console.log('Updating the user recent players...');
       const players = await this.matchPlayerDataRepo.findByMatchId(
         findMatch.data.id,
       );

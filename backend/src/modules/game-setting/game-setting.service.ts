@@ -159,6 +159,8 @@ export class GameSettingService {
 
   async updateById(id: string, updateGameSettingDto: UpdateGameSettingDto) {
     try {
+      console.log('updateGameSettingDto: ', updateGameSettingDto);
+
       const findSetting = await this.findById(id);
 
       if (!findSetting || !findSetting.data) {
@@ -183,7 +185,7 @@ export class GameSettingService {
 
       const cleanedObjectImmutable = removeUndefinedDeep(updateGameSettingDto);
 
-      // console.log('cleanedObjectImmutable: ', cleanedObjectImmutable);
+      console.log('cleanedObjectImmutable: ', cleanedObjectImmutable);
 
       if (cleanedObjectImmutable.gameplay && findSetting.data.gameplay) {
         Object.assign(
@@ -227,6 +229,8 @@ export class GameSettingService {
         graphics: findSetting.data.graphics,
         sound: findSetting.data.sound,
       });
+
+      console.log('updatedSettings: ', updated);
 
       //remove data from redis
       await this.redis.del(`gameSettfromgData:${findSetting.data.id}`);
