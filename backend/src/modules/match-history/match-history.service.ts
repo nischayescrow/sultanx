@@ -3,6 +3,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { MatchHistoryRepository } from './repositories/match-history.repository';
@@ -137,91 +138,93 @@ export class MatchHistoryService {
     // console.log('createMatchHistoryDto: ', createMatchHistoryDto);
 
     try {
+      let createdMatch: MatchHistoryDocument | null = null;
+
       // Duplication match with same room id
       const findmatch = await this.matchHistoryRepo.findByRoomId(
         createMatchHistoryDto.room_id,
       );
 
-      if (findmatch) {
-        console.log('Match already created!');
-
-        //Add the players match data with default values
-        await this.matchPlayerDataService.create(user_id, {
-          match_id: findmatch.id,
-          is_master: false,
-          car_id: '',
-          position: 0,
-          finished: false,
-          finish_time_ms: 0,
-          dnf_reason: 0,
-          xp: 0,
-          coins: 0,
-          drift_score: 0,
-          top_speed: 0,
-          nitro_usage: 0,
-          crashes: 0,
-        });
-
-        const newPlayer = (await this.matchPlayerDataService.findByMatchId(
-          findmatch.id,
-          user_id,
-        )) as { data: PLayerMatchDataType };
-
-        //Add all other players as recent players who has not finished the race till now
-        const players = await this.matchPlayerDataService.findByMatchId(
-          findmatch.id,
+      if (!findmatch) {
+        // Game mode validation
+        const findGameMode = await this.gameModeService.findById(
+          createMatchHistoryDto.game_mode,
         );
 
-        if (
-          players &&
-          players.data &&
-          Array.isArray(players.data) &&
-          players.data.length > 0
-        ) {
-          const activePlayers = players.data.filter(
-            (ply) =>
-              (ply.updatedAt as Date) > (newPlayer.data.createdAt as Date) &&
-              String(ply.user_id) !== user_id,
-          );
-
-          if (activePlayers.length >= 1) {
-            await Promise.all(
-              activePlayers.map(async (pl) => {
-                await this.recentPlayerService.create(user_id, {
-                  recent_player_id: String(pl.user_id),
-                  recent_activity: RecentActivityType.MATCH,
-                  meta_data: {
-                    match_id: findmatch.id,
-                  },
-                });
-              }),
-            );
-          }
+        if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {
+          throw new NotFoundException('Game mode do not found!');
         }
 
-        return {
-          match_id: findmatch.id,
-        };
+        // map_id validation go Headers....
+
+        createdMatch = await this.matchHistoryRepo.create(
+          createMatchHistoryDto,
+        );
+
+        if (!createdMatch) {
+          throw new InternalServerErrorException(
+            'Error occured while creating the match!!',
+          );
+        }
       }
 
-      // Game mode validation
-      const findGameMode = await this.gameModeService.findById(
-        createMatchHistoryDto.game_mode,
-      );
+      const matchId = findmatch ? findmatch.id : (createdMatch?.id as string);
 
-      if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {
-        throw new NotFoundException('Game mode do not found!');
+      //Add the players match data with default values
+      await this.matchPlayerDataService.create(user_id, {
+        match_id: matchId,
+        is_master: false,
+        car_id: '',
+        position: 0,
+        finished: false,
+        finish_time_ms: 0,
+        dnf_reason: 0,
+        xp: 0,
+        coins: 0,
+        drift_score: 0,
+        top_speed: 0,
+        nitro_usage: 0,
+        crashes: 0,
+      });
+
+      const newPlayer = (await this.matchPlayerDataService.findByMatchId(
+        matchId,
+        user_id,
+      )) as { data: PLayerMatchDataType };
+
+      //Add all other players as recent players who has not finished the race till now
+      const players = await this.matchPlayerDataService.findByMatchId(matchId);
+
+      if (
+        players &&
+        players.data &&
+        Array.isArray(players.data) &&
+        players.data.length > 0
+      ) {
+        const activePlayers = players.data.filter(
+          (ply) =>
+            (ply.updatedAt as Date) > (newPlayer.data.createdAt as Date) &&
+            String(ply.user_id) !== user_id,
+        );
+
+        if (activePlayers.length >= 1) {
+          await Promise.all(
+            activePlayers.map(async (pl) => {
+              await this.recentPlayerService.create(user_id, {
+                recent_player_id: String(pl.user_id),
+                recent_activity: RecentActivityType.MATCH,
+                meta_data: {
+                  match_id: matchId,
+                },
+              });
+            }),
+          );
+        }
       }
-
-      // map_id validation go Headers....
-
-      const createdMatch = await this.matchHistoryRepo.create(
-        createMatchHistoryDto,
-      );
 
       return {
         message: 'Match created successfully',
-        match_id: createdMatch.id,
+        match_id: matchId,
       };
     } catch (error) {
       console.log(error);
