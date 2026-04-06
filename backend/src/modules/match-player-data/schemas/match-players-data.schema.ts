@@ -36,7 +36,7 @@ export class MatchPlayerData {
   @Prop({
     type: SchemaTypes.ObjectId,
     // ref: 'User',
-    required: true,
+    default: null,
   })
   car_id: Types.ObjectId;
 

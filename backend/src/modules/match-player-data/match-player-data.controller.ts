@@ -69,14 +69,18 @@ export class MatchPlayerDataController {
     );
   }
 
-  @Patch('update/:id')
+  @Patch('update')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
     @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
+    @Req() req: Request,
   ) {
-    return this.matchPlayerDataService.updateById(
-      id.trim(),
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.matchPlayerDataService.updateByUserIdAndMatchId(
+      req.user.id,
       updateMatchPlayerDataDto,
     );
   }

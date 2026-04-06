@@ -174,7 +174,6 @@ export class MatchHistoryService {
       await this.matchPlayerDataService.create(user_id, {
         match_id: matchId,
         is_master: false,
-        car_id: '',
         position: 0,
         finished: false,
         finish_time_ms: 0,
@@ -186,41 +185,6 @@ export class MatchHistoryService {
         nitro_usage: 0,
         crashes: 0,
       });
-
-      const newPlayer = (await this.matchPlayerDataService.findByMatchId(
-        matchId,
-        user_id,
-      )) as { data: PLayerMatchDataType };
-
-      //Add all other players as recent players who has not finished the race till now
-      const players = await this.matchPlayerDataService.findByMatchId(matchId);
-
-      if (
-        players &&
-        players.data &&
-        Array.isArray(players.data) &&
-        players.data.length > 0
-      ) {
-        const activePlayers = players.data.filter(
-          (ply) =>
-            (ply.updatedAt as Date) > (newPlayer.data.createdAt as Date) &&
-            String(ply.user_id) !== user_id,
-        );
-
-        if (activePlayers.length >= 1) {
-          await Promise.all(
-            activePlayers.map(async (pl) => {
-              await this.recentPlayerService.create(user_id, {
-                recent_player_id: String(pl.user_id),
-                recent_activity: RecentActivityType.MATCH,
-                meta_data: {
-                  match_id: matchId,
-                },
-              });
-            }),
-          );
-        }
-      }
 
       return {
         message: 'Match created successfully',

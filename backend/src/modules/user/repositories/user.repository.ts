@@ -91,7 +91,6 @@ export class UserRepository {
           $or: [
             { first_name: { $regex: text, $options: 'i' } },
             { last_name: { $regex: text, $options: 'i' } },
-            { email: { $regex: text, $options: 'i' } },
           ],
         }
       : {
@@ -103,7 +102,6 @@ export class UserRepository {
               $or: [
                 { first_name: { $regex: text, $options: 'i' } },
                 { last_name: { $regex: text, $options: 'i' } },
-                { email: { $regex: text, $options: 'i' } },
               ],
             },
             { acc_status: UserAccStatus.ACTIVE },

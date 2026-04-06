@@ -18,9 +18,9 @@ export class CreateMatchPlayerDataDto {
   @IsBoolean()
   is_master: boolean;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  car_id: string;
+  car_id?: string;
 
   @IsNotEmpty()
   @IsNumber()

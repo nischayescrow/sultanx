@@ -417,31 +417,31 @@ export class MatchPlayerDataService {
         String(findPlayerData.data.match_id),
       );
 
-      if (
-        findPlayers &&
-        findPlayers.length > 0 &&
-        updateMatchHistoryDto.position !== undefined
-      ) {
-        const dupPosition = findPlayers.some(
-          (pl) => pl.position === updateMatchHistoryDto.position,
-        );
+      // if (
+      //   findPlayers &&
+      //   findPlayers.length > 0 &&
+      //   updateMatchHistoryDto.position !== undefined
+      // ) {
+      //   const dupPosition = findPlayers.some(
+      //     (pl) => pl.position === updateMatchHistoryDto.position,
+      //   );
 
-        if (dupPosition) {
-          throw new BadRequestException(
-            'Player can not have same position in match!',
-          );
-        }
-      }
+      //   if (dupPosition) {
+      //     throw new BadRequestException(
+      //       'Player can not have same position in match!',
+      //     );
+      //   }
+      // }
 
-      if (
-        updateMatchHistoryDto.dnf_reason !== undefined &&
-        updateMatchHistoryDto.finished !== false &&
-        findPlayerData.data.finished
-      ) {
-        throw new BadRequestException(
-          'Player have finished as true so he cannot have dnf_reason!',
-        );
-      }
+      // if (
+      //   updateMatchHistoryDto.dnf_reason !== undefined &&
+      //   updateMatchHistoryDto.finished !== false &&
+      //   findPlayerData.data.finished
+      // ) {
+      //   throw new BadRequestException(
+      //     'Player have finished as true so he cannot have dnf_reason!',
+      //   );
+      // }
 
       await this.matchPlayerDataRepo.update(id, updateMatchHistoryDto);
 
@@ -460,6 +460,67 @@ export class MatchPlayerDataService {
         status: true,
         message: 'Player data updated successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateByUserIdAndMatchId(
+    user_id: string,
+    updateMatchHistoryDto: UpdateMatchPlayerDataDto,
+  ) {
+    try {
+      await this.userService.findById(user_id);
+
+      if (!updateMatchHistoryDto.match_id) {
+        throw new BadRequestException('Match id required!');
+      }
+
+      const findMatch = await this.matchHistoryService.findById(
+        updateMatchHistoryDto.match_id,
+      );
+
+      const findPlayer = await this.matchPlayerDataRepo.findByUserIdAndMatchId(
+        user_id,
+        updateMatchHistoryDto.match_id,
+      );
+
+      if (!findPlayer) {
+        throw new InternalServerErrorException(
+          'Player data document do not found!',
+        );
+      }
+
+      //Add all other players as recent players who has not finished the race till now
+      const players = await this.matchPlayerDataRepo.findByMatchId(
+        findMatch.data.id,
+      );
+
+      if (players && players.length > 0) {
+        const activePlayers = players.filter(
+          (ply) =>
+            ((ply.updatedAt as Date) > (findPlayer.createdAt as Date) ||
+              !ply.finished) &&
+            String(ply.user_id) !== user_id,
+        );
+
+        if (activePlayers.length >= 1) {
+          await Promise.all(
+            activePlayers.map(async (pl) => {
+              await this.recentPlayerService.create(user_id, {
+                recent_player_id: String(pl.user_id),
+                recent_activity: RecentActivityType.MATCH,
+                meta_data: {
+                  match_id: findMatch.data.id,
+                },
+              });
+            }),
+          );
+        }
+      }
+
+      return await this.updateById(findPlayer.id, updateMatchHistoryDto);
     } catch (error) {
       console.log(error);
       throw error;
