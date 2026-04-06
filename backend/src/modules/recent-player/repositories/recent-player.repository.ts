@@ -66,8 +66,10 @@ export class RecentPlayerRepository {
     recent_player_id: string,
   ): Promise<RecentPlayerDocument | null> {
     const findPlayer = await this.recentPlayerModel.findOne({
-      user_id,
-      recent_player_id,
+      $or: [
+        { user_id, recent_player_id },
+        { recent_player_id, user_id },
+      ],
     });
 
     return findPlayer;

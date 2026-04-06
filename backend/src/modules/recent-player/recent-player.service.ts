@@ -13,6 +13,7 @@ import { FriendReqService } from '../friend-req/friend-req.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { RecentPlayersDataType } from './types/recent-player.types';
+import { RecentPlayerDocument } from './schemas/recent-player.schema';
 
 @Injectable()
 export class RecentPlayerService {
@@ -234,20 +235,11 @@ export class RecentPlayerService {
     }
   }
 
-  async findByRecentPlayerId(user_id: string, recent_player_id: string) {
+  async findByRecentPlayerId(
+    user_id: string,
+    recent_player_id: string,
+  ): Promise<{ data: RecentPlayerDocument | null }> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `recentPlayerData:${user_id}:${recent_player_id}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
-
-        return { data };
-      }
-
       const findPlayer = await this.recentPlayerRepo.findByRecentPlayerId(
         user_id,
         recent_player_id,
@@ -259,24 +251,7 @@ export class RecentPlayerService {
         };
       }
 
-      const data: RecentPlayersDataType = {
-        id: findPlayer.id,
-        user_id: String(findPlayer.user_id),
-        recent_player_id: String(findPlayer.recent_player_id),
-        recent_activity: findPlayer.recent_activity,
-        meta_data: findPlayer.meta_data,
-        createdAt: findPlayer.createdAt,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redis.set(
-        `recentPlayerData:${user_id}:${recent_player_id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
-
-      return { data };
+      return { data: findPlayer };
     } catch (error) {
       console.log(error);
       throw error;

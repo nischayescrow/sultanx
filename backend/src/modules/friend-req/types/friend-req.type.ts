@@ -1,3 +1,4 @@
+import { RecentPlayerDocument } from 'src/modules/recent-player/schemas/recent-player.schema';
 import { FriendReqStatus } from '../schemas/friend-req.schema';
 
 export interface GetUserSentReqRes {
@@ -14,4 +15,13 @@ export interface GetUserReceivedReqs {
   status: FriendReqStatus;
   createdAt: Date | undefined;
   updatedAt: Date | undefined;
+}
+
+export interface RecentPlayerFindDoc {
+  id: string;
+  sender_id: string;
+  receiver_id: string;
+  status: FriendReqStatus;
+  createdAt: Date;
+  updatedAt: Date;
 }

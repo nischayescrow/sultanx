@@ -19,6 +19,7 @@ import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
+import { RecentPlayerFindDoc } from './types/friend-req.type';
 
 @Injectable()
 export class FriendReqService {
@@ -78,7 +79,7 @@ export class FriendReqService {
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: RecentPlayerFindDoc = JSON.parse(getDataFromRedis);
 
         return {
           data,
@@ -91,13 +92,13 @@ export class FriendReqService {
         throw new BadRequestException('Request do not found!');
       }
 
-      const data = {
+      const data: RecentPlayerFindDoc = {
         id: findReq.id,
-        sender_id: findReq.sender_id,
-        receiver_id: findReq.receiver_id,
+        sender_id: String(findReq.sender_id),
+        receiver_id: String(findReq.receiver_id),
         status: findReq.status,
-        createdAt: findReq.createdAt,
-        updatedAt: findReq.updatedAt,
+        createdAt: findReq.createdAt as Date,
+        updatedAt: findReq.updatedAt as Date,
       };
 
       //Store data in redis for 4 hr
@@ -123,33 +124,6 @@ export class FriendReqService {
 
       if (!findReq || !findReq.data) {
         throw new NotFoundException('Request do not found!');
-      }
-
-      // Remove recent players from from sender and receiver after become friend
-      if (updateFriendReqDto.status === FriendReqStatus.ACCEPTED) {
-        const getSenderRecentPlayers =
-          await this.recentPlayerService.findByRecentPlayerId(
-            String(findReq.data.sender_id),
-            String(findReq.data.receiver_id),
-          );
-
-        if (getSenderRecentPlayers && getSenderRecentPlayers.data) {
-          await this.recentPlayerService.deleteById(
-            getSenderRecentPlayers.data.id,
-          );
-        }
-
-        const getReceiverRecentPlayers =
-          await this.recentPlayerService.findByRecentPlayerId(
-            String(findReq.data.receiver_id),
-            String(findReq.data.sender_id),
-          );
-
-        if (getReceiverRecentPlayers && getReceiverRecentPlayers.data) {
-          await this.recentPlayerService.deleteById(
-            getReceiverRecentPlayers.data.id,
-          );
-        }
       }
 
       await this.friendReqRepo.update(id, updateFriendReqDto);
@@ -417,6 +391,17 @@ export class FriendReqService {
         });
 
         // console.log('friendRequest: ', friendRequest);
+
+        // Remove friend from recent player
+        const fetchRecentPlayer =
+          await this.recentPlayerService.findByRecentPlayerId(
+            sender.data.id,
+            receiver.data.id,
+          );
+
+        if (fetchRecentPlayer && fetchRecentPlayer.data) {
+          await this.recentPlayerService.deleteById(fetchRecentPlayer.data.id);
+        }
       } else {
         console.log('User is not live, pending req. added!!!');
       }
@@ -503,6 +488,8 @@ export class FriendReqService {
       this.friendReqRepo.update(String(payload.requestId), {
         status: FriendReqStatus.ACCEPTED,
       });
+
+      // if friend is in recent player then remove him
 
       // console.log('result: ', result);
     } catch (error: any) {
