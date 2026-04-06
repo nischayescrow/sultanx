@@ -180,7 +180,7 @@ export class MatchHistoryService {
         ) {
           const activePlayers = players.data.filter(
             (ply) =>
-              (ply.createdAt as Date) > (newPlayer.data.createdAt as Date) &&
+              (ply.updatedAt as Date) > (newPlayer.data.createdAt as Date) &&
               String(ply.user_id) !== user_id,
           );
 
