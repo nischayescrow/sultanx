@@ -18,10 +18,9 @@ export class AuthMiddleware implements NestMiddleware {
     try {
       const authorization = req.headers.authorization;
       const token = authorization?.split(' ')[1];
-      const path = req.url;
 
-      // console.log('Middleware: ', path);
-      // console.log('authorization: ', authorization);
+      console.log('Middleware-path: ', req.originalUrl);
+      console.log('authorization: ', authorization, token);
 
       if (
         !authorization ||

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  forwardRef,
   Inject,
   Injectable,
   NotFoundException,
@@ -14,11 +15,14 @@ import {
 import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
 import { UpdateMatchHistoryDto } from './dto/update-match-history.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import { UserService } from '../user/user.service';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { MatchHistoryFindbyIdResType } from './types/match-history.types';
+import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
+import { RecentActivityType } from '../recent-player/schemas/recent-player.schema';
+import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { PLayerMatchDataType } from '../match-player-data/types/match-player-data.types';
 
 @Injectable()
 export class MatchHistoryService {
@@ -26,6 +30,9 @@ export class MatchHistoryService {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly matchHistoryRepo: MatchHistoryRepository,
     private readonly gameModeService: GamemodeService,
+    @Inject(forwardRef(() => MatchPlayerDataService))
+    private readonly matchPlayerDataService: MatchPlayerDataService,
+    private readonly recentPlayerService: RecentPlayerService,
   ) {}
 
   async findById(id: string): Promise<{ data: MatchHistoryFindbyIdResType }> {
@@ -136,6 +143,62 @@ export class MatchHistoryService {
       );
 
       if (findmatch) {
+        console.log('Match already created!');
+
+        //Add the players match data with default values
+        await this.matchPlayerDataService.create(user_id, {
+          match_id: findmatch.id,
+          is_master: false,
+          car_id: '',
+          position: 0,
+          finished: false,
+          finish_time_ms: 0,
+          dnf_reason: 0,
+          xp: 0,
+          coins: 0,
+          drift_score: 0,
+          top_speed: 0,
+          nitro_usage: 0,
+          crashes: 0,
+        });
+
+        const newPlayer = (await this.matchPlayerDataService.findByMatchId(
+          findmatch.id,
+          user_id,
+        )) as { data: PLayerMatchDataType };
+
+        //Add all other players as recent players who has not finished the race till now
+        const players = await this.matchPlayerDataService.findByMatchId(
+          findmatch.id,
+        );
+
+        if (
+          players &&
+          players.data &&
+          Array.isArray(players.data) &&
+          players.data.length > 0
+        ) {
+          const activePlayers = players.data.filter(
+            (ply) =>
+              (ply.createdAt as Date) > (newPlayer.data.createdAt as Date) &&
+              String(ply.user_id) !== user_id,
+          );
+
+          if (activePlayers.length >= 1) {
+            await Promise.all(
+              activePlayers.map(async (pl) => {
+                await this.recentPlayerService.create(user_id, {
+                  recent_player_id: String(pl.user_id),
+                  recent_activity: RecentActivityType.MATCH,
+                  meta_data: {
+                    match_id: findmatch.id,
+                  },
+                });
+              }),
+            );
+          }
+        }
+
         return {
           match_id: findmatch.id,
         };

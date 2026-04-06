@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MatchHistoryService } from './match-history.service';
 import { MatchHistoryController } from './match-history.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -9,6 +9,8 @@ import {
 import { MatchHistoryRepository } from './repositories/match-history.repository';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { UserModule } from '../user/user.module';
+import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
+import { RecentPlayerModule } from '../recent-player/recent-player.module';
 
 @Module({
   imports: [
@@ -17,6 +19,8 @@ import { UserModule } from '../user/user.module';
     ]),
     GamemodeModule,
     UserModule,
+    forwardRef(() => MatchPlayerDataModule),
+    RecentPlayerModule,
   ],
   controllers: [MatchHistoryController],
   providers: [MatchHistoryService, MatchHistoryRepository],

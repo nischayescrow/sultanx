@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { UserModule } from '../user/user.module';
@@ -20,11 +20,12 @@ import { LeaderboardModule } from '../leaderboard/leaderboard.module';
     ]),
     GamemodeModule,
     UserModule,
-    MatchHistoryModule,
+    forwardRef(() => MatchHistoryModule),
     RecentPlayerModule,
     LeaderboardModule,
   ],
   controllers: [MatchPlayerDataController],
   providers: [MatchPlayerDataService, MatchPlayerDataRepository],
+  exports: [MatchPlayerDataService],
 })
 export class MatchPlayerDataModule {}

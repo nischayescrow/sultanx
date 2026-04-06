@@ -59,7 +59,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const token =
         client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-      console.log('token: ', token);
+      console.log('socket-handshak: ', client.handshake);
 
       if (!token) {
         client.emit('message', {
