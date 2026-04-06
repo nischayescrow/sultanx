@@ -458,16 +458,18 @@ export class MatchPlayerDataService {
       }
 
       if (
-        updateMatchHistoryDto.xp &&
-        updateMatchHistoryDto.coins &&
-        updateMatchHistoryDto.drift_score
+        (updateMatchHistoryDto.xp as number) >= 0 &&
+        (updateMatchHistoryDto.coins as number) >= 0 &&
+        (updateMatchHistoryDto.drift_score as number) >= 0
       ) {
         console.log('Updating the user profile...');
         // update user profile
         await this.userService.updateById(user_id, {
-          totalXp: (findUser.data.totalXp ?? 0) + updateMatchHistoryDto.xp,
+          totalXp:
+            (findUser.data.totalXp ?? 0) + (updateMatchHistoryDto.xp as number),
           totalCoins:
-            (findUser.data.totalCoins ?? 0) + updateMatchHistoryDto.coins,
+            (findUser.data.totalCoins ?? 0) +
+            (updateMatchHistoryDto.coins as number),
         });
 
         console.log('Updating the user leaderboard...');
@@ -476,8 +478,8 @@ export class MatchPlayerDataService {
         await this.leaderboardService.updateUserLeaderBoards({
           user_id,
           game_mode: String(findMatch.data.game_mode),
-          driftScore: updateMatchHistoryDto.drift_score,
-          xp: updateMatchHistoryDto.xp,
+          driftScore: updateMatchHistoryDto.drift_score as number,
+          xp: updateMatchHistoryDto.xp as number,
         });
       }
 

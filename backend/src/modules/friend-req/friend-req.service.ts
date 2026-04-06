@@ -298,10 +298,14 @@ export class FriendReqService {
         return;
       }
 
+      console.log('sender!');
+
       const receiver = await this.userService.findById(
         payload.receiver_id,
         false,
       );
+
+      console.log('receiver!');
 
       if (!receiver || !receiver.data) {
         client.emit('message', {
@@ -323,6 +327,8 @@ export class FriendReqService {
         const exist = getSenderFriends.some((frn) => frn === receiver.data?.id);
         if (exist) isAlreadyFriend = true;
       }
+
+      console.log('getSenderFriends!');
 
       if (isAlreadyFriend) {
         client.emit('message', {
@@ -356,7 +362,7 @@ export class FriendReqService {
             r.status === FriendReqStatus.PENDING,
         );
 
-        // console.log('friend-req-exist: ', exist);
+        console.log('friend-req-exist: ', exist);
 
         if (exist && exist.length > 0) {
           client.emit('message', {
@@ -379,7 +385,7 @@ export class FriendReqService {
         receiver_id: payload.receiver_id,
       });
 
-      // console.log('friendRequest: ', friendRequest);
+      console.log('friendRequest: ', friendRequest);
 
       if (receiver.data.live_status !== UserLiveStatus.OFFLINE) {
         const findUser = await this.userService.findById(client.data.user);
@@ -440,6 +446,8 @@ export class FriendReqService {
     try {
       const findReqest = await this.friendReqRepo.findById(payload.requestId);
 
+      console.log('findReqest: ', findReqest);
+
       if (!findReqest) {
         client.emit('message', {
           status: 400,
@@ -460,6 +468,8 @@ export class FriendReqService {
         false,
       );
 
+      console.log('sender: ', sender);
+
       if (!sender || !sender.data) {
         client.emit('message', { status: 400, message: 'Invalid Sender id!' });
         return;
@@ -470,6 +480,8 @@ export class FriendReqService {
         false,
       );
 
+      console.log('receiver: ', receiver);
+
       if (!receiver || !receiver.data) {
         client.emit('message', {
           status: 400,
@@ -477,6 +489,8 @@ export class FriendReqService {
         });
         return;
       }
+
+      console.log('sender.data.live_status: ', sender.data.live_status);
 
       if (sender.data.live_status !== UserLiveStatus.OFFLINE) {
         console.log('message(Friend request accepted by....) fired!!');
@@ -509,6 +523,8 @@ export class FriendReqService {
     try {
       const findReqest = await this.friendReqRepo.findById(payload.requestId);
 
+      console.log('findReqest: ', findReqest);
+
       if (!findReqest) {
         client.emit('message', {
           status: 400,
@@ -529,6 +545,8 @@ export class FriendReqService {
         false,
       );
 
+      console.log('sender: ', sender);
+
       if (!sender || !sender.data) {
         client.emit('message', {
           status: 400,
@@ -542,6 +560,8 @@ export class FriendReqService {
         false,
       );
 
+      console.log('receiver: ', receiver);
+
       if (!receiver || !receiver.data) {
         client.emit('message', {
           status: 400,
@@ -549,6 +569,8 @@ export class FriendReqService {
         });
         return;
       }
+
+      console.log('sender.data.live_status: ', sender.data.live_status);
 
       if (sender.data.live_status !== UserLiveStatus.OFFLINE) {
         console.log('message(Friend request rejected by....) fired!!');

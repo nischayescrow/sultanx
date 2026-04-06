@@ -185,7 +185,9 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: Socket,
     payload: { sender_id: string; receiver_id: string },
   ) {
+    console.log('sentFriendReq triggered!!');
     if (this.server) {
+      console.log('sentFriendReq entered!!');
       await this.friendService.sentFriendReq(client, this.server, payload);
     } else {
       throw new InternalServerErrorException('Socket server do not found!');
