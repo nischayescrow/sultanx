@@ -18,6 +18,8 @@ import { isObjectIdOrHexString } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { LeaderboardScope } from '../leaderboard/schemas/leaderboard.schema';
 import { GamemodeService } from '../gamemode/gamemode.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
 // import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
@@ -25,8 +27,8 @@ export class UserService {
   constructor(
     private readonly userRepo: UserRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    // @Inject(forwardRef(() => GameSettingService))
-    // private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => LeaderboardService))
     private readonly leaderBoardService: LeaderboardService,
     private readonly gameModeService: GamemodeService,
@@ -199,7 +201,7 @@ export class UserService {
       // console.log('Created-USer: ', created);
 
       // create user default Game settings
-      // await this.gameSettingService.create(createdUser.id, DefaultGameSetting);
+      await this.gameSettingService.create(created.id, DefaultGameSetting);
 
       // create user default leaderboards
       await this.leaderBoardService.createUserLeaderBoards(created.id);

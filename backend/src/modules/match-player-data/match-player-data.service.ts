@@ -371,21 +371,6 @@ export class MatchPlayerDataService {
         ...createMatchPlayerDataDto,
       });
 
-      // update user profile
-      await this.userService.updateById(user_id, {
-        totalXp: (findUser.data.totalXp ?? 0) + createMatchPlayerDataDto.xp,
-        totalCoins:
-          (findUser.data.totalCoins ?? 0) + createMatchPlayerDataDto.coins,
-      });
-
-      //update all leaderboards
-      await this.leaderboardService.updateUserLeaderBoards({
-        user_id,
-        game_mode: String(findMatch.data.game_mode),
-        driftScore: createMatchPlayerDataDto.drift_score,
-        xp: createMatchPlayerDataDto.xp,
-      });
-
       //remove data in redis
       await this.redis.del(
         `matchPlayersData:match:${findMatch.data.id}:${findUser.data.id}`,
@@ -471,7 +456,11 @@ export class MatchPlayerDataService {
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
   ) {
     try {
-      await this.userService.findById(user_id);
+      const findUser = await this.userService.findById(user_id);
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
 
       if (!updateMatchHistoryDto.match_id) {
         throw new BadRequestException('Match id required!');
@@ -490,6 +479,27 @@ export class MatchPlayerDataService {
         throw new InternalServerErrorException(
           'Player data document do not found!',
         );
+      }
+
+      if (
+        updateMatchHistoryDto.xp &&
+        updateMatchHistoryDto.coins &&
+        updateMatchHistoryDto.drift_score
+      ) {
+        // update user profile
+        await this.userService.updateById(user_id, {
+          totalXp: (findUser.data.totalXp ?? 0) + updateMatchHistoryDto.xp,
+          totalCoins:
+            (findUser.data.totalCoins ?? 0) + updateMatchHistoryDto.coins,
+        });
+
+        //update all leaderboards
+        await this.leaderboardService.updateUserLeaderBoards({
+          user_id,
+          game_mode: String(findMatch.data.game_mode),
+          driftScore: updateMatchHistoryDto.drift_score,
+          xp: updateMatchHistoryDto.xp,
+        });
       }
 
       //Add all other players as recent players who has not finished the race till now

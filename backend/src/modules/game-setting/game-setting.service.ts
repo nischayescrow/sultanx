@@ -142,20 +142,15 @@ export class GameSettingService {
     try {
       const findSetting = await this.gameSettingRepo.findByUserId(id);
 
-      if (!findSetting) {
-        await this.gameSettingRepo.create(id, createGameSettingDto);
-
-        return {
-          message: 'Game Setting created successfully',
-        };
-      } else {
-        this.updateById(findSetting.id, createGameSettingDto);
-
-        return {
-          status: true,
-          message: 'Game Setting updated successfully',
-        };
+      if (findSetting) {
+        throw new NotFoundException('Game Setting already exist!');
       }
+
+      await this.gameSettingRepo.create(id, createGameSettingDto);
+
+      return {
+        message: 'Game Setting created successfully',
+      };
     } catch (error) {
       console.log(error);
       throw error;
