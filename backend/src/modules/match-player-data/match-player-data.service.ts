@@ -128,7 +128,7 @@ export class MatchPlayerDataService {
           );
 
           const play_time =
-            new Date(mt.createdAt as Date).getTime() -
+            new Date(mt.updatedAt as Date).getTime() -
             new Date(findMatch.data.started_at as Date).getTime();
 
           console.log('play_time: ', play_time);

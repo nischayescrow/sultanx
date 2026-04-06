@@ -168,69 +168,6 @@ export class GameSettingService {
         throw new NotFoundException('Game Setting do not found!');
       }
 
-      // const removeUndefinedDeep = (obj: any) => {
-      //   if (Array.isArray(obj)) {
-      //     return obj
-      //       .map((v) => removeUndefinedDeep(v))
-      //       .filter((v) => v !== undefined);
-      //   } else if (typeof obj === 'object' && obj !== null) {
-      //     return Object.entries(obj)
-      //       .filter(([_, v]) => v !== undefined)
-      //       .reduce((acc, [k, v]) => {
-      //         acc[k] = removeUndefinedDeep(v);
-      //         return acc;
-      //       }, {});
-      //   }
-      //   return obj;
-      // };
-
-      // const cleanedObjectImmutable = removeUndefinedDeep(updateGameSettingDto);
-
-      // console.log('cleanedObjectImmutable: ', cleanedObjectImmutable);
-
-      // if (cleanedObjectImmutable.gameplay && findSetting.data.gameplay) {
-      //   Object.assign(
-      //     findSetting.data.gameplay,
-      //     cleanedObjectImmutable.gameplay,
-      //   );
-      // }
-
-      // if (cleanedObjectImmutable.controls && findSetting.data.controls) {
-      //   if (cleanedObjectImmutable.controls.drift_tunning) {
-      //     Object.assign(
-      //       findSetting.data.controls.drift_tunning,
-      //       cleanedObjectImmutable.controls.drift_tunning,
-      //     );
-
-      //     delete cleanedObjectImmutable.controls.drift_tunning;
-      //   }
-
-      //   // console.log('cleanedObjectImmutable:', cleanedObjectImmutable);
-
-      //   Object.assign(
-      //     findSetting.data.controls,
-      //     cleanedObjectImmutable.controls,
-      //   );
-      // }
-
-      // if (cleanedObjectImmutable.graphics && findSetting.data.graphics) {
-      //   Object.assign(
-      //     findSetting.data.graphics,
-      //     cleanedObjectImmutable.graphics,
-      //   );
-      // }
-
-      // if (cleanedObjectImmutable.sound && findSetting.data.sound) {
-      //   Object.assign(findSetting.data.sound, cleanedObjectImmutable.sound);
-      // }
-
-      // const updated = await this.gameSettingRepo.update(id, {
-      //   gameplay: findSetting.data.gameplay,
-      //   controls: findSetting.data.controls,
-      //   graphics: findSetting.data.graphics,
-      //   sound: findSetting.data.sound,
-      // });
-
       const updated = await this.gameSettingRepo.update(
         id,
         updateGameSettingDto,
