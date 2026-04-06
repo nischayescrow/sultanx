@@ -131,7 +131,7 @@ export class MatchPlayerDataService {
             new Date(mt.createdAt as Date).getTime() -
             new Date(findMatch.data.started_at as Date).getTime();
 
-          // console.log('play_time: ', play_time);
+          console.log('play_time: ', play_time);
 
           data.push({
             id: mt.id,
@@ -401,32 +401,6 @@ export class MatchPlayerDataService {
       const findPlayers = await this.matchPlayerDataRepo.findByMatchId(
         String(findPlayerData.data.match_id),
       );
-
-      // if (
-      //   findPlayers &&
-      //   findPlayers.length > 0 &&
-      //   updateMatchHistoryDto.position !== undefined
-      // ) {
-      //   const dupPosition = findPlayers.some(
-      //     (pl) => pl.position === updateMatchHistoryDto.position,
-      //   );
-
-      //   if (dupPosition) {
-      //     throw new BadRequestException(
-      //       'Player can not have same position in match!',
-      //     );
-      //   }
-      // }
-
-      // if (
-      //   updateMatchHistoryDto.dnf_reason !== undefined &&
-      //   updateMatchHistoryDto.finished !== false &&
-      //   findPlayerData.data.finished
-      // ) {
-      //   throw new BadRequestException(
-      //     'Player have finished as true so he cannot have dnf_reason!',
-      //   );
-      // }
 
       await this.matchPlayerDataRepo.update(id, updateMatchHistoryDto);
 

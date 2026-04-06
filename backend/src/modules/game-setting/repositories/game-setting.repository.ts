@@ -18,6 +18,7 @@ import {
   UpdateGameSettingDto,
 } from '../dto/update-game-setting.dto';
 import { UserService } from 'src/modules/user/user.service';
+import { toDotNotation } from 'src/utils/helperFunctions';
 
 @Injectable()
 export class GameSettingRepository {
@@ -101,7 +102,7 @@ export class GameSettingRepository {
 
   async update(
     id: string,
-    data: Partial<GameSettingDocument>,
+    data: UpdateGameSettingDto,
   ): Promise<GameSettingDocument | null> {
     const findSetting = await this.findById(id);
 
@@ -109,37 +110,11 @@ export class GameSettingRepository {
       return null;
     }
 
-    // if (data.gameplay) {
-    //   findSetting.gameplay = { ...findSetting.gameplay, ...data.gameplay };
-    // }
-
-    // if (data.controls) {
-    //   if (data.controls.drift_tunning) {
-    //     findSetting.controls.drift_tunning = {
-    //       ...findSetting.controls.drift_tunning,
-    //       ...data.controls.drift_tunning,
-    //     };
-
-    //     delete data.controls.drift_tunning;
-    //   }
-
-    //   findSetting.controls = {
-    //     ...findSetting.controls,
-    //     ...(data.controls as Omit<Controls, 'drift_tunning'>),
-    //   };
-    // }
-
-    // if (data.graphics) {
-    //   findSetting.graphics = { ...findSetting.graphics, ...data.graphics };
-    // }
-
-    // if (data.sound) {
-    //   findSetting.sound = { ...findSetting.sound, ...data.sound };
-    // }
+    const dotUpdate = toDotNotation(data);
 
     const updatedGameSettings = await this.gameSettingModel.findByIdAndUpdate(
       id,
-      data,
+      { $set: dotUpdate },
       { returnDocument: 'after' },
     );
 
