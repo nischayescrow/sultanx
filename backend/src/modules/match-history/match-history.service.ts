@@ -155,7 +155,9 @@ export class MatchHistoryService {
           throw new NotFoundException('Game mode do not found!');
         }
 
-        // map_id validation go Headers....
+        await new Promise((resolve) => {
+          setTimeout(resolve, 50);
+        });
 
         createdMatch = await this.matchHistoryRepo.create(
           createMatchHistoryDto,
