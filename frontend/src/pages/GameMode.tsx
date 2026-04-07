@@ -159,21 +159,8 @@ const GameMode = () => {
     console.log("getAllModesRes: ", getAllModesRes);
 
     if (getAllModesRes) {
-      const fetchedModes: GameModeDoc[] = getAllModesRes.data.data.map(
-        (md: GameModeDoc) => {
-          return {
-            id: md._id,
-            name: md.name,
-            identity: md.identity,
-            purpose: md.purpose,
-            map: md.map,
-            players: md.players,
-            status: md.status,
-          };
-        },
-      );
       setTotalModes(getAllModesRes.data.total);
-      setModes(fetchedModes);
+      setModes(getAllModesRes.data.data);
     } else {
       setModes([]);
     }

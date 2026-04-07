@@ -93,6 +93,7 @@ export class GamemodeService {
           purpose: md.purpose,
           map: md.map,
           players: md.players,
+          status: md.status,
         }));
 
         return {
@@ -132,6 +133,7 @@ export class GamemodeService {
           purpose: md.purpose,
           map: md.map,
           players: md.players,
+          status: md.status,
         }));
 
         return {
