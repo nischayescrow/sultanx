@@ -4,6 +4,7 @@
     "module": "node16",
     "moduleResolution": "node16",
     "declaration": false,
-    "sourceMap": false
+    "sourceMap": false,
+    "incremental": false
   }
 }
