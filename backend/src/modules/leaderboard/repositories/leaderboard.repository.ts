@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
   Leaderboard,
   LeaderboardDocument,
@@ -176,13 +176,13 @@ export class LeaderboardRepository {
         $setWindowFields: {
           sortBy: { leaderboardScore: -1 },
           output: {
-            rank: { $denseRank: {} },
+            rank: { $documentNumber: {} },
           },
         } as any,
       },
       {
         $match: {
-          user_id,
+          user_id: new Types.ObjectId(user_id),
         } as any,
       },
       {
@@ -190,11 +190,6 @@ export class LeaderboardRepository {
           _id: 0,
           rank: 1,
           user_id: 1,
-          first_name: 1,
-          last_name: 1,
-          email: 1,
-          picture: 1,
-          avatar_id: 1,
           totalDriftScore: 1,
           totalXp: 1,
           matchesPlayed: 1,
@@ -206,8 +201,8 @@ export class LeaderboardRepository {
 
     const result = await this.leaderboardModel.aggregate(pipeline);
 
-    console.log('result: ', result[0] ?? null);
+    // console.log('result: ', result);
 
-    return result[0] ?? null;
+    return result[0];
   }
 }

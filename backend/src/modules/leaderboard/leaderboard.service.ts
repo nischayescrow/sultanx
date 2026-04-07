@@ -22,6 +22,7 @@ import {
 import { GamemodeService } from '../gamemode/gamemode.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { findByIdResType } from '../user/types/user.type';
 
 @Injectable()
 export class LeaderboardService {
@@ -81,7 +82,7 @@ export class LeaderboardService {
         throw new BadRequestException('Invalid user id!');
       }
 
-      if (game_mode !== undefined && !isObjectIdOrHexString(game_mode)) {
+      if (game_mode && !isObjectIdOrHexString(game_mode)) {
         throw new BadRequestException('Invalid user game mode!');
       }
 
@@ -340,6 +341,7 @@ export class LeaderboardService {
         }),
       );
 
+      // Get user own rank info
       const user = await this.leaderboardRepo.getUserRank(
         user_id,
         mode ?? null,
@@ -350,7 +352,12 @@ export class LeaderboardService {
 
       return {
         total: leaderBoard.total,
-        user,
+        user: {
+          rank: user.rank,
+          totalDriftScore: user.totalDriftScore,
+          totalXp: user.totalXp,
+          leaderboardScore: user.leaderboardScore,
+        },
         data,
         limit,
         page,
