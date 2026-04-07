@@ -251,12 +251,12 @@ const GameMode = () => {
 
       console.log("fetchMode: ", fetchMode);
       if (fetchMode && fetchMode.data) {
-        editModeSetVal("name", fetchMode.data.name);
-        editModeSetVal("identity", fetchMode.data.identity);
-        editModeSetVal("purpose", fetchMode.data.purpose);
-        editModeSetVal("map", fetchMode.data.map);
-        editModeSetVal("players", fetchMode.data.players);
-        editModeSetVal("status", fetchMode.data.status);
+        editModeSetVal("name", fetchMode.data.data.name);
+        editModeSetVal("identity", fetchMode.data.data.identity);
+        editModeSetVal("purpose", fetchMode.data.data.purpose);
+        editModeSetVal("map", fetchMode.data.data.map);
+        editModeSetVal("players", fetchMode.data.data.players);
+        editModeSetVal("status", fetchMode.data.data.status);
       }
     }
     setFetchingMode(false);
