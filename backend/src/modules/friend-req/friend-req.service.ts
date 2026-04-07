@@ -399,6 +399,8 @@ export class FriendReqService {
             receiver.data.id,
           );
 
+        console.log('fetchRecentPlayer-remove him: ', fetchRecentPlayer);
+
         if (fetchRecentPlayer && fetchRecentPlayer.data) {
           await this.recentPlayerService.deleteById(fetchRecentPlayer.data.id);
         }

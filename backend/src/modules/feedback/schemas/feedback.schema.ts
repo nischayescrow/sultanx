@@ -12,7 +12,7 @@ export class Feedback {
   @Prop({ type: Number, required: true, min: 0, max: 5, trim: true })
   rating: number;
 
-  @Prop({ type: String, required: true, trim: true })
+  @Prop({ type: String, trim: true, default: '' })
   description: string;
 
   @Prop({ type: Boolean, default: false })
