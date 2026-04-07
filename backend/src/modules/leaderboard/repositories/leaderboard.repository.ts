@@ -170,11 +170,11 @@ export class LeaderboardRepository {
         } as any,
       },
       {
-        $sort: { leaderboardScore: '-1' } as any,
+        $sort: { leaderboardScore: -1 } as any,
       },
       {
         $setWindowFields: {
-          sortBy: { leaderboardScore: '-1' },
+          sortBy: { leaderboardScore: -1 },
           output: {
             rank: { $denseRank: {} },
           },
