@@ -165,7 +165,7 @@ export class LeaderboardRepository {
     const pipeline = [
       {
         $match: {
-          game_mode,
+          game_mode: game_mode !== null ? new Types.ObjectId(game_mode) : null,
           period,
         } as any,
       },
