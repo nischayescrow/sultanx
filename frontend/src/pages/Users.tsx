@@ -176,22 +176,8 @@ const Users = () => {
     // console.log("getAllUsersRes: ", getAllUsersRes);
 
     if (getAllUsersRes) {
-      const fetchedUsers: UserDoc[] = getAllUsersRes.data.data.map(
-        (usr: UserDoc) => {
-          return {
-            id: usr.id,
-            first_name: usr.first_name,
-            last_name: usr.last_name,
-            email: usr.email,
-            email_verified: usr.email_verified,
-            picture: usr.picture,
-            acc_status: usr.acc_status,
-            live_status: usr.live_status,
-          };
-        },
-      );
       setTotalUsers(getAllUsersRes.data.total);
-      setUsers(fetchedUsers);
+      setUsers(getAllUsersRes.data.data);
     } else {
       setUsers([]);
     }
