@@ -1134,7 +1134,7 @@ const Car = () => {
               type="button"
               variant="contained"
               color="error"
-              onClick={closeAddDialog}
+              onClick={closeEditDialog}
               disabled={adding}
             >
               Cancel

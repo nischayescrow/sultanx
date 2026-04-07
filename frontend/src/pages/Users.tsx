@@ -285,12 +285,12 @@ const Users = () => {
 
       console.log("fetchUser: ", fetchUser);
       if (fetchUser && fetchUser.data) {
-        editUserSetVal("first_name", fetchUser.data.first_name);
-        editUserSetVal("last_name", fetchUser.data.last_name);
-        editUserSetVal("email", fetchUser.data.email);
-        editUserSetVal("password", fetchUser.data.password);
-        editUserSetVal("email_verified", fetchUser.data.email_verified);
-        editUserSetVal("status", fetchUser.data.status);
+        editUserSetVal("first_name", fetchUser.data.data.first_name);
+        editUserSetVal("last_name", fetchUser.data.data.last_name);
+        editUserSetVal("email", fetchUser.data.data.email);
+        editUserSetVal("password", fetchUser.data.data.password);
+        editUserSetVal("email_verified", fetchUser.data.data.email_verified);
+        editUserSetVal("status", fetchUser.data.data.status);
       }
     }
     setFetchingUser(false);
