@@ -3,7 +3,6 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { CreateLeaderboardDto } from './dto/create-leaderboard.dto';
@@ -11,11 +10,8 @@ import { UpdateLeaderboardDto } from './dto/update-leaderboard.dto';
 import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { UserService } from '../user/user.service';
 import {
-  Leaderboard,
   LeaderboardDocument,
   LeaderboardPeriod,
-  LeaderboardScope,
-  LeaderboardTimeFilters,
 } from './schemas/leaderboard.schema';
 import { isObjectIdOrHexString } from 'mongoose';
 import {
@@ -26,7 +22,6 @@ import {
 import { GamemodeService } from '../gamemode/gamemode.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
-import { randomUUID } from 'crypto';
 
 @Injectable()
 export class LeaderboardService {
@@ -79,7 +74,7 @@ export class LeaderboardService {
   async findByUserId(
     user_id: string,
     prediod: LeaderboardPeriod,
-    game_mode?: string,
+    game_mode: string | null = null,
   ) {
     try {
       if (!isObjectIdOrHexString(user_id)) {
@@ -301,6 +296,7 @@ export class LeaderboardService {
     period: LeaderboardPeriod,
     limit: number,
     page: number,
+    user_id: string,
   ) {
     const leaderBoard = await this.leaderboardRepo.getLeaderboard(
       mode ?? null,
@@ -344,8 +340,17 @@ export class LeaderboardService {
         }),
       );
 
+      const user = await this.leaderboardRepo.getUserRank(
+        user_id,
+        mode ?? null,
+        period,
+      );
+
+      console.log('leaderboard-user: ', user);
+
       return {
         total: leaderBoard.total,
+        user,
         data,
         limit,
         page,

@@ -51,6 +51,9 @@ export class User {
   @Prop({ type: Number, default: 0 })
   totalXp: number;
 
+  @Prop({ type: Number, default: 0 })
+  totalDriftScore: number;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

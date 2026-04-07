@@ -38,6 +38,7 @@ export interface findByIdResType {
   avatar_id?: number;
   totalCoins?: number;
   totalXp?: number;
+  totalDriftScore?: number;
   acc_status?: UserAccStatus;
   live_status?: UserLiveStatus;
   createdAt?: Date;

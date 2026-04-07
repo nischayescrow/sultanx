@@ -470,6 +470,9 @@ export class MatchPlayerDataService {
           totalCoins:
             (findUser.data.totalCoins ?? 0) +
             (updateMatchHistoryDto.coins as number),
+          totalDriftScore:
+            (findUser.data.totalDriftScore ?? 0) +
+            (updateMatchHistoryDto.drift_score as number),
         });
 
         console.log('Updating the user leaderboard...');

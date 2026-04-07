@@ -74,6 +74,7 @@ export class UserService {
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -117,6 +118,7 @@ export class UserService {
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -243,6 +245,7 @@ export class UserService {
         avatar_id: updated.avatar_id,
         totalCoins: updated.totalCoins,
         totalXp: updated.totalXp,
+        totalDriftScore: updated.totalDriftScore,
         live_status: updated.live_status,
       };
 

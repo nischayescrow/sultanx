@@ -391,19 +391,6 @@ export class FriendReqService {
         });
 
         // console.log('friendRequest: ', friendRequest);
-
-        // Remove friend from recent player
-        const fetchRecentPlayer =
-          await this.recentPlayerService.findByRecentPlayerId(
-            sender.data.id,
-            receiver.data.id,
-          );
-
-        console.log('fetchRecentPlayer-remove him: ', fetchRecentPlayer);
-
-        if (fetchRecentPlayer && fetchRecentPlayer.data) {
-          await this.recentPlayerService.deleteById(fetchRecentPlayer.data.id);
-        }
       } else {
         console.log('User is not live, pending req. added!!!');
       }
@@ -492,7 +479,17 @@ export class FriendReqService {
       });
 
       // if friend is in recent player then remove him
+      const fetchRecentPlayer =
+        await this.recentPlayerService.findByRecentPlayerId(
+          sender.data.id,
+          receiver.data.id,
+        );
 
+      console.log('fetchRecentPlayer-remove him: ', fetchRecentPlayer);
+
+      if (fetchRecentPlayer && fetchRecentPlayer.data) {
+        await this.recentPlayerService.deleteById(fetchRecentPlayer.data.id);
+      }
       // console.log('result: ', result);
     } catch (error: any) {
       console.log(error);

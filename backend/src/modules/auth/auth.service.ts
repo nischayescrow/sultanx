@@ -329,6 +329,7 @@ export class AuthService {
         avatar_id: findUser.data.avatar_id,
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
+        totalDriftScore: findUser.data.totalDriftScore,
         live_status: findUser.data.live_status,
       };
 
@@ -438,6 +439,7 @@ export class AuthService {
         avatar_id: userData.user.avatar_id,
         totalCoins: userData.user.totalCoins,
         totalXp: userData.user.totalXp,
+        totalDriftScore: userData.user.totalDriftScore,
         live_status: userData.user.live_status,
       };
 
