@@ -17,8 +17,8 @@ import {
   UpdateControlSettingDto,
   UpdateGameSettingDto,
 } from '../dto/update-game-setting.dto';
-import { UserService } from 'src/modules/user/user.service';
-import { toDotNotation } from 'src/utils/helperFunctions';
+import { UserService } from '@/modules/user/user.service';
+import { toDotNotation } from '@/utils/helperFunctions';
 
 @Injectable()
 export class GameSettingRepository {

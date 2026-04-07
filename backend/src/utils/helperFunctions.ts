@@ -1,5 +1,3 @@
-import { LeaderboardPeriod } from 'src/modules/leaderboard/schemas/leaderboard.schema';
-
 export function toDotNotation(
   obj: Record<string, any>,
   prefix = '',

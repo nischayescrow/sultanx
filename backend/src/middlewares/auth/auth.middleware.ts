@@ -4,8 +4,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { AuthService } from 'src/modules/auth/auth.service';
-import { TokenService } from 'src/modules/auth/token.service';
+import { AuthService } from '@/modules/auth/auth.service';
+import { TokenService } from '@/modules/auth/token.service';
 
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {

@@ -8,7 +8,7 @@ import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { ClientConfigService } from '../client-config/client-config.service';
-import { SocketGateway, SocketStatus } from 'src/common/gateway/socket.gateway';
+import { SocketGateway, SocketStatus } from '@/common/gateway/socket.gateway';
 import { FriendReqModule } from '../friend-req/friend-req.module';
 import { FriendReqService } from '../friend-req/friend-req.service';
 

@@ -14,8 +14,9 @@
     "sourceMap": true,
     "outDir": "./dist",
     "rootDir": "./src",
-    "ignoreDeprecations": "6.0",
-    "baseUrl": "./",
+    "paths": {
+      "@/*": ["./src/*"] // add the "./" prefix
+    },
     "incremental": true,
     "skipLibCheck": true,
     "strictNullChecks": true,

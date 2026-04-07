@@ -30,7 +30,7 @@ import {
   PLayerMatchDataType,
   UserMatchHistoryDocs,
 } from './types/match-player-data.types';
-import { ConvertMiliseconds, FormateDate } from 'src/utils/helperFunctions';
+import { ConvertMiliseconds, FormateDate } from '@/utils/helperFunctions';
 
 @Injectable()
 export class MatchPlayerDataService {

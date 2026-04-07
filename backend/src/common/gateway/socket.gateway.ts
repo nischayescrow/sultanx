@@ -13,12 +13,12 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { REDIS_CLIENT } from '../../modules/redis/redis.constant';
-import { TokenService } from 'src/modules/auth/token.service';
-import { AuthService } from 'src/modules/auth/auth.service';
-import { SocketService } from 'src/modules/socket/socket.service';
-import { FriendReqService } from 'src/modules/friend-req/friend-req.service';
-import { UserService } from 'src/modules/user/user.service';
-import { UserLiveStatus } from 'src/modules/user/schemas/user.schema';
+import { TokenService } from '@/modules/auth/token.service';
+import { AuthService } from '@/modules/auth/auth.service';
+import { SocketService } from '@/modules/socket/socket.service';
+import { FriendReqService } from '@/modules/friend-req/friend-req.service';
+import { UserService } from '@/modules/user/user.service';
+import { UserLiveStatus } from '@/modules/user/schemas/user.schema';
 
 export enum SocketStatus {
   DISCONNECTED = 'disconnected',

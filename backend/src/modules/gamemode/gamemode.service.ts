@@ -5,8 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { GameModeRepository } from './gamemode.repository';
-import { GameModeFindAllResType, GameModeProj } from './types/gamemode.type';
-import { GameModeDocument, GameModeStatus } from './schemas/gameMode.schema';
+import { GameModeFindAllResType } from './types/gamemode.type';
+import { GameModeDocument } from './schemas/gameMode.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 
@@ -72,18 +72,6 @@ export class GamemodeService {
     all: boolean = false,
   ): Promise<GameModeFindAllResType> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `gameModeData:all:${limit}:${page}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: GameModeFindAllResType = JSON.parse(getDataFromRedis);
-
-        return data;
-      }
-
       const findGameModes = await this.gameModeRepo.findAll(limit, page, all);
 
       // console.log('findGameModes', findGameModes);
@@ -99,19 +87,6 @@ export class GamemodeService {
           map: md.map,
           players: md.players,
         }));
-
-        //Store data in redis for 4 hr
-        await this.redis.set(
-          `gameModeData:all:${limit}:${page}`,
-          JSON.stringify({
-            data,
-            total: findGameModes.total,
-            page,
-            limit,
-          }),
-          'EX',
-          4 * 60 * 60,
-        );
 
         return {
           data,

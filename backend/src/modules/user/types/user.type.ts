@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
-import { FriendReqStatus } from 'src/modules/friend-req/schemas/friend-req.schema';
+import { FriendReqStatus } from '@/modules/friend-req/schemas/friend-req.schema';
 
 export interface UserProj {
   _id: 0 | 1;

@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { REDIS_CLIENT } from './redis.constant';
 import Redis from 'ioredis';
-import { SocketGateway } from 'src/common/gateway/socket.gateway';
+import { SocketGateway } from '@/common/gateway/socket.gateway';
 import { UnderMaintenanceDoc } from './types/redis.type';
 
 @Injectable()

@@ -7,7 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import { User, UserAccStatus, UserDocument } from '../schemas/user.schema';
-import { FriendReqService } from 'src/modules/friend-req/friend-req.service';
+import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 
 @Injectable()
 export class UserRepository {

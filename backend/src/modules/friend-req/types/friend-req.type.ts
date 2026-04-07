@@ -1,4 +1,4 @@
-import { RecentPlayerDocument } from 'src/modules/recent-player/schemas/recent-player.schema';
+import { RecentPlayerDocument } from '@/modules/recent-player/schemas/recent-player.schema';
 import { FriendReqStatus } from '../schemas/friend-req.schema';
 
 export interface GetUserSentReqRes {

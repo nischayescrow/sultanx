@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { LeaderboardService } from 'src/modules/leaderboard/leaderboard.service';
-import { LeaderboardPeriod } from 'src/modules/leaderboard/schemas/leaderboard.schema';
+import { LeaderboardService } from '@/modules/leaderboard/leaderboard.service';
+import { LeaderboardPeriod } from '@/modules/leaderboard/schemas/leaderboard.schema';
 
 @Injectable()
 export class LeaderBoardTaskService {

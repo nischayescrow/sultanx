@@ -4,7 +4,7 @@ import {
   GamePlaySettingDto,
   GraphicsSettingDto,
   SoundSettingDto,
-} from 'src/modules/game-setting/dto/create-game-setting.dto';
+} from '@/modules/game-setting/dto/create-game-setting.dto';
 import {
   IsEnum,
   IsNotEmpty,
