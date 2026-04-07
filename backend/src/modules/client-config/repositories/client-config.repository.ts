@@ -5,7 +5,6 @@ import {
   ClientConfig,
   ClientConfigDocument,
 } from '../schemas/client-config.schema';
-import { ClientConfigProj } from '../types/client-config.type';
 import { UpdateClientConfigDto } from '../dto/update-config.dto';
 
 @Injectable()

@@ -1,21 +1,9 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "module": "commonjs",
-    "moduleResolution": "node",
-    "resolvePackageJsonExports": false,
-    "outDir": "./dist",
-    "rootDir": "./src",
+    "module": "node16",
+    "moduleResolution": "node16",
     "declaration": false,
-    "sourceMap": false,
-    "removeComments": true
-  },
-  "include": ["src/**/*"],
-  "exclude": [
-    "node_modules",
-    "dist",
-    "**/*.spec.ts",
-    "**/*.e2e-spec.ts",
-    "test"
-  ]
+    "sourceMap": false
+  }
 }

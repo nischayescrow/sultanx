@@ -15,7 +15,6 @@ import {
 import { UserService } from '../user/user.service';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
-import { toDotNotation } from 'src/utils/helperFunctions';
 
 @Injectable()
 export class GameSettingService {

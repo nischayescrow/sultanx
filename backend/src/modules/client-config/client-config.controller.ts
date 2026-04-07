@@ -54,7 +54,11 @@ export class ClientConfigController {
       throw new BadGatewayException('Version is required!');
     }
 
-    return this.clientConfigService.findByVersion(version.trim());
+    if (/^\d+$/.test(version.trim())) {
+      throw new BadGatewayException('Version must be number!');
+    }
+
+    return this.clientConfigService.findByVersion(Number(version.trim()));
   }
 
   @Post('create')

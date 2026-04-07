@@ -1,4 +1,4 @@
-import { findByIdResType } from 'src/modules/user/types/user.type';
+import { findByIdResType } from '@/modules/user/types/user.type';
 
 export interface LoginUserRes {
   message: string;
