@@ -3,7 +3,6 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { CreateLeaderboardDto } from './dto/create-leaderboard.dto';
@@ -11,17 +10,19 @@ import { UpdateLeaderboardDto } from './dto/update-leaderboard.dto';
 import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { UserService } from '../user/user.service';
 import {
-  Leaderboard,
   LeaderboardDocument,
-  LeaderboardScope,
-  LeaderboardTimeFilters,
+  LeaderboardPeriod,
 } from './schemas/leaderboard.schema';
 import { isObjectIdOrHexString } from 'mongoose';
-import { GlobalLeaderboardDoc } from './types/leaderboard.type';
+import {
+  GlobalLeaderboardDoc,
+  LeaderBaordResDoc,
+  UpdateUserLeaderboardData,
+} from './types/leaderboard.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
-import { randomUUID } from 'crypto';
+import { findByIdResType } from '../user/types/user.type';
 
 @Injectable()
 export class LeaderboardService {
@@ -49,10 +50,9 @@ export class LeaderboardService {
         throw new NotFoundException('Leaderboard do not found!');
       }
 
-      const data: Partial<LeaderboardDocument> & { id: string } = {
+      const data: LeaderBaordResDoc = {
         id: findLeaderboard.id,
         user_id: findLeaderboard.user_id,
-        scope: findLeaderboard.scope,
         game_mode: findLeaderboard.game_mode,
         totalDriftScore: findLeaderboard.totalDriftScore,
         totalXp: findLeaderboard.totalXp,
@@ -72,13 +72,17 @@ export class LeaderboardService {
     }
   }
 
-  async findByUserId(user_id: string, scope: number, game_mode?: string) {
+  async findByUserId(
+    user_id: string,
+    prediod: LeaderboardPeriod,
+    game_mode: string | null = null,
+  ) {
     try {
       if (!isObjectIdOrHexString(user_id)) {
         throw new BadRequestException('Invalid user id!');
       }
 
-      if (game_mode !== undefined && !isObjectIdOrHexString(game_mode)) {
+      if (game_mode && !isObjectIdOrHexString(game_mode)) {
         throw new BadRequestException('Invalid user game mode!');
       }
 
@@ -92,7 +96,7 @@ export class LeaderboardService {
 
       const findLeaderboard = await this.leaderboardRepo.findByUserId(
         findUser.data.id,
-        scope,
+        prediod,
         game_mode,
       );
 
@@ -102,10 +106,9 @@ export class LeaderboardService {
         throw new NotFoundException('Leaderboard do not found!');
       }
 
-      const data: Partial<LeaderboardDocument> & { id: string } = {
+      const data: LeaderBaordResDoc = {
         id: findLeaderboard.id,
         user_id: findLeaderboard.user_id,
-        scope: findLeaderboard.scope,
         game_mode: findLeaderboard.game_mode,
         totalDriftScore: findLeaderboard.totalDriftScore,
         totalXp: findLeaderboard.totalXp,
@@ -144,32 +147,16 @@ export class LeaderboardService {
         throw new NotFoundException('User do not found!');
       }
 
-      if (
-        createLeaderboardDto.scope !== LeaderboardScope.GLOBAL &&
-        createLeaderboardDto.game_mode === undefined
-      ) {
-        throw new BadRequestException('Game mode is required!');
-      }
-
-      if (
-        createLeaderboardDto.scope === LeaderboardScope.GLOBAL &&
-        createLeaderboardDto.game_mode !== undefined
-      ) {
-        throw new BadRequestException('Global scope do not require game mode!');
-      }
-
       const findLeaderboard = await this.leaderboardRepo.findByUserId(
         createLeaderboardDto.user_id,
-        createLeaderboardDto.scope,
+        createLeaderboardDto.period,
         createLeaderboardDto.game_mode,
       );
 
-      console.log('findLeaderboard: ', findLeaderboard);
+      // console.log('findLeaderboard: ', findLeaderboard);
 
       if (findLeaderboard) {
-        throw new BadRequestException(
-          'User already have Leaderboard with given scope or game mode!',
-        );
+        throw new BadRequestException('User already have Leaderboard!');
       }
 
       await this.leaderboardRepo.create(createLeaderboardDto);
@@ -181,6 +168,39 @@ export class LeaderboardService {
       console.log(error);
       throw error;
     }
+  }
+
+  async createUserLeaderBoards(user_id: string) {
+    const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
+
+    const findUser = await this.userService.findById(user_id);
+
+    // console.log('findUser: ', findUser);
+
+    const gameModes = await this.gameModeService.findAll(10, 1, true);
+
+    const gameModeIds =
+      gameModes && gameModes.data.length > 0
+        ? gameModes.data.map((md) => md.id)
+        : [];
+
+    // console.log('gameModes: ', gameModes);
+
+    const totalModes = ['global', ...gameModeIds];
+
+    await Promise.all(
+      totalModes.map(async (md) => {
+        await Promise.all(
+          PERIODS.map(async (prd) => {
+            await this.create({
+              user_id,
+              game_mode: md === 'global' ? undefined : md,
+              period: prd,
+            });
+          }),
+        );
+      }),
+    );
   }
 
   async updateById(id: string, updateLeaderboardDto: UpdateLeaderboardDto) {
@@ -197,6 +217,56 @@ export class LeaderboardService {
       console.log(error);
       throw error;
     }
+  }
+
+  async updateUserLeaderBoards(data: UpdateUserLeaderboardData) {
+    const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
+
+    const findUser = await this.userService.findById(data.user_id);
+
+    if (!findUser || !findUser.data) {
+      throw new BadRequestException('User do not found!');
+    }
+
+    // console.log('findUser: ', findUser);
+
+    const gameMode = await this.gameModeService.findById(data.game_mode);
+
+    const userGlobalLeaderBoars: LeaderBaordResDoc[] = await Promise.all(
+      PERIODS.map(async (prd) => {
+        const leaderBoard = await this.findByUserId(
+          findUser.data?.id as string,
+          prd,
+        );
+        return leaderBoard.data;
+      }),
+    );
+
+    const userModeLeaderBoars: LeaderBaordResDoc[] = await Promise.all(
+      PERIODS.map(async (prd) => {
+        const leaderBoard = await this.findByUserId(
+          findUser.data?.id as string,
+          prd,
+          gameMode.data.id,
+        );
+
+        return leaderBoard.data;
+      }),
+    );
+
+    const totalBoards: LeaderBaordResDoc[] = [
+      ...userGlobalLeaderBoars,
+      ...userModeLeaderBoars,
+    ];
+
+    await Promise.all(
+      totalBoards.map(async (brd) => {
+        await this.updateById(brd.id, {
+          totalDriftScore: (brd.totalDriftScore ?? 0) + data.driftScore,
+          totalXp: (brd.totalXp ?? 0) + data.xp,
+        });
+      }),
+    );
   }
 
   async deleteById(id: string) {
@@ -223,53 +293,18 @@ export class LeaderboardService {
   }
 
   async getLeaderboard(
-    scope: number,
+    mode: string | null,
+    period: LeaderboardPeriod,
     limit: number,
     page: number,
-    mode?: string,
-    filter?: LeaderboardTimeFilters,
+    user_id: string,
   ) {
-    let leaderBoard: {
-      data: LeaderboardDocument[] | Partial<LeaderboardDocument>[];
-      total: number;
-    } = {
-      data: [],
-      total: 0,
-    };
-
-    if (filter !== undefined) {
-      // From redis
-
-      const redisData = await this.getTimeBasedLeaderboard(
-        scope,
-        filter,
-        limit,
-        page,
-        mode,
-      );
-
-      console.log('redisData: ', redisData);
-
-      leaderBoard = redisData;
-    } else {
-      // From mongoDB
-      if (scope === 0) {
-        leaderBoard = await this.leaderboardRepo.getLeaderboard(
-          scope,
-          limit,
-          page,
-        );
-      } else if (scope === 1) {
-        if (mode) await this.gameModeService.findById(mode);
-
-        leaderBoard = await this.leaderboardRepo.getLeaderboard(
-          scope,
-          limit,
-          page,
-          mode,
-        );
-      }
-    }
+    const leaderBoard = await this.leaderboardRepo.getLeaderboard(
+      mode ?? null,
+      period,
+      limit,
+      page,
+    );
 
     if (!leaderBoard || leaderBoard.data.length <= 0) {
       throw new NotFoundException('Leaderboard has no records!');
@@ -284,7 +319,7 @@ export class LeaderboardService {
           );
 
           if (!findUser || !findUser.data) {
-            console.log(String(doc.user_id));
+            // console.log(String(doc.user_id));
             throw new BadRequestException('User do not found!');
           }
 
@@ -306,8 +341,23 @@ export class LeaderboardService {
         }),
       );
 
+      // Get user own rank info
+      const user = await this.leaderboardRepo.getUserRank(
+        user_id,
+        mode ?? null,
+        period,
+      );
+
+      console.log('leaderboard-user: ', user);
+
       return {
         total: leaderBoard.total,
+        user: {
+          rank: user.rank,
+          totalDriftScore: user.totalDriftScore,
+          totalXp: user.totalXp,
+          leaderboardScore: user.leaderboardScore,
+        },
         data,
         limit,
         page,
@@ -315,168 +365,7 @@ export class LeaderboardService {
     }
   }
 
-  // text seed functions
-  async updateTimeBasedLeaderboard(data: {
-    user_id: string;
-    scope: number;
-    driftScore: number;
-    xp: number;
-    isWin: boolean;
-    game_mode?: string;
-  }) {
-    const players: {
-      user_id: string;
-      scope: number;
-      driftScore: number;
-      xp: number;
-      isWin: boolean;
-      game_mode?: string;
-    }[] = [
-      {
-        user_id: '69cb876467bca6e1e863a1d5',
-        scope: 0,
-        driftScore: 0,
-        xp: 0,
-        isWin: true,
-      },
-      {
-        user_id: '69cb9971ffaac68d5fcb62b3',
-        scope: 0,
-        driftScore: 0,
-        xp: 0,
-        isWin: false,
-      },
-    ];
-
-    await Promise.all(
-      players.map(async (pl) => {
-        await Promise.all(
-          // ['daily', 'weekly', 'monthly'].map(async (flt) => {
-          [
-            'daily',
-            'weekly',
-            'weekly',
-            'monthly',
-            'monthly',
-            'monthly',
-            'monthly',
-          ].map(async (flt) => {
-            const scoreKey = `leaderBoard:${pl.scope}${pl.game_mode ? `:${pl.game_mode}` : ''}:${flt}:score`;
-            const statsKey = `leaderBoard:${pl.scope}${pl.game_mode ? `:${pl.game_mode}` : ''}:${flt}:stats:${pl.user_id}`;
-
-            console.log('scoreKey: ', scoreKey);
-            console.log('statsKey: ', statsKey);
-
-            const newScore =
-              pl.driftScore * 1.0 + (pl.isWin ? 800 : 0) + pl.xp * 0.3 + 10;
-
-            console.log('newScore: ', newScore);
-
-            await this.redis.hincrby(
-              statsKey,
-              `totalDriftScore`,
-              pl.driftScore,
-            );
-
-            await this.redis.hincrby(statsKey, 'totalXp', pl.xp);
-
-            await this.redis.hincrby(statsKey, `matchesPlayed`, 1);
-
-            if (pl.isWin) {
-              await this.redis.hincrby(statsKey, `wins`, 1);
-            } else {
-              await this.redis.hincrby(statsKey, `wins`, 0);
-            }
-
-            const updatedScore = await this.redis.hincrby(
-              statsKey,
-              `leaderboardScore`,
-              newScore,
-            );
-            console.log('updatedScore: ', updatedScore);
-
-            await this.redis.zadd(scoreKey, updatedScore, pl.user_id);
-          }),
-        );
-      }),
-    );
-
-    return { ok: true };
-  }
-
-  async getTimeBasedLeaderboard(
-    scope: number,
-    filter: LeaderboardTimeFilters,
-    limit: number,
-    page: number,
-    game_mode?: string,
-  ) {
-    const FILTERS = ['daily', 'weekly', 'monthly'];
-
-    const scoreKey = `leaderBoard:${scope}${game_mode ? `:${game_mode}` : ''}:${FILTERS[filter]}:score`;
-    const statsKey = `leaderBoard:${scope}${game_mode ? `:${game_mode}` : ''}:${FILTERS[filter]}:stats`;
-    const start = (page - 1) * limit;
-    const end = start + limit - 1;
-
-    console.log('scoreKey', scoreKey);
-
-    const totalPlayers = await this.redis.zcard(scoreKey);
-
-    const players = await this.redis.zrevrange(
-      scoreKey,
-      start,
-      end,
-      'WITHSCORES',
-    );
-
-    const data: Partial<LeaderboardDocument>[] = [];
-
-    for (let i = 0; i < players.length; i += 2) {
-      const playerStat = await this.redis.hgetall(`${statsKey}:${players[i]}`);
-      const plData: Record<string, string | number> = {
-        user_id: players[i],
-      };
-
-      Object.keys(playerStat).map((key) => {
-        plData[key] = parseFloat(playerStat[key]);
-      });
-
-      data.push(plData);
-    }
-
-    return { data, total: totalPlayers };
-  }
-
-  async updateTimeBasedLeaderboardByUser(
-    user_id: string,
-    data: {
-      scope: number;
-      filter?: LeaderboardTimeFilters;
-      driftScore: number;
-      xp: number;
-      game_mode?: string;
-    },
-  ) {
-    const scoreKey = `leaderBoard:${data.scope}${data.game_mode ? `:${data.game_mode}` : ''}:${data.filter}:score`;
-    const statsKey = `leaderBoard:${data.scope}${data.game_mode ? `:${data.game_mode}` : ''}:${data.filter}:stats:${user_id}`;
-
-    console.log('scoreKey: ', scoreKey);
-    console.log('statsKey: ', statsKey);
-
-    await this.redis.hincrby(statsKey, `totalDriftScore`, data.driftScore);
-
-    await this.redis.hincrby(statsKey, 'totalXp', data.xp);
-
-    const updatedScore = await this.redis.hincrby(
-      statsKey,
-      `leaderboardScore`,
-      data.driftScore,
-    );
-
-    console.log('updatedScore: ', updatedScore);
-
-    await this.redis.zadd(scoreKey, updatedScore, user_id);
-
-    return { ok: true };
+  async resetAllLeaderboards(period: LeaderboardPeriod) {
+    await this.leaderboardRepo.resetBoardsByPeriod(period);
   }
 }

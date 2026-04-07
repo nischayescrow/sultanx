@@ -10,7 +10,7 @@ import { CreateClientConfigDto } from './dto/create-config.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientConfig } from './schemas/client-config.schema';
 import { ClientConfigRepository } from './repositories/client-config.repository';
-import { ClientConfigProj } from './types/client-config.type';
+import { ClientConfigDataType } from './types/client-config.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 
@@ -25,6 +25,20 @@ export class ClientConfigService {
 
   async findById(id: string) {
     try {
+      //Get user from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `masterClientConfig:id:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findConfig = await this.clientConfigRepo.findById(id);
 
       // console.log('findById', findConfig);
@@ -33,13 +47,23 @@ export class ClientConfigService {
         throw new NotFoundException('Config do not found!');
       }
 
+      const data: ClientConfigDataType = {
+        id: findConfig.id,
+        clientBuildVersion: findConfig.clientBuildVersion,
+        updateRequired: findConfig.updateRequired,
+        underMaintenance: findConfig.underMaintenance,
+      };
+
+      //Store config data in redis for 4 hr
+      await this.redis.set(
+        `masterClientConfig:id:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
-        data: {
-          id: findConfig.id,
-          clientBuildVersion: findConfig.clientBuildVersion,
-          updateRequired: findConfig.updateRequired,
-          underMaintenance: findConfig.underMaintenance,
-        },
+        data,
       };
     } catch (error) {
       console.log(error);
@@ -47,11 +71,23 @@ export class ClientConfigService {
     }
   }
 
-  async findByVersion(version: string) {
+  async findByVersion(version: number) {
     try {
-      const findConfig = await this.clientConfigRepo.findByBuildVer(
-        parseInt(version),
+      //Get user from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `masterClientConfig:version:${version}`,
       );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
+      const findConfig = await this.clientConfigRepo.findByBuildVer(version);
 
       // console.log('findById', findConfig);
 
@@ -59,13 +95,23 @@ export class ClientConfigService {
         throw new NotFoundException('Client config do not found!');
       }
 
+      const data: ClientConfigDataType = {
+        id: findConfig.id,
+        clientBuildVersion: findConfig.clientBuildVersion,
+        updateRequired: findConfig.updateRequired,
+        underMaintenance: findConfig.underMaintenance,
+      };
+
+      //Store config data in redis for 4 hr
+      await this.redis.set(
+        `masterClientConfig:version:${version}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
-        data: {
-          id: findConfig.id,
-          clientBuildVersion: findConfig.clientBuildVersion,
-          updateRequired: findConfig.updateRequired,
-          underMaintenance: findConfig.underMaintenance,
-        },
+        data,
       };
     } catch (error) {
       console.log(error);
@@ -223,15 +269,14 @@ export class ClientConfigService {
         updateClientConfigDto,
       );
 
-      // console.log('updated-Config: ', updated);
+      // Remove old value from redis
+      this.redis.del(
+        `masterClientConfig:version:${findConfig.data.clientBuildVersion}`,
+      );
 
-      // console.log(
-      //   updated &&
-      //     updated.underMaintenance &&
-      //     updated.underMaintenance.currentStatus,
-      //   oldMaintainanceStatus,
-      // );
+      this.redis.del(`masterClientConfig:id:${findConfig.data.id}`);
 
+      // Under maintenance redis pub/sub event trigger
       if (updated && updated.underMaintenance) {
         if (updated.underMaintenance.currentStatus && !oldMaintainanceStatus) {
           const isAlreadyInMaintainance = await this.redis.sismember(
@@ -335,6 +380,13 @@ export class ClientConfigService {
       }
 
       await this.clientConfigRepo.delete(id);
+
+      // Remove old value from redis
+      this.redis.del(
+        `masterClientConfig:version:${findConfig.data.clientBuildVersion}`,
+      );
+
+      this.redis.del(`masterClientConfig:id:${findConfig.data.id}`);
 
       return {
         message: 'Config deleted successfully',

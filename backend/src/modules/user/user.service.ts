@@ -18,14 +18,16 @@ import { REDIS_CLIENT } from '../redis/redis.constant';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { LeaderboardScope } from '../leaderboard/schemas/leaderboard.schema';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepo: UserRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    // @Inject(forwardRef(() => GameSettingService))
-    // private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => LeaderboardService))
     private readonly leaderBoardService: LeaderboardService,
     private readonly gameModeService: GamemodeService,
@@ -36,6 +38,7 @@ export class UserService {
     all: boolean = false,
   ): Promise<{ data: findByIdResType | null }> {
     try {
+      // console.log('findUser-findById-Id:', id);
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
@@ -46,7 +49,7 @@ export class UserService {
       const getDataFromRedis = await this.redis.get(`userData:${id}`);
 
       if (getDataFromRedis) {
-        console.log('From redis');
+        // console.log('From redis');
         const data: findByIdResType = JSON.parse(getDataFromRedis);
 
         return { data };
@@ -54,7 +57,7 @@ export class UserService {
 
       const findUser = await this.userRepo.findById(id, all);
 
-      console.log('findUser-findById', findUser);
+      // console.log('findUser-findById', findUser);
 
       if (!findUser) {
         return { data: null };
@@ -70,6 +73,7 @@ export class UserService {
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -113,6 +117,7 @@ export class UserService {
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -137,7 +142,7 @@ export class UserService {
   async search(
     text: string,
     limit: number = 10,
-    page: number = 0,
+    page: number = 1,
     all: boolean = false,
   ) {
     try {
@@ -153,11 +158,8 @@ export class UserService {
         return {
           id: usr.id,
           first_name: usr.first_name,
-          last_name: usr.last_name,
-          email: usr.email,
-          email_verified: usr.email_verified,
           picture: usr.picture,
-          acc_status: usr.acc_status,
+          avatar_id: usr.avatar_id,
           live_status: usr.live_status,
         };
       });
@@ -190,34 +192,13 @@ export class UserService {
 
       const created = await this.userRepo.create(createUserDto);
 
-      console.log('Created-USer: ', created);
+      // console.log('Created-USer: ', created);
 
       // create user default Game settings
-      // await this.gameSettingService.create(createdUser.id, DefaultGameSetting);
+      await this.gameSettingService.create(created.id, DefaultGameSetting);
 
       // create user default leaderboards
-      await this.leaderBoardService.create({
-        user_id: created.id,
-        scope: LeaderboardScope.GLOBAL,
-      });
-
-      const getAllGameModes = await this.gameModeService.findAll(10, 1, true);
-
-      if (
-        getAllGameModes &&
-        getAllGameModes.data &&
-        getAllGameModes.data.length > 0
-      ) {
-        await Promise.all(
-          getAllGameModes.data.map(async (mode) => {
-            await this.leaderBoardService.create({
-              user_id: created.id,
-              scope: LeaderboardScope.MODE,
-              game_mode: mode.id,
-            });
-          }),
-        );
-      }
+      await this.leaderBoardService.createUserLeaderBoards(created.id);
 
       return {
         message: 'User created successfully',
@@ -256,16 +237,12 @@ export class UserService {
         avatar_id: updated.avatar_id,
         totalCoins: updated.totalCoins,
         totalXp: updated.totalXp,
+        totalDriftScore: updated.totalDriftScore,
         live_status: updated.live_status,
       };
 
-      //Update & Store user data in redis for 4 hr
-      await this.redis.set(
-        `userData:${updated.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      //remove data from redis
+      await this.redis.del(`userData:${updated.id}`);
 
       return {
         message: 'User updated successfully',

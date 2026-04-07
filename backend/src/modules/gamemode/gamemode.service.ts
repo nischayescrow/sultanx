@@ -1,37 +1,37 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { GameModeRepository } from './gamemode.repository';
-import { GameModeProj } from './types/gamemode.type';
+import { GameModeFindAllResType } from './types/gamemode.type';
 import { CreateGameModeDto } from './dto/createGameMode.dto';
-import { GameModeStatus } from './schemas/gameMode.schema';
+import { GameModeDocument, GameModeStatus } from './schemas/gameMode.schema';
 import { UpdateGameModeDto } from './dto/updateGameMode.dto';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class GamemodeService {
-  constructor(private readonly gameModeRepo: GameModeRepository) {}
-
-  private gameModeProj: GameModeProj = {
-    _id: 1,
-    name: 1,
-    identity: 1,
-    purpose: 1,
-    map: 1,
-    players: 1,
-    status: 1,
-    createdAt: 1,
-    updatedAt: 1,
-  };
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly gameModeRepo: GameModeRepository,
+  ) {}
 
   async findById(id: string, all: boolean = false) {
     try {
-      const findGameMode = await this.gameModeRepo.findById(
-        id,
-        all,
-        this.gameModeProj,
-      );
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`gameModeData:${id}`);
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data = JSON.parse(getDataFromRedis);
+
+        return { data };
+      }
+
+      const findGameMode = await this.gameModeRepo.findById(id);
 
       // console.log('findById', findConfig);
 
@@ -39,7 +39,69 @@ export class GamemodeService {
         throw new NotFoundException('Game mode do not found!');
       }
 
-      return findGameMode;
+      const data: Partial<GameModeDocument> & { id: string } = {
+        id: findGameMode.id,
+        name: findGameMode.name,
+        identity: findGameMode.identity,
+        purpose: findGameMode.purpose,
+        map: findGameMode.map,
+        players: findGameMode.players,
+        status: findGameMode.status,
+        createdAt: findGameMode.createdAt,
+        updatedAt: findGameMode.updatedAt,
+      };
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `gameModeData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findAll(
+    limit: number = 10,
+    page: number = 0,
+    all: boolean = false,
+  ): Promise<GameModeFindAllResType> {
+    try {
+      const findGameModes = await this.gameModeRepo.findAll(limit, page);
+
+      // console.log('findGameModes', findGameModes);
+
+      if (!findGameModes || findGameModes.total <= 0) {
+        return {
+          data: [],
+          total: 0,
+          page,
+          limit,
+        };
+      } else {
+        const data = findGameModes.modes.map((md) => ({
+          id: md.id,
+          name: md.name,
+          identity: md.identity,
+          purpose: md.purpose,
+          map: md.map,
+          players: md.players,
+        }));
+
+        return {
+          data,
+          total: findGameModes.total,
+          page,
+          limit,
+        };
+      }
     } catch (error) {
       console.log(error);
       throw error;
@@ -53,49 +115,32 @@ export class GamemodeService {
     all: boolean = false,
   ) {
     try {
-      const findModes = await this.gameModeRepo.search(
-        text,
-        limit,
-        page,
-        all,
-        this.gameModeProj,
-      );
+      const findModes = await this.gameModeRepo.search(text, limit, page);
 
-      // console.log(findModes);
+      if (!findModes || findModes.total <= 0) {
+        return {
+          data: [],
+          total: 0,
+          page,
+          limit,
+        };
+      } else {
+        const data = findModes.modes.map((md) => ({
+          id: md.id,
+          name: md.name,
+          identity: md.identity,
+          purpose: md.purpose,
+          map: md.map,
+          players: md.players,
+        }));
 
-      return {
-        data: findModes.modes,
-        total: findModes.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async findAll(limit: number = 10, page: number = 1, all: boolean = false) {
-    try {
-      const findGameModes = await this.gameModeRepo.findAll(
-        limit,
-        page,
-        all,
-        this.gameModeProj,
-      );
-
-      // console.log('findById', findConfig);
-
-      if (!findGameModes) {
-        throw new NotFoundException('Game mode do not found!');
+        return {
+          data,
+          total: findModes.total,
+          page,
+          limit,
+        };
       }
-
-      return {
-        data: findGameModes.modes,
-        total: findGameModes.total,
-        page,
-        limit,
-      };
     } catch (error) {
       console.log(error);
       throw error;
@@ -106,8 +151,6 @@ export class GamemodeService {
     try {
       const findGameMode = await this.gameModeRepo.findByName(
         createGameModeDto.name,
-        true,
-        this.gameModeProj,
       );
 
       // console.log('findGameMode: ', findGameMode);
@@ -131,13 +174,11 @@ export class GamemodeService {
 
   async updateById(id: string, updateGameModeDto: UpdateGameModeDto) {
     try {
-      await this.findById(id, true);
+      await this.findById(id);
 
       if (updateGameModeDto.name) {
         const findGameMode = await this.gameModeRepo.findByName(
           updateGameModeDto.name,
-          true,
-          this.gameModeProj,
         );
 
         if (findGameMode && findGameMode.length > 1) {
@@ -146,6 +187,9 @@ export class GamemodeService {
       }
 
       await this.gameModeRepo.update(id, updateGameModeDto);
+
+      // Remove cached value from redis
+      await this.redis.del(`gameModeData:${id}`);
 
       return {
         message: 'Game mode updated successfully',
@@ -161,6 +205,9 @@ export class GamemodeService {
       //   console.log('deleteById: ', id);
 
       await this.updateById(id, { status: GameModeStatus.DELETED });
+
+      // Remove cached value from redis
+      await this.redis.del(`gameModeData:${id}`);
 
       return {
         message: 'Game mode deleted successfully',

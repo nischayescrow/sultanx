@@ -1,15 +1,15 @@
 import {
   BadRequestException,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
   Leaderboard,
   LeaderboardDocument,
-  LeaderboardScope,
-  LeaderboardTimeFilters,
+  LeaderboardPeriod,
 } from '../schemas/leaderboard.schema';
 import { CreateLeaderboardDto } from '../dto/create-leaderboard.dto';
 import { UpdateLeaderboardDto } from '../dto/update-leaderboard.dto';
@@ -32,45 +32,19 @@ export class LeaderboardRepository {
 
     leaderboard.leaderboardScore = leaderboard.totalDriftScore;
 
-    // const findQuery =
-    //   data.game_mode && data.game_mode.length > 0
-    //     ? {
-    //         scope: leaderboard.scope,
-    //         game_mode: data.game_mode,
-    //         leaderboardScore: { $gt: { value: leaderboard.leaderboardScore } },
-    //       }
-    //     : {
-    //         scope: leaderboard.scope,
-    //         leaderboardScore: { $gt: { value: leaderboard.leaderboardScore } },
-    //       };
-
-    // const findPlayerAboveMe = await this.leaderboardModel.countDocuments({
-    //   where: findQuery,
-    // });
-
-    // console.log('findPlayerAboveMe: ', findPlayerAboveMe);
-
-    // leaderboard.rank = findPlayerAboveMe + 1;
-
     return await leaderboard.save();
   }
 
   async findByUserId(
     user_id: string,
-    scope: LeaderboardScope,
-    game_mode?: string,
+    period: LeaderboardPeriod,
+    game_mode: string | null = null,
   ): Promise<LeaderboardDocument | null> {
-    const findQuery =
-      game_mode && game_mode.length > 0
-        ? {
-            user_id,
-            scope,
-            game_mode,
-          }
-        : {
-            user_id,
-            scope,
-          };
+    const findQuery = {
+      user_id,
+      game_mode: game_mode,
+      period,
+    };
 
     const findLeaderboard = await this.leaderboardModel.findOne(findQuery);
 
@@ -101,13 +75,7 @@ export class LeaderboardRepository {
       }
     }
 
-    // console.log('data: ', data);
-
     let findLeaderboardDoc = (await this.findById(id)) as LeaderboardDocument;
-
-    // console.log('findLeaderboardDoc: ', findLeaderboardDoc);
-
-    // console.log('Old score: ', findLeaderboardDoc.leaderboardScore);
 
     findLeaderboardDoc = Object.assign(findLeaderboardDoc, data);
 
@@ -142,22 +110,17 @@ export class LeaderboardRepository {
   }
 
   async getLeaderboard(
-    scope: number,
+    mode: string | null,
+    period: LeaderboardPeriod,
     limit: number = 5,
     page: number = 1,
-    mode?: string,
   ): Promise<{ data: LeaderboardDocument[]; total: number }> {
-    const skip = page * limit;
+    const skip = (page - 1) * limit;
 
-    const findQuery =
-      mode !== undefined
-        ? {
-            scope,
-            game_mode: mode,
-          }
-        : {
-            scope,
-          };
+    const findQuery = {
+      period,
+      game_mode: mode ?? null,
+    };
 
     const findDocs = await this.leaderboardModel
       .find(findQuery)
@@ -171,5 +134,75 @@ export class LeaderboardRepository {
       data: findDocs,
       total: totalDocs,
     };
+  }
+
+  async resetBoardsByPeriod(period: LeaderboardPeriod) {
+    if (period === LeaderboardPeriod.ALL_TIME) {
+      throw new BadRequestException('Invalid Period!');
+    }
+
+    await this.leaderboardModel.updateMany(
+      {
+        period,
+      },
+      {
+        $set: {
+          totalDriftScore: 0,
+          totalXp: 0,
+          matchesPlayed: 0,
+          wins: 0,
+          leaderboardScore: 0,
+        },
+      },
+    );
+  }
+
+  async getUserRank(
+    user_id: string,
+    game_mode: string | null = null,
+    period: LeaderboardPeriod,
+  ) {
+    const pipeline = [
+      {
+        $match: {
+          game_mode: game_mode !== null ? new Types.ObjectId(game_mode) : null,
+          period,
+        } as any,
+      },
+      {
+        $sort: { leaderboardScore: -1 } as any,
+      },
+      {
+        $setWindowFields: {
+          sortBy: { leaderboardScore: -1 },
+          output: {
+            rank: { $documentNumber: {} },
+          },
+        } as any,
+      },
+      {
+        $match: {
+          user_id: new Types.ObjectId(user_id),
+        } as any,
+      },
+      {
+        $project: {
+          _id: 0,
+          rank: 1,
+          user_id: 1,
+          totalDriftScore: 1,
+          totalXp: 1,
+          matchesPlayed: 1,
+          wins: 1,
+          leaderboardScore: 1,
+        },
+      },
+    ];
+
+    const result = await this.leaderboardModel.aggregate(pipeline);
+
+    // console.log('result: ', result);
+
+    return result[0];
   }
 }

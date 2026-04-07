@@ -19,6 +19,7 @@ import { PlayerlevelModule } from './modules/playerlevel/playerlevel.module';
 import { CarModule } from './modules/car/car.module';
 import { ClientConfigModule } from './modules/client-config/client-config.module';
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
+import { GameSettingModule } from './modules/game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
     CarModule,
     ClientConfigModule,
     LeaderboardModule,
+    GameSettingModule,
   ],
   controllers: [AppController],
   providers: [AppService],

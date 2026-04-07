@@ -7,3 +7,12 @@ export type GlobalLeaderboardDoc = Partial<LeaderboardDocument> & {
   email: string;
   picture?: string;
 };
+
+export interface UpdateUserLeaderboardData {
+  user_id: string;
+  game_mode: string;
+  driftScore: number;
+  xp: number;
+}
+
+export type LeaderBaordResDoc = Partial<LeaderboardDocument> & { id: string };
