@@ -273,7 +273,7 @@ const Users = () => {
       last_name: "",
       email: "",
       password: "",
-      status: 0,
+      acc_status: 0,
     },
   });
 
@@ -290,7 +290,7 @@ const Users = () => {
         editUserSetVal("email", fetchUser.data.data.email);
         editUserSetVal("password", fetchUser.data.data.password);
         editUserSetVal("email_verified", fetchUser.data.data.email_verified);
-        editUserSetVal("status", fetchUser.data.data.status);
+        editUserSetVal("acc_status", fetchUser.data.data.acc_status);
       }
     }
     setFetchingUser(false);
@@ -799,7 +799,7 @@ const Users = () => {
             {/* Status */}
             <div className="mb-3">
               <Controller
-                name="status"
+                name="acc_status"
                 control={editUserControl}
                 render={({ field: { onChange, value, name } }) => (
                   <FormControl fullWidth>

@@ -43,7 +43,7 @@ export const EditUserSchema = z.object({
     )
     .optional(),
   email_verified: z.boolean(),
-  status: z.number().refine((val) => [0, 1, 2, 3].includes(val)),
+  acc_status: z.number().refine((val) => [0, 1, 2, 3].includes(val)),
 });
 
 export type EditUserSchemaType = z.infer<typeof EditUserSchema>;
