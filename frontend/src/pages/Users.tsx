@@ -108,43 +108,14 @@ const Users = () => {
       align: "center",
       renderCell: ({ value }) => (
         <>
-          {value === 0 && (
-            <p className="text-slate-500 font-semibold">Not Active</p>
-          )}
+          {value === 0 && <p className="text-red-600 font-semibold">Blocked</p>}
 
           {value === 1 && (
             <p className="text-green-600 font-semibold">Active</p>
           )}
 
-          {value === 2 && <p className="text-red-600 font-semibold">Blocked</p>}
-
-          {value === 3 && (
+          {value === 2 && (
             <p className="text-orange-600 font-semibold">Deleted</p>
-          )}
-        </>
-      ),
-    },
-    {
-      field: "live_status",
-      headerName: "Live status",
-      type: "number",
-      width: 130,
-      align: "center",
-      headerAlign: "center",
-      renderCell: ({ value }) => (
-        <>
-          {value === 0 && (
-            <p className="text-slate-500 font-semibold">OFFLINE</p>
-          )}
-
-          {value === 1 && (
-            <p className="text-green-600 font-semibold">ONLINE</p>
-          )}
-
-          {value === 2 && <p className="text-red-600 font-semibold">IN GAME</p>}
-
-          {value === 3 && (
-            <p className="text-orange-600 font-semibold">IN PRIVATE ROOM</p>
           )}
         </>
       ),

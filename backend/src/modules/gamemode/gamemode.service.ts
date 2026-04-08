@@ -74,7 +74,7 @@ export class GamemodeService {
     all: boolean = false,
   ): Promise<GameModeFindAllResType> {
     try {
-      const findGameModes = await this.gameModeRepo.findAll(limit, page);
+      const findGameModes = await this.gameModeRepo.findAll(limit, page, all);
 
       // console.log('findGameModes', findGameModes);
 
