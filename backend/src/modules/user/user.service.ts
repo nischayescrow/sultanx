@@ -117,6 +117,14 @@ export class UserService {
         live_status: findUser.live_status,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `userData:${findUser.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       if (pass) data.password = findUser.password;
 
       return { data };
