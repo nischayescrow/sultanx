@@ -297,24 +297,26 @@ export class UserService {
     // console.log('getAllFriends: ', getAllFriends);
 
     if (getAllFriends.data && getAllFriends.data.length > 0) {
-      getAllFriends.data.map(async (frn) => {
-        if (frn.live_status === UserLiveStatus.ONLINE) {
-          const socket = await this.redis.hget(
-            `sessions:${frn.friend_id}`,
-            'socket_id',
-          );
+      await Promise.all(
+        getAllFriends.data.map(async (frn) => {
+          if (frn.live_status === UserLiveStatus.ONLINE) {
+            const socket = await this.redis.hget(
+              `sessions:${frn.friend_id}`,
+              'socket_id',
+            );
 
-          // console.log('Friend-Socket: ', socket);
+            // console.log('Friend-Socket: ', socket);
 
-          if (socket) {
-            server
-              .to(socket)
-              .emit('message', { message: `${user_first_name} is Online.` });
-          } else {
-            console.log('Frined is not live!');
+            if (socket) {
+              server
+                .to(socket)
+                .emit('message', { message: `${user_first_name} is Online.` });
+            } else {
+              console.log('Frined is not live!');
+            }
           }
-        }
-      });
+        }),
+      );
     }
   }
 }
