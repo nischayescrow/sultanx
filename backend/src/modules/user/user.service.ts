@@ -46,15 +46,15 @@ export class UserService {
       const getDataFromRedis = await this.redis.get(`userData:${id}`);
 
       if (getDataFromRedis) {
-        // console.log('From redis');
         const data: findByIdResType = JSON.parse(getDataFromRedis);
+        console.log('From redis: ', data);
 
         return { data };
       }
 
       const findUser = await this.userRepo.findById(id);
 
-      // console.log('findUser-findById', findUser);
+      console.log('findUser-findById', findUser);
 
       if (!findUser) {
         return { data: null };
