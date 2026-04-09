@@ -92,7 +92,7 @@ export class AuthService {
     try {
       let findUser = await this.userService.findByEmail(
         emailLoginDto.email,
-        false,
+        true,
       );
 
       if (!findUser || !findUser.data) {
