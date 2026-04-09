@@ -64,6 +64,7 @@ const Users = () => {
   });
   const [passEye, setPassEye] = useState(true);
 
+  // User MUI table columns
   const columns: GridColDef[] = [
     { field: "id", headerName: "Id", width: 210 },
     {
