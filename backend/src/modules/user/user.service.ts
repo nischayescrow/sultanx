@@ -294,7 +294,7 @@ export class UserService {
   ) {
     const getAllFriends = await this.friendReqService.getAllFriend(user_id);
 
-    console.log('getAllFriends: ', getAllFriends);
+    // console.log('getAllFriends: ', getAllFriends);
 
     if (getAllFriends.data && getAllFriends.data.length > 0) {
       getAllFriends.data.map(async (frn) => {
@@ -304,12 +304,14 @@ export class UserService {
             'socket_id',
           );
 
-          console.log('Friend-Socket: ', socket);
+          // console.log('Friend-Socket: ', socket);
 
           if (socket) {
             server
               .to(socket)
               .emit('message', { message: `${user_first_name} is Online.` });
+          } else {
+            console.log('Frined is not live!');
           }
         }
       });
