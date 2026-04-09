@@ -19,7 +19,7 @@ export class PlayerlevelService {
       // console.log('findById', findConfig);
 
       if (!findPlayerLevel) {
-        throw new NotFoundException('Game mode do not found!');
+        throw new NotFoundException('Player level do not found!');
       }
 
       return {

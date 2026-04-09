@@ -19,7 +19,7 @@ export class GamemodeService {
     private readonly gameModeRepo: GameModeRepository,
   ) {}
 
-  async findById(id: string, all: boolean = false) {
+  async findById(id: string) {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(`gameModeData:${id}`);

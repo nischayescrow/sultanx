@@ -43,7 +43,9 @@ export const searchLevels = async (
 
 export const fetchLevelById = async (mode_id: string) => {
   try {
-    const fetchLevelRes = await api.get(`/admin/playerlevel/find/${mode_id}`);
+    const fetchLevelRes = await api.get(
+      `/admin/playerlevel/find/${mode_id}?all=true`,
+    );
 
     return fetchLevelRes;
   } catch (error: any) {

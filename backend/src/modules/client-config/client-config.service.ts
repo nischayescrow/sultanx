@@ -44,7 +44,7 @@ export class ClientConfigService {
       // console.log('findById', findConfig);
 
       if (!findConfig) {
-        throw new NotFoundException('Config do not found!');
+        throw new NotFoundException('Client Config do not found!');
       }
 
       const data: ClientConfigDataType = {

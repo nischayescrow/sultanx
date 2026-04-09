@@ -37,8 +37,8 @@ export class GamemodeController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findOneGameMode(@Param('id') id: string, @Query('all') all: boolean) {
-    return this.gamemodeService.findById(id, all);
+  findOneGameMode(@Param('id') id: string) {
+    return this.gamemodeService.findById(id);
   }
 
   @Get('search')
