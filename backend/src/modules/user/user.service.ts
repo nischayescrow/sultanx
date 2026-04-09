@@ -287,7 +287,11 @@ export class UserService {
     }
   }
 
-  async broadcastUserStatus(server: Server, user_id: string) {
+  async broadcastUserStatus(
+    server: Server,
+    user_id: string,
+    user_first_name: string,
+  ) {
     const getAllFriends = await this.friendReqService.getAllFriend(user_id);
 
     console.log('getAllFriends: ', getAllFriends);
@@ -305,7 +309,7 @@ export class UserService {
           if (socket) {
             server
               .to(socket)
-              .emit('message', { message: `${frn.first_name} is Online.` });
+              .emit('message', { message: `${user_first_name} is Online.` });
           }
         }
       });

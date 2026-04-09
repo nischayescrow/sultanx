@@ -137,6 +137,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         await this.userService.broadcastUserStatus(
           this.server,
           client.data.user,
+          userData.user.first_name,
         );
       } else {
         throw new InternalServerErrorException('Socket Server is not live!');
