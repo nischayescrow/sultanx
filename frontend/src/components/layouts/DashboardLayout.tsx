@@ -22,10 +22,9 @@ import { startLoading, stopLoading } from "../common/loader/loader.slice";
 import { IoMdSettings } from "react-icons/io";
 import toast from "react-hot-toast";
 import Tooltip from "@mui/material/Tooltip";
-import IconButton from "@mui/material/IconButton";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
-  // Redux state
+  // Redux user state
   const userData = useSelector((state: RootState) => state.user.data);
 
   //component state
