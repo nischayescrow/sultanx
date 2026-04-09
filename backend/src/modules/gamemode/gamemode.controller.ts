@@ -47,13 +47,12 @@ export class GamemodeController {
     @Query('text') text: string,
     @Query('limit') limit: number,
     @Query('page') page: number,
-    @Query('all') all: boolean,
   ) {
     if (!text || text.length < 1) {
-      return this.gamemodeService.findAll(limit, page, all);
+      return this.gamemodeService.findAll(limit, page, false);
     }
 
-    return this.gamemodeService.search(text, limit, page, all);
+    return this.gamemodeService.search(text, limit, page);
   }
 
   @Patch('update/:id')

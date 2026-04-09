@@ -30,6 +30,7 @@ import {
   AddModeSchema,
   EditModeSchema,
   type AddModeSchemaType,
+  type EditModeSchemaType,
 } from "../features/gamemode/schemas/gameMode.schema";
 
 const GameMode = () => {
@@ -273,7 +274,7 @@ const GameMode = () => {
     }
   };
 
-  const handleSaveMode = async (data: any) => {
+  const handleSaveMode = async (data: EditModeSchemaType) => {
     if (!editDialog.id) {
       toast.error("User id do not found!");
       throw new Error("User id do not found!");

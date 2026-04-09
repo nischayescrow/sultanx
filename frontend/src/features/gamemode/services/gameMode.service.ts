@@ -28,7 +28,7 @@ export const searchModes = async (
 ) => {
   try {
     const searchModesRes = await api.get(
-      `/admin/gamemode/search?text=${text}&limit=${limit}&page=${page}&all=true`,
+      `/admin/gamemode/search?text=${text}&limit=${limit}&page=${page}`,
     );
 
     return searchModesRes;

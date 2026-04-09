@@ -74,3 +74,17 @@ export const logout = async () => {
     return false;
   }
 };
+
+export const healthCheck = async () => {
+  try {
+    const healthRes = await api.get("/health-check");
+
+    console.log("healthRes: ", healthRes.status);
+
+    return healthRes;
+  } catch (error: any) {
+    console.log(error);
+    toast.error(error.response ? error.response.data.message : error.message);
+    return false;
+  }
+};

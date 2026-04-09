@@ -14,15 +14,21 @@ import Accordion from "@mui/material/Accordion";
 import AccordionSummary from "@mui/material/AccordionSummary";
 import AccordionDetails from "@mui/material/AccordionDetails";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import { useDispatch } from "react-redux";
-import type { AppDispatch } from "../../store/store";
+import { useDispatch, useSelector } from "react-redux";
+import type { AppDispatch, RootState } from "../../store/store";
 import { removeUser } from "../../features/user/user.slice";
 import { logout } from "../../features/auth/services/auth.service";
 import { startLoading, stopLoading } from "../common/loader/loader.slice";
 import { IoMdSettings } from "react-icons/io";
 import toast from "react-hot-toast";
+import Tooltip from "@mui/material/Tooltip";
+import IconButton from "@mui/material/IconButton";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
+  // Redux state
+  const userData = useSelector((state: RootState) => state.user.data);
+
+  //component state
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
   const [openSideBar, setOpenSideBar] = useState(true);
@@ -107,13 +113,16 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 font-semibold`
                 }
               >
-                <LuLayoutDashboard
-                  className="text-xl min-w-5 min-h-5"
-                  style={{
-                    width: openSideBar ? "20px" : "24px",
-                    height: openSideBar ? "20px" : "24px",
-                  }}
-                />
+                <Tooltip title="Dashboard" placement="right" arrow>
+                  <LuLayoutDashboard
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+
                 {openSideBar && <span>Dashboard</span>}
               </NavLink>
             </li>
@@ -126,13 +135,16 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 font-semibold`
                 }
               >
-                <HiUsers
-                  className="text-xl min-w-5 min-h-5"
-                  style={{
-                    width: openSideBar ? "20px" : "24px",
-                    height: openSideBar ? "20px" : "24px",
-                  }}
-                />
+                <Tooltip title="Users" placement="right" arrow>
+                  <HiUsers
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+
                 {openSideBar && <span>Users</span>}
               </NavLink>
             </li>
@@ -154,7 +166,10 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                       !openSideBar && gameAccPaths.includes(location.pathname)
                         ? "#405189"
                         : "white",
-                    color: !openSideBar ? "white" : "black",
+                    color:
+                      !openSideBar && gameAccPaths.includes(location.pathname)
+                        ? "white"
+                        : "black",
                   },
                   "& .MuiAccordionDetails-root": {
                     padding: "0 10px",
@@ -169,13 +184,16 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   }}
                 >
                   <div className="flex gap-2 items-center">
-                    <IoGameController
-                      className="text-xl min-w-5 min-h-5"
-                      style={{
-                        width: openSideBar ? "20px" : "24px",
-                        height: openSideBar ? "20px" : "24px",
-                      }}
-                    />
+                    <Tooltip title="Game" placement="right" arrow>
+                      <IoGameController
+                        className="text-xl min-w-5 min-h-5"
+                        style={{
+                          width: openSideBar ? "20px" : "24px",
+                          height: openSideBar ? "20px" : "24px",
+                        }}
+                      />
+                    </Tooltip>
+
                     {openSideBar && <span>Game</span>}
                   </div>
                 </AccordionSummary>
@@ -229,19 +247,23 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 font-semibold`
                 }
               >
-                <IoMdSettings
-                  className="text-xl min-w-5 min-h-5"
-                  style={{
-                    width: openSideBar ? "20px" : "24px",
-                    height: openSideBar ? "20px" : "24px",
-                  }}
-                />
+                <Tooltip title="Client config" placement="right" arrow>
+                  <IoMdSettings
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+
                 {openSideBar && <span>Client Config</span>}
               </NavLink>
             </li>
           </ul>
         </div>
       </div>
+
       {/* Dashboard main */}
       <div className="flex-1 overflow-y-auto flex flex-col relative">
         {/* Navbar */}
@@ -292,7 +314,12 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
               className="h-full px-2 cursor-pointer flex items-center gap-2 text-sm"
             >
               <Avatar alt="Admin photo" src="" sx={{ width: 30, height: 30 }} />
-              <p className="font-semibold">Escrow</p>
+              <p className="font-semibold flex items-center gap-1">
+                <span className="capitalize">
+                  {userData?.first_name ?? "Admin"}
+                </span>
+                <span>{userData?.last_name ?? "Escrow"}</span>
+              </p>
               <IoIosArrowDown className="" />
             </button>
             <Menu

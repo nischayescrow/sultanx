@@ -109,12 +109,7 @@ export class GamemodeService {
     }
   }
 
-  async search(
-    text: string,
-    limit: number = 10,
-    page: number = 1,
-    all: boolean = false,
-  ) {
+  async search(text: string, limit: number = 10, page: number = 1) {
     try {
       const findModes = await this.gameModeRepo.search(text, limit, page);
 

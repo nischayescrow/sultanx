@@ -99,6 +99,12 @@ const Users = () => {
       headerName: "Email verified",
       type: "boolean",
       width: 130,
+      renderCell: ({ value }) => (
+        <>
+          {value && <p className="text-green-600 font-semibold">Verified</p>}
+          {!value && <p className="text-red-600 font-semibold">Not Verified</p>}
+        </>
+      ),
     },
     {
       field: "acc_status",
@@ -144,7 +150,7 @@ const Users = () => {
     setTimeout(() => {
       setLoading(false);
     }, 300);
-    // console.log("getAllUsersRes: ", getAllUsersRes);
+    console.log("getAllUsersRes: ", getAllUsersRes);
 
     if (getAllUsersRes) {
       setTotalUsers(getAllUsersRes.data.total);
@@ -682,7 +688,7 @@ const Users = () => {
             </div>
 
             {/* Password */}
-            <div className="mb-5">
+            <div className="mb-2">
               <Controller
                 name="password"
                 control={editUserControl}
@@ -732,7 +738,8 @@ const Users = () => {
             </div>
 
             {/* Email Verified */}
-            <div className="mb-3">
+            <div className="mb-5 flex items-center gap-3">
+              <p className="">Email verification:</p>
               <Controller
                 name="email_verified"
                 control={editUserControl}
@@ -773,17 +780,12 @@ const Users = () => {
                       disabled={adding}
                     >
                       <MenuItem value={0}>
-                        <p className="text-slate-500 font-semibold">
-                          Not Active
-                        </p>
+                        <p className="text-red-600 font-semibold">Blocked</p>
                       </MenuItem>
                       <MenuItem value={1}>
                         <p className="text-green-600 font-semibold">Active</p>
                       </MenuItem>
                       <MenuItem value={2}>
-                        <p className="text-red-600 font-semibold">Blocked</p>
-                      </MenuItem>
-                      <MenuItem value={3}>
                         <p className="text-orange-600 font-semibold">Deleted</p>
                       </MenuItem>
                     </Select>

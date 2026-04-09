@@ -98,7 +98,7 @@ export class PlayerlevelService {
 
   async updateById(id: string, updatePlayerlevelDto: UpdatePlayerlevelDto) {
     try {
-      await this.findById(id);
+      await this.findById(id, true);
 
       if (updatePlayerlevelDto.level) {
         const findLevel = await this.playerLevelRepo.findByLevelNo(
@@ -124,6 +124,7 @@ export class PlayerlevelService {
   async deleteById(id: string) {
     try {
       //   console.log('deleteById: ', id);
+      await this.findById(id, true);
 
       await this.updateById(id, { status: PlayerLevelStatus.DELETED });
 

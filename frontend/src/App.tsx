@@ -5,7 +5,11 @@ import Loader from "./components/common/loader/Loader";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "./store/store";
 import { useEffect, useState } from "react";
-import { logout, verifyUser } from "./features/auth/services/auth.service";
+import {
+  healthCheck,
+  logout,
+  verifyUser,
+} from "./features/auth/services/auth.service";
 import { AuthRoutes, ProtectedRoutes } from "./lib/constants/ProtectedRoutes";
 import {
   startLoading,
@@ -55,8 +59,17 @@ function App() {
   };
 
   useEffect(() => {
-    // console.log("Current path: ", location.pathname);
+    let healthCheckInterval: number | null;
+
     (async () => await verifyMe())();
+
+    if (import.meta.env.VITE_APP_ENV === "production") {
+      healthCheckInterval = setInterval(async () => await healthCheck(), 60000);
+    }
+
+    return () => {
+      if (healthCheckInterval) clearInterval(healthCheckInterval);
+    };
   }, []);
 
   useEffect(() => {
