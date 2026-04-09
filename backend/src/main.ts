@@ -13,10 +13,7 @@ async function bootstrap() {
 
   // CORS
   app.enableCors({
-    origin: [
-      'http://localhost:3001',
-      'https://tranquil-haupia-04cfe1.netlify.app',
-    ],
+    origin: process.env.ALLOWED_ORIGINS!.split(','),
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'Auth'],
     credentials: true,
