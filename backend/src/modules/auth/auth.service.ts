@@ -162,14 +162,6 @@ export class AuthService {
         live_status: findUser.data.live_status,
       };
 
-      //Update & Store user data in redis for 4 hr
-      await this.redis.set(
-        `userData:${data.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
-
       return {
         message: 'You have logged in successfully',
         data,
@@ -271,14 +263,6 @@ export class AuthService {
         totalXp: userData.user.totalXp,
         live_status: userData.user.live_status,
       };
-
-      //Update & Store user data in redis for 4 hr
-      await this.redis.set(
-        `userData:${data.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
 
       return {
         message: 'You have logged in successfully',
