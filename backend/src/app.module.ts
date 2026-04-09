@@ -54,6 +54,7 @@ export class AppModule implements NestModule {
     consumer
       .apply(AuthMiddleware)
       .exclude(
+        { path: 'health-check', method: RequestMethod.GET },
         { path: 'admin/auth/signup/{*splat}', method: RequestMethod.ALL },
         { path: 'admin/auth/login/{*splat}', method: RequestMethod.ALL },
         { path: 'admin/auth/refresh', method: RequestMethod.GET },
