@@ -7,7 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreateUserDto } from './dto/create-user.dto';
-import { UserAccStatus } from './schemas/user.schema';
+import { UserAccStatus, UserLiveStatus } from './schemas/user.schema';
 import { UpdateUserDto } from './dto/update-user.dto';
 import * as bcrypt from 'bcrypt';
 import { findByIdResType } from './types/user.type';
@@ -16,11 +16,11 @@ import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { isObjectIdOrHexString } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
-import { LeaderboardScope } from '../leaderboard/schemas/leaderboard.schema';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
-// import { GameSettingService } from '../game-setting/game-setting.service';
+import { Server } from 'socket.io';
+import { FriendReqService } from '../friend-req/friend-req.service';
 
 @Injectable()
 export class UserService {
@@ -31,7 +31,8 @@ export class UserService {
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => LeaderboardService))
     private readonly leaderBoardService: LeaderboardService,
-    private readonly gameModeService: GamemodeService,
+    @Inject(forwardRef(() => FriendReqService))
+    private readonly friendReqService: FriendReqService,
   ) {}
 
   async findById(
@@ -39,7 +40,6 @@ export class UserService {
     all: boolean = false,
   ): Promise<{ data: findByIdResType | null }> {
     try {
-      // console.log('findUser-findById-Id:', id);
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
@@ -284,6 +284,31 @@ export class UserService {
     } catch (error) {
       console.log(error);
       throw error;
+    }
+  }
+
+  async broadcastUserStatus(server: Server, user_id: string) {
+    const getAllFriends = await this.friendReqService.getAllFriend(user_id);
+
+    console.log('getAllFriends: ', getAllFriends);
+
+    if (getAllFriends.data && getAllFriends.data.length > 0) {
+      getAllFriends.data.map(async (frn) => {
+        if (frn.live_status === UserLiveStatus.ONLINE) {
+          const socket = await this.redis.hget(
+            `sessions:${frn.friend_id}`,
+            'socket_id',
+          );
+
+          console.log('Friend-Socket: ', socket);
+
+          if (socket) {
+            server
+              .to(socket)
+              .emit('message', { message: `${frn.first_name} is Online.` });
+          }
+        }
+      });
     }
   }
 }

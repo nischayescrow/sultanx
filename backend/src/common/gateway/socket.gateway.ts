@@ -133,6 +133,15 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.connectedSockets.set(client.id, client);
       this.socketToUser.set(client.id, userData.user.id);
 
+      if (this.server) {
+        await this.userService.broadcastUserStatus(
+          this.server,
+          client.data.user,
+        );
+      } else {
+        throw new InternalServerErrorException('Socket Server is not live!');
+      }
+
       console.log(`Client connected:User:${client.data.user} `, client.id);
     } catch (error) {
       console.log(error);
