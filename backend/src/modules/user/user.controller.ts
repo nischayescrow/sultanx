@@ -22,12 +22,8 @@ export class UserController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  async findById(
-    @Param('id') id: string,
-    @Query('all') all: boolean,
-    @Query('pass') pass: boolean,
-  ) {
-    const findUser = await this.userService.findById(id.trim(), all);
+  async findById(@Param('id') id: string) {
+    const findUser = await this.userService.findById(id.trim());
 
     if (!findUser || !findUser.data) {
       throw new NotFoundException('User do not found!');
@@ -42,10 +38,8 @@ export class UserController {
     @Query('text') text: string,
     @Query('limit') limit: number,
     @Query('page') page: number,
-    @Query('all') all: boolean,
-    @Query('pass') pass: boolean,
   ) {
-    return this.userService.search(text, limit, page, all);
+    return this.userService.search(text, limit, page);
   }
 
   @Post('create')

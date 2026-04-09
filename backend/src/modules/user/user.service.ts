@@ -33,10 +33,7 @@ export class UserService {
     private readonly gameModeService: GamemodeService,
   ) {}
 
-  async findById(
-    id: string,
-    all: boolean = false,
-  ): Promise<{ data: findByIdResType | null }> {
+  async findById(id: string): Promise<{ data: findByIdResType | null }> {
     try {
       // console.log('findUser-findById-Id:', id);
       const isObjectId = isObjectIdOrHexString(id);
@@ -55,7 +52,7 @@ export class UserService {
         return { data };
       }
 
-      const findUser = await this.userRepo.findById(id, all);
+      const findUser = await this.userRepo.findById(id);
 
       // console.log('findUser-findById', findUser);
 
@@ -93,13 +90,9 @@ export class UserService {
     }
   }
 
-  async findByEmail(
-    email: string,
-    all: boolean = false,
-    pass: boolean = false,
-  ) {
+  async findByEmail(email: string, pass: boolean = false) {
     try {
-      const findUser = await this.userRepo.findByEmail(email, all);
+      const findUser = await this.userRepo.findByEmail(email);
 
       if (!findUser) {
         return { data: null };
@@ -139,14 +132,9 @@ export class UserService {
     }
   }
 
-  async search(
-    text: string,
-    limit: number = 10,
-    page: number = 1,
-    all: boolean = false,
-  ) {
+  async search(text: string, limit: number = 10, page: number = 1) {
     try {
-      const findUsers = await this.userRepo.search(text, limit, page, all);
+      const findUsers = await this.userRepo.search(text, limit, page);
 
       // console.log(findUsers);
 
@@ -215,7 +203,7 @@ export class UserService {
 
   async updateById(id: string, updateUserDto: UpdateUserDto) {
     try {
-      await this.findById(id, true);
+      await this.findById(id);
 
       if (updateUserDto.password) {
         updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
@@ -261,7 +249,7 @@ export class UserService {
   async deleteById(id: string) {
     try {
       // console.log('UpdateId: ', id);
-      const findUser = await this.findById(id, true);
+      const findUser = await this.findById(id);
 
       if (!findUser || !findUser.data) {
         throw new NotFoundException('User do not found!');

@@ -199,7 +199,7 @@ export class GamemodeService {
 
   async deleteById(id: string) {
     try {
-      //   console.log('deleteById: ', id);
+      await this.findById(id);
 
       await this.updateById(id, { status: GameModeStatus.DELETED });
 

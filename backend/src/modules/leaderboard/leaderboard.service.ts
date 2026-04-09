@@ -138,7 +138,6 @@ export class LeaderboardService {
 
       const findUser = await this.userService.findById(
         createLeaderboardDto.user_id,
-        true,
       );
 
       // console.log('findByUserId-findUser: ', findUser);
@@ -313,10 +312,7 @@ export class LeaderboardService {
     if (leaderBoard && leaderBoard.data.length > 0) {
       const data: GlobalLeaderboardDoc[] = await Promise.all(
         leaderBoard.data.map(async (doc: LeaderboardDocument, inx: number) => {
-          const findUser = await this.userService.findById(
-            String(doc.user_id),
-            true,
-          );
+          const findUser = await this.userService.findById(String(doc.user_id));
 
           if (!findUser || !findUser.data) {
             // console.log(String(doc.user_id));

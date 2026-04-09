@@ -12,9 +12,9 @@ import { CarDocument, CarStatus } from './schemas/car.schema';
 export class CarService {
   constructor(private readonly carRepo: CarRepository) {}
 
-  async findById(id: string, all: boolean = false) {
+  async findById(id: string) {
     try {
-      const findCar = await this.carRepo.findById(id, all);
+      const findCar = await this.carRepo.findById(id);
 
       // console.log('findById', findConfig);
 
@@ -134,7 +134,7 @@ export class CarService {
 
   async create(createCarDto: CreateCarDto) {
     try {
-      const findCar = await this.carRepo.findByName(createCarDto.name, true);
+      const findCar = await this.carRepo.findByName(createCarDto.name);
 
       if (findCar) {
         throw new BadRequestException('Player level already exist!');
@@ -153,10 +153,10 @@ export class CarService {
 
   async updateById(id: string, updateCarDto: UpdateCarDto) {
     try {
-      await this.findById(id, true);
+      await this.findById(id);
 
       if (updateCarDto.name) {
-        const findCar = await this.carRepo.findByName(updateCarDto.name, true);
+        const findCar = await this.carRepo.findByName(updateCarDto.name);
 
         if (findCar && findCar.id !== id) {
           throw new BadRequestException('Car already exist!');
@@ -176,7 +176,7 @@ export class CarService {
 
   async deleteById(id: string) {
     try {
-      await this.findById(id, true);
+      await this.findById(id);
 
       await this.carRepo.update(id, { status: CarStatus.DELETED });
 

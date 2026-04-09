@@ -21,10 +21,7 @@ export class PlayerLevelRepository {
     return await playerLevel.save();
   }
 
-  async findById(
-    id: string,
-    all: boolean = false,
-  ): Promise<PlayerLevelDocument | null> {
+  async findById(id: string): Promise<PlayerLevelDocument | null> {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
@@ -33,32 +30,19 @@ export class PlayerLevelRepository {
 
     // console.log('findById: ', id);
 
-    const findQuery = all
-      ? {
-          _id: id,
-        }
-      : {
-          _id: id,
-          status: PlayerLevelStatus.ACTIVE,
-        };
+    const findQuery = {
+      _id: id,
+    };
 
     return await this.plLevelModel.findOne(findQuery);
   }
 
-  async findByLevelNo(
-    no: number,
-    all: boolean = false,
-  ): Promise<PlayerLevelDocument | null> {
+  async findByLevelNo(no: number): Promise<PlayerLevelDocument | null> {
     // console.log('findById: ', id);
 
-    const findQuery = all
-      ? {
-          level: no,
-        }
-      : {
-          level: no,
-          status: PlayerLevelStatus.ACTIVE,
-        };
+    const findQuery = {
+      level: no,
+    };
 
     return await this.plLevelModel.findOne(findQuery);
   }

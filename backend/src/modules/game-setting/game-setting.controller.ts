@@ -14,7 +14,6 @@ import {
 import { GameSettingService } from './game-setting.service';
 import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
-import { Types } from 'mongoose';
 import type { Request } from 'express';
 
 @Controller('game-setting')

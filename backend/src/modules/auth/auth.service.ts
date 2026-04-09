@@ -50,14 +50,15 @@ export class AuthService {
         return null;
       }
 
-      const findUser = await this.userService.findById(
-        findSession.user_id,
-        false,
-      );
+      const findUser = await this.userService.findById(findSession.user_id);
 
       console.log('verifySession-findUser: ', findUser);
 
-      if (!findUser || !findUser.data) {
+      if (
+        !findUser ||
+        !findUser.data ||
+        findUser.data.acc_status !== UserAccStatus.ACTIVE
+      ) {
         return null;
       }
 
@@ -92,7 +93,6 @@ export class AuthService {
       let findUser = await this.userService.findByEmail(
         emailLoginDto.email,
         false,
-        true,
       );
 
       if (!findUser || !findUser.data) {
@@ -105,16 +105,10 @@ export class AuthService {
         throw new BadRequestException('User account is not active');
       }
 
-      if (!findUser.data.password) {
-        throw new BadRequestException(
-          'You have not set any password, try login with Google!',
-        );
-      }
-
       // check password here
       const isMatch = await bcrypt.compare(
         emailLoginDto.password,
-        findUser.data.password,
+        findUser.data.password as string,
       );
 
       if (!isMatch) {

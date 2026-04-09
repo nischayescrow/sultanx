@@ -12,9 +12,9 @@ import { PlayerLevelStatus } from './schemas/playerLevel.schema';
 export class PlayerlevelService {
   constructor(private readonly playerLevelRepo: PlayerLevelRepository) {}
 
-  async findById(id: string, all: boolean = false) {
+  async findById(id: string) {
     try {
-      const findPlayerLevel = await this.playerLevelRepo.findById(id, all);
+      const findPlayerLevel = await this.playerLevelRepo.findById(id);
 
       // console.log('findById', findConfig);
 
@@ -98,7 +98,7 @@ export class PlayerlevelService {
 
   async updateById(id: string, updatePlayerlevelDto: UpdatePlayerlevelDto) {
     try {
-      await this.findById(id, true);
+      await this.findById(id);
 
       if (updatePlayerlevelDto.level) {
         const findLevel = await this.playerLevelRepo.findByLevelNo(
@@ -124,7 +124,7 @@ export class PlayerlevelService {
   async deleteById(id: string) {
     try {
       //   console.log('deleteById: ', id);
-      await this.findById(id, true);
+      await this.findById(id);
 
       await this.updateById(id, { status: PlayerLevelStatus.DELETED });
 

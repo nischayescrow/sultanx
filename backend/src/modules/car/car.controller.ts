@@ -33,8 +33,8 @@ export class CarController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findOneCar(@Param('id') id: string, @Query('all') all: boolean) {
-    return this.carService.findById(id, all);
+  findOneCar(@Param('id') id: string) {
+    return this.carService.findById(id);
   }
 
   @Get('search')

@@ -30,40 +30,24 @@ export class CarRepository {
     return await car.save();
   }
 
-  async findById(
-    id: string,
-    all: boolean = false,
-  ): Promise<CarDocument | null> {
+  async findById(id: string): Promise<CarDocument | null> {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
       throw new BadRequestException('Invalid car id!');
     }
 
-    const findQuery = all
-      ? {
-          _id: id,
-        }
-      : {
-          _id: id,
-          status: CarStatus.ACTIVE,
-        };
+    const findQuery = {
+      _id: id,
+    };
 
     return await this.carModel.findOne(findQuery, this.carDocProj);
   }
 
-  async findByName(
-    name: string,
-    all: boolean = false,
-  ): Promise<CarDocument | null> {
-    const findQuery = all
-      ? {
-          name: name,
-        }
-      : {
-          name: name,
-          status: CarStatus.ACTIVE,
-        };
+  async findByName(name: string): Promise<CarDocument | null> {
+    const findQuery = {
+      name: name,
+    };
 
     return await this.carModel.findOne(findQuery, this.carDocProj);
   }

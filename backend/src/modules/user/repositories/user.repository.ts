@@ -20,16 +20,8 @@ export class UserRepository {
     return await user.save();
   }
 
-  async findByEmail(email: string, all: boolean = false) {
-    const findQuery = all
-      ? {
-          $and: [{ email }],
-        }
-      : {
-          $and: [{ email }, { acc_status: UserAccStatus.ACTIVE }],
-        };
-
-    const findUser = await this.userModel.findOne(findQuery);
+  async findByEmail(email: string) {
+    const findUser = await this.userModel.findOne({ email });
 
     if (!findUser) {
       return null;
@@ -38,14 +30,10 @@ export class UserRepository {
     return findUser;
   }
 
-  async findById(id: string, all: boolean = false) {
-    const findQuery = all
-      ? {
-          _id: id,
-        }
-      : {
-          $and: [{ _id: id }, { acc_status: UserAccStatus.ACTIVE }],
-        };
+  async findById(id: string) {
+    const findQuery = {
+      _id: id,
+    };
 
     const findUser = await this.userModel.findOne(findQuery);
 
@@ -60,28 +48,14 @@ export class UserRepository {
     text: string,
     limit: number = 10,
     page: number = 0,
-    all: boolean = false,
   ): Promise<{ users: UserDocument[]; total: number }> {
-    const findQuery = all
-      ? {
-          $or: [
-            { first_name: { $regex: text, $options: 'i' } },
-            { last_name: { $regex: text, $options: 'i' } },
-            { email: { $regex: text, $options: 'i' } },
-          ],
-        }
-      : {
-          $and: [
-            {
-              $or: [
-                { first_name: { $regex: text, $options: 'i' } },
-                { last_name: { $regex: text, $options: 'i' } },
-                { email: { $regex: text, $options: 'i' } },
-              ],
-            },
-            { acc_status: UserAccStatus.ACTIVE },
-          ],
-        };
+    const findQuery = {
+      $or: [
+        { first_name: { $regex: text, $options: 'i' } },
+        { last_name: { $regex: text, $options: 'i' } },
+        { email: { $regex: text, $options: 'i' } },
+      ],
+    };
 
     const skip = page * limit;
     const totalUsers = await this.userModel.countDocuments(findQuery);
