@@ -319,4 +319,22 @@ export class UserService {
       );
     }
   }
+
+  async getUserLiveStatus(user_id: string) {
+    const user = await this.findById(user_id);
+
+    if (!user || !user.data) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    const socket = await this.redis.hget(
+      `sessions:${user.data.id}`,
+      'socket_id',
+    );
+
+    return {
+      socket_id: socket,
+      live_status: user.data.live_status,
+    };
+  }
 }
