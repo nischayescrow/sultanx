@@ -21,9 +21,8 @@ import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { MatchHistoryFindbyIdResType } from './types/match-history.types';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
-import { RecentActivityType } from '../recent-player/schemas/recent-player.schema';
-import { RecentPlayerService } from '../recent-player/recent-player.service';
-import { PLayerMatchDataType } from '../match-player-data/types/match-player-data.types';
+import { UserService } from '../user/user.service';
+import { UserLiveStatus } from '../user/schemas/user.schema';
 
 @Injectable()
 export class MatchHistoryService {
@@ -33,7 +32,7 @@ export class MatchHistoryService {
     private readonly gameModeService: GamemodeService,
     @Inject(forwardRef(() => MatchPlayerDataService))
     private readonly matchPlayerDataService: MatchPlayerDataService,
-    private readonly recentPlayerService: RecentPlayerService,
+    private readonly userService: UserService,
   ) {}
 
   async findById(id: string): Promise<{ data: MatchHistoryFindbyIdResType }> {
@@ -186,6 +185,11 @@ export class MatchHistoryService {
         top_speed: 0,
         nitro_usage: 0,
         crashes: 0,
+      });
+
+      // update user live_status
+      await this.userService.updateById(user_id, {
+        live_status: UserLiveStatus.IN_GAME,
       });
 
       return {

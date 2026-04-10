@@ -31,6 +31,7 @@ import {
   UserMatchHistoryDocs,
 } from './types/match-player-data.types';
 import { ConvertMiliseconds, FormateDate } from '@/utils/helperFunctions';
+import { UserLiveStatus } from '../user/schemas/user.schema';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -431,6 +432,11 @@ export class MatchPlayerDataService {
   ) {
     try {
       console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
+
+      // update user live_status
+      await this.userService.updateById(user_id, {
+        live_status: UserLiveStatus.ONLINE,
+      });
 
       const findUser = await this.userService.findById(user_id);
 
