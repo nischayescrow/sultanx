@@ -20,6 +20,7 @@ import { CarModule } from './modules/car/car.module';
 import { ClientConfigModule } from './modules/client-config/client-config.module';
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
 import { GameSettingModule } from './modules/game-setting/game-setting.module';
+import { SocketModule } from './modules/socket/socket.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { GameSettingModule } from './modules/game-setting/game-setting.module';
     ClientConfigModule,
     LeaderboardModule,
     GameSettingModule,
+    SocketModule,
   ],
   controllers: [AppController],
   providers: [AppService],

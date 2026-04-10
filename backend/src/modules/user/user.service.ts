@@ -54,7 +54,7 @@ export class UserService {
 
       const findUser = await this.userRepo.findById(id);
 
-      console.log('findUser-findById', findUser);
+      // console.log('findUser-findById', findUser);
 
       if (!findUser) {
         return { data: null };
@@ -74,8 +74,6 @@ export class UserService {
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
-
-      console.log('Storing in redis: ', data);
 
       //Store data in redis for 4 hr
       await this.redis.set(
@@ -271,5 +269,23 @@ export class UserService {
       console.log(error);
       throw error;
     }
+  }
+
+  async getUserLiveStatus(user_id: string) {
+    const user = await this.findById(user_id);
+
+    if (!user || !user.data) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    const socket = await this.redis.hget(
+      `sessions:${user.data.id}`,
+      'socket_id',
+    );
+
+    return {
+      socket_id: socket,
+      live_status: user.data.live_status,
+    };
   }
 }

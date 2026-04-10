@@ -38,9 +38,20 @@ import {
   type EditUserSchemaType,
 } from "../features/user/schemas/user.schema";
 import Switch from "@mui/material/Switch";
+import { connectSocket, socket } from "../socket/socket";
+import { useSelector } from "react-redux";
+import type { RootState } from "../store/store";
+import { FaCircle } from "react-icons/fa";
 
 const Users = () => {
+  //redux state
+  const access_token = useSelector(
+    (state: RootState) => state.user.access_token,
+  );
+
+  // component state
   let debounceTimerRef = useRef<number | null>(null);
+  let liveStatusTimerRef: number | null = null;
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [fetchingUser, setFetchingUser] = useState(false);
@@ -63,6 +74,7 @@ const Users = () => {
     id: null,
   });
   const [passEye, setPassEye] = useState(true);
+  const [isConnected, setIsConnected] = useState(false);
 
   // User MUI table columns
   const columns: GridColDef[] = [
@@ -104,6 +116,45 @@ const Users = () => {
         <>
           {value && <p className="text-green-600 font-semibold">Verified</p>}
           {!value && <p className="text-red-600 font-semibold">Not Verified</p>}
+        </>
+      ),
+    },
+    {
+      field: "live_status",
+      headerName: "Live status",
+      type: "number",
+      width: 130,
+      align: "center",
+      headerAlign: "center",
+      renderCell: ({ value }) => (
+        <>
+          {value === 0 && (
+            <p className="text-gray-400 font-semibold flex justify-center items-center gap-1.5">
+              <FaCircle className="w-3 h-3 text-sm text-gray-400" />
+              <span>Offline</span>
+            </p>
+          )}
+
+          {value === 1 && (
+            <p className="text-green-600 font-semibold flex justify-center items-center gap-1.5">
+              <FaCircle className="w-3 h-3 text-sm text-green-600" />
+              <span>Online</span>
+            </p>
+          )}
+
+          {value === 2 && (
+            <p className="text-blue-600 font-semibold flex justify-center items-center gap-1.5">
+              <FaCircle className="w-3 h-3 text-sm text-blue-600" />
+              <span>In Game</span>
+            </p>
+          )}
+
+          {value === 3 && (
+            <p className="text-orange-600 font-semibold flex justify-center items-center gap-1.5">
+              <FaCircle className="w-3 h-3 text-sm text-orange-600" />
+              <span>In Private Room</span>
+            </p>
+          )}
         </>
       ),
     },
@@ -169,9 +220,87 @@ const Users = () => {
     }, 500);
   };
 
+  const updateUsersStatus = (response: {
+    data: { user_id: string; live_status: number }[];
+  }) => {
+    // console.log("updateUsersStatus: ", response.data);
+
+    setUsers((prev) => {
+      let temp = [...prev];
+
+      for (let usr of temp) {
+        const usrStatus = response.data.filter((u) => u.user_id === usr.id);
+        if (usrStatus && usrStatus.length > 0) {
+          usr.live_status = usrStatus[0].live_status;
+        }
+      }
+
+      return temp;
+    });
+  };
+
+  useEffect(() => {
+    connectSocket(access_token as string);
+
+    function onConnect() {
+      console.log("Socket connected");
+      setIsConnected(true);
+    }
+    function onDisconnect() {
+      console.log("Socket disconnected");
+      setIsConnected(false);
+    }
+
+    if (socket) {
+      socket.on("connect", onConnect);
+      socket.on("disconnect", onDisconnect);
+      socket.on("user:status:response", updateUsersStatus);
+    }
+
+    return () => {
+      if (socket) {
+        socket.off("connect", onConnect);
+        socket.off("disconnect", onDisconnect);
+        socket.off("user:status:response", updateUsersStatus);
+        socket.disconnect();
+      }
+
+      if (liveStatusTimerRef) {
+        clearInterval(liveStatusTimerRef);
+      }
+    };
+  }, []);
+
   useEffect(() => {
     handleUserSearch(searchText);
   }, [paginationModel, searchText]);
+
+  useEffect(() => {
+    if (liveStatusTimerRef) {
+      clearInterval(liveStatusTimerRef);
+    }
+
+    // console.log("isConnected: ", isConnected);
+
+    if (users.length > 0 && isConnected) {
+      liveStatusTimerRef = setInterval(() => {
+        if (socket) {
+          const userIds = users.map((u) => u.id);
+          socket.emit("user:status", {
+            users: userIds,
+          });
+        } else {
+          console.log("Socket-Error: ", users.length, isConnected);
+        }
+      }, 5000);
+    }
+
+    return () => {
+      if (liveStatusTimerRef) {
+        clearInterval(liveStatusTimerRef);
+      }
+    };
+  }, [users, isConnected]);
 
   // <==================== Add user ====================>
   const random = Math.ceil(Math.random() * 1000);
@@ -411,7 +540,7 @@ const Users = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10]}
+                pageSizeOptions={[5, 10, 15, 20, 30, 50]}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}
