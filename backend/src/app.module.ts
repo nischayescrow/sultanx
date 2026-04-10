@@ -21,6 +21,7 @@ import { ClientConfigModule } from './modules/client-config/client-config.module
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
 import { GameSettingModule } from './modules/game-setting/game-setting.module';
 import { SocketModule } from './modules/socket/socket.module';
+import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 
 @Module({
   imports: [
@@ -47,6 +48,7 @@ import { SocketModule } from './modules/socket/socket.module';
     LeaderboardModule,
     GameSettingModule,
     SocketModule,
+    DailyRewardModule,
   ],
   controllers: [AppController],
   providers: [AppService],

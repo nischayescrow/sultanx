@@ -4,8 +4,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { GameSettingRepository } from './repositories/game-setting.repository';
-import { Types } from 'mongoose';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
 import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
 import {
@@ -15,6 +13,7 @@ import {
 import { UserService } from '../user/user.service';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
+import { GameSettingRepository } from './repositories/game-setting.repository';
 
 @Injectable()
 export class GameSettingService {
