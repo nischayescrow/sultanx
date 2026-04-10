@@ -223,7 +223,7 @@ const Users = () => {
   const updateUsersStatus = (response: {
     data: { user_id: string; live_status: number }[];
   }) => {
-    // console.log("updateUsersStatus: ", response.data);
+    console.log("updateUsersStatus: ", response.data);
 
     setUsers((prev) => {
       let temp = [...prev];
@@ -280,7 +280,7 @@ const Users = () => {
       clearInterval(liveStatusTimerRef);
     }
 
-    // console.log("isConnected: ", isConnected);
+    console.log("isConnected: ", isConnected);
 
     if (users.length > 0 && isConnected) {
       liveStatusTimerRef = setInterval(() => {
