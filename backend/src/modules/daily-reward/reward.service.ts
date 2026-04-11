@@ -7,7 +7,6 @@ import { DailyRewardService } from './daily-reward.service';
 import { RewardHistoryService } from './reward-history.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
-import { UserRepository } from '../user/repositories/user.repository';
 
 @Injectable()
 export class RewardService {
@@ -66,6 +65,23 @@ export class RewardService {
         claimedToday: true,
       },
     );
+
+    // update user profile
+    const getUser = await this.userService.findById(user_id);
+
+    if (!getUser || !getUser.data) {
+      throw new BadRequestException('User do not found!');
+    }
+
+    if (getRewardData.data.reward_type === 'coins') {
+      await this.userService.updateById(user_id, {
+        totalCoins: (getUser.data.totalCoins ?? 0) + getRewardData.data.amount,
+      });
+    } else if (getRewardData.data.reward_type === 'xp') {
+      await this.userService.updateById(user_id, {
+        totalXp: (getUser.data.totalXp ?? 0) + getRewardData.data.amount,
+      });
+    }
 
     return {
       data: {
