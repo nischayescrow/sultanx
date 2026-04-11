@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadGatewayException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
 import { RewardHistoryRepository } from './repository/reward-history.repository';
 import { RewardProgressRepository } from './repository/reward-progress.repository copy';
@@ -29,6 +33,8 @@ export class DailyRewardService {
         reward_type: findDoc.reward_type,
         amount: findDoc.amount,
         isSpecial: findDoc.isSpecial,
+        createdAt: findDoc.createdAt,
+        updatedAt: findDoc.updatedAt,
       };
 
       return {
@@ -57,6 +63,42 @@ export class DailyRewardService {
           reward_type: doc.reward_type,
           amount: doc.amount,
           isSpecial: doc.isSpecial,
+          createdAt: doc.createdAt,
+          updatedAt: doc.updatedAt,
+        };
+      });
+
+      return {
+        data,
+        total: findDocs.total,
+        page,
+        limit,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async search(text: string, limit: number = 10, page: number = 0) {
+    try {
+      const findDocs = await this.dailyRewardRepo.search(text, limit, page);
+
+      // console.log(findDocs);
+
+      if (!findDocs || !findDocs.data || findDocs.data.length <= 0) {
+        return { data: [], total: 0, page, limit };
+      }
+
+      const data = findDocs.data.map((doc) => {
+        return {
+          id: doc.id,
+          day: doc.day,
+          reward_type: doc.reward_type,
+          amount: doc.amount,
+          isSpecial: doc.isSpecial,
+          createdAt: doc.createdAt,
+          updatedAt: doc.updatedAt,
         };
       });
 
@@ -99,6 +141,16 @@ export class DailyRewardService {
 
       if (!findDoc || !findDoc.data) {
         throw new NotFoundException('Daily reward do not found!');
+      }
+
+      if (updateDailyRewardDto.day !== undefined) {
+        const findDocByDay = await this.dailyRewardRepo.findByDay(
+          updateDailyRewardDto.day,
+        );
+
+        if (findDocByDay && findDocByDay.id !== findDoc.data.id) {
+          throw new BadGatewayException('Reward already exist with that day!');
+        }
       }
 
       const updated = await this.dailyRewardRepo.update(

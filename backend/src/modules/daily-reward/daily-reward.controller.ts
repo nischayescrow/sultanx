@@ -31,8 +31,22 @@ export class DailyRewardController {
 
   @Get('daily-reward/findall')
   @HttpCode(HttpStatus.OK)
-  searchUser(@Query('limit') limit: number, @Query('page') page: number) {
+  findAll(@Query('limit') limit: number, @Query('page') page: number) {
     return this.dailyRewardService.findAll(limit, page);
+  }
+
+  @Get('daily-reward/search')
+  @HttpCode(HttpStatus.OK)
+  search(
+    @Query('text') text: string,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
+    if (!text || text.length <= 0) {
+      return this.dailyRewardService.findAll(limit, page);
+    } else {
+      return this.dailyRewardService.search(text, limit, page);
+    }
   }
 
   @Post('daily-reward/create')

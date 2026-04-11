@@ -63,11 +63,9 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
 
       console.log("logoutRes: ", logoutRes);
 
-      if (logoutRes && logoutRes.status === 200) {
-        closeUserMenu();
-        dispatch(removeUser());
-        navigate("/", { replace: true });
-      }
+      closeUserMenu();
+      dispatch(removeUser());
+      navigate("/", { replace: true });
     } catch (error: any) {
       console.log(error);
       toast.error(error.response ? error.response.data.message : error.message);
@@ -231,6 +229,18 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                         }
                       >
                         {openSideBar && <span>Player Levels</span>}
+                      </NavLink>
+                    </li>
+
+                    {/* Daily Rewards */}
+                    <li>
+                      <NavLink
+                        to="/daily-reward"
+                        className={({ isActive }) =>
+                          `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                        }
+                      >
+                        {openSideBar && <span>Daily Rewards</span>}
                       </NavLink>
                     </li>
                   </ul>

@@ -1,7 +1,9 @@
 import axios from "axios";
 import AppStore from "../store/store";
-import { refreshToken } from "../features/auth/services/auth.service";
-import { setUser } from "../features/user/user.slice";
+import { logout, refreshToken } from "../features/auth/services/auth.service";
+import { removeUser, setUser } from "../features/user/user.slice";
+import AppRouter from "../router/AppRouter";
+import toast from "react-hot-toast";
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_BACKEND_URL!,
@@ -89,6 +91,9 @@ api.interceptors.response.use(
       console.log("refresh: ", refresh);
 
       if (!refresh || !refresh.data.access_token) {
+        AppStore.dispatch(removeUser());
+        AppRouter.navigate("/");
+        toast.error("Please login again!");
         return Promise.reject(error);
       }
 

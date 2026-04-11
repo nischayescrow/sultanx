@@ -57,6 +57,24 @@ export class DailyRewardRepository {
     };
   }
 
+  async search(
+    text: string,
+    limit: number = 10,
+    page: number = 0,
+  ): Promise<{ data: DailyRewardDocument[]; total: number }> {
+    const findQuery = {
+      $or: [{ reward_type: { $regex: text, $options: 'i' } }],
+    };
+
+    const skip = page * limit;
+    const totalRewards = await this.dailyRewardModel.countDocuments(findQuery);
+
+    return {
+      data: await this.dailyRewardModel.find(findQuery).limit(limit).skip(skip),
+      total: totalRewards,
+    };
+  }
+
   async update(
     id: string,
     data: UpdateDailyRewardDto,

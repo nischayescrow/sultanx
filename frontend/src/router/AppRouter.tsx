@@ -10,6 +10,7 @@ import GameMode from "../pages/GameMode";
 import PlayerLevel from "../pages/PlayerLevel";
 import Car from "../pages/Car";
 import ClientConfig from "../pages/ClientConfig";
+import DailyReward from "../pages/DailyRewards";
 
 const AppRouter = createBrowserRouter([
   {
@@ -77,6 +78,14 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <ClientConfig />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/daily-reward",
+        element: (
+          <DashboardLayout>
+            <DailyReward />
           </DashboardLayout>
         ),
       },
