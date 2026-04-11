@@ -118,4 +118,13 @@ export class RewardProgressService {
       throw error;
     }
   }
+
+  async resetAllUserDailyReward() {
+    try {
+      await this.rewardProgressRepo.resetAllUserDailyReward();
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
 }

@@ -12,12 +12,14 @@ import { GameOpenLogDocument } from './schemas/game-open.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { GameOpenDataType } from './types/game-open.type';
+import { RewardProgressService } from '../daily-reward/reward-progress.service';
 
 @Injectable()
 export class GameOpenService {
   constructor(
-    private readonly gameOpenLogRepo: GameOpenLogRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly gameOpenLogRepo: GameOpenLogRepository,
+    private readonly rewardProgressService: RewardProgressService,
   ) {}
 
   async findById(id: string) {
@@ -126,10 +128,29 @@ export class GameOpenService {
 
         // console.log('updated: ', updated);
       } else {
+        // User first time opened the game today
         await this.gameOpenLogRepo.create({
           user_id: createGameOpenLogDto.user_id,
           lastOpenedAt: createGameOpenLogDto.lastOpenedAt,
         });
+
+        //Update user reward progress
+        const userRewardProgress =
+          await this.rewardProgressService.findByUserId(
+            createGameOpenLogDto.user_id,
+          );
+
+        // update user reward progress
+        // const updatedProgress = await this.rewardProgressService.updateById(
+        //   createGameOpenLogDto.user_id,
+        //   {
+        //     currentDay:
+        //       userRewardProgress.data.currentDay < 7
+        //         ? userRewardProgress.data.currentDay + 1
+        //         : 1,
+        //     streak: userRewardProgress.data.streak + 1,
+        //   },
+        // );
       }
 
       return {

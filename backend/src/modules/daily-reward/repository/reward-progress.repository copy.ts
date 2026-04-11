@@ -82,4 +82,15 @@ export class RewardProgressRepository {
   async delete(id: string): Promise<RewardProgressDocument | null> {
     return await this.rewardProgressModel.findByIdAndDelete(id);
   }
+
+  async resetAllUserDailyReward() {
+    await this.rewardProgressModel.updateMany(
+      {},
+      {
+        $set: {
+          claimedToday: false,
+        },
+      },
+    );
+  }
 }
