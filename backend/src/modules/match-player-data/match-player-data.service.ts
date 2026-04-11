@@ -438,7 +438,7 @@ export class MatchPlayerDataService {
         live_status: UserLiveStatus.ONLINE,
       });
 
-      const findUser = await this.userService.findById(user_id);
+      const findUser = await this.userService.findById(user_id, true);
 
       if (!findUser || !findUser.data) {
         throw new NotFoundException('User do not found!');

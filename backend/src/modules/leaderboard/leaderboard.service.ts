@@ -86,7 +86,7 @@ export class LeaderboardService {
         throw new BadRequestException('Invalid user game mode!');
       }
 
-      const findUser = await this.userService.findById(user_id);
+      const findUser = await this.userService.findById(user_id.true);
 
       // console.log('findByUserId-findUser: ', findUser);
 
@@ -173,7 +173,7 @@ export class LeaderboardService {
   async createUserLeaderBoards(user_id: string) {
     const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
 
-    const findUser = await this.userService.findById(user_id);
+    const findUser = await this.userService.findById(user_id, true);
 
     // console.log('findUser: ', findUser);
 
@@ -222,7 +222,7 @@ export class LeaderboardService {
   async updateUserLeaderBoards(data: UpdateUserLeaderboardData) {
     const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
 
-    const findUser = await this.userService.findById(data.user_id);
+    const findUser = await this.userService.findById(data.user_id, true);
 
     if (!findUser || !findUser.data) {
       throw new BadRequestException('User do not found!');

@@ -321,7 +321,7 @@ export class UserService {
   }
 
   async getUserLiveStatus(user_id: string) {
-    const user = await this.findById(user_id);
+    const user = await this.findById(user_id, true);
 
     if (!user || !user.data) {
       throw new NotFoundException('User do not found!');

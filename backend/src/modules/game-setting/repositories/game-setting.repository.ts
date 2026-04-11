@@ -47,7 +47,7 @@ export class GameSettingRepository {
       throw new BadRequestException('Invalid user user_id!');
     }
 
-    const findUser = await this.userService.findById(String(user_id));
+    const findUser = await this.userService.findById(String(user_id), true);
 
     // console.log('findByUserId-findUser: ', findUser);
 

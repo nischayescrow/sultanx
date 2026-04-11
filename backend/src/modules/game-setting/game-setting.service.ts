@@ -86,7 +86,7 @@ export class GameSettingService {
         return { data };
       }
 
-      const findUser = await this.userService.findById(user_id);
+      const findUser = await this.userService.findById(user_id, true);
 
       // console.log('findByUserId-findUser: ', findUser);
 
