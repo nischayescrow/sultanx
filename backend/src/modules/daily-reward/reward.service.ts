@@ -59,7 +59,10 @@ export class RewardService {
     const updatedProgress = await this.rewardProgressService.updateById(
       userProgress.data.id,
       {
-        currentDay: userProgress.data.currentDay + 1,
+        currentDay:
+          userProgress.data.currentDay < 7
+            ? userProgress.data.currentDay + 1
+            : 1,
         lastClaimedAt: new Date(Date.now()),
         streak: userProgress.data.streak + 1,
         claimedToday: true,
