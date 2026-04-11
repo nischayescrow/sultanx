@@ -94,6 +94,17 @@ export class UserService {
     }
   }
 
+  async findAll(): Promise<{ data: findByIdResType[] | null }> {
+    try {
+      const data = await this.userRepo.findAll();
+
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findByEmail(
     email: string,
     all: boolean = false,

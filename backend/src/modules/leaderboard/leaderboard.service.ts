@@ -86,7 +86,7 @@ export class LeaderboardService {
         throw new BadRequestException('Invalid user game mode!');
       }
 
-      const findUser = await this.userService.findById(user_id.true);
+      const findUser = await this.userService.findById(user_id, true);
 
       // console.log('findByUserId-findUser: ', findUser);
 

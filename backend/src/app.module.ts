@@ -32,6 +32,7 @@ import { CarModule } from './modules/car/car.module';
 import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
 import { CarInventoryModule } from './modules/car-inventory/car-inventory.module';
 import { TasksModule } from './modules/tasks/tasks.module';
+import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 
 @Module({
   imports: [
@@ -100,6 +101,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
     PlayerInventoryModule,
     CarInventoryModule,
     TasksModule,
+    DailyRewardModule,
   ],
   controllers: [AppController],
   providers: [AppService],
