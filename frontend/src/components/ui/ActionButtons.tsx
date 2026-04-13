@@ -6,6 +6,7 @@ import { HiDotsVertical } from "react-icons/hi";
 const ActionButtons = ({
   rowId,
   method,
+  fullSize = true,
 }: {
   rowId: string;
   method: React.Dispatch<
@@ -15,6 +16,7 @@ const ActionButtons = ({
       id: string | null;
     }>
   >;
+  fullSize?: boolean;
 }) => {
   const [actionAnc, setActionAnc] = useState<null | HTMLElement>(null);
 
@@ -35,7 +37,9 @@ const ActionButtons = ({
   };
 
   return (
-    <div className="w-full h-full flex justify-center items-center">
+    <div
+      className={`${fullSize ? "w-full h-full" : ""} flex justify-center items-center`}
+    >
       <button
         type="button"
         aria-controls={Boolean(actionAnc) ? "basic-menu" : undefined}

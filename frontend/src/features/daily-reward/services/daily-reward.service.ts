@@ -4,6 +4,7 @@ import type {
   AddRewardSchemaType,
   EditRewardSchemaType,
 } from "../schemas/daily-reward.schema";
+import type { CreatedRewardPayload } from "../types/daily-reward.type";
 
 export const searchRewards = async (
   text: string,
@@ -41,7 +42,7 @@ export const fetchRewardById = async (reward_id: string) => {
   }
 };
 
-export const addReward = async (data: AddRewardSchemaType) => {
+export const addReward = async (data: CreatedRewardPayload) => {
   try {
     const addRes = await api.post(`/admin/reward/daily-reward/create`, data);
 

@@ -4,11 +4,13 @@ import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
   DailyReward,
   DailyRewardDocument,
+  RewardDay,
 } from '../schemas/daily-reward.schema';
 import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
 } from '../dto/create-daily-reward.dto';
+import { toDotNotation } from '@/utils/helperFunctions';
 
 @Injectable()
 export class DailyRewardRepository {
@@ -36,23 +38,48 @@ export class DailyRewardRepository {
     return findDoc;
   }
 
-  async findByDay(day: number): Promise<DailyRewardDocument | null> {
+  async findByVersion(version: string): Promise<DailyRewardDocument | null> {
     const findDoc = await this.dailyRewardModel.findOne({
-      day,
+      version,
     });
 
     return findDoc;
   }
 
+  async getActiveOne(): Promise<DailyRewardDocument | null> {
+    const findDoc = await this.dailyRewardModel.findOne({
+      isActive: true,
+    });
+
+    return findDoc;
+  }
+
+  async findByDay(cycle_id: string, day: number): Promise<RewardDay | null> {
+    const findDoc = await this.findById(cycle_id);
+
+    if (!findDoc) {
+      return null;
+    }
+
+    const doc = findDoc.rewards.filter((d) => d.day === day);
+
+    return doc[0];
+  }
+
   async findAll(
     limit: number = 10,
     page: number = 0,
+    all: boolean = false,
   ): Promise<{ data: DailyRewardDocument[]; total: number }> {
     const skip = page * limit;
     const totalDocs = await this.dailyRewardModel.countDocuments({});
 
+    const data = all
+      ? await this.dailyRewardModel.find({})
+      : await this.dailyRewardModel.find({}).limit(limit).skip(skip);
+
     return {
-      data: await this.dailyRewardModel.find({}).limit(limit).skip(skip),
+      data,
       total: totalDocs,
     };
   }
@@ -63,7 +90,7 @@ export class DailyRewardRepository {
     page: number = 0,
   ): Promise<{ data: DailyRewardDocument[]; total: number }> {
     const findQuery = {
-      $or: [{ reward_type: { $regex: text, $options: 'i' } }],
+      $or: [{ version: { $regex: text, $options: 'i' } }],
     };
 
     const skip = page * limit;
@@ -85,9 +112,11 @@ export class DailyRewardRepository {
       return null;
     }
 
+    const updateData = toDotNotation(data);
+
     const updatedDailyReward = await this.dailyRewardModel.findByIdAndUpdate(
       id,
-      { $set: data },
+      { $set: updateData },
       { returnDocument: 'after' },
     );
 
