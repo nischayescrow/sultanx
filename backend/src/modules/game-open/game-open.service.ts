@@ -134,13 +134,13 @@ export class GameOpenService {
           lastOpenedAt: createGameOpenLogDto.lastOpenedAt,
         });
 
-        //Update user reward progress
-        const userRewardProgress =
-          await this.rewardProgressService.findByUserId(
-            createGameOpenLogDto.user_id,
-          );
+        // //Update user reward progress
+        // const userRewardProgress =
+        //   await this.rewardProgressService.findByUserId(
+        //     createGameOpenLogDto.user_id,
+        //   );
 
-        // update user reward progress
+        // // update user reward progress
         // const updatedProgress = await this.rewardProgressService.updateById(
         //   createGameOpenLogDto.user_id,
         //   {

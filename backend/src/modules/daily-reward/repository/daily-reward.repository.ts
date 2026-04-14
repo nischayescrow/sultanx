@@ -4,6 +4,7 @@ import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
   DailyReward,
   DailyRewardDocument,
+  RewardDay,
 } from '../schemas/daily-reward.schema';
 import { CreateDailyRewardDto } from '../dto/create-daily-reward.dto';
 
@@ -13,12 +14,6 @@ export class DailyRewardRepository {
     @InjectModel(DailyReward.name)
     private dailyRewardModel: Model<DailyRewardDocument>,
   ) {}
-
-  async create(data: CreateDailyRewardDto): Promise<DailyRewardDocument> {
-    const reward = new this.dailyRewardModel(data);
-    return await reward.save();
-  }
-
   async findById(id: string): Promise<DailyRewardDocument | null> {
     const isObjectId = isObjectIdOrHexString(id);
 
@@ -33,12 +28,32 @@ export class DailyRewardRepository {
     return findDoc;
   }
 
-  async findByDay(day: number): Promise<DailyRewardDocument | null> {
+  async findByVersion(version: string): Promise<DailyRewardDocument | null> {
     const findDoc = await this.dailyRewardModel.findOne({
-      day,
+      version,
     });
 
     return findDoc;
+  }
+
+  async getActiveOne(): Promise<DailyRewardDocument | null> {
+    const findDoc = await this.dailyRewardModel.findOne({
+      isActive: true,
+    });
+
+    return findDoc;
+  }
+
+  async findByDay(cycle_id: string, day: number): Promise<RewardDay | null> {
+    const findDoc = await this.findById(cycle_id);
+
+    if (!findDoc) {
+      return null;
+    }
+
+    const [doc] = findDoc.rewards.filter((d) => d.day === day);
+
+    return doc;
   }
 
   async findAll(

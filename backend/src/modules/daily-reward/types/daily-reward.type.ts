@@ -1,11 +1,20 @@
-import { RewardProgressDocument } from '../schemas/reward-progress.schema copy';
+import { RewardDay } from '../schemas/daily-reward.schema';
 
-export type DailyRewardDoc = {
+export type RewardDayDoc = {
   id: string;
   day: number;
-  reward_type: string;
+  reward_type: number;
   amount: number;
   isSpecial: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type RewardDoc = {
+  id: string;
+  isActive: boolean;
+  version: string;
+  rewards: RewardDay[];
   createdAt: Date;
   updatedAt: Date;
 };
@@ -13,8 +22,11 @@ export type DailyRewardDoc = {
 export type RewardProgressDoc = {
   id: string;
   user_id: string;
+  cycle_id: string;
   currentDay: number;
   lastClaimedAt: Date;
   streak: number;
   claimedToday: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
 };

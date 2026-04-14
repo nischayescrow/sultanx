@@ -1,25 +1,36 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { Document, HydratedDocument, Types } from 'mongoose';
+
+export enum RewardTypes {
+  'COINS' = 0,
+  'XP' = 1,
+  'CAR' = 2,
+}
 
 @Schema({
-  collection: 'daily-reward',
-  timestamps: true,
+  _id: false,
 })
-export class DailyReward {
+export class RewardDay {
   @Prop({
     type: Number,
     required: true,
     min: 1,
     max: 7,
-    unique: true,
   })
   day: number;
 
   @Prop({
-    type: String,
+    type: Number,
+    enum: RewardTypes,
     required: true,
   })
-  reward_type: string;
+  reward_type: number;
+
+  @Prop({
+    type: String,
+    default: null,
+  })
+  item_id: string;
 
   @Prop({
     type: Number,
@@ -33,9 +44,31 @@ export class DailyReward {
     default: false,
   })
   isSpecial: boolean;
+}
 
-  createdAt?: Date;
-  updatedAt?: Date;
+@Schema({
+  collection: 'daily-reward',
+  timestamps: true,
+})
+export class DailyReward extends Document {
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  isActive: boolean;
+
+  @Prop({
+    type: String,
+    required: true,
+    unique: true,
+  })
+  version: string;
+
+  @Prop({ type: [RewardDay], required: true })
+  rewards: RewardDay[];
+
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export type DailyRewardDocument = HydratedDocument<DailyReward>;

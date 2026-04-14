@@ -1,7 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
-import { DailyRewardDocument } from './schemas/daily-reward.schema';
-import { DailyRewardDoc } from './types/daily-reward.type';
+import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
+import { RewardDoc } from './types/daily-reward.type';
 
 @Injectable()
 export class DailyRewardService {
@@ -15,15 +15,13 @@ export class DailyRewardService {
       // console.log('findById', findDoc);
 
       if (!findDoc) {
-        throw new NotFoundException('Daily reward do not found!');
+        throw new NotFoundException('Daily rewards do not found!');
       }
-
-      const data: DailyRewardDoc = {
+      const data: RewardDoc = {
         id: findDoc.id,
-        day: findDoc.day,
-        reward_type: findDoc.reward_type,
-        amount: findDoc.amount,
-        isSpecial: findDoc.isSpecial,
+        isActive: findDoc.isActive,
+        version: findDoc.version,
+        rewards: findDoc.rewards,
         createdAt: findDoc.createdAt as Date,
         updatedAt: findDoc.updatedAt as Date,
       };
@@ -37,9 +35,37 @@ export class DailyRewardService {
     }
   }
 
-  async findByDay(day: number) {
+  async getActiveCycle() {
     try {
-      const findDoc = await this.dailyRewardRepo.findByDay(day);
+      const findDoc = await this.dailyRewardRepo.getActiveOne();
+
+      // console.log('findById', findDoc);
+
+      if (!findDoc) {
+        throw new NotFoundException('Daily rewards do not found!');
+      }
+
+      const data: RewardDoc = {
+        id: findDoc.id,
+        isActive: findDoc.isActive,
+        version: findDoc.version,
+        rewards: findDoc.rewards,
+        createdAt: findDoc.createdAt as Date,
+        updatedAt: findDoc.updatedAt as Date,
+      };
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByDay(cycle_id: string, day: number) {
+    try {
+      const findDoc = await this.dailyRewardRepo.findByDay(cycle_id, day);
 
       // console.log('findById', findDoc);
 
@@ -47,14 +73,12 @@ export class DailyRewardService {
         throw new NotFoundException('Daily reward do not found!');
       }
 
-      const data: DailyRewardDoc = {
-        id: findDoc.id,
+      const data: RewardDay = {
         day: findDoc.day,
         reward_type: findDoc.reward_type,
+        item_id: findDoc.item_id,
         amount: findDoc.amount,
         isSpecial: findDoc.isSpecial,
-        createdAt: findDoc.createdAt as Date,
-        updatedAt: findDoc.updatedAt as Date,
       };
 
       return {
@@ -76,12 +100,14 @@ export class DailyRewardService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data = findDocs.data.map((doc) => {
+      const data: RewardDoc[] = findDocs.data.map((doc) => {
         return {
-          day: doc.day,
-          reward_type: doc.reward_type,
-          amount: doc.amount,
-          isSpecial: doc.isSpecial,
+          id: doc.id,
+          isActive: doc.isActive,
+          version: doc.version,
+          rewards: doc.rewards,
+          createdAt: doc.createdAt,
+          updatedAt: doc.updatedAt,
         };
       });
 

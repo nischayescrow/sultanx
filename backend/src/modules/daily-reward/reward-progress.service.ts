@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { RewardProgressRepository } from './repository/reward-progress.repository copy';
-import { RewardProgressDocument } from './schemas/reward-progress.schema copy';
+import { RewardProgressRepository } from './repository/reward-progress.repository';
 import {
   CreateRewardProgressDto,
   UpdateRewardProgressDto,
@@ -23,6 +22,7 @@ export class RewardProgressService {
       const data: RewardProgressDoc = {
         id: findDoc.id,
         user_id: String(findDoc.user_id),
+        cycle_id: String(findDoc.cycle_id),
         currentDay: findDoc.currentDay,
         lastClaimedAt: findDoc.lastClaimedAt,
         streak: findDoc.streak,
@@ -38,7 +38,7 @@ export class RewardProgressService {
     }
   }
 
-  async findByUserId(user_id: string) {
+  async findByUserId(user_id: string, timestamps: boolean = false) {
     try {
       const findDoc = await this.rewardProgressRepo.findByUserId(user_id);
 
@@ -49,6 +49,7 @@ export class RewardProgressService {
       const data: RewardProgressDoc = {
         id: findDoc.id,
         user_id: String(findDoc.user_id),
+        cycle_id: String(findDoc.cycle_id),
         currentDay: findDoc.currentDay,
         lastClaimedAt: findDoc.lastClaimedAt,
         streak: findDoc.streak,
@@ -56,7 +57,13 @@ export class RewardProgressService {
       };
 
       return {
-        data,
+        data: timestamps
+          ? {
+              ...data,
+              createdAt: findDoc.createdAt,
+              updatedAt: findDoc.updatedAt,
+            }
+          : data,
       };
     } catch (error) {
       console.log(error);

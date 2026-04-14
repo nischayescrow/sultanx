@@ -41,4 +41,10 @@ export class DailyRewardController {
 
     return this.rewardService.claimReward(req.user.id);
   }
+
+  @Get('seed')
+  @HttpCode(HttpStatus.OK)
+  seed() {
+    return this.rewardService.seed();
+  }
 }

@@ -6,13 +6,13 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
-  RewardProgress,
-  RewardProgressDocument,
-} from '../schemas/reward-progress.schema copy';
-import {
   CreateRewardProgressDto,
   UpdateRewardProgressDto,
 } from '../dto/create-reward-progress.dto';
+import {
+  RewardProgress,
+  RewardProgressDocument,
+} from '../schemas/reward-progress.schema';
 
 @Injectable()
 export class RewardProgressRepository {

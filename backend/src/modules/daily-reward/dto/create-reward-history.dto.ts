@@ -3,6 +3,7 @@ import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsDate,
+  IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -10,11 +11,16 @@ import {
   Max,
   Min,
 } from 'class-validator';
+import { RewardTypes } from '../schemas/daily-reward.schema';
 
 export class CreateRewardHistoryDto {
   @IsNotEmpty()
   @IsString()
   user_id: string;
+
+  @IsNotEmpty()
+  @IsString()
+  cycle_id: string;
 
   @IsNotEmpty()
   @IsNumber()
@@ -23,8 +29,8 @@ export class CreateRewardHistoryDto {
   day: number;
 
   @IsNotEmpty()
-  @IsString()
-  reward_type: string;
+  @IsEnum(RewardTypes)
+  reward_type: RewardTypes;
 
   @IsNotEmpty()
   @IsNumber()

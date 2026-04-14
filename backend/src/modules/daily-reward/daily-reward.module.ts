@@ -7,18 +7,17 @@ import {
   RewardHistory,
   RewardHistorySchema,
 } from './schemas/reward-history.schema';
-import {
-  RewardProgress,
-  RewardProgressSchema,
-} from './schemas/reward-progress.schema copy';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
 import { RewardHistoryRepository } from './repository/reward-history.repository';
-import { RewardProgressRepository } from './repository/reward-progress.repository copy';
+import { RewardProgressRepository } from './repository/reward-progress.repository';
 import { RewardHistoryService } from './reward-history.service';
 import { RewardProgressService } from './reward-progress.service';
 import { RewardService } from './reward.service';
 import { UserModule } from '../user/user.module';
-import { UserRepository } from '../user/repositories/user.repository';
+import {
+  RewardProgress,
+  RewardProgressSchema,
+} from './schemas/reward-progress.schema';
 
 @Module({
   imports: [
