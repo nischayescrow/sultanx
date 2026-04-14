@@ -11,6 +11,7 @@ import PlayerLevel from "../pages/PlayerLevel";
 import Car from "../pages/Car";
 import ClientConfig from "../pages/ClientConfig";
 import DailyReward from "../pages/DailyRewards";
+import FeedbackQuestion from "../pages/FeedbackQuestion";
 
 const AppRouter = createBrowserRouter([
   {
@@ -86,6 +87,14 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <DailyReward />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/feedback-question",
+        element: (
+          <DashboardLayout>
+            <FeedbackQuestion />
           </DashboardLayout>
         ),
       },

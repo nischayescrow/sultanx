@@ -22,6 +22,7 @@ import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
 import { GameSettingModule } from './modules/game-setting/game-setting.module';
 import { SocketModule } from './modules/socket/socket.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
+import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
     GameSettingModule,
     SocketModule,
     DailyRewardModule,
+    FeedbackQuestionModule,
   ],
   controllers: [AppController],
   providers: [AppService],

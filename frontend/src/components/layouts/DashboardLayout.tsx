@@ -243,6 +243,18 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                         {openSideBar && <span>Daily Rewards</span>}
                       </NavLink>
                     </li>
+
+                    {/* Daily Rewards */}
+                    <li>
+                      <NavLink
+                        to="/feedback-question"
+                        className={({ isActive }) =>
+                          `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                        }
+                      >
+                        {openSideBar && <span>Feedback Questions</span>}
+                      </NavLink>
+                    </li>
                   </ul>
                 </AccordionDetails>
               </Accordion>

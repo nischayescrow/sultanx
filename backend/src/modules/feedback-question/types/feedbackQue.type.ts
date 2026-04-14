@@ -1,0 +1,7 @@
+export interface FeedbackQueDoc {
+  id: string;
+  question: string;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
+}

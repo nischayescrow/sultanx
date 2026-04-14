@@ -935,7 +935,7 @@ const DailyReward = () => {
         <div
           className={`relative ${fetchingReward ? "max-h-full overflow-hidden" : ""}`}
         >
-          {fetchingReward && <BlockLoader />}
+          {fetchingReward && <BlockLoader fullHeight={true} />}
 
           <form
             className="w-lg p-7 bg-white rounded-sm shadow-md"
