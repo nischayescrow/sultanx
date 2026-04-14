@@ -125,6 +125,18 @@ export class DailyRewardRepository {
     return updatedDailyReward;
   }
 
+  async deactiveOthers(id: string) {
+    try {
+      await this.dailyRewardModel.updateMany(
+        { _id: { $ne: new Types.ObjectId(id) } },
+        { isActive: false },
+      );
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async delete(id: string): Promise<DailyRewardDocument | null> {
     return await this.dailyRewardModel.findByIdAndDelete(id);
   }

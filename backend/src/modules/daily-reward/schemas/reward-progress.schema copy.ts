@@ -15,6 +15,13 @@ export class RewardProgress {
   user_id: Types.ObjectId;
 
   @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'DailyReward',
+    require: true,
+  })
+  cycle_id: Types.ObjectId;
+
+  @Prop({
     type: Number,
     default: 1,
     min: 1,

@@ -16,6 +16,10 @@ export class CreateRewardProgressDto {
   user_id: string;
 
   @IsNotEmpty()
+  @IsString()
+  cycle_id: string;
+
+  @IsNotEmpty()
   @IsNumber()
   @Min(1)
   @Max(7)

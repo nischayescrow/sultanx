@@ -242,6 +242,10 @@ export class DailyRewardService {
         }
       }
 
+      if (updateDailyRewardDto.isActive && !findDoc.data.isActive) {
+        await this.dailyRewardRepo.deactiveOthers(id);
+      }
+
       const updated = await this.dailyRewardRepo.update(
         id,
         updateDailyRewardDto,

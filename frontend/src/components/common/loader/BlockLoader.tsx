@@ -2,7 +2,7 @@ import CircularProgress from "@mui/material/CircularProgress";
 
 const BlockLoader = () => {
   return (
-    <div className="min-w-full min-h-full z-50 absolute inset-0 flex justify-center items-center bg-white">
+    <div className="min-w-full h-[calc(100dvh-64px)] z-50 sticky inset-0 flex justify-center items-center bg-white">
       <div>
         <CircularProgress
           size="40px"

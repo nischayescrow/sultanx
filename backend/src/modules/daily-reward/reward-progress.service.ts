@@ -1,4 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { RewardProgressRepository } from './repository/reward-progress.repository copy';
 import { RewardProgressDocument } from './schemas/reward-progress.schema copy';
 import {
@@ -65,6 +69,10 @@ export class RewardProgressService {
         id,
         updateRewardProgressDto,
       );
+
+      if (!updated) {
+        throw new InternalServerErrorException('Error occurred while updaing!');
+      }
 
       return {
         status: true,
