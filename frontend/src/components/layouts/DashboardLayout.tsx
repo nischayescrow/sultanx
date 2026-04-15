@@ -144,7 +144,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
               >
-                <Tooltip title="Users" placement="right" arrow>
+                <Tooltip title="Cars" placement="right" arrow>
                   <IoCarSport
                     className="text-xl min-w-5 min-h-5"
                     style={{
@@ -165,7 +165,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
               >
-                <Tooltip title="Users" placement="right" arrow>
+                <Tooltip title="Game modes" placement="right" arrow>
                   <IoGameController
                     className="text-xl min-w-5 min-h-5"
                     style={{
@@ -186,7 +186,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
               >
-                <Tooltip title="Users" placement="right" arrow>
+                <Tooltip title="Player levels" placement="right" arrow>
                   <RiPoliceBadgeFill
                     className="text-xl min-w-5 min-h-5"
                     style={{
@@ -207,7 +207,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
               >
-                <Tooltip title="Users" placement="right" arrow>
+                <Tooltip title="Daily Rewards" placement="right" arrow>
                   <FaGift
                     className="text-xl min-w-5 min-h-5"
                     style={{
@@ -228,7 +228,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
               >
-                <Tooltip title="Users" placement="right" arrow>
+                <Tooltip title="Feedback questions" placement="right" arrow>
                   <HiDocumentText
                     className="text-xl min-w-5 min-h-5"
                     style={{
