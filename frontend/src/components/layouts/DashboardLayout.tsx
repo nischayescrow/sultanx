@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { RxHamburgerMenu } from "react-icons/rx";
-import { IoSearch } from "react-icons/io5";
+import { IoCarSport, IoSearch } from "react-icons/io5";
 import { GoArrowRight } from "react-icons/go";
 import MenuItem from "@mui/material/MenuItem";
 import Menu from "@mui/material/Menu";
@@ -8,12 +8,8 @@ import Avatar from "@mui/material/Avatar";
 import { IoIosArrowDown } from "react-icons/io";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { LuLayoutDashboard } from "react-icons/lu";
-import { HiUsers } from "react-icons/hi";
+import { HiDocumentText, HiUsers } from "react-icons/hi";
 import { IoGameController } from "react-icons/io5";
-import Accordion from "@mui/material/Accordion";
-import AccordionSummary from "@mui/material/AccordionSummary";
-import AccordionDetails from "@mui/material/AccordionDetails";
-import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "../../store/store";
 import { removeUser } from "../../features/user/user.slice";
@@ -22,6 +18,8 @@ import { startLoading, stopLoading } from "../common/loader/loader.slice";
 import { IoMdSettings } from "react-icons/io";
 import toast from "react-hot-toast";
 import Tooltip from "@mui/material/Tooltip";
+import { RiPoliceBadgeFill } from "react-icons/ri";
+import { FaCoins, FaGift } from "react-icons/fa";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state
@@ -31,10 +29,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
   const [openSideBar, setOpenSideBar] = useState(true);
-  const [gameAccord, setGameAccord] = useState(true);
   const [userMenu, setUserMenu] = useState<null | HTMLElement>(null);
-  const location = useLocation();
-  const gameAccPaths = ["/gamemodes", "/playerlevels", "/cars"];
 
   const openUserMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
     setUserMenu(event.currentTarget);
@@ -44,15 +39,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   };
 
   const toggleSideBar = () => {
-    setOpenSideBar((prev) => {
-      if (!prev) {
-        setTimeout(() => setGameAccord(true), 300);
-      } else {
-        setGameAccord(false);
-      }
-
-      return !prev;
-    });
+    setOpenSideBar((prev) => !prev);
   };
 
   const handleDefaultSearch = () => {};
@@ -80,14 +67,17 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
       <div className="border-r border-r-slate-200 flex flex-col">
         {/* Logo */}
         <div
-          className="h-17 border-b border-b-slate-200 flex justify-center items-center overflow-hidden"
+          className="h-17 border-b border-b-slate-200 flex justify-center items-center overflow-hidden text-primary"
           style={{
             width: openSideBar ? "auto" : "64px",
             transition: "width 0.5s ease",
           }}
         >
           {openSideBar ? (
-            <p className="font-bold text-2xl text-center">DriftKing</p>
+            <p className="font-bold text-2xl flex items-center gap-2">
+              <IoCarSport className="w-9 h-9" />
+              <span>DriftKing</span>
+            </p>
           ) : (
             <p className="font-bold text-2xl text-center">DK</p>
           )}
@@ -146,118 +136,109 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
               </NavLink>
             </li>
 
+            {/* Cars */}
             <li>
-              <Accordion
-                defaultExpanded
-                expanded={gameAccord}
-                sx={{
-                  "&.MuiAccordion-root": {
-                    boxShadow: "none",
-                  },
-                  "& .MuiAccordionSummary-root": {
-                    padding: "0 8px",
-                    minHeight: 36,
-                    maxHeight: 40,
-                    borderRadius: "4px",
-                    bgcolor:
-                      !openSideBar && gameAccPaths.includes(location.pathname)
-                        ? "#405189"
-                        : "white",
-                    color:
-                      !openSideBar && gameAccPaths.includes(location.pathname)
-                        ? "white"
-                        : "black",
-                  },
-                  "& .MuiAccordionDetails-root": {
-                    padding: "0 10px",
-                  },
-                }}
+              <NavLink
+                to="/cars"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
               >
-                <AccordionSummary
-                  expandIcon={openSideBar ? <ExpandMoreIcon /> : <></>}
-                  onClick={() => {
-                    if (!openSideBar) toggleSideBar();
-                    else setGameAccord((prev) => !prev);
-                  }}
-                >
-                  <div className="flex gap-2 items-center">
-                    <Tooltip title="Game" placement="right" arrow>
-                      <IoGameController
-                        className="text-xl min-w-5 min-h-5"
-                        style={{
-                          width: openSideBar ? "20px" : "24px",
-                          height: openSideBar ? "20px" : "24px",
-                        }}
-                      />
-                    </Tooltip>
+                <Tooltip title="Users" placement="right" arrow>
+                  <IoCarSport
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Cars</span>}
+              </NavLink>
+            </li>
 
-                    {openSideBar && <span>Game</span>}
-                  </div>
-                </AccordionSummary>
-                <AccordionDetails>
-                  <ul className="flex flex-col gap-y-1.5">
-                    {/* Cars */}
-                    <li>
-                      <NavLink
-                        to="/cars"
-                        className={({ isActive }) =>
-                          `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                        }
-                      >
-                        {openSideBar && <span>Cars</span>}
-                      </NavLink>
-                    </li>
+            {/* Game modes */}
+            <li>
+              <NavLink
+                to="/gamemodes"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Users" placement="right" arrow>
+                  <IoGameController
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Game Modes</span>}
+              </NavLink>
+            </li>
 
-                    {/* Game modes */}
-                    <li>
-                      <NavLink
-                        to="/gamemodes"
-                        className={({ isActive }) =>
-                          `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                        }
-                      >
-                        {openSideBar && <span>Modes</span>}
-                      </NavLink>
-                    </li>
+            {/* Player levels */}
+            <li>
+              <NavLink
+                to="/playerlevels"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Users" placement="right" arrow>
+                  <RiPoliceBadgeFill
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Player Levels</span>}
+              </NavLink>
+            </li>
 
-                    {/* Player levels */}
-                    <li>
-                      <NavLink
-                        to="/playerlevels"
-                        className={({ isActive }) =>
-                          `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                        }
-                      >
-                        {openSideBar && <span>Player Levels</span>}
-                      </NavLink>
-                    </li>
+            {/* Daily Rewards */}
+            <li>
+              <NavLink
+                to="/daily-reward"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Users" placement="right" arrow>
+                  <FaGift
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Daily Rewards</span>}
+              </NavLink>
+            </li>
 
-                    {/* Daily Rewards */}
-                    <li>
-                      <NavLink
-                        to="/daily-reward"
-                        className={({ isActive }) =>
-                          `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                        }
-                      >
-                        {openSideBar && <span>Daily Rewards</span>}
-                      </NavLink>
-                    </li>
-
-                    {/* Daily Rewards */}
-                    <li>
-                      <NavLink
-                        to="/feedback-question"
-                        className={({ isActive }) =>
-                          `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                        }
-                      >
-                        {openSideBar && <span>Feedback Questions</span>}
-                      </NavLink>
-                    </li>
-                  </ul>
-                </AccordionDetails>
-              </Accordion>
+            {/* Feedback questions */}
+            <li>
+              <NavLink
+                to="/feedback-question"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Users" placement="right" arrow>
+                  <HiDocumentText
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Feedback Questions</span>}
+              </NavLink>
             </li>
 
             <li>
