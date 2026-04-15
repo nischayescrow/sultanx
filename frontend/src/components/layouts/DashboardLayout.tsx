@@ -6,7 +6,7 @@ import MenuItem from "@mui/material/MenuItem";
 import Menu from "@mui/material/Menu";
 import Avatar from "@mui/material/Avatar";
 import { IoIosArrowDown } from "react-icons/io";
-import { NavLink, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, useNavigate } from "react-router-dom";
 import { LuLayoutDashboard } from "react-icons/lu";
 import { HiDocumentText, HiUsers } from "react-icons/hi";
 import { IoGameController } from "react-icons/io5";
@@ -19,7 +19,7 @@ import { IoMdSettings } from "react-icons/io";
 import toast from "react-hot-toast";
 import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
-import { FaCoins, FaGift } from "react-icons/fa";
+import { FaGift } from "react-icons/fa";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state

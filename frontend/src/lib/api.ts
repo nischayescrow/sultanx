@@ -1,6 +1,6 @@
 import axios from "axios";
 import AppStore from "../store/store";
-import { logout, refreshToken } from "../features/auth/services/auth.service";
+import { refreshToken } from "../features/auth/services/auth.service";
 import { removeUser, setUser } from "../features/user/user.slice";
 import AppRouter from "../router/AppRouter";
 import toast from "react-hot-toast";

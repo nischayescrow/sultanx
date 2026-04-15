@@ -1,4 +1,3 @@
-import MenuItem from "@mui/material/MenuItem";
 import toast from "react-hot-toast";
 import { FiPlus } from "react-icons/fi";
 import { LuFilter } from "react-icons/lu";
@@ -14,9 +13,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
 import ActionButtons from "../components/ui/ActionButtons";
-import InputLabel from "@mui/material/InputLabel";
-import FormControl from "@mui/material/FormControl";
-import Select from "@mui/material/Select";
 import {
   addQuestion,
   deleteQuestion,

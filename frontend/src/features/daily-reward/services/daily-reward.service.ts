@@ -1,9 +1,6 @@
 import toast from "react-hot-toast";
 import api from "../../../lib/api";
-import type {
-  AddRewardSchemaType,
-  EditRewardSchemaType,
-} from "../schemas/daily-reward.schema";
+import type { EditRewardSchemaType } from "../schemas/daily-reward.schema";
 import type { CreatedRewardPayload } from "../types/daily-reward.type";
 
 export const searchRewards = async (
