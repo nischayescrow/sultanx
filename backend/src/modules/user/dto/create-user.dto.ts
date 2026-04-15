@@ -8,6 +8,7 @@ import {
   IsString,
 } from 'class-validator';
 import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
+import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateUserDto {
   @IsNotEmpty()
@@ -25,6 +26,10 @@ export class CreateUserDto {
   @IsOptional()
   @IsString()
   password?: string;
+
+  @IsOptional()
+  @IsString()
+  fcmToken?: string;
 
   @IsOptional()
   @IsBoolean()
@@ -58,3 +63,5 @@ export class CreateUserDto {
   @IsNumber()
   totalDriftScore?: number;
 }
+
+export class UpdateUserDto extends PartialType(CreateUserDto) {}

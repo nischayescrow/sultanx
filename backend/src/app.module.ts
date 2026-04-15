@@ -33,6 +33,8 @@ import { PlayerInventoryModule } from './modules/player-inventory/player-invento
 import { CarInventoryModule } from './modules/car-inventory/car-inventory.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
+import { FirebaseModule } from './modules/firebase/firebase.module';
+import { PushNotificationModule } from './modules/push-notification/push-notification.module';
 
 @Module({
   imports: [
@@ -102,6 +104,8 @@ import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
     CarInventoryModule,
     TasksModule,
     DailyRewardModule,
+    FirebaseModule,
+    PushNotificationModule,
   ],
   controllers: [AppController],
   providers: [AppService],

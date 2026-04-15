@@ -30,6 +30,9 @@ export class User {
   @Prop({ type: String, trim: true, default: null })
   password: string;
 
+  @Prop({ type: String, trim: true, default: null })
+  fcmToken: string;
+
   @Prop({ type: Boolean, default: false })
   email_verified: boolean;
 

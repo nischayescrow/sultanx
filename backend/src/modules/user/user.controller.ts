@@ -15,8 +15,7 @@ import {
   BadRequestException,
 } from '@nestjs/common';
 import { UserService } from './user.service';
-import { CreateUserDto } from './dto/create-user.dto';
-import { UpdateUserDto } from './dto/update-user.dto';
+import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import type { Request } from 'express';
 import { UserLiveStatus } from './schemas/user.schema';
 

@@ -6,9 +6,8 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { CreateUserDto } from './dto/create-user.dto';
+import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserAccStatus, UserLiveStatus } from './schemas/user.schema';
-import { UpdateUserDto } from './dto/update-user.dto';
 import * as bcrypt from 'bcrypt';
 import { findByIdResType } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
@@ -16,7 +15,6 @@ import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { isObjectIdOrHexString } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
-import { GamemodeService } from '../gamemode/gamemode.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
 import { Server } from 'socket.io';
@@ -347,5 +345,27 @@ export class UserService {
       socket_id: socket,
       live_status: user.data.live_status,
     };
+  }
+
+  async getUserFcmToken(id: string): Promise<string | null> {
+    try {
+      const isObjectId = isObjectIdOrHexString(id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid user id!');
+      }
+
+      const findUser = await this.userRepo.findById(id);
+
+      // console.log('findUser-findById', findUser);
+
+      if (!findUser) {
+        throw new NotFoundException('User do not found!');
+      }
+      return findUser.fcmToken;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 }

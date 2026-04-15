@@ -1,0 +1,41 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { UserService } from '../user/user.service';
+import * as admin from 'firebase-admin';
+
+@Injectable()
+export class PushNotificationService {
+  constructor(private readonly userService: UserService) {}
+
+  async sendToUser(
+    user_id: string,
+    title: string,
+    body: string,
+    data?: Record<string, string>,
+  ) {
+    const findUserToken = await this.userService.getUserFcmToken(user_id);
+
+    if (!findUserToken) {
+      throw new NotFoundException('User fcmToken do not found!');
+    }
+
+    const message: admin.messaging.Message = {
+      token: findUserToken,
+      notification: { title, body },
+      data: data ?? {},
+      apns: {
+        payload: { aps: { sound: 'default' } },
+      },
+      android: {
+        priority: 'high',
+        notification: { sound: 'default' },
+      },
+    };
+
+    await admin.messaging().send(message);
+
+    //   For sending to multiple users
+    // await admin
+    //   .messaging()
+    //   .sendEachForMulticast({ tokens, notification: { title, body } });
+  }
+}
