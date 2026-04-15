@@ -49,16 +49,18 @@ export class UserRepository {
     limit: number = 10,
     page: number = 0,
   ): Promise<{ users: UserDocument[]; total: number }> {
-    const findQuery = {
-      $or: [
-        { first_name: { $regex: text, $options: 'i' } },
-        { last_name: { $regex: text, $options: 'i' } },
-        { email: { $regex: text, $options: 'i' } },
-      ],
-    };
+    const findQuery: any[] = [
+      { first_name: { $regex: text, $options: 'i' } },
+      { last_name: { $regex: text, $options: 'i' } },
+      { email: { $regex: text, $options: 'i' } },
+    ];
+
+    if (Types.ObjectId.isValid(text)) {
+      findQuery.push({ _id: new Types.ObjectId(text) });
+    }
 
     const skip = page * limit;
-    const totalUsers = await this.userModel.countDocuments(findQuery);
+    const totalUsers = await this.userModel.countDocuments({ $or: findQuery });
 
     return {
       users: await this.userModel.find(findQuery).limit(limit).skip(skip),
