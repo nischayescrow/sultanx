@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
   PlayerLevel,
   PlayerLevelDocument,
@@ -53,15 +53,20 @@ export class PlayerLevelRepository {
     page: number = 0,
   ): Promise<{ data: PlayerLevelDocument[]; total: number }> {
     const skip = page * limit;
-    const findQuery = {
-      $or: [{ displayName: { $regex: text, $options: 'i' } }],
-    };
+
+    const findQuery: any[] = [{ displayName: { $regex: text, $options: 'i' } }];
+
+    if (Types.ObjectId.isValid(text)) {
+      findQuery.push({ _id: new Types.ObjectId(text) });
+    }
 
     const playerLevels = await this.plLevelModel
-      .find(findQuery)
+      .find({ $or: findQuery })
       .limit(limit)
       .skip(skip);
-    const totalPlLevels = await this.plLevelModel.countDocuments(findQuery);
+    const totalPlLevels = await this.plLevelModel.countDocuments({
+      $or: findQuery,
+    });
 
     return {
       data: playerLevels,

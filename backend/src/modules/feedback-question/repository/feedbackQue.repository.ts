@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
   FeedbackQuestion,
   FeedbackQuestionDocument,
@@ -46,15 +46,21 @@ export class FeedbackQuetionRepository {
     page: number = 0,
   ): Promise<{ data: FeedbackQuestionDocument[]; total: number }> {
     const skip = page * limit;
-    const findQuery = { question: { $regex: text, $options: 'i' } };
+
+    const findQuery: any[] = [{ question: { $regex: text, $options: 'i' } }];
+
+    if (Types.ObjectId.isValid(text)) {
+      findQuery.push({ _id: new Types.ObjectId(text) });
+    }
 
     const questions = await this.feedbackQuestionModel
-      .find(findQuery)
+      .find({ $or: findQuery })
       .limit(limit)
       .skip(skip);
 
-    const totalQuestions =
-      await this.feedbackQuestionModel.countDocuments(findQuery);
+    const totalQuestions = await this.feedbackQuestionModel.countDocuments({
+      $or: findQuery,
+    });
 
     return {
       data: questions,

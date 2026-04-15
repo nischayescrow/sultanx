@@ -89,15 +89,22 @@ export class DailyRewardRepository {
     limit: number = 10,
     page: number = 0,
   ): Promise<{ data: DailyRewardDocument[]; total: number }> {
-    const findQuery = {
-      $or: [{ version: { $regex: text, $options: 'i' } }],
-    };
+    const findQuery: any[] = [{ version: { $regex: text, $options: 'i' } }];
+
+    if (Types.ObjectId.isValid(text)) {
+      findQuery.push({ _id: new Types.ObjectId(text) });
+    }
 
     const skip = page * limit;
-    const totalRewards = await this.dailyRewardModel.countDocuments(findQuery);
+    const totalRewards = await this.dailyRewardModel.countDocuments({
+      $or: findQuery,
+    });
 
     return {
-      data: await this.dailyRewardModel.find(findQuery).limit(limit).skip(skip),
+      data: await this.dailyRewardModel
+        .find({ $or: findQuery })
+        .limit(limit)
+        .skip(skip),
       total: totalRewards,
     };
   }

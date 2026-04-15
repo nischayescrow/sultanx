@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import { Car, CarDocument, CarStatus } from './schemas/car.schema';
 
 @Injectable()
@@ -58,15 +58,18 @@ export class CarRepository {
     page: number = 0,
   ): Promise<{ data: CarDocument[]; total: number }> {
     const skip = page * limit;
-    const findQuery = {
-      $or: [{ name: { $regex: text, $options: 'i' } }],
-    };
+
+    const findQuery: any[] = [{ name: { $regex: text, $options: 'i' } }];
+
+    if (Types.ObjectId.isValid(text)) {
+      findQuery.push({ _id: new Types.ObjectId(text) });
+    }
 
     const cars = await this.carModel
-      .find(findQuery, this.carDocProj)
+      .find({ $or: findQuery }, this.carDocProj)
       .limit(limit)
       .skip(skip);
-    const totalCars = await this.carModel.countDocuments(findQuery);
+    const totalCars = await this.carModel.countDocuments({ $or: findQuery });
 
     return {
       data: cars,
