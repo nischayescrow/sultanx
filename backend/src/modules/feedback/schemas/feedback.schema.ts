@@ -2,7 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 @Schema({
-  collection: 'feedback',
+  collection: 'feedback-user',
   timestamps: true,
 })
 export class Feedback {
@@ -15,8 +15,8 @@ export class Feedback {
   @Prop({ type: String, trim: true, default: '' })
   description: string;
 
-  @Prop({ type: Boolean, default: false })
-  isDeleted: boolean;
+  @Prop({ type: SchemaTypes.Mixed, default: {} })
+  questions: Record<string, string>;
 
   createdAt?: Date;
   updatedAt?: Date;

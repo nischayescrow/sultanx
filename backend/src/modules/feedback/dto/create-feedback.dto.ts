@@ -1,6 +1,8 @@
+import { PartialType } from '@nestjs/mapped-types';
 import {
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   Max,
@@ -16,5 +18,11 @@ export class CreateFeedbackDto {
 
   @IsOptional()
   @IsString()
-  description: string;
+  description?: string;
+
+  @IsOptional()
+  @IsObject()
+  questions?: Record<string, string>;
 }
+
+export class UpdateFeedbackDto extends PartialType(CreateFeedbackDto) {}

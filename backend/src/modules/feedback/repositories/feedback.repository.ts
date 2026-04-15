@@ -2,7 +2,8 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model } from 'mongoose';
 import { Feedback, FeedbackDocument } from '../schemas/feedback.schema';
-import { UpdateFeedbackDto } from '../dto/update-feedback.dto';
+import { UpdateFeedbackDto } from '../dto/create-feedback.dto';
+import { toDotNotation } from '@/utils/helperFunctions';
 
 @Injectable()
 export class FeedbackRepository {
@@ -16,7 +17,7 @@ export class FeedbackRepository {
     return await feedback.save();
   }
 
-  async findById(id: string, all: boolean): Promise<FeedbackDocument | null> {
+  async findById(id: string): Promise<FeedbackDocument | null> {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
@@ -25,22 +26,10 @@ export class FeedbackRepository {
 
     // console.log('findById: ', id);
 
-    const findQuery = all
-      ? {
-          _id: id,
-        }
-      : {
-          _id: id,
-          isDeleted: false,
-        };
-
-    return await this.feedbackModel.findOne(findQuery);
+    return await this.feedbackModel.findOne({ _id: id });
   }
 
-  async findByUserId(
-    id: string,
-    all: boolean,
-  ): Promise<FeedbackDocument[] | null> {
+  async findByUserId(id: string): Promise<FeedbackDocument[] | null> {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
@@ -49,33 +38,22 @@ export class FeedbackRepository {
 
     // console.log('findById: ', id);
 
-    const findQuery = all
-      ? {
-          user_id: id,
-        }
-      : {
-          user_id: id,
-          isDeleted: false,
-        };
-
-    return await this.feedbackModel.find(findQuery).sort({ updatedAt: -1 });
+    return await this.feedbackModel
+      .find({ user_id: id })
+      .sort({ updatedAt: -1 });
   }
 
-  async findAll(all: boolean): Promise<FeedbackDocument[]> {
-    const findQuery = all
-      ? {}
-      : {
-          isDeleted: false,
-        };
-
-    return await this.feedbackModel.find(findQuery);
+  async findAll(): Promise<FeedbackDocument[]> {
+    return await this.feedbackModel.find({});
   }
 
   async update(
     id: string,
     data: UpdateFeedbackDto,
   ): Promise<UpdateFeedbackDto | null> {
-    return await this.feedbackModel.findByIdAndUpdate(id, data);
+    const updatedData = toDotNotation(data);
+
+    return await this.feedbackModel.findByIdAndUpdate(id, updatedData);
   }
 
   async delete(id: string): Promise<FeedbackDocument | null> {

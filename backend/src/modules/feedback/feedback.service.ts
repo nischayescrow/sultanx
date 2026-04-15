@@ -6,21 +6,22 @@ import {
 } from '@nestjs/common';
 import { FeedbackRepository } from './repositories/feedback.repository';
 import { FeedbackDocType } from './types/feedback.type';
-import { FeedbackDocument } from './schemas/feedback.schema';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
-import { UpdateFeedbackDto } from './dto/update-feedback.dto';
+import { UpdateFeedbackDto } from './dto/create-feedback.dto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
+import { FeedbackQuetionRepository } from './repositories/feedback-question.repository';
 
 @Injectable()
 export class FeedbackService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly feedbackRepo: FeedbackRepository,
+    private readonly feedbackQueRepo: FeedbackQuetionRepository,
   ) {}
 
-  async findById(id: string, all: boolean = false) {
+  async findById(id: string) {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(`feedBackData:${id}`);
@@ -34,7 +35,7 @@ export class FeedbackService {
         };
       }
 
-      const findFeedback = await this.feedbackRepo.findById(id, all);
+      const findFeedback = await this.feedbackRepo.findById(id);
 
       // console.log('findById', findFeedback);
 
@@ -68,7 +69,7 @@ export class FeedbackService {
     }
   }
 
-  async findByUserId(user_id: string, all: boolean = false) {
+  async findByUserId(user_id: string) {
     try {
       let data: FeedbackDocType[] = [];
 
@@ -86,7 +87,7 @@ export class FeedbackService {
         };
       }
 
-      const findFeedback = await this.feedbackRepo.findByUserId(user_id, all);
+      const findFeedback = await this.feedbackRepo.findByUserId(user_id);
 
       // console.log('findById', findFeedback);
 
@@ -120,17 +121,25 @@ export class FeedbackService {
     }
   }
 
-  async create(id: string, createFeedbackDto: CreateFeedbackDto) {
+  async create(user_id: string, createFeedbackDto: CreateFeedbackDto) {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      const questions = createFeedbackDto.questions
+        ? Object.keys(createFeedbackDto.questions)
+        : [];
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid user id!');
+      if (questions.length > 0) {
+        questions.map(async (que) => {
+          const findQuestion = await this.feedbackQueRepo.findById(que);
+
+          if (!findQuestion) {
+            throw new BadRequestException('Invalid question Id!');
+          }
+        });
       }
 
       await this.feedbackRepo.create({
         ...createFeedbackDto,
-        user_id: new Types.ObjectId(id),
+        user_id: new Types.ObjectId(user_id),
       });
 
       return {
@@ -144,7 +153,7 @@ export class FeedbackService {
 
   async updateById(id: string, updateFeedbackDto: UpdateFeedbackDto) {
     try {
-      const findFeedBack = await this.findById(id, true);
+      const findFeedBack = await this.findById(id);
 
       await this.feedbackRepo.update(id, updateFeedbackDto);
 
@@ -164,9 +173,9 @@ export class FeedbackService {
 
   async deleteById(id: string) {
     try {
-      const findFeedBack = await this.findById(id, true);
+      const findFeedBack = await this.findById(id);
 
-      await this.updateById(id, { isDeleted: true });
+      await this.feedbackRepo.delete(id);
 
       // remove data from redis
       await this.redis.del(`feedBackData:${findFeedBack.data.id}`);
@@ -176,6 +185,36 @@ export class FeedbackService {
       return {
         message: 'Feedback deleted successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getAllQuestions() {
+    try {
+      const findQuestion = await this.feedbackQueRepo.findAll();
+
+      // console.log('findQuestion', findQuestion);
+
+      if (
+        !findQuestion ||
+        !findQuestion.data ||
+        findQuestion.data.length <= 0
+      ) {
+        return {
+          data: [],
+        };
+      } else {
+        const data = findQuestion.data.map((que) => ({
+          id: que.id,
+          question: que.question,
+        }));
+
+        return {
+          data,
+        };
+      }
     } catch (error) {
       console.log(error);
       throw error;

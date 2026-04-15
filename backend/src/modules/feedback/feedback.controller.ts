@@ -8,13 +8,14 @@ import {
   Delete,
   HttpCode,
   HttpStatus,
-  Query,
   UnauthorizedException,
   Req,
 } from '@nestjs/common';
 import { FeedbackService } from './feedback.service';
-import { CreateFeedbackDto } from './dto/create-feedback.dto';
-import { UpdateFeedbackDto } from './dto/update-feedback.dto';
+import {
+  CreateFeedbackDto,
+  UpdateFeedbackDto,
+} from './dto/create-feedback.dto';
 import type { Request } from 'express';
 
 @Controller('feedback')
@@ -23,14 +24,14 @@ export class FeedbackController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string, @Query('all') all: boolean) {
-    return this.feedbackService.findById(id.trim(), all);
+  findById(@Param('id') id: string) {
+    return this.feedbackService.findById(id.trim());
   }
 
   @Get('get/user/:id')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string, @Query('all') all: boolean) {
-    return this.feedbackService.findByUserId(id.trim(), all);
+  findByUserId(@Param('id') id: string) {
+    return this.feedbackService.findByUserId(id.trim());
   }
 
   @Post('create')
@@ -56,5 +57,11 @@ export class FeedbackController {
   @HttpCode(HttpStatus.OK)
   deleteById(@Param('id') id: string) {
     return this.feedbackService.deleteById(id.trim());
+  }
+
+  @Get('questions')
+  @HttpCode(HttpStatus.OK)
+  getAllQuestions() {
+    return this.feedbackService.getAllQuestions();
   }
 }
