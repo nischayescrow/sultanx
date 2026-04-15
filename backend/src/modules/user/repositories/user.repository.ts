@@ -63,7 +63,10 @@ export class UserRepository {
     const totalUsers = await this.userModel.countDocuments({ $or: findQuery });
 
     return {
-      users: await this.userModel.find(findQuery).limit(limit).skip(skip),
+      users: await this.userModel
+        .find({ $or: findQuery })
+        .limit(limit)
+        .skip(skip),
       total: totalUsers,
     };
   }
