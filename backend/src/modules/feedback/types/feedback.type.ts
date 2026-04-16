@@ -1,0 +1,17 @@
+import { FeedbackDocument } from '../schemas/feedback.schema';
+
+export interface QuestionsType {
+  question_id: string;
+  question: string;
+  answer: string;
+}
+
+export interface FeedbackDocType {
+  id: string;
+  user_id: string;
+  rating: number;
+  description: string;
+  questions: QuestionsType[];
+  createdAt: Date;
+  updatedAt: Date;
+}
