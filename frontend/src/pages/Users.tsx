@@ -255,11 +255,16 @@ const Users = () => {
       console.log("Socket connection error: ", err);
       setIsConnected(false);
     }
+    function onReconnFailed(err: any) {
+      console.log("Socket re-connection error: ", err);
+      setIsConnected(false);
+    }
 
     if (socket) {
       socket.on("connect", onConnect);
       socket.on("disconnect", onDisconnect);
       socket.on("connect_error", onConnError);
+      socket.on("reconnect_failed", onReconnFailed);
       socket.on("user:status:response", updateUsersStatus);
     }
 
@@ -268,6 +273,7 @@ const Users = () => {
         socket.off("connect", onConnect);
         socket.off("disconnect", onDisconnect);
         socket.off("connect_error", onConnError);
+        socket.off("reconnect_failed", onReconnFailed);
         socket.off("user:status:response", updateUsersStatus);
         socket.disconnect();
       }
