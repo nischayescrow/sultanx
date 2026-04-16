@@ -5,10 +5,14 @@ import {
   UpdateRewardProgressDto,
 } from './dto/create-reward-progress.dto';
 import { RewardProgressDoc } from './types/daily-reward.type';
+import { DailyRewardService } from './daily-reward.service';
 
 @Injectable()
 export class RewardProgressService {
-  constructor(private readonly rewardProgressRepo: RewardProgressRepository) {}
+  constructor(
+    private readonly rewardProgressRepo: RewardProgressRepository,
+    private readonly dailyRewardService: DailyRewardService,
+  ) {}
 
   // <====================== Rewards progress ======================>
   async findById(id: string) {
@@ -73,6 +77,12 @@ export class RewardProgressService {
 
   async create(createRewardProgressDto: CreateRewardProgressDto) {
     try {
+      if (!createRewardProgressDto.cycle_id) {
+        const activeCycle = await this.dailyRewardService.getActiveCycle();
+
+        createRewardProgressDto.cycle_id = activeCycle.data.id;
+      }
+
       await this.rewardProgressRepo.create(createRewardProgressDto);
 
       return {

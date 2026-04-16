@@ -76,7 +76,7 @@ export class RecentPlayerService {
             id: findUser.data.id,
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
-            email: findUser.data.email,
+            auth_id: findUser.data.auth_id,
             picture: findUser.data.picture,
             avatar_id: findUser.data.avatar_id,
             live_status: findUser.data.live_status,

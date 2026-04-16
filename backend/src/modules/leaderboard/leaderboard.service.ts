@@ -22,7 +22,6 @@ import {
 import { GamemodeService } from '../gamemode/gamemode.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
-import { findByIdResType } from '../user/types/user.type';
 
 @Injectable()
 export class LeaderboardService {
@@ -329,7 +328,7 @@ export class LeaderboardService {
             user_id: doc.user_id,
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
-            email: findUser.data.email,
+            auth_id: findUser.data.auth_id,
             picture: findUser.data.picture,
             avatar_id: findUser.data.avatar_id,
             totalDriftScore: doc.totalDriftScore,

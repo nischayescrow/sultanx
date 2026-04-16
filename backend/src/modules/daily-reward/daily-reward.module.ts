@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { DailyRewardService } from './daily-reward.service';
 import { DailyRewardController } from './daily-reward.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -26,7 +26,7 @@ import {
       { name: RewardProgress.name, schema: RewardProgressSchema },
       { name: RewardHistory.name, schema: RewardHistorySchema },
     ]),
-    UserModule,
+    forwardRef(() => UserModule),
   ],
   controllers: [DailyRewardController],
   providers: [

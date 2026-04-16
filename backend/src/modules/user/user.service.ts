@@ -9,7 +9,7 @@ import {
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserAccStatus, UserLiveStatus } from './schemas/user.schema';
 import * as bcrypt from 'bcrypt';
-import { findByIdResType } from './types/user.type';
+import { SearchUserDocType, UserDocType } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
@@ -19,6 +19,7 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
 import { Server } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
+import { RewardProgressService } from '../daily-reward/reward-progress.service';
 
 @Injectable()
 export class UserService {
@@ -31,12 +32,14 @@ export class UserService {
     private readonly leaderBoardService: LeaderboardService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
+    @Inject(forwardRef(() => RewardProgressService))
+    private readonly rewardProgressService: RewardProgressService,
   ) {}
 
   async findById(
     id: string,
     all: boolean = false,
-  ): Promise<{ data: findByIdResType | null }> {
+  ): Promise<{ data: UserDocType | null }> {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -49,7 +52,7 @@ export class UserService {
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: findByIdResType = JSON.parse(getDataFromRedis);
+        const data: UserDocType = JSON.parse(getDataFromRedis);
 
         return { data };
       }
@@ -62,12 +65,12 @@ export class UserService {
         return { data: null };
       }
 
-      let data: findByIdResType = {
+      let data: UserDocType = {
         id: findUser.id,
         first_name: findUser.first_name,
         last_name: findUser.last_name,
-        email: findUser.email,
-        email_verified: findUser.email_verified,
+        auth_id: findUser.auth_id,
+        auth_id_verified: findUser.auth_id_verified,
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
@@ -92,9 +95,26 @@ export class UserService {
     }
   }
 
-  async findAll(): Promise<{ data: findByIdResType[] | null }> {
+  async findAll(): Promise<{ data: UserDocType[] | null }> {
     try {
-      const data = await this.userRepo.findAll();
+      const findUsers = await this.userRepo.findAll();
+
+      const data: UserDocType[] = findUsers.map((usr) => {
+        return {
+          id: usr.id,
+          first_name: usr.first_name,
+          last_name: usr.last_name,
+          auth_id: usr.auth_id,
+          auth_id_verified: usr.auth_id_verified,
+          picture: usr.picture,
+          avatar_id: usr.avatar_id,
+          totalCoins: usr.totalCoins,
+          totalXp: usr.totalXp,
+          totalDriftScore: usr.totalDriftScore,
+          acc_status: usr.acc_status,
+          live_status: usr.live_status,
+        };
+      });
 
       return { data };
     } catch (error) {
@@ -103,13 +123,13 @@ export class UserService {
     }
   }
 
-  async findByEmail(
-    email: string,
+  async findByAuthId(
+    auth_id: string,
     all: boolean = false,
     pass: boolean = false,
   ) {
     try {
-      const findUser = await this.userRepo.findByEmail(email, all);
+      const findUser = await this.userRepo.findByAuthId(auth_id, all);
 
       if (!findUser) {
         return { data: null };
@@ -117,12 +137,12 @@ export class UserService {
 
       // console.log('findUser', findUser);
 
-      let data: findByIdResType = {
+      let data: UserDocType = {
         id: findUser.id,
         first_name: findUser.first_name,
         last_name: findUser.last_name,
-        email: findUser.email,
-        email_verified: findUser.email_verified,
+        auth_id: findUser.auth_id,
+        auth_id_verified: findUser.auth_id_verified,
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
@@ -171,7 +191,7 @@ export class UserService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data = findUsers.users.map((usr) => {
+      const data: SearchUserDocType[] = findUsers.users.map((usr) => {
         return {
           id: usr.id,
           first_name: usr.first_name,
@@ -195,7 +215,7 @@ export class UserService {
 
   async create(createUserDto: CreateUserDto) {
     try {
-      const findUser = await this.findByEmail(createUserDto.email, true);
+      const findUser = await this.findByAuthId(createUserDto.auth_id, true);
 
       if (findUser.data) {
         throw new BadRequestException('User already registered!');
@@ -216,6 +236,9 @@ export class UserService {
 
       // create user default leaderboards
       await this.leaderBoardService.createUserLeaderBoards(created.id);
+
+      // create user default daily-reward-progress
+      await this.rewardProgressService.create({ user_id: created.id });
 
       return {
         message: 'User created successfully',
@@ -244,17 +267,18 @@ export class UserService {
         );
       }
 
-      const data: findByIdResType = {
+      const data: UserDocType = {
         id: updated.id,
         first_name: updated.first_name,
         last_name: updated.last_name,
-        email: updated.email,
-        email_verified: updated.email_verified,
+        auth_id: updated.auth_id,
+        auth_id_verified: updated.auth_id_verified,
         picture: updated.picture,
         avatar_id: updated.avatar_id,
         totalCoins: updated.totalCoins,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
+        acc_status: updated.acc_status,
         live_status: updated.live_status,
       };
 

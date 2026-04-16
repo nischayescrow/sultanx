@@ -13,6 +13,7 @@ import { AuthService } from './auth.service';
 import type { Request } from 'express';
 import { CreateUserDto } from '../user/dto/create-user.dto';
 import { EmailLoginDto } from './dto/emailLogin.dto';
+import { EmailSignupDto } from './dto/emailSignup.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -32,8 +33,8 @@ export class AuthController {
 
   @Post('signup/email')
   @HttpCode(HttpStatus.CREATED)
-  async signupWithEmail(@Body() createUserDto: CreateUserDto) {
-    return this.authService.singupWithEmail(createUserDto);
+  async signupWithEmail(@Body() emailSignupDto: EmailSignupDto) {
+    return this.authService.singupWithEmail(emailSignupDto);
   }
 
   @Get('login/google')
@@ -68,6 +69,34 @@ export class AuthController {
     }
 
     return loginRes;
+  }
+
+  @Post('login/facebook')
+  @HttpCode(HttpStatus.OK)
+  async loginWithFacebook(@Body('access_token') access_token?: string) {
+    if (!access_token) {
+      throw new UnauthorizedException('Access token required!');
+    }
+
+    const loginRes = await this.authService.loginWithFacebook(access_token);
+
+    console.log('loginRes: ', loginRes);
+
+    if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+      throw new InternalServerErrorException('Failed to login with facebook!');
+    }
+
+    return loginRes;
+  }
+
+  @Post('signup/facebook')
+  @HttpCode(HttpStatus.CREATED)
+  async signupWithFacebook(@Body('access_token') access_token?: string) {
+    if (!access_token) {
+      throw new UnauthorizedException('Access token required!');
+    }
+
+    return await this.authService.signupWithFacebook(access_token);
   }
 
   @Get('refresh')

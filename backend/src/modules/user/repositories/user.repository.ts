@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { User, UserAccStatus, UserDocument } from '../schemas/user.schema';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 
@@ -23,13 +23,13 @@ export class UserRepository {
     return await user.save();
   }
 
-  async findByEmail(email: string, all: boolean = false) {
+  async findByAuthId(auth_id: string, all: boolean = false) {
     const findQuery = all
       ? {
-          $and: [{ email }],
+          $and: [{ auth_id }],
         }
       : {
-          $and: [{ email }, { acc_status: UserAccStatus.ACTIVE }],
+          $and: [{ auth_id }, { acc_status: UserAccStatus.ACTIVE }],
         };
 
     const findUser = await this.userModel.findOne(findQuery);
@@ -112,7 +112,7 @@ export class UserRepository {
   }
 
   async findAll(): Promise<UserDocument[]> {
-    return await this.userModel.find();
+    return await this.userModel.find({});
   }
 
   async update(

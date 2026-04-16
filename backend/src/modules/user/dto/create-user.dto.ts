@@ -1,27 +1,26 @@
 import {
   IsBoolean,
-  IsEmail,
   IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
 } from 'class-validator';
-import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
+import {
+  AuthType,
+  UserAccStatus,
+  UserLiveStatus,
+} from '../schemas/user.schema';
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateUserDto {
   @IsNotEmpty()
-  @IsString()
-  first_name: string;
+  @IsEnum(AuthType)
+  auth_type: AuthType;
 
   @IsNotEmpty()
   @IsString()
-  last_name: string;
-
-  @IsNotEmpty()
-  @IsEmail()
-  email: string;
+  auth_id: string;
 
   @IsOptional()
   @IsString()
@@ -33,7 +32,15 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsBoolean()
-  email_verified?: boolean;
+  auth_id_verified?: boolean;
+
+  @IsNotEmpty()
+  @IsString()
+  first_name: string;
+
+  @IsNotEmpty()
+  @IsString()
+  last_name: string;
 
   @IsOptional()
   @IsString()

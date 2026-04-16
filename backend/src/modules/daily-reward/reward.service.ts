@@ -1,6 +1,8 @@
 import {
   BadGatewayException,
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
 } from '@nestjs/common';
 import { DailyRewardService } from './daily-reward.service';
@@ -16,6 +18,7 @@ export class RewardService {
     private readonly dailyRewardService: DailyRewardService,
     private readonly rewardHistoryService: RewardHistoryService,
     private readonly rewardProgressService: RewardProgressService,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
 

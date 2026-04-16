@@ -8,6 +8,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { FriendReqModule } from '../friend-req/friend-req.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { GamemodeModule } from '../gamemode/gamemode.module';
+import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
     forwardRef(() => FriendReqModule),
     forwardRef(() => LeaderboardModule),
     GamemodeModule,
+    forwardRef(() => DailyRewardModule),
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],
