@@ -23,6 +23,16 @@ export class FeedbackService {
 
   async findById(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`userFeedbackData:${id}`);
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: FeedbackDocType = JSON.parse(getDataFromRedis);
+
+        return { data };
+      }
+
       const findFeedback = await this.feedbackRepo.findById(id);
 
       // console.log('findById', findFeedback);
@@ -55,6 +65,14 @@ export class FeedbackService {
         updatedAt: findFeedback.updatedAt,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `userFeedbackData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -66,6 +84,18 @@ export class FeedbackService {
 
   async findByUserId(user_id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `userFeedbackData:user:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: FeedbackDocType[] = JSON.parse(getDataFromRedis);
+
+        return { data };
+      }
+
       let data: FeedbackDocType[] = [];
 
       const findFeedback = await this.feedbackRepo.findByUserId(user_id);
@@ -104,6 +134,14 @@ export class FeedbackService {
           }),
         );
       }
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `userFeedbackData:user:${user_id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return {
         data,
@@ -257,6 +295,9 @@ export class FeedbackService {
         user_id: new Types.ObjectId(user_id),
       });
 
+      //Remove data in redis
+      await this.redis.del(`userFeedbackData:user:${user_id}`);
+
       return {
         message: 'Feedback created successfully',
       };
@@ -272,6 +313,12 @@ export class FeedbackService {
 
       await this.feedbackRepo.update(id, updateFeedbackDto);
 
+      //Remove data in redis
+      await this.redis.del(`userFeedbackData:${findFeedBack.data.id}`);
+      await this.redis.del(
+        `userFeedbackData:user:${findFeedBack.data.user_id}`,
+      );
+
       return {
         message: 'Feedback updated successfully',
       };
@@ -286,6 +333,12 @@ export class FeedbackService {
       const findFeedBack = await this.findById(id);
 
       await this.feedbackRepo.delete(id);
+
+      //Remove data in redis
+      await this.redis.del(`userFeedbackData:${findFeedBack.data.id}`);
+      await this.redis.del(
+        `userFeedbackData:user:${findFeedBack.data.user_id}`,
+      );
 
       return {
         message: 'Feedback deleted successfully',

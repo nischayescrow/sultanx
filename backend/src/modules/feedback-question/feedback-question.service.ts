@@ -22,6 +22,16 @@ export class FeedbackQuestionService {
 
   async findById(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`feedbackQueData:${id}`);
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: FeedbackQueDoc = JSON.parse(getDataFromRedis);
+
+        return { data };
+      }
+
       const findQuestion = await this.feedbackQuestionRepo.findById(id);
 
       // console.log('findById', findConfig);
@@ -38,6 +48,14 @@ export class FeedbackQuestionService {
         updatedAt: findQuestion.updatedAt,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `feedbackQueData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -49,6 +67,18 @@ export class FeedbackQuestionService {
 
   async findAll(limit: number = 10, page: number = 0, all: boolean = false) {
     try {
+      if (all) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redis.get(`feedbackQueData:all`);
+
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
+
+          return { data, total: data.length, page, limit };
+        }
+      }
+
       const findQuestion = await this.feedbackQuestionRepo.findAll(
         limit,
         page,
@@ -65,13 +95,21 @@ export class FeedbackQuestionService {
           limit,
         };
       } else {
-        const data = findQuestion.data.map((que) => ({
+        const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
           id: que.id,
           question: que.question,
           isActive: que.isActive,
           createdAt: que.createdAt,
           updatedAt: que.updatedAt,
         }));
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `feedbackQueData:all`,
+          JSON.stringify(data),
+          'EX',
+          4 * 60 * 60,
+        );
 
         return {
           data,
@@ -137,6 +175,9 @@ export class FeedbackQuestionService {
 
       await this.feedbackQuestionRepo.create(CreateFeedbackQuestionDto);
 
+      //remove data in redis
+      await this.redis.del(`feedbackQueData:all`);
+
       return {
         message: 'Feedback Question created successfully',
       };
@@ -165,6 +206,10 @@ export class FeedbackQuestionService {
 
       await this.feedbackQuestionRepo.update(id, updateFeedbackQuestionDto);
 
+      //remove data in redis
+      await this.redis.del(`feedbackQueData:all`);
+      await this.redis.del(`feedbackQueData:${findQuestion.data.id}`);
+
       return {
         message: 'Feedback question updated successfully',
       };
@@ -176,9 +221,13 @@ export class FeedbackQuestionService {
 
   async deleteById(id: string) {
     try {
-      await this.findById(id);
+      const findQuestion = await this.findById(id);
 
       await this.feedbackQuestionRepo.delete(id);
+
+      //remove data in redis
+      await this.redis.del(`feedbackQueData:all`);
+      await this.redis.del(`feedbackQueData:${findQuestion.data.id}`);
 
       return {
         message: 'Feedback question deleted successfully',
