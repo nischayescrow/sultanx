@@ -202,7 +202,7 @@ export class AuthService {
 
       // Create user
       await this.userService.create({
-        auth_type: AuthType.FACEBOOK,
+        auth_type: AuthType.GOOGLE,
         auth_id: userData.id,
         first_name: userData.first_name,
         last_name: userData.last_name,
