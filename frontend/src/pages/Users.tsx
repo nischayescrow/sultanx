@@ -240,6 +240,7 @@ const Users = () => {
   };
 
   useEffect(() => {
+    console.log("Socket try to connect....");
     connectSocket(access_token as string);
 
     function onConnect() {
@@ -250,10 +251,15 @@ const Users = () => {
       console.log("Socket disconnected");
       setIsConnected(false);
     }
+    function onConnError(err: any) {
+      console.log("Socket connection error: ", err);
+      setIsConnected(false);
+    }
 
     if (socket) {
       socket.on("connect", onConnect);
       socket.on("disconnect", onDisconnect);
+      socket.on("connect_error", onConnError);
       socket.on("user:status:response", updateUsersStatus);
     }
 
@@ -261,6 +267,7 @@ const Users = () => {
       if (socket) {
         socket.off("connect", onConnect);
         socket.off("disconnect", onDisconnect);
+        socket.off("connect_error", onConnError);
         socket.off("user:status:response", updateUsersStatus);
         socket.disconnect();
       }
