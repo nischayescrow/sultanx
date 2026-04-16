@@ -1,5 +1,4 @@
 import toast from "react-hot-toast";
-import { FiPlus } from "react-icons/fi";
 import { LuFilter } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
@@ -12,21 +11,6 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
-import ActionButtons from "../components/ui/ActionButtons";
-import {
-  addQuestion,
-  deleteQuestion,
-  editQuestion,
-  fetchQuestionById,
-  searchQuestions,
-} from "../features/feedback-question/services/feedback-question.service";
-import type { FeedbackQueDoc } from "../features/feedback-question/types/feedback-question.type";
-import {
-  AddQuestionSchema,
-  EditQuestionSchema,
-  type AddQuestionSchemaType,
-} from "../features/feedback-question/schemas/feedback-question.schema";
-import Switch from "@mui/material/Switch";
 import {
   deleteFeedback,
   editFeedback,
@@ -38,7 +22,10 @@ import {
   type EditFeedbackSchemaType,
 } from "../features/user-feedback/schemas/feedback.schema";
 import { FaTrash } from "react-icons/fa";
-import type { EditFeedbackPayload } from "../features/user-feedback/types/feedback.type";
+import type {
+  EditFeedbackPayload,
+  FeedbackDocType,
+} from "../features/user-feedback/types/feedback.type";
 
 const UserFeedback = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -52,8 +39,8 @@ const UserFeedback = () => {
     page: 0,
     pageSize: 5,
   });
-  const [feedbacks, setFeedbacks] = useState<FeedbackQueDoc[]>([]);
-  const [addDialog, setAddDialog] = useState(false);
+  const [feedbacks, setFeedbacks] = useState<FeedbackDocType[]>([]);
+  // const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
     actionType: "view" | "edit" | "delete" | null;

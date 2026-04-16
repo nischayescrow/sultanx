@@ -1,7 +1,15 @@
-export interface FeedbackQueDoc {
-  id: string;
+export interface QuestionsType {
+  question_id: string;
   question: string;
-  isActive: boolean;
+  answer: string;
+}
+
+export interface FeedbackDocType {
+  id: string;
+  user_id: string;
+  rating: number;
+  description: string;
+  questions: QuestionsType[];
   createdAt: Date;
   updatedAt: Date;
 }
