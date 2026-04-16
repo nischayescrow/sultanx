@@ -280,7 +280,7 @@ const Users = () => {
       clearInterval(liveStatusTimerRef);
     }
 
-    // console.log("isConnected: ", isConnected);
+    console.log("isConnected: ", isConnected);
 
     if (users.length > 0 && isConnected) {
       liveStatusTimerRef = setInterval(() => {
