@@ -18,8 +18,8 @@ export class Feedback {
   @Prop({ type: SchemaTypes.Mixed, default: {} })
   questions: Record<string, string>;
 
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export type FeedbackDocument = HydratedDocument<Feedback>;

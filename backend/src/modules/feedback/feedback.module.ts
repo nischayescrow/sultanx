@@ -4,18 +4,17 @@ import { FeedbackController } from './feedback.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Feedback, FeedbackSchema } from './schemas/feedback.schema';
 import { FeedbackRepository } from './repositories/feedback.repository';
-import { FeedbackQuetionRepository } from './repositories/feedback-question.repository';
-import { FeedbackQuestion, FeedbackQuestionSchema } from './schemas/feedback-question.schema';
+import { FeedbackQuestionModule } from '../feedback-question/feedback-question.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Feedback.name, schema: FeedbackSchema },
-      { name: FeedbackQuestion.name, schema: FeedbackQuestionSchema },
     ]),
+    FeedbackQuestionModule,
   ],
   controllers: [FeedbackController],
-  providers: [FeedbackService, FeedbackRepository, FeedbackQuetionRepository],
+  providers: [FeedbackService, FeedbackRepository],
   exports: [FeedbackService],
 })
 export class FeedbackModule {}

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import { Feedback, FeedbackDocument } from '../schemas/feedback.schema';
 import { UpdateFeedbackDto } from '../dto/create-feedback.dto';
 import { toDotNotation } from '@/utils/helperFunctions';
@@ -41,10 +41,6 @@ export class FeedbackRepository {
     return await this.feedbackModel
       .find({ user_id: id })
       .sort({ updatedAt: -1 });
-  }
-
-  async findAll(): Promise<FeedbackDocument[]> {
-    return await this.feedbackModel.find({});
   }
 
   async update(

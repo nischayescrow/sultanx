@@ -1,10 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
   FeedbackQuestion,
   FeedbackQuestionDocument,
-} from '../schemas/feedback-question.schema';
+} from '../schemas/feedbackQue.schema';
 
 @Injectable()
 export class FeedbackQuetionRepository {
@@ -12,7 +12,6 @@ export class FeedbackQuetionRepository {
     @InjectModel(FeedbackQuestion.name)
     private feedbackQuestionModel: Model<FeedbackQuestionDocument>,
   ) {}
-
   async findById(id: string): Promise<FeedbackQuestionDocument | null> {
     const isObjectId = isObjectIdOrHexString(id);
 
@@ -33,13 +32,25 @@ export class FeedbackQuetionRepository {
     return await this.feedbackQuestionModel.findOne({ question: que });
   }
 
-  async findAll(): Promise<{
+  async findAll(
+    limit: number = 10,
+    page: number = 0,
+    all: boolean = false,
+  ): Promise<{
     data: FeedbackQuestionDocument[];
+    total: number;
   }> {
-    const questions = await this.feedbackQuestionModel.find({ isActive: true });
+    const skip = page * limit;
+
+    const questions = all
+      ? await this.feedbackQuestionModel.find({})
+      : await this.feedbackQuestionModel.find({}).limit(limit).skip(skip);
+
+    const totalQuestions = await this.feedbackQuestionModel.countDocuments({});
 
     return {
       data: questions,
+      total: totalQuestions,
     };
   }
 }

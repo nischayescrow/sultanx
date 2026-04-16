@@ -10,6 +10,7 @@ import {
   HttpStatus,
   UnauthorizedException,
   Req,
+  Query,
 } from '@nestjs/common';
 import { FeedbackService } from './feedback.service';
 import {
@@ -18,7 +19,7 @@ import {
 } from './dto/create-feedback.dto';
 import type { Request } from 'express';
 
-@Controller('feedback')
+@Controller('admin/feedback')
 export class FeedbackController {
   constructor(private readonly feedbackService: FeedbackService) {}
 
@@ -57,11 +58,5 @@ export class FeedbackController {
   @HttpCode(HttpStatus.OK)
   deleteById(@Param('id') id: string) {
     return this.feedbackService.deleteById(id.trim());
-  }
-
-  @Get('questions')
-  @HttpCode(HttpStatus.OK)
-  getAllQuestions() {
-    return this.feedbackService.getAllQuestions();
   }
 }

@@ -35,6 +35,7 @@ import { TasksModule } from './modules/tasks/tasks.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FirebaseModule } from './modules/firebase/firebase.module';
 import { PushNotificationModule } from './modules/push-notification/push-notification.module';
+import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
 
 @Module({
   imports: [
@@ -92,6 +93,7 @@ import { PushNotificationModule } from './modules/push-notification/push-notific
     GameOpenModule,
     GameSettingModule,
     FeedbackModule,
+    FeedbackQuestionModule,
     GamemodeModule,
     MatchHistoryModule,
     LeaderboardModule,
