@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
 import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
 import { RewardDoc } from './types/daily-reward.type';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class DailyRewardService {
@@ -83,39 +85,6 @@ export class DailyRewardService {
 
       return {
         data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async findAll(limit: number = 10, page: number = 1, all: boolean = false) {
-    try {
-      const findDocs = await this.dailyRewardRepo.findAll(limit, page, all);
-
-      // console.log(findDocs);
-
-      if (!findDocs || !findDocs.data || findDocs.data.length <= 0) {
-        return { data: [], total: 0, page, limit };
-      }
-
-      const data: RewardDoc[] = findDocs.data.map((doc) => {
-        return {
-          id: doc.id,
-          isActive: doc.isActive,
-          version: doc.version,
-          rewards: doc.rewards,
-          createdAt: doc.createdAt,
-          updatedAt: doc.updatedAt,
-        };
-      });
-
-      return {
-        data,
-        total: findDocs.total,
-        page,
-        limit,
       };
     } catch (error) {
       console.log(error);

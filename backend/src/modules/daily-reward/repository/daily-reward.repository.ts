@@ -56,21 +56,11 @@ export class DailyRewardRepository {
     return doc;
   }
 
-  async findAll(
-    limit: number = 10,
-    page: number = 0,
-    all: boolean = false,
-  ): Promise<{ data: DailyRewardDocument[]; total: number }> {
-    const skip = page * limit;
-    const totalDocs = await this.dailyRewardModel.countDocuments({});
-
-    const data = all
-      ? await this.dailyRewardModel.find({})
-      : await this.dailyRewardModel.find({}).limit(limit).skip(skip);
+  async findAll(): Promise<{ data: DailyRewardDocument[] }> {
+    const data = await this.dailyRewardModel.find({});
 
     return {
       data,
-      total: totalDocs,
     };
   }
 }

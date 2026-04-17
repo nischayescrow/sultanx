@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import type { Request } from 'express';
-import { CreateUserDto } from '../user/dto/create-user.dto';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 
@@ -133,6 +132,6 @@ export class AuthController {
       throw new UnauthorizedException('Session expired, Please login again!');
     }
 
-    return this.authService.logout(req.user.id);
+    return await this.authService.logout(req.user.id);
   }
 }
