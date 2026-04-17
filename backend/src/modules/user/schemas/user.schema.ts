@@ -14,24 +14,36 @@ export enum UserLiveStatus {
   IN_PRIVATE_ROOM = 3,
 }
 
+export enum AuthType {
+  GOOGLE = 0,
+  FACEBOOK = 1,
+  EMAIL = 2,
+}
+
 @Schema({
   timestamps: true,
 })
 export class User {
+  @Prop({ type: Number, enum: AuthType, default: null })
+  auth_type: number;
+
+  @Prop({ type: String, required: true, unique: true, trim: true })
+  auth_id: string;
+
+  @Prop({ type: String, trim: true, default: null })
+  password: string;
+
+  @Prop({ type: String, trim: true, default: null })
+  fcmToken: string;
+
+  @Prop({ type: Boolean, default: false })
+  auth_id_verified: boolean;
+
   @Prop({ type: String, required: true, trim: true })
   first_name: string;
 
   @Prop({ type: String, required: true, trim: true })
   last_name: string;
-
-  @Prop({ type: String, required: true, unique: true, trim: true })
-  email: string;
-
-  @Prop({ type: String, trim: true, default: null })
-  password: string;
-
-  @Prop({ type: Boolean, default: false })
-  email_verified: boolean;
 
   @Prop({ type: String, default: null })
   picture: string;

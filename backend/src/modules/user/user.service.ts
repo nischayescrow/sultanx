@@ -6,20 +6,18 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { CreateUserDto } from './dto/create-user.dto';
+import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserAccStatus } from './schemas/user.schema';
-import { UpdateUserDto } from './dto/update-user.dto';
 import * as bcrypt from 'bcrypt';
-import { findByIdResType } from './types/user.type';
+import { SearchUserDocType, UserDocType } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
 import Redis from 'ioredis';
 import { isObjectIdOrHexString } from 'mongoose';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
-import { GamemodeService } from '../gamemode/gamemode.service';
-import { LeaderboardScope } from '../leaderboard/schemas/leaderboard.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
+import { RewardProgressService } from '../daily-reward/reward-progress.service';
 
 @Injectable()
 export class UserService {
@@ -30,10 +28,11 @@ export class UserService {
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => LeaderboardService))
     private readonly leaderBoardService: LeaderboardService,
-    private readonly gameModeService: GamemodeService,
+    @Inject(forwardRef(() => RewardProgressService))
+    private readonly rewardProgressService: RewardProgressService,
   ) {}
 
-  async findById(id: string): Promise<{ data: findByIdResType | null }> {
+  async findById(id: string): Promise<{ data: UserDocType | null }> {
     try {
       // console.log('findUser-findById-Id:', id);
       const isObjectId = isObjectIdOrHexString(id);
@@ -46,7 +45,7 @@ export class UserService {
       const getDataFromRedis = await this.redis.get(`userData:${id}`);
 
       if (getDataFromRedis) {
-        const data: findByIdResType = JSON.parse(getDataFromRedis);
+        const data: UserDocType = JSON.parse(getDataFromRedis);
         console.log('From redis: ', data);
 
         return { data };
@@ -60,12 +59,12 @@ export class UserService {
         return { data: null };
       }
 
-      let data: findByIdResType = {
+      let data: UserDocType = {
         id: findUser.id,
         first_name: findUser.first_name,
         last_name: findUser.last_name,
-        email: findUser.email,
-        email_verified: findUser.email_verified,
+        auth_id: findUser.auth_id,
+        auth_id_verified: findUser.auth_id_verified,
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
@@ -90,9 +89,9 @@ export class UserService {
     }
   }
 
-  async findByEmail(email: string, pass: boolean = false) {
+  async findByAuthId(auth_id: string, pass: boolean = false) {
     try {
-      const findUser = await this.userRepo.findByEmail(email);
+      const findUser = await this.userRepo.findByAuthId(auth_id);
 
       if (!findUser) {
         return { data: null };
@@ -100,12 +99,12 @@ export class UserService {
 
       // console.log('findUser', findUser);
 
-      let data: findByIdResType = {
+      let data: UserDocType = {
         id: findUser.id,
         first_name: findUser.first_name,
         last_name: findUser.last_name,
-        email: findUser.email,
-        email_verified: findUser.email_verified,
+        auth_id: findUser.auth_id,
+        auth_id_verified: findUser.auth_id_verified,
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
@@ -115,7 +114,7 @@ export class UserService {
         live_status: findUser.live_status,
       };
 
-      //Store data in redis for 4 hr
+      //Store user data in redis for 4 hr
       await this.redis.set(
         `userData:${findUser.id}`,
         JSON.stringify(data),
@@ -142,13 +141,13 @@ export class UserService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data = findUsers.users.map((usr) => {
+      const data: SearchUserDocType[] = findUsers.users.map((usr) => {
         return {
           id: usr.id,
           first_name: usr.first_name,
           last_name: usr.last_name,
-          email: usr.email,
-          email_verified: usr.email_verified,
+          auth_id: usr.auth_id,
+          auth_id_verified: usr.auth_id_verified,
           picture: usr.picture,
           avatar_id: usr.avatar_id,
           acc_status: usr.acc_status,
@@ -170,7 +169,7 @@ export class UserService {
 
   async create(createUserDto: CreateUserDto) {
     try {
-      const findUser = await this.findByEmail(createUserDto.email, true);
+      const findUser = await this.findByAuthId(createUserDto.auth_id, true);
 
       if (findUser.data) {
         throw new BadRequestException('User already registered!');
@@ -191,6 +190,9 @@ export class UserService {
 
       // create user default leaderboards
       await this.leaderBoardService.createUserLeaderBoards(created.id);
+
+      // create user default daily-reward-progress
+      await this.rewardProgressService.create({ user_id: created.id });
 
       return {
         message: 'User created successfully',
@@ -219,17 +221,18 @@ export class UserService {
         );
       }
 
-      const data: findByIdResType = {
+      const data: UserDocType = {
         id: updated.id,
         first_name: updated.first_name,
         last_name: updated.last_name,
-        email: updated.email,
-        email_verified: updated.email_verified,
+        auth_id: updated.auth_id,
+        auth_id_verified: updated.auth_id_verified,
         picture: updated.picture,
         avatar_id: updated.avatar_id,
         totalCoins: updated.totalCoins,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
+        acc_status: updated.acc_status,
         live_status: updated.live_status,
       };
 
@@ -287,5 +290,27 @@ export class UserService {
       socket_id: socket,
       live_status: user.data.live_status,
     };
+  }
+
+  async getUserFcmToken(id: string): Promise<string | null> {
+    try {
+      const isObjectId = isObjectIdOrHexString(id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid user id!');
+      }
+
+      const findUser = await this.userRepo.findById(id);
+
+      // console.log('findUser-findById', findUser);
+
+      if (!findUser) {
+        throw new NotFoundException('User do not found!');
+      }
+      return findUser.fcmToken;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 }

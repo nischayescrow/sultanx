@@ -2,26 +2,29 @@ import {
   BadRequestException,
   Inject,
   Injectable,
-  InternalServerErrorException,
   UnauthorizedException,
 } from '@nestjs/common';
-import axios from 'axios';
 import { UserService } from '../user/user.service';
 import { TokenService } from './token.service';
 import {
   LoginUserRes,
+  NewSessionResType,
   SessionHash,
   SessionStatus,
   verifySessionRes,
 } from './types/auth.type';
-import { UserAccStatus } from '../user/schemas/user.schema';
-import { CreateUserDto } from '../user/dto/create-user.dto';
+import {
+  AuthType,
+  UserAccStatus,
+  UserLiveStatus,
+} from '../user/schemas/user.schema';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import * as bcrypt from 'bcrypt';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { randomUUID } from 'crypto';
-import { findByIdResType } from '../user/types/user.type';
+import { EmailSignupDto } from './dto/emailSignup.dto';
+import { UserDocType } from '../user/types/user.type';
 
 @Injectable()
 export class AuthService {
@@ -72,10 +75,55 @@ export class AuthService {
     }
   }
 
-  async singupWithEmail(createUserDto: CreateUserDto) {
+  async createSession(user_id: string): Promise<NewSessionResType> {
+    const createdSession = randomUUID();
+
+    const access_token = await this.tokenService.signAccessToken({
+      session_id: createdSession,
+      user_id: user_id,
+    });
+
+    const refresh_token = await this.tokenService.signRefreshToken({
+      session_id: createdSession,
+      user_id: user_id,
+    });
+
+    const refresh_token_expires = new Date(
+      Date.now() + 7 * 24 * 60 * 60 * 1000,
+    );
+
+    const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
+    // console.log('refresh_token_hashed: ', refresh_token_hashed);
+
+    //Store session data in redis
+    await this.redis.hset(`sessions:${user_id}`, {
+      session_id: createdSession,
+      user_id: user_id,
+      hashedToken: refresh_token_hashed,
+      status: SessionStatus.ACTIVE,
+      createdAt: Date.now(),
+      expiresAt: refresh_token_expires,
+    });
+
+    await this.redis.pexpire(`sessions:${user_id}`, 7 * 24 * 60 * 60 * 1000);
+
+    return {
+      session_id: createdSession,
+      access_token,
+      refresh_token,
+    };
+  }
+
+  async singupWithEmail(createUserDto: EmailSignupDto) {
     try {
       // Create user
-      const createUserRes = await this.userService.create(createUserDto);
+      const createUserRes = await this.userService.create({
+        auth_type: AuthType.EMAIL,
+        auth_id: createUserDto.email,
+        password: createUserDto.password,
+        first_name: createUserDto.first_name,
+        last_name: createUserDto.last_name,
+      });
 
       // console.log('createUserRes: ', createUserRes);
 
@@ -90,7 +138,7 @@ export class AuthService {
 
   async loginWithEmail(emailLoginDto: EmailLoginDto): Promise<LoginUserRes> {
     try {
-      let findUser = await this.userService.findByEmail(
+      let findUser = await this.userService.findByAuthId(
         emailLoginDto.email,
         true,
       );
@@ -115,52 +163,32 @@ export class AuthService {
         throw new UnauthorizedException('Incorrect credentials!');
       }
 
-      const createdSession = randomUUID();
-
-      const access_token = await this.tokenService.signAccessToken({
-        session_id: createdSession,
-        user_id: findUser.data.id,
-      });
-
-      const refresh_token = await this.tokenService.signRefreshToken({
-        session_id: createdSession,
-        user_id: findUser.data.id,
-      });
-
-      const refresh_token_expires = new Date(
-        Date.now() + 7 * 24 * 60 * 60 * 1000,
+      const { access_token, refresh_token } = await this.createSession(
+        findUser.data.id,
       );
 
-      const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
-      // console.log('refresh_token_hashed: ', refresh_token_hashed);
-
-      //Store session data in redis
-      await this.redis.hset(`sessions:${findUser.data.id}`, {
-        session_id: createdSession,
-        user_id: findUser.data.id,
-        hashedToken: refresh_token_hashed,
-        status: SessionStatus.ACTIVE,
-        createdAt: Date.now(),
-        expiresAt: refresh_token_expires,
-      });
-
-      await this.redis.pexpire(
-        `sessions:${findUser.data.id}`,
-        7 * 24 * 60 * 60 * 1000,
-      );
-
-      const data: findByIdResType = {
+      let data: UserDocType = {
         id: findUser.data.id,
         first_name: findUser.data.first_name,
         last_name: findUser.data.last_name,
-        email: findUser.data.email,
-        email_verified: findUser.data.email_verified,
+        auth_id: findUser.data.auth_id,
+        auth_id_verified: findUser.data.auth_id_verified,
         picture: findUser.data.picture,
         avatar_id: findUser.data.avatar_id,
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
+        totalDriftScore: findUser.data.totalDriftScore,
+        acc_status: findUser.data.acc_status,
         live_status: findUser.data.live_status,
       };
+
+      //Update & Store user data in redis for 4 hr
+      await this.redis.set(
+        `userData:${data.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return {
         message: 'You have logged in successfully',
@@ -177,6 +205,10 @@ export class AuthService {
   async logout(user_id: string) {
     try {
       await this.redis.del(`sessions:${user_id}`);
+
+      await this.userService.updateById(user_id, {
+        live_status: UserLiveStatus.OFFLINE,
+      });
 
       return {
         status: true,
@@ -221,48 +253,33 @@ export class AuthService {
         throw new UnauthorizedException();
       }
 
-      const new_access_token = await this.tokenService.signAccessToken({
-        session_id: userData.session.session_id,
-        user_id: userData.user.id,
-      });
+      const {
+        access_token: new_access_token,
+        refresh_token: new_refresh_token,
+      } = await this.createSession(userData.user.id);
 
-      const new_refresh_token = await this.tokenService.signRefreshToken({
-        session_id: userData.session.session_id,
-        user_id: userData.user.id,
-      });
-
-      const refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
-
-      const refresh_token_expires = new Date(
-        Date.now() + 7 * 24 * 60 * 60 * 1000,
-      );
-
-      await this.redis.hset(`sessions:${userData.user.id}`, {
-        session_id: userData.session.session_id,
-        user_id: userData.user.id,
-        hashedToken: refresh_token_hashed,
-        status: SessionStatus.ACTIVE,
-        createdAt: Date.now(),
-        expiresAt: refresh_token_expires,
-      });
-
-      await this.redis.pexpire(
-        `sessions:${userData.user.id}`,
-        7 * 24 * 60 * 60 * 1000,
-      );
-
-      const data: findByIdResType = {
+      const data: UserDocType = {
         id: userData.user.id,
         first_name: userData.user.first_name,
         last_name: userData.user.last_name,
-        email: userData.user.email,
-        email_verified: userData.user.email_verified,
+        auth_id: userData.user.auth_id,
+        auth_id_verified: userData.user.auth_id_verified,
         picture: userData.user.picture,
         avatar_id: userData.user.avatar_id,
         totalCoins: userData.user.totalCoins,
         totalXp: userData.user.totalXp,
+        totalDriftScore: userData.user.totalDriftScore,
+        acc_status: userData.user.acc_status,
         live_status: userData.user.live_status,
       };
+
+      //Update & Store user data in redis for 4 hr
+      await this.redis.set(
+        `userData:${data.id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return {
         message: 'You have logged in successfully',

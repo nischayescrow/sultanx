@@ -1,8 +1,8 @@
-import { findByIdResType } from '@/modules/user/types/user.type';
+import { UserDocType } from '@/modules/user/types/user.type';
 
 export interface LoginUserRes {
   message: string;
-  data: findByIdResType;
+  data: UserDocType;
   access_token: string;
   refresh_token: string;
 }
@@ -30,5 +30,11 @@ export interface SessionHash {
 
 export interface verifySessionRes {
   session: SessionHash;
-  user: findByIdResType;
+  user: UserDocType;
+}
+
+export interface NewSessionResType {
+  session_id: string;
+  access_token: string;
+  refresh_token: string;
 }

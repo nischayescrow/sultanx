@@ -1,12 +1,12 @@
 import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
 
-export interface findByIdResType {
+export interface UserDocType {
   id: string;
   first_name: string;
   last_name: string;
-  email: string;
+  auth_id: string;
+  auth_id_verified?: boolean;
   password?: string;
-  email_verified?: boolean;
   picture?: string;
   avatar_id?: number;
   totalCoins?: number;
@@ -18,9 +18,14 @@ export interface findByIdResType {
   updatedAt?: Date;
 }
 
-export enum UserOnlineStatus {
-  OFFLINE = 0,
-  ONLINE = 1,
-  IN_GAME = 2,
-  IN_PRIVATE_ROOM = 3,
+export interface SearchUserDocType {
+  id: string;
+  first_name: string;
+  last_name: string;
+  auth_id: string;
+  auth_id_verified: boolean;
+  picture: string;
+  avatar_id: number;
+  acc_status: UserAccStatus;
+  live_status: UserLiveStatus;
 }

@@ -7,6 +7,7 @@ import { UserRepository } from './repositories/user.repository';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     forwardRef(() => LeaderboardModule),
     GamemodeModule,
     forwardRef(() => GameSettingModule),
+    forwardRef(() => DailyRewardModule),
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

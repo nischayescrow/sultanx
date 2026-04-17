@@ -20,8 +20,12 @@ export class UserRepository {
     return await user.save();
   }
 
-  async findByEmail(email: string) {
-    const findUser = await this.userModel.findOne({ email });
+  async findByAuthId(auth_id: string) {
+    const findQuery = {
+      $and: [{ auth_id }],
+    };
+
+    const findUser = await this.userModel.findOne(findQuery);
 
     if (!findUser) {
       return null;

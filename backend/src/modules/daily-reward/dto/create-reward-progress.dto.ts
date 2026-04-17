@@ -5,6 +5,7 @@ import {
   IsDate,
   IsNotEmpty,
   IsNumber,
+  IsOptional,
   IsString,
   Max,
   Min,
@@ -15,28 +16,28 @@ export class CreateRewardProgressDto {
   @IsString()
   user_id: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  cycle_id: string;
+  cycle_id?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsNumber()
   @Min(1)
   @Max(7)
-  currentDay: number;
+  currentDay?: number;
 
-  @IsNotEmpty()
+  @IsOptional()
   @Type(() => Date)
   @IsDate()
-  lastClaimedAt: Date;
+  lastClaimedAt?: Date;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsNumber()
-  streak: number;
+  streak?: number;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsBoolean()
-  claimedToday: boolean;
+  claimedToday?: boolean;
 }
 
 export class UpdateRewardProgressDto extends PartialType(

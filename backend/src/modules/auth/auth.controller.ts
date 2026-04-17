@@ -12,8 +12,8 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import type { Request, Response } from 'express';
-import { CreateUserDto } from '../user/dto/create-user.dto';
 import { EmailLoginDto } from './dto/emailLogin.dto';
+import { EmailSignupDto } from './dto/emailSignup.dto';
 
 @Controller('admin/auth')
 export class AuthController {
@@ -29,8 +29,8 @@ export class AuthController {
 
   @Post('signup/email')
   @HttpCode(HttpStatus.CREATED)
-  async signupWithEmail(@Body() createUserDto: CreateUserDto) {
-    return this.authService.singupWithEmail(createUserDto);
+  async signupWithEmail(@Body() emailSignupDto: EmailSignupDto) {
+    return this.authService.singupWithEmail(emailSignupDto);
   }
 
   @Post('login/email')
