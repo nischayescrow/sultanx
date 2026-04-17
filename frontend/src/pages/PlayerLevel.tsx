@@ -648,7 +648,7 @@ const PlayerLevel = () => {
                   name="status"
                   control={editLevelControl}
                   render={({ field: { onChange, value, name } }) => (
-                    <FormControl fullWidth>
+                    <FormControl fullWidth size="small">
                       <InputLabel id="mode-status-select-label">
                         Level Status
                       </InputLabel>
@@ -657,7 +657,7 @@ const PlayerLevel = () => {
                         labelId="mode-status-select-label"
                         id="mode-status-select"
                         value={value}
-                        label="Mode Status"
+                        label="Level Status"
                         onChange={onChange}
                         disabled={adding}
                       >

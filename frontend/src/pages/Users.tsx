@@ -19,6 +19,7 @@ import TextField from "@mui/material/TextField";
 import { Controller, useForm } from "react-hook-form";
 
 import {
+  AuthType,
   SignUpSchema,
   type SignUpSchemaType,
 } from "../features/auth/schemas/auth.schema";
@@ -102,15 +103,28 @@ const Users = () => {
     { field: "first_name", headerName: "First name", width: 130 },
     { field: "last_name", headerName: "Last name", width: 130 },
     {
-      field: "email",
-      headerName: "Email",
+      field: "auth_id",
+      headerName: "Auth Id",
       type: "string",
       width: 200,
     },
     {
-      field: "email_verified",
-      headerName: "Email verified",
-      type: "boolean",
+      field: "auth_type",
+      headerName: "Auth Type",
+      width: 150,
+      headerAlign: "left",
+      align: "left",
+      renderCell: ({ value }) => (
+        <>
+          {value === AuthType.GOOGLE && <p className="">Google Signup</p>}
+          {value === AuthType.FACEBOOK && <p className="">Facebook Signup</p>}
+          {value === AuthType.EMAIL && <p className="">Email Signup</p>}
+        </>
+      ),
+    },
+    {
+      field: "auth_id_verified",
+      headerName: "Auth Id verified",
       width: 130,
       renderCell: ({ value }) => (
         <>
@@ -328,7 +342,8 @@ const Users = () => {
     defaultValues: {
       first_name: `admin${random}`,
       last_name: "escrow",
-      email: `admin${random}.escrow@gmail.com`,
+      auth_type: AuthType.EMAIL,
+      auth_id: `admin${random}.escrow@gmail.com`,
       password: "Admin@2026",
     },
   });
@@ -377,7 +392,8 @@ const Users = () => {
     defaultValues: {
       first_name: "",
       last_name: "",
-      email: "",
+      auth_type: AuthType.EMAIL,
+      auth_id: "",
       password: "",
       acc_status: 0,
     },
@@ -393,9 +409,13 @@ const Users = () => {
       if (fetchUser && fetchUser.data) {
         editUserSetVal("first_name", fetchUser.data.data.first_name);
         editUserSetVal("last_name", fetchUser.data.data.last_name);
-        editUserSetVal("email", fetchUser.data.data.email);
+        editUserSetVal("auth_id", fetchUser.data.data.auth_id);
+        editUserSetVal("auth_type", fetchUser.data.data.auth_type);
         editUserSetVal("password", fetchUser.data.data.password);
-        editUserSetVal("email_verified", fetchUser.data.data.email_verified);
+        editUserSetVal(
+          "auth_id_verified",
+          fetchUser.data.data.auth_id_verified,
+        );
         editUserSetVal("acc_status", fetchUser.data.data.acc_status);
       }
     }
@@ -625,10 +645,43 @@ const Users = () => {
             />
           </div>
 
-          {/* Email */}
+          {/* Auth Type */}
           <div className="mb-3">
             <Controller
-              name="email"
+              name="auth_type"
+              control={addUserControl}
+              render={({ field: { onChange, value, name } }) => (
+                <FormControl fullWidth size="small">
+                  <InputLabel id="auth-type-select-label">Auth Type</InputLabel>
+                  <Select
+                    name={name}
+                    labelId="auth-type-select-label"
+                    id="auth-type-select"
+                    value={value}
+                    label="Auth Type"
+                    onChange={onChange}
+                    disabled={adding}
+                  >
+                    <MenuItem value={AuthType.GOOGLE}>Google Signup</MenuItem>
+                    <MenuItem value={AuthType.FACEBOOK}>
+                      Facebook Signup
+                    </MenuItem>
+                    <MenuItem value={AuthType.EMAIL}>Email Signup</MenuItem>
+                  </Select>
+                  <p className="min-h-5 text-sm text-red-600">
+                    {editUserError.auth_type
+                      ? editUserError.auth_type.message
+                      : ""}
+                  </p>
+                </FormControl>
+              )}
+            />
+          </div>
+
+          {/* Auth Id */}
+          <div className="mb-3">
+            <Controller
+              name="auth_id"
               control={addUserControl}
               render={({ field: { onChange, value, name } }) => (
                 <>
@@ -636,7 +689,7 @@ const Users = () => {
                     type="text"
                     fullWidth
                     size="small"
-                    label="Email"
+                    label="Auth Id"
                     variant="outlined"
                     name={name}
                     value={value}
@@ -644,7 +697,7 @@ const Users = () => {
                     disabled={adding}
                   />
                   <p className="min-h-5 text-sm text-red-600">
-                    {addUserError.email ? addUserError.email.message : ""}
+                    {addUserError.auth_id ? addUserError.auth_id.message : ""}
                   </p>
                 </>
               )}
@@ -804,10 +857,45 @@ const Users = () => {
               />
             </div>
 
-            {/* Email */}
+            {/* Auth Type */}
             <div className="mb-3">
               <Controller
-                name="email"
+                name="auth_type"
+                control={editUserControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="auth-type-select-label">
+                      Auth Type
+                    </InputLabel>
+                    <Select
+                      name={name}
+                      labelId="auth-type-select-label"
+                      id="auth-type-select"
+                      value={value}
+                      label="Auth Type"
+                      onChange={onChange}
+                      disabled={adding}
+                    >
+                      <MenuItem value={AuthType.GOOGLE}>Google Signup</MenuItem>
+                      <MenuItem value={AuthType.FACEBOOK}>
+                        Facebook Signup
+                      </MenuItem>
+                      <MenuItem value={AuthType.EMAIL}>Email Signup</MenuItem>
+                    </Select>
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editUserError.auth_type
+                        ? editUserError.auth_type.message
+                        : ""}
+                    </p>
+                  </FormControl>
+                )}
+              />
+            </div>
+
+            {/* Auth Id */}
+            <div className="mb-3">
+              <Controller
+                name="auth_id"
                 control={editUserControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -815,7 +903,7 @@ const Users = () => {
                       type="text"
                       fullWidth
                       size="small"
-                      label="Email"
+                      label="Auth Id"
                       variant="outlined"
                       name={name}
                       value={value}
@@ -823,7 +911,7 @@ const Users = () => {
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.email ? editUserError.email.message : ""}
+                      {addUserError.auth_id ? addUserError.auth_id.message : ""}
                     </p>
                   </>
                 )}
@@ -880,11 +968,11 @@ const Users = () => {
               />
             </div>
 
-            {/* Email Verified */}
+            {/* Auth id Verified */}
             <div className="mb-5 flex items-center gap-3">
-              <p className="">Email verification:</p>
+              <p className="">Auth id verification:</p>
               <Controller
-                name="email_verified"
+                name="auth_id_verified"
                 control={editUserControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -896,20 +984,22 @@ const Users = () => {
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.email ? editUserError.email.message : ""}
+                      {editUserError.auth_id_verified
+                        ? editUserError.auth_id_verified.message
+                        : ""}
                     </p>
                   </>
                 )}
               />
             </div>
 
-            {/* Status */}
+            {/* Account Status */}
             <div className="mb-3">
               <Controller
                 name="acc_status"
                 control={editUserControl}
                 render={({ field: { onChange, value, name } }) => (
-                  <FormControl fullWidth>
+                  <FormControl fullWidth size="small">
                     <InputLabel id="user-status-select-label">
                       Account Status
                     </InputLabel>
@@ -933,7 +1023,9 @@ const Users = () => {
                       </MenuItem>
                     </Select>
                     <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.email ? editUserError.email.message : ""}
+                      {editUserError.acc_status
+                        ? editUserError.acc_status.message
+                        : ""}
                     </p>
                   </FormControl>
                 )}

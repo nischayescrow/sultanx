@@ -568,7 +568,11 @@ const FeedbackQuestion = () => {
         headerText="Delete Question"
       >
         <div className="w-lg p-7">
-          <p className="mb-7 text-lg font-semibold">Are you sure?</p>
+          <p className="mb-4 text-lg font-semibold">Are you sure?</p>
+          <p className="mb-4 font-semibold text-red-600">
+            Note: If users have given the answer of this question then it might
+            break the game!!
+          </p>
 
           {/* Action buttons */}
           <div className=" flex gap-7">

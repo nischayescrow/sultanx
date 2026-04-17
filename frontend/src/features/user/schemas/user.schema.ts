@@ -22,7 +22,11 @@ export const EditUserSchema = z.object({
   //   (value) => /^[a-zA-Z]+$/.test(value),
   //   "Last name must have characters only",
   // ),
-  email: z.string().min(1, "Email is required.").email("Invalid email format"),
+  auth_type: z.number().min(0),
+  auth_id: z
+    .string()
+    .min(1, "Email is required.")
+    .email("Invalid email format"),
   password: z
     .string("Password is required.")
     .trim()
@@ -42,7 +46,7 @@ export const EditUserSchema = z.object({
       "Password must have 1 special character",
     )
     .optional(),
-  email_verified: z.boolean(),
+  auth_id_verified: z.boolean(),
   acc_status: z.number().refine((val) => [0, 1, 2, 3].includes(val)),
 });
 

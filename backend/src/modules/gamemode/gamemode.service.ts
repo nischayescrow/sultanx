@@ -152,7 +152,7 @@ export class GamemodeService {
 
       // console.log('findGameMode: ', findGameMode);
 
-      if (findGameMode && findGameMode.length > 1) {
+      if (findGameMode && findGameMode.length > 0) {
         throw new BadRequestException('Game mode with name already exist!');
       }
 

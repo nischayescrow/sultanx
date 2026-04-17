@@ -1,7 +1,7 @@
 export interface UserDoc {
   id: string;
-  email: string;
-  email_verified?: boolean;
+  auth_id: string;
+  auth_id_verified?: boolean;
   first_name: string;
   last_name?: string;
   picture?: string;

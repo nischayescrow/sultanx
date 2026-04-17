@@ -1,9 +1,14 @@
-import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
+import {
+  AuthType,
+  UserAccStatus,
+  UserLiveStatus,
+} from '../schemas/user.schema';
 
 export interface UserDocType {
   id: string;
   first_name: string;
   last_name: string;
+  auth_type?: AuthType;
   auth_id: string;
   auth_id_verified?: boolean;
   password?: string;
@@ -22,6 +27,7 @@ export interface SearchUserDocType {
   id: string;
   first_name: string;
   last_name: string;
+  auth_type?: AuthType;
   auth_id: string;
   auth_id_verified: boolean;
   picture: string;

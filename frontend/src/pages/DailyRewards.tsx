@@ -436,11 +436,11 @@ const DailyReward = () => {
     defaultValues: DailyRewardDefaultValue,
   });
 
-  const openEditDialog = async (level_id: string) => {
-    console.log("level_id: ", level_id);
+  const openEditDialog = async (reward_id: string) => {
+    console.log("reward_id: ", reward_id);
     setFetchingReward(true);
-    if (level_id) {
-      const fetchReward = await fetchRewardById(level_id);
+    if (reward_id) {
+      const fetchReward = await fetchRewardById(reward_id);
 
       if (fetchReward && fetchReward.data.data) {
         console.log("fetchReward: ", fetchReward.data.data.rewards);
@@ -1211,7 +1211,10 @@ const DailyReward = () => {
         headerText="Delete Reward"
       >
         <div className="w-lg p-7">
-          <p className="mb-7 text-lg font-semibold">Are you sure?</p>
+          <p className="mb-4 text-lg font-semibold">Are you sure?</p>
+          <p className="mb-4 text-lg font-semibold text-red-600">
+            Note: If cycle is active then deletion might break game!!
+          </p>
 
           {/* Action buttons */}
           <div className=" flex gap-7">

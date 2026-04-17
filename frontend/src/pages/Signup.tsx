@@ -4,6 +4,7 @@ import TextField from "@mui/material/TextField";
 import { Controller, useForm } from "react-hook-form";
 import { NavLink, useNavigate } from "react-router-dom";
 import {
+  AuthType,
   SignUpSchema,
   type SignUpSchemaType,
 } from "../features/auth/schemas/auth.schema";
@@ -17,6 +18,7 @@ import {
 } from "../components/common/loader/loader.slice";
 import toast from "react-hot-toast";
 import { singUp } from "../features/auth/services/auth.service";
+import type { EmailSignUpPayloadType } from "../features/auth/auth.type";
 
 const SignUp = () => {
   const dispatch = useDispatch();
@@ -32,7 +34,8 @@ const SignUp = () => {
     defaultValues: {
       first_name: `admin${random}`,
       last_name: "escrow",
-      email: `admin${random}.escrow@gmail.com`,
+      auth_id: `admin${random}.escrow@gmail.com`,
+      auth_type: AuthType.EMAIL,
       password: "Admin@2026",
     },
   });
@@ -40,8 +43,15 @@ const SignUp = () => {
   const handleSignup = async (data: SignUpSchemaType) => {
     console.log(data);
 
+    const payload: EmailSignUpPayloadType = {
+      first_name: data.first_name,
+      last_name: data.last_name,
+      email: data.auth_id,
+      password: data.password,
+    };
+
     dispatch(startLoading());
-    const signupRes = await singUp(data);
+    const signupRes = await singUp(payload);
     setTimeout(() => dispatch(stopLoading()), 500);
 
     console.log("loginRes: ", signupRes);
@@ -127,7 +137,7 @@ const SignUp = () => {
           {/* Email */}
           <div className="mb-3">
             <Controller
-              name="email"
+              name="auth_id"
               control={control}
               render={({ field: { onChange, value, name } }) => (
                 <>
@@ -141,7 +151,7 @@ const SignUp = () => {
                     onChange={onChange}
                   />
                   <p className="min-h-5 text-sm text-red-600">
-                    {errors.email ? errors.email.message : ""}
+                    {errors.auth_id ? errors.auth_id.message : ""}
                   </p>
                 </>
               )}
@@ -161,6 +171,7 @@ const SignUp = () => {
                     label="Password"
                     type={loginPassEye ? "text" : "password"}
                     variant="outlined"
+                    autoComplete="new-password"
                     name={name}
                     value={value}
                     onChange={onChange}

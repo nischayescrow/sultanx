@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, PipelineStage } from 'mongoose';
+import { isObjectIdOrHexString, Model, PipelineStage, Types } from 'mongoose';
 import {
   ClientConfig,
   ClientConfigDocument,
@@ -60,7 +60,12 @@ export class ClientConfigRepository {
     const searchRegex = new RegExp(text, 'i');
 
     pipeline.push({
-      $match: { codeString: searchRegex },
+      $match: {
+        $or: [
+          { codeString: searchRegex },
+          { _id: Types.ObjectId.isValid(text) ? new Types.ObjectId(text) : '' },
+        ],
+      },
     });
 
     pipeline.push({

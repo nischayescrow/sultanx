@@ -104,10 +104,10 @@ api.interceptors.response.use(
             id: refresh.data.data.id,
             first_name: refresh.data.data.first_name,
             last_name: refresh.data.data.last_name,
-            email: refresh.data.data.email,
-            email_verified: refresh.data.data.email_verified,
+            auth_id: refresh.data.data.auth_id,
+            auth_id_verified: refresh.data.data.auth_id_verified,
             picture: refresh.data.data.picture,
-            status: refresh.data.data.status,
+            acc_status: refresh.data.data.acc_status,
           },
         }),
       );

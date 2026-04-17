@@ -1,7 +1,6 @@
 import * as z from "zod";
 
 // Login by email schema
-
 export const LoginSchema = z.object({
   email: z.string().min(1, "Email is required.").email("Invalid email format"),
   password: z
@@ -11,6 +10,12 @@ export const LoginSchema = z.object({
 });
 
 export type LoginSchemaType = z.infer<typeof LoginSchema>;
+
+export const AuthType = {
+  GOOGLE: 0,
+  FACEBOOK: 1,
+  EMAIL: 2,
+} as const;
 
 // Sign up schema
 export const SignUpSchema = z.object({
@@ -34,7 +39,8 @@ export const SignUpSchema = z.object({
   //   (value) => /^[a-zA-Z]+$/.test(value),
   //   "Last name must have characters only",
   // ),
-  email: z.string().min(1, "Email is required.").email("Invalid email format"),
+  auth_type: z.number().min(0),
+  auth_id: z.string().min(1, "Auth Id is required."),
   password: z
     .string("Password is required.")
     .trim()

@@ -30,8 +30,8 @@ const Login = () => {
   } = useForm<LoginSchemaType>({
     resolver: zodResolver(LoginSchema),
     defaultValues: {
-      email: "admin.escrow@gmail.com",
-      password: "Admin@2026",
+      email: "admin2.escrow@gmail.com",
+      password: "admin@2026",
     },
   });
 
@@ -51,10 +51,10 @@ const Login = () => {
             id: loginRes.data.data.id,
             first_name: loginRes.data.data.first_name,
             last_name: loginRes.data.data.last_name,
-            email: loginRes.data.data.email,
-            email_verified: loginRes.data.data.email_verified,
+            auth_id: loginRes.data.data.auth_id,
+            auth_id_verified: loginRes.data.data.auth_id_verified,
             picture: loginRes.data.data.picture,
-            status: loginRes.data.data.status,
+            acc_status: loginRes.data.data.acc_status,
           },
         }),
       );
