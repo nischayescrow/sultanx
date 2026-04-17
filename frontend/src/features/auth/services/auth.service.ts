@@ -1,6 +1,6 @@
 import toast from "react-hot-toast";
 import api from "../../../lib/api";
-import type { LoginSchemaType, SignUpSchemaType } from "../schemas/auth.schema";
+import type { LoginSchemaType } from "../schemas/auth.schema";
 import type { EmailSignUpPayloadType } from "../auth.type";
 
 export const login = async (data: LoginSchemaType) => {
