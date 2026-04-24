@@ -1,6 +1,6 @@
 import toast from "react-hot-toast";
 import { FiPlus } from "react-icons/fi";
-import { LuFilter } from "react-icons/lu";
+import { LuFilter, LuLetterText } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
@@ -31,6 +31,7 @@ import FormControl from "@mui/material/FormControl";
 import InputLabel from "@mui/material/InputLabel";
 import Select from "@mui/material/Select";
 import MenuItem from "@mui/material/MenuItem";
+import { IoMdClose } from "react-icons/io";
 
 const FeedbackQuestion = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -198,7 +199,7 @@ const FeedbackQuestion = () => {
     console.log("getRes: ", getRes);
 
     if (getRes) {
-      setTotalQue(getRes.data.total);
+      setTotalQue(getRes.data.data.length);
       setQuestions(getRes.data.data);
     } else {
       setQuestions([]);
@@ -222,18 +223,24 @@ const FeedbackQuestion = () => {
     control: addQueControl,
     handleSubmit: addQueSubmit,
     watch: watchQueSubmit,
+    getValues: getQueSubmit,
+    setValue: setQueSubmit,
     reset: addQueReset,
     formState: { errors: addQueError },
   } = useForm({
     resolver: zodResolver(AddQuestionSchema),
     defaultValues: {
       question: "",
-      question_type: "",
+      question_type: -1,
       options: {},
     },
   });
 
   const queOptions = watchQueSubmit("options");
+
+  useEffect(() => {
+    console.log("queOptions: ", queOptions);
+  }, [queOptions]);
 
   const openAddDialog = () => {
     setAddDialog(true);
@@ -246,10 +253,59 @@ const FeedbackQuestion = () => {
     }
   };
 
+  const addNewQuestionOption = () => {
+    let currState = getQueSubmit("options");
+    let newKey = 1;
+
+    if (currState && Object.keys(currState).length > 0) {
+      const keys = Object.keys(currState).map((k) => parseInt(k));
+
+      keys.sort((a, b) => a - b);
+
+      newKey = keys[keys.length - 1] + 1;
+    }
+
+    setQueSubmit("options", { ...currState, [newKey]: "" });
+  };
+
+  const removeQuestionOption = (opKey: string) => {
+    let currState = getQueSubmit("options");
+
+    if (currState) {
+      console.log("opKey: ", opKey);
+
+      console.log("currState: ", currState);
+
+      let { [opKey]: val, ...rest } = currState;
+
+      console.log("newState: ", rest);
+
+      // setQueSubmit("options", rest);
+    }
+  };
+
   const handleAddQuestion = async (data: AddQuestionSchemaType) => {
     console.log(data);
+
+    let payload: AddQuestionSchemaType = {
+      question: data.question,
+      question_type: data.question_type,
+      options: {},
+    };
+
+    if (data.options && Object.keys(data.options).length > 0) {
+      let key = 1;
+      for (let op in data.options) {
+        payload.options = { ...payload.options, [key]: data.options[op] };
+
+        key++;
+      }
+
+      console.log(payload);
+    }
+
     setAdding(true);
-    const addLevelRes = await addQuestion(data);
+    const addLevelRes = await addQuestion(payload);
     setTimeout(() => {
       setAdding(false);
 
@@ -483,6 +539,9 @@ const FeedbackQuestion = () => {
                     onChange={onChange}
                     disabled={adding}
                   >
+                    <MenuItem value={-1}>
+                      <p className="">Select Question Type</p>
+                    </MenuItem>
                     <MenuItem value={0}>
                       <p className="">String</p>
                     </MenuItem>
@@ -531,41 +590,55 @@ const FeedbackQuestion = () => {
 
           {/* Options */}
           <div className="mb-7">
-            <div className="flex items-center justify-between mb-3">
+            <div className="flex items-center justify-between mb-4">
               <p className="font-semibold mb-3">Options:</p>
-              <Button variant="contained" disabled={adding}>
+              <Button
+                variant="contained"
+                disabled={adding}
+                onClick={addNewQuestionOption}
+              >
                 +Add Option
               </Button>
             </div>
+
             <ul>
               {queOptions &&
                 Object.keys(queOptions).map((op) => (
                   <li className="mb-3 flex items-center gap-2">
-                    <p>{op}.</p>
-                    <Controller
-                      name={op as "options.${string}"}
-                      control={addQueControl}
-                      render={({ field: { onChange, value, name } }) => (
-                        <>
-                          <TextField
-                            type="text"
-                            fullWidth
-                            size="small"
-                            label="Option"
-                            variant="outlined"
-                            name={name}
-                            value={value}
-                            onChange={onChange}
-                            disabled={adding}
-                          />
-                          <p className="min-h-5 text-sm text-red-600">
-                            {addQueError?.options?.[op]
-                              ? addQueError?.options?.[op].message
-                              : ""}
-                          </p>
-                        </>
-                      )}
-                    />
+                    <div className="flex-1">
+                      <Controller
+                        name={`options.${op}`}
+                        control={addQueControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <div className="flex flex-col">
+                            <TextField
+                              type="text"
+                              fullWidth
+                              size="small"
+                              label="Option"
+                              variant="outlined"
+                              name={name}
+                              value={value}
+                              onChange={onChange}
+                              disabled={adding}
+                            />
+                            <p className="min-h-5 text-sm text-red-600">
+                              {addQueError?.options?.[op]
+                                ? addQueError?.options?.[op].message
+                                : ""}
+                            </p>
+                          </div>
+                        )}
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeQuestionOption(op)}
+                      disabled={adding}
+                      className="-mt-5 p-2 cursor-pointer disabled:text-slate-300 disabled:cursor-default"
+                    >
+                      <IoMdClose className="text-red-600 w-6 h-6" />
+                    </button>
                   </li>
                 ))}
             </ul>
