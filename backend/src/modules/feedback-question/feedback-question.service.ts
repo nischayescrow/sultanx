@@ -8,10 +8,6 @@ import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { FeedbackQueDoc } from './types/feedbackQue.type';
-import {
-  CreateFeedbackQuestionDto,
-  UpdateFeedbackQuestionDto,
-} from './dto/createFeedbackQue.dto';
 
 @Injectable()
 export class FeedbackQuestionService {
@@ -43,6 +39,8 @@ export class FeedbackQuestionService {
       const data: FeedbackQueDoc = {
         id: findQuestion.id,
         question: findQuestion.question,
+        question_type: findQuestion.question_type,
+        options: findQuestion.options,
         isActive: findQuestion.isActive,
         createdAt: findQuestion.createdAt,
         updatedAt: findQuestion.updatedAt,
@@ -65,37 +63,26 @@ export class FeedbackQuestionService {
     }
   }
 
-  async findAll(limit: number = 10, page: number = 0, all: boolean = false) {
+  async findAll() {
     try {
-      const findQuestion = await this.feedbackQuestionRepo.findAll(
-        limit,
-        page,
-        all,
-      );
+      const findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
 
       // console.log('findQuestion', findQuestion);
 
       if (!findQuestion || findQuestion.total <= 0) {
         return {
           data: [],
-          total: 0,
-          page,
-          limit,
         };
       } else {
         const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
           id: que.id,
           question: que.question,
-          isActive: que.isActive,
-          createdAt: que.createdAt,
-          updatedAt: que.updatedAt,
+          question_type: que.question_type,
+          options: que.options,
         }));
 
         return {
           data,
-          total: findQuestion.total,
-          page,
-          limit,
         };
       }
     } catch (error) {

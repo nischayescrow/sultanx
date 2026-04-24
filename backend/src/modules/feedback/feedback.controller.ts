@@ -19,7 +19,7 @@ import {
 } from './dto/create-feedback.dto';
 import type { Request } from 'express';
 
-@Controller('admin/feedback')
+@Controller('feedback')
 export class FeedbackController {
   constructor(private readonly feedbackService: FeedbackService) {}
 

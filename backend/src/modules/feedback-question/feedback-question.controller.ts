@@ -11,20 +11,16 @@ import {
   Query,
 } from '@nestjs/common';
 import { FeedbackQuestionService } from './feedback-question.service';
-import {
-  CreateFeedbackQuestionDto,
-  UpdateFeedbackQuestionDto,
-} from './dto/createFeedbackQue.dto';
 
-@Controller('admin/feedback-question')
+@Controller('feedback-question')
 export class FeedbackQuestionController {
   constructor(
     private readonly feedbackQuestionService: FeedbackQuestionService,
   ) {}
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllGameMode(@Query('limit') limit: number, @Query('page') page: number) {
-    return this.feedbackQuestionService.findAll(limit, page);
+  findAllGameMode() {
+    return this.feedbackQuestionService.findAll();
   }
 
   @Get('find/:id')

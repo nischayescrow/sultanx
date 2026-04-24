@@ -28,10 +28,6 @@ export class FeedbackQuetionRepository {
     return await this.feedbackQuestionModel.findOne(findQuery);
   }
 
-  async findByQuestion(que: string): Promise<FeedbackQuestionDocument | null> {
-    return await this.feedbackQuestionModel.findOne({ question: que });
-  }
-
   async findAll(
     limit: number = 10,
     page: number = 0,
@@ -43,8 +39,11 @@ export class FeedbackQuetionRepository {
     const skip = page * limit;
 
     const questions = all
-      ? await this.feedbackQuestionModel.find({})
-      : await this.feedbackQuestionModel.find({}).limit(limit).skip(skip);
+      ? await this.feedbackQuestionModel.find({ isActive: true })
+      : await this.feedbackQuestionModel
+          .find({ isActive: true })
+          .limit(limit)
+          .skip(skip);
 
     const totalQuestions = await this.feedbackQuestionModel.countDocuments({});
 

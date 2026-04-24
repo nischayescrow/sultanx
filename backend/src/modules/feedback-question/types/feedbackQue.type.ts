@@ -1,7 +1,11 @@
+import { FeedabackQuestionTypes } from '../schemas/feedbackQue.schema';
+
 export interface FeedbackQueDoc {
   id: string;
   question: string;
-  isActive: boolean;
-  createdAt: Date;
-  updatedAt: Date;
+  question_type: FeedabackQuestionTypes;
+  options: Record<number, string>;
+  isActive?: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
