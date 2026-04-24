@@ -67,77 +67,34 @@ export class FeedbackQuestionService {
     }
   }
 
-  async findAll(limit: number = 10, page: number = 0, all: boolean = false) {
-    try {
-      if (all) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redis.get(`feedbackQueData:all`);
-
-        if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
-
-          return { data, total: data.length, page, limit };
-        }
-      }
-
-      const findQuestion = await this.feedbackQuestionRepo.findAll(
-        limit,
-        page,
-        all,
-      );
-
-      // console.log('findQuestion', findQuestion);
-
-      if (!findQuestion || findQuestion.total <= 0) {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      } else {
-        const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
-          id: que.id,
-          question: que.question,
-          question_type: que.question_type,
-          options: que.options,
-          isActive: que.isActive,
-          createdAt: que.createdAt,
-          updatedAt: que.updatedAt,
-        }));
-
-        //Store data in redis for 4 hr
-        await this.redis.set(
-          `feedbackQueData:all`,
-          JSON.stringify(data),
-          'EX',
-          4 * 60 * 60,
-        );
-
-        return {
-          data,
-          total: findQuestion.total,
-          page,
-          limit,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  // User side api
-  // async findAll() {
+  // async findAll(limit: number = 10, page: number = 0, all: boolean = false) {
   //   try {
-  //     const findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
+  //     if (all) {
+  //       //Get data from redis if exist
+  //       const getDataFromRedis = await this.redis.get(`feedbackQueData:all`);
+
+  //       if (getDataFromRedis) {
+  //         // console.log('From redis');
+  //         const data: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
+
+  //         return { data, total: data.length, page, limit };
+  //       }
+  //     }
+
+  //     const findQuestion = await this.feedbackQuestionRepo.findAll(
+  //       limit,
+  //       page,
+  //       all,
+  //     );
 
   //     // console.log('findQuestion', findQuestion);
 
   //     if (!findQuestion || findQuestion.total <= 0) {
   //       return {
   //         data: [],
+  //         total: 0,
+  //         page,
+  //         limit,
   //       };
   //     } else {
   //       const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
@@ -145,10 +102,24 @@ export class FeedbackQuestionService {
   //         question: que.question,
   //         question_type: que.question_type,
   //         options: que.options,
+  //         isActive: que.isActive,
+  //         createdAt: que.createdAt,
+  //         updatedAt: que.updatedAt,
   //       }));
+
+  //       //Store data in redis for 4 hr
+  //       await this.redis.set(
+  //         `feedbackQueData:all`,
+  //         JSON.stringify(data),
+  //         'EX',
+  //         4 * 60 * 60,
+  //       );
 
   //       return {
   //         data,
+  //         total: findQuestion.total,
+  //         page,
+  //         limit,
   //       };
   //     }
   //   } catch (error) {
@@ -156,6 +127,35 @@ export class FeedbackQuestionService {
   //     throw error;
   //   }
   // }
+
+  // User side api
+  async findAll() {
+    try {
+      const findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
+
+      // console.log('findQuestion', findQuestion);
+
+      if (!findQuestion || findQuestion.total <= 0) {
+        return {
+          data: [],
+        };
+      } else {
+        const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
+          id: que.id,
+          question: que.question,
+          question_type: que.question_type,
+          options: que.options,
+        }));
+
+        return {
+          data,
+        };
+      }
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
 
   async search(text: string, limit: number = 10, page: number = 1) {
     try {

@@ -31,8 +31,8 @@ export class FeedbackQuestionController {
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   findAllGameMode(@Query('limit') limit: number, @Query('page') page: number) {
-    return this.feedbackQuestionService.findAll(limit, page);
-    // return this.feedbackQuestionService.findAll();
+    // return this.feedbackQuestionService.findAll(limit, page);
+    return this.feedbackQuestionService.findAll();
   }
 
   @Get('find/:id')
@@ -49,8 +49,8 @@ export class FeedbackQuestionController {
     @Query('page') page: number,
   ) {
     if (!text || text.length < 1) {
-      return this.feedbackQuestionService.findAll(limit, page);
-      // return this.feedbackQuestionService.findAll();
+      // return this.feedbackQuestionService.findAll(limit, page);
+      return this.feedbackQuestionService.findAll();
     } else {
       return this.feedbackQuestionService.search(text, limit, page);
     }
