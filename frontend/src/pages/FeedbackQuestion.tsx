@@ -27,6 +27,10 @@ import {
   type AddQuestionSchemaType,
 } from "../features/feedback-question/schemas/feedback-question.schema";
 import Switch from "@mui/material/Switch";
+import FormControl from "@mui/material/FormControl";
+import InputLabel from "@mui/material/InputLabel";
+import Select from "@mui/material/Select";
+import MenuItem from "@mui/material/MenuItem";
 
 const FeedbackQuestion = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -60,6 +64,24 @@ const FeedbackQuestion = () => {
       headerAlign: "left",
       align: "left",
       width: 210,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-center items-center">
+          {value}
+        </div>
+      ),
+    },
+    {
+      field: "question_type",
+      headerName: "Question Type",
+      headerAlign: "left",
+      width: 150,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value === 0 && <p className="">String</p>}
+          {value === 1 && <p className="">Checkbox</p>}
+          {value === 2 && <p className="">Radio</p>}
+        </div>
+      ),
     },
     {
       field: "question",
@@ -68,6 +90,32 @@ const FeedbackQuestion = () => {
       headerAlign: "left",
       align: "left",
       width: 300,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value}
+        </div>
+      ),
+    },
+    {
+      field: "options",
+      headerName: "Options",
+      headerAlign: "left",
+      width: 200,
+      renderCell: ({ value }) => (
+        <ul className="w-full h-full flex flex-col items-start py-2.5">
+          {value ? (
+            Object.keys(value).map((op: string) => (
+              <p className="flex justify-start items-center gap-1">
+                <span>{op}</span>
+                <span>:</span>
+                <span>{value[op]}</span>
+              </p>
+            ))
+          ) : (
+            <p className="text-center"></p>
+          )}
+        </ul>
+      ),
     },
     {
       field: "isActive",
@@ -93,8 +141,11 @@ const FeedbackQuestion = () => {
       width: 180,
       headerAlign: "left",
       align: "left",
-      renderCell: (params) =>
-        `${new Date(params.value).toLocaleString("en-IN")}`,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {new Date(value).toLocaleString("en-IN")}
+        </div>
+      ),
     },
     {
       field: "updatedAt",
@@ -103,8 +154,11 @@ const FeedbackQuestion = () => {
       width: 180,
       headerAlign: "left",
       align: "left",
-      renderCell: (params) =>
-        `${new Date(params.value).toLocaleString("en-IN")}`,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {new Date(value).toLocaleString("en-IN")}
+        </div>
+      ),
     },
     {
       field: "actions",
@@ -115,7 +169,15 @@ const FeedbackQuestion = () => {
       sortable: false,
       filterable: false,
       renderCell: (params) => {
-        return <ActionButtons rowId={params.row.id} method={setEditDialog} />;
+        return (
+          <div className="w-full h-full flex justify-center items-center">
+            <ActionButtons
+              rowId={params.row.id}
+              method={setEditDialog}
+              fullSize={false}
+            />
+          </div>
+        );
       },
     },
   ];
@@ -159,14 +221,19 @@ const FeedbackQuestion = () => {
   let {
     control: addQueControl,
     handleSubmit: addQueSubmit,
+    watch: watchQueSubmit,
     reset: addQueReset,
     formState: { errors: addQueError },
   } = useForm({
     resolver: zodResolver(AddQuestionSchema),
     defaultValues: {
       question: "",
+      question_type: "",
+      options: {},
     },
   });
+
+  const queOptions = watchQueSubmit("options");
 
   const openAddDialog = () => {
     setAddDialog(true);
@@ -380,6 +447,7 @@ const FeedbackQuestion = () => {
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}
+                getRowHeight={() => "auto"}
               />
             </Paper>
           )}
@@ -396,6 +464,45 @@ const FeedbackQuestion = () => {
           className="w-lg p-7 bg-white rounded-sm shadow-md"
           onSubmit={addQueSubmit(handleAddQuestion)}
         >
+          {/* Question Type */}
+          <div className="mb-3">
+            <Controller
+              name="question_type"
+              control={addQueControl}
+              render={({ field: { onChange, value, name } }) => (
+                <FormControl fullWidth size="small">
+                  <InputLabel id="question-type-select-label">
+                    Question Type
+                  </InputLabel>
+                  <Select
+                    name={name}
+                    labelId="question-type-select-label"
+                    id="question-type-select"
+                    value={value}
+                    label="Question Type"
+                    onChange={onChange}
+                    disabled={adding}
+                  >
+                    <MenuItem value={0}>
+                      <p className="">String</p>
+                    </MenuItem>
+                    <MenuItem value={1}>
+                      <p className="">Checkbox</p>
+                    </MenuItem>
+                    <MenuItem value={2}>
+                      <p className="">Radio</p>
+                    </MenuItem>
+                  </Select>
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addQueError.question_type
+                      ? addQueError.question_type.message
+                      : ""}
+                  </p>
+                </FormControl>
+              )}
+            />
+          </div>
+
           {/* Question */}
           <div className="mb-3">
             <Controller
@@ -422,7 +529,49 @@ const FeedbackQuestion = () => {
             />
           </div>
 
-          <div className="mb-7 flex gap-7">
+          {/* Options */}
+          <div className="mb-7">
+            <div className="flex items-center justify-between mb-3">
+              <p className="font-semibold mb-3">Options:</p>
+              <Button variant="contained" disabled={adding}>
+                +Add Option
+              </Button>
+            </div>
+            <ul>
+              {queOptions &&
+                Object.keys(queOptions).map((op) => (
+                  <li className="mb-3 flex items-center gap-2">
+                    <p>{op}.</p>
+                    <Controller
+                      name={op as "options.${string}"}
+                      control={addQueControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <>
+                          <TextField
+                            type="text"
+                            fullWidth
+                            size="small"
+                            label="Option"
+                            variant="outlined"
+                            name={name}
+                            value={value}
+                            onChange={onChange}
+                            disabled={adding}
+                          />
+                          <p className="min-h-5 text-sm text-red-600">
+                            {addQueError?.options?.[op]
+                              ? addQueError?.options?.[op].message
+                              : ""}
+                          </p>
+                        </>
+                      )}
+                    />
+                  </li>
+                ))}
+            </ul>
+          </div>
+
+          <div className="mb-4 flex gap-7">
             <Button
               fullWidth
               type="button"

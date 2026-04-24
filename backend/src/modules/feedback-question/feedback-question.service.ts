@@ -43,6 +43,8 @@ export class FeedbackQuestionService {
       const data: FeedbackQueDoc = {
         id: findQuestion.id,
         question: findQuestion.question,
+        question_type: findQuestion.question_type,
+        options: findQuestion.options,
         isActive: findQuestion.isActive,
         createdAt: findQuestion.createdAt,
         updatedAt: findQuestion.updatedAt,
@@ -98,6 +100,8 @@ export class FeedbackQuestionService {
         const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
           id: que.id,
           question: que.question,
+          question_type: que.question_type,
+          options: que.options,
           isActive: que.isActive,
           createdAt: que.createdAt,
           updatedAt: que.updatedAt,
@@ -124,6 +128,35 @@ export class FeedbackQuestionService {
     }
   }
 
+  // User side api
+  // async findAll() {
+  //   try {
+  //     const findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
+
+  //     // console.log('findQuestion', findQuestion);
+
+  //     if (!findQuestion || findQuestion.total <= 0) {
+  //       return {
+  //         data: [],
+  //       };
+  //     } else {
+  //       const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
+  //         id: que.id,
+  //         question: que.question,
+  //         question_type: que.question_type,
+  //         options: que.options,
+  //       }));
+
+  //       return {
+  //         data,
+  //       };
+  //     }
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
+
   async search(text: string, limit: number = 10, page: number = 1) {
     try {
       const findQuestion = await this.feedbackQuestionRepo.search(
@@ -143,6 +176,8 @@ export class FeedbackQuestionService {
         const data = findQuestion.data.map((que) => ({
           id: que.id,
           question: que.question,
+          question_type: que.question_type,
+          options: que.options,
           isActive: que.isActive,
           createdAt: que.createdAt,
           updatedAt: que.updatedAt,

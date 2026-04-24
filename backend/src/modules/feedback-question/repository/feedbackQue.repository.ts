@@ -5,6 +5,7 @@ import {
   FeedbackQuestion,
   FeedbackQuestionDocument,
 } from '../schemas/feedbackQue.schema';
+import { toDotNotation } from '@/utils/helperFunctions';
 
 @Injectable()
 export class FeedbackQuetionRepository {
@@ -94,7 +95,9 @@ export class FeedbackQuetionRepository {
     id: string,
     data: Partial<FeedbackQuestionDocument>,
   ): Promise<FeedbackQuestionDocument | null> {
-    return await this.feedbackQuestionModel.findByIdAndUpdate(id, data);
+    const updatedData = toDotNotation(data);
+
+    return await this.feedbackQuestionModel.findByIdAndUpdate(id, updatedData);
   }
 
   async delete(id: string): Promise<FeedbackQuestionDocument | null> {
