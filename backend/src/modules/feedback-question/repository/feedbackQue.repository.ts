@@ -97,6 +97,8 @@ export class FeedbackQuetionRepository {
   ): Promise<FeedbackQuestionDocument | null> {
     const updatedData = toDotNotation(data);
 
+    console.log('updatedData: ', updatedData);
+
     return await this.feedbackQuestionModel.findByIdAndUpdate(id, updatedData);
   }
 

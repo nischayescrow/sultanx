@@ -56,6 +56,7 @@ const FeedbackQuestion = () => {
     actionType: null,
     id: null,
   });
+  const [fbOptions, setFbOptions] = useState<Record<number, string>>({});
 
   const columns: GridColDef[] = [
     {
@@ -219,10 +220,10 @@ const FeedbackQuestion = () => {
   }, [paginationModel, searchText]);
 
   // <==================== Add user ====================>
+
   let {
     control: addQueControl,
     handleSubmit: addQueSubmit,
-    watch: watchQueSubmit,
     getValues: getQueSubmit,
     setValue: setQueSubmit,
     reset: addQueReset,
@@ -236,12 +237,6 @@ const FeedbackQuestion = () => {
     },
   });
 
-  const queOptions = watchQueSubmit("options");
-
-  useEffect(() => {
-    console.log("queOptions: ", queOptions);
-  }, [queOptions]);
-
   const openAddDialog = () => {
     setAddDialog(true);
   };
@@ -250,37 +245,7 @@ const FeedbackQuestion = () => {
     if (!adding) {
       setAddDialog(false);
       addQueReset();
-    }
-  };
-
-  const addNewQuestionOption = () => {
-    let currState = getQueSubmit("options");
-    let newKey = 1;
-
-    if (currState && Object.keys(currState).length > 0) {
-      const keys = Object.keys(currState).map((k) => parseInt(k));
-
-      keys.sort((a, b) => a - b);
-
-      newKey = keys[keys.length - 1] + 1;
-    }
-
-    setQueSubmit("options", { ...currState, [newKey]: "" });
-  };
-
-  const removeQuestionOption = (opKey: string) => {
-    let currState = getQueSubmit("options");
-
-    if (currState) {
-      console.log("opKey: ", opKey);
-
-      console.log("currState: ", currState);
-
-      let { [opKey]: val, ...rest } = currState;
-
-      console.log("newState: ", rest);
-
-      // setQueSubmit("options", rest);
+      setFbOptions({});
     }
   };
 
@@ -323,19 +288,25 @@ const FeedbackQuestion = () => {
   let {
     control: editQueControl,
     handleSubmit: editQueSubmit,
+    watch: editQueWatch,
     reset: editQueReset,
+    getValues: editQueGetVal,
     setValue: editQueSetVal,
     formState: { errors: editQueError },
   } = useForm({
     resolver: zodResolver(EditQuestionSchema),
     defaultValues: {
-      question: "",
       isActive: false,
+      question: "",
+      question_type: -1,
+      options: {},
     },
   });
 
+  const editQueOption = editQueWatch("options");
+
   const openEditDialog = async (question_id: string) => {
-    console.log("question_id: ", question_id);
+    // console.log("question_id: ", question_id);
     setFetchingQue(true);
 
     if (question_id) {
@@ -346,6 +317,9 @@ const FeedbackQuestion = () => {
       if (fetchQuestion && fetchQuestion.data.data) {
         editQueSetVal("question", fetchQuestion.data.data.question);
         editQueSetVal("isActive", fetchQuestion.data.data.isActive);
+        editQueSetVal("question_type", fetchQuestion.data.data.question_type);
+        editQueSetVal("options", fetchQuestion.data.data.options);
+        setFbOptions(fetchQuestion.data.data.options);
       }
     }
     setFetchingQue(false);
@@ -359,6 +333,7 @@ const FeedbackQuestion = () => {
         id: null,
       });
       editQueReset();
+      setFbOptions({});
     }
   };
 
@@ -382,6 +357,49 @@ const FeedbackQuestion = () => {
     }
   };
 
+  const addNewQuestionOption = () => {
+    let currState =
+      editDialog.actionType === "edit"
+        ? editQueGetVal("options")
+        : getQueSubmit("options");
+    let newKey = 1;
+
+    if (currState && Object.keys(currState).length > 0) {
+      const keys = Object.keys(currState).map((k) => parseInt(k));
+
+      keys.sort((a, b) => a - b);
+
+      newKey = keys[keys.length - 1] + 1;
+    }
+
+    setFbOptions({ ...currState, [newKey]: "" });
+  };
+
+  const removeQuestionOption = (opKey: string) => {
+    let currState =
+      editDialog.actionType === "edit"
+        ? editQueGetVal("options")
+        : getQueSubmit("options");
+
+    if (currState && Object.hasOwn(currState, opKey)) {
+      const filteredEntries = Object.entries(currState).filter(
+        ([key]) => key !== opKey,
+      );
+
+      const freshObject = Object.fromEntries(filteredEntries);
+      setFbOptions(freshObject);
+    }
+  };
+
+  useEffect(() => {
+    editDialog.actionType === "edit"
+      ? editQueSetVal("options", fbOptions)
+      : setQueSubmit("options", fbOptions);
+
+    for (let key in fbOptions) {
+      editQueSetVal(`options.${key}`, fbOptions[key]);
+    }
+  }, [fbOptions]);
   // <==================== Delete user ====================>
   const handleDeleteQuestion = async () => {
     if (!editDialog.id) {
@@ -602,8 +620,8 @@ const FeedbackQuestion = () => {
             </div>
 
             <ul>
-              {queOptions &&
-                Object.keys(queOptions).map((op) => (
+              {fbOptions &&
+                Object.keys(fbOptions).map((op) => (
                   <li className="mb-3 flex items-center gap-2">
                     <div className="flex-1">
                       <Controller
@@ -693,6 +711,49 @@ const FeedbackQuestion = () => {
             className="w-lg p-7 bg-white rounded-sm shadow-md"
             onSubmit={editQueSubmit(handleSaveQuetion)}
           >
+            {/* Question Type */}
+            <div className="mb-3">
+              <Controller
+                name="question_type"
+                control={editQueControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="question-type-select-label">
+                      Question Type
+                    </InputLabel>
+
+                    <Select
+                      name={name}
+                      labelId="question-type-select-label"
+                      id="question-type-select"
+                      value={value}
+                      label="Question Type"
+                      onChange={onChange}
+                      disabled={adding}
+                    >
+                      <MenuItem value={-1}>
+                        <p className="">Select Question Type</p>
+                      </MenuItem>
+                      <MenuItem value={0}>
+                        <p className="">String</p>
+                      </MenuItem>
+                      <MenuItem value={1}>
+                        <p className="">Checkbox</p>
+                      </MenuItem>
+                      <MenuItem value={2}>
+                        <p className="">Radio</p>
+                      </MenuItem>
+                    </Select>
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editQueError.question_type
+                        ? editQueError.question_type.message
+                        : ""}
+                    </p>
+                  </FormControl>
+                )}
+              />
+            </div>
+
             {/* Question */}
             <div className="mb-3">
               <Controller
@@ -719,6 +780,62 @@ const FeedbackQuestion = () => {
                   </>
                 )}
               />
+            </div>
+
+            {/* Options */}
+            <div className="mb-7">
+              <div className="flex items-center justify-between mb-4">
+                <p className="font-semibold mb-3">Options:</p>
+                <Button
+                  variant="contained"
+                  disabled={adding}
+                  onClick={addNewQuestionOption}
+                >
+                  +Add Option
+                </Button>
+              </div>
+
+              <ul>
+                {fbOptions &&
+                  Object.keys(fbOptions).map((op) => (
+                    <li className="mb-3 flex items-center gap-2">
+                      <div className="flex-1">
+                        <Controller
+                          name={`options.${op}`}
+                          control={editQueControl}
+                          render={({ field: { onChange, value, name } }) => (
+                            <div className="flex flex-col">
+                              <TextField
+                                type="text"
+                                fullWidth
+                                size="small"
+                                label="Option"
+                                variant="outlined"
+                                name={name}
+                                value={value}
+                                onChange={onChange}
+                                disabled={adding}
+                              />
+                              <p className="min-h-5 text-sm text-red-600">
+                                {editQueError?.options?.[op]
+                                  ? editQueError?.options?.[op].message
+                                  : ""}
+                              </p>
+                            </div>
+                          )}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeQuestionOption(op)}
+                        disabled={adding}
+                        className="-mt-5 p-2 cursor-pointer disabled:text-slate-300 disabled:cursor-default"
+                      >
+                        <IoMdClose className="text-red-600 w-6 h-6" />
+                      </button>
+                    </li>
+                  ))}
+              </ul>
             </div>
 
             {/* Is Active */}

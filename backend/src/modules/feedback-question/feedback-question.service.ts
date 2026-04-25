@@ -129,9 +129,23 @@ export class FeedbackQuestionService {
   // }
 
   // User side api
-  async findAll() {
+  async findAll(
+    limit: number = 10,
+    page: number = 0,
+    fulldoc: boolean = false,
+  ) {
     try {
-      const findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
+      let findQuestion: any;
+
+      if (fulldoc) {
+        findQuestion = await this.feedbackQuestionRepo.findAll(
+          limit,
+          page,
+          false,
+        );
+      } else {
+        findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
+      }
 
       // console.log('findQuestion', findQuestion);
 
@@ -140,16 +154,32 @@ export class FeedbackQuestionService {
           data: [],
         };
       } else {
-        const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
-          id: que.id,
-          question: que.question,
-          question_type: que.question_type,
-          options: que.options,
-        }));
+        if (fulldoc) {
+          const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
+            id: que.id,
+            question: que.question,
+            question_type: que.question_type,
+            options: que.options,
+            isActive: que.isActive,
+            createdAt: que.createdAt,
+            updatedAt: que.updatedAt,
+          }));
 
-        return {
-          data,
-        };
+          return {
+            data,
+          };
+        } else {
+          const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
+            id: que.id,
+            question: que.question,
+            question_type: que.question_type,
+            options: que.options,
+          }));
+
+          return {
+            data,
+          };
+        }
       }
     } catch (error) {
       console.log(error);
@@ -226,6 +256,8 @@ export class FeedbackQuestionService {
     id: string,
     updateFeedbackQuestionDto: UpdateFeedbackQuestionDto,
   ) {
+    console.log('updateFeedbackQuestionDto: ', updateFeedbackQuestionDto);
+
     try {
       const findQuestion = await this.findById(id);
 
