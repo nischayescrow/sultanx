@@ -1,6 +1,6 @@
 import toast from "react-hot-toast";
 import { FiPlus } from "react-icons/fi";
-import { LuFilter, LuLetterText } from "react-icons/lu";
+import { LuFilter } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
@@ -197,7 +197,7 @@ const FeedbackQuestion = () => {
       setLoading(false);
     }, 300);
 
-    console.log("getRes: ", getRes);
+    // console.log("getRes: ", getRes);
 
     if (getRes) {
       setTotalQue(getRes.data.data.length);
@@ -250,7 +250,7 @@ const FeedbackQuestion = () => {
   };
 
   const handleAddQuestion = async (data: AddQuestionSchemaType) => {
-    console.log(data);
+    // console.log(data);
 
     let payload: AddQuestionSchemaType = {
       question: data.question,
@@ -266,7 +266,7 @@ const FeedbackQuestion = () => {
         key++;
       }
 
-      console.log(payload);
+      // console.log(payload);
     }
 
     setAdding(true);
@@ -274,7 +274,7 @@ const FeedbackQuestion = () => {
     setTimeout(() => {
       setAdding(false);
 
-      console.log(addLevelRes);
+      // console.log(addLevelRes);
 
       if (addLevelRes && addLevelRes.status === 201) {
         toast.success(addLevelRes.data.message);
@@ -288,7 +288,6 @@ const FeedbackQuestion = () => {
   let {
     control: editQueControl,
     handleSubmit: editQueSubmit,
-    watch: editQueWatch,
     reset: editQueReset,
     getValues: editQueGetVal,
     setValue: editQueSetVal,
@@ -303,8 +302,6 @@ const FeedbackQuestion = () => {
     },
   });
 
-  const editQueOption = editQueWatch("options");
-
   const openEditDialog = async (question_id: string) => {
     // console.log("question_id: ", question_id);
     setFetchingQue(true);
@@ -312,7 +309,7 @@ const FeedbackQuestion = () => {
     if (question_id) {
       const fetchQuestion = await fetchQuestionById(question_id);
 
-      console.log("fetchQuestion: ", fetchQuestion);
+      // console.log("fetchQuestion: ", fetchQuestion);
 
       if (fetchQuestion && fetchQuestion.data.data) {
         editQueSetVal("question", fetchQuestion.data.data.question);
@@ -343,12 +340,12 @@ const FeedbackQuestion = () => {
       throw new Error("Level id do not found!");
     }
 
-    console.log(data);
+    // console.log(data);
     setAdding(true);
     const editLevelRes = await editQuestion(editDialog.id, data);
     setAdding(false);
 
-    console.log(editLevelRes);
+    // console.log(editLevelRes);
 
     if (editLevelRes && editLevelRes.status === 200) {
       toast.success(editLevelRes.data.message);
@@ -411,7 +408,7 @@ const FeedbackQuestion = () => {
     const delLevelRes = await deleteQuestion(editDialog.id);
     setAdding(false);
 
-    console.log(delLevelRes);
+    // console.log(delLevelRes);
 
     if (delLevelRes && delLevelRes.status === 200) {
       toast.success(delLevelRes.data.message);

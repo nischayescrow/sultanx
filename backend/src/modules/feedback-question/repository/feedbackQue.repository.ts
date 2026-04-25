@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
@@ -95,11 +100,26 @@ export class FeedbackQuetionRepository {
     id: string,
     data: Partial<FeedbackQuestionDocument>,
   ): Promise<FeedbackQuestionDocument | null> {
+    const findQue = await this.findById(id);
+
+    if (!findQue) throw new NotFoundException('Qustion do not found!');
+
+    if (
+      data.options &&
+      Object.keys(data.options).length < Object.keys(findQue.options).length
+    ) {
+      await this.feedbackQuestionModel.findByIdAndUpdate(id, {
+        $set: { options: {} },
+      });
+    }
+
     const updatedData = toDotNotation(data);
 
     console.log('updatedData: ', updatedData);
 
-    return await this.feedbackQuestionModel.findByIdAndUpdate(id, updatedData);
+    return await this.feedbackQuestionModel.findByIdAndUpdate(id, {
+      $set: updatedData,
+    });
   }
 
   async delete(id: string): Promise<FeedbackQuestionDocument | null> {
