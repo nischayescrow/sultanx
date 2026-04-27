@@ -12,6 +12,7 @@ import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { FeedbackQuestionService } from '../feedback-question/feedback-question.service';
 import { Types } from 'mongoose';
+import { FeedabackQuestionTypes } from '../feedback-question/schemas/feedbackQue.schema';
 
 @Injectable()
 export class FeedbackService {
@@ -46,6 +47,21 @@ export class FeedbackService {
       if (Object.keys(findFeedback.questions).length > 0) {
         for (let q in findFeedback.questions) {
           const findQuestion = await this.feedbackQuestionService.findById(q);
+
+          if (
+            findQuestion.data.question_type !== FeedabackQuestionTypes.STRING
+          ) {
+            let answers: string[] = [];
+            findFeedback.questions[q].split(',').map((opt) => {
+              answers.push(findQuestion.data.options[opt]);
+            });
+
+            questions.push({
+              question_id: q,
+              question: findQuestion.data.question,
+              answer: answers.join(','),
+            });
+          }
 
           questions.push({
             question_id: q,

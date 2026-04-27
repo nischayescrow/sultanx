@@ -30,7 +30,7 @@ const Login = () => {
   } = useForm<LoginSchemaType>({
     resolver: zodResolver(LoginSchema),
     defaultValues: {
-      email: "admin2.escrow@gmail.com",
+      email: "admin21.escrow@gmail.com",
       password: "admin@2026",
     },
   });
