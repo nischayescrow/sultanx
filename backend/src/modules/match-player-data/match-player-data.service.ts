@@ -112,40 +112,77 @@ export class MatchPlayerDataService {
 
       let data: UserMatchHistoryDocs[] = [];
 
-      for (let mt of findMatchs.data) {
-        const findMatch = await this.matchHistoryService.findById(
-          String(mt.match_id),
-        );
-        try {
-          const findGameMode = await this.gameModeService.findById(
-            String(findMatch.data.game_mode),
-          );
+      // for (let mt of findMatchs.data) {
+      //   const findMatch = await this.matchHistoryService.findById(
+      //     String(mt.match_id),
+      //   );
+      //   try {
+      //     const findGameMode = await this.gameModeService.findById(
+      //       String(findMatch.data.game_mode),
+      //     );
 
-          const play_time =
-            new Date(mt.updatedAt as Date).getTime() -
-            new Date(findMatch.data.started_at as Date).getTime();
+      //     const play_time =
+      //       new Date(mt.updatedAt as Date).getTime() -
+      //       new Date(findMatch.data.started_at as Date).getTime();
 
-          console.log('play_time: ', play_time);
+      //     // console.log('play_time: ', play_time);
 
-          data.push({
-            id: mt.id,
-            match_id: String(mt.match_id),
-            mode_name: findGameMode.data.name,
-            drift_score: mt.drift_score,
-            xp: mt.xp,
-            coins: mt.coins,
-            play_time: ConvertMiliseconds(play_time),
-            createdAt: mt.createdAt as Date,
-          });
-        } catch (error) {
-          console.log(error);
-          if (error instanceof NotFoundException) {
-            continue;
+      //     data.push({
+      //       id: mt.id,
+      //       match_id: String(mt.match_id),
+      //       mode_name: findGameMode.data.name,
+      //       drift_score: mt.drift_score,
+      //       xp: mt.xp,
+      //       coins: mt.coins,
+      //       play_time: ConvertMiliseconds(play_time),
+      //       createdAt: mt.createdAt as Date,
+      //     });
+      //   } catch (error) {
+      //     console.log(error);
+      //     if (error instanceof NotFoundException) {
+      //       continue;
+      //     }
+
+      //     throw error;
+      //   }
+      // }
+
+      const results = await Promise.all(
+        findMatchs.data.map(async (mt) => {
+          try {
+            const findMatch = await this.matchHistoryService.findById(
+              String(mt.match_id),
+            );
+
+            const findGameMode = await this.gameModeService.findById(
+              String(findMatch.data.game_mode),
+            );
+
+            const play_time =
+              new Date(mt.updatedAt as Date).getTime() -
+              new Date(findMatch.data.started_at as Date).getTime();
+
+            return {
+              id: mt.id,
+              match_id: String(mt.match_id),
+              mode_name: findGameMode.data.name,
+              drift_score: mt.drift_score,
+              xp: mt.xp,
+              coins: mt.coins,
+              play_time: ConvertMiliseconds(play_time),
+              createdAt: mt.createdAt as Date,
+            };
+          } catch (error) {
+            console.log(error);
+            if (error instanceof NotFoundException) {
+              return null;
+            }
+            throw error;
           }
+        }),
+      );
 
-          throw error;
-        }
-      }
+      data.push(...results.filter((result) => result !== null));
 
       return {
         data,
