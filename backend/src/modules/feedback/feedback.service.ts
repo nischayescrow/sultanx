@@ -61,13 +61,13 @@ export class FeedbackService {
               question: findQuestion.data.question,
               answer: answers.join(','),
             });
+          } else {
+            questions.push({
+              question_id: q,
+              question: findQuestion.data.question,
+              answer: findFeedback.questions[q],
+            });
           }
-
-          questions.push({
-            question_id: q,
-            question: findQuestion.data.question,
-            answer: findFeedback.questions[q],
-          });
         }
       }
 
