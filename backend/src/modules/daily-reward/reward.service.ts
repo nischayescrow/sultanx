@@ -35,10 +35,13 @@ export class RewardService {
       ? new Date(userProgress.data.lastClaimedAt)
       : new Date(Date.now());
     lastClaimedAt.setUTCHours(0, 0, 0, 0);
+
     const lastUpdatedAt = userProgress.data.updatedAt as Date;
+
     const isMoreThen7Days: boolean =
       Today_Start.getTime() - lastClaimedAt.getTime() >=
       7 * 24 * 60 * 60 * 1000;
+    
     let updatedProgress: RewardProgressDocument | null = null;
 
     console.log('isMoreThen7Days: ', isMoreThen7Days);
