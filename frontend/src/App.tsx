@@ -59,17 +59,17 @@ function App() {
   };
 
   useEffect(() => {
-    let healthCheckInterval: number | null;
+    // let healthCheckInterval: number | null;
 
     (async () => await verifyMe())();
 
-    if (import.meta.env.VITE_APP_ENV === "production") {
-      healthCheckInterval = setInterval(async () => await healthCheck(), 60000);
-    }
+    // if (import.meta.env.VITE_APP_ENV === "production") {
+    //   healthCheckInterval = setInterval(async () => await healthCheck(), 60000);
+    // }
 
-    return () => {
-      if (healthCheckInterval) clearInterval(healthCheckInterval);
-    };
+    // return () => {
+    //   if (healthCheckInterval) clearInterval(healthCheckInterval);
+    // };
   }, []);
 
   useEffect(() => {

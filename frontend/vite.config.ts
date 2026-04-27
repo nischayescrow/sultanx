@@ -6,6 +6,6 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
-    port: parseInt(process.env.PORT ?? "3001"), // Use the PORT env variable or default to 3000
+    port: parseInt(process.env.VITE_PORT ?? "3001"), // Use the PORT env variable or default to 3000
   },
 });
