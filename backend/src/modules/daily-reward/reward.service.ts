@@ -22,21 +22,15 @@ export class RewardService {
     private readonly userService: UserService,
   ) {}
 
-  async getDailyReward() {
-    const dailyRewards = await this.dailyRewardService.getActiveCycle();
-
-    return {
-      data: dailyRewards.data.rewards,
-    };
-  }
-
   async getUserRewardProgress(user_id: string) {
     const Today_Start = new Date(Date.now());
     Today_Start.setUTCHours(0, 0, 0, 0);
+
     const userProgress = await this.rewardProgressService.findByUserId(
       user_id,
       true,
     );
+
     const lastClaimedAt = userProgress.data.lastClaimedAt
       ? new Date(userProgress.data.lastClaimedAt)
       : new Date(Date.now());
@@ -96,6 +90,17 @@ export class RewardService {
     };
   }
 
+  async getDailyReward(user_id: string) {
+    const dailyRewards = await this.dailyRewardService.getActiveCycle();
+
+    const dailyProgress = await this.getUserRewardProgress(user_id);
+
+    return {
+      rewards: dailyRewards.data.rewards,
+      progress: dailyProgress.data,
+    };
+  }
+
   async claimReward(user_id: string) {
     const userProgress = await this.rewardProgressService.findByUserId(user_id);
     const getRewardData = await this.dailyRewardService.findByDay(
@@ -149,25 +154,6 @@ export class RewardService {
         currentDay: updatedProgress.currentDay,
         claimedToday: updatedProgress.claimedToday,
       },
-    };
-  }
-
-  async seed() {
-    const findAllUsers = await this.userService.findAll();
-
-    if (findAllUsers && findAllUsers.data && findAllUsers.data.length > 0) {
-      const activeRewardCycle = await this.dailyRewardService.getActiveCycle();
-
-      findAllUsers.data.map(async (usr) => {
-        await this.rewardProgressService.create({
-          user_id: usr.id,
-          cycle_id: activeRewardCycle.data.id,
-        });
-      });
-    }
-
-    return {
-      seeding: 'Done',
     };
   }
 }

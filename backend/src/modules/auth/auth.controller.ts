@@ -88,16 +88,6 @@ export class AuthController {
     return loginRes;
   }
 
-  @Post('signup/facebook')
-  @HttpCode(HttpStatus.CREATED)
-  async signupWithFacebook(@Body('access_token') access_token?: string) {
-    if (!access_token) {
-      throw new UnauthorizedException('Access token required!');
-    }
-
-    return await this.authService.signupWithFacebook(access_token);
-  }
-
   @Get('refresh')
   @HttpCode(HttpStatus.OK)
   async refreshToken(@Req() req: Request) {

@@ -363,22 +363,44 @@ export class AuthService {
       `https://graph.facebook.com/v20.0/me??access_token=${token}&fields=id,name,first_name,last_name,email,picture`,
     );
 
+    const profileRes1 = await axios.get(
+      `https://graph.facebook.com/me?fields=id,name,picture&access_token=${token}`,
+    );
+
+    console.log('getFacebookProfile 1: ', profileRes.data);
+
+    console.log('getFacebookProfile 2: ', profileRes1.data);
+
     return profileRes.data;
   }
 
   async loginWithFacebook(token: string): Promise<LoginUserRes> {
     try {
+      console.log('LoginWithFacebook-Token: ', token);
+
       const userFbProfile = await this.getFacebookProfile(token);
 
-      console.log('userFbProfile: ', userFbProfile);
+      // console.log('userFbProfile: ', userFbProfile);
 
       let findUser = await this.userService.findByAuthId(userFbProfile.id);
 
       if (!findUser || !findUser.data) {
-        throw new BadRequestException('User is not registered!');
-      }
+        // Create user
+        await this.userService.create({
+          auth_type: AuthType.FACEBOOK,
+          auth_id: userFbProfile.id,
+          first_name: userFbProfile.first_name,
+          last_name: userFbProfile.last_name,
+        });
 
-      // console.log('findUser.data: ', findUser.data);
+        findUser = await this.userService.findByAuthId(userFbProfile.id);
+
+        if (!findUser || !findUser.data) {
+          throw new InternalServerErrorException(
+            'Error occured while creating User!',
+          );
+        }
+      }
 
       const { access_token, refresh_token } = await this.createSession(
         findUser.data.id,
@@ -411,35 +433,6 @@ export class AuthService {
         data,
         access_token,
         refresh_token,
-      };
-    } catch (error) {
-      console.log('error: ', error);
-      throw error;
-    }
-  }
-
-  async signupWithFacebook(token: string) {
-    try {
-      const userFbProfile = await this.getFacebookProfile(token);
-
-      console.log('userFbProfile: ', userFbProfile);
-
-      let findUser = await this.userService.findByAuthId(userFbProfile.id);
-
-      if (findUser) {
-        throw new BadRequestException('User is already registered!');
-      }
-
-      // Create user
-      await this.userService.create({
-        auth_type: AuthType.FACEBOOK,
-        auth_id: userFbProfile.id,
-        first_name: userFbProfile.first_name,
-        last_name: userFbProfile.last_name,
-      });
-
-      return {
-        message: 'You have signed up successfully',
       };
     } catch (error) {
       console.log('error: ', error);

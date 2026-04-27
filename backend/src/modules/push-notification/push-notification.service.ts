@@ -10,9 +10,11 @@ export class PushNotificationService {
     user_id: string,
     title: string,
     body: string,
-    data?: Record<string, string>,
+    data?: Record<string, any>,
   ) {
     const findUserToken = await this.userService.getUserFcmToken(user_id);
+
+    console.log('findUserToken: ', findUserToken);
 
     if (!findUserToken) {
       throw new NotFoundException('User fcmToken do not found!');

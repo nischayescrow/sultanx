@@ -3,6 +3,7 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -18,8 +19,12 @@ export class DailyRewardController {
 
   @Get('daily-reward')
   @HttpCode(HttpStatus.OK)
-  getDailyReward() {
-    return this.rewardService.getDailyReward();
+  getDailyReward(@Req() req: Request) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.rewardService.getDailyReward(req.user.id);
   }
 
   @Get('reward-progress')
@@ -40,11 +45,5 @@ export class DailyRewardController {
     }
 
     return this.rewardService.claimReward(req.user.id);
-  }
-
-  @Get('seed')
-  @HttpCode(HttpStatus.OK)
-  seed() {
-    return this.rewardService.seed();
   }
 }
