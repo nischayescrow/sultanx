@@ -8,11 +8,8 @@ import {
 } from '@nestjs/common';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
-import { isObjectIdOrHexString, Types } from 'mongoose';
-import {
-  DoNotFinishReason,
-  MatchPlayerDataDocument,
-} from './schemas/match-players-data.schema';
+import { isObjectIdOrHexString } from 'mongoose';
+import { MatchPlayerDataDocument } from './schemas/match-players-data.schema';
 import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
 import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
@@ -23,14 +20,10 @@ import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
-  LeaderboardScope,
-  LeaderboardTimeFilters,
-} from '../leaderboard/schemas/leaderboard.schema';
-import {
   PLayerMatchDataType,
   UserMatchHistoryDocs,
 } from './types/match-player-data.types';
-import { ConvertMiliseconds, FormateDate } from '@/utils/helperFunctions';
+import { ConvertMiliseconds } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 
 @Injectable()

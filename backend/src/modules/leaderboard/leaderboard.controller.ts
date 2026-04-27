@@ -1,27 +1,14 @@
 import {
   Controller,
   Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
   HttpCode,
   HttpStatus,
   Query,
-  BadRequestException,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
 import { LeaderboardService } from './leaderboard.service';
-import { CreateLeaderboardDto } from './dto/create-leaderboard.dto';
-import { UpdateLeaderboardDto } from './dto/update-leaderboard.dto';
-import {
-  LeaderboardPeriod,
-  LeaderboardScope,
-  LeaderboardTimeFilters,
-} from './schemas/leaderboard.schema';
-import { isObjectIdOrHexString } from 'mongoose';
+import { LeaderboardPeriod } from './schemas/leaderboard.schema';
 import type { Request } from 'express';
 
 @Controller('leaderboard')

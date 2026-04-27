@@ -12,6 +12,7 @@ import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { Types } from 'mongoose';
 import { FeedbackQuestionService } from '../feedback-question/feedback-question.service';
+import { FeedabackQuestionTypes } from '../feedback-question/schemas/feedbackQue.schema';
 
 @Injectable()
 export class FeedbackService {
@@ -47,11 +48,26 @@ export class FeedbackService {
         for (let q in findFeedback.questions) {
           const findQuestion = await this.feedbackQuestionService.findById(q);
 
-          questions.push({
-            question_id: q,
-            question: findQuestion.data.question,
-            answer: findFeedback.questions[q],
-          });
+          if (
+            findQuestion.data.question_type !== FeedabackQuestionTypes.STRING
+          ) {
+            let answers: string[] = [];
+            findFeedback.questions[q].split(',').map((opt) => {
+              answers.push(findQuestion.data.options[opt]);
+            });
+
+            questions.push({
+              question_id: q,
+              question: findQuestion.data.question,
+              answer: answers.join(','),
+            });
+          } else {
+            questions.push({
+              question_id: q,
+              question: findQuestion.data.question,
+              answer: findFeedback.questions[q],
+            });
+          }
         }
       }
 
@@ -114,11 +130,27 @@ export class FeedbackService {
                 const findQuestion =
                   await this.feedbackQuestionService.findById(q);
 
-                questions.push({
-                  question_id: q,
-                  question: findQuestion.data.question,
-                  answer: fb.questions[q],
-                });
+                if (
+                  findQuestion.data.question_type !==
+                  FeedabackQuestionTypes.STRING
+                ) {
+                  let answers: string[] = [];
+                  fb.questions[q].split(',').map((opt) => {
+                    answers.push(findQuestion.data.options[opt]);
+                  });
+
+                  questions.push({
+                    question_id: q,
+                    question: findQuestion.data.question,
+                    answer: answers.join(','),
+                  });
+                } else {
+                  questions.push({
+                    question_id: q,
+                    question: findQuestion.data.question,
+                    answer: fb.questions[q],
+                  });
+                }
               }
             }
 
