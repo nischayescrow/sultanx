@@ -130,11 +130,27 @@ export class FeedbackService {
                 const findQuestion =
                   await this.feedbackQuestionService.findById(q);
 
-                questions.push({
-                  question_id: q,
-                  question: findQuestion.data.question,
-                  answer: fb.questions[q],
-                });
+                if (
+                  findQuestion.data.question_type !==
+                  FeedabackQuestionTypes.STRING
+                ) {
+                  let answers: string[] = [];
+                  fb.questions[q].split(',').map((opt) => {
+                    answers.push(findQuestion.data.options[opt]);
+                  });
+
+                  questions.push({
+                    question_id: q,
+                    question: findQuestion.data.question,
+                    answer: answers.join(','),
+                  });
+                } else {
+                  questions.push({
+                    question_id: q,
+                    question: findQuestion.data.question,
+                    answer: fb.questions[q],
+                  });
+                }
               }
             }
 
@@ -196,11 +212,27 @@ export class FeedbackService {
                 const findQuestion =
                   await this.feedbackQuestionService.findById(q);
 
-                questions.push({
-                  question_id: q,
-                  question: findQuestion.data.question,
-                  answer: fb.questions[q],
-                });
+                if (
+                  findQuestion.data.question_type !==
+                  FeedabackQuestionTypes.STRING
+                ) {
+                  let answers: string[] = [];
+                  fb.questions[q].split(',').map((opt) => {
+                    answers.push(findQuestion.data.options[opt]);
+                  });
+
+                  questions.push({
+                    question_id: q,
+                    question: findQuestion.data.question,
+                    answer: answers.join(','),
+                  });
+                } else {
+                  questions.push({
+                    question_id: q,
+                    question: findQuestion.data.question,
+                    answer: fb.questions[q],
+                  });
+                }
               }
             }
 
@@ -257,11 +289,27 @@ export class FeedbackService {
                 const findQuestion =
                   await this.feedbackQuestionService.findById(q);
 
-                questions.push({
-                  question_id: q,
-                  question: findQuestion.data.question,
-                  answer: fb.questions[q],
-                });
+                if (
+                  findQuestion.data.question_type !==
+                  FeedabackQuestionTypes.STRING
+                ) {
+                  let answers: string[] = [];
+                  fb.questions[q].split(',').map((opt) => {
+                    answers.push(findQuestion.data.options[opt]);
+                  });
+
+                  questions.push({
+                    question_id: q,
+                    question: findQuestion.data.question,
+                    answer: answers.join(','),
+                  });
+                } else {
+                  questions.push({
+                    question_id: q,
+                    question: findQuestion.data.question,
+                    answer: fb.questions[q],
+                  });
+                }
               }
             }
 
