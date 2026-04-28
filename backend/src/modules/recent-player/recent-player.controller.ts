@@ -34,19 +34,11 @@ export class RecentPlayerController {
 
   @Get('list')
   @HttpCode(HttpStatus.OK)
-  async getRecentPlayers(
-    @Req() req: Request,
-    @Query('limit') limit: number,
-    @Query('page') page: number,
-  ) {
+  async getRecentPlayers(@Req() req: Request) {
     if (!req.user || !req.user.id) {
       throw new UnauthorizedException();
     }
-    return await this.recentPlayerService.findAllRecentPlayers(
-      req.user.id,
-      limit,
-      page,
-    );
+    return await this.recentPlayerService.findAllRecentPlayers(req.user.id);
   }
 
   @Post('create')
@@ -75,5 +67,15 @@ export class RecentPlayerController {
   @HttpCode(HttpStatus.OK)
   deleteById(@Param('id') id: string) {
     return this.recentPlayerService.deleteById(id.trim());
+  }
+
+  @Get('seed')
+  @HttpCode(HttpStatus.OK)
+  seedPlayers(@Req() req: Request) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.recentPlayerService.seed(req.user.id);
   }
 }

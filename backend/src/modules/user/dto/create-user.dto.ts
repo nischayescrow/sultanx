@@ -34,11 +34,11 @@ export class CreateUserDto {
   @IsBoolean()
   auth_id_verified?: boolean;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
   first_name: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
   last_name: string;
 

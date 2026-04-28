@@ -37,25 +37,14 @@ export class RecentPlayerRepository {
 
   async findAllRecentPlayers(
     user_id: string,
-    limit: number = 10,
-    page: number = 1,
-  ): Promise<{ total: number; data: RecentPlayerDocument[] }> {
-    const skip = (page - 1) * limit;
-
-    const totalPlayers = await this.recentPlayerModel.countDocuments({
-      user_id,
-    });
-
+  ): Promise<{ data: RecentPlayerDocument[] }> {
     const findPlayers = await this.recentPlayerModel
       .find({
         $or: [{ user_id }, { recent_player_id: user_id }],
       })
-      .limit(limit)
-      .skip(skip)
       .sort({ createdAt: -1 });
 
     return {
-      total: totalPlayers,
       data: findPlayers,
     };
   }
