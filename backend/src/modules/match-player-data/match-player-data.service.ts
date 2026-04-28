@@ -46,7 +46,7 @@ export class MatchPlayerDataService {
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: PLayerMatchDataType = JSON.parse(getDataFromRedis);
 
         return { data };
       }
@@ -68,6 +68,7 @@ export class MatchPlayerDataService {
         position: findPlayer.position,
         finished: findPlayer.finished,
         finish_time_ms: findPlayer.finish_time_ms,
+        finishedAt: findPlayer.finishedAt,
         dnf_reason: findPlayer.dnf_reason,
         xp: findPlayer.xp,
         coins: findPlayer.coins,
@@ -112,41 +113,6 @@ export class MatchPlayerDataService {
 
       let data: UserMatchHistoryDocs[] = [];
 
-      // for (let mt of findMatchs.data) {
-      //   const findMatch = await this.matchHistoryService.findById(
-      //     String(mt.match_id),
-      //   );
-      //   try {
-      //     const findGameMode = await this.gameModeService.findById(
-      //       String(findMatch.data.game_mode),
-      //     );
-
-      //     const play_time =
-      //       new Date(mt.updatedAt as Date).getTime() -
-      //       new Date(findMatch.data.started_at as Date).getTime();
-
-      //     // console.log('play_time: ', play_time);
-
-      //     data.push({
-      //       id: mt.id,
-      //       match_id: String(mt.match_id),
-      //       mode_name: findGameMode.data.name,
-      //       drift_score: mt.drift_score,
-      //       xp: mt.xp,
-      //       coins: mt.coins,
-      //       play_time: ConvertMiliseconds(play_time),
-      //       createdAt: mt.createdAt as Date,
-      //     });
-      //   } catch (error) {
-      //     console.log(error);
-      //     if (error instanceof NotFoundException) {
-      //       continue;
-      //     }
-
-      //     throw error;
-      //   }
-      // }
-
       const results = await Promise.all(
         findMatchs.data.map(async (mt) => {
           try {
@@ -158,9 +124,13 @@ export class MatchPlayerDataService {
               String(findMatch.data.game_mode),
             );
 
+            // const play_time =
+            //   new Date(mt.updatedAt as Date).getTime() -
+            //   new Date(findMatch.data.started_at as Date).getTime();
+
             const play_time =
-              new Date(mt.updatedAt as Date).getTime() -
-              new Date(findMatch.data.started_at as Date).getTime();
+              new Date(mt.finishedAt as Date).getTime() -
+              new Date(mt.createdAt as Date).getTime();
 
             return {
               id: mt.id,
@@ -238,6 +208,7 @@ export class MatchPlayerDataService {
           position: findPlayers.position,
           finished: findPlayers.finished,
           finish_time_ms: findPlayers.finish_time_ms,
+          finishedAt: findPlayers.finishedAt,
           dnf_reason: findPlayers.dnf_reason,
           xp: findPlayers.xp,
           coins: findPlayers.coins,
@@ -288,6 +259,7 @@ export class MatchPlayerDataService {
           position: pl.position,
           finished: pl.finished,
           finish_time_ms: pl.finish_time_ms,
+          finishedAt: pl.finishedAt,
           dnf_reason: pl.dnf_reason,
           xp: pl.xp,
           coins: pl.coins,

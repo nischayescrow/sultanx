@@ -60,6 +60,12 @@ export class MatchPlayerData {
   finish_time_ms: number;
 
   @Prop({
+    type: Date,
+    default: null,
+  })
+  finishedAt: Date;
+
+  @Prop({
     type: Number,
     required: true,
     enum: DoNotFinishReason,

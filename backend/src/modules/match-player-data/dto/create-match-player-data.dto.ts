@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsDate,
   IsEnum,
   IsNotEmpty,
   IsNumber,
@@ -8,6 +9,7 @@ import {
   Min,
 } from 'class-validator';
 import { DoNotFinishReason } from '../schemas/match-players-data.schema';
+import { Type } from 'class-transformer';
 
 export class CreateMatchPlayerDataDto {
   @IsNotEmpty()
@@ -35,6 +37,11 @@ export class CreateMatchPlayerDataDto {
   @IsNumber()
   @Min(1)
   finish_time_ms: number;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  finishedAt?: Date;
 
   @IsOptional()
   @IsNotEmpty()
