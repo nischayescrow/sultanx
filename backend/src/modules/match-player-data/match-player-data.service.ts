@@ -128,9 +128,13 @@ export class MatchPlayerDataService {
             //   new Date(mt.updatedAt as Date).getTime() -
             //   new Date(findMatch.data.started_at as Date).getTime();
 
+            console.log();
+
             const play_time =
               new Date(mt.finishedAt as Date).getTime() -
               new Date(mt.createdAt as Date).getTime();
+
+            console.log('play_time: ', play_time);
 
             return {
               id: mt.id,
@@ -352,8 +356,6 @@ export class MatchPlayerDataService {
     user_id: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
   ) {
-    createMatchPlayerDataDto.finishedAt = new Date(Date.now());
-
     console.log(`Player data received:${user_id}: `, createMatchPlayerDataDto);
 
     try {
@@ -401,6 +403,10 @@ export class MatchPlayerDataService {
 
       if (!findPlayerData) {
         throw new NotFoundException('Players data do not found!');
+      }
+
+      if (findPlayerData.data.finishedAt === null) {
+        updateMatchHistoryDto.finishedAt = new Date(Date.now());
       }
 
       const findPlayers = await this.matchPlayerDataRepo.findByMatchId(
