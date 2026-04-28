@@ -39,16 +39,16 @@ export class User {
   @Prop({ type: Boolean, default: false })
   auth_id_verified: boolean;
 
-  @Prop({ type: String, required: true, trim: true })
+  @Prop({ type: String, default: null, trim: true })
   first_name: string;
 
-  @Prop({ type: String, required: true, trim: true })
+  @Prop({ type: String, default: null, trim: true })
   last_name: string;
 
   @Prop({ type: String, default: null })
   picture: string;
 
-  @Prop({ type: Number, required: true, default: 0 })
+  @Prop({ type: Number, default: 0 })
   avatar_id: number;
 
   @Prop({ type: Number, enum: UserLiveStatus, default: UserLiveStatus.OFFLINE })

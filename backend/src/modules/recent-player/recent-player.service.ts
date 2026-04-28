@@ -321,7 +321,7 @@ export class RecentPlayerService {
 
       await Promise.all(
         filteredUsers.map(async (usr) => {
-          await this.create(usr.id, {
+          await this.create(user_id, {
             recent_player_id: usr.id,
             recent_activity: 1,
           });

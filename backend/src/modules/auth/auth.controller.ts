@@ -13,6 +13,7 @@ import { AuthService } from './auth.service';
 import type { Request } from 'express';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import { EmailSignupDto } from './dto/emailSignup.dto';
+import { FacebookLoginDto } from './dto/facebookLogin.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -72,14 +73,16 @@ export class AuthController {
 
   @Post('login/facebook')
   @HttpCode(HttpStatus.OK)
-  async loginWithFacebook(@Body('access_token') access_token: string) {
-    console.log('access_token: ', access_token);
+  async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
+    console.log('access_token: ', facebookLoginDto);
 
-    if (!access_token) {
+    if (!facebookLoginDto || !facebookLoginDto.access_token) {
       throw new UnauthorizedException('Access token required!');
     }
 
-    const loginRes = await this.authService.loginWithFacebook(access_token);
+    const loginRes = await this.authService.loginWithFacebook(
+      facebookLoginDto.access_token,
+    );
 
     console.log('loginRes: ', loginRes);
 
