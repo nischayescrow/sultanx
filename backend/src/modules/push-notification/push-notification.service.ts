@@ -12,32 +12,69 @@ export class PushNotificationService {
     body: string,
     data?: Record<string, any>,
   ) {
-    const findUserToken = await this.userService.getUserFcmToken(user_id);
+    try {
+      const findUserToken = await this.userService.getUserFcmToken(user_id);
 
-    console.log('findUserToken: ', findUserToken);
+      console.log('findUserToken: ', findUserToken);
 
-    if (!findUserToken) {
-      throw new NotFoundException('User fcmToken do not found!');
+      if (!findUserToken) {
+        throw new NotFoundException('User fcmToken do not found!');
+      }
+
+      const message: admin.messaging.Message = {
+        token: findUserToken,
+        notification: { title, body },
+        data: data ?? {},
+        apns: {
+          payload: { aps: { sound: 'default' } },
+        },
+        android: {
+          priority: 'high',
+          notification: {
+            sound: 'default',
+            channelId: 'high_importance_channel',
+          },
+        },
+      };
+
+      const result = await admin.messaging().send(message);
+
+      console.log('result: ', result);
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
+  }
 
-    const message: admin.messaging.Message = {
-      token: findUserToken,
-      notification: { title, body },
-      data: data ?? {},
-      apns: {
-        payload: { aps: { sound: 'default' } },
-      },
-      android: {
-        priority: 'high',
-        notification: { sound: 'default' },
-      },
-    };
+  async sendToAllUser(title: string, body: string, data?: Record<string, any>) {
+    try {
+      const findUserTokens = await this.userService.findAllFcmToken();
 
-    await admin.messaging().send(message);
+      // console.log('findUserTokens: ', findUserTokens);
 
-    //   For sending to multiple users
-    // await admin
-    //   .messaging()
-    //   .sendEachForMulticast({ tokens, notification: { title, body } });
+      if (!findUserTokens || !findUserTokens.data) {
+        throw new NotFoundException('No User has fcmToken!');
+      }
+
+      // For sending to multiple users
+      await admin.messaging().sendEachForMulticast({
+        tokens: findUserTokens.data,
+        notification: { title, body },
+        data: data ?? {},
+        apns: {
+          payload: { aps: { sound: 'default' } },
+        },
+        android: {
+          priority: 'high',
+          notification: {
+            sound: 'default',
+            channelId: 'high_importance_channel',
+          },
+        },
+      });
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 }

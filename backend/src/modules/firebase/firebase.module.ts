@@ -9,7 +9,9 @@ import * as admin from 'firebase-admin';
 })
 export class FirebaseModule implements OnModuleInit {
   onModuleInit() {
-    if (!admin.app.length) {
+    try {
+      admin.app();
+    } catch {
       admin.initializeApp({
         credential: admin.credential.cert({
           projectId: process.env.FIREBASE_PROJECT_ID!,

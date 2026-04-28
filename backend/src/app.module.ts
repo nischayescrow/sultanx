@@ -118,7 +118,6 @@ export class AppModule implements NestModule {
       .apply(AuthMiddleware)
       .exclude(
         { path: 'auth/login/{*splat}', method: RequestMethod.ALL },
-        { path: 'auth/login/facebook/{*splat}', method: RequestMethod.ALL },
         { path: 'auth/signup/{*splat}', method: RequestMethod.ALL },
         { path: 'auth/refresh', method: RequestMethod.GET },
         { path: 'health', method: RequestMethod.GET },

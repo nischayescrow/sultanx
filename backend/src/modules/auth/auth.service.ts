@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  HttpException,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -359,47 +360,65 @@ export class AuthService {
   }
 
   async getFacebookProfile(token: string) {
-    const profileRes = await axios.get(
-      `https://graph.facebook.com/v20.0/me??access_token=${token}&fields=id,name,first_name,last_name,email,picture`,
-    );
+    try {
+      const profileRes = await axios.get(
+        `https://graph.facebook.com/v20.0/me?access_token=${token}&fields=id,name,first_name,last_name,email,picture`,
+      );
 
-    const profileRes1 = await axios.get(
-      `https://graph.facebook.com/me?fields=id,name,picture&access_token=${token}`,
-    );
+      console.log('getFacebookProfile 1: ', profileRes.data);
 
-    console.log('getFacebookProfile 1: ', profileRes.data);
+      return profileRes.data;
+    } catch (error: any) {
+      console.log(
+        error &&
+          error.response &&
+          error.response.data &&
+          error.response.data.error
+          ? error.response.data.error.message
+          : error,
+      );
 
-    console.log('getFacebookProfile 2: ', profileRes1.data);
-
-    return profileRes.data;
+      throw new HttpException(
+        error &&
+          error.response &&
+          error.response.data &&
+          error.response.data.error
+          ? error.response.data.error.message
+          : 'Failed to login with facebook!',
+        error.status,
+      );
+    }
   }
 
   async loginWithFacebook(token: string): Promise<LoginUserRes> {
     try {
-      console.log('LoginWithFacebook-Token: ', token);
-
       const userFbProfile = await this.getFacebookProfile(token);
 
-      // console.log('userFbProfile: ', userFbProfile);
+      console.log('userFbProfile: ', userFbProfile);
 
-      let findUser = await this.userService.findByAuthId(userFbProfile.id);
+      let findUser = await this.userService.findByAuthId(
+        userFbProfile.id,
+        true,
+      );
 
       if (!findUser || !findUser.data) {
         // Create user
         await this.userService.create({
           auth_type: AuthType.FACEBOOK,
           auth_id: userFbProfile.id,
-          first_name: userFbProfile.first_name,
-          last_name: userFbProfile.last_name,
         });
 
-        findUser = await this.userService.findByAuthId(userFbProfile.id);
+        findUser = await this.userService.findByAuthId(userFbProfile.id, true);
 
         if (!findUser || !findUser.data) {
           throw new InternalServerErrorException(
             'Error occured while creating User!',
           );
         }
+      }
+
+      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
+        throw new BadRequestException('User account is not active');
       }
 
       const { access_token, refresh_token } = await this.createSession(

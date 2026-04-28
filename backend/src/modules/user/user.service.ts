@@ -392,4 +392,19 @@ export class UserService {
       throw error;
     }
   }
+
+  async findAllFcmToken(): Promise<{ data: string[] }> {
+    try {
+      const findUsers = await this.userRepo.findAll();
+
+      const tokens = findUsers
+        .filter((usr) => usr.fcmToken)
+        .map((usr) => usr.fcmToken);
+
+      return { data: tokens };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
 }

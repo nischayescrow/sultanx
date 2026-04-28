@@ -72,7 +72,9 @@ export class AuthController {
 
   @Post('login/facebook')
   @HttpCode(HttpStatus.OK)
-  async loginWithFacebook(@Body('access_token') access_token?: string) {
+  async loginWithFacebook(@Body('access_token') access_token: string) {
+    console.log('access_token: ', access_token);
+
     if (!access_token) {
       throw new UnauthorizedException('Access token required!');
     }
