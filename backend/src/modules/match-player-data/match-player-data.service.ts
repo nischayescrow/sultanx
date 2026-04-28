@@ -352,6 +352,8 @@ export class MatchPlayerDataService {
     user_id: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
   ) {
+    createMatchPlayerDataDto.finishedAt = new Date(Date.now());
+
     console.log(`Player data received:${user_id}: `, createMatchPlayerDataDto);
 
     try {
