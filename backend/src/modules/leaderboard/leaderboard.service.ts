@@ -310,7 +310,7 @@ export class LeaderboardService {
     }
 
     if (leaderBoard && leaderBoard.data.length > 0) {
-      const data: GlobalLeaderboardDoc[] = await Promise.all(
+      const result = await Promise.all(
         leaderBoard.data.map(async (doc: LeaderboardDocument, inx: number) => {
           const findUser = await this.userService.findById(
             String(doc.user_id),
@@ -318,8 +318,9 @@ export class LeaderboardService {
           );
 
           if (!findUser || !findUser.data) {
-            // console.log(String(doc.user_id));
-            throw new BadRequestException('User do not found!');
+            console.log('User do not found!: ', String(doc.user_id));
+            // throw new BadRequestException('User do not found!');
+            return null;
           }
 
           return {
@@ -339,6 +340,8 @@ export class LeaderboardService {
           };
         }),
       );
+
+      const data: GlobalLeaderboardDoc[] = result.filter((rs) => rs !== null);
 
       // Get user own rank info
       const user = await this.leaderboardRepo.getUserRank(

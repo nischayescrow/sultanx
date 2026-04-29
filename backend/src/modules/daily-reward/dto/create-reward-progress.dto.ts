@@ -9,7 +9,38 @@ import {
   IsString,
   Max,
   Min,
+  ValidateNested,
 } from 'class-validator';
+
+export class UserClaimStateDto {
+  @IsOptional()
+  @IsBoolean()
+  day1?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  day2?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  day3?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  day4?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  day5?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  day6?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  day7?: boolean;
+}
 
 export class CreateRewardProgressDto {
   @IsNotEmpty()
@@ -19,6 +50,11 @@ export class CreateRewardProgressDto {
   @IsOptional()
   @IsString()
   cycle_id?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => UserClaimStateDto)
+  claimState?: UserClaimStateDto;
 
   @IsOptional()
   @IsNumber()

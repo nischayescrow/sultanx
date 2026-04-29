@@ -19,10 +19,21 @@ export type RewardDoc = {
   updatedAt: Date;
 };
 
+export interface RewardProgressClaimState {
+  day1: boolean;
+  day2: boolean;
+  day3: boolean;
+  day4: boolean;
+  day5: boolean;
+  day6: boolean;
+  day7: boolean;
+}
+
 export type RewardProgressDoc = {
   id: string;
   user_id: string;
   cycle_id: string;
+  claimState: RewardProgressClaimState;
   currentDay: number;
   lastClaimedAt: Date;
   streak: number;

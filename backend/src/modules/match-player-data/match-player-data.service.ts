@@ -124,10 +124,6 @@ export class MatchPlayerDataService {
               String(findMatch.data.game_mode),
             );
 
-            // const play_time =
-            //   new Date(mt.updatedAt as Date).getTime() -
-            //   new Date(findMatch.data.started_at as Date).getTime();
-
             console.log();
 
             const play_time =

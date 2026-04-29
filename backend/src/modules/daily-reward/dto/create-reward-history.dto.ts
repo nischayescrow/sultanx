@@ -32,6 +32,10 @@ export class CreateRewardHistoryDto {
   @IsEnum(RewardTypes)
   reward_type: RewardTypes;
 
+  @IsOptional()
+  @IsString()
+  item_id?: string;
+
   @IsNotEmpty()
   @IsNumber()
   @Min(1)

@@ -1,5 +1,4 @@
 import {
-  BadGatewayException,
   BadRequestException,
   forwardRef,
   Inject,
@@ -31,65 +30,8 @@ export class RewardService {
       true,
     );
 
-    const lastClaimedAt = userProgress.data.lastClaimedAt
-      ? new Date(userProgress.data.lastClaimedAt)
-      : new Date(Date.now());
-    lastClaimedAt.setUTCHours(0, 0, 0, 0);
-
-    const lastUpdatedAt = userProgress.data.updatedAt as Date;
-
-    const isMoreThen7Days: boolean =
-      Today_Start.getTime() - lastClaimedAt.getTime() >=
-      7 * 24 * 60 * 60 * 1000;
-
-    let updatedProgress: RewardProgressDocument | null = null;
-
-    // console.log('isMoreThen7Days: ', isMoreThen7Days);
-
-    // Reset daily reward
-    if (lastUpdatedAt < Today_Start) {
-      const activeRewardCycle = await this.dailyRewardService.getActiveCycle();
-
-      // update user reward progress
-      if (isMoreThen7Days) {
-        updatedProgress = await this.rewardProgressService.updateById(
-          userProgress.data.id,
-          {
-            cycle_id: activeRewardCycle.data.id,
-            currentDay: 1,
-            streak: 0,
-            claimedToday: false,
-          },
-        );
-      } else {
-        updatedProgress = await this.rewardProgressService.updateById(
-          userProgress.data.id,
-          {
-            cycle_id:
-              userProgress.data.currentDay >= 7
-                ? activeRewardCycle.data.id
-                : userProgress.data.cycle_id,
-            currentDay:
-              userProgress.data.currentDay < 7
-                ? userProgress.data.currentDay + 1
-                : 1,
-            streak: userProgress.data.streak + 1,
-            claimedToday: false,
-          },
-        );
-      }
-    }
-
     return {
-      data: updatedProgress
-        ? {
-            currentDay: updatedProgress.currentDay,
-            claimedToday: updatedProgress.claimedToday,
-          }
-        : {
-            currentDay: userProgress.data.currentDay,
-            claimedToday: userProgress.data.claimedToday,
-          },
+      data: userProgress.data,
     };
   }
 
@@ -98,14 +40,25 @@ export class RewardService {
 
     const dailyProgress = await this.getUserRewardProgress(user_id);
 
+    const data = dailyRewards.data.rewards.map((rw) => ({
+      day: rw.day,
+      reward_type: rw.reward_type,
+      item_id: rw.item_id,
+      amount: rw.amount,
+      isClaimed: dailyProgress.data.claimState[`day${rw.day}`],
+      isCurrentDay: rw.day === dailyProgress.data.currentDay,
+    }));
+
     return {
-      rewards: dailyRewards.data.rewards,
-      progress: dailyProgress.data,
+      data,
     };
   }
 
   async claimReward(user_id: string) {
     const userProgress = await this.rewardProgressService.findByUserId(user_id);
+
+    console.log('userProgress: ', userProgress.data);
+
     const getRewardData = await this.dailyRewardService.findByDay(
       userProgress.data.cycle_id,
       userProgress.data.currentDay as number,
@@ -121,19 +74,20 @@ export class RewardService {
       cycle_id: userProgress.data.cycle_id,
       day: getRewardData.data.day,
       reward_type: getRewardData.data.reward_type,
+      item_id: getRewardData.data.item_id,
       amount: getRewardData.data.amount,
       isSpecial: getRewardData.data.isSpecial,
       claimedAt: new Date(Date.now()),
     });
 
+    userProgress.data.claimState[`day${userProgress.data.currentDay}`] = true;
+
     // update user reward progress
-    const updatedProgress = await this.rewardProgressService.updateById(
-      userProgress.data.id,
-      {
-        lastClaimedAt: new Date(Date.now()),
-        claimedToday: true,
-      },
-    );
+    await this.rewardProgressService.updateById(userProgress.data.id, {
+      lastClaimedAt: new Date(Date.now()),
+      claimedToday: true,
+      claimState: userProgress.data.claimState,
+    });
 
     // update user profile
     const getUser = await this.userService.findById(user_id);
@@ -152,11 +106,6 @@ export class RewardService {
       });
     }
 
-    return {
-      data: {
-        currentDay: updatedProgress.currentDay,
-        claimedToday: updatedProgress.claimedToday,
-      },
-    };
+    return { message: 'Reward claimed successfully!' };
   }
 }

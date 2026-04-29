@@ -43,7 +43,6 @@ export class DailyRewardController {
     if (!req.user) {
       throw new UnauthorizedException();
     }
-
     return this.rewardService.claimReward(req.user.id);
   }
 }
