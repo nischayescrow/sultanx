@@ -188,6 +188,8 @@ export class GamemodeService {
       // Remove cached value from redis
       await this.redis.del(`gameModeData:${id}`);
 
+      await this.redis.del(`matchPlayersData:user`);
+
       return {
         message: 'Game mode updated successfully',
       };
