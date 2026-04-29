@@ -65,6 +65,16 @@ export class FeedbackQuestionService {
 
   async findAll() {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`feedbackQueData:all`);
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
+
+        return { data };
+      }
+
       const findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
 
       // console.log('findQuestion', findQuestion);
@@ -80,6 +90,14 @@ export class FeedbackQuestionService {
           question_type: que.question_type,
           options: que.options,
         }));
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `feedbackQueData:all`,
+          JSON.stringify(data),
+          'EX',
+          4 * 60 * 60,
+        );
 
         return {
           data,
