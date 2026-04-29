@@ -99,19 +99,6 @@ export class MatchPlayerDataService {
 
   async findByUserId(id: string, limit: number = 100, page: number = 1) {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `matchPlayersData:user:${id}:page:${page}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: UserMatchHistoryDocs[] = JSON.parse(getDataFromRedis);
-
-        // return { data };
-        return data;
-      }
-
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         id,
         limit,
@@ -164,19 +151,6 @@ export class MatchPlayerDataService {
       );
 
       data.push(...results.filter((result) => result !== null));
-
-      //Store data in redis for 4 hr
-      await this.redis.set(
-        `matchPlayersData:user:${id}:page:${page}`,
-        JSON.stringify({
-          data,
-          total: findMatchs.total,
-          page,
-          limit,
-        }),
-        'EX',
-        4 * 60 * 60,
-      );
 
       return {
         data,
@@ -405,8 +379,6 @@ export class MatchPlayerDataService {
 
       await this.redis.del(`matchScoreBoardData:match:${findMatch.data.id}`);
 
-      await this.redis.del(`matchPlayersData:user:${findUser.data.id}`);
-
       return {
         message: 'Player data added successfully',
       };
@@ -446,10 +418,6 @@ export class MatchPlayerDataService {
 
       await this.redis.del(
         `matchScoreBoardData:match:${findPlayerData.data.match_id}`,
-      );
-
-      await this.redis.del(
-        `matchPlayersData:user:${findPlayerData.data.user_id}`,
       );
 
       return {
@@ -581,10 +549,6 @@ export class MatchPlayerDataService {
 
       await this.redis.del(
         `matchScoreBoardData:match:${findPlayerData.data.match_id}`,
-      );
-
-      await this.redis.del(
-        `matchPlayersData:user:${findPlayerData.data.user_id}`,
       );
 
       return {
