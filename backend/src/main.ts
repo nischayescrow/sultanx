@@ -1,7 +1,7 @@
-import { setServers } from 'node:dns/promises';
+// import { setServers } from 'node:dns/promises';
 
 // Use Cloudflare + Google public DNS (reliable for SRV lookups)
-setServers(['1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4']);
+// setServers(['1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4']);
 
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';

@@ -21,11 +21,12 @@ export class RewardHistoryService {
 
       const data: Partial<RewardHistoryDocument> & { id: string } = {
         id: findDoc.id,
+        cycle_id: findDoc.cycle_id,
         user_id: findDoc.user_id,
-        day: findDoc.day,
+        date: findDoc.date,
         reward_type: findDoc.reward_type,
+        item_id: findDoc.item_id,
         amount: findDoc.amount,
-        isSpecial: findDoc.isSpecial,
         claimedAt: findDoc.claimedAt,
       };
 
@@ -59,10 +60,7 @@ export class RewardHistoryService {
         throw new NotFoundException('Reward history do not found!');
       }
 
-      const updated = await this.rewardHistoryRepo.update(
-        id,
-        updateRewardHistoryDto,
-      );
+      await this.rewardHistoryRepo.update(id, updateRewardHistoryDto);
 
       return {
         status: true,

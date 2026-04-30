@@ -1,25 +1,38 @@
 import { RewardDay, RewardTypes } from '../schemas/daily-reward.schema';
 
 export type RewardDayDoc = {
-  day: number;
+  date: Date;
   reward_type: number;
-  item_id?: string;
+  item_id: string | null;
   amount: number;
-  isSpecial: boolean;
 };
 
 export type RewardDoc = {
   id: string;
   isActive: boolean;
-  version: string;
+  startDate: Date;
+  endDate: Date;
+  displayName: string | null;
   rewards: RewardDay[];
   createdAt: Date;
   updatedAt: Date;
 };
 
+export interface RewardProgressClaimState {
+  day1: boolean;
+  day2: boolean;
+  day3: boolean;
+  day4: boolean;
+  day5: boolean;
+  day6: boolean;
+  day7: boolean;
+}
+
 export type RewardProgressDoc = {
   id: string;
   user_id: string;
+  cycle_id: string;
+  claimState: RewardProgressClaimState;
   currentDay: number;
   lastClaimedAt: Date;
   streak: number;
@@ -27,16 +40,3 @@ export type RewardProgressDoc = {
   createdAt?: Date;
   updatedAt?: Date;
 };
-
-export interface RewardSearchDoc {
-  id: string;
-  isActive: boolean;
-  version: string;
-  day: number[];
-  reward_type: RewardTypes[];
-  item_id: string[];
-  amount: number[];
-  isSpecial: boolean[];
-  createdAt: Date;
-  updatedAt: Date;
-}

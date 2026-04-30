@@ -55,7 +55,7 @@ export class AuthService {
 
       const findUser = await this.userService.findById(findSession.user_id);
 
-      console.log('verifySession-findUser: ', findUser);
+      // console.log('verifySession-findUser: ', findUser);
 
       if (
         !findUser ||

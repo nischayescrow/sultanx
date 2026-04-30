@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, HydratedDocument, Types } from 'mongoose';
+import { Document, HydratedDocument } from 'mongoose';
 
 export enum RewardTypes {
   'COINS' = 0,
@@ -12,12 +12,10 @@ export enum RewardTypes {
 })
 export class RewardDay {
   @Prop({
-    type: Number,
+    type: Date,
     required: true,
-    min: 1,
-    max: 7,
   })
-  day: number;
+  date: Date;
 
   @Prop({
     type: Number,
@@ -38,12 +36,6 @@ export class RewardDay {
     min: 1,
   })
   amount: number;
-
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  isSpecial: boolean;
 }
 
 @Schema({
@@ -58,11 +50,19 @@ export class DailyReward extends Document {
   isActive: boolean;
 
   @Prop({
-    type: String,
+    type: Date,
     required: true,
-    unique: true,
   })
-  version: string;
+  startDate: Date;
+
+  @Prop({
+    type: Date,
+    required: true,
+  })
+  endDate: Date;
+
+  @Prop({ type: String, required: true, trim: true, unique: true })
+  displayName: string;
 
   @Prop({ type: [RewardDay], required: true })
   rewards: RewardDay[];

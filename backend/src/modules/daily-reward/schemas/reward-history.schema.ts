@@ -22,12 +22,10 @@ export class RewardHistory {
   cycle_id: Types.ObjectId;
 
   @Prop({
-    type: Number,
-    default: 1,
-    min: 1,
-    max: 7,
+    type: Date,
+    required: true,
   })
-  day: number;
+  date: Date;
 
   @Prop({
     type: Number,
@@ -50,14 +48,8 @@ export class RewardHistory {
   amount: number;
 
   @Prop({
-    type: Boolean,
-    default: false,
-  })
-  isSpecial: boolean;
-
-  @Prop({
     type: Date,
-    default: null,
+    required: true,
   })
   claimedAt: Date;
 

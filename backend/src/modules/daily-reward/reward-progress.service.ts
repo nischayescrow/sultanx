@@ -26,6 +26,8 @@ export class RewardProgressService {
       const data: Partial<RewardProgressDocument> & { id: string } = {
         id: findDoc.id,
         user_id: findDoc.user_id,
+        cycle_id: findDoc.cycle_id,
+        claimState: findDoc.claimState,
         currentDay: findDoc.currentDay,
         lastClaimedAt: findDoc.lastClaimedAt,
         streak: findDoc.streak,

@@ -38,14 +38,6 @@ export class DailyRewardRepository {
     return findDoc;
   }
 
-  async findByVersion(version: string): Promise<DailyRewardDocument | null> {
-    const findDoc = await this.dailyRewardModel.findOne({
-      version,
-    });
-
-    return findDoc;
-  }
-
   async getActiveOne(): Promise<DailyRewardDocument | null> {
     const findDoc = await this.dailyRewardModel.findOne({
       isActive: true,
@@ -61,9 +53,19 @@ export class DailyRewardRepository {
       return null;
     }
 
-    const doc = findDoc.rewards.filter((d) => d.day === day);
+    const doc = findDoc.rewards[day - 1];
 
-    return doc[0];
+    return doc;
+  }
+
+  async findByDisplayName(name: string): Promise<DailyRewardDocument[] | null> {
+    const findDoc = await this.dailyRewardModel.find({ displayName: name });
+
+    if (!findDoc) {
+      return null;
+    }
+
+    return findDoc;
   }
 
   async findAll(
@@ -89,7 +91,7 @@ export class DailyRewardRepository {
     limit: number = 10,
     page: number = 0,
   ): Promise<{ data: DailyRewardDocument[]; total: number }> {
-    const findQuery: any[] = [{ version: { $regex: text, $options: 'i' } }];
+    const findQuery: any[] = [{ displayName: { $regex: text, $options: 'i' } }];
 
     if (Types.ObjectId.isValid(text)) {
       findQuery.push({ _id: new Types.ObjectId(text) });
@@ -119,11 +121,9 @@ export class DailyRewardRepository {
       return null;
     }
 
-    const updateData = toDotNotation(data);
-
     const updatedDailyReward = await this.dailyRewardModel.findByIdAndUpdate(
       id,
-      { $set: updateData },
+      { $set: data },
       { returnDocument: 'after' },
     );
 

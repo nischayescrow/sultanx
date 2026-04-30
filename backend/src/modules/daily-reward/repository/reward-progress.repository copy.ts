@@ -9,6 +9,7 @@ import {
   CreateRewardProgressDto,
   UpdateRewardProgressDto,
 } from '../dto/create-reward-progress.dto';
+import { toDotNotation } from '@/utils/helperFunctions';
 
 @Injectable()
 export class RewardProgressRepository {
@@ -50,10 +51,12 @@ export class RewardProgressRepository {
       return null;
     }
 
+    const updatedData = toDotNotation(data);
+
     const updatedRewardHistory =
       await this.rewardProgressModel.findByIdAndUpdate(
         id,
-        { $set: data },
+        { $set: updatedData },
         { returnDocument: 'after' },
       );
 

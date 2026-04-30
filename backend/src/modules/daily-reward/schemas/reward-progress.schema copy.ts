@@ -1,6 +1,51 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
+@Schema({ _id: false })
+export class UserClaimState {
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  day1: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  day2: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  day3: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  day4: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  day5: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  day6: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  day7: boolean;
+}
+
 @Schema({
   collection: 'reward-progress',
   timestamps: true,
@@ -20,6 +65,20 @@ export class RewardProgress {
     require: true,
   })
   cycle_id: Types.ObjectId;
+
+  @Prop({
+    type: UserClaimState,
+    default: {
+      day1: false,
+      day2: false,
+      day3: false,
+      day4: false,
+      day5: false,
+      day6: false,
+      day7: false,
+    },
+  })
+  claimState: UserClaimState;
 
   @Prop({
     type: Number,
