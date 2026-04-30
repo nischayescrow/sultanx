@@ -22,10 +22,12 @@ export class DailyRewardService {
       const data: RewardDoc = {
         id: findDoc.id,
         isActive: findDoc.isActive,
-        version: findDoc.version,
+        startDate: findDoc.startDate,
+        endDate: findDoc.endDate,
+        displayName: findDoc.displayName,
         rewards: findDoc.rewards,
-        createdAt: findDoc.createdAt as Date,
-        updatedAt: findDoc.updatedAt as Date,
+        createdAt: findDoc.createdAt,
+        updatedAt: findDoc.updatedAt,
       };
 
       return {
@@ -50,10 +52,12 @@ export class DailyRewardService {
       const data: RewardDoc = {
         id: findDoc.id,
         isActive: findDoc.isActive,
-        version: findDoc.version,
+        startDate: findDoc.startDate,
+        endDate: findDoc.endDate,
+        displayName: findDoc.displayName,
         rewards: findDoc.rewards,
-        createdAt: findDoc.createdAt as Date,
-        updatedAt: findDoc.updatedAt as Date,
+        createdAt: findDoc.createdAt,
+        updatedAt: findDoc.updatedAt,
       };
 
       return {
@@ -76,11 +80,10 @@ export class DailyRewardService {
       }
 
       const data: RewardDay = {
-        day: findDoc.day,
+        date: findDoc.date,
         reward_type: findDoc.reward_type,
         item_id: findDoc.item_id,
         amount: findDoc.amount,
-        isSpecial: findDoc.isSpecial,
       };
 
       return {

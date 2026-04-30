@@ -23,10 +23,9 @@ export class CreateRewardHistoryDto {
   cycle_id: string;
 
   @IsNotEmpty()
-  @IsNumber()
-  @Min(1)
-  @Max(7)
-  day: number;
+  @Type(() => Date)
+  @IsDate()
+  date: Date;
 
   @IsNotEmpty()
   @IsEnum(RewardTypes)
@@ -40,10 +39,6 @@ export class CreateRewardHistoryDto {
   @IsNumber()
   @Min(1)
   amount: number;
-
-  @IsOptional()
-  @IsBoolean()
-  isSpecial?: boolean;
 
   @IsNotEmpty()
   @Type(() => Date)

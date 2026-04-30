@@ -51,7 +51,7 @@ export class DailyRewardRepository {
       return null;
     }
 
-    const [doc] = findDoc.rewards.filter((d) => d.day === day);
+    const doc = findDoc.rewards[day - 1];
 
     return doc;
   }

@@ -1,19 +1,18 @@
 import { RewardDay } from '../schemas/daily-reward.schema';
 
-export type RewardDayDoc = {
-  id: string;
-  day: number;
-  reward_type: number;
-  amount: number;
-  isSpecial: boolean;
-  createdAt: Date;
-  updatedAt: Date;
-};
+// export type RewardDayDoc = {
+//   date: Date;
+//   reward_type: number;
+//   item_id: string | null;
+//   amount: number;
+// };
 
 export type RewardDoc = {
   id: string;
   isActive: boolean;
-  version: string;
+  startDate: Date;
+  endDate: Date;
+  displayName: string | null;
   rewards: RewardDay[];
   createdAt: Date;
   updatedAt: Date;

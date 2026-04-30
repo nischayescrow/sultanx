@@ -9,7 +9,6 @@ import { RewardHistoryService } from './reward-history.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
 import { RewardTypes } from './schemas/daily-reward.schema';
-import { RewardProgressDocument } from './schemas/reward-progress.schema';
 
 @Injectable()
 export class RewardService {
@@ -40,13 +39,13 @@ export class RewardService {
 
     const dailyProgress = await this.getUserRewardProgress(user_id);
 
-    const data = dailyRewards.data.rewards.map((rw) => ({
-      day: rw.day,
+    const data = dailyRewards.data.rewards.map((rw, inx) => ({
+      day: inx + 1,
       reward_type: rw.reward_type,
       item_id: rw.item_id,
       amount: rw.amount,
-      isClaimed: dailyProgress.data.claimState[`day${rw.day}`],
-      isCurrentDay: rw.day === dailyProgress.data.currentDay,
+      isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
+      isCurrentDay: inx + 1 === dailyProgress.data.currentDay,
     }));
 
     return {
@@ -72,11 +71,10 @@ export class RewardService {
     await this.rewardHistoryService.create({
       user_id,
       cycle_id: userProgress.data.cycle_id,
-      day: getRewardData.data.day,
+      date: getRewardData.data.date,
       reward_type: getRewardData.data.reward_type,
       item_id: getRewardData.data.item_id,
       amount: getRewardData.data.amount,
-      isSpecial: getRewardData.data.isSpecial,
       claimedAt: new Date(Date.now()),
     });
 

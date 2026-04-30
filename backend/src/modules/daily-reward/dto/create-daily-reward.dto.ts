@@ -1,16 +1,14 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize,
-  ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsDate,
   IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
-  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -18,10 +16,9 @@ import { RewardTypes } from '../schemas/daily-reward.schema';
 
 export class RewardDayDto {
   @IsNotEmpty()
-  @IsNumber()
-  @Min(1)
-  @Max(7)
-  day: number;
+  @Type(() => Date)
+  @IsDate()
+  date: number;
 
   @IsNotEmpty()
   @IsEnum(RewardTypes)
@@ -35,10 +32,6 @@ export class RewardDayDto {
   @IsNumber()
   @Min(1)
   amount: number;
-
-  @IsOptional()
-  @IsBoolean()
-  isSpecial?: boolean;
 }
 
 export class CreateDailyRewardDto {
@@ -47,12 +40,20 @@ export class CreateDailyRewardDto {
   isActive?: boolean;
 
   @IsNotEmpty()
+  @Type(() => Date)
+  @IsDate()
+  startDate: number;
+
+  @IsNotEmpty()
+  @Type(() => Date)
+  @IsDate()
+  endDate: number;
+
+  @IsOptional()
   @IsString()
-  version: string;
+  displayName?: string;
 
   @IsArray()
-  @ArrayMaxSize(7)
-  @ArrayMinSize(7)
   @ValidateNested({ each: true })
   @Type(() => RewardDayDto)
   rewards: RewardDayDto[];
