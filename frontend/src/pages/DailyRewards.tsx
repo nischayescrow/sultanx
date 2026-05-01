@@ -13,7 +13,6 @@ import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
-import ActionButtons from "../components/ui/ActionButtons";
 import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
@@ -29,21 +28,24 @@ import {
   AddRewardSchema,
   EditRewardSchema,
   type AddRewardSchemaType,
+  type RewardDaySchemaType,
 } from "../features/daily-reward/schemas/daily-reward.schema";
 import Switch from "@mui/material/Switch";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableRow from "@mui/material/TableRow";
-import TableCell from "@mui/material/TableCell";
+import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import type {
   CreatedRewardPayload,
   EleAmountType,
-  EleIsSpecialType,
   EleItemIdType,
   EleRewardDay,
   EleRewardType,
   RewardDay,
 } from "../features/daily-reward/types/daily-reward.type";
+import { FaTrash } from "react-icons/fa";
+import { FormateDate, FormateDateFull } from "../utils/helperFunctions";
+import dayjs from "dayjs";
+import { IoIosCloseCircleOutline, IoMdClose } from "react-icons/io";
 
 const DailyReward = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -69,60 +71,6 @@ const DailyReward = () => {
     id: null,
   });
 
-  const DailyRewardDefaultValue = {
-    isActive: false,
-    version: "",
-    day1: {
-      day: 1,
-      item_id: "",
-      reward_type: -1,
-      amount: "",
-      isSpecial: false,
-    },
-    day2: {
-      day: 2,
-      item_id: "",
-      reward_type: -1,
-      amount: "",
-      isSpecial: false,
-    },
-    day3: {
-      day: 3,
-      item_id: "",
-      reward_type: -1,
-      amount: "",
-      isSpecial: false,
-    },
-    day4: {
-      day: 4,
-      item_id: "",
-      reward_type: -1,
-      amount: "",
-      isSpecial: false,
-    },
-    day5: {
-      day: 5,
-      item_id: "",
-      reward_type: -1,
-      amount: "",
-      isSpecial: false,
-    },
-    day6: {
-      day: 6,
-      item_id: "",
-      reward_type: -1,
-      amount: "",
-      isSpecial: false,
-    },
-    day7: {
-      day: 7,
-      item_id: "",
-      reward_type: -1,
-      amount: "",
-      isSpecial: false,
-    },
-  };
-
   const columns: GridColDef[] = [
     {
       field: "id",
@@ -131,189 +79,86 @@ const DailyReward = () => {
       headerAlign: "left",
       align: "left",
       width: 210,
-      renderCell: (params) => (
-        <div className="w-full h-full flex justify-center items-center">
-          {params.value}
-        </div>
-      ),
     },
     {
-      field: "version",
-      headerName: "Version",
+      field: "displayName",
+      headerName: "Cycle Name",
       type: "string",
-      headerAlign: "center",
-      width: 120,
-      renderCell: (params) => (
-        <div className="w-full h-full flex justify-center items-center">
-          {params.value}
-        </div>
-      ),
+      headerAlign: "left",
+      align: "left",
+      width: 210,
     },
     {
       field: "isActive",
-      headerName: "Is Active",
-      headerAlign: "center",
+      headerName: "Status",
+      width: 100,
+      renderCell: ({ value }) => (
+        <>
+          {value && <p className="text-green-600 font-semibold">Active</p>}
+          {!value && <p className="text-red-600 font-semibold">Not Active</p>}
+        </>
+      ),
+    },
+    {
+      field: "startDate",
+      headerName: "Start Date",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
       width: 120,
-      renderCell: (params) => (
-        <div className="w-full h-full flex justify-center items-center">
-          {params.value ? (
-            <p className="text-green-600 font-semibold">Active</p>
-          ) : (
-            <p className="text-red-600 font-semibold">Not Active</p>
-          )}
-        </div>
-      ),
+      renderCell: (params) => `${FormateDate(params.value)}`,
     },
     {
-      field: "day",
-      headerName: "Day",
-      headerAlign: "left",
-      width: 100,
-      renderCell: (params) => (
-        <Table size="small">
-          <TableBody>
-            {params.value.map((item: number, index: number) => (
-              <TableRow key={index}>
-                <TableCell
-                  sx={{
-                    borderBottom: index == params.value.length - 1 ? 0 : 1,
-                    borderBottomColor: "#cad5e2",
-                  }}
-                >
-                  {item}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ),
-    },
-    {
-      field: "reward_type",
-      headerName: "Reward type",
+      field: "endDate",
+      headerName: "End Date",
+      type: "string",
       headerAlign: "left",
       align: "left",
-      width: 130,
-      renderCell: (params) => (
-        <Table size="small">
-          <TableBody>
-            {params.value.map((item: number, index: number) => (
-              <TableRow key={index}>
-                <TableCell
-                  sx={{
-                    borderBottom: index == params.value.length - 1 ? 0 : 1,
-                    borderBottomColor: "#cad5e2",
-                  }}
-                >
-                  {item === 0 && `Coins`}
-                  {item === 1 && `Xp`}
-                  {item === 2 && `Car`}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ),
+      width: 120,
+      renderCell: (params) => `${FormateDate(params.value)}`,
     },
+
     {
-      field: "item_id",
-      headerName: "Item Id",
-      headerAlign: "left",
-      align: "left",
-      width: 130,
-      renderCell: (params) => (
-        <Table size="small">
-          <TableBody>
-            {params.value.map((item: number, index: number) => (
-              <TableRow key={index}>
-                <TableCell
-                  sx={{
-                    borderBottom: index == params.value.length - 1 ? 0 : 1,
-                    borderBottomColor: "#cad5e2",
-                  }}
-                >
-                  {item ? item : "-"}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ),
-    },
-    {
-      field: "amount",
-      headerName: "Amount",
-      headerAlign: "left",
-      width: 100,
-      renderCell: (params) => (
-        <Table size="small">
-          <TableBody>
-            {params.value.map((item: number, index: number) => (
-              <TableRow key={index}>
-                <TableCell
-                  sx={{
-                    borderBottom: index == params.value.length - 1 ? 0 : 1,
-                    borderBottomColor: "#cad5e2",
-                  }}
-                >
-                  {item}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      ),
-    },
-    {
-      field: "isSpecial",
-      headerName: "Is Special",
+      field: "rewards",
+      headerName: "Rewards",
+      width: 150,
       headerAlign: "center",
-      width: 100,
+      align: "center",
       renderCell: (params) => (
-        <Table size="small">
-          <TableBody>
-            {params.value.map((item: number, index: number) => (
-              <TableRow key={index}>
-                <TableCell
-                  sx={{
-                    borderBottom: index == params.value.length - 1 ? 0 : 1,
-                    borderBottomColor: "#cad5e2",
-                  }}
-                >
-                  {item && <p className="font-semibold text-green-600">Yes</p>}
-                  {!item && <p className="font-semibold text-red-600">No</p>}
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+        <Button
+          variant="contained"
+          type="button"
+          disableRipple
+          sx={{ textTransform: "none" }}
+          onClick={() => {
+            setEditDialog({
+              status: true,
+              actionType: "edit",
+              id: String(params.id),
+            });
+          }}
+        >
+          View Rewards
+        </Button>
       ),
     },
     {
       field: "createdAt",
       headerName: "Created At",
       type: "string",
-      width: 100,
+      width: 180,
       headerAlign: "left",
       align: "left",
-      renderCell: (params) => (
-        <div className="w-full h-full flex justify-center items-center">
-          {new Date(params.value).toLocaleString("en-IN")}
-        </div>
-      ),
+      renderCell: (params) => `${FormateDateFull(params.value)}`,
     },
     {
       field: "updatedAt",
       headerName: "Updated At",
       type: "string",
-      width: 100,
+      width: 180,
       headerAlign: "left",
       align: "left",
-      renderCell: (params) => (
-        <div className="w-full h-full flex justify-center items-center">
-          {new Date(params.value).toLocaleString("en-IN")}
-        </div>
-      ),
+      renderCell: (params) => `${FormateDateFull(params.value)}`,
     },
     {
       field: "actions",
@@ -323,15 +168,22 @@ const DailyReward = () => {
       align: "center",
       sortable: false,
       filterable: false,
-      renderCell: (params) => (
-        <div className="w-full h-full flex justify-center items-center">
-          <ActionButtons
-            rowId={params.row.id}
-            method={setEditDialog}
-            fullSize={false}
-          />
-        </div>
-      ),
+      renderCell: (params) => {
+        return (
+          <button
+            className="w-full h-full text-red-600 cursor-pointer flex items-center justify-center text-lg"
+            onClick={() => {
+              setEditDialog({
+                status: true,
+                actionType: "delete",
+                id: String(params.id),
+              });
+            }}
+          >
+            <FaTrash />
+          </button>
+        );
+      },
     },
   ];
 
@@ -374,12 +226,46 @@ const DailyReward = () => {
   let {
     control: addRewardControl,
     handleSubmit: addRewardSubmit,
+    watch: watchReward,
+    getValues: getRewardVal,
     reset: addRewardReset,
+    setValue: setRewardVal,
     formState: { errors: addRewardError },
   } = useForm({
     resolver: zodResolver(AddRewardSchema),
-    defaultValues: DailyRewardDefaultValue,
+    defaultValues: {
+      isActive: false,
+      displayName: "",
+    },
   });
+
+  const rewardArr = watchReward("rewards");
+  const rwStartDate = watchReward("startDate");
+  const rwEndDate = watchReward("endDate");
+
+  useEffect(() => {
+    if (!rwStartDate || !rwEndDate || rwEndDate <= rwStartDate) return;
+
+    const startday = new Date(getRewardVal("startDate"));
+    startday.setHours(0, 0, 0, 0);
+    const endday = new Date(getRewardVal("endDate"));
+    endday.setHours(0, 0, 0, 0);
+
+    const tempArr: RewardDaySchemaType[] = [];
+
+    while (startday <= endday) {
+      tempArr.push({
+        date: new Date(startday),
+        reward_type: 0,
+        item_id: "1",
+        amount: 1,
+      });
+
+      startday.setDate(startday.getDate() + 1);
+    }
+
+    setRewardVal("rewards", tempArr);
+  }, [rwStartDate, rwEndDate]);
 
   const openAddDialog = () => {
     setAddDialog(true);
@@ -393,24 +279,10 @@ const DailyReward = () => {
   };
 
   const handleAddReward = async (data: AddRewardSchemaType) => {
-    // console.log(data);
+    console.log(data);
     setAdding(true);
 
-    const playload: CreatedRewardPayload = {
-      isActive: data.isActive,
-      version: data.version,
-      rewards: [
-        data.day1,
-        data.day2,
-        data.day3,
-        data.day4,
-        data.day5,
-        data.day6,
-        data.day7,
-      ],
-    };
-
-    const addLevelRes = await addReward(playload);
+    const addLevelRes = await addReward(data);
     setTimeout(() => {
       setAdding(false);
 
@@ -428,13 +300,21 @@ const DailyReward = () => {
   let {
     control: editRewardControl,
     handleSubmit: editRewardSubmit,
+    watch: editRewardWatch,
     reset: editRewardReset,
+    getValues: getRewardSetVal,
     setValue: editRewardSetVal,
     formState: { errors: editRewardError },
   } = useForm({
     resolver: zodResolver(EditRewardSchema),
-    defaultValues: DailyRewardDefaultValue,
+    defaultValues: {
+      isActive: false,
+      displayName: "",
+      rewards: [],
+    },
   });
+
+  const editRewardArr = editRewardWatch("rewards");
 
   const openEditDialog = async (reward_id: string) => {
     console.log("reward_id: ", reward_id);
@@ -443,40 +323,13 @@ const DailyReward = () => {
       const fetchReward = await fetchRewardById(reward_id);
 
       if (fetchReward && fetchReward.data.data) {
-        console.log("fetchReward: ", fetchReward.data.data.rewards);
-        const getRewardByDay = (d: number) => {
-          return fetchReward.data.data.rewards.filter(
-            (dt: {
-              amount: number;
-              day: number;
-              isSpecial: boolean;
-              item_id: string | null;
-              reward_type: number;
-            }) => dt.day === d,
-          );
-        };
+        console.log("fetchReward: ", fetchReward.data.data);
 
         editRewardSetVal(`isActive`, fetchReward.data.data.isActive);
-        editRewardSetVal(`version`, fetchReward.data.data.version);
-
-        [1, 2, 3, 4, 5, 6, 7].map((d) => {
-          const [getDoc] = getRewardByDay(d);
-
-          editRewardSetVal(`day${d}.day` as EleRewardDay, getDoc.day);
-          editRewardSetVal(
-            `day${d}.item_id` as EleItemIdType,
-            getDoc.item_id ? getDoc.item_id : "",
-          );
-          editRewardSetVal(`day${d}.amount` as EleAmountType, getDoc.amount);
-          editRewardSetVal(
-            `day${d}.reward_type` as EleRewardType,
-            getDoc.reward_type,
-          );
-          editRewardSetVal(
-            `day${d}.isSpecial` as EleIsSpecialType,
-            getDoc.isSpecial,
-          );
-        });
+        editRewardSetVal(`displayName`, fetchReward.data.data.displayName);
+        editRewardSetVal(`startDate`, fetchReward.data.data.startDate);
+        editRewardSetVal(`endDate`, fetchReward.data.data.endDate);
+        editRewardSetVal(`rewards`, fetchReward.data.data.rewards);
       }
     }
     setFetchingReward(false);
@@ -494,29 +347,15 @@ const DailyReward = () => {
   };
 
   const handleSaveReward = async (data: any) => {
-    // console.log(data);
+    console.log(data);
 
     if (!editDialog.id) {
       toast.error("Rreward id do not found!");
       throw new Error("Rreward id do not found!");
     }
 
-    const playload: CreatedRewardPayload = {
-      isActive: data.isActive,
-      version: data.version,
-      rewards: [
-        data.day1,
-        data.day2,
-        data.day3,
-        data.day4,
-        data.day5,
-        data.day6,
-        data.day7,
-      ],
-    };
-
     setAdding(true);
-    const editLevelRes = await editReward(editDialog.id, playload);
+    const editLevelRes = await editReward(editDialog.id, data);
     setAdding(false);
 
     // console.log(editLevelRes);
@@ -525,6 +364,42 @@ const DailyReward = () => {
       toast.success(editLevelRes.data.message);
       handleRewardSearch(searchText);
       closeEditDialog();
+    }
+  };
+
+  const addNewRewardRow = () => {
+    const currentState = getRewardSetVal("rewards");
+
+    if (currentState) {
+      editRewardSetVal("rewards", [
+        ...currentState,
+        {
+          date: null,
+          reward_type: 0,
+          item_id: "1",
+          amount: 1,
+        },
+      ]);
+    } else {
+      editRewardSetVal("rewards", [
+        {
+          date: new Date(),
+          reward_type: 0,
+          item_id: "1",
+          amount: 1,
+        },
+      ]);
+    }
+  };
+
+  const deleteRewardRow = (inx: number) => {
+    const currentState = getRewardSetVal("rewards");
+
+    if (currentState) {
+      const temp = [...currentState];
+      temp.splice(inx, 1);
+
+      editRewardSetVal("rewards", temp);
     }
   };
 
@@ -649,7 +524,6 @@ const DailyReward = () => {
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}
-                getRowHeight={() => "auto"}
               />
             </Paper>
           )}
@@ -663,232 +537,301 @@ const DailyReward = () => {
         headerText="Add Reward"
       >
         <form
-          className="w-lg p-7 bg-white rounded-sm shadow-md"
+          className="min-w-[80vw] p-7 bg-white rounded-sm shadow-md"
           onSubmit={addRewardSubmit(handleAddReward)}
         >
-          {/* Is Active */}
-          <div className="mb-5 flex items-center gap-3">
-            <p className="">Is Active:</p>
-            <Controller
-              name={`isActive`}
-              control={addRewardControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <Switch
-                    checked={value ? true : false}
-                    name={name}
-                    onChange={onChange}
-                    slotProps={{ input: { "aria-label": "controlled" } }}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addRewardError.isActive
-                      ? addRewardError.isActive?.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className="w-1/2"></th>
+                <th className="w-1/2"></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td className="pe-5">
+                  {/* Display name */}
+                  <div className="flex flex-col justify-center">
+                    <Controller
+                      name="displayName"
+                      control={addRewardControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <>
+                          <TextField
+                            type="text"
+                            fullWidth
+                            label="Cycle Name"
+                            variant="outlined"
+                            name={name}
+                            value={value}
+                            onChange={onChange}
+                            disabled={adding}
+                          />
+                          <p className="min-h-5 text-sm text-red-600">
+                            {addRewardError.displayName
+                              ? addRewardError.displayName.message
+                              : ""}
+                          </p>
+                        </>
+                      )}
+                    />
+                  </div>
+                </td>
+                <td>
+                  {/* Is Active */}
+                  <div className="flex flex-col justify-center items-end">
+                    <Controller
+                      name={`isActive`}
+                      control={addRewardControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <div className="h-14">
+                          <div className="flex items-center gap-3">
+                            <p className="">Is Active:</p>
+                            <Switch
+                              checked={value ? true : false}
+                              name={name}
+                              onChange={onChange}
+                              slotProps={{
+                                input: { "aria-label": "controlled" },
+                              }}
+                              disabled={adding}
+                            />
+                          </div>
+
+                          <p className="min-h-5 text-sm text-red-600">
+                            {addRewardError.isActive
+                              ? addRewardError.isActive?.message
+                              : ""}
+                          </p>
+                        </div>
+                      )}
+                    />
+                  </div>
+                </td>
+              </tr>
+              <tr>
+                <td className="pe-5">
+                  {/* Start Date */}
+                  <div className="flex flex-col justify-center">
+                    <Controller
+                      name="startDate"
+                      control={addRewardControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <>
+                          <LocalizationProvider dateAdapter={AdapterDayjs}>
+                            <DatePicker
+                              label="Start Date"
+                              format="DD/MM/YYYY"
+                              name={name}
+                              value={value ? dayjs(value) : null}
+                              onChange={(newValue) => {
+                                if (newValue) onChange(newValue.toDate());
+                              }}
+                            />
+                          </LocalizationProvider>
+                          <p className="min-h-5 text-sm text-red-600">
+                            {addRewardError.startDate
+                              ? addRewardError.startDate.message
+                              : ""}
+                          </p>
+                        </>
+                      )}
+                    />
+                  </div>
+                </td>
+                <td>
+                  {/* End Date */}
+                  <div className="flex flex-col justify-center">
+                    <Controller
+                      name="endDate"
+                      control={addRewardControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <>
+                          <LocalizationProvider dateAdapter={AdapterDayjs}>
+                            <DatePicker
+                              label="End Date"
+                              format="DD/MM/YYYY"
+                              name={name}
+                              value={value ? dayjs(value) : null}
+                              onChange={(newValue) => {
+                                if (newValue) onChange(newValue.toDate());
+                              }}
+                            />
+                          </LocalizationProvider>
+                          <p className="min-h-5 text-sm text-red-600">
+                            {addRewardError.endDate
+                              ? addRewardError.endDate.message
+                              : ""}
+                          </p>
+                        </>
+                      )}
+                    />
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+
+          <div className="w-full mb-5">
+            {rewardArr && rewardArr.length > 0 && (
+              <>
+                <p className="font-semibold mb-3">Rewards:</p>
+                <div className="flex gap-x-4 mb-4 bg-primary text-white font-semibold rounded-md">
+                  <div className="flex items-center justify-center h-10 w-1/4">
+                    Date
+                  </div>
+                  <div className="flex items-center justify-center h-10 w-1/4">
+                    Reward Type
+                  </div>
+                  <div className="flex items-center justify-center h-10 w-1/4">
+                    Item ID
+                  </div>
+                  <div className="flex items-center justify-center h-10 w-1/4">
+                    Amount
+                  </div>
+                </div>
+              </>
+            )}
+
+            {rewardArr &&
+              rewardArr.map((_, inx) => (
+                <div key={`reward-day-${inx}`} className="flex gap-x-4 mb-1.5">
+                  {/* Reward Date */}
+                  <div className="w-45 flex flex-col justify-center">
+                    <Controller
+                      name={`rewards.${inx}.date`}
+                      control={addRewardControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <>
+                          <LocalizationProvider dateAdapter={AdapterDayjs}>
+                            <DatePicker
+                              label="Date"
+                              format="DD/MM/YYYY"
+                              name={name}
+                              value={dayjs(value as string | Date)}
+                              onChange={(newValue) => {
+                                if (newValue) onChange(newValue.toDate());
+                              }}
+                            />
+                          </LocalizationProvider>
+                          <p className="min-h-5 text-xs text-red-600">
+                            {addRewardError.rewards?.[inx]?.date
+                              ? addRewardError.rewards?.[inx]?.date?.message
+                              : ""}
+                          </p>
+                        </>
+                      )}
+                    />
+                  </div>
+
+                  {/* Reward Type */}
+                  <div className="w-1/3 flex flex-col justify-center">
+                    <Controller
+                      name={`rewards.${inx}.reward_type`}
+                      control={addRewardControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <div>
+                          <FormControl fullWidth>
+                            <InputLabel id={`reward-type-select-label-${inx}`}>
+                              Reward Type
+                            </InputLabel>
+                            <Select
+                              name={name}
+                              labelId={`reward-type-select-label-${inx}`}
+                              value={value}
+                              label="Reward Type"
+                              onChange={onChange}
+                              disabled={adding}
+                            >
+                              <MenuItem value={-1}>
+                                <em>None</em>
+                              </MenuItem>
+                              <MenuItem value={0}>
+                                <p className="text-yellow-600 font-semibold">
+                                  Coins
+                                </p>
+                              </MenuItem>
+                              <MenuItem value={1}>
+                                <p className="text-green-600 font-semibold">
+                                  Xp
+                                </p>
+                              </MenuItem>
+                              <MenuItem value={2}>
+                                <p className="text-orange-600 font-semibold">
+                                  Car
+                                </p>
+                              </MenuItem>
+                            </Select>
+                          </FormControl>
+                          <p className="min-h-5 text-xs text-red-600">
+                            {addRewardError.rewards?.[inx]?.reward_type
+                              ? addRewardError.rewards?.[inx]?.reward_type
+                                  ?.message
+                              : ""}
+                          </p>
+                        </div>
+                      )}
+                    />
+                  </div>
+
+                  {/* Item Id */}
+                  <div className="w-1/3 flex flex-col justify-center">
+                    <Controller
+                      name={`rewards.${inx}.item_id`}
+                      control={addRewardControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <>
+                          <TextField
+                            type="text"
+                            fullWidth
+                            label="Item Id"
+                            variant="outlined"
+                            name={name}
+                            value={value}
+                            onChange={onChange}
+                            disabled={adding}
+                          />
+                          <p className="min-h-5 text-xs text-red-600">
+                            {addRewardError.rewards?.[inx]?.item_id
+                              ? addRewardError.rewards?.[inx]?.item_id?.message
+                              : ""}
+                          </p>
+                        </>
+                      )}
+                    />
+                  </div>
+
+                  {/* Amount */}
+                  <div className="w-1/3 flex flex-col justify-center">
+                    <Controller
+                      name={`rewards.${inx}.amount`}
+                      control={addRewardControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <>
+                          <TextField
+                            type="number"
+                            fullWidth
+                            label="Amount"
+                            variant="outlined"
+                            name={name}
+                            value={value}
+                            onChange={(ele) =>
+                              onChange(Number(ele.target.value))
+                            }
+                            disabled={adding}
+                          />
+                          <p className="min-h-5 text-xs text-red-600">
+                            {addRewardError.rewards?.[inx]?.amount
+                              ? addRewardError.rewards?.[inx]?.amount?.message
+                              : ""}
+                          </p>
+                        </>
+                      )}
+                    />
+                  </div>
+                </div>
+              ))}
           </div>
-
-          {/* Version */}
-          <div className="mb-3">
-            <Controller
-              name="version"
-              control={addRewardControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="text"
-                    fullWidth
-                    size="small"
-                    label="Version"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addRewardError.version
-                      ? addRewardError.version.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          <hr className="h-px border-0 bg-slate-300 mb-3" />
-
-          {[1, 2, 3, 4, 5, 6, 7].map((rd) => (
-            <div
-              key={`reward-day-${rd}`}
-              className="mb-10 border-b border-slate-300 relative"
-            >
-              <p className="font-semibold mb-4">Day {rd}:</p>
-
-              {/* Reward Day */}
-              <div className="mb-3 w-0 h-0 overflow-hidden absolute inset-0 opacity-0 -z-10">
-                <Controller
-                  name={`day${rd}.day` as EleRewardDay}
-                  control={addRewardControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <>
-                      <TextField
-                        type="number"
-                        fullWidth
-                        size="small"
-                        label={`Day ${rd}`}
-                        variant="outlined"
-                        name={name}
-                        value={value}
-                        onChange={(ele) => onChange(Number(ele.target.value))}
-                        disabled={adding}
-                      />
-                      <p className="min-h-5 text-sm text-red-600">
-                        {addRewardError[`day${rd}` as RewardDay]?.day
-                          ? addRewardError[`day${rd}` as RewardDay]?.day
-                              ?.message
-                          : ""}
-                      </p>
-                    </>
-                  )}
-                />
-              </div>
-
-              {/* Reward Type */}
-              <div className="mb-3">
-                <Controller
-                  name={`day${rd}.reward_type` as EleRewardType}
-                  control={addRewardControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <div>
-                      <FormControl fullWidth size="small">
-                        <InputLabel id="reward-type-select-label">
-                          Reward Type
-                        </InputLabel>
-                        <Select
-                          name={name}
-                          labelId="reward-type-select-label"
-                          id="reward-type-select"
-                          value={value}
-                          label="Reward Type"
-                          onChange={onChange}
-                          disabled={adding}
-                        >
-                          <MenuItem value={-1}>
-                            <em>None</em>
-                          </MenuItem>
-                          <MenuItem value={0}>
-                            <p className="text-yellow-600 font-semibold">
-                              Coins
-                            </p>
-                          </MenuItem>
-                          <MenuItem value={1}>
-                            <p className="text-green-600 font-semibold">Xp</p>
-                          </MenuItem>
-                          <MenuItem value={2}>
-                            <p className="text-orange-600 font-semibold">Car</p>
-                          </MenuItem>
-                        </Select>
-                      </FormControl>
-                      <p className="min-h-5 text-sm text-red-600">
-                        {addRewardError[`day${rd}` as RewardDay]?.reward_type
-                          ? addRewardError[`day${rd}` as RewardDay]?.reward_type
-                              ?.message
-                          : ""}
-                      </p>
-                    </div>
-                  )}
-                />
-              </div>
-
-              {/* Item Id */}
-              <div className="mb-3">
-                <Controller
-                  name={`day${rd}.item_id` as EleItemIdType}
-                  control={addRewardControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <>
-                      <TextField
-                        type="text"
-                        fullWidth
-                        size="small"
-                        label="Item Id"
-                        variant="outlined"
-                        name={name}
-                        value={value}
-                        onChange={onChange}
-                        disabled={adding}
-                      />
-                      <p className="min-h-5 text-sm text-red-600">
-                        {addRewardError[`day${rd}` as RewardDay]?.item_id
-                          ? addRewardError[`day${rd}` as RewardDay]?.item_id
-                              ?.message
-                          : ""}
-                      </p>
-                    </>
-                  )}
-                />
-              </div>
-
-              {/* Amount */}
-              <div className="mb-3">
-                <Controller
-                  name={`day${rd}.amount` as EleAmountType}
-                  control={addRewardControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <>
-                      <TextField
-                        type="number"
-                        fullWidth
-                        size="small"
-                        label="Amount"
-                        variant="outlined"
-                        name={name}
-                        value={value}
-                        onChange={(ele) => onChange(Number(ele.target.value))}
-                        disabled={adding}
-                      />
-                      <p className="min-h-5 text-sm text-red-600">
-                        {addRewardError[`day${rd}` as RewardDay]?.amount
-                          ? addRewardError[`day${rd}` as RewardDay]?.amount
-                              ?.message
-                          : ""}
-                      </p>
-                    </>
-                  )}
-                />
-              </div>
-
-              {/* Is Special */}
-              <div className="mb-5 flex items-center gap-3">
-                <p className="">Is Special:</p>
-                <Controller
-                  name={`day${rd}.isSpecial` as EleIsSpecialType}
-                  control={addRewardControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <>
-                      <Switch
-                        checked={value ? true : false}
-                        name={name}
-                        onChange={onChange}
-                        slotProps={{ input: { "aria-label": "controlled" } }}
-                        disabled={adding}
-                      />
-                      <p className="min-h-5 text-sm text-red-600">
-                        {addRewardError[`day${rd}` as RewardDay]?.isSpecial
-                          ? addRewardError[`day${rd}` as RewardDay]?.isSpecial
-                              ?.message
-                          : ""}
-                      </p>
-                    </>
-                  )}
-                />
-              </div>
-            </div>
-          ))}
 
           <div className="flex gap-7">
             <Button
@@ -935,237 +878,337 @@ const DailyReward = () => {
         <div
           className={`relative ${fetchingReward ? "max-h-full overflow-hidden" : ""}`}
         >
-          {fetchingReward && <BlockLoader fullHeight={true} />}
+          {fetchingReward && <BlockLoader />}
 
           <form
-            className="w-lg p-7 bg-white rounded-sm shadow-md"
+            className="min-w-[80vw] p-7 bg-white rounded-sm shadow-md"
             onSubmit={editRewardSubmit(handleSaveReward)}
           >
-            {/* Is Active */}
-            <div className="mb-5 flex items-center gap-3">
-              <p className="">Is Active:</p>
-              <Controller
-                name={`isActive`}
-                control={editRewardControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <Switch
-                      checked={value ? true : false}
-                      name={name}
-                      onChange={onChange}
-                      slotProps={{ input: { "aria-label": "controlled" } }}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editRewardError.isActive
-                        ? editRewardError.isActive?.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
+            <table className="w-full">
+              <thead>
+                <tr>
+                  <th className="w-1/2"></th>
+                  <th className="w-1/2"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="pe-5">
+                    {/* Display name */}
+                    <div className="flex flex-col justify-center">
+                      <Controller
+                        name="displayName"
+                        control={editRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <>
+                            <TextField
+                              type="text"
+                              fullWidth
+                              label="Cycle Name"
+                              variant="outlined"
+                              name={name}
+                              value={value}
+                              onChange={onChange}
+                              disabled={adding}
+                            />
+                            <p className="min-h-5 text-sm text-red-600">
+                              {editRewardError.displayName
+                                ? editRewardError.displayName.message
+                                : ""}
+                            </p>
+                          </>
+                        )}
+                      />
+                    </div>
+                  </td>
+                  <td>
+                    {/* Is Active */}
+                    <div className="flex flex-col justify-center items-end">
+                      <Controller
+                        name={`isActive`}
+                        control={editRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <div className="h-14">
+                            <div className="flex items-center gap-3">
+                              <p className="">Is Active:</p>
+                              <Switch
+                                checked={value ? true : false}
+                                name={name}
+                                onChange={onChange}
+                                slotProps={{
+                                  input: { "aria-label": "controlled" },
+                                }}
+                                disabled={adding}
+                              />
+                            </div>
+
+                            <p className="min-h-5 text-sm text-red-600">
+                              {editRewardError.isActive
+                                ? editRewardError.isActive?.message
+                                : ""}
+                            </p>
+                          </div>
+                        )}
+                      />
+                    </div>
+                  </td>
+                </tr>
+                <tr>
+                  <td className="pe-5">
+                    {/* Start Date */}
+                    <div className="flex flex-col justify-center">
+                      <Controller
+                        name="startDate"
+                        control={editRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <>
+                            <LocalizationProvider dateAdapter={AdapterDayjs}>
+                              <DatePicker
+                                label="Start Date"
+                                format="DD/MM/YYYY"
+                                name={name}
+                                value={
+                                  value ? dayjs(value as Date | string) : null
+                                }
+                                onChange={(newValue) => {
+                                  if (newValue) onChange(newValue.toDate());
+                                }}
+                              />
+                            </LocalizationProvider>
+                            <p className="min-h-5 text-sm text-red-600">
+                              {editRewardError.startDate
+                                ? editRewardError.startDate.message
+                                : ""}
+                            </p>
+                          </>
+                        )}
+                      />
+                    </div>
+                  </td>
+                  <td>
+                    {/* End Date */}
+                    <div className="flex flex-col justify-center">
+                      <Controller
+                        name="endDate"
+                        control={editRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <>
+                            <LocalizationProvider dateAdapter={AdapterDayjs}>
+                              <DatePicker
+                                label="End Date"
+                                format="DD/MM/YYYY"
+                                name={name}
+                                value={
+                                  value ? dayjs(value as Date | string) : null
+                                }
+                                onChange={(newValue) => {
+                                  if (newValue) onChange(newValue.toDate());
+                                }}
+                              />
+                            </LocalizationProvider>
+                            <p className="min-h-5 text-sm text-red-600">
+                              {editRewardError.endDate
+                                ? editRewardError.endDate.message
+                                : ""}
+                            </p>
+                          </>
+                        )}
+                      />
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div className="w-full mb-5">
+              {editRewardArr && editRewardArr.length > 0 && (
+                <>
+                  <div className="flex justify-between items-center mb-3">
+                    <p className="font-semibold">Rewards:</p>
+
+                    <Button
+                      type="button"
+                      variant="contained"
+                      onClick={addNewRewardRow}
+                    >
+                      Add Row
+                    </Button>
+                  </div>
+                  <div className="flex gap-x-4 mb-4 bg-primary text-white font-semibold rounded-md">
+                    <div className="flex items-center justify-center h-10 w-1/4">
+                      Date
+                    </div>
+                    <div className="flex items-center justify-center h-10 w-1/4">
+                      Reward Type
+                    </div>
+                    <div className="flex items-center justify-center h-10 w-1/4">
+                      Item ID
+                    </div>
+                    <div className="flex items-center justify-center h-10 w-1/4">
+                      Amount
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {editRewardArr &&
+                editRewardArr.map((_, inx) => (
+                  <div
+                    key={`reward-day-${inx}`}
+                    className="flex gap-x-4 mb-1.5"
+                  >
+                    {/* Reward Date */}
+                    <div className="w-45 flex flex-col justify-center">
+                      <Controller
+                        name={`rewards.${inx}.date`}
+                        control={editRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <>
+                            <LocalizationProvider dateAdapter={AdapterDayjs}>
+                              <DatePicker
+                                label="Date"
+                                format="DD/MM/YYYY"
+                                name={name}
+                                value={
+                                  value ? dayjs(value as Date | string) : null
+                                }
+                                onChange={(newValue) => {
+                                  if (newValue) onChange(newValue.toDate());
+                                }}
+                              />
+                            </LocalizationProvider>
+                            <p className="min-h-5 text-xs text-red-600">
+                              {editRewardError.rewards?.[inx]?.date
+                                ? editRewardError.rewards?.[inx]?.date?.message
+                                : ""}
+                            </p>
+                          </>
+                        )}
+                      />
+                    </div>
+
+                    {/* Reward Type */}
+                    <div className="w-1/3 flex flex-col justify-center">
+                      <Controller
+                        name={`rewards.${inx}.reward_type`}
+                        control={editRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <div>
+                            <FormControl fullWidth>
+                              <InputLabel
+                                id={`reward-type-select-label-${inx}`}
+                              >
+                                Reward Type
+                              </InputLabel>
+                              <Select
+                                name={name}
+                                labelId={`reward-type-select-label-${inx}`}
+                                value={value}
+                                label="Reward Type"
+                                onChange={onChange}
+                                disabled={adding}
+                              >
+                                <MenuItem value={-1}>
+                                  <em>None</em>
+                                </MenuItem>
+                                <MenuItem value={0}>
+                                  <p className="text-yellow-600 font-semibold">
+                                    Coins
+                                  </p>
+                                </MenuItem>
+                                <MenuItem value={1}>
+                                  <p className="text-green-600 font-semibold">
+                                    Xp
+                                  </p>
+                                </MenuItem>
+                                <MenuItem value={2}>
+                                  <p className="text-orange-600 font-semibold">
+                                    Car
+                                  </p>
+                                </MenuItem>
+                              </Select>
+                            </FormControl>
+                            <p className="min-h-5 text-xs text-red-600">
+                              {editRewardError.rewards?.[inx]?.reward_type
+                                ? editRewardError.rewards?.[inx]?.reward_type
+                                    ?.message
+                                : ""}
+                            </p>
+                          </div>
+                        )}
+                      />
+                    </div>
+
+                    {/* Item Id */}
+                    <div className="w-1/3 flex flex-col justify-center">
+                      <Controller
+                        name={`rewards.${inx}.item_id`}
+                        control={editRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <>
+                            <TextField
+                              type="text"
+                              fullWidth
+                              label="Item Id"
+                              variant="outlined"
+                              name={name}
+                              value={value}
+                              onChange={onChange}
+                              disabled={adding}
+                            />
+                            <p className="min-h-5 text-xs text-red-600">
+                              {editRewardError.rewards?.[inx]?.item_id
+                                ? editRewardError.rewards?.[inx]?.item_id
+                                    ?.message
+                                : ""}
+                            </p>
+                          </>
+                        )}
+                      />
+                    </div>
+
+                    {/* Amount */}
+                    <div className="w-1/3 flex flex-col justify-center">
+                      <Controller
+                        name={`rewards.${inx}.amount`}
+                        control={editRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <>
+                            <TextField
+                              type="number"
+                              fullWidth
+                              label="Amount"
+                              variant="outlined"
+                              name={name}
+                              value={value}
+                              onChange={(ele) =>
+                                onChange(Number(ele.target.value))
+                              }
+                              disabled={adding}
+                            />
+                            <p className="min-h-5 text-xs text-red-600">
+                              {editRewardError.rewards?.[inx]?.amount
+                                ? editRewardError.rewards?.[inx]?.amount
+                                    ?.message
+                                : ""}
+                            </p>
+                          </>
+                        )}
+                      />
+                    </div>
+
+                    <div className="flex items-center justify-center">
+                      <button
+                        type="button"
+                        className="p-2 text-xl -mt-5 text-red-600 cursor-pointer"
+                        onClick={() => deleteRewardRow(inx)}
+                      >
+                        <FaTrash />
+                      </button>
+                    </div>
+                  </div>
+                ))}
             </div>
-
-            {/* Version */}
-            <div className="mb-3">
-              <Controller
-                name="version"
-                control={editRewardControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="text"
-                      fullWidth
-                      size="small"
-                      label="Version"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editRewardError.version
-                        ? editRewardError.version.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            <hr className="h-px border-0 bg-slate-300 mb-3" />
-
-            {[1, 2, 3, 4, 5, 6, 7].map((rd) => (
-              <div
-                key={`reward-day-${rd}`}
-                className="mb-10 border-b border-slate-300 relative"
-              >
-                <p className="font-semibold mb-4">Day {rd}:</p>
-
-                {/* Reward Day */}
-                <div className="mb-3 w-0 h-0 overflow-hidden absolute inset-0 opacity-0 -z-10">
-                  <Controller
-                    name={`day${rd}.day` as EleRewardDay}
-                    control={editRewardControl}
-                    render={({ field: { onChange, value, name } }) => (
-                      <>
-                        <TextField
-                          type="number"
-                          fullWidth
-                          size="small"
-                          label={`Day ${rd}`}
-                          variant="outlined"
-                          name={name}
-                          value={value}
-                          onChange={(ele) => onChange(Number(ele.target.value))}
-                          disabled={adding}
-                        />
-                        <p className="min-h-5 text-sm text-red-600">
-                          {editRewardError[`day${rd}` as RewardDay]?.day
-                            ? editRewardError[`day${rd}` as RewardDay]?.day
-                                ?.message
-                            : ""}
-                        </p>
-                      </>
-                    )}
-                  />
-                </div>
-
-                {/* Reward Type */}
-                <div className="mb-3">
-                  <Controller
-                    name={`day${rd}.reward_type` as EleRewardType}
-                    control={editRewardControl}
-                    render={({ field: { onChange, value, name } }) => (
-                      <div>
-                        <FormControl fullWidth size="small">
-                          <InputLabel id="reward-type-select-label">
-                            Reward Type
-                          </InputLabel>
-                          <Select
-                            name={name}
-                            labelId="reward-type-select-label"
-                            id="reward-type-select"
-                            value={value}
-                            label="Reward Type"
-                            onChange={onChange}
-                            disabled={adding}
-                          >
-                            <MenuItem value={-1}>
-                              <em>None</em>
-                            </MenuItem>
-                            <MenuItem value={0}>
-                              <p className="text-yellow-600 font-semibold">
-                                Coins
-                              </p>
-                            </MenuItem>
-                            <MenuItem value={1}>
-                              <p className="text-green-600 font-semibold">Xp</p>
-                            </MenuItem>
-                            <MenuItem value={2}>
-                              <p className="text-orange-600 font-semibold">
-                                Car
-                              </p>
-                            </MenuItem>
-                          </Select>
-                        </FormControl>
-                        <p className="min-h-5 text-sm text-red-600">
-                          {editRewardError[`day${rd}` as RewardDay]?.reward_type
-                            ? editRewardError[`day${rd}` as RewardDay]
-                                ?.reward_type?.message
-                            : ""}
-                        </p>
-                      </div>
-                    )}
-                  />
-                </div>
-
-                {/* Item Id */}
-                <div className="mb-3">
-                  <Controller
-                    name={`day${rd}.item_id` as EleItemIdType}
-                    control={editRewardControl}
-                    render={({ field: { onChange, value, name } }) => (
-                      <>
-                        <TextField
-                          type="text"
-                          fullWidth
-                          size="small"
-                          label="Item Id"
-                          variant="outlined"
-                          name={name}
-                          value={value}
-                          onChange={onChange}
-                          disabled={adding}
-                        />
-                        <p className="min-h-5 text-sm text-red-600">
-                          {editRewardError[`day${rd}` as RewardDay]?.item_id
-                            ? editRewardError[`day${rd}` as RewardDay]?.item_id
-                                ?.message
-                            : ""}
-                        </p>
-                      </>
-                    )}
-                  />
-                </div>
-
-                {/* Amount */}
-                <div className="mb-3">
-                  <Controller
-                    name={`day${rd}.amount` as EleAmountType}
-                    control={editRewardControl}
-                    render={({ field: { onChange, value, name } }) => (
-                      <>
-                        <TextField
-                          type="number"
-                          fullWidth
-                          size="small"
-                          label="Amount"
-                          variant="outlined"
-                          name={name}
-                          value={value}
-                          onChange={(ele) => onChange(Number(ele.target.value))}
-                          disabled={adding}
-                        />
-                        <p className="min-h-5 text-sm text-red-600">
-                          {editRewardError[`day${rd}` as RewardDay]?.amount
-                            ? editRewardError[`day${rd}` as RewardDay]?.amount
-                                ?.message
-                            : ""}
-                        </p>
-                      </>
-                    )}
-                  />
-                </div>
-
-                {/* Is Special */}
-                <div className="mb-5 flex items-center gap-3">
-                  <p className="">Is Special:</p>
-                  <Controller
-                    name={`day${rd}.isSpecial` as EleIsSpecialType}
-                    control={editRewardControl}
-                    render={({ field: { onChange, value, name } }) => (
-                      <>
-                        <Switch
-                          checked={value ? true : false}
-                          name={name}
-                          onChange={onChange}
-                          slotProps={{ input: { "aria-label": "controlled" } }}
-                          disabled={adding}
-                        />
-                        <p className="min-h-5 text-sm text-red-600">
-                          {editRewardError[`day${rd}` as RewardDay]?.isSpecial
-                            ? editRewardError[`day${rd}` as RewardDay]
-                                ?.isSpecial?.message
-                            : ""}
-                        </p>
-                      </>
-                    )}
-                  />
-                </div>
-              </div>
-            ))}
 
             <div className="flex gap-7">
               <Button
@@ -1196,7 +1239,7 @@ const DailyReward = () => {
                       }}
                     />
                   )}
-                  {adding ? "Saving..." : "Save Reward"}
+                  {adding ? "Adding..." : "Add Reward"}
                 </div>
               </Button>
             </div>

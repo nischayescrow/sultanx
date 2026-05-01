@@ -1,6 +1,9 @@
 import toast from "react-hot-toast";
 import api from "../../../lib/api";
-import type { EditRewardSchemaType } from "../schemas/daily-reward.schema";
+import type {
+  AddRewardSchemaType,
+  EditRewardSchemaType,
+} from "../schemas/daily-reward.schema";
 import type { CreatedRewardPayload } from "../types/daily-reward.type";
 
 export const searchRewards = async (
@@ -39,7 +42,7 @@ export const fetchRewardById = async (reward_id: string) => {
   }
 };
 
-export const addReward = async (data: CreatedRewardPayload) => {
+export const addReward = async (data: AddRewardSchemaType) => {
   try {
     const addRes = await api.post(`/admin/reward/daily-reward/create`, data);
 

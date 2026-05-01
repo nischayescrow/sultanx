@@ -21,6 +21,7 @@ const MyDialog = ({
         "& .MuiDialog-paper": {
           maxHeight: "calc(100vh-64px)",
           overflowY: "hidden",
+          maxWidth: "100vw",
         },
       }}
     >

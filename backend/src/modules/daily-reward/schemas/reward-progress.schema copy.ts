@@ -67,6 +67,12 @@ export class RewardProgress {
   cycle_id: Types.ObjectId;
 
   @Prop({
+    type: Date,
+    required: true,
+  })
+  weekStartAt: Date;
+
+  @Prop({
     type: UserClaimState,
     default: {
       day1: false,
