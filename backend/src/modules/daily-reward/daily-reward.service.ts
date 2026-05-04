@@ -11,7 +11,7 @@ import {
   UpdateDailyRewardDto,
 } from './dto/create-daily-reward.dto';
 import { RewardDayDoc, RewardDoc } from './types/daily-reward.type';
-import { FormateDateShort } from '@/utils/helperFunctions';
+import { GetUTCDate } from '@/utils/helperFunctions';
 
 @Injectable()
 export class DailyRewardService {
@@ -179,6 +179,8 @@ export class DailyRewardService {
 
   async create(createDailyRewardDto: CreateDailyRewardDto) {
     try {
+      console.log('createDailyRewardDto: ', createDailyRewardDto);
+
       const findCycle = await this.dailyRewardRepo.findByDisplayName(
         createDailyRewardDto.displayName,
       );
@@ -189,18 +191,16 @@ export class DailyRewardService {
         );
       }
 
-      createDailyRewardDto.startDate = new Date(
-        FormateDateShort(createDailyRewardDto.startDate) + 'T00:00:00+03:00',
+      createDailyRewardDto.startDate = GetUTCDate(
+        createDailyRewardDto.startDate,
       );
 
-      createDailyRewardDto.endDate = new Date(
-        FormateDateShort(createDailyRewardDto.endDate) + 'T00:00:00+03:00',
-      );
+      createDailyRewardDto.endDate = GetUTCDate(createDailyRewardDto.endDate);
 
       createDailyRewardDto.rewards = createDailyRewardDto.rewards.map(
         (rwd) => ({
           ...rwd,
-          date: new Date(FormateDateShort(rwd.date) + 'T00:00:00+03:00'),
+          date: GetUTCDate(rwd.date),
         }),
       );
 

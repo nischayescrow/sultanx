@@ -32,14 +32,12 @@ export function FormateDate(dt: Date) {
   return `${monthDate}-${month}-${year} ${hours}:${minutes}`;
 }
 
-export function FormateDateShort(dt: Date) {
-  if (!dt) return null;
+export function GetUTCDate(dt: Date): Date {
+  const monthDate = dt.getDate();
+  const month = dt.getMonth();
+  const year = dt.getFullYear();
 
-  const monthDate = String(dt.getDate()).padStart(2, '0');
-  const month = String(dt.getMonth() + 1).padStart(2, '0');
-  const year = String(dt.getFullYear());
-
-  return `${year}-${month}-${monthDate}`;
+  return new Date(Date.UTC(year, month, monthDate));
 }
 
 export function ConvertMiliseconds(ms: number) {
