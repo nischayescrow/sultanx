@@ -19,7 +19,7 @@ export const AddRewardSchema = z
   .object({
     isActive: z.boolean(),
     displayName: z.string().trim().min(1, "Cycle Name is required!"),
-    startDate: z.date().min(TODAY, "Start date can not be past date!"),
+    startDate: z.date(),
     endDate: z.date().min(TODAY, "End date can not be past date!"),
     rewards: z.array(RewardDaySchema).optional(),
   })
