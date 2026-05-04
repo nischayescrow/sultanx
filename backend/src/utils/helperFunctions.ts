@@ -63,12 +63,12 @@ export function GetCurrentWeek(startDate: Date, endDate: Date, today: Date) {
 }
 
 export function GetRiyadhDate(date: Date): Date {
-  const istString = date.toLocaleString('en-SA', {
+  const riyadhString = date.toLocaleString('en-SA', {
     timeZone: 'Asia/Riyadh',
     year: 'numeric',
     month: 'numeric',
     day: 'numeric',
   });
 
-  return new Date(istString);
+  return new Date(riyadhString);
 }

@@ -24,7 +24,7 @@ export class RewardService {
 
   async getUserRewardProgress(user_id: string) {
     const Today_Start = new Date(Date.now());
-    Today_Start.setUTCHours(0, 0, 0, 0);
+    Today_Start.setHours(0, 0, 0, 0);
 
     const userProgress = await this.rewardProgressService.findByUserId(
       user_id,
@@ -37,16 +37,21 @@ export class RewardService {
   }
 
   async getDailyReward(user_id: string) {
-    let TODAY = GetRiyadhDate(new Date(Date.now()));
+    let TODAY = new Date(Date.now());
     TODAY.setHours(0, 0, 0, 0);
+
+    console.log('TODAY: ', TODAY);
 
     const dailyRewards = await this.dailyRewardService.getActiveCycle();
 
     const dailyProgress = await this.getUserRewardProgress(user_id);
 
     const data = dailyRewards.data.rewards.map((rw, inx) => {
-      const rewardDate = GetRiyadhDate(new Date(rw.date));
+      console.log('rw.date: ', rw.date);
+      const rewardDate = rw.date;
       rewardDate.setHours(0, 0, 0, 0);
+
+      console.log('rewardDate: ', rewardDate);
 
       return {
         day: inx + 1,
