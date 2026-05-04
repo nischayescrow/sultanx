@@ -37,6 +37,7 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { FaTrash } from "react-icons/fa";
 import { FormateDate, FormateDateFull } from "../utils/helperFunctions";
 import dayjs from "dayjs";
+import { date } from "zod";
 
 const DailyReward = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -271,6 +272,22 @@ const DailyReward = () => {
 
   const handleAddReward = async (data: AddRewardSchemaType) => {
     console.log(data);
+
+    data.startDate = new Date(
+      Date.UTC(
+        data.startDate.getFullYear(),
+        data.startDate.getMonth(),
+        data.startDate.getDate(),
+      ),
+    );
+
+    data.endDate = new Date(
+      Date.UTC(
+        data.endDate.getFullYear(),
+        data.endDate.getMonth(),
+        data.endDate.getDate(),
+      ),
+    );
 
     if (data.rewards) {
       data.rewards = data.rewards.map((rwd) => ({
