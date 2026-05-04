@@ -11,6 +11,7 @@ import {
   UpdateDailyRewardDto,
 } from './dto/create-daily-reward.dto';
 import { RewardDayDoc, RewardDoc } from './types/daily-reward.type';
+import { FormateDateShort } from '@/utils/helperFunctions';
 
 @Injectable()
 export class DailyRewardService {
@@ -187,6 +188,21 @@ export class DailyRewardService {
           'Reward Cycle with given name already exist!',
         );
       }
+
+      createDailyRewardDto.startDate = new Date(
+        FormateDateShort(createDailyRewardDto.startDate) + 'T00:00:00+03:00',
+      );
+
+      createDailyRewardDto.endDate = new Date(
+        FormateDateShort(createDailyRewardDto.endDate) + 'T00:00:00+03:00',
+      );
+
+      createDailyRewardDto.rewards = createDailyRewardDto.rewards.map(
+        (rwd) => ({
+          ...rwd,
+          date: new Date(FormateDateShort(rwd.date) + 'T00:00:00+03:00'),
+        }),
+      );
 
       await this.dailyRewardRepo.create(createDailyRewardDto);
 

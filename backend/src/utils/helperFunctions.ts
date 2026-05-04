@@ -32,6 +32,18 @@ export function FormateDate(dt: Date) {
   return `${monthDate}-${month}-${year} ${hours}:${minutes}`;
 }
 
+export function FormateDateShort(dt: Date) {
+  if (!dt) return null;
+
+  const date = new Date(dt);
+
+  const monthDate = String(date.getDate()).padStart(2, '0');
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const year = String(date.getFullYear());
+
+  return `${year}-${month}-${monthDate}`;
+}
+
 export function ConvertMiliseconds(ms: number) {
   if (!ms || ms < 0) return '00:00:00';
 

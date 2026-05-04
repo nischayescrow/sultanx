@@ -19,7 +19,7 @@ export class RewardDayDto {
   @IsNotEmpty()
   @Type(() => Date)
   @IsDate()
-  date: number;
+  date: Date;
 
   @IsNotEmpty()
   @IsEnum(RewardTypes)

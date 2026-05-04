@@ -1,7 +1,7 @@
 import * as z from "zod";
 
 const TODAY = new Date();
-TODAY.setHours(0, 0, 0, 0);
+TODAY.setUTCHours(0, 0, 0, 0);
 
 export const RewardDaySchema = z.object({
   date: z.coerce.date(),

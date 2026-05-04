@@ -271,6 +271,7 @@ const DailyReward = () => {
 
   const handleAddReward = async (data: AddRewardSchemaType) => {
     console.log(data);
+
     setAdding(true);
 
     const addLevelRes = await addReward(data);
