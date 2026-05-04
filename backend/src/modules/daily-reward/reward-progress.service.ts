@@ -80,7 +80,7 @@ export class RewardProgressService {
   async create(createRewardProgressDto: CreateRewardProgressDto) {
     try {
       const TODAY = new Date(Date.now());
-      TODAY.setHours(0, 0, 0, 0);
+      TODAY.setUTCHours(0, 0, 0, 0);
       const activeCycle = await this.dailyRewardService.getActiveCycle();
 
       if (!createRewardProgressDto.cycle_id) {
@@ -89,7 +89,7 @@ export class RewardProgressService {
 
       activeCycle.data.rewards.some((rwd, inx) => {
         const rewardDate = new Date(rwd.date);
-        rewardDate.setHours(0, 0, 0, 0);
+        rewardDate.setUTCHours(0, 0, 0, 0);
 
         console.log(TODAY, rewardDate);
 

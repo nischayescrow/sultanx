@@ -37,7 +37,7 @@ export class RewardService {
 
   async getDailyReward(user_id: string) {
     const TODAY = new Date(Date.now());
-    TODAY.setHours(0, 0, 0, 0);
+    TODAY.setUTCHours(0, 0, 0, 0);
 
     const dailyRewards = await this.dailyRewardService.getActiveCycle();
 
@@ -45,7 +45,7 @@ export class RewardService {
 
     const data = dailyRewards.data.rewards.map((rw, inx) => {
       const rewardDate = new Date(rw.date);
-      rewardDate.setHours(0, 0, 0, 0);
+      rewardDate.setUTCHours(0, 0, 0, 0);
 
       return {
         day: inx + 1,
