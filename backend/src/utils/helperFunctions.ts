@@ -51,11 +51,8 @@ export function GetCurrentWeek(startDate: Date, endDate: Date, today: Date) {
 
   for (let i = startDate; i <= endDate; i.setDate(i.getDate() + 7)) {
     weekStartAt = startDate;
-    weekEndAt = new Date(
-      startDate.getFullYear(),
-      startDate.getMonth(),
-      startDate.getDate() + 6,
-    );
+    weekEndAt = new Date(startDate);
+    weekEndAt.setDate(startDate.getDate() + 6);
 
     if (today >= weekStartAt && today <= weekEndAt) {
       break;
