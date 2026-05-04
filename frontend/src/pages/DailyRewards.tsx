@@ -285,6 +285,8 @@ const DailyReward = () => {
       }));
     }
 
+    console.log("data.rewards: ", data.rewards);
+
     setAdding(true);
 
     const addLevelRes = await addReward(data);
