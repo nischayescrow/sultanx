@@ -61,3 +61,14 @@ export function GetCurrentWeek(startDate: Date, endDate: Date, today: Date) {
 
   return { weekStartAt, weekEndAt };
 }
+
+export function GetRiyadhDate(date: Date): Date {
+  const istString = date.toLocaleString('en-SA', {
+    timeZone: 'Asia/Riyadh',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+  });
+
+  return new Date(istString);
+}

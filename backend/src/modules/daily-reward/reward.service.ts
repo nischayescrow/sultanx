@@ -10,6 +10,7 @@ import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
 import { RewardTypes } from './schemas/daily-reward.schema';
 import { WeekDay } from '@/utils/Constants';
+import { GetRiyadhDate } from '@/utils/helperFunctions';
 
 @Injectable()
 export class RewardService {
@@ -36,16 +37,16 @@ export class RewardService {
   }
 
   async getDailyReward(user_id: string) {
-    const TODAY = new Date(Date.now());
-    TODAY.setUTCHours(0, 0, 0, 0);
+    let TODAY = GetRiyadhDate(new Date(Date.now()));
+    TODAY.setHours(0, 0, 0, 0);
 
     const dailyRewards = await this.dailyRewardService.getActiveCycle();
 
     const dailyProgress = await this.getUserRewardProgress(user_id);
 
     const data = dailyRewards.data.rewards.map((rw, inx) => {
-      const rewardDate = new Date(rw.date);
-      rewardDate.setUTCHours(0, 0, 0, 0);
+      const rewardDate = GetRiyadhDate(new Date(rw.date));
+      rewardDate.setHours(0, 0, 0, 0);
 
       return {
         day: inx + 1,
