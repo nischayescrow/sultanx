@@ -34,18 +34,9 @@ import Switch from "@mui/material/Switch";
 import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
-import type {
-  CreatedRewardPayload,
-  EleAmountType,
-  EleItemIdType,
-  EleRewardDay,
-  EleRewardType,
-  RewardDay,
-} from "../features/daily-reward/types/daily-reward.type";
 import { FaTrash } from "react-icons/fa";
 import { FormateDate, FormateDateFull } from "../utils/helperFunctions";
 import dayjs from "dayjs";
-import { IoIosCloseCircleOutline, IoMdClose } from "react-icons/io";
 
 const DailyReward = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -471,7 +462,7 @@ const DailyReward = () => {
             onClick={openAddDialog}
           >
             <FiPlus />
-            <span>Add Level</span>
+            <span>Add Reward Cycle</span>
           </button>
         </div>
       </div>
@@ -534,7 +525,7 @@ const DailyReward = () => {
       <MyDialog
         onClose={closeAddDialog}
         open={addDialog}
-        headerText="Add Reward"
+        headerText="Add Reward Cycle"
       >
         <form
           className="min-w-[80vw] p-7 bg-white rounded-sm shadow-md"
@@ -627,6 +618,7 @@ const DailyReward = () => {
                               onChange={(newValue) => {
                                 if (newValue) onChange(newValue.toDate());
                               }}
+                              disabled={adding}
                             />
                           </LocalizationProvider>
                           <p className="min-h-5 text-sm text-red-600">
@@ -656,6 +648,7 @@ const DailyReward = () => {
                               onChange={(newValue) => {
                                 if (newValue) onChange(newValue.toDate());
                               }}
+                              disabled={adding}
                             />
                           </LocalizationProvider>
                           <p className="min-h-5 text-sm text-red-600">
@@ -712,6 +705,7 @@ const DailyReward = () => {
                               onChange={(newValue) => {
                                 if (newValue) onChange(newValue.toDate());
                               }}
+                              disabled={adding}
                             />
                           </LocalizationProvider>
                           <p className="min-h-5 text-xs text-red-600">
@@ -873,7 +867,7 @@ const DailyReward = () => {
       <MyDialog
         onClose={closeEditDialog}
         open={editDialog.status && editDialog.actionType === "edit"}
-        headerText="Edit Reward"
+        headerText="Edit Reward Cycle"
       >
         <div
           className={`relative ${fetchingReward ? "max-h-full overflow-hidden" : ""}`}
@@ -973,6 +967,7 @@ const DailyReward = () => {
                                 onChange={(newValue) => {
                                   if (newValue) onChange(newValue.toDate());
                                 }}
+                                disabled={adding}
                               />
                             </LocalizationProvider>
                             <p className="min-h-5 text-sm text-red-600">
@@ -1004,6 +999,7 @@ const DailyReward = () => {
                                 onChange={(newValue) => {
                                   if (newValue) onChange(newValue.toDate());
                                 }}
+                                disabled={adding}
                               />
                             </LocalizationProvider>
                             <p className="min-h-5 text-sm text-red-600">
@@ -1075,6 +1071,7 @@ const DailyReward = () => {
                                 onChange={(newValue) => {
                                   if (newValue) onChange(newValue.toDate());
                                 }}
+                                disabled={adding}
                               />
                             </LocalizationProvider>
                             <p className="min-h-5 text-xs text-red-600">
@@ -1239,7 +1236,7 @@ const DailyReward = () => {
                       }}
                     />
                   )}
-                  {adding ? "Adding..." : "Add Reward"}
+                  {adding ? "Saving..." : "Save Reward"}
                 </div>
               </Button>
             </div>
@@ -1255,7 +1252,7 @@ const DailyReward = () => {
       >
         <div className="w-lg p-7">
           <p className="mb-4 text-lg font-semibold">Are you sure?</p>
-          <p className="mb-4 text-lg font-semibold text-red-600">
+          <p className="mb-4 text-sm font-semibold text-red-600">
             Note: If cycle is active then deletion might break game!!
           </p>
 

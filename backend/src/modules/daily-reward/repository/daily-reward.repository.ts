@@ -58,8 +58,8 @@ export class DailyRewardRepository {
     return doc;
   }
 
-  async findByDisplayName(name: string): Promise<DailyRewardDocument[] | null> {
-    const findDoc = await this.dailyRewardModel.find({ displayName: name });
+  async findByDisplayName(name: string): Promise<DailyRewardDocument | null> {
+    const findDoc = await this.dailyRewardModel.findOne({ displayName: name });
 
     if (!findDoc) {
       return null;

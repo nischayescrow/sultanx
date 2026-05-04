@@ -1,5 +1,6 @@
 import {
   BadGatewayException,
+  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -177,6 +178,16 @@ export class DailyRewardService {
 
   async create(createDailyRewardDto: CreateDailyRewardDto) {
     try {
+      const findCycle = await this.dailyRewardRepo.findByDisplayName(
+        createDailyRewardDto.displayName,
+      );
+
+      if (findCycle) {
+        throw new BadRequestException(
+          'Reward Cycle with given name already exist!',
+        );
+      }
+
       await this.dailyRewardRepo.create(createDailyRewardDto);
 
       return {
@@ -206,14 +217,9 @@ export class DailyRewardService {
             updateDailyRewardDto.displayName,
           );
 
-        if (findDailyRewardCycles && findDailyRewardCycles.length > 1) {
-          throw new NotFoundException(
-            'Daily reward already exist with given display name!',
-          );
-        } else if (
+        if (
           findDailyRewardCycles &&
-          findDailyRewardCycles.length === 1 &&
-          findDailyRewardCycles[0].id !== findDoc.data.id
+          findDailyRewardCycles.id !== findDoc.data.id
         ) {
           throw new NotFoundException(
             'Daily reward already exist with given display name!',

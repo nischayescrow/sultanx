@@ -50,9 +50,9 @@ export class CreateDailyRewardDto {
   @IsDate()
   endDate: Date;
 
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
-  displayName?: string;
+  displayName: string;
 
   @IsArray()
   @ArrayMinSize(7)
