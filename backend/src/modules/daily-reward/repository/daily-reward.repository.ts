@@ -10,7 +10,6 @@ import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
 } from '../dto/create-daily-reward.dto';
-import { toDotNotation } from '@/utils/helperFunctions';
 
 @Injectable()
 export class DailyRewardRepository {
@@ -28,7 +27,7 @@ export class DailyRewardRepository {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
-      throw new BadRequestException('Invalid user id!');
+      throw new BadRequestException('Invalid reward cycle id!');
     }
 
     const findDoc = await this.dailyRewardModel.findOne({

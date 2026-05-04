@@ -4,7 +4,7 @@ const TODAY = new Date();
 TODAY.setHours(0, 0, 0, 0);
 
 export const RewardDaySchema = z.object({
-  date: z.coerce.date().min(TODAY, "Reward Date can not be past date!"),
+  date: z.coerce.date(),
   reward_type: z.coerce.number().refine((val) => [0, 1, 2].includes(val), {
     error: "Reward type is require!",
   }),
@@ -41,14 +41,8 @@ export const EditRewardSchema = z
   .object({
     isActive: z.boolean().optional(),
     displayName: z.string().trim().min(1, "Cycle Name is required!").optional(),
-    startDate: z.coerce
-      .date()
-      .min(TODAY, "Start date can not be past date!")
-      .optional(),
-    endDate: z.coerce
-      .date()
-      .min(TODAY, "End date can not be past date!")
-      .optional(),
+    startDate: z.coerce.date().optional(),
+    endDate: z.coerce.date().optional(),
     rewards: z.array(RewardDaySchema).optional(),
   })
   .superRefine((values, ctx) => {

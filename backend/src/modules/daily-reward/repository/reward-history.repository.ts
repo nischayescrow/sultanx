@@ -36,6 +36,20 @@ export class RewardHistoryRepository {
     return findDoc;
   }
 
+  async findByUserId(id: string): Promise<RewardHistoryDocument[] | null> {
+    const isObjectId = isObjectIdOrHexString(id);
+
+    if (!isObjectId) {
+      throw new BadRequestException('Invalid reward  history document id!');
+    }
+
+    const findDoc = await this.rewardHistoryModel.find({
+      user_id: id,
+    });
+
+    return findDoc;
+  }
+
   async findAll(): Promise<RewardHistoryDocument[]> {
     return await this.rewardHistoryModel.find({});
   }
