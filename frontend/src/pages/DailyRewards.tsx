@@ -220,6 +220,7 @@ const DailyReward = () => {
     watch: watchReward,
     getValues: getRewardVal,
     reset: addRewardReset,
+    clearErrors: addRewardClearErr,
     setValue: setRewardVal,
     formState: { errors: addRewardError },
   } = useForm({

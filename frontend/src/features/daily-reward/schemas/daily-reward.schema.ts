@@ -24,6 +24,7 @@ export const AddRewardSchema = z
     rewards: z.array(RewardDaySchema).optional(),
   })
   .superRefine((values, ctx) => {
+    //Check if endDate is before startDate
     if (new Date(values.endDate) <= new Date(values.startDate)) {
       console.log("yesssss");
       ctx.addIssue({
@@ -31,6 +32,59 @@ export const AddRewardSchema = z
         message: "End date can not earlier then Start date!",
         path: ["endDate"],
       });
+    }
+
+    //Check if there are any dubplicate reward dates
+    if (values.rewards) {
+      const rewardArr = values.rewards;
+      let dupIndex: number[] = [];
+
+      const isDuplicateExist = rewardArr.some((doc, inx) => {
+        const filtered = rewardArr.reduce<number[]>((acc, d, dInx) => {
+          const date1 = new Date(d.date);
+          const date2 = new Date(doc.date);
+
+          if (date1.getTime() === date2.getTime() && inx !== dInx) {
+            console.log(date1.getTime(), date2.getTime(), inx, dInx);
+            acc.push(inx);
+          }
+          return acc;
+        }, []);
+
+        // console.log("isDuplicateExist-filtered: ", filtered);
+
+        if (filtered && filtered.length > 0) {
+          dupIndex = filtered;
+          return true;
+        } else return false;
+      });
+
+      // console.log("isDuplicateExist: ", isDuplicateExist);
+
+      if (isDuplicateExist && dupIndex.length > 0) {
+        dupIndex.map((n) => {
+          ctx.addIssue({
+            code: "custom",
+            message: "Date alreay exist in List!",
+            path: [`rewards.${n}.date`],
+          });
+        });
+      }
+    }
+
+    //Check if any reward day outside startDate and endDate range
+    if (values.rewards && values.startDate && values.endDate) {
+      const isExist = values.rewards.findIndex(
+        (doc) => doc.date < values.startDate || doc.date > values.endDate,
+      );
+
+      if (isExist !== -1) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Reward date is outside range!",
+          path: [`rewards.${isExist}.date`],
+        });
+      }
     }
   });
 
@@ -46,6 +100,7 @@ export const EditRewardSchema = z
     rewards: z.array(RewardDaySchema).optional(),
   })
   .superRefine((values, ctx) => {
+    //Check if endDate is before startDate
     if (
       values.startDate &&
       values.endDate &&
@@ -58,22 +113,24 @@ export const EditRewardSchema = z
       });
     }
 
+    //Check if there are any dubplicate reward dates
     if (values.rewards) {
-      console.log("values.rewards: ", values.rewards);
+      const rewardArr = values.rewards;
       let dupIndex: number[] = [];
 
-      const isDuplicateExist = values.rewards.some((doc, inx) => {
-        const filtered = values.rewards?.reduce<number[]>((acc, d, dInx) => {
+      const isDuplicateExist = rewardArr.some((doc, inx) => {
+        const filtered = rewardArr.reduce<number[]>((acc, d, dInx) => {
           const date1 = new Date(d.date);
-          date1.setHours(0, 0, 0, 0);
           const date2 = new Date(doc.date);
-          date1.setHours(0, 0, 0, 0);
 
           if (date1.getTime() === date2.getTime() && inx !== dInx) {
+            console.log(date1.getTime(), date2.getTime(), inx, dInx);
             acc.push(inx);
           }
           return acc;
         }, []);
+
+        // console.log("isDuplicateExist-filtered: ", filtered);
 
         if (filtered && filtered.length > 0) {
           dupIndex = filtered;
@@ -81,13 +138,33 @@ export const EditRewardSchema = z
         } else return false;
       });
 
-      if (isDuplicateExist && dupIndex) {
+      // console.log("isDuplicateExist: ", isDuplicateExist);
+
+      if (isDuplicateExist && dupIndex.length > 0) {
         dupIndex.map((n) => {
           ctx.addIssue({
             code: "custom",
             message: "Date alreay exist in List!",
             path: [`rewards.${n}.date`],
           });
+        });
+      }
+    }
+
+    //Check if any reward day outside startDate and endDate range
+    if (values.rewards && values.startDate && values.endDate) {
+      const start = values.startDate;
+      const end = values.endDate;
+
+      const isExist = values.rewards.findIndex(
+        (doc) => doc.date < start || doc.date > end,
+      );
+
+      if (isExist !== -1) {
+        ctx.addIssue({
+          code: "custom",
+          message: "Reward date is outside range!",
+          path: [`rewards.${isExist}.date`],
         });
       }
     }
