@@ -18,19 +18,11 @@ export class DailyRewardRepository {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
-      throw new BadRequestException('Invalid user id!');
+      throw new BadRequestException('Invalid reward cycle id!');
     }
 
     const findDoc = await this.dailyRewardModel.findOne({
       _id: id,
-    });
-
-    return findDoc;
-  }
-
-  async findByVersion(version: string): Promise<DailyRewardDocument | null> {
-    const findDoc = await this.dailyRewardModel.findOne({
-      version,
     });
 
     return findDoc;
@@ -56,11 +48,13 @@ export class DailyRewardRepository {
     return doc;
   }
 
-  async findAll(): Promise<{ data: DailyRewardDocument[] }> {
-    const data = await this.dailyRewardModel.find({});
+  async findByDisplayName(name: string): Promise<DailyRewardDocument | null> {
+    const findDoc = await this.dailyRewardModel.findOne({ displayName: name });
 
-    return {
-      data,
-    };
+    if (!findDoc) {
+      return null;
+    }
+
+    return findDoc;
   }
 }

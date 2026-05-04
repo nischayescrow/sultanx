@@ -44,3 +44,23 @@ export function ConvertMiliseconds(ms: number) {
 
   return `${hours}:${minutes}:${seconds}`;
 }
+
+export function GetCurrentWeek(startDate: Date, endDate: Date, today: Date) {
+  let weekStartAt: Date = new Date(startDate),
+    weekEndAt: Date = new Date(startDate);
+
+  for (let i = startDate; i <= endDate; i.setDate(i.getDate() + 7)) {
+    weekStartAt = startDate;
+    weekEndAt = new Date(
+      startDate.getFullYear(),
+      startDate.getMonth(),
+      startDate.getDate() + 6,
+    );
+
+    if (today >= weekStartAt && today <= weekEndAt) {
+      break;
+    }
+  }
+
+  return { weekStartAt, weekEndAt };
+}

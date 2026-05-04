@@ -79,11 +79,27 @@ export class RewardProgressService {
 
   async create(createRewardProgressDto: CreateRewardProgressDto) {
     try {
-      if (!createRewardProgressDto.cycle_id) {
-        const activeCycle = await this.dailyRewardService.getActiveCycle();
+      const TODAY = new Date(Date.now());
+      TODAY.setHours(0, 0, 0, 0);
+      const activeCycle = await this.dailyRewardService.getActiveCycle();
 
+      if (!createRewardProgressDto.cycle_id) {
         createRewardProgressDto.cycle_id = activeCycle.data.id;
       }
+
+      activeCycle.data.rewards.some((rwd, inx) => {
+        const rewardDate = new Date(rwd.date);
+        rewardDate.setHours(0, 0, 0, 0);
+
+        console.log(TODAY, rewardDate);
+
+        if (TODAY.getTime() === rewardDate.getTime()) {
+          createRewardProgressDto.currentDay = inx + 1;
+          return true;
+        } else {
+          return false;
+        }
+      });
 
       await this.rewardProgressRepo.create(createRewardProgressDto);
 

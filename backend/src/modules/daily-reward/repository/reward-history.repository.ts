@@ -26,7 +26,7 @@ export class RewardHistoryRepository {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
-      throw new BadRequestException('Invalid user id!');
+      throw new BadRequestException('Invalid reward hitory document id!');
     }
 
     const findDoc = await this.rewardHistoryModel.findOne({
@@ -40,7 +40,7 @@ export class RewardHistoryRepository {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
-      throw new BadRequestException('Invalid reward id!');
+      throw new BadRequestException('Invalid reward hitory document id!');
     }
 
     const findDoc = await this.rewardHistoryModel.find({

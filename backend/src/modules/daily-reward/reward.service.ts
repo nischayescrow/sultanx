@@ -9,6 +9,7 @@ import { RewardHistoryService } from './reward-history.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
 import { RewardTypes } from './schemas/daily-reward.schema';
+import { WeekDay } from '@/utils/Constants';
 
 @Injectable()
 export class RewardService {
@@ -35,18 +36,27 @@ export class RewardService {
   }
 
   async getDailyReward(user_id: string) {
+    const TODAY = new Date(Date.now());
+    TODAY.setHours(0, 0, 0, 0);
+
     const dailyRewards = await this.dailyRewardService.getActiveCycle();
 
     const dailyProgress = await this.getUserRewardProgress(user_id);
 
-    const data = dailyRewards.data.rewards.map((rw, inx) => ({
-      day: inx + 1,
-      reward_type: rw.reward_type,
-      item_id: rw.item_id,
-      amount: rw.amount,
-      isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
-      isCurrentDay: inx + 1 === dailyProgress.data.currentDay,
-    }));
+    const data = dailyRewards.data.rewards.map((rw, inx) => {
+      const rewardDate = new Date(rw.date);
+      rewardDate.setHours(0, 0, 0, 0);
+
+      return {
+        day: inx + 1,
+        dayTitle: WeekDay[rewardDate.getDay()],
+        reward_type: rw.reward_type,
+        item_id: rw.item_id,
+        amount: rw.amount,
+        isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
+        isCurrentDay: TODAY.getTime() === rewardDate.getTime(),
+      };
+    });
 
     return {
       data,
@@ -105,5 +115,21 @@ export class RewardService {
     }
 
     return { message: 'Reward claimed successfully!' };
+  }
+
+  async seedReward() {
+    const findUsers = await this.userService.findAll();
+
+    if (!findUsers || !findUsers.data) {
+      return;
+    }
+
+    await Promise.all(
+      findUsers.data.map(async (usr) => {
+        await this.rewardProgressService.create({ user_id: usr.id });
+      }),
+    );
+
+    return { ok: true };
   }
 }

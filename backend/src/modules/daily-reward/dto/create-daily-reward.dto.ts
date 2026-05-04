@@ -1,6 +1,7 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
   IsArray,
   IsBoolean,
   IsDate,
@@ -42,18 +43,19 @@ export class CreateDailyRewardDto {
   @IsNotEmpty()
   @Type(() => Date)
   @IsDate()
-  startDate: number;
+  startDate: Date;
 
   @IsNotEmpty()
   @Type(() => Date)
   @IsDate()
-  endDate: number;
+  endDate: Date;
 
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
-  displayName?: string;
+  displayName: string;
 
   @IsArray()
+  @ArrayMinSize(7)
   @ValidateNested({ each: true })
   @Type(() => RewardDayDto)
   rewards: RewardDayDto[];

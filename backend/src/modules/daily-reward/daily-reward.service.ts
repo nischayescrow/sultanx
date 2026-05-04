@@ -4,6 +4,7 @@ import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
 import { RewardDoc } from './types/daily-reward.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { GetCurrentWeek } from '@/utils/helperFunctions';
 
 @Injectable()
 export class DailyRewardService {
@@ -19,13 +20,24 @@ export class DailyRewardService {
       if (!findDoc) {
         throw new NotFoundException('Daily rewards do not found!');
       }
+
+      const { weekStartAt, weekEndAt } = GetCurrentWeek(
+        findDoc.startDate,
+        findDoc.endDate,
+        new Date(Date.now()),
+      );
+
+      const rewards: RewardDay[] = findDoc.rewards.filter(
+        (rwd) => rwd.date >= weekStartAt && rwd.date <= weekEndAt,
+      );
+
       const data: RewardDoc = {
         id: findDoc.id,
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,
         displayName: findDoc.displayName,
-        rewards: findDoc.rewards,
+        rewards,
         createdAt: findDoc.createdAt,
         updatedAt: findDoc.updatedAt,
       };
@@ -49,13 +61,27 @@ export class DailyRewardService {
         throw new NotFoundException('Daily rewards do not found!');
       }
 
+      const { weekStartAt, weekEndAt } = GetCurrentWeek(
+        findDoc.startDate,
+        findDoc.endDate,
+        new Date(Date.now()),
+      );
+
+      console.log('weekStartAt', weekStartAt, 'weekEndAt', weekEndAt);
+
+      const rewards: RewardDay[] = findDoc.rewards.filter(
+        (rwd) => rwd.date >= weekStartAt && rwd.date <= weekEndAt,
+      );
+
+      console.log('filtered-rewards', rewards);
+
       const data: RewardDoc = {
         id: findDoc.id,
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,
         displayName: findDoc.displayName,
-        rewards: findDoc.rewards,
+        rewards,
         createdAt: findDoc.createdAt,
         updatedAt: findDoc.updatedAt,
       };
@@ -71,20 +97,9 @@ export class DailyRewardService {
 
   async findByDay(cycle_id: string, day: number) {
     try {
-      const findDoc = await this.dailyRewardRepo.findByDay(cycle_id, day);
+      const findDoc = await this.getActiveCycle();
 
-      // console.log('findById', findDoc);
-
-      if (!findDoc) {
-        throw new NotFoundException('Daily reward do not found!');
-      }
-
-      const data: RewardDay = {
-        date: findDoc.date,
-        reward_type: findDoc.reward_type,
-        item_id: findDoc.item_id,
-        amount: findDoc.amount,
-      };
+      const data = findDoc.data.rewards[day - 1];
 
       return {
         data,

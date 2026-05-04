@@ -61,7 +61,7 @@ export class DailyReward extends Document {
   })
   endDate: Date;
 
-  @Prop({ type: String, required: false, trim: true, default: null })
+  @Prop({ type: String, required: true, trim: true, unique: true })
   displayName: string;
 
   @Prop({ type: [RewardDay], required: true })
