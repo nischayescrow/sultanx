@@ -272,6 +272,19 @@ const DailyReward = () => {
   const handleAddReward = async (data: AddRewardSchemaType) => {
     console.log(data);
 
+    if (data.rewards) {
+      data.rewards = data.rewards.map((rwd) => ({
+        ...rwd,
+        date: new Date(
+          Date.UTC(
+            rwd.date.getFullYear(),
+            rwd.date.getMonth(),
+            rwd.date.getDate(),
+          ),
+        ),
+      }));
+    }
+
     setAdding(true);
 
     const addLevelRes = await addReward(data);
