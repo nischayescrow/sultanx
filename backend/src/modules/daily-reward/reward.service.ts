@@ -38,7 +38,7 @@ export class RewardService {
 
   async getDailyReward(user_id: string) {
     let TODAY = new Date(Date.now());
-    TODAY.setHours(0, 0, 0, 0);
+    TODAY.setUTCHours(0, 0, 0, 0);
 
     console.log('TODAY: ', TODAY);
 
@@ -49,7 +49,7 @@ export class RewardService {
     const data = dailyRewards.data.rewards.map((rw, inx) => {
       console.log('rw.date: ', rw.date);
       const rewardDate = rw.date;
-      rewardDate.setHours(0, 0, 0, 0);
+      rewardDate.setUTCHours(0, 0, 0, 0);
 
       console.log('rewardDate: ', rewardDate);
 
