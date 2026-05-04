@@ -49,7 +49,6 @@ export class RewardService {
     const data = dailyRewards.data.rewards.map((rw, inx) => {
       console.log('rw.date: ', rw.date);
       const rewardDate = rw.date;
-      rewardDate.setUTCHours(0, 0, 0, 0);
 
       console.log('rewardDate: ', rewardDate);
 
