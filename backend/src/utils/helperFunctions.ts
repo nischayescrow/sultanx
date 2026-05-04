@@ -35,11 +35,9 @@ export function FormateDate(dt: Date) {
 export function FormateDateShort(dt: Date) {
   if (!dt) return null;
 
-  const date = new Date(dt);
-
-  const monthDate = String(date.getDate()).padStart(2, '0');
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const year = String(date.getFullYear());
+  const monthDate = String(dt.getDate()).padStart(2, '0');
+  const month = String(dt.getMonth() + 1).padStart(2, '0');
+  const year = String(dt.getFullYear());
 
   return `${year}-${month}-${monthDate}`;
 }
