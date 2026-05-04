@@ -37,7 +37,6 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { FaTrash } from "react-icons/fa";
 import { FormateDate, FormateDateFull } from "../utils/helperFunctions";
 import dayjs from "dayjs";
-import { date } from "zod";
 
 const DailyReward = () => {
   let debounceTimerRef = useRef<number | null>(null);
