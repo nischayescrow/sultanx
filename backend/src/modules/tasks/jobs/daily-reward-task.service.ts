@@ -1,8 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import { LeaderboardService } from '@/modules/leaderboard/leaderboard.service';
-import { LeaderboardPeriod } from '@/modules/leaderboard/schemas/leaderboard.schema';
-import { RewardHistoryService } from '@/modules/daily-reward/reward-history.service';
+import { Cron } from '@nestjs/schedule';
 import { RewardProgressService } from '@/modules/daily-reward/reward-progress.service';
 
 @Injectable()

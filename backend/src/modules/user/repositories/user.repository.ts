@@ -8,6 +8,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { User, UserAccStatus, UserDocument } from '../schemas/user.schema';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
+import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 
 @Injectable()
 export class UserRepository {
@@ -18,7 +19,7 @@ export class UserRepository {
     private readonly friendReqService: FriendReqService,
   ) {}
 
-  async create(data: Partial<UserDocument>): Promise<UserDocument> {
+  async create(data: CreateUserDto): Promise<UserDocument> {
     const user = new this.userModel(data);
     return await user.save();
   }
@@ -115,10 +116,7 @@ export class UserRepository {
     return await this.userModel.find({});
   }
 
-  async update(
-    id: string,
-    data: Partial<UserDocument>,
-  ): Promise<UserDocument | null> {
+  async update(id: string, data: UpdateUserDto): Promise<UserDocument | null> {
     // console.log('id', id, 'data: ', data);
 
     return await this.userModel.findByIdAndUpdate(id, data, {

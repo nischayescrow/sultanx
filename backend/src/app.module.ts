@@ -36,6 +36,8 @@ import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FirebaseModule } from './modules/firebase/firebase.module';
 import { PushNotificationModule } from './modules/push-notification/push-notification.module';
 import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
+import { RankProgressModule } from './modules/rank-progress/rank-progress.module';
+import { LevelProgressModule } from './modules/level-progress/level-progress.module';
 
 @Module({
   imports: [
@@ -108,6 +110,8 @@ import { FeedbackQuestionModule } from './modules/feedback-question/feedback-que
     DailyRewardModule,
     FirebaseModule,
     PushNotificationModule,
+    RankProgressModule,
+    LevelProgressModule,
   ],
   controllers: [AppController],
   providers: [AppService],

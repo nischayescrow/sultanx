@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Cron, CronExpression } from '@nestjs/schedule';
+import { Cron } from '@nestjs/schedule';
 import { LeaderboardService } from '@/modules/leaderboard/leaderboard.service';
 import { LeaderboardPeriod } from '@/modules/leaderboard/schemas/leaderboard.schema';
 

@@ -20,6 +20,15 @@ export enum AuthType {
   EMAIL = 2,
 }
 
+export enum PlayerRank {
+  SALIK = 0,
+  SAQR = 1,
+  FURSAN = 2,
+  AMEER = 3,
+  MALIK = 4,
+  SULTAN_X = 5,
+}
+
 @Schema({
   timestamps: true,
 })
@@ -65,6 +74,12 @@ export class User {
 
   @Prop({ type: Number, default: 0 })
   totalDriftScore: number;
+
+  @Prop({ type: Number, enum: PlayerRank, default: PlayerRank.SALIK })
+  rank: number;
+
+  @Prop({ type: Number, default: 0, max: 50 })
+  level: number;
 
   createdAt?: Date;
   updatedAt?: Date;

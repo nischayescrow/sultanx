@@ -66,6 +66,8 @@ export class UserService {
             totalCoins: data.totalCoins,
             totalXp: data.totalXp,
             totalDriftScore: data.totalDriftScore,
+            rank: data.rank,
+            level: data.level,
             acc_status: data.acc_status,
             live_status: data.live_status,
           },
@@ -91,6 +93,8 @@ export class UserService {
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
+        rank: findUser.rank,
+        level: findUser.level,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -98,7 +102,7 @@ export class UserService {
       //Store data in redis for 4 hr
       await this.redis.set(
         `userData:${findUser.id}`,
-        JSON.stringify(data),
+        JSON.stringify({ ...data, auth_type: findUser.auth_type }),
         'EX',
         4 * 60 * 60,
       );
@@ -126,6 +130,8 @@ export class UserService {
           totalCoins: usr.totalCoins,
           totalXp: usr.totalXp,
           totalDriftScore: usr.totalDriftScore,
+          rank: usr.rank,
+          level: usr.level,
           acc_status: usr.acc_status,
           live_status: usr.live_status,
         };
@@ -153,7 +159,24 @@ export class UserService {
         const data: UserDocType = JSON.parse(getDataFromRedis);
         console.log('From redis: ', data);
 
-        return { data };
+        return {
+          data: {
+            id: data.id,
+            first_name: data.first_name,
+            last_name: data.last_name,
+            auth_id: data.auth_id,
+            auth_id_verified: data.auth_id_verified,
+            picture: data.picture,
+            avatar_id: data.avatar_id,
+            totalCoins: data.totalCoins,
+            totalXp: data.totalXp,
+            totalDriftScore: data.totalDriftScore,
+            rank: data.rank,
+            level: data.level,
+            acc_status: data.acc_status,
+            live_status: data.live_status,
+          },
+        };
       }
 
       const findUser = await this.userRepo.findByAuthId(auth_id, all);
@@ -175,6 +198,8 @@ export class UserService {
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
+        rank: findUser.rank,
+        level: findUser.level,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -305,6 +330,8 @@ export class UserService {
         totalCoins: updated.totalCoins,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
+        rank: updated.rank,
+        level: updated.level,
         acc_status: updated.acc_status,
         live_status: updated.live_status,
       };

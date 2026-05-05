@@ -5,9 +5,11 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Max,
 } from 'class-validator';
 import {
   AuthType,
+  PlayerRank,
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
@@ -69,6 +71,15 @@ export class CreateUserDto {
   @IsOptional()
   @IsNumber()
   totalDriftScore?: number;
+
+  @IsOptional()
+  @IsEnum(PlayerRank)
+  rank?: PlayerRank;
+
+  @IsOptional()
+  @IsNumber()
+  @Max(50)
+  level?: number;
 }
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {}

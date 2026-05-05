@@ -1,4 +1,8 @@
-import { UserAccStatus, UserLiveStatus } from '../schemas/user.schema';
+import {
+  PlayerRank,
+  UserAccStatus,
+  UserLiveStatus,
+} from '../schemas/user.schema';
 
 export interface UserDocType {
   id: string;
@@ -12,6 +16,8 @@ export interface UserDocType {
   totalCoins?: number;
   totalXp?: number;
   totalDriftScore?: number;
+  rank?: PlayerRank;
+  level?: number;
   acc_status?: UserAccStatus;
   live_status?: UserLiveStatus;
   createdAt?: Date;
