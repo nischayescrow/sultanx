@@ -51,4 +51,10 @@ export class DailyRewardController {
   seedReward() {
     return this.rewardService.seedReward();
   }
+
+  @Get('progress/reset')
+  @HttpCode(HttpStatus.OK)
+  resetReward() {
+    return this.rewardService.resetReward();
+  }
 }

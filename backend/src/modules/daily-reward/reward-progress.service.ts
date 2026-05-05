@@ -91,7 +91,7 @@ export class RewardProgressService {
         const rewardDate = new Date(rwd.date);
         rewardDate.setUTCHours(0, 0, 0, 0);
 
-        console.log(TODAY, rewardDate);
+        // console.log(TODAY, rewardDate);
 
         if (TODAY.getTime() === rewardDate.getTime()) {
           createRewardProgressDto.currentDay = inx + 1;
@@ -214,7 +214,7 @@ export class RewardProgressService {
                       day6: doc.claimState.day6,
                       day7: doc.claimState.day7,
                     };
-              updatedData.streak = doc.streak + 1;
+              updatedData.streak = doc.streak;
               updatedData.claimedToday = false;
             }
 

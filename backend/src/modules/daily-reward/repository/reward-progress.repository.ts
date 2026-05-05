@@ -79,7 +79,7 @@ export class RewardProgressRepository {
         'Error occured while updating Reward Progress',
       );
     }
-    console.log('updatedRewardHistory: ', updatedRewardHistory);
+    // console.log('updatedRewardHistory: ', updatedRewardHistory);
 
     return updatedRewardHistory;
   }

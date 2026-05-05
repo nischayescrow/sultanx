@@ -10,7 +10,6 @@ import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
 import { RewardTypes } from './schemas/daily-reward.schema';
 import { WeekDay } from '@/utils/Constants';
-import { GetRiyadhDate } from '@/utils/helperFunctions';
 
 @Injectable()
 export class RewardService {
@@ -40,26 +39,23 @@ export class RewardService {
     let TODAY = new Date(Date.now());
     TODAY.setUTCHours(0, 0, 0, 0);
 
-    console.log('TODAY: ', TODAY);
+    // console.log('TODAY: ', TODAY);
 
     const dailyRewards = await this.dailyRewardService.getActiveCycle();
 
     const dailyProgress = await this.getUserRewardProgress(user_id);
 
     const data = dailyRewards.data.rewards.map((rw, inx) => {
-      console.log('rw.date: ', rw.date);
-      const rewardDate = rw.date;
-
-      console.log('rewardDate: ', rewardDate);
+      // console.log('rw.date: ', rw.date);
 
       return {
         day: inx + 1,
-        dayTitle: WeekDay[rewardDate.getDay()],
+        dayTitle: WeekDay[rw.date.getDay()],
         reward_type: rw.reward_type,
         item_id: rw.item_id,
         amount: rw.amount,
         isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
-        isCurrentDay: TODAY.getTime() === rewardDate.getTime(),
+        isCurrentDay: dailyProgress.data.currentDay === inx + 1,
       };
     });
 
@@ -71,7 +67,7 @@ export class RewardService {
   async claimReward(user_id: string) {
     const userProgress = await this.rewardProgressService.findByUserId(user_id);
 
-    console.log('userProgress: ', userProgress.data);
+    // console.log('userProgress: ', userProgress.data);
 
     const getRewardData = await this.dailyRewardService.findByDay(
       userProgress.data.cycle_id,
@@ -100,6 +96,7 @@ export class RewardService {
       lastClaimedAt: new Date(Date.now()),
       claimedToday: true,
       claimState: userProgress.data.claimState,
+      streak: userProgress.data.streak + 1,
     });
 
     // update user profile
@@ -134,6 +131,12 @@ export class RewardService {
         await this.rewardProgressService.create({ user_id: usr.id });
       }),
     );
+
+    return { ok: true };
+  }
+
+  async resetReward() {
+    await this.rewardProgressService.resetAllUserDailyReward();
 
     return { ok: true };
   }

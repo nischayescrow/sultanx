@@ -1,9 +1,7 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
-import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
+import { RewardDay } from './schemas/daily-reward.schema';
 import { RewardDoc } from './types/daily-reward.type';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { GetCurrentWeek } from '@/utils/helperFunctions';
 
 @Injectable()
@@ -67,13 +65,13 @@ export class DailyRewardService {
         new Date(Date.now()),
       );
 
-      console.log('weekStartAt', weekStartAt, 'weekEndAt', weekEndAt);
+      // console.log('weekStartAt', weekStartAt, 'weekEndAt', weekEndAt);
 
       const rewards: RewardDay[] = findDoc.rewards.filter(
         (rwd) => rwd.date >= weekStartAt && rwd.date <= weekEndAt,
       );
 
-      console.log('filtered-rewards', rewards);
+      // console.log('filtered-rewards', rewards);
 
       const data: RewardDoc = {
         id: findDoc.id,
