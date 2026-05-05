@@ -1,5 +1,6 @@
 import {
   AuthType,
+  PlayerRank,
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
@@ -17,6 +18,7 @@ export interface UserDocType {
   totalCoins?: number;
   totalXp?: number;
   totalDriftScore?: number;
+  rank?: PlayerRank;
   acc_status?: UserAccStatus;
   live_status?: UserLiveStatus;
   createdAt?: Date;

@@ -134,6 +134,30 @@ const Users = () => {
       ),
     },
     {
+      field: "totalCoins",
+      headerName: "Coins",
+      type: "string",
+      width: 200,
+    },
+    {
+      field: "totalXp",
+      headerName: "XP",
+      type: "string",
+      width: 200,
+    },
+    {
+      field: "totalDriftScore",
+      headerName: "Drift Score",
+      type: "string",
+      width: 200,
+    },
+    {
+      field: "rank",
+      headerName: "Rank",
+      type: "string",
+      width: 200,
+    },
+    {
       field: "live_status",
       headerName: "Live status",
       type: "number",

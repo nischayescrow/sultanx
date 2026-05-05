@@ -71,6 +71,7 @@ export class UserService {
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
+        rank: findUser.rank,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -123,6 +124,7 @@ export class UserService {
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
+        rank: findUser.rank,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -164,8 +166,13 @@ export class UserService {
           auth_id_verified: usr.auth_id_verified,
           picture: usr.picture,
           avatar_id: usr.avatar_id,
+          totalCoins: usr.totalCoins,
+          totalXp: usr.totalXp,
+          totalDriftScore: usr.totalDriftScore,
+          rank: usr.rank,
           acc_status: usr.acc_status,
           live_status: usr.live_status,
+          createdAt: usr.createdAt,
         };
       });
 
@@ -246,6 +253,7 @@ export class UserService {
         totalCoins: updated.totalCoins,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
+        rank: updated.rank,
         acc_status: updated.acc_status,
         live_status: updated.live_status,
       };

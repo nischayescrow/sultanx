@@ -8,6 +8,7 @@ import {
 } from 'class-validator';
 import {
   AuthType,
+  PlayerRank,
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
@@ -34,13 +35,13 @@ export class CreateUserDto {
   @IsBoolean()
   auth_id_verified?: boolean;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  first_name: string;
+  first_name?: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  last_name: string;
+  last_name?: string;
 
   @IsOptional()
   @IsString()
@@ -69,6 +70,10 @@ export class CreateUserDto {
   @IsOptional()
   @IsNumber()
   totalDriftScore?: number;
+
+  @IsOptional()
+  @IsEnum(PlayerRank)
+  rank?: PlayerRank;
 }
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {}

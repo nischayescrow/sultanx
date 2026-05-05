@@ -1,12 +1,19 @@
 export interface UserDoc {
   id: string;
+  first_name: string;
+  last_name: string;
+  auth_type?: number;
   auth_id: string;
   auth_id_verified?: boolean;
-  first_name: string;
-  last_name?: string;
+  password?: string;
   picture?: string;
+  avatar_id?: number;
+  totalCoins?: number;
+  totalXp?: number;
+  totalDriftScore?: number;
+  rank?: number;
   acc_status?: number;
   live_status?: number;
-  createdAt?: string;
-  updatedAt?: string;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
