@@ -78,6 +78,9 @@ export class User {
   @Prop({ type: Number, enum: PlayerRank, default: PlayerRank.SALIK })
   rank: number;
 
+  @Prop({ type: Number, default: 0, max: 50 })
+  level: number;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

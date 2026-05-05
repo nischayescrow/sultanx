@@ -72,6 +72,7 @@ export class UserService {
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
         rank: findUser.rank,
+        level: findUser.level,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -125,6 +126,7 @@ export class UserService {
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
         rank: findUser.rank,
+        level: findUser.level,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -170,6 +172,7 @@ export class UserService {
           totalXp: usr.totalXp,
           totalDriftScore: usr.totalDriftScore,
           rank: usr.rank,
+          level: usr.level,
           acc_status: usr.acc_status,
           live_status: usr.live_status,
           createdAt: usr.createdAt,
@@ -254,6 +257,7 @@ export class UserService {
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
         rank: updated.rank,
+        level: updated.level,
         acc_status: updated.acc_status,
         live_status: updated.live_status,
       };
