@@ -92,6 +92,18 @@ export class UserService {
 
   async findByAuthId(auth_id: string, pass: boolean = false) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `userData:auth_id:${auth_id}`,
+      );
+
+      if (getDataFromRedis) {
+        const data: UserDocType = JSON.parse(getDataFromRedis);
+        console.log('From redis: ', data);
+
+        return { data };
+      }
+
       const findUser = await this.userRepo.findByAuthId(auth_id);
 
       if (!findUser) {
@@ -117,7 +129,7 @@ export class UserService {
 
       //Store user data in redis for 4 hr
       await this.redis.set(
-        `userData:${findUser.id}`,
+        `userData:auth_id:${auth_id}`,
         JSON.stringify(data),
         'EX',
         4 * 60 * 60,
@@ -240,6 +252,7 @@ export class UserService {
 
       //remove data from redis
       await this.redis.del(`userData:${updated.id}`);
+      await this.redis.del(`userData:auth_id:${updated.auth_id}`);
 
       return {
         message: 'User updated successfully',
@@ -262,6 +275,7 @@ export class UserService {
 
       //remove data from redis
       await this.redis.del(`userData:${findUser.data.id}`);
+      await this.redis.del(`userData:auth_id:${findUser.data.auth_id}`);
 
       await this.updateById(findUser.data.id, {
         acc_status: UserAccStatus.DELETED,

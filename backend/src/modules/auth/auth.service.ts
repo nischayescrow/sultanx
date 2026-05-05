@@ -147,7 +147,7 @@ export class AuthService {
         throw new UnauthorizedException('Incorrect credentials!');
       }
 
-      console.log('findUser.data: ', findUser.data);
+      // console.log('findUser.data: ', findUser.data);
 
       if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
@@ -181,14 +181,6 @@ export class AuthService {
         acc_status: findUser.data.acc_status,
         live_status: findUser.data.live_status,
       };
-
-      //Update & Store user data in redis for 4 hr
-      await this.redis.set(
-        `userData:${data.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
 
       return {
         message: 'You have logged in successfully',
@@ -272,14 +264,6 @@ export class AuthService {
         acc_status: userData.user.acc_status,
         live_status: userData.user.live_status,
       };
-
-      //Update & Store user data in redis for 4 hr
-      await this.redis.set(
-        `userData:${data.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
 
       return {
         message: 'You have logged in successfully',
