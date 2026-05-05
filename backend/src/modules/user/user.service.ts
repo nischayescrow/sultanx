@@ -129,7 +129,7 @@ export class UserService {
 
       //Store user data in redis for 4 hr
       await this.redis.set(
-        `userData:auth_id:${auth_id}`,
+        `userData:auth_id:${findUser.id}`,
         JSON.stringify(data),
         'EX',
         4 * 60 * 60,
@@ -272,10 +272,6 @@ export class UserService {
       if (!findUser || !findUser.data) {
         throw new NotFoundException('User do not found!');
       }
-
-      //remove data from redis
-      await this.redis.del(`userData:${findUser.data.id}`);
-      await this.redis.del(`userData:auth_id:${findUser.data.auth_id}`);
 
       await this.updateById(findUser.data.id, {
         acc_status: UserAccStatus.DELETED,
