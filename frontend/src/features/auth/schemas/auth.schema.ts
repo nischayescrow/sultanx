@@ -39,14 +39,14 @@ export const SignUpSchema = z.object({
   //   (value) => /^[a-zA-Z]+$/.test(value),
   //   "Last name must have characters only",
   // ),
-  auth_type: z.number().min(0),
+  auth_type: z.number().min(0, "Auth type is required!"),
   auth_id: z.string().min(1, "Auth Id is required."),
   password: z
     .string("Password is required.")
     .trim()
     .min(1, "Password required!")
-    .min(8, "Password must have minimum strength of 8 characters")
-    .refine((value) => /\d/.test(value), "Password must have 1 digit"),
+    .min(8, "Password must have minimum strength of 8 characters"),
+  // .refine((value) => /\d/.test(value), "Password must have 1 digit"),
   // .refine(
   //   (value) => /[a-z]/.test(value),
   //   "Password must have 1 small alphabet",

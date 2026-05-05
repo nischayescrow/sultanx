@@ -330,8 +330,6 @@ const Users = () => {
   }, [users, isConnected]);
 
   // <==================== Add user ====================>
-  const random = Math.ceil(Math.random() * 1000);
-
   let {
     control: addUserControl,
     handleSubmit: addUserSubmit,
@@ -340,11 +338,11 @@ const Users = () => {
   } = useForm<SignUpSchemaType>({
     resolver: zodResolver(SignUpSchema),
     defaultValues: {
-      first_name: `admin${random}`,
-      last_name: "escrow",
-      auth_type: AuthType.EMAIL,
-      auth_id: `admin${random}.escrow@gmail.com`,
-      password: "Admin@2026",
+      first_name: "",
+      last_name: "",
+      auth_type: -1,
+      auth_id: "",
+      password: "",
     },
   });
 
@@ -365,19 +363,19 @@ const Users = () => {
 
   const handleAddUser = async (data: SignUpSchemaType) => {
     console.log(data);
-    setAdding(true);
-    const addUserRes = await addUser(data);
-    setTimeout(() => {
-      setAdding(false);
+    // setAdding(true);
+    // const addUserRes = await addUser(data);
+    // setTimeout(() => {
+    //   setAdding(false);
 
-      console.log(addUserRes);
+    //   console.log(addUserRes);
 
-      if (addUserRes && addUserRes.status === 201) {
-        toast.success(addUserRes.data.message);
-        handleUserSearch(searchText);
-        closeAddDialog();
-      }
-    }, 300);
+    //   if (addUserRes && addUserRes.status === 201) {
+    //     toast.success(addUserRes.data.message);
+    //     handleUserSearch(searchText);
+    //     closeAddDialog();
+    //   }
+    // }, 300);
   };
 
   // <==================== Edit user ====================>
@@ -392,7 +390,7 @@ const Users = () => {
     defaultValues: {
       first_name: "",
       last_name: "",
-      auth_type: AuthType.EMAIL,
+      auth_type: -1,
       auth_id: "",
       password: "",
       acc_status: 0,
@@ -440,17 +438,17 @@ const Users = () => {
     }
 
     console.log(data);
-    setAdding(true);
-    const editUserRes = await editUser(editDialog.id, data);
-    setAdding(false);
+    // setAdding(true);
+    // const editUserRes = await editUser(editDialog.id, data);
+    // setAdding(false);
 
-    console.log(editUserRes);
+    // console.log(editUserRes);
 
-    if (editUserRes && editUserRes.status === 200) {
-      toast.success(editUserRes.data.message);
-      handleUserSearch(searchText);
-      closeEditDialog();
-    }
+    // if (editUserRes && editUserRes.status === 200) {
+    //   toast.success(editUserRes.data.message);
+    //   handleUserSearch(searchText);
+    //   closeEditDialog();
+    // }
   };
 
   // <==================== Delete user ====================>
@@ -662,6 +660,7 @@ const Users = () => {
                     onChange={onChange}
                     disabled={adding}
                   >
+                    <MenuItem value={-1}>None</MenuItem>
                     <MenuItem value={AuthType.GOOGLE}>Google Signup</MenuItem>
                     <MenuItem value={AuthType.FACEBOOK}>
                       Facebook Signup
@@ -669,8 +668,8 @@ const Users = () => {
                     <MenuItem value={AuthType.EMAIL}>Email Signup</MenuItem>
                   </Select>
                   <p className="min-h-5 text-sm text-red-600">
-                    {editUserError.auth_type
-                      ? editUserError.auth_type.message
+                    {addUserError.auth_type
+                      ? addUserError.auth_type.message
                       : ""}
                   </p>
                 </FormControl>
@@ -876,6 +875,7 @@ const Users = () => {
                       onChange={onChange}
                       disabled={adding}
                     >
+                      <MenuItem value={-1}>None</MenuItem>
                       <MenuItem value={AuthType.GOOGLE}>Google Signup</MenuItem>
                       <MenuItem value={AuthType.FACEBOOK}>
                         Facebook Signup

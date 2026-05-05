@@ -41,7 +41,7 @@ export const searchUsers = async (
 
 export const fetchUserById = async (user_id: string) => {
   try {
-    const fetchUserRes = await api.get(`/admin/user/find/${user_id}?all=true`);
+    const fetchUserRes = await api.get(`/admin/user/find/${user_id}`);
 
     return fetchUserRes;
   } catch (error: any) {
