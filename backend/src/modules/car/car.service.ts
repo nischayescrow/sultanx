@@ -57,7 +57,7 @@ export class CarService {
 
       //Store data in redis for 4 hr
       await this.redis.set(
-        `userData:${findCar.id}`,
+        `carData:${findCar.id}`,
         JSON.stringify(data),
         'EX',
         4 * 60 * 60,

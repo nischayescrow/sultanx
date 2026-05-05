@@ -54,7 +54,22 @@ export class UserService {
         // console.log('From redis');
         const data: UserDocType = JSON.parse(getDataFromRedis);
 
-        return { data };
+        return {
+          data: {
+            id: data.id,
+            first_name: data.first_name,
+            last_name: data.last_name,
+            auth_id: data.auth_id,
+            auth_id_verified: data.auth_id_verified,
+            picture: data.picture,
+            avatar_id: data.avatar_id,
+            totalCoins: data.totalCoins,
+            totalXp: data.totalXp,
+            totalDriftScore: data.totalDriftScore,
+            acc_status: data.acc_status,
+            live_status: data.live_status,
+          },
+        };
       }
 
       const findUser = await this.userRepo.findById(id, all);
@@ -129,6 +144,18 @@ export class UserService {
     pass: boolean = false,
   ) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `userData:auth_id:${auth_id}`,
+      );
+
+      if (getDataFromRedis) {
+        const data: UserDocType = JSON.parse(getDataFromRedis);
+        console.log('From redis: ', data);
+
+        return { data };
+      }
+
       const findUser = await this.userRepo.findByAuthId(auth_id, all);
 
       if (!findUser) {
@@ -154,7 +181,7 @@ export class UserService {
 
       //Store user data in redis for 4 hr
       await this.redis.set(
-        `userData:${findUser.id}`,
+        `userData:auth_id:${findUser.id}`,
         JSON.stringify(data),
         'EX',
         4 * 60 * 60,
@@ -284,6 +311,7 @@ export class UserService {
 
       //remove data from redis
       await this.redis.del(`userData:${updated.id}`);
+      await this.redis.del(`userData:auth_id:${updated.auth_id}`);
 
       return {
         message: 'User updated successfully',
@@ -303,9 +331,6 @@ export class UserService {
       if (!findUser || !findUser.data) {
         throw new NotFoundException('User do not found!');
       }
-
-      //remove data from redis
-      await this.redis.del(`userData:${findUser.data.id}`);
 
       await this.updateById(findUser.data.id, {
         acc_status: UserAccStatus.DELETED,
