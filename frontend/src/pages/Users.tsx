@@ -363,19 +363,19 @@ const Users = () => {
 
   const handleAddUser = async (data: SignUpSchemaType) => {
     console.log(data);
-    // setAdding(true);
-    // const addUserRes = await addUser(data);
-    // setTimeout(() => {
-    //   setAdding(false);
+    setAdding(true);
+    const addUserRes = await addUser(data);
+    setTimeout(() => {
+      setAdding(false);
 
-    //   console.log(addUserRes);
+      console.log(addUserRes);
 
-    //   if (addUserRes && addUserRes.status === 201) {
-    //     toast.success(addUserRes.data.message);
-    //     handleUserSearch(searchText);
-    //     closeAddDialog();
-    //   }
-    // }, 300);
+      if (addUserRes && addUserRes.status === 201) {
+        toast.success(addUserRes.data.message);
+        handleUserSearch(searchText);
+        closeAddDialog();
+      }
+    }, 300);
   };
 
   // <==================== Edit user ====================>
@@ -438,17 +438,17 @@ const Users = () => {
     }
 
     console.log(data);
-    // setAdding(true);
-    // const editUserRes = await editUser(editDialog.id, data);
-    // setAdding(false);
+    setAdding(true);
+    const editUserRes = await editUser(editDialog.id, data);
+    setAdding(false);
 
-    // console.log(editUserRes);
+    console.log(editUserRes);
 
-    // if (editUserRes && editUserRes.status === 200) {
-    //   toast.success(editUserRes.data.message);
-    //   handleUserSearch(searchText);
-    //   closeEditDialog();
-    // }
+    if (editUserRes && editUserRes.status === 200) {
+      toast.success(editUserRes.data.message);
+      handleUserSearch(searchText);
+      closeEditDialog();
+    }
   };
 
   // <==================== Delete user ====================>
