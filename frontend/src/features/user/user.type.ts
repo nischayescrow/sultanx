@@ -12,6 +12,7 @@ export interface UserDoc {
   totalXp?: number;
   totalDriftScore?: number;
   rank?: number;
+  level?: number;
   acc_status?: number;
   live_status?: number;
   createdAt?: Date;

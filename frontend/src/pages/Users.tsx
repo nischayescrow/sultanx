@@ -158,6 +158,12 @@ const Users = () => {
       width: 50,
     },
     {
+      field: "level",
+      headerName: "Level",
+      type: "string",
+      width: 50,
+    },
+    {
       field: "live_status",
       headerName: "Live status",
       type: "number",
