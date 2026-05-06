@@ -149,7 +149,7 @@ export class AchievementProgressService {
       // Store data in redis for 4 hr
       await this.redis.set(
         `achievement-progress:user:${user_id}`,
-        JSON.stringify(findDoc),
+        JSON.stringify(data),
         'EX',
         4 * 60 * 60,
       );
