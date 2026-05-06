@@ -38,6 +38,7 @@ import { PushNotificationModule } from './modules/push-notification/push-notific
 import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
 import { RankProgressModule } from './modules/rank-progress/rank-progress.module';
 import { LevelProgressModule } from './modules/level-progress/level-progress.module';
+import { AchievementProgressModule } from './modules/achievement-progress/achievement-progress.module';
 
 @Module({
   imports: [
@@ -112,6 +113,7 @@ import { LevelProgressModule } from './modules/level-progress/level-progress.mod
     PushNotificationModule,
     RankProgressModule,
     LevelProgressModule,
+    AchievementProgressModule,
   ],
   controllers: [AppController],
   providers: [AppService],

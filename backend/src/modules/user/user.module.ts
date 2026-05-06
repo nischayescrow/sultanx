@@ -9,6 +9,7 @@ import { FriendReqModule } from '../friend-req/friend-req.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
+import { AchievementProgressModule } from '../achievement-progress/achievement-progress.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { DailyRewardModule } from '../daily-reward/daily-reward.module';
     forwardRef(() => LeaderboardModule),
     GamemodeModule,
     forwardRef(() => DailyRewardModule),
+    forwardRef(() => AchievementProgressModule),
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

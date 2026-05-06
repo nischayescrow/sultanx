@@ -20,6 +20,7 @@ import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema'
 import { Server } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
+import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 
 @Injectable()
 export class UserService {
@@ -34,6 +35,8 @@ export class UserService {
     private readonly friendReqService: FriendReqService,
     @Inject(forwardRef(() => RewardProgressService))
     private readonly rewardProgressService: RewardProgressService,
+    @Inject(forwardRef(() => AchievementProgressService))
+    private readonly achmtProgressService: AchievementProgressService,
   ) {}
 
   async findById(
@@ -291,6 +294,9 @@ export class UserService {
 
       // create user default daily-reward-progress
       await this.rewardProgressService.create({ user_id: created.id });
+
+      //Create user deafult achievement progress
+      await this.achmtProgressService.createUserAchievements(created.id);
 
       return {
         message: 'User created successfully',
