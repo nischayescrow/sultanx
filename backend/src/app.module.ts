@@ -24,6 +24,7 @@ import { SocketModule } from './modules/socket/socket.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
+import { AchievementModule } from './modules/achievement/achievement.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { FeedbackModule } from './modules/feedback/feedback.module';
     DailyRewardModule,
     FeedbackQuestionModule,
     FeedbackModule,
+    AchievementModule,
   ],
   controllers: [AppController],
   providers: [AppService],

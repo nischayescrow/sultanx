@@ -1,0 +1,26 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+
+@Schema({
+  collection: 'achievement',
+  timestamps: true,
+})
+export class Achievement {
+  @Prop({ type: String, required: true })
+  name: string;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'GameMode', required: true })
+  game_mode: Types.ObjectId;
+
+  @Prop({ type: String, required: true })
+  requiredTask: string;
+
+  @Prop({ type: Number, required: true })
+  requiredAmount: number;
+
+  createAt: Date;
+  updatedAt: Date;
+}
+
+export type AchievementDocument = HydratedDocument<Achievement>;
+export const AchievementSchema = SchemaFactory.createForClass(Achievement);
