@@ -262,6 +262,8 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
+        rank: findUser.data.rank,
+        level: findUser.data.level,
         acc_status: findUser.data.acc_status,
         live_status: findUser.data.live_status,
       };
@@ -327,6 +329,8 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
+        rank: findUser.data.rank,
+        level: findUser.data.level,
         acc_status: findUser.data.acc_status,
         live_status: findUser.data.live_status,
       };
@@ -420,6 +424,9 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
+        rank: findUser.data.rank,
+        level: findUser.data.level,
+        acc_status: findUser.data.acc_status,
         live_status: findUser.data.live_status,
       };
 
@@ -501,6 +508,8 @@ export class AuthService {
         totalCoins: userData.user.totalCoins,
         totalXp: userData.user.totalXp,
         totalDriftScore: userData.user.totalDriftScore,
+        rank: userData.user.rank,
+        level: userData.user.level,
         acc_status: userData.user.acc_status,
         live_status: userData.user.live_status,
       };
