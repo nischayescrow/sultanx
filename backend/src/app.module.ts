@@ -25,6 +25,9 @@ import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { AchievementModule } from './modules/achievement/achievement.module';
+import { RewardItemModule } from './modules/reward-item/reward-item.module';
+import { RewardModule } from './modules/reward/reward.module';
+import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
 
 @Module({
   imports: [
@@ -55,6 +58,9 @@ import { AchievementModule } from './modules/achievement/achievement.module';
     FeedbackQuestionModule,
     FeedbackModule,
     AchievementModule,
+    RewardItemModule,
+    RewardModule,
+    RewardTransactionModule,
   ],
   controllers: [AppController],
   providers: [AppService],

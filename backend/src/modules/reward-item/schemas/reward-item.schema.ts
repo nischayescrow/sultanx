@@ -1,0 +1,67 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export enum ItemType {
+  // player identity
+  'CHARACTER' = 'character',
+  'NAME_CARD' = 'name_card',
+  'NAME_FRAME' = 'name_frame',
+  'PHOTO' = 'photo',
+  'PHOTO_FRAME' = 'photo_frame',
+  'PLAYER_TITLE' = 'player_title',
+  'AURA' = 'aura',
+
+  //Car accesories
+  'EXHAUST_FX' = 'exhaust_fx',
+  'NEON_UNDERGLOW' = 'neon_underglow',
+  'NUMBER_PLATE_DECORATION' = 'number_plate_decoration',
+  'NUMBER_PLATE_NUMBER' = 'number_plate_number',
+  'CAR_MODEL' = 'car_model',
+  'CAR_SKIN' = 'car_skin',
+  'DECAL' = 'decal',
+  'DRIFT_TRAIL' = 'drift_trail',
+  'ENGINE_SOUND_PACK' = 'engine_sound_pack',
+  'HORN_SOUND' = 'horn_sound',
+  'TIRE_SMOKE' = 'tire_smoke',
+
+  //other
+  'EMOTE_2D' = 'emote_2d',
+  'POST_MATCH_STAMP' = 'post_match_stamp',
+  'COMPANION' = 'companion',
+  'STICKER_PACK' = 'sticker_pack',
+}
+
+export enum ItemRarity {
+  COMMON = 'common',
+  RARE = 'rare',
+  EPIC = 'epic',
+  LEGENDARY = 'legendary',
+  MYTHIC = 'mythic',
+}
+
+@Schema({
+  collection: 'reward-item',
+  timestamps: true,
+})
+export class RewardItem {
+  @Prop({ type: String, required: true })
+  name: string;
+
+  @Prop({ type: String, enum: ItemType, required: true })
+  type: string;
+
+  @Prop({ type: String, default: null })
+  description: string;
+
+  @Prop({ type: String, enum: ItemRarity, required: true })
+  rarity: string;
+
+  @Prop({ type: Boolean, default: false })
+  isActive: boolean;
+
+  createAt: Date;
+  updatedAt: Date;
+}
+
+export type RewardItemDocument = HydratedDocument<RewardItem>;
+export const RewardItemSchema = SchemaFactory.createForClass(RewardItem);
