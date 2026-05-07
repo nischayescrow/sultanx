@@ -203,7 +203,7 @@ export class AchievementProgressService {
       findAchmt.data.map(async (achmt) => {
         await this.achmtProgressRepo.create({
           user_id,
-          achievement_id: achmt.id,
+          achievement_id: achmt.id ?? achmt._id,
         });
       }),
     );
