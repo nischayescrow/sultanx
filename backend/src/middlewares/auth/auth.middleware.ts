@@ -36,7 +36,7 @@ export class AuthMiddleware implements NestMiddleware {
         throw new UnauthorizedException();
       }
 
-      // console.log('access_tokenDecoded: ', tokenDecoded);
+      console.log('access_tokenDecoded: ', tokenDecoded);
 
       const userData = await this.authService.verifySession(
         tokenDecoded.session_id,
