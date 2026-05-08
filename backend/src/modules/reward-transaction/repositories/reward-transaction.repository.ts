@@ -9,7 +9,10 @@ import {
   RewardTrnx,
   RewardTrnxDocument,
 } from '../schemas/reward-transaction.schema';
-import { CreateRewarnTrxnDto } from '../dto/reward-transaction.dto';
+import {
+  CreateRewardTrxnDto,
+  UpdateRewardTrxnDto,
+} from '../dto/reward-transaction.dto';
 
 @Injectable()
 export class RewardTrxnRepository {
@@ -18,7 +21,7 @@ export class RewardTrxnRepository {
     private rewardTrxnModel: Model<RewardTrnxDocument>,
   ) {}
 
-  async create(data: CreateRewarnTrxnDto): Promise<RewardTrnxDocument> {
+  async create(data: CreateRewardTrxnDto): Promise<RewardTrnxDocument> {
     const doc = new this.rewardTrxnModel(data);
     return await doc.save();
   }
@@ -27,16 +30,25 @@ export class RewardTrxnRepository {
     const findDoc = await this.rewardTrxnModel.findOne({ _id: id });
 
     if (!findDoc) {
-      throw new BadRequestException('Achievement do not found!');
+      throw new BadRequestException('Reward transaction do not found!');
     }
 
     return findDoc;
   }
 
-  async findByGameMode(id: string): Promise<RewardTrnxDocument[]> {
-    const findDos = await this.rewardTrxnModel.find({ game_mode: id });
+  async findByUserId(
+    user_id: string,
+    cycle_id?: string,
+  ): Promise<RewardTrnxDocument[]> {
+    const query = cycle_id ? { user_id } : { user_id, cycle_id };
 
-    return findDos;
+    const findDocs = await this.rewardTrxnModel.find(query);
+
+    if (!findDocs) {
+      throw new BadRequestException('Reward transaction do not found!');
+    }
+
+    return findDocs;
   }
 
   async findAll(
@@ -59,7 +71,7 @@ export class RewardTrxnRepository {
 
   async update(
     id: string,
-    data: UpdateAchievementDto,
+    data: UpdateRewardTrxnDto,
   ): Promise<RewardTrnxDocument> {
     const updated = await this.rewardTrxnModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',

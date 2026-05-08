@@ -19,10 +19,10 @@ import {
   ItemType,
 } from '@/modules/reward-item/schemas/reward-item.schema';
 
-export class CreateRewarnTrxnDto {
-  @IsNotEmpty()
+export class CreateRewardTrxnDto {
+  @IsOptional()
   @IsString()
-  user_id: string;
+  user_id?: string;
 
   @IsOptional()
   @IsString()
@@ -76,4 +76,4 @@ export class CreateRewarnTrxnDto {
   expiresAt?: Date;
 }
 
-export class UpdateRewarnTrxnDto extends PartialType(CreateRewarnTrxnDto) {}
+export class UpdateRewardTrxnDto extends PartialType(CreateRewardTrxnDto) {}

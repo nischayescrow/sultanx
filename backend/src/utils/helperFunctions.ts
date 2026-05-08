@@ -54,3 +54,9 @@ export function ConvertMiliseconds(ms: number) {
 
   return `${hours}:${minutes}:${seconds}`;
 }
+
+export const removeUndefined = (data: Record<string, any>) => {
+  Object.keys(data).filter((key) => data[key] !== undefined);
+
+  return data;
+};

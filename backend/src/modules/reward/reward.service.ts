@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class RewardService {
@@ -38,6 +39,8 @@ export class RewardService {
   async updateById(id: string, updateRewardDto: UpdateRewardDto) {
     try {
       await this.findById(id);
+
+      updateRewardDto = removeUndefined(updateRewardDto);
 
       const updated = await this.rewardRepo.update(id, updateRewardDto);
 
