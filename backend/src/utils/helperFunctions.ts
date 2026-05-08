@@ -72,3 +72,9 @@ export function GetRiyadhDate(date: Date): Date {
 
   return new Date(riyadhString);
 }
+
+export const removeUndefined = (data: Record<string, any>) => {
+  Object.keys(data).filter((key) => data[key] !== undefined);
+
+  return data;
+};

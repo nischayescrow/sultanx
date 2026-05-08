@@ -8,12 +8,12 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import { RewardService } from './reward.service';
 import type { Request } from 'express';
+import { UserDailyRewardService } from './userDailyRewardService.service';
 
 @Controller('reward')
 export class DailyRewardController {
-  constructor(private readonly rewardService: RewardService) {}
+  constructor(private readonly rewardService: UserDailyRewardService) {}
 
   // <=========================== Daily Rewards endpoints ===========================>
 

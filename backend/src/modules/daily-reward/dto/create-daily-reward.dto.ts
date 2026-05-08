@@ -13,26 +13,16 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { RewardTypes } from '../schemas/daily-reward.schema';
 
 export class RewardDayDto {
   @IsNotEmpty()
   @Type(() => Date)
   @IsDate()
-  date: number;
+  date: Date;
 
   @IsNotEmpty()
-  @IsEnum(RewardTypes)
-  reward_type: RewardTypes;
-
-  @IsOptional()
   @IsString()
-  item_id?: string;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(1)
-  amount: number;
+  reward_id: string;
 }
 
 export class CreateDailyRewardDto {

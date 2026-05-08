@@ -5,20 +5,28 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { DailyRewardService } from './daily-reward.service';
-import { RewardHistoryService } from './reward-history.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
-import { RewardTypes } from './schemas/daily-reward.schema';
 import { WeekDay } from '@/utils/Constants';
+import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
+import { RewardService } from '../reward/reward.service';
+import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
+import { RewardItemService } from '../reward-item/reward-item.service';
+import { removeUndefined } from '@/utils/helperFunctions';
+import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transaction.dto';
+import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 
 @Injectable()
-export class RewardService {
+export class UserDailyRewardService {
   constructor(
     private readonly dailyRewardService: DailyRewardService,
-    private readonly rewardHistoryService: RewardHistoryService,
     private readonly rewardProgressService: RewardProgressService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    @Inject(forwardRef(() => UserService))
+    private readonly rewardService: RewardService,
+    private readonly rewardTrxnService: RewardTransactionService,
+    private readonly rewardItemService: RewardItemService,
   ) {}
 
   async getUserRewardProgress(user_id: string) {
@@ -45,15 +53,17 @@ export class RewardService {
 
     const dailyProgress = await this.getUserRewardProgress(user_id);
 
-    const data = dailyRewards.data.rewards.map((rw, inx) => {
-      // console.log('rw.date: ', rw.date);
+    const data = dailyRewards.data.rewards.map(async (rw, inx) => {
+      const findReward = await this.rewardService.findById(
+        String(rw.reward_id),
+      );
 
       return {
         day: inx + 1,
         dayTitle: WeekDay[rw.date.getDay()],
-        reward_type: rw.reward_type,
-        item_id: rw.item_id,
-        amount: rw.amount,
+        reward_type: findReward.data.reward_type,
+        item_id: findReward.data.id,
+        amount: findReward.data.quantity,
         isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
         isCurrentDay: dailyProgress.data.currentDay === inx + 1,
       };
@@ -74,20 +84,47 @@ export class RewardService {
       userProgress.data.currentDay as number,
     );
 
+    const rewardDoc = await this.rewardService.findById(
+      String(getRewardData.data.reward_id),
+    );
+
+    const itemDoc = rewardDoc.data.item_id
+      ? await this.rewardItemService.findById(
+          String(getRewardData.data.reward_id),
+        )
+      : null;
+
+    const currencyDoc = rewardDoc.data.currency
+      ? rewardDoc.data.currency
+      : null;
+
     if (userProgress.data.claimedToday) {
       throw new BadRequestException('User already claimed reward today!');
     }
 
-    // create reward history transaction
-    await this.rewardHistoryService.create({
+    let payload: CreateRewardTrxnDto = {
       user_id,
       cycle_id: userProgress.data.cycle_id,
-      date: getRewardData.data.date,
-      reward_type: getRewardData.data.reward_type,
-      item_id: getRewardData.data.item_id,
-      amount: getRewardData.data.amount,
-      claimedAt: new Date(Date.now()),
-    });
+      reward_date: getRewardData.data.date,
+      reward_name: itemDoc ? itemDoc.data.name : (currencyDoc?.name as string),
+      reward_type: rewardDoc.data.reward_type,
+      reward_reason: RewardReason.DAILY_REWARD,
+      item_type: itemDoc ? itemDoc.data.type : undefined,
+      currency_type: currencyDoc ? currencyDoc.type : undefined,
+      reward_description: itemDoc
+        ? itemDoc.data.description
+        : currencyDoc?.name,
+      item_rarity: itemDoc ? itemDoc.data.rarity : undefined,
+      quantity: rewardDoc.data.quantity,
+      isConsumable: rewardDoc.data.isConsumable,
+      isTradable: rewardDoc.data.isTradable,
+      expiresAt: rewardDoc.data.expiresAt,
+    };
+
+    payload = removeUndefined(payload) as CreateRewardTrxnDto;
+
+    // create reward history transaction
+    await this.rewardTrxnService.create(payload);
 
     userProgress.data.claimState[`day${userProgress.data.currentDay}`] = true;
 
@@ -106,13 +143,12 @@ export class RewardService {
       throw new BadRequestException('User do not found!');
     }
 
-    if (getRewardData.data.reward_type === RewardTypes.COINS) {
+    if (
+      rewardDoc.data.reward_type === RewardType.CURRENCY &&
+      rewardDoc.data.currency?.type === RewardCurrType.COIN
+    ) {
       await this.userService.updateById(user_id, {
-        totalCoins: (getUser.data.totalCoins ?? 0) + getRewardData.data.amount,
-      });
-    } else if (getRewardData.data.reward_type === RewardTypes.XP) {
-      await this.userService.updateById(user_id, {
-        totalXp: (getUser.data.totalXp ?? 0) + getRewardData.data.amount,
+        totalCoins: (getUser.data.totalCoins ?? 0) + rewardDoc.data.quantity,
       });
     }
 

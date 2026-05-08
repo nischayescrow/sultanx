@@ -26,7 +26,6 @@ export class CreateMatchPlayerDataDto {
 
   @IsNotEmpty()
   @IsNumber()
-  @Min(1)
   position: number;
 
   @IsNotEmpty()
@@ -35,7 +34,6 @@ export class CreateMatchPlayerDataDto {
 
   @IsNotEmpty()
   @IsNumber()
-  @Min(1)
   finish_time_ms: number;
 
   @IsOptional()
@@ -65,7 +63,6 @@ export class CreateMatchPlayerDataDto {
 
   @IsNotEmpty()
   @IsNumber()
-  @Min(0)
   top_speed: number;
 
   @IsNotEmpty()

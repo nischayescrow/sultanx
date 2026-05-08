@@ -1,0 +1,84 @@
+import {
+  IsBoolean,
+  IsDate,
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+} from 'class-validator';
+import { PartialType } from '@nestjs/mapped-types';
+import { Type } from 'class-transformer';
+import {
+  RewardCurrType,
+  RewardType,
+} from '@/modules/reward/schemas/reward.schema';
+import {
+  ItemRarity,
+  ItemType,
+} from '@/modules/reward-item/schemas/reward-item.schema';
+import { RewardReason } from '../schemas/reward-transaction.schema';
+
+export class CreateRewardTrxnDto {
+  @IsOptional()
+  @IsString()
+  user_id?: string;
+
+  @IsOptional()
+  @IsString()
+  cycle_id?: string;
+
+  @IsNotEmpty()
+  @Type(() => Date)
+  @IsDate()
+  reward_date: Date;
+
+  @IsNotEmpty()
+  @IsString()
+  reward_name: string;
+
+  @IsNotEmpty()
+  @IsEnum(RewardType)
+  reward_type: number;
+
+  @IsNotEmpty()
+  @IsEnum(RewardReason)
+  reward_reason: string;
+
+  @IsOptional()
+  @IsEnum(ItemType)
+  item_type?: string;
+
+  @IsOptional()
+  @IsEnum(RewardCurrType)
+  currency_type?: number;
+
+  @IsOptional()
+  @IsString()
+  reward_description?: string;
+
+  @IsOptional()
+  @IsEnum(ItemRarity)
+  item_rarity?: string;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(1)
+  quantity: number;
+
+  @IsOptional()
+  @IsBoolean()
+  isConsumable?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  isTradable?: boolean;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  expiresAt?: Date;
+}
+
+export class UpdateRewardTrxnDto extends PartialType(CreateRewardTrxnDto) {}

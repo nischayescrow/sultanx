@@ -1,0 +1,57 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+
+export enum RewardType {
+  ITEM = 0,
+  CURRENCY = 1,
+}
+
+export enum RewardCurrType {
+  COIN = 0,
+  TICKET = 1,
+}
+
+@Schema({ _id: false })
+export class RewardCurrency {
+  @Prop({ type: String, required: true })
+  name: string;
+
+  @Prop({ type: Number, enum: RewardCurrType, required: true })
+  type: number;
+}
+
+@Schema({
+  collection: 'reward',
+  timestamps: true,
+})
+export class Reward {
+  @Prop({ type: Number, enum: RewardType, required: true })
+  reward_type: number;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'RewardItem', required: false })
+  item_id?: string;
+
+  @Prop({ type: RewardCurrency, required: false })
+  currency?: RewardCurrency;
+
+  @Prop({ type: Number, required: true })
+  quantity: number;
+
+  @Prop({ type: Boolean, default: false })
+  isConsumable: boolean;
+
+  @Prop({ type: Boolean, default: false })
+  isTradable: boolean;
+
+  @Prop({ type: Date, default: null })
+  expiresAt: Date;
+
+  @Prop({ type: Boolean, default: false })
+  isActive: boolean;
+
+  createAt: Date;
+  updatedAt: Date;
+}
+
+export type RewardDocument = HydratedDocument<Reward>;
+export const RewardSchema = SchemaFactory.createForClass(Reward);

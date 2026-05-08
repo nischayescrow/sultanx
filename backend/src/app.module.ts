@@ -39,6 +39,9 @@ import { FeedbackQuestionModule } from './modules/feedback-question/feedback-que
 import { RankProgressModule } from './modules/rank-progress/rank-progress.module';
 import { LevelProgressModule } from './modules/level-progress/level-progress.module';
 import { AchievementProgressModule } from './modules/achievement-progress/achievement-progress.module';
+import { RewardModule } from './modules/reward/reward.module';
+import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
+import { RewardItemModule } from './modules/reward-item/reward-item.module';
 
 @Module({
   imports: [
@@ -114,6 +117,9 @@ import { AchievementProgressModule } from './modules/achievement-progress/achiev
     RankProgressModule,
     LevelProgressModule,
     AchievementProgressModule,
+    RewardModule,
+    RewardItemModule,
+    RewardTransactionModule,
   ],
   controllers: [AppController],
   providers: [AppService],
