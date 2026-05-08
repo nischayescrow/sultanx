@@ -4,7 +4,7 @@ export type GlobalLeaderboardDoc = Partial<LeaderboardDocument> & {
   id: string;
   first_name: string;
   last_name: string;
-  auth_id: string;
+  auth_id?: string;
   picture?: string;
 };
 
