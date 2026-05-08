@@ -257,8 +257,6 @@ export class AuthService {
         id: findUser.data.id,
         first_name: findUser.data.first_name,
         last_name: findUser.data.last_name,
-        auth_id: findUser.data.auth_id,
-        auth_id_verified: findUser.data.auth_id_verified,
         picture: findUser.data.picture,
         avatar_id: findUser.data.avatar_id,
         totalCoins: findUser.data.totalCoins,
@@ -266,7 +264,6 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
-        acc_status: findUser.data.acc_status,
         live_status: findUser.data.live_status,
       };
 
@@ -324,8 +321,6 @@ export class AuthService {
         id: findUser.data.id,
         first_name: findUser.data.first_name,
         last_name: findUser.data.last_name,
-        auth_id: findUser.data.auth_id,
-        auth_id_verified: findUser.data.auth_id_verified,
         picture: findUser.data.picture,
         avatar_id: findUser.data.avatar_id,
         totalCoins: findUser.data.totalCoins,
@@ -333,7 +328,6 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
-        acc_status: findUser.data.acc_status,
         live_status: findUser.data.live_status,
       };
 
@@ -419,8 +413,6 @@ export class AuthService {
         id: findUser.data.id,
         first_name: findUser.data.first_name,
         last_name: findUser.data.last_name,
-        auth_id: findUser.data.auth_id,
-        auth_id_verified: findUser.data.auth_id_verified,
         picture: findUser.data.picture,
         avatar_id: findUser.data.avatar_id,
         totalCoins: findUser.data.totalCoins,
@@ -428,7 +420,6 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
-        acc_status: findUser.data.acc_status,
         live_status: findUser.data.live_status,
       };
 
@@ -530,8 +521,6 @@ export class AuthService {
         id: userData.user.id,
         first_name: userData.user.first_name,
         last_name: userData.user.last_name,
-        auth_id: userData.user.auth_id,
-        auth_id_verified: userData.user.auth_id_verified,
         picture: userData.user.picture,
         avatar_id: userData.user.avatar_id,
         totalCoins: userData.user.totalCoins,
@@ -539,7 +528,6 @@ export class AuthService {
         totalDriftScore: userData.user.totalDriftScore,
         rank: userData.user.rank,
         level: userData.user.level,
-        acc_status: userData.user.acc_status,
         live_status: userData.user.live_status,
       };
 

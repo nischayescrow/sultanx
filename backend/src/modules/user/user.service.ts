@@ -62,8 +62,6 @@ export class UserService {
             id: data.id,
             first_name: data.first_name,
             last_name: data.last_name,
-            auth_id: data.auth_id,
-            auth_id_verified: data.auth_id_verified,
             picture: data.picture,
             avatar_id: data.avatar_id,
             totalCoins: data.totalCoins,
@@ -71,7 +69,6 @@ export class UserService {
             totalDriftScore: data.totalDriftScore,
             rank: data.rank,
             level: data.level,
-            acc_status: data.acc_status,
             live_status: data.live_status,
           },
         };
@@ -89,8 +86,6 @@ export class UserService {
         id: findUser.id,
         first_name: findUser.first_name,
         last_name: findUser.last_name,
-        auth_id: findUser.auth_id,
-        auth_id_verified: findUser.auth_id_verified,
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
@@ -98,14 +93,29 @@ export class UserService {
         totalDriftScore: findUser.totalDriftScore,
         rank: findUser.rank,
         level: findUser.level,
-        acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
 
       //Store data in redis for 4 hr
       await this.redis.set(
         `userData:${findUser.id}`,
-        JSON.stringify({ ...data, auth_type: findUser.auth_type }),
+        JSON.stringify({
+          id: findUser.id,
+          first_name: findUser.first_name,
+          last_name: findUser.last_name,
+          auth_type: findUser.auth_type,
+          auth_id: findUser.auth_id,
+          auth_id_verified: findUser.auth_id_verified,
+          picture: findUser.picture,
+          avatar_id: findUser.avatar_id,
+          totalCoins: findUser.totalCoins,
+          totalXp: findUser.totalXp,
+          totalDriftScore: findUser.totalDriftScore,
+          rank: findUser.rank,
+          level: findUser.level,
+          acc_status: findUser.acc_status,
+          live_status: findUser.live_status,
+        }),
         'EX',
         4 * 60 * 60,
       );
@@ -211,6 +221,30 @@ export class UserService {
       await this.redis.set(
         `userData:auth_id:${findUser.id}`,
         JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `userData:${findUser.id}`,
+        JSON.stringify({
+          id: findUser.id,
+          first_name: findUser.first_name,
+          last_name: findUser.last_name,
+          auth_type: findUser.auth_type,
+          auth_id: findUser.auth_id,
+          auth_id_verified: findUser.auth_id_verified,
+          picture: findUser.picture,
+          avatar_id: findUser.avatar_id,
+          totalCoins: findUser.totalCoins,
+          totalXp: findUser.totalXp,
+          totalDriftScore: findUser.totalDriftScore,
+          rank: findUser.rank,
+          level: findUser.level,
+          acc_status: findUser.acc_status,
+          live_status: findUser.live_status,
+        }),
         'EX',
         4 * 60 * 60,
       );
@@ -329,8 +363,6 @@ export class UserService {
         id: updated.id,
         first_name: updated.first_name,
         last_name: updated.last_name,
-        auth_id: updated.auth_id,
-        auth_id_verified: updated.auth_id_verified,
         picture: updated.picture,
         avatar_id: updated.avatar_id,
         totalCoins: updated.totalCoins,
@@ -338,7 +370,6 @@ export class UserService {
         totalDriftScore: updated.totalDriftScore,
         rank: updated.rank,
         level: updated.level,
-        acc_status: updated.acc_status,
         live_status: updated.live_status,
       };
 
