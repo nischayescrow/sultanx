@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -27,7 +28,7 @@ export class RewardItemRepository {
     const findDoc = await this.rewardItemModel.findOne({ _id: id });
 
     if (!findDoc) {
-      throw new BadRequestException('Reward Item do not found!');
+      throw new NotFoundException('Reward Item do not found!');
     }
 
     return findDoc;

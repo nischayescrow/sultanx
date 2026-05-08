@@ -10,6 +10,7 @@ import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
 } from '../dto/create-daily-reward.dto';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class DailyRewardRepository {
@@ -119,6 +120,8 @@ export class DailyRewardRepository {
     if (!findDoc) {
       return null;
     }
+
+    data = removeUndefined(data);
 
     const updatedDailyReward = await this.dailyRewardModel.findByIdAndUpdate(
       id,

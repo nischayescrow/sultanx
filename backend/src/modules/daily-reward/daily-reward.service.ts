@@ -11,11 +11,15 @@ import {
   UpdateDailyRewardDto,
 } from './dto/create-daily-reward.dto';
 import { RewardDayDoc, RewardDoc } from './types/daily-reward.type';
-import { GetUTCDate } from '@/utils/helperFunctions';
+import { FormateDate, GetUTCDate } from '@/utils/helperFunctions';
+import { RewardService } from '../reward/reward.service';
 
 @Injectable()
 export class DailyRewardService {
-  constructor(private readonly dailyRewardRepo: DailyRewardRepository) {}
+  constructor(
+    private readonly dailyRewardRepo: DailyRewardRepository,
+    private readonly rewardService: RewardService,
+  ) {}
 
   // <====================== Daily rewards ======================>
   async findById(id: string) {
@@ -89,9 +93,7 @@ export class DailyRewardService {
 
       const data: RewardDayDoc = {
         date: findDoc.date,
-        reward_type: findDoc.reward_type,
-        item_id: findDoc.item_id,
-        amount: findDoc.amount,
+        reward_id: String(findDoc.reward_id),
       };
 
       return {
@@ -197,10 +199,14 @@ export class DailyRewardService {
 
       createDailyRewardDto.endDate = GetUTCDate(createDailyRewardDto.endDate);
 
-      createDailyRewardDto.rewards = createDailyRewardDto.rewards.map(
-        (rwd) => ({
-          ...rwd,
-          date: GetUTCDate(rwd.date),
+      createDailyRewardDto.rewards = await Promise.all(
+        createDailyRewardDto.rewards.map(async (rwd) => {
+          await this.rewardService.findById(rwd.reward_id);
+
+          return {
+            date: GetUTCDate(rwd.date),
+            reward_id: rwd.reward_id,
+          };
         }),
       );
 
@@ -241,6 +247,25 @@ export class DailyRewardService {
             'Daily reward already exist with given display name!',
           );
         }
+      }
+
+      if (updateDailyRewardDto.rewards) {
+        await Promise.all(
+          updateDailyRewardDto.rewards.map(async (rwd) => {
+            try {
+              await this.rewardService.findById(rwd.reward_id);
+            } catch (error) {
+              if (
+                error instanceof NotFoundException ||
+                error instanceof BadRequestException
+              ) {
+                throw new BadRequestException(
+                  `Invalid reward id of Date: ${FormateDate(rwd.date)?.split(' ')[0]}`,
+                );
+              }
+            }
+          }),
+        );
       }
 
       console.log('updateDailyRewardDto: ', updateDailyRewardDto);

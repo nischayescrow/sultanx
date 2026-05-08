@@ -9,6 +9,13 @@ import {
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
+export enum RewardReason {
+  DAILY_REWARD = 'daily_reward',
+  LEVEL_UP = 'level_up',
+  RANK_UP = 'rank_up',
+  ACHIEVEMENT = 'achievement',
+}
+
 @Schema({
   collection: 'reward-transaction',
   timestamps: true,
@@ -39,6 +46,9 @@ export class RewardTrnx {
 
   @Prop({ type: Number, enum: RewardType, required: true })
   reward_type: number;
+
+  @Prop({ type: String, enum: RewardReason, required: true })
+  reward_reason: string;
 
   @Prop({ type: String, enum: ItemType, required: false })
   item_type?: string;

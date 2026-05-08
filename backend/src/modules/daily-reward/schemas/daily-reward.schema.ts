@@ -1,11 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, HydratedDocument } from 'mongoose';
-
-export enum RewardTypes {
-  'COINS' = 0,
-  'XP' = 1,
-  'CAR' = 2,
-}
+import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 @Schema({
   _id: false,
@@ -18,24 +12,10 @@ export class RewardDay {
   date: Date;
 
   @Prop({
-    type: Number,
-    enum: RewardTypes,
-    required: true,
+    type: SchemaTypes.ObjectId,
+    ref: 'Reward',
   })
-  reward_type: number;
-
-  @Prop({
-    type: String,
-    default: null,
-  })
-  item_id: string;
-
-  @Prop({
-    type: Number,
-    required: true,
-    min: 1,
-  })
-  amount: number;
+  reward_id: Types.ObjectId;
 }
 
 @Schema({

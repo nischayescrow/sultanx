@@ -1,10 +1,8 @@
-import { RewardDay, RewardTypes } from '../schemas/daily-reward.schema';
+import { RewardDay } from '../schemas/daily-reward.schema';
 
 export type RewardDayDoc = {
   date: Date;
-  reward_type: number;
-  item_id: string | null;
-  amount: number;
+  reward_id: string | null;
 };
 
 export type RewardDoc = {

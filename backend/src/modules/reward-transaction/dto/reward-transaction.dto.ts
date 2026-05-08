@@ -18,6 +18,7 @@ import {
   ItemRarity,
   ItemType,
 } from '@/modules/reward-item/schemas/reward-item.schema';
+import { RewardReason } from '../schemas/reward-transaction.schema';
 
 export class CreateRewardTrxnDto {
   @IsOptional()
@@ -40,6 +41,10 @@ export class CreateRewardTrxnDto {
   @IsNotEmpty()
   @IsEnum(RewardType)
   reward_type: number;
+
+  @IsNotEmpty()
+  @IsEnum(RewardReason)
+  reward_reason: string;
 
   @IsOptional()
   @IsEnum(ItemType)
