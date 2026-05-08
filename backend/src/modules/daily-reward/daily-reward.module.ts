@@ -12,9 +12,9 @@ import {
   RewardProgressSchema,
 } from './schemas/reward-progress.schema';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
-import { Reward } from '../reward/schemas/reward.schema';
 import { RewardItemModule } from '../reward-item/reward-item.module';
 import { UserDailyRewardService } from './userDailyRewardService.service';
+import { RewardModule } from '../reward/reward.module';
 
 @Module({
   imports: [
@@ -23,7 +23,7 @@ import { UserDailyRewardService } from './userDailyRewardService.service';
       { name: RewardProgress.name, schema: RewardProgressSchema },
     ]),
     forwardRef(() => UserModule),
-    forwardRef(() => Reward),
+    RewardModule,
     RewardItemModule,
     RewardTransactionModule,
   ],

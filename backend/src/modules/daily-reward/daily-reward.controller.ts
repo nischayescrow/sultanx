@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 
 import type { Request } from 'express';
+import { DailyRewardService } from './daily-reward.service';
 import { UserDailyRewardService } from './userDailyRewardService.service';
 
 @Controller('reward')

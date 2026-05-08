@@ -18,6 +18,8 @@ export class RewardService {
 
       const findDoc = await this.rewardRepo.findById(id);
 
+      // console.log('findDoc: ', findDoc);
+
       return { data: findDoc };
     } catch (error) {
       console.log(error);

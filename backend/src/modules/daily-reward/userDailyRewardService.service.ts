@@ -23,7 +23,6 @@ export class UserDailyRewardService {
     private readonly rewardProgressService: RewardProgressService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
-    @Inject(forwardRef(() => UserService))
     private readonly rewardService: RewardService,
     private readonly rewardTrxnService: RewardTransactionService,
     private readonly rewardItemService: RewardItemService,
@@ -44,34 +43,45 @@ export class UserDailyRewardService {
   }
 
   async getDailyReward(user_id: string) {
-    let TODAY = new Date(Date.now());
-    TODAY.setUTCHours(0, 0, 0, 0);
+    try {
+      let TODAY = new Date(Date.now());
+      TODAY.setUTCHours(0, 0, 0, 0);
 
-    // console.log('TODAY: ', TODAY);
+      // console.log('TODAY: ', TODAY);
 
-    const dailyRewards = await this.dailyRewardService.getActiveCycle();
+      const dailyRewards = await this.dailyRewardService.getActiveCycle();
 
-    const dailyProgress = await this.getUserRewardProgress(user_id);
+      // console.log('dailyRewards: ', JSON.stringify(dailyRewards));
 
-    const data = dailyRewards.data.rewards.map(async (rw, inx) => {
-      const findReward = await this.rewardService.findById(
-        String(rw.reward_id),
+      const dailyProgress = await this.getUserRewardProgress(user_id);
+
+      // console.log('dailyProgress: ', dailyProgress);
+
+      const data = await Promise.all(
+        dailyRewards.data.rewards.map(async (rw, inx) => {
+          const findReward = await this.rewardService.findById(
+            String(rw.reward_id),
+          );
+
+          return {
+            day: inx + 1,
+            dayTitle: WeekDay[rw.date.getDay()],
+            reward_type: findReward.data.reward_type,
+            item_id: findReward.data.id,
+            amount: findReward.data.quantity,
+            isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
+            isCurrentDay: dailyProgress.data.currentDay === inx + 1,
+          };
+        }),
       );
 
       return {
-        day: inx + 1,
-        dayTitle: WeekDay[rw.date.getDay()],
-        reward_type: findReward.data.reward_type,
-        item_id: findReward.data.id,
-        amount: findReward.data.quantity,
-        isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
-        isCurrentDay: dailyProgress.data.currentDay === inx + 1,
+        data,
       };
-    });
-
-    return {
-      data,
-    };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async claimReward(user_id: string) {
@@ -89,9 +99,7 @@ export class UserDailyRewardService {
     );
 
     const itemDoc = rewardDoc.data.item_id
-      ? await this.rewardItemService.findById(
-          String(getRewardData.data.reward_id),
-        )
+      ? await this.rewardItemService.findById(String(rewardDoc.data.item_id))
       : null;
 
     const currencyDoc = rewardDoc.data.currency
