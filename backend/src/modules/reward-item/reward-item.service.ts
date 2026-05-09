@@ -129,7 +129,9 @@ export class RewardItemService {
 
       const updated = await this.rewardItemRepo.update(id, updateRewardItemDto);
 
-      return updated;
+      return {
+        message: 'Reward Item updated successfully!',
+      };
     } catch (error) {
       console.log(error);
       throw error;

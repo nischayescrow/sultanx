@@ -5,6 +5,7 @@ import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { RewardDocType } from './types/reward.type';
 import { RewardItemService } from '../reward-item/reward-item.service';
+import { RewardItemDoc } from '../reward-item/types/reward-item.type';
 
 @Injectable()
 export class RewardService {
@@ -49,20 +50,36 @@ export class RewardService {
     try {
       const findRewards = await this.rewardRepo.search(text, limit, page);
 
-      const data: RewardDocType[] = findRewards.data.map((doc) => ({
-        id: doc.id,
-        reward_type: doc.reward_type,
-        item_id: doc.item_id,
-        currency_name: doc.currency?.name,
-        currency_type: doc.currency?.type,
-        quantity: doc.quantity,
-        isConsumable: doc.isConsumable,
-        isTradable: doc.isTradable,
-        expiresAt: doc.expiresAt,
-        isActive: doc.isActive,
-        createdAt: doc.createdAt,
-        updatedAt: doc.updatedAt,
-      }));
+      const data: RewardDocType[] = await Promise.all(
+        findRewards.data.map(async (doc) => {
+          let findItem: { data: RewardItemDoc } | null = null;
+
+          if (doc.item_id) {
+            findItem = await this.rewardItemService.findById(
+              String(doc.item_id),
+            );
+          }
+
+          return {
+            id: doc.id,
+            reward_type: doc.reward_type,
+            item_id: doc.item_id,
+            item_name:
+              findItem && findItem.data ? findItem.data.name : undefined,
+            item_type:
+              findItem && findItem.data ? findItem.data.type : undefined,
+            currency_name: doc.currency?.name,
+            currency_type: doc.currency?.type,
+            quantity: doc.quantity,
+            isConsumable: doc.isConsumable,
+            isTradable: doc.isTradable,
+            expiresAt: doc.expiresAt,
+            isActive: doc.isActive,
+            createdAt: doc.createdAt,
+            updatedAt: doc.updatedAt,
+          };
+        }),
+      );
 
       return {
         data: data ?? [],
@@ -80,20 +97,36 @@ export class RewardService {
     try {
       const findRewards = await this.rewardRepo.findAll(limit, page);
 
-      const data: RewardDocType[] = findRewards.data.map((doc) => ({
-        id: doc.id,
-        reward_type: doc.reward_type,
-        item_id: doc.item_id,
-        currency_name: doc.currency?.name,
-        currency_type: doc.currency?.type,
-        quantity: doc.quantity,
-        isConsumable: doc.isConsumable,
-        isTradable: doc.isTradable,
-        expiresAt: doc.expiresAt,
-        isActive: doc.isActive,
-        createdAt: doc.createdAt,
-        updatedAt: doc.updatedAt,
-      }));
+      const data: RewardDocType[] = await Promise.all(
+        findRewards.data.map(async (doc) => {
+          let findItem: { data: RewardItemDoc } | null = null;
+
+          if (doc.item_id) {
+            findItem = await this.rewardItemService.findById(
+              String(doc.item_id),
+            );
+          }
+
+          return {
+            id: doc.id,
+            reward_type: doc.reward_type,
+            item_id: doc.item_id,
+            item_name:
+              findItem && findItem.data ? findItem.data.name : undefined,
+            item_type:
+              findItem && findItem.data ? findItem.data.type : undefined,
+            currency_name: doc.currency?.name,
+            currency_type: doc.currency?.type,
+            quantity: doc.quantity,
+            isConsumable: doc.isConsumable,
+            isTradable: doc.isTradable,
+            expiresAt: doc.expiresAt,
+            isActive: doc.isActive,
+            createdAt: doc.createdAt,
+            updatedAt: doc.updatedAt,
+          };
+        }),
+      );
 
       return {
         data: data ?? [],

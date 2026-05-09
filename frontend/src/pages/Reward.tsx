@@ -96,6 +96,22 @@ const Reward = () => {
       width: 210,
     },
     {
+      field: "item_name",
+      headerName: "Item Name",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
+    {
+      field: "item_type",
+      headerName: "Item Type",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
+    {
       field: "currency_name",
       headerName: "Currency Name",
       type: "string",
