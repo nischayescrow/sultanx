@@ -1,9 +1,5 @@
 import toast from "react-hot-toast";
 import api from "../../../lib/api";
-import type {
-  AddMainRewardSchemaType,
-  EditMainRewardSchemaType,
-} from "../schemas/reward.schema";
 import type { RewardDocType } from "../reward.type";
 
 export const fetchAllRewards = async (limit: number, page: number) => {

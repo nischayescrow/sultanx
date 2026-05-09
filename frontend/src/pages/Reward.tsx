@@ -18,32 +18,6 @@ import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
 import type { PlayerLevelDoc } from "../features/playerlevel/playerLevel.type";
-import {
-  addLevel,
-  deleteLevel,
-  editLevel,
-  fetchLevelById,
-  searchLevels,
-} from "../features/playerlevel/services/playerLevel.service";
-import {
-  AddLevelSchema,
-  EditLevelSchema,
-  type AddLevelSchemaType,
-} from "../features/playerlevel/schemas/playerLevel.schema";
-import {
-  addItem,
-  deleteItem,
-  editItem,
-  fetchItemId,
-  searchItems,
-} from "../features/reward-item/services/reward-item.service";
-import {
-  AddItemSchema,
-  EditItemSchema,
-  ItemRarity,
-  ItemType,
-  type AddItemSchemaType,
-} from "../features/reward-item/schemas/reward-item.schema";
 import Switch from "@mui/material/Switch";
 import { PaginationOption } from "../components/common/Constants";
 import {

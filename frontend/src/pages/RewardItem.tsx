@@ -17,19 +17,6 @@ import ActionButtons from "../components/ui/ActionButtons";
 import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
-import type { PlayerLevelDoc } from "../features/playerlevel/playerLevel.type";
-import {
-  addLevel,
-  deleteLevel,
-  editLevel,
-  fetchLevelById,
-  searchLevels,
-} from "../features/playerlevel/services/playerLevel.service";
-import {
-  AddLevelSchema,
-  EditLevelSchema,
-  type AddLevelSchemaType,
-} from "../features/playerlevel/schemas/playerLevel.schema";
 import {
   addItem,
   deleteItem,
