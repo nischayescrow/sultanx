@@ -48,13 +48,13 @@ export class RewardItem {
   name: string;
 
   @Prop({ type: String, enum: ItemType, required: true })
-  type: string;
+  type: ItemType;
 
   @Prop({ type: String, default: null })
   description: string;
 
   @Prop({ type: String, enum: ItemRarity, required: true })
-  rarity: string;
+  rarity: ItemRarity;
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;

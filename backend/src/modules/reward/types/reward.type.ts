@@ -1,0 +1,17 @@
+import { Types } from 'mongoose';
+import { RewardCurrType, RewardType } from '../schemas/reward.schema';
+
+export interface RewardDocType {
+  id: string;
+  reward_type: RewardType;
+  item_id?: string;
+  currency_name?: string;
+  currency_type?: RewardCurrType;
+  quantity: number;
+  isConsumable: boolean;
+  isTradable: boolean;
+  expiresAt: Date;
+  isActive: boolean;
+  createdAt?: Date;
+  updatedAt?: Date;
+}

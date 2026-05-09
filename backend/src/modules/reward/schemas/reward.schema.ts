@@ -49,7 +49,7 @@ export class Reward {
   @Prop({ type: Boolean, default: false })
   isActive: boolean;
 
-  createAt: Date;
+  createdAt: Date;
   updatedAt: Date;
 }
 

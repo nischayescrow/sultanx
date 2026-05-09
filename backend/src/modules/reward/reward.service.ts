@@ -3,6 +3,7 @@ import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { RewardDocType } from './types/reward.type';
 
 @Injectable()
 export class RewardService {
@@ -18,9 +19,22 @@ export class RewardService {
 
       const findDoc = await this.rewardRepo.findById(id);
 
-      // console.log('findDoc: ', findDoc);
+      const data: RewardDocType = {
+        id: findDoc.id,
+        reward_type: findDoc.reward_type,
+        item_id: findDoc.item_id,
+        currency_name: findDoc.currency?.name,
+        currency_type: findDoc.currency?.type,
+        quantity: findDoc.quantity,
+        isConsumable: findDoc.isConsumable,
+        isTradable: findDoc.isTradable,
+        expiresAt: findDoc.expiresAt,
+        isActive: findDoc.isActive,
+        createdAt: findDoc.createdAt,
+        updatedAt: findDoc.updatedAt,
+      };
 
-      return { data: findDoc };
+      return { data };
     } catch (error) {
       console.log(error);
       throw error;

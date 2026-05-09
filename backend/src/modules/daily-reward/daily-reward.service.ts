@@ -22,7 +22,6 @@ export class DailyRewardService {
       const { weekStartAt, weekEndAt } = GetCurrentWeek(
         findDoc.startDate,
         findDoc.endDate,
-        new Date(Date.now()),
       );
 
       const rewards: RewardDay[] = findDoc.rewards.filter(
@@ -53,7 +52,7 @@ export class DailyRewardService {
     try {
       const findDoc = await this.dailyRewardRepo.getActiveOne();
 
-      // console.log('getActiveCycle-findById', findDoc);
+      console.log('getActiveCycle-findById', findDoc);
 
       if (!findDoc) {
         throw new NotFoundException('Daily rewards do not found!');
@@ -62,10 +61,9 @@ export class DailyRewardService {
       const { weekStartAt, weekEndAt } = GetCurrentWeek(
         findDoc.startDate,
         findDoc.endDate,
-        new Date(Date.now()),
       );
 
-      // console.log('weekStartAt', weekStartAt, 'weekEndAt', weekEndAt);
+      console.log('weekStartAt', weekStartAt, 'weekEndAt', weekEndAt);
 
       const rewards: RewardDay[] = findDoc.rewards.filter(
         (rwd) => rwd.date >= weekStartAt && rwd.date <= weekEndAt,

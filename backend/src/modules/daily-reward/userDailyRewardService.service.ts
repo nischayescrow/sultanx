@@ -102,10 +102,6 @@ export class UserDailyRewardService {
       ? await this.rewardItemService.findById(String(rewardDoc.data.item_id))
       : null;
 
-    const currencyDoc = rewardDoc.data.currency
-      ? rewardDoc.data.currency
-      : null;
-
     if (userProgress.data.claimedToday) {
       throw new BadRequestException('User already claimed reward today!');
     }
@@ -114,14 +110,16 @@ export class UserDailyRewardService {
       user_id,
       cycle_id: userProgress.data.cycle_id,
       reward_date: getRewardData.data.date,
-      reward_name: itemDoc ? itemDoc.data.name : (currencyDoc?.name as string),
+      reward_name: itemDoc
+        ? itemDoc.data.name
+        : (rewardDoc.data.currency_name as string),
       reward_type: rewardDoc.data.reward_type,
       reward_reason: RewardReason.DAILY_REWARD,
       item_type: itemDoc ? itemDoc.data.type : undefined,
-      currency_type: currencyDoc ? currencyDoc.type : undefined,
+      currency_type: rewardDoc.data.currency_type,
       reward_description: itemDoc
         ? itemDoc.data.description
-        : currencyDoc?.name,
+        : rewardDoc.data.currency_name,
       item_rarity: itemDoc ? itemDoc.data.rarity : undefined,
       quantity: rewardDoc.data.quantity,
       isConsumable: rewardDoc.data.isConsumable,
@@ -153,7 +151,7 @@ export class UserDailyRewardService {
 
     if (
       rewardDoc.data.reward_type === RewardType.CURRENCY &&
-      rewardDoc.data.currency?.type === RewardCurrType.COIN
+      rewardDoc.data.currency_type === RewardCurrType.COIN
     ) {
       await this.userService.updateById(user_id, {
         totalCoins: (getUser.data.totalCoins ?? 0) + rewardDoc.data.quantity,
