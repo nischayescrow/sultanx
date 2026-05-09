@@ -100,7 +100,9 @@ export class RewardItemService {
     try {
       const created = await this.rewardItemRepo.create(createRewardItemDto);
 
-      return created;
+      return {
+        message: 'Reward Item Created successfully!',
+      };
     } catch (error) {
       console.log(error);
       throw error;

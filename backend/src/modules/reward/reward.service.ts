@@ -111,7 +111,9 @@ export class RewardService {
     try {
       const created = await this.rewardRepo.create(createRewardDto);
 
-      return created;
+      return {
+        message: 'Reward created successfully!',
+      };
     } catch (error) {
       console.log(error);
       throw error;
@@ -128,7 +130,9 @@ export class RewardService {
 
       const updated = await this.rewardRepo.update(id, updateRewardDto);
 
-      return updated;
+      return {
+        message: 'Reward created successfully!',
+      };
     } catch (error) {
       console.log(error);
       throw error;

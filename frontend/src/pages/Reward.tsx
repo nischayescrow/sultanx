@@ -456,6 +456,7 @@ const Reward = () => {
       isConsumable: data.isConsumable,
       isTradable: data.isTradable,
       expiresAt: data.expiresAt,
+      isActive: data.isActive,
     };
 
     if (payload.reward_type === 0) {
@@ -1088,6 +1089,31 @@ const Reward = () => {
               <p className="">Is Tradable:</p>
               <Controller
                 name="isTradable"
+                control={editRewardControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <Switch
+                      checked={value ? true : false}
+                      name={name}
+                      onChange={onChange}
+                      slotProps={{ input: { "aria-label": "controlled" } }}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editRewardError.isTradable
+                        ? editRewardError.isTradable.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
+            {/* Is Active */}
+            <div className="flex flex-col">
+              <p className="">Is Active:</p>
+              <Controller
+                name="isActive"
                 control={editRewardControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
