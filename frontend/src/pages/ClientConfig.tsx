@@ -27,6 +27,7 @@ import {
 import { zodResolver } from "@hookform/resolvers/zod";
 import Switch from "@mui/material/Switch";
 import toast from "react-hot-toast";
+import { PaginationOption } from "../components/common/Constants";
 
 const ClientConfig = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -438,7 +439,7 @@ const ClientConfig = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10]}
+                pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}

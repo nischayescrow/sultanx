@@ -26,6 +26,7 @@ import type {
   EditFeedbackPayload,
   FeedbackDocType,
 } from "../features/user-feedback/types/feedback.type";
+import { PaginationOption } from "../components/common/Constants";
 
 const UserFeedback = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -428,7 +429,7 @@ const UserFeedback = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10]}
+                pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}

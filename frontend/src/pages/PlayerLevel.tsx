@@ -30,6 +30,7 @@ import {
   EditLevelSchema,
   type AddLevelSchemaType,
 } from "../features/playerlevel/schemas/playerLevel.schema";
+import { PaginationOption } from "../components/common/Constants";
 
 const PlayerLevel = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -408,7 +409,7 @@ const PlayerLevel = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10]}
+                pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}

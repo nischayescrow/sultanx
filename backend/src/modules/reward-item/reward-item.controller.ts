@@ -8,6 +8,7 @@ import {
   Delete,
   HttpCode,
   HttpStatus,
+  Query,
 } from '@nestjs/common';
 import { RewardItemService } from './reward-item.service';
 import {
@@ -15,7 +16,7 @@ import {
   UpdateRewardItemDto,
 } from './dto/reward-item.dto';
 
-@Controller('reward-item')
+@Controller('admin/reward-item')
 export class RewardItemController {
   constructor(private readonly rewardItemService: RewardItemService) {}
 
@@ -23,6 +24,20 @@ export class RewardItemController {
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {
     return this.rewardItemService.findById(id.trim());
+  }
+
+  @Get('search')
+  @HttpCode(HttpStatus.OK)
+  searchLevel(
+    @Query('text') text: string,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
+    if (!text || text.length < 1) {
+      return this.rewardItemService.findAll(limit, page);
+    }
+
+    return this.rewardItemService.search(text, limit, page);
   }
 
   @Post('create')

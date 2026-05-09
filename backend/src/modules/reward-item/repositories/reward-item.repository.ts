@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { RewardItem, RewardItemDocument } from '../schemas/reward-item.schema';
 import {
   CreateRewardItemDto,
@@ -24,6 +24,12 @@ export class RewardItemRepository {
     return await doc.save();
   }
 
+  async findByName(name: string): Promise<RewardItemDocument | null> {
+    const findDoc = await this.rewardItemModel.findOne({ name });
+
+    return findDoc ?? null;
+  }
+
   async findById(id: string): Promise<RewardItemDocument> {
     const findDoc = await this.rewardItemModel.findOne({ _id: id });
 
@@ -34,6 +40,37 @@ export class RewardItemRepository {
     return findDoc;
   }
 
+  async search(
+    text: string,
+    limit: number = 10,
+    page: number = 0,
+  ): Promise<{ data: RewardItemDocument[]; total: number }> {
+    const skip = page * limit;
+
+    const findQuery: any[] = [
+      { name: { $regex: text, $options: 'i' } },
+      { description: { $regex: text, $options: 'i' } },
+    ];
+
+    if (Types.ObjectId.isValid(text)) {
+      findQuery.push({ _id: new Types.ObjectId(text) });
+    }
+
+    const rewardItems = await this.rewardItemModel
+      .find({ $or: findQuery })
+      .limit(limit)
+      .skip(skip);
+
+    const totalItems = await this.rewardItemModel.countDocuments({
+      $or: findQuery,
+    });
+
+    return {
+      data: rewardItems,
+      total: totalItems,
+    };
+  }
+
   async findAll(
     limit: number = 10,
     page: number = 0,
@@ -42,13 +79,16 @@ export class RewardItemRepository {
     total: number;
   }> {
     const skip = page * limit;
-    const total = await this.rewardItemModel.countDocuments({});
 
-    const data = await this.rewardItemModel.find({}).limit(limit).skip(skip);
+    const rewardItems = await this.rewardItemModel
+      .find({})
+      .limit(limit)
+      .skip(skip);
+    const totalItems = await this.rewardItemModel.countDocuments({});
 
     return {
-      data,
-      total: total,
+      data: rewardItems,
+      total: totalItems,
     };
   }
 

@@ -17,7 +17,7 @@ export class RewardCurrency {
   name: string;
 
   @Prop({ type: Number, enum: RewardCurrType, required: true })
-  type: number;
+  type: RewardCurrType;
 }
 
 @Schema({
@@ -26,10 +26,10 @@ export class RewardCurrency {
 })
 export class Reward {
   @Prop({ type: Number, enum: RewardType, required: true })
-  reward_type: number;
+  reward_type: RewardType;
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'RewardItem', required: false })
-  item_id?: string;
+  item_id?: Types.ObjectId;
 
   @Prop({ type: RewardCurrency, required: false })
   currency?: RewardCurrency;
@@ -49,7 +49,7 @@ export class Reward {
   @Prop({ type: Boolean, default: false })
   isActive: boolean;
 
-  createAt: Date;
+  createdAt: Date;
   updatedAt: Date;
 }
 

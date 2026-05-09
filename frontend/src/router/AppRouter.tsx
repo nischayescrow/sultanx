@@ -13,6 +13,8 @@ import ClientConfig from "../pages/ClientConfig";
 import DailyReward from "../pages/DailyRewards";
 import FeedbackQuestion from "../pages/FeedbackQuestion";
 import UserFeedback from "../pages/UserFeedback";
+import RewardItem from "../pages/RewardItem";
+import Reward from "../pages/Reward";
 
 const AppRouter = createBrowserRouter([
   {
@@ -104,6 +106,22 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <UserFeedback />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/reward-item",
+        element: (
+          <DashboardLayout>
+            <RewardItem />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/reward",
+        element: (
+          <DashboardLayout>
+            <Reward />
           </DashboardLayout>
         ),
       },

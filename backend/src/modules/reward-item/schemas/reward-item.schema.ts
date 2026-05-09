@@ -44,22 +44,22 @@ export enum ItemRarity {
   timestamps: true,
 })
 export class RewardItem {
-  @Prop({ type: String, required: true })
+  @Prop({ type: String, required: true, unique: true })
   name: string;
 
   @Prop({ type: String, enum: ItemType, required: true })
-  type: string;
+  type: ItemType;
 
   @Prop({ type: String, default: null })
   description: string;
 
   @Prop({ type: String, enum: ItemRarity, required: true })
-  rarity: string;
+  rarity: ItemRarity;
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;
 
-  createAt: Date;
+  createdAt: Date;
   updatedAt: Date;
 }
 

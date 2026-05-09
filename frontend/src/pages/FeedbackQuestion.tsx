@@ -32,6 +32,7 @@ import InputLabel from "@mui/material/InputLabel";
 import Select from "@mui/material/Select";
 import MenuItem from "@mui/material/MenuItem";
 import { IoMdClose } from "react-icons/io";
+import { PaginationOption } from "../components/common/Constants";
 
 const FeedbackQuestion = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -514,7 +515,7 @@ const FeedbackQuestion = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10]}
+                pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}

@@ -23,3 +23,9 @@ export function FormateDate(dt: Date) {
 
   return `${monthDate}-${month}-${year}`;
 }
+
+export function CapitalizeIt(str: string) {
+  if (!str) return null;
+
+  return `${str[0].toUpperCase()}${str.slice(1)}`;
+}

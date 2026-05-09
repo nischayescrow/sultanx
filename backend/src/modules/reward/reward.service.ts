@@ -3,10 +3,15 @@ import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { RewardDocType } from './types/reward.type';
+import { RewardItemService } from '../reward-item/reward-item.service';
 
 @Injectable()
 export class RewardService {
-  constructor(private readonly rewardRepo: RewardRepository) {}
+  constructor(
+    private readonly rewardRepo: RewardRepository,
+    private readonly rewardItemService: RewardItemService,
+  ) {}
 
   async findById(id: string) {
     try {
@@ -18,7 +23,84 @@ export class RewardService {
 
       const findDoc = await this.rewardRepo.findById(id);
 
-      return { data: findDoc };
+      const data: RewardDocType = {
+        id: findDoc.id,
+        reward_type: findDoc.reward_type,
+        item_id: findDoc.item_id,
+        currency_name: findDoc.currency?.name,
+        currency_type: findDoc.currency?.type,
+        quantity: findDoc.quantity,
+        isConsumable: findDoc.isConsumable,
+        isTradable: findDoc.isTradable,
+        expiresAt: findDoc.expiresAt,
+        isActive: findDoc.isActive,
+        createdAt: findDoc.createdAt,
+        updatedAt: findDoc.updatedAt,
+      };
+
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async search(text: string, limit: number = 10, page: number = 0) {
+    try {
+      const findRewards = await this.rewardRepo.search(text, limit, page);
+
+      const data: RewardDocType[] = findRewards.data.map((doc) => ({
+        id: doc.id,
+        reward_type: doc.reward_type,
+        item_id: doc.item_id,
+        currency_name: doc.currency?.name,
+        currency_type: doc.currency?.type,
+        quantity: doc.quantity,
+        isConsumable: doc.isConsumable,
+        isTradable: doc.isTradable,
+        expiresAt: doc.expiresAt,
+        isActive: doc.isActive,
+        createdAt: doc.createdAt,
+        updatedAt: doc.updatedAt,
+      }));
+
+      return {
+        data: data ?? [],
+        total: findRewards.total,
+        page,
+        limit,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findAll(limit: number = 10, page: number = 0) {
+    try {
+      const findRewards = await this.rewardRepo.findAll(limit, page);
+
+      const data: RewardDocType[] = findRewards.data.map((doc) => ({
+        id: doc.id,
+        reward_type: doc.reward_type,
+        item_id: doc.item_id,
+        currency_name: doc.currency?.name,
+        currency_type: doc.currency?.type,
+        quantity: doc.quantity,
+        isConsumable: doc.isConsumable,
+        isTradable: doc.isTradable,
+        expiresAt: doc.expiresAt,
+        isActive: doc.isActive,
+        createdAt: doc.createdAt,
+        updatedAt: doc.updatedAt,
+      }));
+
+      return {
+        data: data ?? [],
+        total: findRewards.total,
+        page,
+        limit,
+      };
     } catch (error) {
       console.log(error);
       throw error;
@@ -38,9 +120,11 @@ export class RewardService {
 
   async updateById(id: string, updateRewardDto: UpdateRewardDto) {
     try {
-      await this.findById(id);
-
       updateRewardDto = removeUndefined(updateRewardDto);
+
+      if (updateRewardDto.item_id) {
+        await this.rewardItemService.findById(updateRewardDto.item_id);
+      }
 
       const updated = await this.rewardRepo.update(id, updateRewardDto);
 
@@ -55,9 +139,11 @@ export class RewardService {
     try {
       await this.findById(id);
 
-      const deleted = await this.rewardRepo.delete(id);
+      await this.rewardRepo.delete(id);
 
-      return deleted;
+      return {
+        message: 'Reward deleted successfully!',
+      };
     } catch (error) {
       console.log(error);
       throw error;

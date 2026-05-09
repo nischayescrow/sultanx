@@ -32,6 +32,7 @@ import {
   type AddModeSchemaType,
   type EditModeSchemaType,
 } from "../features/gamemode/schemas/gameMode.schema";
+import { PaginationOption } from "../components/common/Constants";
 
 const GameMode = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -411,7 +412,7 @@ const GameMode = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10]}
+                pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}

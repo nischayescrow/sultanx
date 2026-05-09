@@ -31,6 +31,7 @@ import {
   type AddCarSchemaType,
   type EditCarSchemaType,
 } from "../features/car/schemas/car.schema";
+import { PaginationOption } from "../components/common/Constants";
 
 const Car = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -479,7 +480,7 @@ const Car = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10]}
+                pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}

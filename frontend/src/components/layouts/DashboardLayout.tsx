@@ -200,6 +200,48 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
               </NavLink>
             </li>
 
+            {/* Rewards */}
+            <li>
+              <NavLink
+                to="/reward"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Rewards" placement="right" arrow>
+                  <FaGift
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Rewards</span>}
+              </NavLink>
+            </li>
+
+            {/* Reward Items */}
+            <li>
+              <NavLink
+                to="/reward-item"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Reward Items" placement="right" arrow>
+                  <FaGift
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Reward Items</span>}
+              </NavLink>
+            </li>
+
             {/* Daily Rewards */}
             <li>
               <NavLink

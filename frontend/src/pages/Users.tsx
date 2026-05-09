@@ -43,6 +43,7 @@ import { connectSocket, socket } from "../socket/socket";
 import { useSelector } from "react-redux";
 import type { RootState } from "../store/store";
 import { FaCircle } from "react-icons/fa";
+import { PaginationOption } from "../components/common/Constants";
 
 const Users = () => {
   //redux state
@@ -601,7 +602,7 @@ const Users = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10, 15, 20, 30, 50]}
+                pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}

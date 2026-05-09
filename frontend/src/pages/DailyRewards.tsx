@@ -33,6 +33,7 @@ import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { FaTrash } from "react-icons/fa";
 import { FormateDate, FormateDateFull } from "../utils/helperFunctions";
 import dayjs from "dayjs";
+import { PaginationOption } from "../components/common/Constants";
 
 const DailyReward = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -537,7 +538,7 @@ const DailyReward = () => {
                 paginationMode="server"
                 paginationModel={paginationModel}
                 onPaginationModelChange={setPaginationModel}
-                pageSizeOptions={[5, 10]}
+                pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
                 checkboxSelection
                 sx={{ border: 0 }}
