@@ -3,14 +3,24 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CreatePlayerlevelDto } from './dto/create-playerlevel.dto';
-import { UpdatePlayerlevelDto } from './dto/update-playerlevel.dto';
-import { PlayerLevelRepository } from './playerlevel.repository';
+import {
+  CreatePlayerlevelDto,
+  UpdatePlayerlevelDto,
+} from './dto/create-playerlevel.dto';
 import { PlayerLevelStatus } from './schemas/playerLevel.schema';
+import { PlayerLevelRepository } from './repository/playerlevel.repository';
+import { Types } from 'mongoose';
+import { PlayerLevelDocType } from './types/playerLevel.type';
+import { RewardService } from '../reward/reward.service';
+import { RewardItemService } from '../reward-item/reward-item.service';
 
 @Injectable()
 export class PlayerlevelService {
-  constructor(private readonly playerLevelRepo: PlayerLevelRepository) {}
+  constructor(
+    private readonly playerLevelRepo: PlayerLevelRepository,
+    private readonly rewardService: RewardService,
+    private readonly rewardItemService: RewardItemService,
+  ) {}
 
   async findById(id: string) {
     try {
@@ -22,8 +32,17 @@ export class PlayerlevelService {
         throw new NotFoundException('Player level do not found!');
       }
 
+      const data: PlayerLevelDocType = {
+        id: findPlayerLevel.id,
+        level: findPlayerLevel.level,
+        displayName: findPlayerLevel.displayName,
+        xpToLevel: findPlayerLevel.xpToLevel,
+        reward_id: findPlayerLevel.reward_id,
+        status: findPlayerLevel.status,
+      };
+
       return {
-        data: findPlayerLevel,
+        data,
       };
     } catch (error) {
       console.log(error);
@@ -39,10 +58,30 @@ export class PlayerlevelService {
         page,
       );
 
-      // console.log(findPlayerLevel);
+      const data: PlayerLevelDocType[] = await Promise.all(
+        findPlayerLevel.data.map(async (doc) => {
+          const findReward = await this.rewardService.search(
+            String(doc.reward_id),
+          );
+
+          return {
+            id: doc.id,
+            level: doc.level,
+            displayName: doc.displayName,
+            xpToLevel: doc.xpToLevel,
+            reward_id: doc.reward_id,
+            reward_name: (findReward.data[0].item_name ??
+              findReward.data[0].currency_name) as string,
+            quantity: findReward.data[0].quantity,
+            status: doc.status,
+            createdAt: doc.createdAt,
+            updatedAt: doc.updatedAt,
+          };
+        }),
+      );
 
       return {
-        data: findPlayerLevel.data ?? [],
+        data,
         total: findPlayerLevel.total,
         page,
         limit,
@@ -57,10 +96,30 @@ export class PlayerlevelService {
     try {
       const findPlayerLevel = await this.playerLevelRepo.findAll(limit, page);
 
-      // console.log('findById', findConfig);
+      const data: PlayerLevelDocType[] = await Promise.all(
+        findPlayerLevel.data.map(async (doc) => {
+          const findReward = await this.rewardService.search(
+            String(doc.reward_id),
+          );
+
+          return {
+            id: doc.id,
+            level: doc.level,
+            displayName: doc.displayName,
+            xpToLevel: doc.xpToLevel,
+            reward_id: doc.reward_id,
+            reward_name: (findReward.data[0].item_name ??
+              findReward.data[0].currency_name) as string,
+            quantity: findReward.data[0].quantity,
+            status: doc.status,
+            createdAt: doc.createdAt,
+            updatedAt: doc.updatedAt,
+          };
+        }),
+      );
 
       return {
-        data: findPlayerLevel.data ?? [],
+        data,
         total: findPlayerLevel.total,
         page,
         limit,
@@ -82,6 +141,10 @@ export class PlayerlevelService {
       if (findPlayerLevel) {
         throw new BadRequestException('Player level already exist!');
       }
+
+      const findReward = await this.rewardService.findById(
+        String(createPlayerlevelDto.reward_id),
+      );
 
       createPlayerlevelDto.status = PlayerLevelStatus.ACTIVE;
 
@@ -108,6 +171,12 @@ export class PlayerlevelService {
         if (findLevel && findLevel.id !== id) {
           throw new BadRequestException('Player level already exist!');
         }
+      }
+
+      if (updatePlayerlevelDto.reward_id) {
+        const findReward = await this.rewardService.findById(
+          String(updatePlayerlevelDto.reward_id),
+        );
       }
 
       await this.playerLevelRepo.update(id, updatePlayerlevelDto);

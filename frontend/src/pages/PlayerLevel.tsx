@@ -31,6 +31,7 @@ import {
   type AddLevelSchemaType,
 } from "../features/playerlevel/schemas/playerLevel.schema";
 import { PaginationOption } from "../components/common/Constants";
+import { searchRewardDocs } from "../features/reward/services/reward.service";
 
 const PlayerLevel = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -45,6 +46,7 @@ const PlayerLevel = () => {
     pageSize: 5,
   });
   const [levels, setLevel] = useState<PlayerLevelDoc[]>([]);
+  const [reward, setReward] = useState<string | null>(null);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
@@ -88,6 +90,30 @@ const PlayerLevel = () => {
       headerAlign: "left",
       align: "left",
       width: 210,
+    },
+    {
+      field: "reward_id",
+      headerName: "Reward id",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
+    {
+      field: "reward_name",
+      headerName: "Reward Name",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
+    {
+      field: "quantity",
+      headerName: "Quantity",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 100,
     },
     {
       field: "createdAt",
@@ -152,20 +178,8 @@ const PlayerLevel = () => {
     console.log("getAllLevelRes: ", getAllLevelRes);
 
     if (getAllLevelRes) {
-      const fetchedModes: PlayerLevelDoc[] = getAllLevelRes.data.data.map(
-        (lvl: PlayerLevelDoc) => {
-          return {
-            id: lvl._id,
-            level: lvl.level,
-            xpToLevel: lvl.xpToLevel,
-            displayName: lvl.displayName,
-            status: lvl.status,
-            createdAt: lvl.createdAt,
-          };
-        },
-      );
       setTotalLevels(getAllLevelRes.data.total);
-      setLevel(fetchedModes);
+      setLevel(getAllLevelRes.data.data);
     } else {
       setLevel([]);
     }
@@ -184,20 +198,43 @@ const PlayerLevel = () => {
   }, [paginationModel, searchText]);
 
   // <==================== Add user ====================>
-  const random = Math.ceil(Math.random() * 1000);
   let {
     control: addLevelControl,
     handleSubmit: addLevelSubmit,
+    watch: addLevelWatch,
     reset: addLevelReset,
     formState: { errors: addLevelError },
   } = useForm({
     resolver: zodResolver(AddLevelSchema),
     defaultValues: {
-      level: random,
-      xpToLevel: random * 10,
-      displayName: `Level ${random}`,
+      level: 0,
+      xpToLevel: 0,
+      displayName: "",
+      reward_id: "",
     },
   });
+
+  const watchRewardInAddForm = addLevelWatch("reward_id");
+
+  const fetchLevelReward = async (reward_id: string) => {
+    console.log("reward_id: ", reward_id);
+
+    if (reward_id) {
+      const fetchReward = await searchRewardDocs(reward_id, 10, 0);
+
+      if (fetchReward?.data.data[0]) {
+        setReward(
+          fetchReward?.data.data[0].item_name ??
+            fetchReward?.data.data[0].currency_name,
+        );
+      }
+    }
+  };
+
+  useEffect(() => {
+    console.log(watchRewardInAddForm);
+    fetchLevelReward(watchRewardInAddForm);
+  }, [watchRewardInAddForm]);
 
   const openAddDialog = () => {
     setAddDialog(true);
@@ -207,6 +244,7 @@ const PlayerLevel = () => {
     if (!adding) {
       setAddDialog(false);
       addLevelReset();
+      setReward(null);
     }
   };
 
@@ -232,17 +270,21 @@ const PlayerLevel = () => {
     control: editLevelControl,
     handleSubmit: editLevelSubmit,
     reset: editLevelReset,
+    watch: editLevelWatch,
     setValue: editLevelSetVal,
     formState: { errors: editLevelError },
   } = useForm({
     resolver: zodResolver(EditLevelSchema),
     defaultValues: {
-      level: random,
-      xpToLevel: random * 10,
-      displayName: `Level ${random}`,
+      level: 0,
+      xpToLevel: 0,
+      displayName: "",
+      reward_id: "",
       status: 0,
     },
   });
+
+  const watchRewardInEditForm = editLevelWatch("reward_id");
 
   const openEditDialog = async (level_id: string) => {
     console.log("level_id: ", level_id);
@@ -255,11 +297,17 @@ const PlayerLevel = () => {
         editLevelSetVal("level", fetchLevel.data.data.level);
         editLevelSetVal("xpToLevel", fetchLevel.data.data.xpToLevel);
         editLevelSetVal("displayName", fetchLevel.data.data.displayName);
+        editLevelSetVal("reward_id", fetchLevel.data.data.reward_id);
         editLevelSetVal("status", fetchLevel.data.data.status);
       }
     }
     setFetchingLevel(false);
   };
+
+  useEffect(() => {
+    console.log(watchRewardInEditForm);
+    if (watchRewardInEditForm) fetchLevelReward(watchRewardInEditForm);
+  }, [watchRewardInEditForm]);
 
   const closeEditDialog = () => {
     if (!adding) {
@@ -269,6 +317,7 @@ const PlayerLevel = () => {
         id: null,
       });
       editLevelReset();
+      setReward(null);
     }
   };
 
@@ -510,6 +559,35 @@ const PlayerLevel = () => {
               />
             </div>
 
+            {/* Reward Id */}
+            <div className="mb-3">
+              <Controller
+                name="reward_id"
+                control={addLevelControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="text"
+                      fullWidth
+                      size="small"
+                      label="Reward Id"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    {reward && <p className="text-xs">{reward}</p>}
+                    <p className="min-h-5 text-sm text-red-600">
+                      {addLevelError.reward_id
+                        ? addLevelError.reward_id.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
             <div className="mb-7 flex gap-7">
               <Button
                 fullWidth
@@ -636,6 +714,35 @@ const PlayerLevel = () => {
                       <p className="min-h-5 text-sm text-red-600">
                         {editLevelError.displayName
                           ? editLevelError.displayName.message
+                          : ""}
+                      </p>
+                    </>
+                  )}
+                />
+              </div>
+
+              {/* Reward Id */}
+              <div className="mb-3">
+                <Controller
+                  name="reward_id"
+                  control={editLevelControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <>
+                      <TextField
+                        type="text"
+                        fullWidth
+                        size="small"
+                        label="Reward Id"
+                        variant="outlined"
+                        name={name}
+                        value={value}
+                        onChange={onChange}
+                        disabled={adding}
+                      />
+                      {reward && <p className="text-xs">{reward}</p>}
+                      <p className="min-h-5 text-sm text-red-600">
+                        {editLevelError.reward_id
+                          ? editLevelError.reward_id.message
                           : ""}
                       </p>
                     </>

@@ -11,8 +11,10 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { PlayerlevelService } from './playerlevel.service';
-import { CreatePlayerlevelDto } from './dto/create-playerlevel.dto';
-import { UpdatePlayerlevelDto } from './dto/update-playerlevel.dto';
+import {
+  CreatePlayerlevelDto,
+  UpdatePlayerlevelDto,
+} from './dto/create-playerlevel.dto';
 
 @Controller('admin/playerlevel')
 export class PlayerlevelController {

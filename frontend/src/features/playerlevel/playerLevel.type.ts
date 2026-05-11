@@ -1,10 +1,10 @@
 export interface PlayerLevelDoc {
-  _id: string;
+  id: string;
   level: number;
-  xpToLevel: number;
   displayName: string;
+  xpToLevel: number;
+  reward_id: string;
   status: number;
-  createdAt: string;
-  updatedAt?: string;
-  __v?: number;
+  createdAt?: Date;
+  updatedAt?: Date;
 }

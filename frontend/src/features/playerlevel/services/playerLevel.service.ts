@@ -57,6 +57,20 @@ export const fetchLevelById = async (mode_id: string) => {
   }
 };
 
+export const fetchRewardById = async (reward_id: string) => {
+  try {
+    const fetchRes = await api.get(`/admin/reward/find/${reward_id}`);
+
+    return fetchRes;
+  } catch (error: any) {
+    console.log(error.status, error.response ? error.response.status : error);
+
+    if (error.status !== 401 || error.response.status !== 401) {
+      toast.error(error.response ? error.response.data.message : error.message);
+    }
+  }
+};
+
 export const addLevel = async (data: AddLevelSchemaType) => {
   try {
     const addRes = await api.post(`/admin/playerlevel/create`, data);

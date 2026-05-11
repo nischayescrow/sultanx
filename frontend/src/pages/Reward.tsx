@@ -51,7 +51,7 @@ const Reward = () => {
     page: 0,
     pageSize: 5,
   });
-  const [rewards, setRewards] = useState<PlayerLevelDoc[]>([]);
+  const [rewards, setRewards] = useState([]);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;

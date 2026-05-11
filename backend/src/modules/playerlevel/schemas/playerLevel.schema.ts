@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum PlayerLevelStatus {
   NOTACTIVE = 0,
@@ -20,6 +20,13 @@ export class PlayerLevel {
 
   @Prop({ type: String, required: true, trim: true })
   displayName: string;
+
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Reward',
+    required: true,
+  })
+  reward_id: Types.ObjectId;
 
   @Prop({
     type: Number,

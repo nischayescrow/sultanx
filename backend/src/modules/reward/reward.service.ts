@@ -50,6 +50,8 @@ export class RewardService {
     try {
       const findRewards = await this.rewardRepo.search(text, limit, page);
 
+      console.log('findRewards: ', findRewards);
+
       const data: RewardDocType[] = await Promise.all(
         findRewards.data.map(async (doc) => {
           let findItem: { data: RewardItemDoc } | null = null;

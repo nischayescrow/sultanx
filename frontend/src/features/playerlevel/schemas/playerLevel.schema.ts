@@ -11,7 +11,7 @@ export const AddLevelSchema = z.object({
     .trim()
     .min(1, "Display name is required!")
     .min(3, "Display name must have minimum 3 characters"),
-  // .max(20, "Display name must have maximum 20 characters"),
+  reward_id: z.string().min(1, "Reward id is required!"),
 });
 
 export type AddLevelSchemaType = z.infer<typeof AddLevelSchema>;
@@ -33,6 +33,7 @@ export const EditLevelSchema = z.object({
     .min(3, "Display name must have minimum 3 characters")
     // .max(20, "Display name must have maximum 20 characters")
     .optional(),
+  reward_id: z.string().optional(),
   status: z.coerce
     .number()
     .refine((val) => [0, 1, 2].includes(val))

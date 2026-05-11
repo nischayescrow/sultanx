@@ -1,11 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import {
-  PlayerLevel,
-  PlayerLevelDocument,
-  PlayerLevelStatus,
-} from './schemas/playerLevel.schema';
+import { PlayerLevel, PlayerLevelDocument } from '../schemas/playerLevel.schema';
 
 @Injectable()
 export class PlayerLevelRepository {
