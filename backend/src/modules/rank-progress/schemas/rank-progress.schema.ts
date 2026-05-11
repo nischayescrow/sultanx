@@ -25,6 +25,9 @@ export class RankProgress {
 
   @Prop({ type: Date, required: true })
   changed_at: Date;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'RewardTrnx', required: true })
+  reward_trnx_id: Types.ObjectId;
 }
 
 export type RankProgressDocument = HydratedDocument<RankProgress>;

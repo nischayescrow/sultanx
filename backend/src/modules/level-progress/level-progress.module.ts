@@ -7,12 +7,14 @@ import {
   LevelProgressSchema,
 } from './schemas/level-progress.schema';
 import { LevelProgressRepository } from './repositories/level-progress.repository';
+import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: LevelProgress.name, schema: LevelProgressSchema },
     ]),
+    RewardTransactionModule,
   ],
   controllers: [LevelProgressController],
   providers: [LevelProgressService, LevelProgressRepository],

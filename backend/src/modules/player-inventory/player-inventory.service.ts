@@ -52,10 +52,7 @@ export class PlayerInventoryService {
         owned_avatars: findInvetory.owned_avatars,
         equipped_car_id: findInvetory.equipped_car_id,
         owned_car_ids: findInvetory.owned_car_ids,
-        badges: findInvetory.badges,
-        achievements: findInvetory.achievements,
         totalCarOwned: findInvetory.totalCarOwned,
-        favourite_car_id: findInvetory.favourite_car_id,
       };
 
       // Store data in redis for 4 hr
@@ -104,10 +101,7 @@ export class PlayerInventoryService {
         owned_avatars: findInvetory.owned_avatars,
         equipped_car_id: findInvetory.equipped_car_id,
         owned_car_ids: findInvetory.owned_car_ids,
-        badges: findInvetory.badges,
-        achievements: findInvetory.achievements,
         totalCarOwned: findInvetory.totalCarOwned,
-        favourite_car_id: findInvetory.favourite_car_id,
       };
 
       //Store data in redis for 4 hr

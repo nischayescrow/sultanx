@@ -45,6 +45,16 @@ export function ConvertMiliseconds(ms: number) {
   return `${hours}:${minutes}:${seconds}`;
 }
 
+export function ConvertSeconds(s: number) {
+  if (!s || s < 0) return '00:00:00';
+
+  const hours = String(Math.floor(s / 3600)).padStart(2, '0');
+  const minutes = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+  const seconds = String(Math.floor(s % 60)).padStart(2, '0');
+
+  return `${hours}:${minutes}:${seconds}`;
+}
+
 export function GetCurrentWeek(startDate: Date, endDate: Date) {
   const TODAY = new Date();
   TODAY.setUTCHours(0, 0, 0, 0);

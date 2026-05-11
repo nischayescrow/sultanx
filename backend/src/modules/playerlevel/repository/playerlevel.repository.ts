@@ -5,7 +5,7 @@ import {
   PlayerLevel,
   PlayerLevelDocument,
   PlayerLevelStatus,
-} from './schemas/playerLevel.schema';
+} from '../schemas/playerLevel.schema';
 
 @Injectable()
 export class PlayerLevelRepository {
@@ -20,7 +20,7 @@ export class PlayerLevelRepository {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
-      throw new BadRequestException('Invalid user id!');
+      throw new BadRequestException('Invalid Player level user id!');
     }
 
     // console.log('findById: ', id);

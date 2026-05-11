@@ -69,6 +69,7 @@ export class UserService {
             totalDriftScore: data.totalDriftScore,
             rank: data.rank,
             level: data.level,
+            tutorial_progress: data.tutorial_progress,
             live_status: data.live_status,
           },
         };
@@ -93,6 +94,7 @@ export class UserService {
         totalDriftScore: findUser.totalDriftScore,
         rank: findUser.rank,
         level: findUser.level,
+        tutorial_progress: findUser.tutorial_progress,
         live_status: findUser.live_status,
       };
 
@@ -100,21 +102,11 @@ export class UserService {
       await this.redis.set(
         `userData:${findUser.id}`,
         JSON.stringify({
-          id: findUser.id,
-          first_name: findUser.first_name,
-          last_name: findUser.last_name,
+          ...data,
           auth_type: findUser.auth_type,
           auth_id: findUser.auth_id,
           auth_id_verified: findUser.auth_id_verified,
-          picture: findUser.picture,
-          avatar_id: findUser.avatar_id,
-          totalCoins: findUser.totalCoins,
-          totalXp: findUser.totalXp,
-          totalDriftScore: findUser.totalDriftScore,
-          rank: findUser.rank,
-          level: findUser.level,
           acc_status: findUser.acc_status,
-          live_status: findUser.live_status,
         }),
         'EX',
         4 * 60 * 60,
@@ -145,6 +137,7 @@ export class UserService {
           totalDriftScore: usr.totalDriftScore,
           rank: usr.rank,
           level: usr.level,
+          tutorial_progress: usr.tutorial_progress,
           acc_status: usr.acc_status,
           live_status: usr.live_status,
         };
@@ -186,6 +179,7 @@ export class UserService {
             totalDriftScore: data.totalDriftScore,
             rank: data.rank,
             level: data.level,
+            tutorial_progress: data.tutorial_progress,
             acc_status: data.acc_status,
             live_status: data.live_status,
           },
@@ -213,6 +207,7 @@ export class UserService {
         totalDriftScore: findUser.totalDriftScore,
         rank: findUser.rank,
         level: findUser.level,
+        tutorial_progress: findUser.tutorial_progress,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
@@ -229,21 +224,8 @@ export class UserService {
       await this.redis.set(
         `userData:${findUser.id}`,
         JSON.stringify({
-          id: findUser.id,
-          first_name: findUser.first_name,
-          last_name: findUser.last_name,
+          ...data,
           auth_type: findUser.auth_type,
-          auth_id: findUser.auth_id,
-          auth_id_verified: findUser.auth_id_verified,
-          picture: findUser.picture,
-          avatar_id: findUser.avatar_id,
-          totalCoins: findUser.totalCoins,
-          totalXp: findUser.totalXp,
-          totalDriftScore: findUser.totalDriftScore,
-          rank: findUser.rank,
-          level: findUser.level,
-          acc_status: findUser.acc_status,
-          live_status: findUser.live_status,
         }),
         'EX',
         4 * 60 * 60,
@@ -370,6 +352,7 @@ export class UserService {
         totalDriftScore: updated.totalDriftScore,
         rank: updated.rank,
         level: updated.level,
+        tutorial_progress: updated.tutorial_progress,
         live_status: updated.live_status,
       };
 

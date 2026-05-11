@@ -41,29 +41,10 @@ export class PlayerInventory {
   owned_car_ids: Types.ObjectId[];
 
   @Prop({
-    type: [SchemaTypes.ObjectId],
-    default: [],
-  })
-  badges: Types.ObjectId[];
-
-  @Prop({
-    type: [SchemaTypes.ObjectId],
-    default: [],
-  })
-  achievements: Types.ObjectId[];
-
-  @Prop({
     type: Number,
     default: 0,
   })
   totalCarOwned: number;
-
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    default: null,
-  })
-  favourite_car_id: Types.ObjectId;
 
   createdAt?: Date;
   updatedAt?: Date;

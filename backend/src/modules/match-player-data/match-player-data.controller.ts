@@ -90,4 +90,10 @@ export class MatchPlayerDataController {
   deleteById(@Param('id') id: string) {
     return this.matchPlayerDataService.deleteById(id.trim());
   }
+
+  @Get('seed')
+  @HttpCode(HttpStatus.OK)
+  seedData() {
+    return this.matchPlayerDataService.seedPlayerData();
+  }
 }

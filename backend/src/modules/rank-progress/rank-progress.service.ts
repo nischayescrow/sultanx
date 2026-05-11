@@ -5,22 +5,36 @@ import {
   CreateRankProgressDto,
   UpdateRankProgressDto,
 } from './dto/create-rank-progress.dto';
+import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
+import { RankProgressDocType } from './types/rank-progress.type';
 
 @Injectable()
 export class RankProgressService {
-  constructor(private readonly rankProgressRepo: RankProgressRepository) {}
+  constructor(
+    private readonly rankProgressRepo: RankProgressRepository,
+    private readonly rewardTrnxService: RewardTransactionService,
+  ) {}
 
   async findById(id: string) {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid document id!');
+        throw new BadRequestException('Invalid Rank progress document id!');
       }
 
-      const findUser = await this.rankProgressRepo.findById(id);
+      const findRankDoc = await this.rankProgressRepo.findById(id);
 
-      return { data: findUser };
+      const data: RankProgressDocType = {
+        id: findRankDoc.id,
+        user_id: findRankDoc.user_id,
+        prev_rank: findRankDoc.prev_rank,
+        current_rank: findRankDoc.current_rank,
+        changed_at: findRankDoc.changed_at,
+        reward_trnx_id: findRankDoc.reward_trnx_id,
+      };
+
+      return { data };
     } catch (error) {
       console.log(error);
       throw error;
@@ -29,9 +43,18 @@ export class RankProgressService {
 
   async findByUserId(user_id: string) {
     try {
-      const findUser = await this.rankProgressRepo.findByUserId(user_id);
+      const findRankDocs = await this.rankProgressRepo.findByUserId(user_id);
 
-      return { data: findUser };
+      const data: RankProgressDocType[] = findRankDocs.map((doc) => ({
+        id: doc.id,
+        user_id: doc.user_id,
+        prev_rank: doc.prev_rank,
+        current_rank: doc.current_rank,
+        changed_at: doc.changed_at,
+        reward_trnx_id: doc.reward_trnx_id,
+      }));
+
+      return { data };
     } catch (error) {
       console.log(error);
       throw error;
@@ -40,6 +63,10 @@ export class RankProgressService {
 
   async create(createRankProgressDto: CreateRankProgressDto) {
     try {
+      const findRewardTrnx = await this.rewardTrnxService.findById(
+        String(createRankProgressDto.reward_trnx_id),
+      );
+
       const created = await this.rankProgressRepo.create(createRankProgressDto);
 
       return created;

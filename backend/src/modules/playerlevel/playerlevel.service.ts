@@ -4,15 +4,11 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CreatePlayerlevelDto } from './dto/create-playerlevel.dto';
-import { UpdatePlayerlevelDto } from './dto/update-playerlevel.dto';
-import { PlayerLevelRepository } from './playerlevel.repository';
-import {
-  PlayerLevelDocument,
-  PlayerLevelStatus,
-} from './schemas/playerLevel.schema';
+import { PlayerLevelDocument } from './schemas/playerLevel.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { PlayerLevelRepository } from './repository/playerlevel.repository';
+import { PlayerLevelDocType } from './types/playerLevel.type';
 
 @Injectable()
 export class PlayerlevelService {
@@ -41,11 +37,12 @@ export class PlayerlevelService {
         throw new NotFoundException('Player level do not found!');
       }
 
-      const data: Partial<PlayerLevelDocument> & { id: string } = {
+      const data: PlayerLevelDocType = {
         id: findPlayerLevel.id,
         level: findPlayerLevel.level,
-        xpToLevel: findPlayerLevel.xpToLevel,
         displayName: findPlayerLevel.displayName,
+        xpToLevel: findPlayerLevel.xpToLevel,
+        reward_id: findPlayerLevel.reward_id,
         status: findPlayerLevel.status,
       };
 
@@ -68,21 +65,9 @@ export class PlayerlevelService {
 
   async findAll(limit: number = 10, page: number = 0) {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `playerLevelData:all:${limit}:${page}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
-
-        return data;
-      }
-
       const findPlayerLevels = await this.playerLevelRepo.findAll(limit, page);
 
-      let data: Partial<PlayerLevelDocument> & { id: string }[] = [];
+      let data: PlayerLevelDocType[] = [];
 
       if (
         findPlayerLevels &&
@@ -92,23 +77,11 @@ export class PlayerlevelService {
         data = findPlayerLevels.data.map((lvl) => ({
           id: lvl.id,
           level: lvl.level,
-          xpToLevel: lvl.xpToLevel,
           displayName: lvl.displayName,
+          xpToLevel: lvl.xpToLevel,
+          reward_id: lvl.reward_id,
           status: lvl.status,
         }));
-
-        //Store data in redis for 4 hr
-        await this.redis.set(
-          `playerLevelData:all:${limit}:${page}`,
-          JSON.stringify({
-            data,
-            total: findPlayerLevels.total,
-            page,
-            limit,
-          }),
-          'EX',
-          4 * 60 * 60,
-        );
 
         return {
           data,

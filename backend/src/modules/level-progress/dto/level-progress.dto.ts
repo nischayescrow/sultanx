@@ -27,6 +27,10 @@ export class CreateLevelProgressDto {
   @Type(() => Date)
   @IsDate()
   changed_at: Date;
+
+  @IsNotEmpty()
+  @IsString()
+  reward_trnx_id: string;
 }
 
 export class UpdateLevelProgressDto extends PartialType(

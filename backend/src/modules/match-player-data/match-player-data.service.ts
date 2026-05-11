@@ -23,7 +23,7 @@ import {
   PLayerMatchDataType,
   UserMatchHistoryDocs,
 } from './types/match-player-data.types';
-import { ConvertMiliseconds } from '@/utils/helperFunctions';
+import { ConvertMiliseconds, ConvertSeconds } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 
 @Injectable()
@@ -124,11 +124,9 @@ export class MatchPlayerDataService {
               String(findMatch.data.game_mode),
             );
 
-            console.log();
-
-            const play_time =
-              new Date(mt.finishedAt as Date).getTime() -
-              new Date(mt.createdAt as Date).getTime();
+            // const play_time =
+            //   new Date(mt.finishedAt as Date).getTime() -
+            //   new Date(mt.createdAt as Date).getTime();
 
             return {
               id: mt.id,
@@ -137,7 +135,8 @@ export class MatchPlayerDataService {
               drift_score: mt.drift_score,
               xp: mt.xp,
               coins: mt.coins,
-              play_time: ConvertMiliseconds(play_time),
+              // play_time: ConvertMiliseconds(play_time),
+              play_time: ConvertSeconds(mt.finish_time_ms),
               createdAt: mt.createdAt as Date,
             };
           } catch (error) {
@@ -558,5 +557,19 @@ export class MatchPlayerDataService {
       console.log(error);
       throw error;
     }
+  }
+
+  async seedPlayerData() {
+    const findAll = await this.matchPlayerDataRepo.findAll();
+
+    await Promise.all(
+      findAll.map(async (mtc) => {
+        await this.updateById(mtc.id, {
+          finish_time_ms: Math.floor(Math.random() * 1000),
+        });
+      }),
+    );
+
+    return { ok: true };
   }
 }

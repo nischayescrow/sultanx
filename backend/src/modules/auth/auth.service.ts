@@ -264,6 +264,7 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
+        tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
 
@@ -328,6 +329,7 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
+        tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
 
@@ -420,6 +422,7 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
+        tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
 
@@ -509,13 +512,13 @@ export class AuthService {
       //Store session data in redis
       await this.redis.hset(`sessions:${tokenDecoded.user_id}`, {
         hashedToken: refresh_token_hashed,
-        expiresAt: refresh_token_expires,
+        // expiresAt: refresh_token_expires,
       });
 
-      await this.redis.pexpire(
-        `sessions:${tokenDecoded.user_id}`,
-        7 * 24 * 60 * 60 * 1000,
-      );
+      // await this.redis.pexpire(
+      //   `sessions:${tokenDecoded.user_id}`,
+      //   7 * 24 * 60 * 60 * 1000,
+      // );
 
       const data: UserDocType = {
         id: userData.user.id,
@@ -528,6 +531,7 @@ export class AuthService {
         totalDriftScore: userData.user.totalDriftScore,
         rank: userData.user.rank,
         level: userData.user.level,
+        tutorial_progress: userData.user.tutorial_progress,
         live_status: userData.user.live_status,
       };
 

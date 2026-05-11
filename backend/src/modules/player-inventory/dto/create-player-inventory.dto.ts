@@ -16,20 +16,8 @@ export class CreatePlayerInventoryDto {
   @IsOptional()
   @IsString()
   owned_car_ids?: string[];
-
-  @IsOptional()
-  @IsString()
-  badges?: string[];
-
-  @IsOptional()
-  @IsString()
-  achievements?: string[];
-
+  
   @IsOptional()
   @IsNumber()
   totalCarOwned?: number;
-
-  @IsOptional()
-  @IsString()
-  favourite_car_id?: string;
 }

@@ -80,6 +80,10 @@ export class CreateUserDto {
   @IsNumber()
   @Max(50)
   level?: number;
+
+  @IsOptional()
+  @IsNumber()
+  tutorial_progress?: number;
 }
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {}
