@@ -22,6 +22,7 @@ export interface UserDocType {
   level?: number;
   acc_status?: UserAccStatus;
   live_status?: UserLiveStatus;
+  tutorial_progress?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }

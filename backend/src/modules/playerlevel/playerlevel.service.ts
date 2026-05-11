@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,10 +14,14 @@ import { Types } from 'mongoose';
 import { PlayerLevelDocType } from './types/playerLevel.type';
 import { RewardService } from '../reward/reward.service';
 import { RewardItemService } from '../reward-item/reward-item.service';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class PlayerlevelService {
   constructor(
+    @Inject(REDIS_CLIENT)
+    private readonly redis: Redis,
     private readonly playerLevelRepo: PlayerLevelRepository,
     private readonly rewardService: RewardService,
     private readonly rewardItemService: RewardItemService,
@@ -180,6 +185,9 @@ export class PlayerlevelService {
       }
 
       await this.playerLevelRepo.update(id, updatePlayerlevelDto);
+
+      //Remove data from redis
+      await this.redis.del(`playerLevelData:${id}`);
 
       return {
         message: 'Player level updated successfully',

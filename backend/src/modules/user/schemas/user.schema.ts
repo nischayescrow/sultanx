@@ -81,6 +81,9 @@ export class User {
   @Prop({ type: Number, default: 0, max: 50 })
   level: number;
 
+  @Prop({ type: Number, default: 0 })
+  tutorial_progress: number;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

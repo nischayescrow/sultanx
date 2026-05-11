@@ -245,10 +245,37 @@ export class AuthService {
         throw new UnauthorizedException();
       }
 
-      const {
-        access_token: new_access_token,
-        refresh_token: new_refresh_token,
-      } = await this.createSession(userData.user.id);
+      // const {
+      //   access_token: new_access_token,
+      //   refresh_token: new_refresh_token,
+      // } = await this.createSession(userData.user.id);
+
+      const new_access_token = await this.tokenService.signAccessToken({
+        session_id: tokenDecoded.session_id,
+        user_id: tokenDecoded.user_id,
+      });
+
+      const new_refresh_token = await this.tokenService.signRefreshToken({
+        session_id: tokenDecoded.session_id,
+        user_id: tokenDecoded.user_id,
+      });
+
+      const refresh_token_expires = new Date(
+        Date.now() + 7 * 24 * 60 * 60 * 1000,
+      );
+
+      const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
+
+      //Store session data in redis
+      await this.redis.hset(`sessions:${tokenDecoded.user_id}`, {
+        hashedToken: refresh_token_hashed,
+        // expiresAt: refresh_token_expires,
+      });
+
+      // await this.redis.pexpire(
+      //   `sessions:${tokenDecoded.user_id}`,
+      //   7 * 24 * 60 * 60 * 1000,
+      // );
 
       const data: UserDocType = {
         id: userData.user.id,
