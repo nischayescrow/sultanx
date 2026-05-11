@@ -17,7 +17,6 @@ import ActionButtons from "../components/ui/ActionButtons";
 import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
-import type { PlayerLevelDoc } from "../features/playerlevel/playerLevel.type";
 import Switch from "@mui/material/Switch";
 import { PaginationOption } from "../components/common/Constants";
 import {
