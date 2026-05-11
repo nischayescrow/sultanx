@@ -20,7 +20,7 @@ import toast from "react-hot-toast";
 import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { FaGift } from "react-icons/fa";
-import { MdFeedback } from "react-icons/md";
+import { MdFeedback, MdLeaderboard } from "react-icons/md";
 import { GiAchievement } from "react-icons/gi";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
@@ -231,7 +231,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 }
               >
                 <Tooltip title="Player Ranks" placement="right" arrow>
-                  <RiPoliceBadgeFill
+                  <MdLeaderboard  
                     className="text-xl min-w-5 min-h-5"
                     style={{
                       width: openSideBar ? "20px" : "24px",
