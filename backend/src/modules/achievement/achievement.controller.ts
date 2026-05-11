@@ -8,6 +8,7 @@ import {
   Delete,
   HttpCode,
   HttpStatus,
+  Query,
 } from '@nestjs/common';
 import { AchievementService } from './achievement.service';
 import {
@@ -15,7 +16,7 @@ import {
   UpdateAchievementDto,
 } from './dto/achievement.dto';
 
-@Controller('achievement')
+@Controller('admin/achievement')
 export class AchievementController {
   constructor(private readonly achievementService: AchievementService) {}
 
@@ -23,6 +24,20 @@ export class AchievementController {
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {
     return this.achievementService.findById(id.trim());
+  }
+
+  @Get('search')
+  @HttpCode(HttpStatus.OK)
+  searchLevel(
+    @Query('text') text: string,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
+    if (!text || text.length < 1) {
+      return this.achievementService.findAll(limit, page);
+    }
+
+    return this.achievementService.search(text, limit, page);
   }
 
   @Get('gamemode/:id')

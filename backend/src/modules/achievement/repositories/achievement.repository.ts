@@ -4,7 +4,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   Achievement,
   AchievementDocument,
@@ -42,6 +42,37 @@ export class AchievementRepository {
     return findDos;
   }
 
+  async search(
+    text: string,
+    limit: number = 10,
+    page: number = 0,
+  ): Promise<{ data: AchievementDocument[]; total: number }> {
+    const skip = page * limit;
+
+    const findQuery: any[] = [{ name: { $regex: text, $options: 'i' } }];
+
+    if (Types.ObjectId.isValid(text)) {
+      findQuery.push(
+        { _id: new Types.ObjectId(text) },
+        { game_mode: new Types.ObjectId(text) },
+      );
+    }
+
+    const playerAchms = await this.achievementModel
+      .find({ $or: findQuery })
+      .limit(limit)
+      .skip(skip);
+
+    const totalAchms = await this.achievementModel.countDocuments({
+      $or: findQuery,
+    });
+
+    return {
+      data: playerAchms,
+      total: totalAchms,
+    };
+  }
+
   async findAll(
     limit: number = 10,
     page: number = 0,
@@ -50,13 +81,16 @@ export class AchievementRepository {
     total: number;
   }> {
     const skip = page * limit;
-    const total = await this.achievementModel.countDocuments({});
 
-    const data = await this.achievementModel.find({}).limit(limit).skip(skip);
+    const playerAchms = await this.achievementModel
+      .find({})
+      .limit(limit)
+      .skip(skip);
+    const totalAchms = await this.achievementModel.countDocuments({});
 
     return {
-      data,
-      total: total,
+      data: playerAchms,
+      total: totalAchms,
     };
   }
 

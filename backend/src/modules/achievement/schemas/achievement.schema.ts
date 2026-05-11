@@ -18,7 +18,14 @@ export class Achievement {
   @Prop({ type: Number, required: true })
   requiredAmount: number;
 
-  createAt: Date;
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Reward',
+    required: true,
+  })
+  reward_id: Types.ObjectId;
+
+  createdAt: Date;
   updatedAt: Date;
 }
 

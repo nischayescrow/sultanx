@@ -15,6 +15,8 @@ import FeedbackQuestion from "../pages/FeedbackQuestion";
 import UserFeedback from "../pages/UserFeedback";
 import RewardItem from "../pages/RewardItem";
 import Reward from "../pages/Reward";
+import PlayerRank from "../pages/PlayerRank";
+import Achievement from "../pages/Achievement";
 
 const AppRouter = createBrowserRouter([
   {
@@ -122,6 +124,22 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <Reward />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/playerranks",
+        element: (
+          <DashboardLayout>
+            <PlayerRank />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/achievement",
+        element: (
+          <DashboardLayout>
+            <Achievement />
           </DashboardLayout>
         ),
       },

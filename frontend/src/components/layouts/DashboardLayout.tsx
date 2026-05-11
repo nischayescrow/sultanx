@@ -21,6 +21,7 @@ import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { FaGift } from "react-icons/fa";
 import { MdFeedback } from "react-icons/md";
+import { GiAchievement } from "react-icons/gi";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state
@@ -115,6 +116,27 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
               </NavLink>
             </li>
 
+            {/* Achievement */}
+            <li>
+              <NavLink
+                to="/achievement"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Achievement" placement="right" arrow>
+                  <GiAchievement
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Achievements</span>}
+              </NavLink>
+            </li>
+
             <li>
               <NavLink
                 to="/users"
@@ -197,6 +219,27 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Player Levels</span>}
+              </NavLink>
+            </li>
+
+            {/* Player Rank */}
+            <li>
+              <NavLink
+                to="/playerranks"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Player Ranks" placement="right" arrow>
+                  <RiPoliceBadgeFill
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Player Ranks</span>}
               </NavLink>
             </li>
 
