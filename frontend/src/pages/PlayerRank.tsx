@@ -32,20 +32,31 @@ import {
 } from "../features/playerlevel/schemas/playerLevel.schema";
 import { PaginationOption } from "../components/common/Constants";
 import { searchRewardDocs } from "../features/reward/services/reward.service";
+import {
+  addRank,
+  deleteRank,
+  editRank,
+  fetchRankById,
+  searchRanks,
+} from "../features/playerrank/services/playerrank.service";
+import {
+  AddRankSchema,
+  EditRankSchema,
+  type AddRankSchemaType,
+} from "../features/playerrank/schemas/playerrank.schema";
 
 const PlayerRank = () => {
   let debounceTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
-  const [fetchingLevel, setFetchingLevel] = useState(false);
+  const [fetching, setFetching] = useState(false);
   const [searchText, setSearchText] = useState("");
-
-  const [totalLevels, setTotalLevels] = useState<number>(0);
+  const [totalRanks, setTotalRanks] = useState<number>(0);
   const [paginationModel, setPaginationModel] = useState({
     page: 0,
     pageSize: 5,
   });
-  const [levels, setLevel] = useState<PlayerLevelDoc[]>([]);
+  const [ranks, setRanks] = useState<PlayerLevelDoc[]>([]);
   const [reward, setReward] = useState<string | null>(null);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
@@ -68,16 +79,16 @@ const PlayerRank = () => {
       width: 210,
     },
     {
-      field: "level",
-      headerName: "Level",
+      field: "rank",
+      headerName: "Rank",
       type: "number",
       headerAlign: "left",
       align: "left",
       width: 100,
     },
     {
-      field: "xpToLevel",
-      headerName: "XP to Level",
+      field: "xpToRank",
+      headerName: "XP to Rank",
       type: "number",
       headerAlign: "left",
       align: "left",
@@ -126,6 +137,16 @@ const PlayerRank = () => {
         `${new Date(params.value).toLocaleString("en-IN")}`,
     },
     {
+      field: "updatedAt",
+      headerName: "Updated At",
+      type: "string",
+      width: 180,
+      headerAlign: "left",
+      align: "left",
+      renderCell: (params) =>
+        `${new Date(params.value).toLocaleString("en-IN")}`,
+    },
+    {
       field: "status",
       headerName: "Level status",
       type: "number",
@@ -163,9 +184,9 @@ const PlayerRank = () => {
   ];
 
   // <==================== GetAllUsers OR SearchUser ====================>
-  const searchLevel = async (text: string = "") => {
+  const searchRank = async (text: string = "") => {
     setLoading(true);
-    const getAllLevelRes = await searchLevels(
+    const getAllRes = await searchRanks(
       text,
       paginationModel.pageSize,
       paginationModel.page,
@@ -175,48 +196,48 @@ const PlayerRank = () => {
       setLoading(false);
     }, 300);
 
-    console.log("getAllLevelRes: ", getAllLevelRes);
+    console.log("getAllRes: ", getAllRes);
 
-    if (getAllLevelRes) {
-      setTotalLevels(getAllLevelRes.data.total);
-      setLevel(getAllLevelRes.data.data);
+    if (getAllRes) {
+      setTotalRanks(getAllRes.data.total);
+      setRanks(getAllRes.data.data);
     } else {
-      setLevel([]);
+      setRanks([]);
     }
   };
 
-  const handleLevelSearch = (text: string = "") => {
+  const handleSearch = (text: string = "") => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
     debounceTimerRef.current = setTimeout(async () => {
-      await searchLevel(text);
+      await searchRank(text);
     }, 500);
   };
 
   useEffect(() => {
-    handleLevelSearch(searchText);
+    handleSearch(searchText);
   }, [paginationModel, searchText]);
 
   // <==================== Add user ====================>
   let {
-    control: addLevelControl,
-    handleSubmit: addLevelSubmit,
-    watch: addLevelWatch,
-    reset: addLevelReset,
-    formState: { errors: addLevelError },
+    control: addRankControl,
+    handleSubmit: addRankSubmit,
+    watch: addRankWatch,
+    reset: addRankReset,
+    formState: { errors: addRankError },
   } = useForm({
-    resolver: zodResolver(AddLevelSchema),
+    resolver: zodResolver(AddRankSchema),
     defaultValues: {
-      level: 0,
-      xpToLevel: 0,
+      rank: 0,
+      xpToRank: 0,
       displayName: "",
       reward_id: "",
     },
   });
 
-  const watchRewardInAddForm = addLevelWatch("reward_id");
+  const watchRewardInAddForm = addRankWatch("reward_id");
 
-  const fetchLevelReward = async (reward_id: string) => {
+  const fetchReward = async (reward_id: string) => {
     console.log("reward_id: ", reward_id);
 
     if (reward_id) {
@@ -233,7 +254,7 @@ const PlayerRank = () => {
 
   useEffect(() => {
     console.log(watchRewardInAddForm);
-    fetchLevelReward(watchRewardInAddForm);
+    fetchReward(watchRewardInAddForm);
   }, [watchRewardInAddForm]);
 
   const openAddDialog = () => {
@@ -243,15 +264,15 @@ const PlayerRank = () => {
   const closeAddDialog = () => {
     if (!adding) {
       setAddDialog(false);
-      addLevelReset();
+      addRankReset();
       setReward(null);
     }
   };
 
-  const handleAddLevel = async (data: AddLevelSchemaType) => {
+  const handleAddRank = async (data: AddRankSchemaType) => {
     console.log(data);
     setAdding(true);
-    const addLevelRes = await addLevel(data);
+    const addLevelRes = await addRank(data);
     setTimeout(() => {
       setAdding(false);
 
@@ -259,7 +280,7 @@ const PlayerRank = () => {
 
       if (addLevelRes && addLevelRes.status === 201) {
         toast.success(addLevelRes.data.message);
-        handleLevelSearch(searchText);
+        handleSearch(searchText);
         closeAddDialog();
       }
     }, 300);
@@ -267,46 +288,46 @@ const PlayerRank = () => {
 
   // <==================== Edit Mode ====================>
   let {
-    control: editLevelControl,
-    handleSubmit: editLevelSubmit,
-    reset: editLevelReset,
-    watch: editLevelWatch,
-    setValue: editLevelSetVal,
-    formState: { errors: editLevelError },
+    control: editRankControl,
+    handleSubmit: editRankSubmit,
+    reset: editRankReset,
+    watch: editRankWatch,
+    setValue: editRankSetVal,
+    formState: { errors: editRankError },
   } = useForm({
-    resolver: zodResolver(EditLevelSchema),
+    resolver: zodResolver(EditRankSchema),
     defaultValues: {
-      level: 0,
-      xpToLevel: 0,
+      rank: 0,
+      xpToRank: 0,
       displayName: "",
       reward_id: "",
-      status: 0,
+      status: "",
     },
   });
 
-  const watchRewardInEditForm = editLevelWatch("reward_id");
+  const watchRewardInEditForm = editRankWatch("reward_id");
 
-  const openEditDialog = async (level_id: string) => {
-    console.log("level_id: ", level_id);
-    setFetchingLevel(true);
-    if (level_id) {
-      const fetchLevel = await fetchLevelById(level_id);
+  const openEditDialog = async (rank_id: string) => {
+    console.log("rank_id: ", rank_id);
+    setFetching(true);
+    if (rank_id) {
+      const fetchRank = await fetchRankById(rank_id);
 
-      console.log("fetchLevel: ", fetchLevel);
-      if (fetchLevel && fetchLevel.data.data) {
-        editLevelSetVal("level", fetchLevel.data.data.level);
-        editLevelSetVal("xpToLevel", fetchLevel.data.data.xpToLevel);
-        editLevelSetVal("displayName", fetchLevel.data.data.displayName);
-        editLevelSetVal("reward_id", fetchLevel.data.data.reward_id);
-        editLevelSetVal("status", fetchLevel.data.data.status);
+      console.log("fetchRank: ", fetchRank);
+      if (fetchRank && fetchRank.data.data) {
+        editRankSetVal("rank", fetchRank.data.data.rank);
+        editRankSetVal("xpToRank", fetchRank.data.data.xpToRank);
+        editRankSetVal("displayName", fetchRank.data.data.displayName);
+        editRankSetVal("reward_id", fetchRank.data.data.reward_id);
+        editRankSetVal("status", fetchRank.data.data.status);
       }
     }
-    setFetchingLevel(false);
+    setFetching(false);
   };
 
   useEffect(() => {
     console.log(watchRewardInEditForm);
-    if (watchRewardInEditForm) fetchLevelReward(watchRewardInEditForm);
+    if (watchRewardInEditForm) fetchReward(watchRewardInEditForm);
   }, [watchRewardInEditForm]);
 
   const closeEditDialog = () => {
@@ -316,47 +337,47 @@ const PlayerRank = () => {
         actionType: null,
         id: null,
       });
-      editLevelReset();
+      editRankReset();
       setReward(null);
     }
   };
 
-  const handleSaveLevel = async (data: any) => {
+  const handleSaveRank = async (data: any) => {
     if (!editDialog.id) {
-      toast.error("Level id do not found!");
-      throw new Error("Level id do not found!");
+      toast.error("Rank id do not found!");
+      throw new Error("Rank id do not found!");
     }
 
     console.log(data);
     setAdding(true);
-    const editLevelRes = await editLevel(editDialog.id, data);
+    const editRankRes = await editRank(editDialog.id, data);
     setAdding(false);
 
-    console.log(editLevelRes);
+    console.log(editRankRes);
 
-    if (editLevelRes && editLevelRes.status === 200) {
-      toast.success(editLevelRes.data.message);
-      handleLevelSearch(searchText);
+    if (editRankRes && editRankRes.status === 200) {
+      toast.success(editRankRes.data.message);
+      handleSearch(searchText);
       closeEditDialog();
     }
   };
 
   // <==================== Delete user ====================>
-  const handleDeleteLevel = async () => {
+  const handleDeleteRank = async () => {
     if (!editDialog.id) {
-      toast.error("Level id do not found!");
-      throw new Error("Level id do not found!");
+      toast.error("Rank id do not found!");
+      throw new Error("Rank id do not found!");
     }
 
     setAdding(true);
-    const delLevelRes = await deleteLevel(editDialog.id);
+    const delRankRes = await deleteRank(editDialog.id);
     setAdding(false);
 
-    console.log(delLevelRes);
+    console.log(delRankRes);
 
-    if (delLevelRes && delLevelRes.status === 200) {
-      toast.success(delLevelRes.data.message);
-      handleLevelSearch(searchText);
+    if (delRankRes && delRankRes.status === 200) {
+      toast.success(delRankRes.data.message);
+      handleSearch(searchText);
       closeEditDialog();
     }
   };
@@ -385,8 +406,8 @@ const PlayerRank = () => {
         }}
       >
         <div>
-          <p className="text-xl font-bold">Player Levels</p>
-          <p>Manage your player levels</p>
+          <p className="text-xl font-bold">Player Ranks</p>
+          <p>Manage your player ranks</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -409,14 +430,14 @@ const PlayerRank = () => {
             onClick={openAddDialog}
           >
             <FiPlus />
-            <span>Add Level</span>
+            <span>Add Rank</span>
           </button>
         </div>
       </div>
 
-      {/* Player level Table */}
+      {/* Player Rank Table */}
       <div className={`flex-1 flex flex-col px-6 pb-6`}>
-        {/* Search level.. */}
+        {/* Search Rank.. */}
         <div className="relative m-4 ms-0">
           <input
             type="text"
@@ -425,7 +446,7 @@ const PlayerRank = () => {
               setSearchText(event.target.value)
             }
             className=" border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
-            placeholder="Search for level..."
+            placeholder="Search for rank..."
           />
 
           <button
@@ -436,7 +457,7 @@ const PlayerRank = () => {
           </button>
         </div>
 
-        {/* Player level Data grid */}
+        {/* Player rank Data grid */}
         <div className="relative flex flex-1 border border-slate-200 rounded-sm">
           {loading ? (
             <BlockLoader />
@@ -452,8 +473,8 @@ const PlayerRank = () => {
               }}
             >
               <DataGrid
-                rows={levels}
-                rowCount={totalLevels}
+                rows={ranks}
+                rowCount={totalRanks}
                 columns={columns}
                 paginationMode="server"
                 paginationModel={paginationModel}
@@ -467,28 +488,28 @@ const PlayerRank = () => {
           )}
         </div>
 
-        {/* Add Level dialog */}
+        {/* Add Rank dialog */}
         <MyDialog
           onClose={closeAddDialog}
           open={addDialog}
-          headerText="Add Mode"
+          headerText="Add Rank"
         >
           <form
             className="w-lg p-7 bg-white rounded-sm shadow-md"
-            onSubmit={addLevelSubmit(handleAddLevel)}
+            onSubmit={addRankSubmit(handleAddRank)}
           >
-            {/* Level no. */}
+            {/* Rank no. */}
             <div className="mb-3">
               <Controller
-                name="level"
-                control={addLevelControl}
+                name="rank"
+                control={addRankControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
                     <TextField
                       type="number"
                       fullWidth
                       size="small"
-                      label="Level"
+                      label="Rank"
                       variant="outlined"
                       name={name}
                       value={value}
@@ -496,25 +517,25 @@ const PlayerRank = () => {
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {addLevelError.level ? addLevelError.level.message : ""}
+                      {addRankError.rank ? addRankError.rank.message : ""}
                     </p>
                   </>
                 )}
               />
             </div>
 
-            {/* XP to level */}
+            {/* XP to Rank */}
             <div className="mb-3">
               <Controller
-                name="xpToLevel"
-                control={addLevelControl}
+                name="xpToRank"
+                control={addRankControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
                     <TextField
                       type="number"
                       fullWidth
                       size="small"
-                      label="XP to level"
+                      label="XP to Rank"
                       variant="outlined"
                       name={name}
                       value={value}
@@ -522,8 +543,8 @@ const PlayerRank = () => {
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {addLevelError.xpToLevel
-                        ? addLevelError.xpToLevel.message
+                      {addRankError.xpToRank
+                        ? addRankError.xpToRank.message
                         : ""}
                     </p>
                   </>
@@ -535,7 +556,7 @@ const PlayerRank = () => {
             <div className="mb-3">
               <Controller
                 name="displayName"
-                control={addLevelControl}
+                control={addRankControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
                     <TextField
@@ -550,8 +571,8 @@ const PlayerRank = () => {
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {addLevelError.displayName
-                        ? addLevelError.displayName.message
+                      {addRankError.displayName
+                        ? addRankError.displayName.message
                         : ""}
                     </p>
                   </>
@@ -563,7 +584,7 @@ const PlayerRank = () => {
             <div className="mb-3">
               <Controller
                 name="reward_id"
-                control={addLevelControl}
+                control={addRankControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
                     <TextField
@@ -579,8 +600,8 @@ const PlayerRank = () => {
                     />
                     {reward && <p className="text-xs">{reward}</p>}
                     <p className="min-h-5 text-sm text-red-600">
-                      {addLevelError.reward_id
-                        ? addLevelError.reward_id.message
+                      {addRankError.reward_id
+                        ? addRankError.reward_id.message
                         : ""}
                     </p>
                   </>
@@ -617,38 +638,38 @@ const PlayerRank = () => {
                       }}
                     />
                   )}
-                  {adding ? "Adding..." : "Add Level"}
+                  {adding ? "Adding..." : "Add Reward"}
                 </div>
               </Button>
             </div>
           </form>
         </MyDialog>
 
-        {/* Edit Level dialog */}
+        {/* Edit Rank dialog */}
         <MyDialog
           onClose={closeEditDialog}
           open={editDialog.status && editDialog.actionType === "edit"}
-          headerText="Edit Mode"
+          headerText="Edit Rank"
         >
           <div className="relative">
-            {fetchingLevel && <BlockLoader />}
+            {fetching && <BlockLoader />}
 
             <form
               className="w-lg p-7 bg-white rounded-sm shadow-md"
-              onSubmit={editLevelSubmit(handleSaveLevel)}
+              onSubmit={editRankSubmit(handleSaveRank)}
             >
-              {/* Level no. */}
+              {/* Rank no. */}
               <div className="mb-3">
                 <Controller
-                  name="level"
-                  control={editLevelControl}
+                  name="rank"
+                  control={editRankControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
                       <TextField
                         type="number"
                         fullWidth
                         size="small"
-                        label="Level"
+                        label="Rank"
                         variant="outlined"
                         name={name}
                         value={value}
@@ -656,27 +677,25 @@ const PlayerRank = () => {
                         disabled={adding}
                       />
                       <p className="min-h-5 text-sm text-red-600">
-                        {editLevelError.level
-                          ? editLevelError.level.message
-                          : ""}
+                        {editRankError.rank ? editRankError.rank.message : ""}
                       </p>
                     </>
                   )}
                 />
               </div>
 
-              {/* XP to level */}
+              {/* XP to Rank */}
               <div className="mb-3">
                 <Controller
-                  name="xpToLevel"
-                  control={editLevelControl}
+                  name="xpToRank"
+                  control={editRankControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
                       <TextField
                         type="number"
                         fullWidth
                         size="small"
-                        label="XP to level"
+                        label="XP to Rank"
                         variant="outlined"
                         name={name}
                         value={value}
@@ -684,8 +703,8 @@ const PlayerRank = () => {
                         disabled={adding}
                       />
                       <p className="min-h-5 text-sm text-red-600">
-                        {editLevelError.xpToLevel
-                          ? editLevelError.xpToLevel.message
+                        {editRankError.xpToRank
+                          ? editRankError.xpToRank.message
                           : ""}
                       </p>
                     </>
@@ -697,7 +716,7 @@ const PlayerRank = () => {
               <div className="mb-3">
                 <Controller
                   name="displayName"
-                  control={editLevelControl}
+                  control={editRankControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
                       <TextField
@@ -712,8 +731,8 @@ const PlayerRank = () => {
                         disabled={adding}
                       />
                       <p className="min-h-5 text-sm text-red-600">
-                        {editLevelError.displayName
-                          ? editLevelError.displayName.message
+                        {editRankError.displayName
+                          ? editRankError.displayName.message
                           : ""}
                       </p>
                     </>
@@ -725,7 +744,7 @@ const PlayerRank = () => {
               <div className="mb-3">
                 <Controller
                   name="reward_id"
-                  control={editLevelControl}
+                  control={editRankControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
                       <TextField
@@ -741,8 +760,8 @@ const PlayerRank = () => {
                       />
                       {reward && <p className="text-xs">{reward}</p>}
                       <p className="min-h-5 text-sm text-red-600">
-                        {editLevelError.reward_id
-                          ? editLevelError.reward_id.message
+                        {editRankError.reward_id
+                          ? editRankError.reward_id.message
                           : ""}
                       </p>
                     </>
@@ -754,18 +773,18 @@ const PlayerRank = () => {
               <div className="mb-3">
                 <Controller
                   name="status"
-                  control={editLevelControl}
+                  control={editRankControl}
                   render={({ field: { onChange, value, name } }) => (
                     <FormControl fullWidth size="small">
-                      <InputLabel id="mode-status-select-label">
-                        Level Status
+                      <InputLabel id="rank-status-select-label">
+                        Rank Status
                       </InputLabel>
                       <Select
                         name={name}
-                        labelId="mode-status-select-label"
-                        id="mode-status-select"
+                        labelId="rank-status-select-label"
+                        id="rank-status-select"
                         value={value}
-                        label="Level Status"
+                        label="Rank Status"
                         onChange={onChange}
                         disabled={adding}
                       >
@@ -785,8 +804,8 @@ const PlayerRank = () => {
                         </MenuItem>
                       </Select>
                       <p className="min-h-5 text-sm text-red-600">
-                        {editLevelError.status
-                          ? editLevelError.status.message
+                        {editRankError.status
+                          ? editRankError.status.message
                           : ""}
                       </p>
                     </FormControl>
@@ -823,7 +842,7 @@ const PlayerRank = () => {
                         }}
                       />
                     )}
-                    {adding ? "Saving..." : "Save Level"}
+                    {adding ? "Saving..." : "Save Rank"}
                   </div>
                 </Button>
               </div>
@@ -835,7 +854,7 @@ const PlayerRank = () => {
         <MyDialog
           onClose={closeEditDialog}
           open={editDialog.status && editDialog.actionType === "delete"}
-          headerText="Delete Level"
+          headerText="Delete Rank"
         >
           <div className="w-lg p-7">
             <p className="mb-7 text-lg font-semibold">Are you sure?</p>
@@ -857,7 +876,7 @@ const PlayerRank = () => {
                 type="button"
                 variant="contained"
                 disabled={adding}
-                onClick={handleDeleteLevel}
+                onClick={handleDeleteRank}
               >
                 <div className="flex items-center gap-2">
                   {adding && (
@@ -871,7 +890,7 @@ const PlayerRank = () => {
                       }}
                     />
                   )}
-                  {adding ? "Deleting..." : "Delete Level"}
+                  {adding ? "Deleting..." : "Delete Rank"}
                 </div>
               </Button>
             </div>

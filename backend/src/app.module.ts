@@ -28,6 +28,7 @@ import { AchievementModule } from './modules/achievement/achievement.module';
 import { RewardItemModule } from './modules/reward-item/reward-item.module';
 import { RewardModule } from './modules/reward/reward.module';
 import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
+import { PlayerRankModule } from './modules/player-rank/player-rank.module';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { RewardTransactionModule } from './modules/reward-transaction/reward-tra
     RewardItemModule,
     RewardModule,
     RewardTransactionModule,
+    PlayerRankModule,
   ],
   controllers: [AppController],
   providers: [AppService],

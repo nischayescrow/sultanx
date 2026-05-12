@@ -1,0 +1,43 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+
+export enum PlayerRankStatus {
+  NOTACTIVE = 0,
+  ACTIVE = 1,
+  DELETED = 2,
+}
+
+@Schema({
+  collection: 'player-rank',
+  timestamps: true,
+})
+export class PlayerRank {
+  @Prop({ type: Number, required: true, unique: true })
+  rank: number;
+
+  @Prop({ type: Number, required: true })
+  xpToRank: number;
+
+  @Prop({ type: String, required: true, trim: true })
+  displayName: string;
+
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Reward',
+    required: true,
+  })
+  reward_id: Types.ObjectId;
+
+  @Prop({
+    type: Number,
+    enum: PlayerRankStatus,
+    default: PlayerRankStatus.NOTACTIVE,
+  })
+  status: number;
+
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export type PlayerRankDocument = HydratedDocument<PlayerRank>;
+export const PlayerRankSchema = SchemaFactory.createForClass(PlayerRank);
