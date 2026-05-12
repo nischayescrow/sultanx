@@ -94,6 +94,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           }}
         >
           <ul className="flex flex-col gap-2">
+            {/* Dashboard */}
             <li>
               <NavLink
                 to="/dashboard"
@@ -115,7 +116,6 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Dashboard</span>}
               </NavLink>
             </li>
-
             {/* Achievement */}
             <li>
               <NavLink
@@ -136,7 +136,187 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Achievements</span>}
               </NavLink>
             </li>
-
+            {/* Cars */}
+            <li>
+              <NavLink
+                to="/cars"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Cars" placement="right" arrow>
+                  <IoCarSport
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Cars</span>}
+              </NavLink>
+            </li>
+            {/* Daily Rewards */}
+            <li>
+              <NavLink
+                to="/daily-reward"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Daily Rewards" placement="right" arrow>
+                  <FaGift
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Daily Rewards</span>}
+              </NavLink>
+            </li>
+            {/* Feedback questions */}
+            <li>
+              <NavLink
+                to="/feedback-question"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Feedback questions" placement="right" arrow>
+                  <HiDocumentText
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Feedback Questions</span>}
+              </NavLink>
+            </li>
+            {/* Game modes */}
+            <li>
+              <NavLink
+                to="/gamemodes"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Game modes" placement="right" arrow>
+                  <IoGameController
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Game Modes</span>}
+              </NavLink>
+            </li>
+            {/* Player levels */}
+            <li>
+              <NavLink
+                to="/playerlevels"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Player levels" placement="right" arrow>
+                  <RiPoliceBadgeFill
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Player Levels</span>}
+              </NavLink>
+            </li>
+            {/* Player Rank */}
+            <li>
+              <NavLink
+                to="/playerranks"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Player Ranks" placement="right" arrow>
+                  <MdLeaderboard
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Player Ranks</span>}
+              </NavLink>
+            </li>
+            {/* Rewards */}
+            <li>
+              <NavLink
+                to="/reward"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Rewards" placement="right" arrow>
+                  <FaGift
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Rewards</span>}
+              </NavLink>
+            </li>
+            {/* Reward Items */}
+            <li>
+              <NavLink
+                to="/reward-item"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Reward Items" placement="right" arrow>
+                  <FaGift
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Reward Items</span>}
+              </NavLink>
+            </li>
+            {/* User Feedback */}
+            <li>
+              <NavLink
+                to="/user-feedback"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="User Feedbacks" placement="right" arrow>
+                  <MdFeedback
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>User Feedbacks</span>}
+              </NavLink>
+            </li>
+            {/* Users */}
             <li>
               <NavLink
                 to="/users"
@@ -158,196 +338,6 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Users</span>}
               </NavLink>
             </li>
-
-            {/* Cars */}
-            <li>
-              <NavLink
-                to="/cars"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Cars" placement="right" arrow>
-                  <IoCarSport
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Cars</span>}
-              </NavLink>
-            </li>
-
-            {/* Game modes */}
-            <li>
-              <NavLink
-                to="/gamemodes"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Game modes" placement="right" arrow>
-                  <IoGameController
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Game Modes</span>}
-              </NavLink>
-            </li>
-
-            {/* Player levels */}
-            <li>
-              <NavLink
-                to="/playerlevels"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Player levels" placement="right" arrow>
-                  <RiPoliceBadgeFill
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Player Levels</span>}
-              </NavLink>
-            </li>
-
-            {/* Player Rank */}
-            <li>
-              <NavLink
-                to="/playerranks"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Player Ranks" placement="right" arrow>
-                  <MdLeaderboard
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Player Ranks</span>}
-              </NavLink>
-            </li>
-
-            {/* Rewards */}
-            <li>
-              <NavLink
-                to="/reward"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Rewards" placement="right" arrow>
-                  <FaGift
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Rewards</span>}
-              </NavLink>
-            </li>
-
-            {/* Reward Items */}
-            <li>
-              <NavLink
-                to="/reward-item"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Reward Items" placement="right" arrow>
-                  <FaGift
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Reward Items</span>}
-              </NavLink>
-            </li>
-
-            {/* Daily Rewards */}
-            <li>
-              <NavLink
-                to="/daily-reward"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Daily Rewards" placement="right" arrow>
-                  <FaGift
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Daily Rewards</span>}
-              </NavLink>
-            </li>
-
-            {/* Feedback questions */}
-            <li>
-              <NavLink
-                to="/feedback-question"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Feedback questions" placement="right" arrow>
-                  <HiDocumentText
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Feedback Questions</span>}
-              </NavLink>
-            </li>
-
-            {/* User Feedback */}
-            <li>
-              <NavLink
-                to="/user-feedback"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="User Feedbacks" placement="right" arrow>
-                  <MdFeedback
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>User Feedbacks</span>}
-              </NavLink>
-            </li>
-
             <li>
               <NavLink
                 to="/client-config"
