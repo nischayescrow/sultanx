@@ -156,6 +156,28 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Cars</span>}
               </NavLink>
             </li>
+            {/* Client config */}
+            <li>
+              <NavLink
+                to="/client-config"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm 
+                font-semibold`
+                }
+              >
+                <Tooltip title="Client config" placement="right" arrow>
+                  <IoMdSettings
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+
+                {openSideBar && <span>Client Config</span>}
+              </NavLink>
+            </li>
             {/* Daily Rewards */}
             <li>
               <NavLink
@@ -336,27 +358,6 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 </Tooltip>
 
                 {openSideBar && <span>Users</span>}
-              </NavLink>
-            </li>
-            <li>
-              <NavLink
-                to="/client-config"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm 
-                font-semibold`
-                }
-              >
-                <Tooltip title="Client config" placement="right" arrow>
-                  <IoMdSettings
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-
-                {openSideBar && <span>Client Config</span>}
               </NavLink>
             </li>
           </ul>
