@@ -626,7 +626,7 @@ const PlayerRank = () => {
                       }}
                     />
                   )}
-                  {adding ? "Adding..." : "Add Reward"}
+                  {adding ? "Adding..." : "Add Rank"}
                 </div>
               </Button>
             </div>

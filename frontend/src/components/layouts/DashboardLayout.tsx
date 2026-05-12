@@ -231,7 +231,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 }
               >
                 <Tooltip title="Player Ranks" placement="right" arrow>
-                  <MdLeaderboard  
+                  <MdLeaderboard
                     className="text-xl min-w-5 min-h-5"
                     style={{
                       width: openSideBar ? "20px" : "24px",
@@ -427,7 +427,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 <span className="capitalize">
                   {userData?.first_name ?? "Admin"}
                 </span>
-                <span>{userData?.last_name ?? "Escrow"}</span>
+                {/* <span>{userData?.last_name ?? "Escrow"}</span> */}
               </p>
               <IoIosArrowDown className="" />
             </button>
