@@ -25,6 +25,9 @@ import {
 } from './types/match-player-data.types';
 import { ConvertMiliseconds, ConvertSeconds } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
+import { AchievementService } from '../achievement/achievement.service';
+import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
+import { CompletedAchmDoc } from '../achievement-progress/types/achievement-progress.type';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -32,11 +35,14 @@ export class MatchPlayerDataService {
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly matchPlayerDataRepo: MatchPlayerDataRepository,
     private readonly gameModeService: GamemodeService,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     @Inject(forwardRef(() => MatchHistoryService))
     private readonly matchHistoryService: MatchHistoryService,
     private readonly recentPlayerService: RecentPlayerService,
     private readonly leaderboardService: LeaderboardService,
+    @Inject(forwardRef(() => AchievementProgressService))
+    private readonly achmProgressService: AchievementProgressService,
   ) {}
 
   async findById(id: string) {
@@ -66,6 +72,9 @@ export class MatchPlayerDataService {
         is_master: findPlayer.is_master,
         car_id: findPlayer.car_id,
         position: findPlayer.position,
+        stayTop2: findPlayer.stayTop2,
+        photoSnaps: findPlayer.photoSnaps,
+        microChlWon: findPlayer.microChlWon,
         finished: findPlayer.finished,
         finish_time_ms: findPlayer.finish_time_ms,
         finishedAt: findPlayer.finishedAt,
@@ -157,6 +166,40 @@ export class MatchPlayerDataService {
         page,
         limit,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByUserAndModeId(
+    user_id: string,
+    game_mode: string,
+  ): Promise<MatchPlayerDataDocument[]> {
+    try {
+      const findMatchs =
+        await this.matchPlayerDataRepo.findByUserIdAll(user_id);
+
+      const results = await Promise.all(
+        findMatchs.map(async (mt) => {
+          try {
+            const findMatch = await this.matchHistoryService.findById(
+              String(mt.match_id),
+            );
+
+            if (String(findMatch.data.game_mode) === game_mode) return mt;
+            else return null;
+          } catch (error) {
+            console.log(error);
+            if (error instanceof NotFoundException) {
+              return null;
+            }
+            throw error;
+          }
+        }),
+      );
+
+      return results.filter((doc) => doc !== null);
     } catch (error) {
       console.log(error);
       throw error;
@@ -390,7 +433,10 @@ export class MatchPlayerDataService {
   async updateById(
     id: string,
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
-  ) {
+  ): Promise<{
+    status: boolean;
+    userAchieved: CompletedAchmDoc[] | undefined;
+  }> {
     try {
       const findPlayerData = await this.findById(id);
 
@@ -406,7 +452,19 @@ export class MatchPlayerDataService {
         String(findPlayerData.data.match_id),
       );
 
-      await this.matchPlayerDataRepo.update(id, updateMatchHistoryDto);
+      const updatedMatchData = await this.matchPlayerDataRepo.update(
+        id,
+        updateMatchHistoryDto,
+      );
+
+      if (!updatedMatchData)
+        throw new InternalServerErrorException(
+          'Error occured while updating Player Match Data!',
+        );
+
+      //<========== Updating the Achievements ==========>
+      const userAchievement =
+        await this.achmProgressService.updateAchievement(updatedMatchData);
 
       //remove data in redis
       await this.redis.del(`matchPlayersData:${id}`);
@@ -421,7 +479,10 @@ export class MatchPlayerDataService {
 
       return {
         status: true,
-        message: 'Player data updated successfully',
+        userAchieved:
+          userAchievement.userAchieved.length > 0
+            ? userAchievement.userAchieved
+            : undefined,
       };
     } catch (error) {
       console.log(error);
@@ -436,7 +497,7 @@ export class MatchPlayerDataService {
     try {
       console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
 
-      // update user live_status
+      //<========== Update user live_status ==========>
       await this.userService.updateById(user_id, {
         live_status: UserLiveStatus.ONLINE,
       });
@@ -471,8 +532,8 @@ export class MatchPlayerDataService {
         (updateMatchHistoryDto.coins as number) >= 0 &&
         (updateMatchHistoryDto.drift_score as number) >= 0
       ) {
-        console.log('Updating the user profile...');
-        // update user profile
+        //<==================== Update user profile ====================>
+        // console.log('Updating the user profile...');
         await this.userService.updateById(user_id, {
           totalXp:
             (findUser.data.totalXp ?? 0) + (updateMatchHistoryDto.xp as number),
@@ -484,7 +545,7 @@ export class MatchPlayerDataService {
             (updateMatchHistoryDto.drift_score as number),
         });
 
-        console.log('Updating the user leaderboard...');
+        // console.log('Updating the user leaderboard...');
 
         //update all leaderboards
         await this.leaderboardService.updateUserLeaderBoards({
@@ -495,8 +556,8 @@ export class MatchPlayerDataService {
         });
       }
 
-      //Add all other players as recent players who has not finished the race till now
-      console.log('Updating the user recent players...');
+      //<========== Add all other players as recent players who has not finished the race till now ==========>
+      // console.log('Updating the user recent players...');
       const players = await this.matchPlayerDataRepo.findByMatchId(
         findMatch.data.id,
       );

@@ -35,6 +35,22 @@ export class GameModeRepository {
     return await this.gameModeModel.findOne(findQuery);
   }
 
+  async findByIdentity(
+    identity: string,
+    all: boolean,
+  ): Promise<GameModeDocument | null> {
+    const findQuery = all
+      ? {
+          identity,
+        }
+      : {
+          identity,
+          status: GameModeStatus.ACTIVE,
+        };
+
+    return await this.gameModeModel.findOne(findQuery);
+  }
+
   async findAll(
     limit: number,
     page: number,

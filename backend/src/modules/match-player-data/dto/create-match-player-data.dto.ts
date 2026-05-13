@@ -28,6 +28,18 @@ export class CreateMatchPlayerDataDto {
   @IsNumber()
   position: number;
 
+  @IsOptional()
+  @IsBoolean()
+  stayTop2?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  photoSnaps?: boolean;
+
+  @IsOptional()
+  @IsNumber()
+  microChlWon?: number;
+
   @IsNotEmpty()
   @IsBoolean()
   finished: boolean;

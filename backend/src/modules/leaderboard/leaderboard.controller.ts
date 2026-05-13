@@ -36,4 +36,9 @@ export class LeaderboardController {
       req.user.id,
     );
   }
+
+  @Get('seed')
+  async seedLeaderBoard() {
+    return await this.leaderboardService.seedLeaderboard();
+  }
 }

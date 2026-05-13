@@ -32,6 +32,7 @@ export class MatchHistoryService {
     private readonly gameModeService: GamemodeService,
     @Inject(forwardRef(() => MatchPlayerDataService))
     private readonly matchPlayerDataService: MatchPlayerDataService,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
 

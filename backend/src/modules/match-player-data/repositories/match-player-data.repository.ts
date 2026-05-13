@@ -20,7 +20,6 @@ export class MatchPlayerDataRepository {
   constructor(
     @InjectModel(MatchPlayerData.name)
     private readonly matchPlayerDataModel: Model<MatchPlayerDataDocument>,
-    private readonly userSerivce: UserService,
   ) {}
 
   async create(
@@ -59,6 +58,23 @@ export class MatchPlayerDataRepository {
       total: totalMatches,
       data: findPlayer,
     };
+  }
+
+  async findByUserIdAll(user_id: string): Promise<MatchPlayerDataDocument[]> {
+    try {
+      const findQuery = {
+        user_id,
+      };
+
+      const findMatchs = await this.matchPlayerDataModel
+        .find(findQuery)
+        .sort({ createdAt: -1 });
+
+      return findMatchs;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async findByUserIdAndMatchId(

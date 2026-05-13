@@ -10,6 +10,9 @@ import {
 import { AchievementModule } from '../achievement/achievement.module';
 import { UserModule } from '../user/user.module';
 import { GamemodeModule } from '../gamemode/gamemode.module';
+import { MatchHistoryModule } from '../match-history/match-history.module';
+import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
+import { RewardModule } from '../reward/reward.module';
 
 @Module({
   imports: [
@@ -19,6 +22,8 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
     AchievementModule,
     forwardRef(() => UserModule),
     GamemodeModule,
+    forwardRef(() => MatchHistoryModule),
+    forwardRef(() => MatchPlayerDataModule),
   ],
   controllers: [AchievementProgressController],
   providers: [AchievementProgressService, AchmtProgressRepository],

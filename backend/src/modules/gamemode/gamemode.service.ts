@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { GameModeRepository } from './gamemode.repository';
-import { GameModeFindAllResType } from './types/gamemode.type';
+import { GameModeDoc, GameModeFindAllResType } from './types/gamemode.type';
 import { GameModeDocument } from './schemas/gameMode.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
@@ -37,7 +37,7 @@ export class GamemodeService {
         throw new NotFoundException('Game mode do not found!');
       }
 
-      const data: Partial<GameModeDocument> & { id: string } = {
+      const data: GameModeDoc = {
         id: findGameMode.id,
         name: findGameMode.name,
         identity: findGameMode.identity,
@@ -60,6 +60,38 @@ export class GamemodeService {
       return {
         data,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByIdentity(identity: string, all: boolean = false) {
+    try {
+      const findGameMode = await this.gameModeRepo.findByIdentity(
+        identity,
+        all,
+      );
+
+      // console.log('findById', findConfig);
+
+      if (!findGameMode) {
+        throw new NotFoundException('Game mode do not found!');
+      }
+
+      const data: GameModeDoc = {
+        id: findGameMode.id,
+        name: findGameMode.name,
+        identity: findGameMode.identity,
+        purpose: findGameMode.purpose,
+        map: findGameMode.map,
+        players: findGameMode.players,
+        status: findGameMode.status,
+        createdAt: findGameMode.createdAt,
+        updatedAt: findGameMode.updatedAt,
+      };
+
+      return data;
     } catch (error) {
       console.log(error);
       throw error;

@@ -42,7 +42,7 @@ export class UserService {
   async findById(
     id: string,
     all: boolean = false,
-  ): Promise<{ data: UserDocType | null }> {
+  ): Promise<{ data: UserDocType } | null> {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -80,7 +80,7 @@ export class UserService {
       // console.log('findUser-findById', findUser);
 
       if (!findUser) {
-        return { data: null };
+        return null;
       }
 
       let data: UserDocType = {

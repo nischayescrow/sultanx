@@ -50,6 +50,20 @@ export class AchmtProgressRepository {
     return findDoc;
   }
 
+  async findByAchmId(id: string): Promise<AchmtProgressDoc> {
+    const findDoc = await this.achievementProgressModel.findOne({
+      achievement_id: id,
+    });
+
+    if (!findDoc) {
+      throw new BadRequestException(
+        'Achievement progress document do not found!',
+      );
+    }
+
+    return findDoc;
+  }
+
   async update(
     id: string,
     data: UpdateAchmtProgressDto,

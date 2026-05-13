@@ -370,4 +370,18 @@ export class LeaderboardService {
   async resetAllLeaderboards(period: LeaderboardPeriod) {
     await this.leaderboardRepo.resetBoardsByPeriod(period);
   }
+
+  async seedLeaderboard() {
+    const findUsers = await this.userService.findAll();
+
+    if (findUsers.data && findUsers.data.length > 0) {
+      await Promise.all(
+        findUsers.data.map(async (usr) => {
+          await this.createUserLeaderBoards(usr.id);
+        }),
+      );
+    }
+
+    return { ok: true };
+  }
 }

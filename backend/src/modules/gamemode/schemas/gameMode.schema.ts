@@ -34,8 +34,8 @@ export class GameMode {
   })
   status: number;
 
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export type GameModeDocument = HydratedDocument<GameMode>;

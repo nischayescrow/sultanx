@@ -10,3 +10,10 @@ export interface UserAchivementsType {
     completedAt?: Date | null;
   }[];
 }
+
+export interface CompletedAchmDoc {
+  name: string;
+  task: string;
+  requireAmount: number;
+  reward_id: string;
+}

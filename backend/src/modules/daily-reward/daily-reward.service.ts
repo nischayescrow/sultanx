@@ -52,7 +52,7 @@ export class DailyRewardService {
     try {
       const findDoc = await this.dailyRewardRepo.getActiveOne();
 
-      console.log('getActiveCycle-findById', findDoc);
+      // console.log('getActiveCycle-findById', findDoc);
 
       if (!findDoc) {
         throw new NotFoundException('Daily rewards do not found!');

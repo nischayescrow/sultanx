@@ -12,6 +12,7 @@ import { MatchPlayerDataRepository } from './repositories/match-player-data.repo
 import { MatchHistoryModule } from '../match-history/match-history.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
+import { AchievementProgressModule } from '../achievement-progress/achievement-progress.module';
 
 @Module({
   imports: [
@@ -19,10 +20,11 @@ import { LeaderboardModule } from '../leaderboard/leaderboard.module';
       { name: MatchPlayerData.name, schema: MatchPlayerDataSchema },
     ]),
     GamemodeModule,
-    UserModule,
+    forwardRef(() => UserModule),
     forwardRef(() => MatchHistoryModule),
     RecentPlayerModule,
     LeaderboardModule,
+    forwardRef(() => AchievementProgressModule),
   ],
   controllers: [MatchPlayerDataController],
   providers: [MatchPlayerDataService, MatchPlayerDataRepository],

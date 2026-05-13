@@ -54,7 +54,7 @@ export class AchievementService {
     }
   }
 
-  async findAll() {
+  async findAll(): Promise<{ data: AchievementDocument[] }> {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(`achievement:all`);

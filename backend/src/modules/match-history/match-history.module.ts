@@ -18,7 +18,7 @@ import { RecentPlayerModule } from '../recent-player/recent-player.module';
       { name: MatchHistory.name, schema: MatchHistorySchema },
     ]),
     GamemodeModule,
-    UserModule,
+    forwardRef(() => UserModule),
     forwardRef(() => MatchPlayerDataModule),
     RecentPlayerModule,
   ],

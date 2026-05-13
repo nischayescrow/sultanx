@@ -26,7 +26,7 @@ export class CreateAchmtProgressDto {
   @IsOptional()
   @Type(() => Date)
   @IsDate()
-  completedAt?: Date;
+  completedAt?: Date | null;
 }
 
 export class UpdateAchmtProgressDto extends PartialType(

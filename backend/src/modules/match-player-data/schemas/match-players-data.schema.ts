@@ -48,6 +48,27 @@ export class MatchPlayerData {
 
   @Prop({
     type: Boolean,
+    required: false,
+    default: false,
+  })
+  stayTop2: boolean;
+
+  @Prop({
+    type: Boolean,
+    required: false,
+    default: false,
+  })
+  photoSnaps: boolean;
+
+  @Prop({
+    type: Number,
+    required: false,
+    default: 0,
+  })
+  microChlWon: number;
+
+  @Prop({
+    type: Boolean,
     required: true,
     default: false,
   })
