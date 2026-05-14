@@ -66,28 +66,33 @@ export class AchievementService {
 
       const data: AchmDocType[] = await Promise.all(
         findPlayerAchm.data.map(async (doc) => {
-          const findGameMode = await this.gameModeService.findById(
-            String(doc.game_mode),
-          );
-
           const findReward = doc.reward_id
             ? await this.rewardService.search(String(doc.reward_id))
             : null;
 
-          return {
+          let data: AchmDocType = {
             id: doc.id,
             name: doc.name,
-            game_mode: findGameMode.data.name,
             requiredTask: doc.requiredTask,
             requiredAmount: doc.requiredAmount,
             reward_id: doc.reward_id,
             reward_name: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
-            quantity: findReward?.data[0].quantity ?? '',
+            quantity: findReward?.data[0].quantity ?? 0,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
           };
+
+          if (doc.game_mode) {
+            const findGameMode = await this.gameModeService.findById(
+              String(doc.game_mode),
+            );
+
+            data.game_mode = findGameMode.data.name;
+          }
+
+          return data;
         }),
       );
 
@@ -109,28 +114,33 @@ export class AchievementService {
 
       const data: AchmDocType[] = await Promise.all(
         findPlayerAchm.data.map(async (doc) => {
-          const findGameMode = await this.gameModeService.findById(
-            String(doc.game_mode),
-          );
-
           const findReward = doc.reward_id
             ? await this.rewardService.search(String(doc.reward_id))
             : null;
 
-          return {
+          let data: AchmDocType = {
             id: doc.id,
             name: doc.name,
-            game_mode: findGameMode.data.name,
             requiredTask: doc.requiredTask,
             requiredAmount: doc.requiredAmount,
             reward_id: doc.reward_id,
             reward_name: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
-            quantity: findReward?.data[0].quantity ?? '',
+            quantity: findReward?.data[0].quantity ?? 0,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
           };
+
+          if (doc.game_mode) {
+            const findGameMode = await this.gameModeService.findById(
+              String(doc.game_mode),
+            );
+
+            data.game_mode = findGameMode.data.name;
+          }
+
+          return data;
         }),
       );
 

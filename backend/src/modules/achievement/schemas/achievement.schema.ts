@@ -9,8 +9,13 @@ export class Achievement {
   @Prop({ type: String, required: true })
   name: string;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'GameMode', required: true })
-  game_mode: Types.ObjectId;
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'GameMode',
+    required: false,
+    default: null,
+  })
+  game_mode: Types.ObjectId | null;
 
   @Prop({ type: String, required: true })
   requiredTask: string;

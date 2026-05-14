@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsNumber, IsString } from 'class-validator';
+import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { Types } from 'mongoose';
 
@@ -7,9 +7,9 @@ export class CreateAchievementDto {
   @IsString()
   name: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  game_mode: string;
+  game_mode?: string;
 
   @IsNotEmpty()
   @IsString()

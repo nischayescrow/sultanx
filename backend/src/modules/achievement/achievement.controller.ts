@@ -48,22 +48,34 @@ export class AchievementController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createAchievementDto: CreateAchievementDto) {
-    return this.achievementService.create(createAchievementDto);
+  async create(@Body() createAchievementDto: CreateAchievementDto) {
+    await this.achievementService.create(createAchievementDto);
+
+    return {
+      message: 'Achievment created successfully',
+    };
   }
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateById(
+  async updateById(
     @Param('id') id: string,
     @Body() updateAchievementDto: UpdateAchievementDto,
   ) {
-    return this.achievementService.updateById(id, updateAchievementDto);
+    await this.achievementService.updateById(id, updateAchievementDto);
+
+    return {
+      message: 'Achievment updated successfully',
+    };
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.achievementService.deleteById(id.trim());
+  async deleteById(@Param('id') id: string) {
+    await this.achievementService.deleteById(id.trim());
+
+    return {
+      message: 'Achievment updated successfully',
+    };
   }
 }

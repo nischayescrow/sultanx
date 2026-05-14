@@ -201,7 +201,6 @@ const Achievement = () => {
     resolver: zodResolver(AddAchmSchema),
     defaultValues: {
       name: "",
-      game_mode: "",
       requiredTask: "",
       requiredAmount: "",
       reward_id: "",
@@ -286,7 +285,6 @@ const Achievement = () => {
     resolver: zodResolver(EditAchmSchema),
     defaultValues: {
       name: "",
-      game_mode: "",
       requiredTask: "",
       requiredAmount: "",
       reward_id: "",
