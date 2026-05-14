@@ -46,7 +46,7 @@ export class Reward {
   @Prop({ type: Date, default: null })
   expiresAt: Date;
 
-  @Prop({ type: Boolean, default: false })
+  @Prop({ type: Boolean, default: true })
   isActive: boolean;
 
   createdAt: Date;

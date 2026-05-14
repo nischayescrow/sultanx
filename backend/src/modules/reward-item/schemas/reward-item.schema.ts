@@ -56,7 +56,7 @@ export class RewardItem {
   @Prop({ type: String, enum: ItemRarity, required: true })
   rarity: ItemRarity;
 
-  @Prop({ type: Boolean, default: false })
+  @Prop({ type: Boolean, default: true })
   isActive: boolean;
 
   createdAt: Date;
