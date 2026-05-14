@@ -20,12 +20,16 @@ import {
 } from './types/achievement-progress.type';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
-import { AchmtProgressDoc } from './schemas/achievement-progress.schema';
+import {
+  AchievementProgress,
+  AchmtProgressDoc,
+} from './schemas/achievement-progress.schema';
 import { MatchPlayerDataDocument } from '../match-player-data/schemas/match-players-data.schema';
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { AchievementDocument } from '../achievement/schemas/achievement.schema';
 import { RewardService } from '../reward/reward.service';
+import { RewardItemService } from '../reward-item/reward-item.service';
 
 @Injectable()
 export class AchievementProgressService {
@@ -40,6 +44,8 @@ export class AchievementProgressService {
     private readonly matchHistoryService: MatchHistoryService,
     @Inject(forwardRef(() => MatchPlayerDataService))
     private readonly matchPlDataService: MatchPlayerDataService,
+    private readonly rewardService: RewardService,
+    private readonly rewardItemService: RewardItemService,
   ) {}
 
   async findById(id: string) {
@@ -154,6 +160,11 @@ export class AchievementProgressService {
           const findAchmt = await this.achmtService.findById(
             String(doc.achievement_id),
           );
+
+          const reward = await this.rewardService.getRewardAndItem(
+            String(findAchmt.data.reward_id),
+          );
+
           const gameMode = await this.gamemodeService.findById(
             String(findAchmt.data.game_mode),
           );
@@ -168,6 +179,8 @@ export class AchievementProgressService {
               task: findAchmt.data.requiredTask,
               requireAmount: findAchmt.data.requiredAmount,
               progress: doc.progress,
+              reward_id: String(findAchmt.data.reward_id),
+              reward_type: reward.item.type,
               isCompleted: doc.progress === findAchmt.data.requiredAmount,
             });
           } else {
@@ -179,6 +192,8 @@ export class AchievementProgressService {
                   task: findAchmt.data.requiredTask,
                   requireAmount: findAchmt.data.requiredAmount,
                   progress: doc.progress,
+                  reward_id: String(findAchmt.data.reward_id),
+                  reward_type: reward.item.type,
                   isCompleted: doc.progress === findAchmt.data.requiredAmount,
                 },
               ],
@@ -218,8 +233,25 @@ export class AchievementProgressService {
     achievement_id?: string,
   ): Promise<{ data: AchmtProgressDoc[] }> {
     try {
-      console.log('findByUserId', user_id, achievement_id);
+      const getDataFromRedis = await this.redis.get(
+        `achievement-progress:user_id:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        const data: AchmtProgressDoc[] = JSON.parse(getDataFromRedis);
+
+        return { data };
+      }
+
       let findDoc = await this.achmtProgressRepo.findByUserId(user_id);
+
+      // Store data in redis for 4 hr
+      await this.redis.set(
+        `achievement-progress:user_id:${user_id}`,
+        JSON.stringify(findDoc),
+        'EX',
+        4 * 60 * 60,
+      );
 
       if (achievement_id) {
         await this.achmtService.findById(achievement_id);
@@ -306,6 +338,9 @@ export class AchievementProgressService {
       await this.redis.del(
         `achievement-progress:user:${findAchmtProgress.data.user_id}`,
       );
+      await this.redis.del(
+        `achievement-progress:user_id:${findAchmtProgress.data.user_id}`,
+      );
 
       return updated;
     } catch (error) {
@@ -324,6 +359,9 @@ export class AchievementProgressService {
       await this.redis.del(`achievement-progress:${id}`);
       await this.redis.del(
         `achievement-progress:user:${findAchmtProgress.data.user_id}`,
+      );
+      await this.redis.del(
+        `achievement-progress:user_id:${findAchmtProgress.data.user_id}`,
       );
 
       return deleted;
@@ -427,11 +465,16 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
+                const reward = await this.rewardService.getRewardAndItem(
+                  String(achm.reward_id),
+                );
+
                 userAchieved.push({
                   name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
                   reward_id: String(achm.reward_id),
+                  reward_type: reward.item.type,
                 });
               }
             }
@@ -481,11 +524,16 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
+                const reward = await this.rewardService.getRewardAndItem(
+                  String(achm.reward_id),
+                );
+
                 userAchieved.push({
                   name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
                   reward_id: String(achm.reward_id),
+                  reward_type: reward.item.type,
                 });
               }
             }
@@ -537,11 +585,16 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
+                const reward = await this.rewardService.getRewardAndItem(
+                  String(achm.reward_id),
+                );
+
                 userAchieved.push({
                   name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
                   reward_id: String(achm.reward_id),
+                  reward_type: reward.item.type,
                 });
               }
             }
@@ -580,11 +633,16 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
+                const reward = await this.rewardService.getRewardAndItem(
+                  String(achm.reward_id),
+                );
+
                 userAchieved.push({
                   name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
                   reward_id: String(achm.reward_id),
+                  reward_type: reward.item.type,
                 });
               }
             }
@@ -632,11 +690,16 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
+                const reward = await this.rewardService.getRewardAndItem(
+                  String(achm.reward_id),
+                );
+
                 userAchieved.push({
                   name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
                   reward_id: String(achm.reward_id),
+                  reward_type: reward.item.type,
                 });
               }
             }
@@ -679,11 +742,16 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
+                const reward = await this.rewardService.getRewardAndItem(
+                  String(achm.reward_id),
+                );
+
                 userAchieved.push({
                   name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
                   reward_id: String(achm.reward_id),
+                  reward_type: reward.item.type,
                 });
               }
             }
@@ -726,11 +794,16 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
+                const reward = await this.rewardService.getRewardAndItem(
+                  String(achm.reward_id),
+                );
+
                 userAchieved.push({
                   name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
                   reward_id: String(achm.reward_id),
+                  reward_type: reward.item.type,
                 });
               }
             }
@@ -774,11 +847,16 @@ export class AchievementProgressService {
             );
 
             if (updatedAchm.completedAt !== null) {
+              const reward = await this.rewardService.getRewardAndItem(
+                String(achm.reward_id),
+              );
+
               userAchieved.push({
                 name: achm.name,
                 task: achm.requiredTask,
                 requireAmount: achm.requiredAmount,
                 reward_id: String(achm.reward_id),
+                reward_type: reward.item.type,
               });
             }
           }

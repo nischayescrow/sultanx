@@ -87,7 +87,29 @@ export class AchievementService {
 
   async findByGameMode(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `achievement:gamemode:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: AchievementDocument = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findDoc = await this.achievementRepo.findByGameMode(id);
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `achievement:gamemode:${id}`,
+        JSON.stringify(findDoc),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return { data: findDoc };
     } catch (error) {
@@ -119,6 +141,7 @@ export class AchievementService {
       //remove old data from redis
       await this.redis.del(`achievement:${id}`);
       await this.redis.del(`achievement:all`);
+      await this.redis.del(`achievement:gamemode:${id}`);
 
       return updated;
     } catch (error) {
@@ -136,6 +159,7 @@ export class AchievementService {
       //remove old data from redis
       await this.redis.del(`achievement:${id}`);
       await this.redis.del(`achievement:all`);
+      await this.redis.del(`achievement:gamemode:${id}`);
 
       return deleted;
     } catch (error) {
