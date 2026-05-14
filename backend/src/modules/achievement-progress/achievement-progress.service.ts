@@ -165,39 +165,72 @@ export class AchievementProgressService {
             String(findAchmt.data.reward_id),
           );
 
-          const gameMode = await this.gamemodeService.findById(
-            String(findAchmt.data.game_mode),
-          );
+          if (!findAchmt.data.game_mode) {
+            const isGameModeExist = data.findIndex(
+              (mode) => mode.game_mode === 'lifetime',
+            );
 
-          const isGameModeExist = data.findIndex(
-            (mode) => mode.game_mode === gameMode.data.name,
-          );
-
-          if (isGameModeExist !== -1) {
-            data[isGameModeExist].achievements.push({
-              name: findAchmt.data.name,
-              task: findAchmt.data.requiredTask,
-              requireAmount: findAchmt.data.requiredAmount,
-              progress: doc.progress,
-              reward_id: String(findAchmt.data.reward_id),
-              reward_type: reward.item.type,
-              isCompleted: doc.progress === findAchmt.data.requiredAmount,
-            });
+            if (isGameModeExist !== -1) {
+              data[isGameModeExist].achievements.push({
+                name: findAchmt.data.name,
+                task: findAchmt.data.requiredTask,
+                requireAmount: findAchmt.data.requiredAmount,
+                progress: doc.progress,
+                reward_id: String(findAchmt.data.reward_id),
+                reward_type: reward.item.type,
+                isCompleted: doc.progress === findAchmt.data.requiredAmount,
+              });
+            } else {
+              data.push({
+                game_mode: 'lifetime',
+                achievements: [
+                  {
+                    name: findAchmt.data.name,
+                    task: findAchmt.data.requiredTask,
+                    requireAmount: findAchmt.data.requiredAmount,
+                    progress: doc.progress,
+                    reward_id: String(findAchmt.data.reward_id),
+                    reward_type: reward.item.type,
+                    isCompleted: doc.progress === findAchmt.data.requiredAmount,
+                  },
+                ],
+              });
+            }
           } else {
-            data.push({
-              game_mode: gameMode.data.name,
-              achievements: [
-                {
-                  name: findAchmt.data.name,
-                  task: findAchmt.data.requiredTask,
-                  requireAmount: findAchmt.data.requiredAmount,
-                  progress: doc.progress,
-                  reward_id: String(findAchmt.data.reward_id),
-                  reward_type: reward.item.type,
-                  isCompleted: doc.progress === findAchmt.data.requiredAmount,
-                },
-              ],
-            });
+            const gameMode = await this.gamemodeService.findById(
+              String(findAchmt.data.game_mode),
+            );
+
+            const isGameModeExist = data.findIndex(
+              (mode) => mode.game_mode === gameMode.data.name,
+            );
+
+            if (isGameModeExist !== -1) {
+              data[isGameModeExist].achievements.push({
+                name: findAchmt.data.name,
+                task: findAchmt.data.requiredTask,
+                requireAmount: findAchmt.data.requiredAmount,
+                progress: doc.progress,
+                reward_id: String(findAchmt.data.reward_id),
+                reward_type: reward.item.type,
+                isCompleted: doc.progress === findAchmt.data.requiredAmount,
+              });
+            } else {
+              data.push({
+                game_mode: gameMode.data.name,
+                achievements: [
+                  {
+                    name: findAchmt.data.name,
+                    task: findAchmt.data.requiredTask,
+                    requireAmount: findAchmt.data.requiredAmount,
+                    progress: doc.progress,
+                    reward_id: String(findAchmt.data.reward_id),
+                    reward_type: reward.item.type,
+                    isCompleted: doc.progress === findAchmt.data.requiredAmount,
+                  },
+                ],
+              });
+            }
           }
         }),
       );
