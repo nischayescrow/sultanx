@@ -9,6 +9,7 @@ export const ItemType = [
   "photo_frame",
   "player_title",
   "aura",
+  "badge",
 
   //Car accesories
   "exhaust_fx",
