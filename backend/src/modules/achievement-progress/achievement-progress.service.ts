@@ -44,10 +44,13 @@ export class AchievementProgressService {
 
   async findById(id: string) {
     try {
+      console.log('findById', id);
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid document id!');
+        throw new BadRequestException(
+          'Invalid Achievement progress document id!',
+        );
       }
 
       //Get data from redis if exists
@@ -84,6 +87,8 @@ export class AchievementProgressService {
       if (!isObjectId) {
         throw new BadRequestException('Invalid Achievement document id!');
       }
+
+      console.log('findByAchmId', id);
 
       // //Get data from redis if exists
       // const getDataFromRedis = await this.redis.get(
@@ -213,6 +218,7 @@ export class AchievementProgressService {
     achievement_id?: string,
   ): Promise<{ data: AchmtProgressDoc[] }> {
     try {
+      console.log('findByUserId', user_id, achievement_id);
       let findDoc = await this.achmtProgressRepo.findByUserId(user_id);
 
       if (achievement_id) {
@@ -250,7 +256,7 @@ export class AchievementProgressService {
       findAchmt.data.map(async (achmt) => {
         await this.achmtProgressRepo.create({
           user_id,
-          achievement_id: achmt.id ?? achmt._id,
+          achievement_id: String(achmt._id),
         });
       }),
     );
@@ -342,7 +348,7 @@ export class AchievementProgressService {
           findAchmt.data.map(async (achmt) => {
             await this.achmtProgressRepo.create({
               user_id: usr.id,
-              achievement_id: achmt.id,
+              achievement_id: String(achmt._id),
             });
           }),
         );
@@ -356,6 +362,8 @@ export class AchievementProgressService {
     const userAchieved: CompletedAchmDoc[] = [];
 
     const getAllAchievements = await this.achmtService.findAll();
+
+    console.log('getAllAchievements: ', getAllAchievements);
 
     const findUser = await this.userService.findById(
       String(matchData.user_id),
@@ -385,50 +393,53 @@ export class AchievementProgressService {
 
       const mathcWininDD = getUserDDMatchs.filter((mt) => mt.position === 1);
 
+      // console.log('mathcWininDD: ', mathcWininDD);
+
       //<========== Win Duels: 1/10/50/200/500 ==========>
       const winDuelAchms = getAllAchievements.data.filter(
-        (achm) => achm.requiredTask === 'Win duels',
+        (achm) => achm.requiredTask === 'Win Duels',
       );
 
       await Promise.all(
-        winDuelAchms.map(async (achm) => {
-          const userAchmProgress = await this.findByUserId(
-            findUser.data.id,
-            achm.id ?? achm._id,
-          );
-
-          if (userAchmProgress.data[0].completedAt === null) {
-            const updatedAchm = await this.updateById(
-              userAchmProgress.data[0].id,
-              {
-                progress: mathcWininDD.length,
-                completedAt:
-                  mathcWininDD.length === achm.requiredAmount
-                    ? new Date(Date.now())
-                    : null,
-              },
+        winDuelAchms &&
+          winDuelAchms.map(async (achm) => {
+            const userAchmProgress = await this.findByUserId(
+              findUser.data.id,
+              String(achm._id),
             );
 
-            if (updatedAchm.completedAt !== null) {
-              userAchieved.push({
-                name: achm.name,
-                task: achm.requiredTask,
-                requireAmount: achm.requiredAmount,
-                reward_id: String(achm.reward_id),
-              });
+            if (
+              userAchmProgress.data[0] &&
+              !userAchmProgress.data[0].completedAt
+            ) {
+              const updatedAchm = await this.updateById(
+                userAchmProgress.data[0].id,
+                {
+                  progress: mathcWininDD.length,
+                  completedAt:
+                    mathcWininDD.length === achm.requiredAmount
+                      ? new Date(Date.now())
+                      : null,
+                },
+              );
+
+              if (updatedAchm.completedAt !== null) {
+                userAchieved.push({
+                  name: achm.name,
+                  task: achm.requiredTask,
+                  requireAmount: achm.requiredAmount,
+                  reward_id: String(achm.reward_id),
+                });
+              }
             }
-          }
-        }),
+          }),
       );
 
       //<========== Win Row: 2/5/10/20/50 ==========>
       let matchWonInRow = 0;
-
       const winInRowAchms = getAllAchievements.data.filter(
         (achm) => achm.requiredTask === 'Win in a Row',
       );
-
-      console.log('winInRowAchms: ', winInRowAchms);
 
       getUserDDMatchs.some((mtc) => {
         if (mtc.position === 1) {
@@ -438,37 +449,41 @@ export class AchievementProgressService {
         }
       });
 
-      console.log('matchWonInRow: ', matchWonInRow);
+      // console.log('matchWonInRow: ', matchWonInRow);
 
       await Promise.all(
-        winInRowAchms.map(async (achm) => {
-          const userAchmProgress = await this.findByUserId(
-            findUser.data.id,
-            achm.id ?? achm._id,
-          );
-
-          if (userAchmProgress.data[0].completedAt === null) {
-            const updatedAchm = await this.updateById(
-              userAchmProgress.data[0].id,
-              {
-                progress: matchWonInRow,
-                completedAt:
-                  mathcWininDD.length === achm.requiredAmount
-                    ? new Date(Date.now())
-                    : null,
-              },
+        winInRowAchms &&
+          winInRowAchms.map(async (achm) => {
+            const userAchmProgress = await this.findByUserId(
+              findUser.data.id,
+              String(achm._id),
             );
 
-            if (updatedAchm.completedAt !== null) {
-              userAchieved.push({
-                name: achm.name,
-                task: achm.requiredTask,
-                requireAmount: achm.requiredAmount,
-                reward_id: String(achm.reward_id),
-              });
+            if (
+              userAchmProgress.data[0] &&
+              !userAchmProgress.data[0].completedAt
+            ) {
+              const updatedAchm = await this.updateById(
+                userAchmProgress.data[0].id,
+                {
+                  progress: matchWonInRow,
+                  completedAt:
+                    mathcWininDD.length === achm.requiredAmount
+                      ? new Date(Date.now())
+                      : null,
+                },
+              );
+
+              if (updatedAchm.completedAt !== null) {
+                userAchieved.push({
+                  name: achm.name,
+                  task: achm.requiredTask,
+                  requireAmount: achm.requiredAmount,
+                  reward_id: String(achm.reward_id),
+                });
+              }
             }
-          }
-        }),
+          }),
       );
     }
 
@@ -482,6 +497,7 @@ export class AchievementProgressService {
         EliminationMode.id,
       );
 
+      //<=========== Win Elimination 1/10/50/200/500 ===========>
       if (matchData.position === 1) {
         const mathcWininEl = getUserElMatchs.filter((mt) => mt.position === 1);
 
@@ -493,10 +509,13 @@ export class AchievementProgressService {
           winElAchms.map(async (achm) => {
             const userAchmProgress = await this.findByUserId(
               findUser.data.id,
-              achm.id ?? achm._id,
+              String(achm._id),
             );
 
-            if (userAchmProgress.data[0].completedAt === null) {
+            if (
+              userAchmProgress.data[0] &&
+              !userAchmProgress.data[0].completedAt
+            ) {
               const updatedAchm = await this.updateById(
                 userAchmProgress.data[0].id,
                 {
@@ -521,37 +540,44 @@ export class AchievementProgressService {
         );
       }
 
+      //<=========== Stay Top 2 (full match) ===========>
       if (matchData.stayTop2) {
         const stayTop2Achms = getAllAchievements.data.filter(
           (achm) => achm.requiredTask === 'Stay Top 2 (full match)',
         );
 
-        const userAchmProgress = await this.findByUserId(
-          findUser.data.id,
-          stayTop2Achms[0].id ?? stayTop2Achms[0]._id,
+        await Promise.all(
+          stayTop2Achms.map(async (achm) => {
+            const userAchmProgress = await this.findByUserId(
+              findUser.data.id,
+              String(achm._id),
+            );
+
+            if (userAchmProgress.data[0].completedAt === null) {
+              const newAchmVal = userAchmProgress.data[0].progress + 1;
+
+              const updatedAchm = await this.updateById(
+                userAchmProgress.data[0].id,
+                {
+                  progress: newAchmVal,
+                  completedAt:
+                    newAchmVal === achm.requiredAmount
+                      ? new Date(Date.now())
+                      : null,
+                },
+              );
+
+              if (updatedAchm.completedAt !== null) {
+                userAchieved.push({
+                  name: achm.name,
+                  task: achm.requiredTask,
+                  requireAmount: achm.requiredAmount,
+                  reward_id: String(achm.reward_id),
+                });
+              }
+            }
+          }),
         );
-
-        const newAchmVal = userAchmProgress.data[0].progress + 1;
-
-        const updatedAchm = await this.updateById(
-          stayTop2Achms[0].id ?? stayTop2Achms[0]._id,
-          {
-            progress: newAchmVal,
-            completedAt:
-              newAchmVal === stayTop2Achms[0].requiredAmount
-                ? new Date(Date.now())
-                : null,
-          },
-        );
-
-        if (updatedAchm.completedAt !== null) {
-          userAchieved.push({
-            name: stayTop2Achms[0].name,
-            task: stayTop2Achms[0].requiredTask,
-            requireAmount: stayTop2Achms[0].requiredAmount,
-            reward_id: String(stayTop2Achms[0].reward_id),
-          });
-        }
       }
     }
 
@@ -560,142 +586,190 @@ export class AchievementProgressService {
       await this.gamemodeService.findByIdentity('FreeToPlay');
 
     if (String(findMatch.data.game_mode) === FreeToPlayMode.id) {
+      //<=========== Photo snaps ===========>
       if (matchData.photoSnaps) {
         const photoSnapAchms = getAllAchievements.data.filter(
           (achm) => achm.requiredTask === 'Photo Snaps',
         );
 
-        const userAchmProgress = await this.findByUserId(
-          findUser.data.id,
-          photoSnapAchms[0].id ?? photoSnapAchms[0]._id,
+        await Promise.all(
+          photoSnapAchms.map(async (achm) => {
+            const userAchmProgress = await this.findByUserId(
+              findUser.data.id,
+              String(achm._id),
+            );
+
+            if (
+              userAchmProgress.data[0] &&
+              !userAchmProgress.data[0].completedAt
+            ) {
+              const newAchmVal = userAchmProgress.data[0].progress + 1;
+
+              const updatedAchm = await this.updateById(
+                userAchmProgress.data[0].id,
+                {
+                  progress: newAchmVal,
+                  completedAt:
+                    newAchmVal === achm.requiredAmount
+                      ? new Date(Date.now())
+                      : null,
+                },
+              );
+
+              if (updatedAchm.completedAt !== null) {
+                userAchieved.push({
+                  name: achm.name,
+                  task: achm.requiredTask,
+                  requireAmount: achm.requiredAmount,
+                  reward_id: String(achm.reward_id),
+                });
+              }
+            }
+          }),
         );
-
-        const newAchmVal = userAchmProgress.data[0].progress + 1;
-
-        const updatedAchm = await this.updateById(
-          photoSnapAchms[0].id ?? photoSnapAchms[0]._id,
-          {
-            progress: newAchmVal,
-            completedAt:
-              newAchmVal === photoSnapAchms[0].requiredAmount
-                ? new Date(Date.now())
-                : null,
-          },
-        );
-
-        if (updatedAchm.completedAt !== null) {
-          userAchieved.push({
-            name: photoSnapAchms[0].name,
-            task: photoSnapAchms[0].requiredTask,
-            requireAmount: photoSnapAchms[0].requiredAmount,
-            reward_id: String(photoSnapAchms[0].reward_id),
-          });
-        }
       }
 
+      //<=========== Micro challenges ===========>
       if (matchData.microChlWon > 0) {
         const microChlAchms = getAllAchievements.data.filter(
           (achm) => achm.requiredTask === 'Win Micro Challenges',
         );
 
-        const userAchmProgress = await this.findByUserId(
-          findUser.data.id,
-          microChlAchms[0].id ?? microChlAchms[0]._id,
+        await Promise.all(
+          microChlAchms.map(async (achm) => {
+            const userAchmProgress = await this.findByUserId(
+              findUser.data.id,
+              String(achm._id),
+            );
+
+            if (
+              userAchmProgress.data[0] &&
+              !userAchmProgress.data[0].completedAt
+            ) {
+              const newAchmVal =
+                userAchmProgress.data[0].progress + matchData.microChlWon;
+
+              const updatedAchm = await this.updateById(
+                userAchmProgress.data[0].id,
+                {
+                  progress:
+                    newAchmVal > achm.requiredAmount
+                      ? achm.requiredAmount
+                      : newAchmVal,
+                  completedAt:
+                    newAchmVal >= achm.requiredAmount
+                      ? new Date(Date.now())
+                      : null,
+                },
+              );
+
+              if (updatedAchm.completedAt !== null) {
+                userAchieved.push({
+                  name: achm.name,
+                  task: achm.requiredTask,
+                  requireAmount: achm.requiredAmount,
+                  reward_id: String(achm.reward_id),
+                });
+              }
+            }
+          }),
         );
-
-        const newAchmVal =
-          userAchmProgress.data[0].progress + matchData.microChlWon;
-
-        const updatedAchm = await this.updateById(
-          microChlAchms[0].id ?? microChlAchms[0]._id,
-          {
-            progress: newAchmVal,
-            completedAt:
-              newAchmVal === microChlAchms[0].requiredAmount
-                ? new Date(Date.now())
-                : null,
-          },
-        );
-
-        if (updatedAchm.completedAt !== null) {
-          userAchieved.push({
-            name: microChlAchms[0].name,
-            task: microChlAchms[0].requiredTask,
-            requireAmount: microChlAchms[0].requiredAmount,
-            reward_id: String(microChlAchms[0].reward_id),
-          });
-        }
       }
 
+      //<=========== Drift Points ===========>
       if (matchData.drift_score > 0) {
         const driftPointAchms = getAllAchievements.data.filter(
           (achm) => achm.requiredTask === 'Drift Points',
         );
 
-        const userAchmProgress = await this.findByUserId(
-          findUser.data.id,
-          driftPointAchms[0].id ?? driftPointAchms[0]._id,
+        await Promise.all(
+          driftPointAchms.map(async (achm) => {
+            const userAchmProgress = await this.findByUserId(
+              findUser.data.id,
+              String(achm._id),
+            );
+
+            if (
+              userAchmProgress.data[0] &&
+              !userAchmProgress.data[0].completedAt
+            ) {
+              const newAchmVal =
+                userAchmProgress.data[0].progress + matchData.drift_score;
+
+              const updatedAchm = await this.updateById(
+                userAchmProgress.data[0].id,
+                {
+                  progress:
+                    newAchmVal > achm.requiredAmount
+                      ? achm.requiredAmount
+                      : newAchmVal,
+                  completedAt:
+                    newAchmVal >= achm.requiredAmount
+                      ? new Date(Date.now())
+                      : null,
+                },
+              );
+
+              if (updatedAchm.completedAt !== null) {
+                userAchieved.push({
+                  name: achm.name,
+                  task: achm.requiredTask,
+                  requireAmount: achm.requiredAmount,
+                  reward_id: String(achm.reward_id),
+                });
+              }
+            }
+          }),
         );
-
-        const newAchmVal =
-          userAchmProgress.data[0].progress + matchData.drift_score;
-
-        const updatedAchm = await this.updateById(
-          driftPointAchms[0].id ?? driftPointAchms[0]._id,
-          {
-            progress: newAchmVal,
-            completedAt:
-              newAchmVal === driftPointAchms[0].requiredAmount
-                ? new Date(Date.now())
-                : null,
-          },
-        );
-
-        if (updatedAchm.completedAt !== null) {
-          userAchieved.push({
-            name: driftPointAchms[0].name,
-            task: driftPointAchms[0].requiredTask,
-            requireAmount: driftPointAchms[0].requiredAmount,
-            reward_id: String(driftPointAchms[0].reward_id),
-          });
-        }
       }
     }
 
+    //<=========== Credits Earned (Lifetime) ===========>
     if (matchData.coins > 0) {
       const coinsAchms = getAllAchievements.data.filter(
         (achm) => achm.requiredTask === 'Credits Earned (Lifetime)',
       );
 
-      const userAchmProgress = await this.findByUserId(
-        findUser.data.id,
-        coinsAchms[0].id ?? coinsAchms[0]._id,
+      await Promise.all(
+        coinsAchms.map(async (achm) => {
+          const userAchmProgress = await this.findByUserId(
+            findUser.data.id,
+            String(achm._id),
+          );
+
+          if (
+            userAchmProgress.data[0] &&
+            !userAchmProgress.data[0].completedAt
+          ) {
+            const newAchmVal =
+              userAchmProgress.data[0].progress + matchData.coins;
+
+            const updatedAchm = await this.updateById(
+              userAchmProgress.data[0].id,
+              {
+                progress:
+                  newAchmVal > achm.requiredAmount
+                    ? achm.requiredAmount
+                    : newAchmVal,
+                completedAt:
+                  newAchmVal >= achm.requiredAmount
+                    ? new Date(Date.now())
+                    : null,
+              },
+            );
+
+            if (updatedAchm.completedAt !== null) {
+              userAchieved.push({
+                name: achm.name,
+                task: achm.requiredTask,
+                requireAmount: achm.requiredAmount,
+                reward_id: String(achm.reward_id),
+              });
+            }
+          }
+        }),
       );
-
-      const newAchmVal = userAchmProgress.data[0].progress + matchData.coins;
-
-      const updatedAchm = await this.updateById(
-        coinsAchms[0].id ?? coinsAchms[0]._id,
-        {
-          progress: newAchmVal,
-          completedAt:
-            newAchmVal === coinsAchms[0].requiredAmount
-              ? new Date(Date.now())
-              : null,
-        },
-      );
-
-      if (updatedAchm.completedAt !== null) {
-        userAchieved.push({
-          name: coinsAchms[0].name,
-          task: coinsAchms[0].requiredTask,
-          requireAmount: coinsAchms[0].requiredAmount,
-          reward_id: String(coinsAchms[0].reward_id),
-        });
-      }
     }
-
-    // testing is remained
 
     return {
       userAchieved,

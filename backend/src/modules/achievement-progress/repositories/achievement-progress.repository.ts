@@ -27,11 +27,12 @@ export class AchmtProgressRepository {
   }
 
   async findByUserId(user_id: string): Promise<AchmtProgressDoc[]> {
+    console.log('findByUserId', user_id);
     const findDoc = await this.achievementProgressModel.find({ user_id });
 
-    if (!findDoc) {
+    if (findDoc.length < 1) {
       throw new BadRequestException(
-        'Achievement progress document do not found!',
+        'Achievement progress document do not found! - findByUserId',
       );
     }
 
@@ -39,11 +40,12 @@ export class AchmtProgressRepository {
   }
 
   async findById(id: string): Promise<AchmtProgressDoc> {
+    console.log('findById', id);
     const findDoc = await this.achievementProgressModel.findOne({ _id: id });
 
     if (!findDoc) {
       throw new BadRequestException(
-        'Achievement progress document do not found!',
+        'Achievement progress document do not found!- findById',
       );
     }
 
@@ -51,13 +53,14 @@ export class AchmtProgressRepository {
   }
 
   async findByAchmId(id: string): Promise<AchmtProgressDoc> {
+    console.log('findByAchmId', id);
     const findDoc = await this.achievementProgressModel.findOne({
       achievement_id: id,
     });
 
     if (!findDoc) {
       throw new BadRequestException(
-        'Achievement progress document do not found!',
+        'Achievement progress document do not found! - findByUserId',
       );
     }
 
