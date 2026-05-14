@@ -415,9 +415,12 @@ export class AchievementProgressService {
               const updatedAchm = await this.updateById(
                 userAchmProgress.data[0].id,
                 {
-                  progress: mathcWininDD.length,
+                  progress:
+                    mathcWininDD.length > achm.requiredAmount
+                      ? achm.requiredAmount
+                      : mathcWininDD.length,
                   completedAt:
-                    mathcWininDD.length === achm.requiredAmount
+                    mathcWininDD.length >= achm.requiredAmount
                       ? new Date(Date.now())
                       : null,
                 },
@@ -466,9 +469,12 @@ export class AchievementProgressService {
               const updatedAchm = await this.updateById(
                 userAchmProgress.data[0].id,
                 {
-                  progress: matchWonInRow,
+                  progress:
+                    matchWonInRow > achm.requiredAmount
+                      ? achm.requiredAmount
+                      : matchWonInRow,
                   completedAt:
-                    mathcWininDD.length === achm.requiredAmount
+                    matchWonInRow >= achm.requiredAmount
                       ? new Date(Date.now())
                       : null,
                 },
@@ -519,9 +525,12 @@ export class AchievementProgressService {
               const updatedAchm = await this.updateById(
                 userAchmProgress.data[0].id,
                 {
-                  progress: mathcWininEl.length,
+                  progress:
+                    mathcWininEl.length > achm.requiredAmount
+                      ? achm.requiredAmount
+                      : mathcWininEl.length,
                   completedAt:
-                    mathcWininEl.length === achm.requiredAmount
+                    mathcWininEl.length >= achm.requiredAmount
                       ? new Date(Date.now())
                       : null,
                 },
@@ -559,9 +568,12 @@ export class AchievementProgressService {
               const updatedAchm = await this.updateById(
                 userAchmProgress.data[0].id,
                 {
-                  progress: newAchmVal,
+                  progress:
+                    newAchmVal > achm.requiredAmount
+                      ? achm.requiredAmount
+                      : newAchmVal,
                   completedAt:
-                    newAchmVal === achm.requiredAmount
+                    newAchmVal >= achm.requiredAmount
                       ? new Date(Date.now())
                       : null,
                 },
@@ -608,9 +620,12 @@ export class AchievementProgressService {
               const updatedAchm = await this.updateById(
                 userAchmProgress.data[0].id,
                 {
-                  progress: newAchmVal,
+                  progress:
+                    newAchmVal > achm.requiredAmount
+                      ? achm.requiredAmount
+                      : newAchmVal,
                   completedAt:
-                    newAchmVal === achm.requiredAmount
+                    newAchmVal >= achm.requiredAmount
                       ? new Date(Date.now())
                       : null,
                 },

@@ -24,7 +24,7 @@ export class GamemodeService {
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: GameModeDoc = JSON.parse(getDataFromRedis);
 
         return { data };
       }
