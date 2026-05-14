@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
@@ -6,10 +6,14 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { RewardDocType } from './types/reward.type';
 import { RewardItemService } from '../reward-item/reward-item.service';
 import { RewardItemDoc } from '../reward-item/types/reward-item.type';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class RewardService {
   constructor(
+    @Inject(REDIS_CLIENT)
+    private readonly redis: Redis,
     private readonly rewardRepo: RewardRepository,
     private readonly rewardItemService: RewardItemService,
   ) {}
@@ -19,7 +23,19 @@ export class RewardService {
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid document id!');
+        throw new BadRequestException('Invalid Reward document id!');
+      }
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`rewardData:${id}`);
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: RewardDocType = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
       }
 
       const findDoc = await this.rewardRepo.findById(id);
@@ -38,6 +54,14 @@ export class RewardService {
         createdAt: findDoc.createdAt,
         updatedAt: findDoc.updatedAt,
       };
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `rewardData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return { data };
     } catch (error) {
@@ -165,6 +189,9 @@ export class RewardService {
 
       const updated = await this.rewardRepo.update(id, updateRewardDto);
 
+      //remove data from redis
+      await this.redis.del(`rewardData:${id}`);
+
       return {
         message: 'Reward created successfully!',
       };
@@ -179,6 +206,9 @@ export class RewardService {
       await this.findById(id);
 
       await this.rewardRepo.delete(id);
+
+      //remove data from redis
+      await this.redis.del(`rewardData:${id}`);
 
       return {
         message: 'Reward deleted successfully!',

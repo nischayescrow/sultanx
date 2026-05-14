@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { AchievementRepository } from './repositories/achievement.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import {
@@ -8,10 +8,15 @@ import {
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { AchmDocType } from './types/achievement.type';
 import { RewardService } from '../reward/reward.service';
+import { AchievementDocument } from './schemas/achievement.schema';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class AchievementService {
   constructor(
+    @Inject(REDIS_CLIENT)
+    private readonly redis: Redis,
     private readonly achievementRepo: AchievementRepository,
     private readonly gameModeService: GamemodeService,
     private readonly rewardService: RewardService,
@@ -25,7 +30,36 @@ export class AchievementService {
         throw new BadRequestException('Invalid Achievement document id!');
       }
 
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`achievement:${id}`);
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: AchievementDocument = JSON.parse(getDataFromRedis);
+
+        return {
+          data: {
+            id: data._id ?? data.id,
+            name: data.name,
+            game_mode: data.game_mode,
+            requiredTask: data.requiredTask,
+            requiredAmount: data.requiredAmount,
+            reward_id: data.reward_id,
+            createdAt: data.createdAt,
+            updatedAt: data.updatedAt,
+          },
+        };
+      }
+
       const findDoc = await this.achievementRepo.findById(id);
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `achievement:${findDoc.id}`,
+        JSON.stringify(findDoc),
+        'EX',
+        4 * 60 * 60,
+      );
 
       const data: AchmDocType = {
         id: findDoc.id,
@@ -47,7 +81,29 @@ export class AchievementService {
 
   async findByGameMode(id: string) {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `achievement:gamemode:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: AchievementDocument = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findDoc = await this.achievementRepo.findByGameMode(id);
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `achievement:gamemode:${id}`,
+        JSON.stringify(findDoc),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return { data: findDoc };
     } catch (error) {
@@ -186,6 +242,11 @@ export class AchievementService {
         updateAchievementDto,
       );
 
+      //remove old data from redis
+      await this.redis.del(`achievement:${id}`);
+      await this.redis.del(`achievement:all`);
+      await this.redis.del(`achievement:gamemode:${id}`);
+
       return updated;
     } catch (error) {
       console.log(error);
@@ -198,6 +259,11 @@ export class AchievementService {
       await this.findById(id);
 
       const deleted = await this.achievementRepo.delete(id);
+
+      //remove old data from redis
+      await this.redis.del(`achievement:${id}`);
+      await this.redis.del(`achievement:all`);
+      await this.redis.del(`achievement:gamemode:${id}`);
 
       return deleted;
     } catch (error) {
