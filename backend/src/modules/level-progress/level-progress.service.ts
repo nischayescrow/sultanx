@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
 import { LevelProgressRepository } from './repositories/level-progress.repository';
 import {
@@ -7,12 +11,14 @@ import {
 } from './dto/level-progress.dto';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 import { LevelProgressDoc } from './types/level-progress.type';
+import { UserService } from '../user/user.service';
 
 @Injectable()
 export class LevelProgressService {
   constructor(
     private readonly levelProgressRepo: LevelProgressRepository,
     private readonly rewardTrnxService: RewardTransactionService,
+    private readonly userService: UserService,
   ) {}
 
   async findById(id: string) {
@@ -104,6 +110,37 @@ export class LevelProgressService {
     } catch (error) {
       console.log(error);
       throw error;
+    }
+  }
+
+  async updatePlayerLevel(user_id: string) {
+    const findUser = await this.userService.findById(user_id);
+
+    if (!findUser || !findUser.data) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    if (
+      findUser.data.totalXp === undefined ||
+      findUser.data.level_target === undefined
+    ) {
+      console.log(
+        'findUser.data.totalXp, findUser.data.level_target not found!!',
+      );
+      return;
+    }
+
+    if (findUser.data.totalXp >= findUser.data.level_target) {
+      // const createdLevelUpTrxn = await this.create({
+      //   // user_id: '',
+      //   // prev_level: '',
+      //   // current_level: '',
+      //   // changed_at: '',
+      //   // reward_trnx_id: '',
+      // });
+
+      // const NEXT_TARGET =
+      //   CURR_XP + Math.round(BASE_XP * Math.pow(MULTIPLIER, CURR_LEVEL - 1));
     }
   }
 }

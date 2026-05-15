@@ -264,6 +264,7 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
+        level_target: findUser.data.level_target,
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
@@ -329,6 +330,7 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
+        level_target: findUser.data.level_target,
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
@@ -422,6 +424,7 @@ export class AuthService {
         totalDriftScore: findUser.data.totalDriftScore,
         rank: findUser.data.rank,
         level: findUser.data.level,
+        level_target: findUser.data.level_target,
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
@@ -531,6 +534,7 @@ export class AuthService {
         totalDriftScore: userData.user.totalDriftScore,
         rank: userData.user.rank,
         level: userData.user.level,
+        level_target: userData.user.level_target,
         tutorial_progress: userData.user.tutorial_progress,
         live_status: userData.user.live_status,
       };

@@ -8,6 +8,7 @@ import {
 } from './schemas/level-progress.schema';
 import { LevelProgressRepository } from './repositories/level-progress.repository';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
+import { UserModule } from '../user/user.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { RewardTransactionModule } from '../reward-transaction/reward-transactio
       { name: LevelProgress.name, schema: LevelProgressSchema },
     ]),
     RewardTransactionModule,
+    UserModule
   ],
   controllers: [LevelProgressController],
   providers: [LevelProgressService, LevelProgressRepository],

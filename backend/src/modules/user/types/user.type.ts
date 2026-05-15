@@ -18,6 +18,7 @@ export interface UserDocType {
   totalDriftScore?: number;
   rank?: PlayerRank;
   level?: number;
+  level_target?: number;
   acc_status?: UserAccStatus;
   live_status?: UserLiveStatus;
   tutorial_progress?: number;

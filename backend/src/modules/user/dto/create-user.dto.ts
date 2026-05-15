@@ -83,6 +83,10 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsNumber()
+  level_target?: number;
+
+  @IsOptional()
+  @IsNumber()
   tutorial_progress?: number;
 }
 
