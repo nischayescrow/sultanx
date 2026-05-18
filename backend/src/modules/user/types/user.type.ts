@@ -11,17 +11,17 @@ export interface UserDocType {
   auth_id?: string;
   auth_id_verified?: boolean;
   password?: string;
-  picture?: string;
-  avatar_id?: number;
-  totalCoins?: number;
-  totalXp?: number;
-  totalDriftScore?: number;
-  rank?: PlayerRank;
-  level?: number;
-  level_target?: number;
+  picture: string;
+  avatar_id: number;
+  totalCoins: number;
+  totalXp: number;
+  totalDriftScore: number;
+  rank: PlayerRank;
+  level: number;
+  level_target: number;
   acc_status?: UserAccStatus;
-  live_status?: UserLiveStatus;
-  tutorial_progress?: number;
+  live_status: UserLiveStatus;
+  tutorial_progress: number;
   createdAt?: Date;
   updatedAt?: Date;
 }

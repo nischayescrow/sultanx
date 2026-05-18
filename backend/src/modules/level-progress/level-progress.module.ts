@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { LevelProgressService } from './level-progress.service';
 import { LevelProgressController } from './level-progress.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -9,6 +9,8 @@ import {
 import { LevelProgressRepository } from './repositories/level-progress.repository';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 import { UserModule } from '../user/user.module';
+import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
+import { RewardModule } from '../reward/reward.module';
 
 @Module({
   imports: [
@@ -16,9 +18,13 @@ import { UserModule } from '../user/user.module';
       { name: LevelProgress.name, schema: LevelProgressSchema },
     ]),
     RewardTransactionModule,
-    UserModule
+    forwardRef(() => UserModule),
+    PlayerlevelModule,
+    RewardModule,
+    RewardTransactionModule,
   ],
   controllers: [LevelProgressController],
   providers: [LevelProgressService, LevelProgressRepository],
+  exports: [LevelProgressService],
 })
 export class LevelProgressModule {}

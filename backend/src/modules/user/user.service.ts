@@ -21,6 +21,7 @@ import { Server } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
+import { LevelProgressService } from '../level-progress/level-progress.service';
 
 @Injectable()
 export class UserService {
@@ -37,6 +38,8 @@ export class UserService {
     private readonly rewardProgressService: RewardProgressService,
     @Inject(forwardRef(() => AchievementProgressService))
     private readonly achmtProgressService: AchievementProgressService,
+    @Inject(forwardRef(() => LevelProgressService))
+    private readonly levelProgressService: LevelProgressService,
   ) {}
 
   async findById(
@@ -346,7 +349,11 @@ export class UserService {
         );
       }
 
-      const data: UserDocType = {
+      //remove data from redis
+      await this.redis.del(`userData:${updated.id}`);
+      await this.redis.del(`userData:auth_id:${updated.auth_id}`);
+
+      let data: UserDocType = {
         id: updated.id,
         first_name: updated.first_name,
         last_name: updated.last_name,
@@ -362,9 +369,29 @@ export class UserService {
         live_status: updated.live_status,
       };
 
-      //remove data from redis
-      await this.redis.del(`userData:${updated.id}`);
-      await this.redis.del(`userData:auth_id:${updated.auth_id}`);
+      //Update user level
+      if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
+        const levelUpRes =
+          await this.levelProgressService.updatePlayerLevel(id);
+
+        if (levelUpRes) {
+          data = {
+            id: levelUpRes.id,
+            first_name: levelUpRes.first_name,
+            last_name: levelUpRes.last_name,
+            picture: levelUpRes.picture,
+            avatar_id: levelUpRes.avatar_id,
+            totalCoins: levelUpRes.totalCoins,
+            totalXp: levelUpRes.totalXp,
+            totalDriftScore: levelUpRes.totalDriftScore,
+            rank: levelUpRes.rank,
+            level: levelUpRes.level,
+            level_target: levelUpRes.level_target,
+            tutorial_progress: levelUpRes.tutorial_progress,
+            live_status: levelUpRes.live_status,
+          };
+        }
+      }
 
       return {
         message: 'User updated successfully',

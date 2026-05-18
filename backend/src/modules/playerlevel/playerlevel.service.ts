@@ -63,6 +63,54 @@ export class PlayerlevelService {
     }
   }
 
+  async findByLevelNo(level: number) {
+    try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `playerLevelData:level:${level}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: PlayerLevelDocType = JSON.parse(getDataFromRedis);
+
+        return { data };
+      }
+
+      const findPlayerLevel = await this.playerLevelRepo.findByLevelNo(level);
+
+      // console.log('findById', findConfig);
+
+      if (!findPlayerLevel) {
+        throw new NotFoundException('Player level do not found!');
+      }
+
+      const data: PlayerLevelDocType = {
+        id: findPlayerLevel.id,
+        level: findPlayerLevel.level,
+        displayName: findPlayerLevel.displayName,
+        xpToLevel: findPlayerLevel.xpToLevel,
+        reward_id: findPlayerLevel.reward_id,
+        status: findPlayerLevel.status,
+      };
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `playerLevelData:level:${level}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findAll(limit: number = 10, page: number = 0) {
     try {
       const findPlayerLevels = await this.playerLevelRepo.findAll(limit, page);
