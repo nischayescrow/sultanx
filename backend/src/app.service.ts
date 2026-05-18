@@ -3,6 +3,7 @@ import { Inject, Injectable } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
 import { REDIS_CLIENT } from './modules/redis/redis.constant';
 import Redis from 'ioredis';
+import { I18nService } from 'nestjs-i18n';
 
 @Injectable()
 export class AppService {
@@ -10,13 +11,11 @@ export class AppService {
     @Inject(CACHE_MANAGER)
     private cacheManager: Cache,
     @Inject(REDIS_CLIENT) private redis: Redis,
+    private readonly i18n: I18nService,
   ) {}
 
   async getHello() {
-    await this.cacheManager.set('test1', 'testing...');
-    await this.redis.set('test2', 'testing...');
-
-    return 'Hello World!';
+    return this.i18n.t('test.HELLO', { lang: 'en' });
   }
 
   async getHello2() {

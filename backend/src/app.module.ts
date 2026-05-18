@@ -43,6 +43,8 @@ import { RewardModule } from './modules/reward/reward.module';
 import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
 import { RewardItemModule } from './modules/reward-item/reward-item.module';
 import { validate } from './config/env/env.validation';
+import { I18nModule } from 'nestjs-i18n';
+import path from 'path';
 
 @Module({
   imports: [
@@ -94,6 +96,13 @@ import { validate } from './config/env/env.validation';
     }),
     JwtModule.register({
       global: true,
+    }),
+    I18nModule.forRoot({
+      fallbackLanguage: 'en',
+      loaderOptions: {
+        path: path.join(__dirname, '/i18n/'),
+        watch: true,
+      },
     }),
     AuthModule,
     UserModule,
