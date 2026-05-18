@@ -42,10 +42,14 @@ import { AchievementProgressModule } from './modules/achievement-progress/achiev
 import { RewardModule } from './modules/reward/reward.module';
 import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
 import { RewardItemModule } from './modules/reward-item/reward-item.module';
+import { validate } from './config/env/env.validation';
 
 @Module({
   imports: [
-    ConfigModule.forRoot({ isGlobal: true }),
+    ConfigModule.forRoot({
+      validate,
+      isGlobal: true,
+    }),
     MongooseModule.forRoot(process.env.MONGODB_URI!, {
       onConnectionCreate: (connection: Connection) => {
         connection.on('connected', () => console.log('Connected to MongoDB!!'));

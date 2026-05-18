@@ -20,16 +20,13 @@ import {
 } from './types/achievement-progress.type';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
-import {
-  AchievementProgress,
-  AchmtProgressDoc,
-} from './schemas/achievement-progress.schema';
+import { AchmtProgressDoc } from './schemas/achievement-progress.schema';
 import { MatchPlayerDataDocument } from '../match-player-data/schemas/match-players-data.schema';
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
-import { AchievementDocument } from '../achievement/schemas/achievement.schema';
 import { RewardService } from '../reward/reward.service';
 import { RewardItemService } from '../reward-item/reward-item.service';
+import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 
 @Injectable()
 export class AchievementProgressService {
@@ -161,89 +158,65 @@ export class AchievementProgressService {
             String(doc.achievement_id),
           );
 
-          const reward = await this.rewardService.getRewardAndItem(
+          const getReward = await this.rewardService.getRewardAndItem(
             String(findAchmt.data.reward_id),
           );
 
-          if (!findAchmt.data.game_mode) {
-            const isGameModeExist = data.findIndex(
-              (mode) => mode.game_mode === 'lifetime',
-            );
+          const isAchmExist = data.findIndex(
+            (achm) => achm.name === findAchmt.data.name,
+          );
 
-            if (isGameModeExist !== -1) {
-              data[isGameModeExist].achievements.push({
-                name: findAchmt.data.name,
-                task: findAchmt.data.requiredTask,
-                requireAmount: findAchmt.data.requiredAmount,
-                progress: doc.progress,
-                reward_id: String(findAchmt.data.reward_id),
-                reward_type: reward.item.type,
-                isCompleted: doc.progress === findAchmt.data.requiredAmount,
-              });
-            } else {
-              data.push({
-                game_mode: 'lifetime',
-                achievements: [
-                  {
-                    name: findAchmt.data.name,
-                    task: findAchmt.data.requiredTask,
-                    requireAmount: findAchmt.data.requiredAmount,
-                    progress: doc.progress,
-                    reward_id: String(findAchmt.data.reward_id),
-                    reward_type: reward.item.type,
-                    isCompleted: doc.progress === findAchmt.data.requiredAmount,
-                  },
-                ],
-              });
-            }
+          if (isAchmExist !== -1) {
+            data[isAchmExist].achievements.push({
+              reward_id: String(findAchmt.data.reward_id),
+              reward_name:
+                getReward.reward.reward_type === RewardType.ITEM
+                  ? getReward.item.name
+                  : (getReward.reward.currency_name as string),
+              // reward_type: getReward.reward.reward_type,
+              progress: doc.progress,
+              requireAmount: findAchmt.data.requiredAmount,
+              isCompleted: doc.completedAt !== null,
+              isCurrent: false,
+            });
           } else {
-            const gameMode = await this.gamemodeService.findById(
-              String(findAchmt.data.game_mode),
-            );
-
-            const isGameModeExist = data.findIndex(
-              (mode) => mode.game_mode === gameMode.data.name,
-            );
-
-            if (isGameModeExist !== -1) {
-              data[isGameModeExist].achievements.push({
-                name: findAchmt.data.name,
-                task: findAchmt.data.requiredTask,
-                requireAmount: findAchmt.data.requiredAmount,
-                progress: doc.progress,
-                reward_id: String(findAchmt.data.reward_id),
-                reward_type: reward.item.type,
-                isCompleted: doc.progress === findAchmt.data.requiredAmount,
-              });
-            } else {
-              data.push({
-                game_mode: gameMode.data.name,
-                achievements: [
-                  {
-                    name: findAchmt.data.name,
-                    task: findAchmt.data.requiredTask,
-                    requireAmount: findAchmt.data.requiredAmount,
-                    progress: doc.progress,
-                    reward_id: String(findAchmt.data.reward_id),
-                    reward_type: reward.item.type,
-                    isCompleted: doc.progress === findAchmt.data.requiredAmount,
-                  },
-                ],
-              });
-            }
+            data.push({
+              name: findAchmt.data.name,
+              achievements: [
+                {
+                  reward_id: String(findAchmt.data.reward_id),
+                  reward_name:
+                    getReward.reward.reward_type === RewardType.ITEM
+                      ? getReward.item.name
+                      : (getReward.reward.currency_name as string),
+                  // reward_type: getReward.reward.reward_type,
+                  progress: doc.progress,
+                  requireAmount: findAchmt.data.requiredAmount,
+                  isCompleted: doc.progress === findAchmt.data.requiredAmount,
+                  isCurrent: doc.progress < findAchmt.data.requiredAmount,
+                },
+              ],
+              requiredTask: findAchmt.data.requiredTask,
+              achievement_type:
+                getReward.item.type ?? getReward.reward.currency_type,
+            });
           }
         }),
       );
 
-      data = data.map((doc) => {
-        const sorted = doc.achievements.sort(
-          (a, b) => a.requireAmount - b.requireAmount,
-        );
+      data.map((achm) => {
+        const achms = [...achm.achievements];
 
-        return {
-          game_mode: doc.game_mode,
-          achievements: sorted,
-        };
+        achms.sort((a, b) => a.requireAmount - b.requireAmount);
+
+        achms.some((ach) => {
+          if (!ach.isCompleted && ach.progress < ach.requireAmount) {
+            ach.isCurrent = true;
+            return true;
+          }
+        });
+
+        achm.achievements = [...achms];
       });
 
       // Store data in redis for 4 hr
@@ -502,12 +475,19 @@ export class AchievementProgressService {
                   String(achm.reward_id),
                 );
 
+                const isItem = reward.reward.reward_type === RewardType.ITEM;
+
                 userAchieved.push({
-                  name: achm.name,
+                  achm_name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
+                  reward_name: isItem
+                    ? reward.item.name
+                    : (reward.reward.currency_name as string),
                   reward_id: String(achm.reward_id),
-                  reward_type: reward.item.type,
+                  reward_type: isItem
+                    ? reward.item.type
+                    : (reward.reward.currency_type as RewardCurrType),
                 });
               }
             }
@@ -561,12 +541,19 @@ export class AchievementProgressService {
                   String(achm.reward_id),
                 );
 
+                const isItem = reward.reward.reward_type === RewardType.ITEM;
+
                 userAchieved.push({
-                  name: achm.name,
+                  achm_name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
+                  reward_name: isItem
+                    ? reward.item.name
+                    : (reward.reward.currency_name as string),
                   reward_id: String(achm.reward_id),
-                  reward_type: reward.item.type,
+                  reward_type: isItem
+                    ? reward.item.type
+                    : (reward.reward.currency_type as RewardCurrType),
                 });
               }
             }
@@ -622,12 +609,19 @@ export class AchievementProgressService {
                   String(achm.reward_id),
                 );
 
+                const isItem = reward.reward.reward_type === RewardType.ITEM;
+
                 userAchieved.push({
-                  name: achm.name,
+                  achm_name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
+                  reward_name: isItem
+                    ? reward.item.name
+                    : (reward.reward.currency_name as string),
                   reward_id: String(achm.reward_id),
-                  reward_type: reward.item.type,
+                  reward_type: isItem
+                    ? reward.item.type
+                    : (reward.reward.currency_type as RewardCurrType),
                 });
               }
             }
@@ -670,12 +664,19 @@ export class AchievementProgressService {
                   String(achm.reward_id),
                 );
 
+                const isItem = reward.reward.reward_type === RewardType.ITEM;
+
                 userAchieved.push({
-                  name: achm.name,
+                  achm_name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
+                  reward_name: isItem
+                    ? reward.item.name
+                    : (reward.reward.currency_name as string),
                   reward_id: String(achm.reward_id),
-                  reward_type: reward.item.type,
+                  reward_type: isItem
+                    ? reward.item.type
+                    : (reward.reward.currency_type as RewardCurrType),
                 });
               }
             }
@@ -727,12 +728,19 @@ export class AchievementProgressService {
                   String(achm.reward_id),
                 );
 
+                const isItem = reward.reward.reward_type === RewardType.ITEM;
+
                 userAchieved.push({
-                  name: achm.name,
+                  achm_name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
+                  reward_name: isItem
+                    ? reward.item.name
+                    : (reward.reward.currency_name as string),
                   reward_id: String(achm.reward_id),
-                  reward_type: reward.item.type,
+                  reward_type: isItem
+                    ? reward.item.type
+                    : (reward.reward.currency_type as RewardCurrType),
                 });
               }
             }
@@ -779,12 +787,19 @@ export class AchievementProgressService {
                   String(achm.reward_id),
                 );
 
+                const isItem = reward.reward.reward_type === RewardType.ITEM;
+
                 userAchieved.push({
-                  name: achm.name,
+                  achm_name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
+                  reward_name: isItem
+                    ? reward.item.name
+                    : (reward.reward.currency_name as string),
                   reward_id: String(achm.reward_id),
-                  reward_type: reward.item.type,
+                  reward_type: isItem
+                    ? reward.item.type
+                    : (reward.reward.currency_type as RewardCurrType),
                 });
               }
             }
@@ -830,13 +845,19 @@ export class AchievementProgressService {
                 const reward = await this.rewardService.getRewardAndItem(
                   String(achm.reward_id),
                 );
+                const isItem = reward.reward.reward_type === RewardType.ITEM;
 
                 userAchieved.push({
-                  name: achm.name,
+                  achm_name: achm.name,
                   task: achm.requiredTask,
                   requireAmount: achm.requiredAmount,
+                  reward_name: isItem
+                    ? reward.item.name
+                    : (reward.reward.currency_name as string),
                   reward_id: String(achm.reward_id),
-                  reward_type: reward.item.type,
+                  reward_type: isItem
+                    ? reward.item.type
+                    : (reward.reward.currency_type as RewardCurrType),
                 });
               }
             }
@@ -884,12 +905,19 @@ export class AchievementProgressService {
                 String(achm.reward_id),
               );
 
+              const isItem = reward.reward.reward_type === RewardType.ITEM;
+
               userAchieved.push({
-                name: achm.name,
+                achm_name: achm.name,
                 task: achm.requiredTask,
                 requireAmount: achm.requiredAmount,
+                reward_name: isItem
+                  ? reward.item.name
+                  : (reward.reward.currency_name as string),
                 reward_id: String(achm.reward_id),
-                reward_type: reward.item.type,
+                reward_type: isItem
+                  ? reward.item.type
+                  : (reward.reward.currency_type as RewardCurrType),
               });
             }
           }

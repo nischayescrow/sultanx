@@ -1,24 +1,29 @@
 import { ItemType } from '@/modules/reward-item/schemas/reward-item.schema';
+import {
+  RewardCurrType,
+  RewardType,
+} from '@/modules/reward/schemas/reward.schema';
 
 export interface UserAchivementsType {
-  game_mode: string;
+  name: string;
   achievements: {
-    id?: string;
-    name: string;
-    task: string;
-    requireAmount: number;
+    reward_id: string;
+    reward_name: string;
+    reward_type?: RewardType;
     progress: number;
-    reward_id?: string;
-    reward_type?: ItemType;
+    requireAmount: number;
     isCompleted?: boolean;
-    completedAt?: Date | null;
+    isCurrent: boolean;
   }[];
+  requiredTask: string;
+  achievement_type?: ItemType;
 }
 
 export interface CompletedAchmDoc {
-  name: string;
+  achm_name: string;
   task: string;
   requireAmount: number;
+  reward_name: string;
   reward_id: string;
-  reward_type: ItemType;
+  reward_type: ItemType | RewardCurrType;
 }
