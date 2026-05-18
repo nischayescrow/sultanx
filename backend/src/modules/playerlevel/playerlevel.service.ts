@@ -166,7 +166,7 @@ export class PlayerlevelService {
 
   async updateById(id: string, updatePlayerlevelDto: UpdatePlayerlevelDto) {
     try {
-      await this.findById(id);
+      const findLevel = await this.findById(id);
 
       if (updatePlayerlevelDto.level) {
         const findLevel = await this.playerLevelRepo.findByLevelNo(
@@ -188,6 +188,7 @@ export class PlayerlevelService {
 
       //Remove data from redis
       await this.redis.del(`playerLevelData:${id}`);
+      await this.redis.del(`playerLevelData:level:${findLevel.data.level}`);
 
       return {
         message: 'Player level updated successfully',
