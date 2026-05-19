@@ -4,7 +4,7 @@ export interface FeedbackQueDoc {
   id: string;
   question: string;
   question_type: FeedabackQuestionTypes;
-  options: Record<number, string>;
+  options?: Record<number, string>;
   isActive?: boolean;
   createdAt?: Date;
   updatedAt?: Date;

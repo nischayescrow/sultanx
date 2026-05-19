@@ -11,6 +11,7 @@ import {
   Controls,
   GameSetting,
   GameSettingDocument,
+  Language,
 } from '../schemas/game-setting.schema';
 import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
 import {
@@ -41,89 +42,131 @@ export class GameSettingRepository {
   async findByUserId(
     user_id: Types.ObjectId | string,
   ): Promise<GameSettingDocument | null> {
-    const isObjectId = isObjectIdOrHexString(user_id);
+    try {
+      const isObjectId = isObjectIdOrHexString(user_id);
 
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid user user_id!');
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid user_id!');
+      }
+
+      const findUser = await this.userService.findById(String(user_id), true);
+
+      // console.log('findByUserId-findUser: ', findUser);
+
+      if (!findUser || !findUser.data) {
+        return null;
+      }
+
+      const findSetting = await this.gameSettingModel.findOne(
+        {
+          user_id: findUser.data.id,
+        },
+        {
+          _id: 1,
+          user_id: 1,
+          gameplay: 1,
+          controls: 1,
+          graphics: 1,
+          sound: 1,
+        },
+      );
+
+      return findSetting;
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
+  }
 
-    const findUser = await this.userService.findById(String(user_id), true);
+  async getUserLang(user_id: Types.ObjectId | string): Promise<Language> {
+    try {
+      const findLangauge = await this.gameSettingModel
+        .findOne({
+          user_id,
+        })
+        .select(`gameplay.language`);
 
-    // console.log('findByUserId-findUser: ', findUser);
-
-    if (!findUser || !findUser.data) {
-      return null;
+      return findLangauge
+        ? findLangauge.gameplay.language
+        : (process.env.DEFAULT_LANGUAGE! as Language);
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
-
-    const findSetting = await this.gameSettingModel.findOne(
-      {
-        user_id: findUser.data.id,
-      },
-      {
-        _id: 1,
-        user_id: 1,
-        gameplay: 1,
-        controls: 1,
-        graphics: 1,
-        sound: 1,
-      },
-    );
-
-    return findSetting;
   }
 
   async findById(id: string): Promise<GameSettingDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
+    try {
+      const isObjectId = isObjectIdOrHexString(id);
 
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid user id!');
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid user id!');
+      }
+
+      const findSetting = await this.gameSettingModel.findOne(
+        {
+          _id: id,
+        },
+        {
+          _id: 1,
+          user_id: 1,
+          gameplay: 1,
+          controls: 1,
+          graphics: 1,
+          sound: 1,
+        },
+      );
+
+      return findSetting;
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
-
-    const findSetting = await this.gameSettingModel.findOne(
-      {
-        _id: id,
-      },
-      {
-        _id: 1,
-        user_id: 1,
-        gameplay: 1,
-        controls: 1,
-        graphics: 1,
-        sound: 1,
-      },
-    );
-
-    return findSetting;
   }
 
   async findAll(): Promise<GameSettingDocument[]> {
-    return await this.gameSettingModel.find({});
+    try {
+      return await this.gameSettingModel.find({});
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async update(
     id: string,
     data: UpdateGameSettingDto,
   ): Promise<GameSettingDocument | null> {
-    const findSetting = await this.findById(id);
+    try {
+      const findSetting = await this.findById(id);
 
-    if (!findSetting) {
-      return null;
+      if (!findSetting) {
+        return null;
+      }
+
+      const dotUpdate = toDotNotation(data);
+
+      const updatedGameSettings = await this.gameSettingModel.findByIdAndUpdate(
+        id,
+        { $set: dotUpdate },
+        { returnDocument: 'after' },
+      );
+
+      // console.log('updatedGameSettings: ', updatedGameSettings);
+
+      return updatedGameSettings;
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
-
-    const dotUpdate = toDotNotation(data);
-
-    const updatedGameSettings = await this.gameSettingModel.findByIdAndUpdate(
-      id,
-      { $set: dotUpdate },
-      { returnDocument: 'after' },
-    );
-
-    // console.log('updatedGameSettings: ', updatedGameSettings);
-
-    return updatedGameSettings;
   }
 
   async delete(id: string): Promise<GameSettingDocument | null> {
-    return await this.gameSettingModel.findByIdAndDelete(id);
+    try {
+      return await this.gameSettingModel.findByIdAndDelete(id);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 }

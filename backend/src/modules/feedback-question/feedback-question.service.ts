@@ -8,12 +8,16 @@ import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { FeedbackQueDoc } from './types/feedbackQue.type';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizationService } from '../localization/localization.service';
 
 @Injectable()
 export class FeedbackQuestionService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly feedbackQuestionRepo: FeedbackQuetionRepository,
+    private readonly gameSettService: GameSettingService,
+    private readonly localeService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -63,16 +67,36 @@ export class FeedbackQuestionService {
     }
   }
 
-  async findAll() {
+  async findAll(user_id: string) {
     try {
+      const userLang = await this.gameSettService.getUserLang(user_id);
+
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(`feedbackQueData:all`);
 
       if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
+        let data: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
 
-        return { data };
+        data = await Promise.all(
+          data.map(async (que) => ({
+            id: que.id,
+            question: await this.localeService.translate(
+              `feedbackQue.questions.${que.question}.question`,
+              userLang,
+            ),
+            question_type: que.question_type,
+            options: que.options
+              ? await this.localeService.translate(
+                  `feedbackQue.questions.${que.question}.options`,
+                  userLang,
+                )
+              : undefined,
+          })),
+        );
+
+        return {
+          data,
+        };
       }
 
       const findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
@@ -84,19 +108,29 @@ export class FeedbackQuestionService {
           data: [],
         };
       } else {
-        const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
-          id: que.id,
-          question: que.question,
-          question_type: que.question_type,
-          options: que.options,
-        }));
-
         //Store data in redis for 4 hr
         await this.redis.set(
           `feedbackQueData:all`,
-          JSON.stringify(data),
+          JSON.stringify(findQuestion.data),
           'EX',
           4 * 60 * 60,
+        );
+
+        const data: FeedbackQueDoc[] = await Promise.all(
+          findQuestion.data.map(async (que) => ({
+            id: que.id,
+            question: await this.localeService.translate(
+              `feedbackQue.questions.${que.question}.question`,
+              userLang,
+            ),
+            question_type: que.question_type,
+            options: que.options
+              ? await this.localeService.translate(
+                  `feedbackQue.questions.${que.question}.options`,
+                  userLang,
+                )
+              : undefined,
+          })),
         );
 
         return {

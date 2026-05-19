@@ -1,21 +1,24 @@
 import {
+  BadRequestException,
   forwardRef,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { GameSettingRepository } from './repositories/game-setting.repository';
-import { Types } from 'mongoose';
+import { isObjectIdOrHexString, Types } from 'mongoose';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
 import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
 import {
   DefaultGameSetting,
   GameSettingDocument,
+  Language,
 } from './schemas/game-setting.schema';
 import { UserService } from '../user/user.service';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { toDotNotation } from '@/utils/helperFunctions';
+import { GameModeDocType } from './types/gamemode.type';
 
 @Injectable()
 export class GameSettingService {
@@ -81,7 +84,7 @@ export class GameSettingService {
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: GameModeDocType = JSON.parse(getDataFromRedis);
 
         return { data };
       }
@@ -105,7 +108,7 @@ export class GameSettingService {
         return await this.findByUserId(user_id);
       }
 
-      const data: Partial<GameSettingDocument> & { id: string } = {
+      const data: GameModeDocType = {
         id: findSetting.id,
         user_id: findSetting.user_id,
         gameplay: findSetting.gameplay,
@@ -133,6 +136,45 @@ export class GameSettingService {
       return {
         data,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getUserLang(user_id: string): Promise<Language> {
+    try {
+      const isObjectId = isObjectIdOrHexString(user_id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid user_id!');
+      }
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `gameSettingData:user:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: GameModeDocType = JSON.parse(getDataFromRedis);
+
+        return data.gameplay.language;
+      } else {
+        await this.findByUserId(user_id);
+      }
+
+      const findUser = await this.userService.findById(user_id, true);
+
+      // console.log('findByUserId-findUser: ', findUser);
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
+
+      const findLang = await this.gameSettingRepo.getUserLang(user_id);
+
+      return findLang;
     } catch (error) {
       console.log(error);
       throw error;
@@ -216,5 +258,21 @@ export class GameSettingService {
       console.log(error);
       throw error;
     }
+  }
+
+  async seedSettings() {
+    const findUsers = await this.userService.findAll();
+
+    if (!findUsers || !findUsers.data) {
+      return;
+    }
+
+    await Promise.all(
+      findUsers.data.map(async (usr) => {
+        await this.create(usr.id, DefaultGameSetting);
+      }),
+    );
+
+    return { ok: true };
   }
 }

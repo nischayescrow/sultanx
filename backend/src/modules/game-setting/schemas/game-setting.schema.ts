@@ -13,21 +13,8 @@ export enum SpeedUnit {
 }
 
 export enum Language {
-  HINDI = 'hi',
   ENGLISH = 'en',
-  SPANISH = 'es',
-  FRENCH = 'fr',
-  GERMAN = 'de',
-  JAPANESE = 'ja',
-  KOREAN = 'ko',
-  PORTUGUESE = 'pt',
-  RUSSIAN = 'ru',
-  ITALIAN = 'it',
-  POLISH = 'pl',
-  TURKISH = 'tr',
   ARABIC = 'ar',
-  DUTCH = 'nl',
-  INDONESIAN = 'id',
 }
 
 export enum AccelerationPaddle {
@@ -81,11 +68,11 @@ export class GamePlay {
   @Prop({ type: Number, enum: SpeedUnit, default: SpeedUnit.KMP })
   speed_unit: number;
 
-  @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.OFF })
+  @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.ON })
   show_minimap: number;
 
   @Prop({ type: String, enum: Language, default: Language.ENGLISH })
-  language: string;
+  language: Language;
 }
 
 @Schema({
@@ -109,26 +96,26 @@ export class DriftTunning {
   _id: false,
 })
 export class Graphics {
-  @Prop({ type: Number, enum: GameQuality, default: GameQuality.MEDIUM })
+  @Prop({ type: Number, enum: GameQuality, default: GameQuality.HIGH })
   graphics_quality: number;
 
   @Prop({ type: Number, min: 0, max: 100, default: 50 })
   resolution: number;
 
-  @Prop({ type: Number, enum: GameFPS, default: GameFPS.MEDIUM })
+  @Prop({ type: Number, enum: GameFPS, default: GameFPS.HIGH })
   game_fps: number;
 
   @Prop({
     type: Number,
     enum: TextureResolution,
-    default: TextureResolution.MEDIUM,
+    default: TextureResolution.HIGH,
   })
   texture_resolution: number;
 
   @Prop({
     type: Number,
     enum: ShadowResolution,
-    default: ShadowResolution.MEDIUM,
+    default: ShadowResolution.HIGH,
   })
   shadow_resolution: number;
 
@@ -174,7 +161,7 @@ export class Controls {
   @Prop({
     type: Number,
     enum: GameControlType,
-    default: GameControlType.STEERING,
+    default: GameControlType.BUTTONS,
   })
   game_control_type: number;
 
@@ -235,7 +222,7 @@ export const GameSettingSchema = SchemaFactory.createForClass(GameSetting);
 export const DefaultGameSetting: CreateGameSettingDto = {
   gameplay: {
     speed_unit: 1,
-    show_minimap: 0,
+    show_minimap: 1,
     language: Language.ENGLISH,
   },
   controls: {
@@ -253,11 +240,11 @@ export const DefaultGameSetting: CreateGameSettingDto = {
     },
   },
   graphics: {
-    graphics_quality: 0,
+    graphics_quality: 2,
     resolution: 50,
-    game_fps: 0,
-    texture_resolution: 0,
-    shadow_resolution: 0,
+    game_fps: 2,
+    texture_resolution: 2,
+    shadow_resolution: 3,
     tone_map: 0,
     lut: 0,
     bloom: 0,

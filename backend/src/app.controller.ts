@@ -1,4 +1,4 @@
-import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
+import { Controller, Get, HttpCode, HttpStatus, Query } from '@nestjs/common';
 import { AppService } from './app.service';
 import { I18n } from 'nestjs-i18n';
 
@@ -15,9 +15,9 @@ export class AppController {
     };
   }
 
-  @Get()
+  @Get('greet')
   @HttpCode(HttpStatus.OK)
-  async greet() {
-    return this.appService.getHello();
+  async greet(@Query('lang') lang: 'en' | 'ar') {
+    return this.appService.getHello(lang);
   }
 }

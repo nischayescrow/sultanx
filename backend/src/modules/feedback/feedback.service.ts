@@ -53,7 +53,9 @@ export class FeedbackService {
           ) {
             let answers: string[] = [];
             findFeedback.questions[q].split(',').map((opt) => {
-              answers.push(findQuestion.data.options[opt]);
+              if (findQuestion.data.options) {
+                answers.push(findQuestion.data.options[opt]);
+              }
             });
 
             questions.push({
@@ -136,7 +138,9 @@ export class FeedbackService {
                 ) {
                   let answers: string[] = [];
                   fb.questions[q].split(',').map((opt) => {
-                    answers.push(findQuestion.data.options[opt]);
+                    if (findQuestion.data.options) {
+                      answers.push(findQuestion.data.options[opt]);
+                    }
                   });
 
                   questions.push({

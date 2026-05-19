@@ -13,7 +13,7 @@ export interface GameModeDoc {
 }
 
 export interface GameModeFindAllResType {
-  data: (Partial<GameModeDocument> & { id: string })[];
+  data: Partial<GameModeDoc>[];
   total: number;
   page: number;
   limit: number;

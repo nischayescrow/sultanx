@@ -1,0 +1,34 @@
+{
+  "questions": {
+    "What you like the most about game?": {
+      "question": "What you like the most about game?",
+      "options": {
+        "1": "Cars",
+        "2": "CityMaps",
+        "3": "Characters",
+        "4": "Music",
+        "5": "Logo"
+      }
+    },
+    "How was the game?": {
+      "question": "How was the game?",
+      "options": {
+        "1": "Bad",
+        "2": "Good",
+        "3": "Excellent",
+        "4": "Very Bad"
+      }
+    },
+    "What you do not like in Game?": {
+      "question": "What you do not like in Game?"
+    },
+    "What you like the most about game 2?": {
+      "question": "What you like the most about game 2?",
+      "options": {
+        "1": "Cars",
+        "2": "Maps",
+        "3": "Characters"
+      }
+    }
+  }
+}

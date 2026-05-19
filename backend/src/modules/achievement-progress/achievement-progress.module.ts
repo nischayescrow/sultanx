@@ -13,8 +13,9 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
 import { MatchHistoryModule } from '../match-history/match-history.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
 import { RewardModule } from '../reward/reward.module';
-import { RewardItem } from '../reward-item/schemas/reward-item.schema';
 import { RewardItemModule } from '../reward-item/reward-item.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -28,6 +29,8 @@ import { RewardItemModule } from '../reward-item/reward-item.module';
     forwardRef(() => MatchPlayerDataModule),
     RewardModule,
     RewardItemModule,
+    GameSettingModule,
+    LocalizationModule,
   ],
   controllers: [AchievementProgressController],
   providers: [AchievementProgressService, AchmtProgressRepository],

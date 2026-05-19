@@ -5,8 +5,10 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common';
 import { GamemodeService } from './gamemode.service';
+import type { Request } from 'express';
 
 @Controller('gamemode')
 export class GamemodeController {
@@ -14,7 +16,11 @@ export class GamemodeController {
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllGameMode(@Query('limit') limit: number, @Query('page') page: number) {
-    return this.gamemodeService.findAll(limit, page);
+  async findAllGameMode(
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+    @Req() req: Request,
+  ) {
+    return await this.gamemodeService.findAll(limit, page, false, req.user.id);
   }
 }

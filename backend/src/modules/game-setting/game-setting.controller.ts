@@ -60,4 +60,10 @@ export class GameSettingController {
   deleteById(@Param('id') id: string) {
     return this.gameSettingService.deleteById(id.trim());
   }
+
+  @Get('seed')
+  @HttpCode(HttpStatus.OK)
+  seedSettings() {
+    return this.gameSettingService.seedSettings();
+  }
 }

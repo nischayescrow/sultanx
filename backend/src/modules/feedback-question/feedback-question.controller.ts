@@ -9,8 +9,10 @@ import {
   HttpCode,
   HttpStatus,
   Query,
+  Req,
 } from '@nestjs/common';
 import { FeedbackQuestionService } from './feedback-question.service';
+import type { Request } from 'express';
 
 @Controller('feedback-question')
 export class FeedbackQuestionController {
@@ -19,8 +21,8 @@ export class FeedbackQuestionController {
   ) {}
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllGameMode() {
-    return this.feedbackQuestionService.findAll();
+  findAllGameMode(@Req() req: Request) {
+    return this.feedbackQuestionService.findAll(req.user.id);
   }
 
   @Get('find/:id')

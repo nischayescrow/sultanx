@@ -10,7 +10,6 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { CacheModule } from '@nestjs/cache-manager';
-import KeyvRedis, { createKeyv, Keyv } from '@keyv/redis';
 import { AuthModule } from './modules/auth/auth.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { JwtModule } from '@nestjs/jwt';
@@ -44,6 +43,7 @@ import { RewardTransactionModule } from './modules/reward-transaction/reward-tra
 import { RewardItemModule } from './modules/reward-item/reward-item.module';
 import { validate } from './config/env/env.validation';
 import { I18nModule } from 'nestjs-i18n';
+import { LocalizationModule } from './modules/localization/localization.module';
 import path from 'path';
 
 @Module({
@@ -63,37 +63,6 @@ import path from 'path';
         connection.on('error', (err) => console.log('MongoDB Error: ', err));
       },
     }),
-    CacheModule.registerAsync({
-      isGlobal: true,
-      imports: [ConfigModule],
-      inject: [ConfigService],
-      useFactory: async (config: ConfigService) => {
-        const keyv = createKeyv(config.get<string>('REDIS_URI'), {
-          namespace: 'driftgame-cache',
-          keyPrefixSeparator: ':',
-        });
-
-        keyv.ttl = config.get<number>('CACHE_TTL');
-
-        const redisClient = keyv.store.client;
-
-        redisClient.on('connect', () =>
-          console.log('Connecetd to Redis-Cache'),
-        );
-
-        redisClient.on('disconnect', () =>
-          console.log('Redis DB disconnected!!'),
-        );
-
-        redisClient.on('error', (err: any) =>
-          console.log('Redis DB error: ', err),
-        );
-
-        return {
-          stores: [keyv],
-        };
-      },
-    }),
     JwtModule.register({
       global: true,
     }),
@@ -103,6 +72,10 @@ import path from 'path';
         path: path.join(__dirname, '/i18n/'),
         watch: true,
       },
+      typesOutputPath: path.join(
+        __dirname,
+        '../src/i18n/types/i18n.generated.ts',
+      ),
     }),
     AuthModule,
     UserModule,
@@ -133,6 +106,7 @@ import path from 'path';
     RewardModule,
     RewardItemModule,
     RewardTransactionModule,
+    LocalizationModule,
   ],
   controllers: [AppController],
   providers: [AppService],
@@ -146,6 +120,7 @@ export class AppModule implements NestModule {
         { path: 'auth/signup/{*splat}', method: RequestMethod.ALL },
         { path: 'auth/refresh', method: RequestMethod.GET },
         { path: 'health', method: RequestMethod.GET },
+        { path: 'greet', method: RequestMethod.GET },
       )
       .forRoutes('*');
   }

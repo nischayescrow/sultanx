@@ -17,9 +17,6 @@ const EnvSchema = z.object({
   // # Google Local client
   GOOGLE_CLIENT_ID: z.string().min(1, 'Google client id is required!'),
   GOOGLE_CLIENT_SECRET: z.string().min(1, 'Google client secret is required!'),
-  GOOGLE_CLIENT_ID_ANDROID: z
-    .string()
-    .min(1, 'Google android client id is required!'),
 
   // # Tocken
   ACCESS_TOKEN_SECRET: z.string().min(1, 'Access token secret is required!'),
@@ -43,6 +40,9 @@ const EnvSchema = z.object({
   // #Player Level constants
   LEVEL_BASE_XP: z.string().min(1, 'Player Level base is required!'),
   LEVEL_MUTIPLIER: z.string().min(1, 'Player Level multiplier is required!'),
+
+  //#Langauge
+  DEFAULT_LANGUAGE: z.string().min(1, 'Default langauge is required!'),
 });
 
 export type EnvSchemaType = z.infer<typeof EnvSchema>;

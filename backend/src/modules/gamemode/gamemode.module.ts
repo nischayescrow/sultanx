@@ -4,12 +4,16 @@ import { GamemodeController } from './gamemode.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { GameMode, GameModeSchema } from './schemas/gameMode.schema';
 import { GameModeRepository } from './gamemode.repository';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: GameMode.name, schema: GameModeSchema },
     ]),
+    LocalizationModule,
+    GameSettingModule,
   ],
   controllers: [GamemodeController],
   providers: [GamemodeService, GameModeRepository],

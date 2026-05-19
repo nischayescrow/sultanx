@@ -1,0 +1,32 @@
+{
+  "modes": {
+    "FreeToPlay": {
+      "name": "Free To Play",
+      "purpose": "Compete with other players in an open multiplayer drift session and score as many drift points as possible."
+    },
+    "DriftDual": {
+      "name": "Drift Dual",
+      "purpose": "A 2-player drift battle where the driver with the higher drift score wins the competition."
+    },
+    "Eliminate": {
+      "name": "Eliminate",
+      "purpose": "Multiple players compete together, and every minute the driver with the lowest drift score is eliminated."
+    },
+    "City": {
+      "name": "City",
+      "purpose": "Take the diamond and drift for 2x points, but other players can chase you and steal it."
+    },
+    "Dune": {
+      "name": "Dune",
+      "purpose": "Race through the dunes with other players and see who can reach the farthest point before time runs out."
+    },
+    "CreateJoin": {
+      "name": "Create / Join",
+      "purpose": "Create a private room to play with friends or join an existing room for custom multiplayer matches."
+    },
+    "Training": {
+      "name": "Training",
+      "purpose": "Practice alone in training mode to improve your drifting skills, controls, and car handling without competition."
+    }
+  }
+}
