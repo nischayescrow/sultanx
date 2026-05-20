@@ -79,7 +79,7 @@ export class FeedbackQuestionService {
 
         data = await Promise.all(
           data.map(async (que) => ({
-            id: que.id,
+            id: que.id ?? que._id,
             question: await this.localeService.translate(
               `feedbackQue.questions.${que.question}.question`,
               userLang,
@@ -118,7 +118,7 @@ export class FeedbackQuestionService {
 
         const data: FeedbackQueDoc[] = await Promise.all(
           findQuestion.data.map(async (que) => ({
-            id: que.id,
+            id: que.id ?? que._id,
             question: await this.localeService.translate(
               `feedbackQue.questions.${que.question}.question`,
               userLang,

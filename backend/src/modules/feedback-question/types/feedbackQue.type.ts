@@ -1,7 +1,8 @@
 import { FeedabackQuestionTypes } from '../schemas/feedbackQue.schema';
 
 export interface FeedbackQueDoc {
-  id: string;
+  id?: string;
+  _id?: string;
   question: string;
   question_type: FeedabackQuestionTypes;
   options?: Record<number, string>;
