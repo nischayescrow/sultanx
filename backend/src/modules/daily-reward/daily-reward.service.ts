@@ -226,12 +226,23 @@ export class DailyRewardService {
   }
 
   async deleteDailyRewardCache(): Promise<void> {
-    const stream = this.redis.scanStream({
+    const stream1 = this.redis.scanStream({
       match: 'getDailyReward:user:*',
       count: 100,
     });
 
-    for await (const keys of stream) {
+    for await (const keys of stream1) {
+      if (!keys.length) continue;
+
+      await this.redis.unlink(...keys);
+    }
+
+    const stream2 = this.redis.scanStream({
+      match: 'dailyRewardData:*',
+      count: 100,
+    });
+
+    for await (const keys of stream2) {
       if (!keys.length) continue;
 
       await this.redis.unlink(...keys);
