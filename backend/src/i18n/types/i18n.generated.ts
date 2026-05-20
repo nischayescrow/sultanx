@@ -22,11 +22,11 @@ export type I18nTranslations = {
                 "name": string;
                 "requiredTask": string;
                 "reward_name": {
-                    "1": string;
+                    "2": string;
+                    "5": string;
                     "10": string;
+                    "20": string;
                     "50": string;
-                    "200": string;
-                    "500": string;
                 };
             };
             "Last of the Champions": {
@@ -55,9 +55,9 @@ export type I18nTranslations = {
                 "name": string;
                 "requiredTask": string;
                 "reward_name": {
-                    "1": string;
                     "10": string;
                     "50": string;
+                    "100": string;
                     "200": string;
                     "500": string;
                 };
@@ -77,39 +77,29 @@ export type I18nTranslations = {
                 "name": string;
                 "requiredTask": string;
                 "reward_name": {
-                    "1": string;
-                    "10": string;
-                    "50": string;
-                    "200": string;
-                    "500": string;
+                    "100000": string;
+                    "500000": string;
+                    "1000000": string;
+                    "2000000": string;
+                    "5000000": string;
                 };
             };
             "Master of the Dirham": {
                 "name": string;
                 "requiredTask": string;
                 "reward_name": {
-                    "1": string;
-                    "10": string;
-                    "50": string;
-                    "200": string;
-                    "500": string;
+                    "5000": string;
+                    "25000": string;
+                    "100000": string;
+                    "500000": string;
+                    "1000000": string;
                 };
             };
         };
     };
     "feedbackQue": {
         "questions": {
-            "What you like the most about game?": {
-                "question": string;
-                "options": {
-                    "1": string;
-                    "2": string;
-                    "3": string;
-                    "4": string;
-                    "5": string;
-                };
-            };
-            "How was the game?": {
+            "What you like about game?": {
                 "question": string;
                 "options": {
                     "1": string;
@@ -118,15 +108,13 @@ export type I18nTranslations = {
                     "4": string;
                 };
             };
-            "What you do not like in Game?": {
-                "question": string;
-            };
-            "What you like the most about game 2?": {
+            "How you rate the game?": {
                 "question": string;
                 "options": {
                     "1": string;
                     "2": string;
                     "3": string;
+                    "4": string;
                 };
             };
         };
