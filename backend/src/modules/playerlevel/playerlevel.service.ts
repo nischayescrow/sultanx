@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  forwardRef,
   Inject,
   Injectable,
   NotFoundException,
@@ -16,6 +17,7 @@ export class PlayerlevelService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly playerLevelRepo: PlayerLevelRepository,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
 

@@ -125,7 +125,7 @@ export class UserDailyRewardService {
   async claimReward(user_id: string) {
     const userProgress = await this.rewardProgressService.findByUserId(user_id);
 
-    // console.log('userProgress: ', userProgress.data);
+    console.log('userProgress: ', userProgress.data);
 
     const getRewardData = await this.dailyRewardService.findByDay(
       userProgress.data.cycle_id,

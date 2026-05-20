@@ -47,7 +47,7 @@ export class RewardProgressService {
       }
 
       const data: RewardProgressDoc = {
-        id: findDoc.id,
+        id: findDoc.id ?? findDoc._id,
         user_id: String(findDoc.user_id),
         cycle_id: String(findDoc.cycle_id),
         claimState: findDoc.claimState,
@@ -94,7 +94,7 @@ export class RewardProgressService {
       }
 
       const data: RewardProgressDoc = {
-        id: findDoc.id,
+        id: findDoc.id ?? findDoc._id,
         user_id: String(findDoc.user_id),
         cycle_id: String(findDoc.cycle_id),
         claimState: findDoc.claimState,

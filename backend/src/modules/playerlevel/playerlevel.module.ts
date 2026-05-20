@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { PlayerlevelService } from './playerlevel.service';
 import { PlayerlevelController } from './playerlevel.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -11,7 +11,7 @@ import { UserModule } from '../user/user.module';
     MongooseModule.forFeature([
       { name: PlayerLevel.name, schema: PlayerLevelSchema },
     ]),
-    UserModule,
+    forwardRef(() => UserModule),
   ],
   controllers: [PlayerlevelController],
   providers: [PlayerlevelService, PlayerLevelRepository],
