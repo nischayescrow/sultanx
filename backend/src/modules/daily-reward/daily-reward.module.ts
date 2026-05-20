@@ -15,6 +15,8 @@ import { RewardTransactionModule } from '../reward-transaction/reward-transactio
 import { RewardItemModule } from '../reward-item/reward-item.module';
 import { UserDailyRewardService } from './userDailyRewardService.service';
 import { RewardModule } from '../reward/reward.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -26,6 +28,8 @@ import { RewardModule } from '../reward/reward.module';
     RewardModule,
     RewardItemModule,
     RewardTransactionModule,
+    GameSettingModule,
+    LocalizationModule
   ],
   controllers: [DailyRewardController],
   providers: [
@@ -34,6 +38,7 @@ import { RewardModule } from '../reward/reward.module';
     DailyRewardRepository,
     RewardProgressRepository,
     UserDailyRewardService,
+    
   ],
   exports: [DailyRewardService, RewardProgressService],
 })

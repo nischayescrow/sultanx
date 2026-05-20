@@ -7,3 +7,5 @@ export const WeekDay: string[] = [
   'Friday',
   'Saturday',
 ];
+
+export const GameLangauges = ['en', 'ar'];

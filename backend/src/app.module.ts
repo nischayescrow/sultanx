@@ -72,10 +72,7 @@ import path from 'path';
         path: path.join(__dirname, '/i18n/'),
         watch: true,
       },
-      typesOutputPath: path.join(
-        __dirname,
-        '../src/i18n/types/i18n.generated.ts',
-      ),
+      typesOutputPath: path.join(__dirname, '/i18n/types/i18n.generated.ts'),
     }),
     AuthModule,
     UserModule,

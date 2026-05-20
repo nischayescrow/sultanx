@@ -7,7 +7,7 @@ import {
 import { DailyRewardService } from './daily-reward.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
-import { WeekDay } from '@/utils/Constants';
+import { WeekDay } from '@/constants/Constants';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 import { RewardService } from '../reward/reward.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
@@ -15,6 +15,8 @@ import { RewardItemService } from '../reward-item/reward-item.service';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transaction.dto';
 import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizationService } from '../localization/localization.service';
 
 @Injectable()
 export class UserDailyRewardService {
@@ -26,6 +28,8 @@ export class UserDailyRewardService {
     private readonly rewardService: RewardService,
     private readonly rewardTrxnService: RewardTransactionService,
     private readonly rewardItemService: RewardItemService,
+    private readonly gameSettService: GameSettingService,
+    private readonly localeService: LocalizationService,
   ) {}
 
   async getUserRewardProgress(user_id: string) {
@@ -44,6 +48,8 @@ export class UserDailyRewardService {
 
   async getDailyReward(user_id: string) {
     try {
+      const userLang = await this.gameSettService.getUserLang(user_id);
+
       let TODAY = new Date(Date.now());
       TODAY.setUTCHours(0, 0, 0, 0);
 
@@ -65,7 +71,10 @@ export class UserDailyRewardService {
 
           return {
             day: inx + 1,
-            dayTitle: WeekDay[rw.date.getDay()],
+            dayTitle: await this.localeService.translate(
+              `dailyReward.days.${WeekDay[rw.date.getDay()]}`,
+              userLang,
+            ),
             reward_type: findReward.data.reward_type,
             item_id: findReward.data.id,
             amount: findReward.data.quantity,
