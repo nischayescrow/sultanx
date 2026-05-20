@@ -265,6 +265,14 @@ export class FriendReqService {
     payload: { sender_id: string; receiver_id: string },
   ) {
     try {
+      if (payload.sender_id === payload.receiver_id) {
+        client.emit('message', {
+          status: 400,
+          message: 'User can not send request himself!',
+        });
+        return;
+      }
+
       const sender = await this.userService.findById(payload.sender_id, false);
 
       if (!sender || !sender.data) {

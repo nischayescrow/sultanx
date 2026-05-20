@@ -237,10 +237,22 @@ export class RecentPlayerService {
       }
 
       if (currRecentPlayers.data.length === MAX_RECENT_PLAYERS_ALLOWED) {
-        const lastPlayer =
+        const lastDoc =
           currRecentPlayers.data[currRecentPlayers.data.length - 1];
 
-        await this.deleteById(lastPlayer.id);
+        let lastPlayerId: string = '';
+
+        if (String(lastDoc.recent_player_id) === user_id) {
+          lastPlayerId = String(lastDoc.user_id);
+        } else {
+          lastPlayerId = String(lastDoc.recent_player_id);
+        }
+
+        const lastPlayerRecPlys = await this.getCurrRecentPlayers(lastPlayerId);
+
+        if (lastPlayerRecPlys.data.length === MAX_RECENT_PLAYERS_ALLOWED) {
+          await this.deleteById(lastDoc.id);
+        }
       }
 
       await this.recentPlayerRepo.create({ user_id, ...createRecentPlayerDto });

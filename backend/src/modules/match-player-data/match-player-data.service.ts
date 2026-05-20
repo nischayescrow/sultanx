@@ -545,9 +545,8 @@ export class MatchPlayerDataService {
             (updateMatchHistoryDto.drift_score as number),
         });
 
+        //<==================== Update leaderboards ====================>
         // console.log('Updating the user leaderboard...');
-
-        //update all leaderboards
         await this.leaderboardService.updateUserLeaderBoards({
           user_id,
           game_mode: String(findMatch.data.game_mode),
@@ -563,16 +562,13 @@ export class MatchPlayerDataService {
       );
 
       if (players && players.length > 0) {
-        const activePlayers = players.filter(
-          (ply) =>
-            ((ply.updatedAt as Date) > (findPlayer.createdAt as Date) ||
-              !ply.finished) &&
-            String(ply.user_id) !== user_id,
+        const otherPlayers = players.filter(
+          (ply) => String(ply.user_id) !== user_id,
         );
 
-        if (activePlayers.length >= 1) {
+        if (otherPlayers.length >= 1) {
           await Promise.all(
-            activePlayers.map(async (pl) => {
+            otherPlayers.map(async (pl) => {
               await this.recentPlayerService.create(user_id, {
                 recent_player_id: String(pl.user_id),
                 recent_activity: RecentActivityType.MATCH,
