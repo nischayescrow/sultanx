@@ -9,12 +9,14 @@ import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import { PlayerLevelDocType } from './types/playerLevel.type';
+import { UserService } from '../user/user.service';
 
 @Injectable()
 export class PlayerlevelService {
   constructor(
-    private readonly playerLevelRepo: PlayerLevelRepository,
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly playerLevelRepo: PlayerLevelRepository,
+    private readonly userService: UserService,
   ) {}
 
   async findById(id: string, all: boolean = false) {
@@ -149,5 +151,21 @@ export class PlayerlevelService {
       console.log(error);
       throw error;
     }
+  }
+
+  async seedUserLevel() {
+    const findUsers = await this.userService.findAll();
+
+    if (!findUsers || !findUsers.data) {
+      return;
+    }
+
+    await Promise.all(
+      findUsers.data.map(async (usr) => {
+        await this.userService.updateById(usr.id, { level: 1 });
+      }),
+    );
+
+    return { ok: true };
   }
 }

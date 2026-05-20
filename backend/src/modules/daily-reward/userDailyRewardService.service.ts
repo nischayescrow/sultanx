@@ -196,6 +196,10 @@ export class UserDailyRewardService {
       });
     }
 
+    //remove data from redis
+    await this.redis.del(`getDailyReward:user:${user_id}`);
+    await this.redis.del(`dailyRewardProgressData:user:${user_id}`);
+
     return { message: 'Reward claimed successfully!' };
   }
 
