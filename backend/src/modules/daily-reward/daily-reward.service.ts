@@ -1,6 +1,7 @@
 import {
   BadGatewayException,
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -13,10 +14,13 @@ import {
 import { RewardDayDoc, RewardDoc } from './types/daily-reward.type';
 import { FormateDate, GetUTCDate } from '@/utils/helperFunctions';
 import { RewardService } from '../reward/reward.service';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class DailyRewardService {
   constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly dailyRewardRepo: DailyRewardRepository,
     private readonly rewardService: RewardService,
   ) {}
@@ -221,6 +225,19 @@ export class DailyRewardService {
     }
   }
 
+  async deleteDailyRewardCache(): Promise<void> {
+    const stream = this.redis.scanStream({
+      match: 'getDailyReward:user:*',
+      count: 100,
+    });
+
+    for await (const keys of stream) {
+      if (!keys.length) continue;
+
+      await this.redis.unlink(...keys);
+    }
+  }
+
   async updateById(id: string, updateDailyRewardDto: UpdateDailyRewardDto) {
     try {
       const findDoc = await this.findById(id);
@@ -271,6 +288,9 @@ export class DailyRewardService {
       console.log('updateDailyRewardDto: ', updateDailyRewardDto);
 
       await this.dailyRewardRepo.update(id, updateDailyRewardDto);
+
+      //remove data from redis
+      await this.deleteDailyRewardCache();
 
       return {
         status: true,
