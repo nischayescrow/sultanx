@@ -12,9 +12,9 @@
     "How you rate the game?": {
       "question": "How you rate the game?",
       "options": {
-        "1": "Bad",
-        "2": "Good",
-        "3": "Very Good",
+        "1": "Good",
+        "2": "Very Good",
+        "3": "Bad",
         "4": "Very Bad"
       }
     }

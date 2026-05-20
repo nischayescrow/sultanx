@@ -1,17 +1,39 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
-import { RewardDay } from './schemas/daily-reward.schema';
+import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
 import { RewardDoc } from './types/daily-reward.type';
 import { GetCurrentWeek } from '@/utils/helperFunctions';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class DailyRewardService {
-  constructor(private readonly dailyRewardRepo: DailyRewardRepository) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly dailyRewardRepo: DailyRewardRepository,
+  ) {}
 
   // <====================== Daily rewards ======================>
   async findById(id: string) {
     try {
-      const findDoc = await this.dailyRewardRepo.findById(id);
+      let findDoc: DailyRewardDocument | null = null;
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`dailyRewardData:${id}`);
+
+      if (getDataFromRedis) {
+        findDoc = JSON.parse(getDataFromRedis);
+      } else {
+        findDoc = await this.dailyRewardRepo.findById(id);
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `dailyRewardData:${id}`,
+          JSON.stringify(findDoc),
+          'EX',
+          4 * 60 * 60,
+        );
+      }
 
       // console.log('findById', findDoc);
 
@@ -50,7 +72,26 @@ export class DailyRewardService {
 
   async getActiveCycle() {
     try {
-      const findDoc = await this.dailyRewardRepo.getActiveOne();
+      let findDoc: DailyRewardDocument | null = null;
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `dailyRewardData:currentCycle`,
+      );
+
+      if (getDataFromRedis) {
+        findDoc = JSON.parse(getDataFromRedis);
+      } else {
+        findDoc = await this.dailyRewardRepo.getActiveOne();
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `dailyRewardData:currentCycle`,
+          JSON.stringify(findDoc),
+          'EX',
+          4 * 60 * 60,
+        );
+      }
 
       // console.log('getActiveCycle-findById', findDoc);
 
@@ -59,20 +100,22 @@ export class DailyRewardService {
       }
 
       const { weekStartAt, weekEndAt } = GetCurrentWeek(
-        findDoc.startDate,
-        findDoc.endDate,
+        new Date(findDoc.startDate),
+        new Date(findDoc.endDate),
       );
 
-      console.log('weekStartAt', weekStartAt, 'weekEndAt', weekEndAt);
+      // console.log('weekStartAt', weekStartAt, 'weekEndAt', weekEndAt);
 
       const rewards: RewardDay[] = findDoc.rewards.filter(
-        (rwd) => rwd.date >= weekStartAt && rwd.date <= weekEndAt,
+        (rwd) =>
+          new Date(rwd.date).getTime() >= new Date(weekStartAt).getTime() &&
+          new Date(rwd.date).getTime() <= new Date(weekEndAt).getTime(),
       );
 
       // console.log('filtered-rewards', rewards);
 
       const data: RewardDoc = {
-        id: findDoc.id,
+        id: findDoc.id ?? findDoc._id,
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,

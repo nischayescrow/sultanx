@@ -1,3 +1,4 @@
+import { RewardType } from '@/modules/reward/schemas/reward.schema';
 import { RewardDay } from '../schemas/daily-reward.schema';
 
 // export type RewardDayDoc = {
@@ -40,3 +41,13 @@ export type RewardProgressDoc = {
   createdAt?: Date;
   updatedAt?: Date;
 };
+
+export interface UserDailyRewardsType {
+  day: number;
+  dayTitle: string;
+  reward_type: RewardType;
+  item_id: string;
+  amount: number;
+  isClaimed: any;
+  isCurrentDay: boolean;
+}

@@ -17,10 +17,14 @@ import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transactio
 import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
+import { UserDailyRewardsType } from './types/daily-reward.type';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class UserDailyRewardService {
   constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly dailyRewardService: DailyRewardService,
     private readonly rewardProgressService: RewardProgressService,
     @Inject(forwardRef(() => UserService))
@@ -48,40 +52,65 @@ export class UserDailyRewardService {
 
   async getDailyReward(user_id: string) {
     try {
+      let data: UserDailyRewardsType[] = [];
       const userLang = await this.gameSettService.getUserLang(user_id);
 
-      let TODAY = new Date(Date.now());
-      TODAY.setUTCHours(0, 0, 0, 0);
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `getDailyReward:user:${user_id}`,
+      );
 
-      // console.log('TODAY: ', TODAY);
+      if (getDataFromRedis) {
+        data = JSON.parse(getDataFromRedis);
+      } else {
+        let TODAY = new Date(Date.now());
+        TODAY.setUTCHours(0, 0, 0, 0);
 
-      const dailyRewards = await this.dailyRewardService.getActiveCycle();
+        // console.log('TODAY: ', TODAY);
 
-      // console.log('dailyRewards: ', JSON.stringify(dailyRewards));
+        const dailyRewards = await this.dailyRewardService.getActiveCycle();
 
-      const dailyProgress = await this.getUserRewardProgress(user_id);
+        // console.log('dailyRewards: ', JSON.stringify(dailyRewards));
 
-      // console.log('dailyProgress: ', dailyProgress);
+        const dailyProgress = await this.getUserRewardProgress(user_id);
 
-      const data = await Promise.all(
-        dailyRewards.data.rewards.map(async (rw, inx) => {
-          const findReward = await this.rewardService.findById(
-            String(rw.reward_id),
-          );
+        // console.log('dailyProgress: ', dailyProgress);
 
-          return {
-            day: inx + 1,
-            dayTitle: await this.localeService.translate(
-              `dailyReward.days.${WeekDay[rw.date.getDay()]}`,
-              userLang,
-            ),
-            reward_type: findReward.data.reward_type,
-            item_id: findReward.data.id,
-            amount: findReward.data.quantity,
-            isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
-            isCurrentDay: dailyProgress.data.currentDay === inx + 1,
-          };
-        }),
+        data = await Promise.all(
+          dailyRewards.data.rewards.map(async (rw, inx) => {
+            const findReward = await this.rewardService.findById(
+              String(rw.reward_id),
+            );
+
+            return {
+              day: inx + 1,
+              dayTitle: WeekDay[new Date(rw.date).getDay()],
+              reward_type: findReward.data.reward_type,
+              item_id: findReward.data.id,
+              amount: findReward.data.quantity,
+              isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
+              isCurrentDay: dailyProgress.data.currentDay === inx + 1,
+            };
+          }),
+        );
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `getDailyReward:user:${user_id}`,
+          JSON.stringify(data),
+          'EX',
+          4 * 60 * 60,
+        );
+      }
+
+      data = await Promise.all(
+        data.map(async (doc) => ({
+          ...doc,
+          dayTitle: await this.localeService.translate(
+            `dailyReward.days.${doc.dayTitle}`,
+            userLang,
+          ),
+        })),
       );
 
       return {

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { RewardProgressRepository } from './repository/reward-progress.repository';
 import {
   CreateRewardProgressDto,
@@ -6,10 +6,14 @@ import {
 } from './dto/create-reward-progress.dto';
 import { RewardProgressDoc } from './types/daily-reward.type';
 import { DailyRewardService } from './daily-reward.service';
+import { RewardProgressDocument } from './schemas/reward-progress.schema';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
 
 @Injectable()
 export class RewardProgressService {
   constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly rewardProgressRepo: RewardProgressRepository,
     private readonly dailyRewardService: DailyRewardService,
   ) {}
@@ -17,7 +21,26 @@ export class RewardProgressService {
   // <====================== Rewards progress ======================>
   async findById(id: string) {
     try {
-      const findDoc = await this.rewardProgressRepo.findById(id);
+      let findDoc: RewardProgressDocument | null = null;
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `dailyRewardProgressData:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        findDoc = JSON.parse(getDataFromRedis);
+      } else {
+        findDoc = await this.rewardProgressRepo.findById(id);
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `dailyRewardProgressData:${id}`,
+          JSON.stringify(findDoc),
+          'EX',
+          4 * 60 * 60,
+        );
+      }
 
       if (!findDoc) {
         throw new NotFoundException('Reward progress document do not found!');
@@ -45,7 +68,26 @@ export class RewardProgressService {
 
   async findByUserId(user_id: string, timestamps: boolean = false) {
     try {
-      const findDoc = await this.rewardProgressRepo.findByUserId(user_id);
+      let findDoc: RewardProgressDocument | null = null;
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `dailyRewardProgressData:user:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        findDoc = JSON.parse(getDataFromRedis);
+      } else {
+        findDoc = await this.rewardProgressRepo.findByUserId(user_id);
+
+        //Store data in redis for 4 hr
+        await this.redis.set(
+          `dailyRewardProgressData:user:${user_id}`,
+          JSON.stringify(findDoc),
+          'EX',
+          4 * 60 * 60,
+        );
+      }
 
       if (!findDoc) {
         throw new NotFoundException('Reward progress document do not found!');
@@ -128,6 +170,12 @@ export class RewardProgressService {
         updateRewardProgressDto,
       );
 
+      // Remove data from redis
+      await this.redis.del(`dailyRewardProgressData:${id}`);
+      await this.redis.del(
+        `dailyRewardProgressData:user:${findDoc.data.user_id}`,
+      );
+
       return updated;
     } catch (error) {
       console.log(error);
@@ -144,6 +192,12 @@ export class RewardProgressService {
       }
 
       await this.rewardProgressRepo.delete(id);
+
+      // Remove data from redis
+      await this.redis.del(`dailyRewardProgressData:${id}`);
+      await this.redis.del(
+        `dailyRewardProgressData:user:${findDoc.data.user_id}`,
+      );
 
       return {
         message: 'Reward progress document deleted successfully',
@@ -218,7 +272,7 @@ export class RewardProgressService {
               updatedData.claimedToday = false;
             }
 
-            await this.rewardProgressRepo.update(doc.id, updatedData);
+            await this.updateById(doc.id, updatedData);
           }),
         );
       }
