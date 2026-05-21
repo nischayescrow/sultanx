@@ -7,8 +7,8 @@ export enum RewardType {
 }
 
 export enum RewardCurrType {
-  COIN = 0,
-  TICKET = 1,
+  COIN = 'coin',
+  TICKET = 'ticket',
 }
 
 @Schema({ _id: false })
@@ -16,7 +16,7 @@ export class RewardCurrency {
   @Prop({ type: String, required: true })
   name: string;
 
-  @Prop({ type: Number, enum: RewardCurrType, required: true })
+  @Prop({ type: String, enum: RewardCurrType, required: true })
   type: RewardCurrType;
 }
 
@@ -35,6 +35,9 @@ export class Reward {
   currency?: RewardCurrency;
 
   @Prop({ type: Number, required: true })
+  image_no: number;
+
+  @Prop({ type: Number, required: true })
   quantity: number;
 
   @Prop({ type: Boolean, default: false })
@@ -46,7 +49,7 @@ export class Reward {
   @Prop({ type: Date, default: null })
   expiresAt: Date;
 
-  @Prop({ type: Boolean, default: true })
+  @Prop({ type: Boolean, default: false })
   isActive: boolean;
 
   createdAt: Date;

@@ -33,10 +33,12 @@ import dayjs from "dayjs";
 import {
   AddMainRewardSchema,
   EditMainRewardSchema,
+  RewardCurrType,
   type AddMainRewardSchemaType,
   type EditMainRewardSchemaType,
 } from "../features/reward/schemas/reward.schema";
 import type { RewardDocType } from "../features/reward/reward.type";
+import { CapitalizeIt } from "../utils/helperFunctions";
 
 const Reward = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -87,6 +89,14 @@ const Reward = () => {
       ),
     },
     {
+      field: "image_no",
+      headerName: "Image No.",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 100,
+    },
+    {
       field: "item_id",
       headerName: "Item id",
       type: "string",
@@ -125,13 +135,6 @@ const Reward = () => {
       headerAlign: "left",
       align: "left",
       width: 150,
-      renderCell: ({ value }) => (
-        <>
-          {value === 0 && <p>Coin</p>}
-
-          {value === 1 && <p>Ticket</p>}
-        </>
-      ),
     },
     {
       field: "quantity",
@@ -280,7 +283,8 @@ const Reward = () => {
       reward_type: -1,
       item_id: "",
       currency_name: "",
-      currency_type: -1,
+      currency_type: "",
+      image_no: "",
       quantity: "",
       isConsumable: false,
       isTradable: false,
@@ -293,7 +297,7 @@ const Reward = () => {
   useEffect(() => {
     if (rewardType === 0) {
       addRewardSetVal("currency_name", "");
-      addRewardSetVal("currency_type", -1);
+      addRewardSetVal("currency_type", "");
     } else {
       addRewardSetVal("item_id", "");
     }
@@ -315,6 +319,7 @@ const Reward = () => {
 
     const payload: RewardDocType = {
       reward_type: data.reward_type,
+      image_no: data.image_no,
       quantity: data.quantity,
       isConsumable: data.isConsumable,
       isTradable: data.isTradable,
@@ -328,7 +333,7 @@ const Reward = () => {
     if (payload.reward_type === 1) {
       payload.currency = {
         name: data.currency_name as string,
-        type: data.currency_type as number,
+        type: data.currency_type as string,
       };
     }
 
@@ -367,7 +372,8 @@ const Reward = () => {
       reward_type: -1,
       item_id: "",
       currency_name: "",
-      currency_type: -1,
+      currency_type: "",
+      image_no: "",
       quantity: "",
       isConsumable: false,
       isTradable: false,
@@ -381,7 +387,7 @@ const Reward = () => {
   useEffect(() => {
     if (editRewardType === 0) {
       editRewardSetVal("currency_name", "");
-      editRewardSetVal("currency_type", -1);
+      editRewardSetVal("currency_type", "");
     } else {
       editRewardSetVal("item_id", "");
     }
@@ -405,6 +411,7 @@ const Reward = () => {
           editRewardSetVal("currency_type", fetchItem.data.data.currency_type);
         }
 
+        editRewardSetVal("image_no", fetchItem.data.data.image_no);
         editRewardSetVal("quantity", fetchItem.data.data.quantity);
         editRewardSetVal("isConsumable", fetchItem.data.data.isConsumable);
         editRewardSetVal("isTradable", fetchItem.data.data.isTradable);
@@ -441,6 +448,7 @@ const Reward = () => {
 
     const payload: RewardDocType = {
       reward_type: data.reward_type,
+      image_no: data.image_no as number,
       quantity: data.quantity,
       isConsumable: data.isConsumable,
       isTradable: data.isTradable,
@@ -455,7 +463,7 @@ const Reward = () => {
     if (payload.reward_type === 1) {
       payload.currency = {
         name: data.currency_name as string,
-        type: data.currency_type as number,
+        type: data.currency_type as string,
       };
     }
 
@@ -712,7 +720,7 @@ const Reward = () => {
                   render={({ field: { onChange, value, name } }) => (
                     <FormControl fullWidth size="small">
                       <InputLabel id="currency-type-select-label">
-                        Item Type
+                        Currency Type
                       </InputLabel>
                       <Select
                         name={name}
@@ -723,9 +731,11 @@ const Reward = () => {
                         onChange={onChange}
                         disabled={adding}
                       >
-                        <MenuItem value={-1}>Select Currency Type</MenuItem>
-                        <MenuItem value={0}>Coin</MenuItem>
-                        <MenuItem value={1}>Ticket</MenuItem>
+                        <MenuItem value={""}>Select Currency Type</MenuItem>
+                        {RewardCurrType &&
+                          RewardCurrType.map((ct) => (
+                            <MenuItem value={ct}>{CapitalizeIt(ct)}</MenuItem>
+                          ))}
                       </Select>
                       <p className="min-h-5 text-sm text-red-600">
                         {addRewardError.currency_type
@@ -738,6 +748,34 @@ const Reward = () => {
               </div>
             </>
           )}
+
+          {/* Image no. */}
+          <div className="mb-3">
+            <Controller
+              name="image_no"
+              control={addRewardControl}
+              render={({ field: { onChange, value, name } }) => (
+                <>
+                  <TextField
+                    type="number"
+                    fullWidth
+                    size="small"
+                    label="Image No."
+                    variant="outlined"
+                    name={name}
+                    value={value}
+                    onChange={onChange}
+                    disabled={adding}
+                  />
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addRewardError.image_no
+                      ? addRewardError.image_no.message
+                      : ""}
+                  </p>
+                </>
+              )}
+            />
+          </div>
 
           {/* Quantity. */}
           <div className="mb-3">
@@ -993,7 +1031,7 @@ const Reward = () => {
                     render={({ field: { onChange, value, name } }) => (
                       <FormControl fullWidth size="small">
                         <InputLabel id="currency-type-select-label">
-                          Item Type
+                          Currency Type
                         </InputLabel>
                         <Select
                           name={name}
@@ -1005,8 +1043,10 @@ const Reward = () => {
                           disabled={adding}
                         >
                           <MenuItem value={-1}>Select Currency Type</MenuItem>
-                          <MenuItem value={0}>Coin</MenuItem>
-                          <MenuItem value={1}>Ticket</MenuItem>
+                          {RewardCurrType &&
+                            RewardCurrType.map((ct) => (
+                              <MenuItem value={ct}>{CapitalizeIt(ct)}</MenuItem>
+                            ))}
                         </Select>
                         <p className="min-h-5 text-sm text-red-600">
                           {editRewardError.currency_type
@@ -1019,6 +1059,34 @@ const Reward = () => {
                 </div>
               </>
             )}
+
+            {/* Image No. */}
+            <div className="mb-3">
+              <Controller
+                name="image_no"
+                control={editRewardControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Image No."
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editRewardError.image_no
+                        ? editRewardError.image_no.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
 
             {/* Quantity. */}
             <div className="mb-3">

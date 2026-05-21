@@ -4,8 +4,9 @@ export interface RewardDocType {
   item_id?: string;
   currency?: {
     name: string;
-    type: number;
+    type: string;
   };
+  image_no: number;
   quantity: number;
   isConsumable: boolean;
   isTradable: boolean;

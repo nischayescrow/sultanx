@@ -52,7 +52,7 @@ export class CreateRewardTrxnDto {
 
   @IsOptional()
   @IsEnum(RewardCurrType)
-  currency_type?: number;
+  currency_type?: RewardCurrType;
 
   @IsOptional()
   @IsString()

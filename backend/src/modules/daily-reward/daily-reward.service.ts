@@ -225,29 +225,16 @@ export class DailyRewardService {
     }
   }
 
-  async deleteDailyRewardCache(): Promise<void> {
-    const stream1 = this.redis.scanStream({
-      match: 'getDailyReward:*',
+  async deleteRedisPattern(pattern: string): Promise<void> {
+    const stream = this.redis.scanStream({
+      match: pattern,
       count: 100,
     });
 
-    for await (const keys of stream1) {
-      if (!keys.length) continue;
-
+    for await (const keys of stream) {
       console.log(keys);
 
-      await this.redis.unlink(...keys);
-    }
-
-    const stream2 = this.redis.scanStream({
-      match: 'dailyRewardData:*',
-      count: 100,
-    });
-
-    for await (const keys of stream2) {
       if (!keys.length) continue;
-
-      console.log(keys);
 
       await this.redis.unlink(...keys);
     }
@@ -305,7 +292,8 @@ export class DailyRewardService {
       await this.dailyRewardRepo.update(id, updateDailyRewardDto);
 
       //remove data from redis
-      await this.deleteDailyRewardCache();
+      await this.deleteRedisPattern('driftgame:getDailyReward:*');
+      await this.deleteRedisPattern('driftgame:dailyRewardData:*');
 
       return {
         status: true,

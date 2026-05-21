@@ -10,6 +10,7 @@ export interface RewardDocType {
   item_type?: ItemType;
   currency_name?: string;
   currency_type?: RewardCurrType;
+  image_no: number;
   quantity: number;
   isConsumable: boolean;
   isTradable: boolean;

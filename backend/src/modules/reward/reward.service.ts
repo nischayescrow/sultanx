@@ -46,6 +46,7 @@ export class RewardService {
         item_id: findDoc.item_id,
         currency_name: findDoc.currency?.name,
         currency_type: findDoc.currency?.type,
+        image_no: findDoc.image_no,
         quantity: findDoc.quantity,
         isConsumable: findDoc.isConsumable,
         isTradable: findDoc.isTradable,
@@ -96,6 +97,7 @@ export class RewardService {
               findItem && findItem.data ? findItem.data.type : undefined,
             currency_name: doc.currency?.name,
             currency_type: doc.currency?.type,
+            image_no: doc.image_no,
             quantity: doc.quantity,
             isConsumable: doc.isConsumable,
             isTradable: doc.isTradable,
@@ -143,6 +145,7 @@ export class RewardService {
               findItem && findItem.data ? findItem.data.type : undefined,
             currency_name: doc.currency?.name,
             currency_type: doc.currency?.type,
+            image_no: doc.image_no,
             quantity: doc.quantity,
             isConsumable: doc.isConsumable,
             isTradable: doc.isTradable,
@@ -168,6 +171,8 @@ export class RewardService {
 
   async create(createRewardDto: CreateRewardDto) {
     try {
+      createRewardDto.isActive = true;
+
       const created = await this.rewardRepo.create(createRewardDto);
 
       return {

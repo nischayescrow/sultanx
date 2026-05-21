@@ -4,15 +4,20 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
-import { RewardCurrType, RewardType } from '../schemas/reward.schema';
+import {
+  RewardCurrency,
+  RewardCurrType,
+  RewardType,
+} from '../schemas/reward.schema';
 import { Type } from 'class-transformer';
 
-export class CurrenyRewardDto {
+export class RewardCurrencyDto {
   @IsNotEmpty()
   @IsString()
   name: string;
@@ -33,12 +38,16 @@ export class CreateRewardDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => CurrenyRewardDto)
-  currency?: CurrenyRewardDto;
+  @Type(() => RewardCurrencyDto)
+  currency?: RewardCurrencyDto;
 
   @IsNotEmpty()
   @IsNumber()
   quantity: number;
+
+  @IsNotEmpty()
+  @IsNumber()
+  image_no: number;
 
   @IsOptional()
   @IsBoolean()

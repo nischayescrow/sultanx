@@ -3,6 +3,8 @@ import * as z from "zod";
 const TODAY = new Date();
 TODAY.setUTCHours(0, 0, 0, 0);
 
+export const RewardCurrType = ["coin", "ticket"];
+
 // Add Mode schema
 export const AddMainRewardSchema = z.object({
   reward_type: z.number().refine((val) => [0, 1].includes(val), {
@@ -10,7 +12,8 @@ export const AddMainRewardSchema = z.object({
   }),
   item_id: z.string().trim().optional(),
   currency_name: z.string().trim().optional(),
-  currency_type: z.number().optional(),
+  currency_type: z.string().optional(),
+  image_no: z.coerce.number(),
   quantity: z.coerce.number().min(1, "Quanity is required!"),
   isConsumable: z.boolean(),
   isTradable: z.boolean(),
@@ -31,7 +34,8 @@ export const EditMainRewardSchema = z
     }),
     item_id: z.string().trim().optional(),
     currency_name: z.string().trim().optional(),
-    currency_type: z.number().optional(),
+    currency_type: z.string().optional(),
+    image_no: z.coerce.number().optional(),
     quantity: z.coerce.number().min(1, "Quanity is required!"),
     isConsumable: z.boolean(),
     isTradable: z.boolean(),
@@ -64,12 +68,12 @@ export const EditMainRewardSchema = z
 
       if (
         val.currency_type === undefined ||
-        (val.currency_type && ![0, 1].includes(val.currency_type))
+        (val.currency_type && !RewardCurrType.includes(val.currency_type))
       ) {
         ctx.addIssue({
           code: "custom",
           path: ["currency_type"],
-          message: "Currency type is required!",
+          message: "Currency type is must be from coin,ticket!",
         });
       }
     }

@@ -53,8 +53,8 @@ export class RewardTrnx {
   @Prop({ type: String, enum: ItemType, required: false })
   item_type?: string;
 
-  @Prop({ type: Number, enum: RewardCurrType, required: false })
-  currency_type?: number;
+  @Prop({ type: String, enum: RewardCurrType, required: false })
+  currency_type?: RewardCurrType;
 
   @Prop({ type: String, default: null })
   reward_description: string;
