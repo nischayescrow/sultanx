@@ -134,6 +134,25 @@ export class RewardItemService {
     }
   }
 
+  async deleteRedisPattern(pattern: string): Promise<void> {
+    const prefix = 'driftgame:';
+
+    const stream = this.redis.scanStream({
+      match: pattern,
+      count: 100,
+    });
+
+    for await (const keys of stream) {
+      if (!keys.length) continue;
+
+      const cleanKeys = keys.map((key: string) =>
+        key.startsWith(prefix) ? key.slice(prefix.length) : key,
+      );
+
+      await this.redis.unlink(...cleanKeys);
+    }
+  }
+
   async updateById(id: string, updateRewardItemDto: UpdateRewardItemDto) {
     try {
       await this.findById(id);
@@ -156,6 +175,8 @@ export class RewardItemService {
 
       //remove data from redis
       await this.redis.del(`rewardItemData:${id}`);
+      await this.deleteRedisPattern('driftgame:dailyRewardData:*');
+      await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
 
       return {
         message: 'Reward Item updated successfully!',
@@ -174,6 +195,8 @@ export class RewardItemService {
 
       //remove data from redis
       await this.redis.del(`rewardItemData:${id}`);
+      await this.deleteRedisPattern('driftgame:dailyRewardData:*');
+      await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
 
       return {
         message: 'Reward Item deleted successfully!',
