@@ -1,12 +1,10 @@
 import {
-  BadGatewayException,
   BadRequestException,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
-import { RewardDay } from './schemas/daily-reward.schema';
 import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
@@ -226,17 +224,21 @@ export class DailyRewardService {
   }
 
   async deleteRedisPattern(pattern: string): Promise<void> {
+    const prefix = 'driftgame:';
+
     const stream = this.redis.scanStream({
       match: pattern,
       count: 100,
     });
 
     for await (const keys of stream) {
-      console.log(keys);
-
       if (!keys.length) continue;
 
-      await this.redis.unlink(...keys);
+      const cleanKeys = keys.map((key: string) =>
+        key.startsWith(prefix) ? key.slice(prefix.length) : key,
+      );
+
+      await this.redis.unlink(...cleanKeys);
     }
   }
 
@@ -292,8 +294,8 @@ export class DailyRewardService {
       await this.dailyRewardRepo.update(id, updateDailyRewardDto);
 
       //remove data from redis
-      await this.deleteRedisPattern('driftgame:getDailyReward:*');
       await this.deleteRedisPattern('driftgame:dailyRewardData:*');
+      await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
 
       return {
         status: true,
