@@ -20,6 +20,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { UserDailyRewardsType } from './types/daily-reward.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { ItemType } from '../reward-item/schemas/reward-item.schema';
 
 @Injectable()
 export class UserDailyRewardService {
@@ -78,16 +79,19 @@ export class UserDailyRewardService {
 
         data = await Promise.all(
           dailyRewards.data.rewards.map(async (rw, inx) => {
-            const findReward = await this.rewardService.findById(
+            const findReward = await this.rewardService.getRewardAndItem(
               String(rw.reward_id),
             );
 
             return {
               day: inx + 1,
               dayTitle: WeekDay[new Date(rw.date).getDay()],
-              reward_type: findReward.data.reward_type,
-              item_id: findReward.data.id,
-              amount: findReward.data.quantity,
+              reward_type:
+                findReward.reward.reward_type === RewardType.CURRENCY
+                  ? (findReward.reward.currency_type as RewardCurrType)
+                  : (findReward.item?.type as ItemType),
+              image_no: findReward.reward.image_no,
+              amount: findReward.reward.quantity,
               isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
               isCurrentDay: dailyProgress.data.currentDay === inx + 1,
             };

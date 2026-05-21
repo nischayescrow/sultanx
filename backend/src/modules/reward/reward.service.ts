@@ -6,7 +6,7 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { RewardDocType } from './types/reward.type';
 import { RewardItem } from '../reward-item/schemas/reward-item.schema';
 import { RewardItemService } from '../reward-item/reward-item.service';
-import { Reward } from './schemas/reward.schema';
+import { Reward, RewardType } from './schemas/reward.schema';
 import { RewardItemDoc } from '../reward-item/types/reward-item.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
@@ -47,6 +47,7 @@ export class RewardService {
         item_id: findDoc.item_id,
         currency_name: findDoc.currency?.name,
         currency_type: findDoc.currency?.type,
+        image_no: findDoc.image_no,
         quantity: findDoc.quantity,
         isConsumable: findDoc.isConsumable,
         isTradable: findDoc.isTradable,
@@ -73,18 +74,24 @@ export class RewardService {
 
   async getRewardAndItem(reward_id: string): Promise<{
     reward: RewardDocType;
-    item: RewardItemDoc;
+    item?: RewardItemDoc;
   }> {
     try {
       const findReward = await this.findById(reward_id);
 
-      const findItem = await this.rewardItemService.findById(
-        String(findReward.data.item_id),
-      );
+      if (findReward.data.reward_type === RewardType.ITEM) {
+        const findItem = await this.rewardItemService.findById(
+          String(findReward.data.item_id),
+        );
+
+        return {
+          reward: findReward.data,
+          item: findItem.data,
+        };
+      }
 
       return {
         reward: findReward.data,
-        item: findItem.data,
       };
     } catch (error) {
       console.log(error);

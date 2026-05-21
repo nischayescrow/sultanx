@@ -29,6 +29,7 @@ import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { AchievementDocument } from '../achievement/schemas/achievement.schema';
+import { ItemType } from '../reward-item/schemas/reward-item.schema';
 
 @Injectable()
 export class AchievementProgressService {
@@ -200,7 +201,7 @@ export class AchievementProgressService {
               reward_id: String(findAchmt.data.reward_id),
               reward_name:
                 getReward.reward.reward_type === RewardType.ITEM
-                  ? getReward.item.name
+                  ? (getReward?.item?.name as string)
                   : (getReward.reward.currency_name as string),
               // reward_type: getReward.reward.reward_type,
               progress: doc.progress,
@@ -216,7 +217,7 @@ export class AchievementProgressService {
                   reward_id: String(findAchmt.data.reward_id),
                   reward_name:
                     getReward.reward.reward_type === RewardType.ITEM
-                      ? getReward.item.name
+                      ? (getReward?.item?.name as string)
                       : (getReward.reward.currency_name as string),
                   // reward_type: getReward.reward.reward_type,
                   progress: doc.progress,
@@ -227,7 +228,8 @@ export class AchievementProgressService {
               ],
               requiredTask: findAchmt.data.requiredTask,
               achievement_type:
-                getReward.item.type ?? getReward.reward.currency_type,
+                (getReward?.item?.type as ItemType) ??
+                getReward.reward.currency_type,
             });
           }
         }),
@@ -470,11 +472,11 @@ export class AchievementProgressService {
         task: ach.requiredTask,
         requireAmount: ach.requiredAmount,
         reward_name: isItem
-          ? reward.item.name
+          ? (reward?.item?.name as string)
           : (reward.reward.currency_name as string),
         reward_id: String(ach.reward_id),
         reward_type: isItem
-          ? reward.item.type
+          ? (reward?.item?.type as ItemType)
           : (reward.reward.currency_type as RewardCurrType),
       });
     };

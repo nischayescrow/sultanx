@@ -24,6 +24,10 @@ export class CreateRewardDto {
   @IsNumber()
   quantity: number;
 
+  @IsNotEmpty()
+  @IsNumber()
+  image_no: number;
+
   @IsOptional()
   @IsBoolean()
   isConsumable?: boolean;

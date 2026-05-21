@@ -4,9 +4,10 @@ import { RewardCurrType, RewardType } from '../schemas/reward.schema';
 export interface RewardDocType {
   id: string;
   reward_type: RewardType;
-  item_id?: string;
+  item_id?: Types.ObjectId | string;
   currency_name?: string;
   currency_type?: RewardCurrType;
+  image_no: number;
   quantity: number;
   isConsumable: boolean;
   isTradable: boolean;

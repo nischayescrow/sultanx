@@ -7,8 +7,8 @@ export enum RewardType {
 }
 
 export enum RewardCurrType {
-  COIN = 0,
-  TICKET = 1,
+  COIN = 'coin',
+  TICKET = 'ticket',
 }
 
 @Schema({ _id: false })
@@ -16,8 +16,8 @@ export class RewardCurrency {
   @Prop({ type: String, required: true })
   name: string;
 
-  @Prop({ type: Number, enum: RewardCurrType, required: true })
-  type: number;
+  @Prop({ type: String, enum: RewardCurrType, required: true })
+  type: RewardCurrType;
 }
 
 @Schema({
@@ -29,10 +29,13 @@ export class Reward {
   reward_type: number;
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'RewardItem', required: false })
-  item_id?: string;
+  item_id?: Types.ObjectId;
 
   @Prop({ type: RewardCurrency, required: false })
   currency?: RewardCurrency;
+
+  @Prop({ type: Number, required: true })
+  image_no: number;
 
   @Prop({ type: Number, required: true })
   quantity: number;
