@@ -56,7 +56,7 @@ export class PlayerLevelRepository {
   }
 
   async findAll(): Promise<PlayerLevelDocument[]> {
-    const playerLevels = await this.plLevelModel.find({});
+    const playerLevels = await this.plLevelModel.find({}).sort({ level: 1 });
 
     return playerLevels;
   }

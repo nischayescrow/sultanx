@@ -15,7 +15,8 @@ import {
 } from './types/playerLevel.type';
 import { UserService } from '../user/user.service';
 import { RewardService } from '../reward/reward.service';
-import { RewardType } from '../reward/schemas/reward.schema';
+import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
+import { ItemType } from '../reward-item/schemas/reward-item.schema';
 
 @Injectable()
 export class PlayerlevelService {
@@ -123,32 +124,51 @@ export class PlayerlevelService {
 
   async findAll() {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`playerLevelData:all`);
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: AllPlayerLevelDoc[] = JSON.parse(getDataFromRedis);
+
+        return { data };
+      }
+
       const findPlayerLevels = await this.playerLevelRepo.findAll();
+      const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
+      let NEXT_TARGET = 0;
+      const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
 
       let data: AllPlayerLevelDoc[] = [];
 
       if (findPlayerLevels && findPlayerLevels.length > 0) {
-        data = await Promise.all(
-          findPlayerLevels.map(async (lvl) => {
-            const findReward = await this.rewardService.getRewardAndItem(
-              String(lvl.reward_id),
-            );
-            const isItem = findReward.reward.reward_type === RewardType.ITEM;
+        for (let lvl of findPlayerLevels) {
+          const findReward = await this.rewardService.getRewardAndItem(
+            String(lvl.reward_id),
+          );
+          const isItem = findReward.reward.reward_type === RewardType.ITEM;
+          NEXT_TARGET += Math.round(
+            BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1),
+          );
 
-            return {
-              levelName: lvl.displayName,
-              requiredXp: lvl.xpToLevel,
-              reward_type: isItem
-                ? findReward.item?.type
-                : findReward.reward.currency_type,
-              reward_name: isItem
-                ? findReward.item?.name
-                : findReward.reward.currency_name,
-              reward_image_no: findReward.reward.image_no,
-              quantity: findReward.reward.quantity,
-            };
-          }),
-        );
+          console.log('Level: ', lvl.level, ' : ', NEXT_TARGET);
+
+          data.push({
+            levelName: `Level ${lvl.level}`,
+            requiredXp: NEXT_TARGET,
+            reward_type: isItem
+              ? (findReward.item?.type as ItemType)
+              : (findReward.reward.currency_type as RewardCurrType),
+            reward_name: isItem
+              ? findReward.item?.name
+              : findReward.reward.currency_name,
+            reward_image_no: findReward.reward.image_no,
+            quantity: findReward.reward.quantity,
+          });
+        }
+
+        //Store data in redis for 4 hr
+        await this.redis.set(`playerLevelData:all`, JSON.stringify(data));
 
         return {
           data,

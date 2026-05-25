@@ -18,6 +18,7 @@ import {
 } from './types/auth.type';
 import {
   AuthType,
+  PlayerRankArr,
   UserAccStatus,
   UserLiveStatus,
 } from '../user/schemas/user.schema';
@@ -262,7 +263,7 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
-        rank: findUser.data.rank,
+        rank: PlayerRankArr[findUser.data.rank],
         level: findUser.data.level,
         level_target: findUser.data.level_target,
         tutorial_progress: findUser.data.tutorial_progress,
@@ -328,7 +329,7 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
-        rank: findUser.data.rank,
+        rank: PlayerRankArr[findUser.data.rank],
         level: findUser.data.level,
         level_target: findUser.data.level_target,
         tutorial_progress: findUser.data.tutorial_progress,
@@ -422,7 +423,7 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
-        rank: findUser.data.rank,
+        rank: PlayerRankArr[findUser.data.rank],
         level: findUser.data.level,
         level_target: findUser.data.level_target,
         tutorial_progress: findUser.data.tutorial_progress,
@@ -532,7 +533,7 @@ export class AuthService {
         totalCoins: userData.user.totalCoins,
         totalXp: userData.user.totalXp,
         totalDriftScore: userData.user.totalDriftScore,
-        rank: userData.user.rank,
+        rank: PlayerRankArr[userData.user.rank],
         level: userData.user.level,
         level_target: userData.user.level_target,
         tutorial_progress: userData.user.tutorial_progress,

@@ -7,7 +7,11 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
-import { UserAccStatus, UserLiveStatus } from './schemas/user.schema';
+import {
+  PlayerRankArr,
+  UserAccStatus,
+  UserLiveStatus,
+} from './schemas/user.schema';
 import * as bcrypt from 'bcrypt';
 import { SearchUserDocType, UserDocType } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
@@ -70,7 +74,7 @@ export class UserService {
             totalCoins: data.totalCoins,
             totalXp: data.totalXp,
             totalDriftScore: data.totalDriftScore,
-            rank: data.rank,
+            rank: PlayerRankArr[data.rank],
             level: data.level,
             level_target: data.level_target,
             tutorial_progress: data.tutorial_progress,
@@ -96,7 +100,7 @@ export class UserService {
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
-        rank: findUser.rank,
+        rank: PlayerRankArr[findUser.rank],
         level: findUser.level,
         level_target: findUser.level_target,
         tutorial_progress: findUser.tutorial_progress,
@@ -140,7 +144,7 @@ export class UserService {
           totalCoins: usr.totalCoins,
           totalXp: usr.totalXp,
           totalDriftScore: usr.totalDriftScore,
-          rank: usr.rank,
+          rank: PlayerRankArr[usr.rank],
           level: usr.level,
           level_target: usr.level_target,
           tutorial_progress: usr.tutorial_progress,
@@ -162,46 +166,13 @@ export class UserService {
     pass: boolean = false,
   ) {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `userData:auth_id:${auth_id}`,
-      );
-
-      if (getDataFromRedis) {
-        const data: UserDocType = JSON.parse(getDataFromRedis);
-        console.log('From redis: ', data);
-
-        return {
-          data: {
-            id: data.id,
-            first_name: data.first_name,
-            last_name: data.last_name,
-            auth_id: data.auth_id,
-            auth_id_verified: data.auth_id_verified,
-            picture: data.picture,
-            avatar_id: data.avatar_id,
-            totalCoins: data.totalCoins,
-            totalXp: data.totalXp,
-            totalDriftScore: data.totalDriftScore,
-            rank: data.rank,
-            level: data.level,
-            level_target: data.level_target,
-            tutorial_progress: data.tutorial_progress,
-            acc_status: data.acc_status,
-            live_status: data.live_status,
-          },
-        };
-      }
-
       const findUser = await this.userRepo.findByAuthId(auth_id, all);
 
       if (!findUser) {
         return { data: null };
       }
 
-      // console.log('findUser', findUser);
-
-      let data: UserDocType = {
+      const data: UserDocType = {
         id: findUser.id,
         first_name: findUser.first_name,
         last_name: findUser.last_name,
@@ -212,21 +183,13 @@ export class UserService {
         totalCoins: findUser.totalCoins,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
-        rank: findUser.rank,
+        rank: PlayerRankArr[findUser.rank],
         level: findUser.level,
         level_target: findUser.level_target,
         tutorial_progress: findUser.tutorial_progress,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
       };
-
-      //Store user data in redis for 4 hr
-      await this.redis.set(
-        `userData:auth_id:${findUser.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
 
       //Store data in redis for 4 hr
       await this.redis.set(
@@ -340,7 +303,6 @@ export class UserService {
       }
 
       // console.log('updateUserDto: ', updateUserDto);
-
       const updated = await this.userRepo.update(id, updateUserDto);
 
       if (!updated) {
@@ -351,7 +313,6 @@ export class UserService {
 
       //remove data from redis
       await this.redis.del(`userData:${updated.id}`);
-      await this.redis.del(`userData:auth_id:${updated.auth_id}`);
 
       let data: UserDocType = {
         id: updated.id,
@@ -362,7 +323,7 @@ export class UserService {
         totalCoins: updated.totalCoins,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
-        rank: updated.rank,
+        rank: PlayerRankArr[updated.rank],
         level: updated.level,
         level_target: updated.level_target,
         tutorial_progress: updated.tutorial_progress,
@@ -415,6 +376,9 @@ export class UserService {
       await this.updateById(findUser.data.id, {
         acc_status: UserAccStatus.DELETED,
       });
+
+      //remove data from redis
+      await this.redis.del(`userData:${findUser.data.id}`);
 
       return {
         message: 'User deleted successfully',
