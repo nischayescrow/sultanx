@@ -9,8 +9,13 @@ import { PlayerLevelDocument } from './schemas/playerLevel.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
-import { PlayerLevelDocType } from './types/playerLevel.type';
+import {
+  AllPlayerLevelDoc,
+  PlayerLevelDocType,
+} from './types/playerLevel.type';
 import { UserService } from '../user/user.service';
+import { RewardService } from '../reward/reward.service';
+import { RewardType } from '../reward/schemas/reward.schema';
 
 @Injectable()
 export class PlayerlevelService {
@@ -19,6 +24,7 @@ export class PlayerlevelService {
     private readonly playerLevelRepo: PlayerLevelRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    private readonly rewardService: RewardService,
   ) {}
 
   async findById(id: string, all: boolean = false) {
@@ -115,38 +121,41 @@ export class PlayerlevelService {
     }
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
+  async findAll() {
     try {
-      const findPlayerLevels = await this.playerLevelRepo.findAll(limit, page);
+      const findPlayerLevels = await this.playerLevelRepo.findAll();
 
-      let data: PlayerLevelDocType[] = [];
+      let data: AllPlayerLevelDoc[] = [];
 
-      if (
-        findPlayerLevels &&
-        findPlayerLevels.data &&
-        findPlayerLevels.data.length > 0
-      ) {
-        data = findPlayerLevels.data.map((lvl) => ({
-          id: lvl.id,
-          level: lvl.level,
-          displayName: lvl.displayName,
-          xpToLevel: lvl.xpToLevel,
-          reward_id: lvl.reward_id,
-          status: lvl.status,
-        }));
+      if (findPlayerLevels && findPlayerLevels.length > 0) {
+        data = await Promise.all(
+          findPlayerLevels.map(async (lvl) => {
+            const findReward = await this.rewardService.getRewardAndItem(
+              String(lvl.reward_id),
+            );
+            const isItem = findReward.reward.reward_type === RewardType.ITEM;
+
+            return {
+              levelName: lvl.displayName,
+              requiredXp: lvl.xpToLevel,
+              reward_type: isItem
+                ? findReward.item?.type
+                : findReward.reward.currency_type,
+              reward_name: isItem
+                ? findReward.item?.name
+                : findReward.reward.currency_name,
+              reward_image_no: findReward.reward.image_no,
+              quantity: findReward.reward.quantity,
+            };
+          }),
+        );
 
         return {
           data,
-          total: findPlayerLevels.total,
-          page,
-          limit,
         };
       } else {
         return {
           data: [],
-          total: 0,
-          page,
-          limit,
         };
       }
     } catch (error) {

@@ -18,8 +18,8 @@ export class PlayerlevelController {
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllLevel(@Query('limit') limit: number, @Query('page') page: number) {
-    return this.playerlevelService.findAll(limit, page);
+  findAllLevel() {
+    return this.playerlevelService.findAll();
   }
 
   @Get('find/:id')

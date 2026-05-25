@@ -55,24 +55,9 @@ export class PlayerLevelRepository {
     return await this.plLevelModel.findOne(findQuery);
   }
 
-  async findAll(
-    limit: number = 10,
-    page: number = 0,
-  ): Promise<{
-    data: PlayerLevelDocument[];
-    total: number;
-  }> {
-    const skip = page * limit;
+  async findAll(): Promise<PlayerLevelDocument[]> {
+    const playerLevels = await this.plLevelModel.find({});
 
-    const playerLevels = await this.plLevelModel
-      .find({})
-      .limit(limit)
-      .skip(skip);
-    const totalPlLevels = await this.plLevelModel.countDocuments({});
-
-    return {
-      data: playerLevels,
-      total: totalPlLevels,
-    };
+    return playerLevels;
   }
 }
