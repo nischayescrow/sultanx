@@ -10,6 +10,7 @@ import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import {
   PlayerRankArr,
   UserAccStatus,
+  UserDocument,
   UserLiveStatus,
 } from './schemas/user.schema';
 import * as bcrypt from 'bcrypt';
@@ -26,6 +27,7 @@ import { FriendReqService } from '../friend-req/friend-req.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { LevelProgressService } from '../level-progress/level-progress.service';
+import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 
 @Injectable()
 export class UserService {
@@ -44,6 +46,8 @@ export class UserService {
     private readonly achmtProgressService: AchievementProgressService,
     @Inject(forwardRef(() => LevelProgressService))
     private readonly levelProgressService: LevelProgressService,
+    @Inject(forwardRef(() => PlayerlevelService))
+    private readonly playerLevelService: PlayerlevelService,
   ) {}
 
   async findById(
@@ -77,6 +81,8 @@ export class UserService {
             rank: PlayerRankArr[data.rank],
             level: data.level,
             level_target: data.level_target,
+            currentBase_XP: data.currentBase_XP,
+            xpFillImage_Percentage: data.xpFillImage_Percentage,
             tutorial_progress: data.tutorial_progress,
             live_status: data.live_status,
           },
@@ -91,6 +97,14 @@ export class UserService {
         return null;
       }
 
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        findUser.level - 1,
+      );
+
+      const xpFillImage_Percentage =
+        (findUser.totalXp - currLevel.requiredXp) /
+        (findUser.level_target - currLevel.requiredXp);
+
       let data: UserDocType = {
         id: findUser.id,
         first_name: findUser.first_name,
@@ -103,6 +117,8 @@ export class UserService {
         rank: PlayerRankArr[findUser.rank],
         level: findUser.level,
         level_target: findUser.level_target,
+        currentBase_XP: currLevel.requiredXp,
+        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: findUser.tutorial_progress,
         live_status: findUser.live_status,
       };
@@ -172,6 +188,14 @@ export class UserService {
         return { data: null };
       }
 
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        findUser.level - 1,
+      );
+
+      const xpFillImage_Percentage =
+        (findUser.totalXp - currLevel.requiredXp) /
+        (findUser.level_target - currLevel.requiredXp);
+
       const data: UserDocType = {
         id: findUser.id,
         first_name: findUser.first_name,
@@ -186,6 +210,8 @@ export class UserService {
         rank: PlayerRankArr[findUser.rank],
         level: findUser.level,
         level_target: findUser.level_target,
+        currentBase_XP: currLevel.requiredXp,
+        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: findUser.tutorial_progress,
         acc_status: findUser.acc_status,
         live_status: findUser.live_status,
@@ -303,7 +329,8 @@ export class UserService {
       }
 
       // console.log('updateUserDto: ', updateUserDto);
-      const updated = await this.userRepo.update(id, updateUserDto);
+      let updated: UserDocument | UserDocType | null =
+        await this.userRepo.update(id, updateUserDto);
 
       if (!updated) {
         throw new InternalServerErrorException(
@@ -313,6 +340,24 @@ export class UserService {
 
       //remove data from redis
       await this.redis.del(`userData:${updated.id}`);
+
+      //Update user level
+      if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
+        const levelUpRes =
+          await this.levelProgressService.updatePlayerLevel(id);
+
+        if (levelUpRes) {
+          updated = levelUpRes;
+        }
+      }
+
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        updated.level - 1,
+      );
+
+      const xpFillImage_Percentage =
+        (updated.totalXp - currLevel.requiredXp) /
+        ((updated.level_target as number) - currLevel.requiredXp);
 
       let data: UserDocType = {
         id: updated.id,
@@ -326,33 +371,11 @@ export class UserService {
         rank: PlayerRankArr[updated.rank],
         level: updated.level,
         level_target: updated.level_target,
+        currentBase_XP: currLevel.requiredXp,
+        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: updated.tutorial_progress,
         live_status: updated.live_status,
       };
-
-      //Update user level
-      if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
-        const levelUpRes =
-          await this.levelProgressService.updatePlayerLevel(id);
-
-        if (levelUpRes) {
-          data = {
-            id: levelUpRes.id,
-            first_name: levelUpRes.first_name,
-            last_name: levelUpRes.last_name,
-            picture: levelUpRes.picture,
-            avatar_id: levelUpRes.avatar_id,
-            totalCoins: levelUpRes.totalCoins,
-            totalXp: levelUpRes.totalXp,
-            totalDriftScore: levelUpRes.totalDriftScore,
-            rank: levelUpRes.rank,
-            level: levelUpRes.level,
-            level_target: levelUpRes.level_target,
-            tutorial_progress: levelUpRes.tutorial_progress,
-            live_status: levelUpRes.live_status,
-          };
-        }
-      }
 
       return {
         message: 'User updated successfully',

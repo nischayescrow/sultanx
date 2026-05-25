@@ -11,6 +11,7 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { AchievementProgressModule } from '../achievement-progress/achievement-progress.module';
 import { LevelProgressModule } from '../level-progress/level-progress.module';
+import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { LevelProgressModule } from '../level-progress/level-progress.module';
     forwardRef(() => DailyRewardModule),
     forwardRef(() => AchievementProgressModule),
     forwardRef(() => LevelProgressModule),
+    forwardRef(() => PlayerlevelModule),
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

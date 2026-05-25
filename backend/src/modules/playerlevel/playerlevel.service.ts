@@ -184,6 +184,44 @@ export class PlayerlevelService {
     }
   }
 
+  async getPlayerLevelInfo(level: number): Promise<AllPlayerLevelDoc> {
+    const playerAllLevel = await this.findAll();
+
+    console.log(playerAllLevel);
+
+    if (level < 1) {
+      return {
+        levelName: '',
+        requiredXp: 0,
+        reward_type: ItemType.NAME_FRAME,
+        reward_name: '',
+        reward_image_no: 0,
+        quantity: 0,
+      };
+    }
+
+    return {
+      levelName: playerAllLevel.data[level - 1].levelName,
+      requiredXp: playerAllLevel.data[level - 1].requiredXp,
+      reward_type: playerAllLevel.data[level - 1].reward_type,
+      reward_name: playerAllLevel.data[level - 1].reward_name,
+      reward_image_no: playerAllLevel.data[level - 1].reward_image_no,
+      quantity: playerAllLevel.data[level - 1].quantity,
+    };
+  }
+
+  async findPlayerLevel(xp: number) {
+    const playerAllLevel = await this.findAll();
+
+    console.log(playerAllLevel);
+
+    const playerLevelInx = playerAllLevel.data.findIndex(
+      (lvl) => xp <= lvl.requiredXp,
+    );
+
+    return playerLevelInx + 1;
+  }
+
   async seedUserLevel() {
     const findUsers = await this.userService.findAll();
 
@@ -193,7 +231,8 @@ export class PlayerlevelService {
 
     await Promise.all(
       findUsers.data.map(async (usr) => {
-        await this.userService.updateById(usr.id, { level: 1 });
+        const userLevel = await this.findPlayerLevel(usr.totalXp);
+        await this.userService.updateById(usr.id, { level: userLevel });
       }),
     );
 

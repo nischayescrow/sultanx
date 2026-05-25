@@ -142,30 +142,6 @@ export class AchievementProgressService {
         if (getDataFromRedis) {
           let data: UserAchivementsType[] = JSON.parse(getDataFromRedis);
 
-          //<=============== Localization of Response ===============>
-          data = await Promise.all(
-            data.map(async (achm) => ({
-              name: await this.localService.translate(
-                `achievement.achievements.${achm.name}.name`,
-                userLang,
-              ),
-              achievements: await Promise.all(
-                achm.achievements.map(async (ach) => ({
-                  ...ach,
-                  reward_name: await this.localService.translate(
-                    `achievement.achievements.${achm.name}.reward_name.${ach.requireAmount}`,
-                    userLang,
-                  ),
-                })),
-              ),
-              requiredTask: await this.localService.translate(
-                `achievement.achievements.${achm.name}.requiredTask`,
-                userLang,
-              ),
-              achievement_type: achm.achievement_type,
-            })),
-          );
-
           return { data };
         }
       }
@@ -249,30 +225,6 @@ export class AchievementProgressService {
 
         achm.achievements = [...achms];
       });
-
-      //<=============== Localization of Response ===============>
-      data = await Promise.all(
-        data.map(async (achm) => ({
-          name: await this.localService.translate(
-            `achievement.achievements.${achm.name}.name`,
-            userLang,
-          ),
-          achievements: await Promise.all(
-            achm.achievements.map(async (ach) => ({
-              ...ach,
-              reward_name: await this.localService.translate(
-                `achievement.achievements.${achm.name}.reward_name.${ach.requireAmount}`,
-                userLang,
-              ),
-            })),
-          ),
-          requiredTask: await this.localService.translate(
-            `achievement.achievements.${achm.name}.requiredTask`,
-            userLang,
-          ),
-          achievement_type: achm.achievement_type,
-        })),
-      );
 
       // Store data in redis for 4 hr
       await this.redis.set(

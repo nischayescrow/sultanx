@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  forwardRef,
   HttpException,
   Inject,
   Injectable,
@@ -29,13 +30,16 @@ import Redis from 'ioredis';
 import { randomUUID } from 'crypto';
 import { UserDocType } from '../user/types/user.type';
 import { EmailSignupDto } from './dto/emailSignup.dto';
+import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 
 @Injectable()
 export class AuthService {
   constructor(
+    @Inject(REDIS_CLIENT) private redis: Redis,
     private readonly userService: UserService,
     private readonly tokenService: TokenService,
-    @Inject(REDIS_CLIENT) private redis: Redis,
+    @Inject(forwardRef(() => PlayerlevelService))
+    private readonly playerLevelService: PlayerlevelService,
   ) {}
 
   async getUserDataGoogle(authCode: string) {
@@ -263,9 +267,11 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
-        rank: PlayerRankArr[findUser.data.rank],
+        rank: findUser.data.rank,
         level: findUser.data.level,
         level_target: findUser.data.level_target,
+        currentBase_XP: findUser.data.currentBase_XP,
+        xpFillImage_Percentage: findUser.data.xpFillImage_Percentage,
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
@@ -329,9 +335,11 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
-        rank: PlayerRankArr[findUser.data.rank],
+        rank: findUser.data.rank,
         level: findUser.data.level,
         level_target: findUser.data.level_target,
+        currentBase_XP: findUser.data.currentBase_XP,
+        xpFillImage_Percentage: findUser.data.xpFillImage_Percentage,
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
@@ -414,7 +422,7 @@ export class AuthService {
         findUser.data.id,
       );
 
-      const data: UserDocType = {
+      let data: UserDocType = {
         id: findUser.data.id,
         first_name: findUser.data.first_name,
         last_name: findUser.data.last_name,
@@ -423,9 +431,11 @@ export class AuthService {
         totalCoins: findUser.data.totalCoins,
         totalXp: findUser.data.totalXp,
         totalDriftScore: findUser.data.totalDriftScore,
-        rank: PlayerRankArr[findUser.data.rank],
+        rank: findUser.data.rank,
         level: findUser.data.level,
         level_target: findUser.data.level_target,
+        currentBase_XP: findUser.data.currentBase_XP,
+        xpFillImage_Percentage: findUser.data.xpFillImage_Percentage,
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
@@ -524,7 +534,15 @@ export class AuthService {
       //   7 * 24 * 60 * 60 * 1000,
       // );
 
-      const data: UserDocType = {
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        userData.user.level - 1,
+      );
+
+      const xpFillImage_Percentage =
+        (userData.user.totalXp - currLevel.requiredXp) /
+        ((userData.user.level_target as number) - currLevel.requiredXp);
+
+      let data: UserDocType = {
         id: userData.user.id,
         first_name: userData.user.first_name,
         last_name: userData.user.last_name,
@@ -533,9 +551,11 @@ export class AuthService {
         totalCoins: userData.user.totalCoins,
         totalXp: userData.user.totalXp,
         totalDriftScore: userData.user.totalDriftScore,
-        rank: PlayerRankArr[userData.user.rank],
+        rank: userData.user.rank,
         level: userData.user.level,
         level_target: userData.user.level_target,
+        currentBase_XP: userData.user.currentBase_XP,
+        xpFillImage_Percentage: userData.user.xpFillImage_Percentage,
         tutorial_progress: userData.user.tutorial_progress,
         live_status: userData.user.live_status,
       };

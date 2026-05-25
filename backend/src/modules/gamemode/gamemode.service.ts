@@ -1,15 +1,8 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { GameModeRepository } from './gamemode.repository';
 import { GameModeDoc, GameModeFindAllResType } from './types/gamemode.type';
-import { GameModeDocument } from './schemas/gameMode.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
-import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
@@ -17,7 +10,6 @@ export class GamemodeService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly gameModeRepo: GameModeRepository,
-    private readonly localeService: LocalizationService,
     private readonly gamesettService: GameSettingService,
   ) {}
 
@@ -128,24 +120,6 @@ export class GamemodeService {
           limit: number;
         } = JSON.parse(getDataFromRedis);
 
-        if (!userLang) {
-          return cached;
-        }
-
-        cached.data = await Promise.all(
-          cached.data.map(async (doc) => ({
-            ...doc,
-            name: await this.localeService.translate(
-              `gameMode.modes.${doc.identity}.name`,
-              userLang,
-            ),
-            purpose: await this.localeService.translate(
-              `gameMode.modes.${doc.identity}.purpose`,
-              userLang,
-            ),
-          })),
-        );
-
         return cached;
       }
 
@@ -186,20 +160,6 @@ export class GamemodeService {
             limit,
           };
         }
-
-        data = await Promise.all(
-          data.map(async (doc) => ({
-            ...doc,
-            name: await this.localeService.translate(
-              `gameMode.modes.${doc.identity}.name`,
-              userLang,
-            ),
-            purpose: await this.localeService.translate(
-              `gameMode.modes.${doc.identity}.purpose`,
-              userLang,
-            ),
-          })),
-        );
 
         return {
           data,

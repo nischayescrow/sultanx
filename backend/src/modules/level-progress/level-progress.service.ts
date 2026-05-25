@@ -130,7 +130,7 @@ export class LevelProgressService {
     }
   }
 
-  async updatePlayerLevel(user_id: string): Promise<UserDocType | undefined> {
+  async updatePlayerLevel(user_id: string): Promise<UserDocType> {
     const findUser = await this.userService.findById(user_id);
     const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
     const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
@@ -143,10 +143,7 @@ export class LevelProgressService {
       findUser.data.totalXp === undefined ||
       findUser.data.level_target === undefined
     ) {
-      console.log(
-        'findUser.data.totalXp, findUser.data.level_target not found!!',
-      );
-      return;
+      return findUser.data;
     }
 
     if (findUser.data.totalXp >= findUser.data.level_target) {
@@ -214,6 +211,8 @@ export class LevelProgressService {
       });
 
       return updatedUser.data;
+    } else {
+      return findUser.data;
     }
   }
 }

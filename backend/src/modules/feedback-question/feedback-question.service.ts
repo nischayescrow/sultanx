@@ -80,17 +80,9 @@ export class FeedbackQuestionService {
         data = await Promise.all(
           data.map(async (que) => ({
             id: que.id ?? que._id,
-            question: await this.localeService.translate(
-              `feedbackQue.questions.${que.question}.question`,
-              userLang,
-            ),
+            question: que.question,
             question_type: que.question_type,
-            options: que.options
-              ? await this.localeService.translate(
-                  `feedbackQue.questions.${que.question}.options`,
-                  userLang,
-                )
-              : undefined,
+            options: que.options,
           })),
         );
 
@@ -119,17 +111,9 @@ export class FeedbackQuestionService {
         const data: FeedbackQueDoc[] = await Promise.all(
           findQuestion.data.map(async (que) => ({
             id: que.id ?? que._id,
-            question: await this.localeService.translate(
-              `feedbackQue.questions.${que.question}.question`,
-              userLang,
-            ),
+            question: que.question,
             question_type: que.question_type,
-            options: que.options
-              ? await this.localeService.translate(
-                  `feedbackQue.questions.${que.question}.options`,
-                  userLang,
-                )
-              : undefined,
+            options: que.options,
           })),
         );
 

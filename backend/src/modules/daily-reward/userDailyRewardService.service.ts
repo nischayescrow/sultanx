@@ -107,16 +107,6 @@ export class UserDailyRewardService {
         );
       }
 
-      data = await Promise.all(
-        data.map(async (doc) => ({
-          ...doc,
-          dayTitle: await this.localeService.translate(
-            `dailyReward.days.${doc.dayTitle}`,
-            userLang,
-          ),
-        })),
-      );
-
       return {
         data,
       };
