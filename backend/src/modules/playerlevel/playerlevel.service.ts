@@ -9,8 +9,14 @@ import { PlayerLevelDocument } from './schemas/playerLevel.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
-import { PlayerLevelDocType } from './types/playerLevel.type';
+import {
+  AllPlayerLevelDoc,
+  PlayerLevelDocType,
+} from './types/playerLevel.type';
 import { UserService } from '../user/user.service';
+import { RewardService } from '../reward/reward.service';
+import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
+import { ItemType } from '../reward-item/schemas/reward-item.schema';
 
 @Injectable()
 export class PlayerlevelService {
@@ -19,6 +25,7 @@ export class PlayerlevelService {
     private readonly playerLevelRepo: PlayerLevelRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    private readonly rewardService: RewardService,
   ) {}
 
   async findById(id: string, all: boolean = false) {
@@ -115,38 +122,60 @@ export class PlayerlevelService {
     }
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
+  async findAll() {
     try {
-      const findPlayerLevels = await this.playerLevelRepo.findAll(limit, page);
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`playerLevelData:all`);
 
-      let data: PlayerLevelDocType[] = [];
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: AllPlayerLevelDoc[] = JSON.parse(getDataFromRedis);
 
-      if (
-        findPlayerLevels &&
-        findPlayerLevels.data &&
-        findPlayerLevels.data.length > 0
-      ) {
-        data = findPlayerLevels.data.map((lvl) => ({
-          id: lvl.id,
-          level: lvl.level,
-          displayName: lvl.displayName,
-          xpToLevel: lvl.xpToLevel,
-          reward_id: lvl.reward_id,
-          status: lvl.status,
-        }));
+        return { data };
+      }
+
+      const findPlayerLevels = await this.playerLevelRepo.findAll();
+      const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
+      let NEXT_TARGET = 0;
+      const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
+
+      let data: AllPlayerLevelDoc[] = [];
+
+      if (findPlayerLevels && findPlayerLevels.length > 0) {
+        for (let lvl of findPlayerLevels) {
+          const findReward = await this.rewardService.getRewardAndItem(
+            String(lvl.reward_id),
+          );
+          const isItem = findReward.reward.reward_type === RewardType.ITEM;
+          NEXT_TARGET += Math.round(
+            BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1),
+          );
+
+          console.log('Level: ', lvl.level, ' : ', NEXT_TARGET);
+
+          data.push({
+            levelName: `Level ${lvl.level}`,
+            requiredXp: NEXT_TARGET,
+            reward_type: isItem
+              ? (findReward.item?.type as ItemType)
+              : (findReward.reward.currency_type as RewardCurrType),
+            reward_name: isItem
+              ? findReward.item?.name
+              : findReward.reward.currency_name,
+            reward_image_no: findReward.reward.image_no,
+            quantity: findReward.reward.quantity,
+          });
+        }
+
+        //Store data in redis for 4 hr
+        await this.redis.set(`playerLevelData:all`, JSON.stringify(data));
 
         return {
           data,
-          total: findPlayerLevels.total,
-          page,
-          limit,
         };
       } else {
         return {
           data: [],
-          total: 0,
-          page,
-          limit,
         };
       }
     } catch (error) {

@@ -29,6 +29,15 @@ export enum PlayerRank {
   SULTAN_X = 5,
 }
 
+export const PlayerRankArr = [
+  'SALIK',
+  'SAQR',
+  'FURSAN',
+  'AMEER',
+  'MALIK',
+  'SULTAN X',
+];
+
 @Schema({
   timestamps: true,
 })

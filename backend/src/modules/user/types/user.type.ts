@@ -16,7 +16,7 @@ export interface UserDocType {
   totalCoins: number;
   totalXp: number;
   totalDriftScore: number;
-  rank: PlayerRank;
+  rank: PlayerRank | string;
   level: number;
   level_target: number;
   acc_status?: UserAccStatus;
