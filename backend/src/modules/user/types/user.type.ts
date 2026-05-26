@@ -14,6 +14,7 @@ export interface UserDocType {
   picture: string;
   avatar_id: number;
   totalCoins: number;
+  totalTickets: number;
   totalXp: number;
   totalDriftScore: number;
   rank: PlayerRank | string;
