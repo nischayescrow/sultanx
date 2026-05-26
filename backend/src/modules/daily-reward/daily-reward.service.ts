@@ -83,30 +83,6 @@ export class DailyRewardService {
     }
   }
 
-  async findByDay(cycle_id: string, day: number) {
-    try {
-      const findDoc = await this.dailyRewardRepo.findByDay(cycle_id, day);
-
-      // console.log('findById', findDoc);
-
-      if (!findDoc) {
-        throw new NotFoundException('Daily reward do not found!');
-      }
-
-      const data: RewardDayDoc = {
-        date: findDoc.date,
-        reward_id: String(findDoc.reward_id),
-      };
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async findAll(limit: number = 10, page: number = 1, all: boolean = false) {
     try {
       const findDocs = await this.dailyRewardRepo.findAll(limit, page, all);
@@ -202,12 +178,13 @@ export class DailyRewardService {
       createDailyRewardDto.endDate = GetUTCDate(createDailyRewardDto.endDate);
 
       createDailyRewardDto.rewards = await Promise.all(
-        createDailyRewardDto.rewards.map(async (rwd) => {
+        createDailyRewardDto.rewards.map(async (rwd, inx) => {
           await this.rewardService.findById(rwd.reward_id);
 
           return {
             date: GetUTCDate(rwd.date),
             reward_id: rwd.reward_id,
+            bumper_reward_id: rwd.bumper_reward_id,
           };
         }),
       );

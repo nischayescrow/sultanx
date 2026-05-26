@@ -23,6 +23,10 @@ export class RewardDayDto {
   @IsNotEmpty()
   @IsString()
   reward_id: string;
+
+  @IsOptional()
+  @IsString()
+  bumper_reward_id?: string;
 }
 
 export class CreateDailyRewardDto {

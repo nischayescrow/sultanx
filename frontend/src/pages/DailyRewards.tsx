@@ -210,7 +210,7 @@ const DailyReward = () => {
     handleRewardSearch(searchText);
   }, [paginationModel, searchText]);
 
-  // <==================== Add user ====================>
+  // <==================== Add reward cycle ====================>
   let {
     control: addRewardControl,
     handleSubmit: addRewardSubmit,
@@ -242,13 +242,25 @@ const DailyReward = () => {
 
     const tempArr: RewardDaySchemaType[] = [];
 
-    while (startday <= endday) {
-      tempArr.push({
-        date: new Date(startday),
-        reward_id: "1",
-      });
+    let day = 1;
+
+    while (startday.getTime() <= endday.getTime()) {
+      if (day % 7 === 0) {
+        tempArr.push({
+          date: new Date(startday),
+          reward_id: "",
+          bumper_reward_id: "",
+        });
+      } else {
+        tempArr.push({
+          date: new Date(startday),
+          reward_id: "",
+        });
+      }
 
       startday.setDate(startday.getDate() + 1);
+
+      day++;
     }
 
     setRewardVal("rewards", tempArr);
@@ -266,52 +278,57 @@ const DailyReward = () => {
   };
 
   const handleAddReward = async (data: AddRewardSchemaType) => {
-    data.startDate = new Date(
-      Date.UTC(
-        data.startDate.getFullYear(),
-        data.startDate.getMonth(),
-        data.startDate.getDate(),
-      ),
-    );
+    try {
+      setAdding(true);
 
-    data.endDate = new Date(
-      Date.UTC(
-        data.endDate.getFullYear(),
-        data.endDate.getMonth(),
-        data.endDate.getDate(),
-      ),
-    );
-
-    if (data.rewards) {
-      data.rewards = data.rewards.map((rwd) => ({
-        ...rwd,
-        date: new Date(
-          Date.UTC(
-            rwd.date.getFullYear(),
-            rwd.date.getMonth(),
-            rwd.date.getDate(),
-          ),
+      data.startDate = new Date(
+        Date.UTC(
+          data.startDate.getFullYear(),
+          data.startDate.getMonth(),
+          data.startDate.getDate(),
         ),
-      }));
-    }
+      );
 
-    // console.log(data);
+      data.endDate = new Date(
+        Date.UTC(
+          data.endDate.getFullYear(),
+          data.endDate.getMonth(),
+          data.endDate.getDate(),
+        ),
+      );
 
-    setAdding(true);
+      if (data.rewards) {
+        data.rewards = data.rewards.map((rwd) => ({
+          ...rwd,
+          date: new Date(
+            Date.UTC(
+              rwd.date.getFullYear(),
+              rwd.date.getMonth(),
+              rwd.date.getDate(),
+            ),
+          ),
+        }));
+      }
 
-    const addLevelRes = await addReward(data);
-    setTimeout(() => {
-      setAdding(false);
+      console.log("data: ", data);
+
+      const addLevelRes = await addReward(data);
 
       if (addLevelRes && addLevelRes.status === 201) {
         toast.success(addLevelRes.data.message);
         handleRewardSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      console.log(error);
+      toast.success(error.message);
+      throw error;
+    } finally {
+      setAdding(false);
+    }
   };
 
-  // <==================== Edit Mode ====================>
+  // <==================== Edit Reward cycle ====================>
   let {
     control: editRewardControl,
     handleSubmit: editRewardSubmit,
@@ -421,7 +438,7 @@ const DailyReward = () => {
     }
   };
 
-  // <==================== Delete Reward ====================>
+  // <==================== Delete Reward cycle ====================>
   const handleDeleteReward = async () => {
     if (!editDialog.id) {
       toast.error("Reward id do not found!");
@@ -555,7 +572,7 @@ const DailyReward = () => {
         headerText="Add Reward Cycle"
       >
         <form
-          className="min-w-[80vw] p-7 bg-white rounded-sm shadow-md"
+          className="min-w-[70vw] p-7 bg-white rounded-sm shadow-md"
           onSubmit={addRewardSubmit(handleAddReward)}
         >
           <table className="w-full">
@@ -712,7 +729,7 @@ const DailyReward = () => {
               rewardArr.map((_, inx) => (
                 <div key={`reward-day-${inx}`} className="flex gap-x-4 mb-1.5">
                   {/* Reward Date */}
-                  <div className="w-1/2 flex flex-col justify-center">
+                  <div className="w-full flex flex-col justify-center">
                     <Controller
                       name={`rewards.${inx}.date`}
                       control={addRewardControl}
@@ -741,7 +758,7 @@ const DailyReward = () => {
                   </div>
 
                   {/* Reward Id */}
-                  <div className="w-1/2 flex flex-col justify-center">
+                  <div className="w-full flex flex-col justify-center">
                     <Controller
                       name={`rewards.${inx}.reward_id`}
                       control={addRewardControl}
@@ -767,6 +784,36 @@ const DailyReward = () => {
                       )}
                     />
                   </div>
+
+                  {/* Bumper Reward Id */}
+                  {(inx + 1) % 7 === 0 && (
+                    <div className="w-full flex flex-col justify-center">
+                      <Controller
+                        name={`rewards.${inx}.bumper_reward_id`}
+                        control={addRewardControl}
+                        render={({ field: { onChange, value, name } }) => (
+                          <>
+                            <TextField
+                              type="text"
+                              fullWidth
+                              label="Bumper Reward Id"
+                              variant="outlined"
+                              name={name}
+                              value={value}
+                              onChange={onChange}
+                              disabled={adding}
+                            />
+                            <p className="min-h-5 text-xs text-red-600">
+                              {addRewardError.rewards?.[inx]?.bumper_reward_id
+                                ? addRewardError.rewards?.[inx]
+                                    ?.bumper_reward_id?.message
+                                : ""}
+                            </p>
+                          </>
+                        )}
+                      />
+                    </div>
+                  )}
                 </div>
               ))}
           </div>
@@ -987,13 +1034,13 @@ const DailyReward = () => {
               )}
 
               {editRewardArr &&
-                editRewardArr.map((_, inx) => (
+                editRewardArr.map((rwd, inx) => (
                   <div
                     key={`reward-day-${inx}`}
                     className="flex gap-x-4 mb-1.5"
                   >
                     {/* Reward Date */}
-                    <div className="w-1/2 flex flex-col justify-center">
+                    <div className="w-full flex flex-col justify-center">
                       <Controller
                         name={`rewards.${inx}.date`}
                         control={editRewardControl}
@@ -1024,7 +1071,7 @@ const DailyReward = () => {
                     </div>
 
                     {/* Reward Id */}
-                    <div className="w-1/2 flex flex-col justify-center">
+                    <div className="w-full flex flex-col justify-center">
                       <Controller
                         name={`rewards.${inx}.reward_id`}
                         control={editRewardControl}
@@ -1050,6 +1097,37 @@ const DailyReward = () => {
                         )}
                       />
                     </div>
+
+                    {/* Bumper Reward Id */}
+                    {(inx + 1) % 7 === 0 && (
+                      <div className="w-full flex flex-col justify-center">
+                        <Controller
+                          name={`rewards.${inx}.bumper_reward_id`}
+                          control={editRewardControl}
+                          render={({ field: { onChange, value, name } }) => (
+                            <>
+                              <TextField
+                                type="text"
+                                fullWidth
+                                label="Bumper Reward Id"
+                                variant="outlined"
+                                name={name}
+                                value={value}
+                                onChange={onChange}
+                                disabled={adding}
+                              />
+                              <p className="min-h-5 text-xs text-red-600">
+                                {editRewardError.rewards?.[inx]
+                                  ?.bumper_reward_id
+                                  ? editRewardError.rewards?.[inx]
+                                      ?.bumper_reward_id?.message
+                                  : ""}
+                              </p>
+                            </>
+                          )}
+                        />
+                      </div>
+                    )}
 
                     <div className="flex items-center justify-center">
                       <button

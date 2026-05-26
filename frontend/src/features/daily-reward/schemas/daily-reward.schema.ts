@@ -6,6 +6,7 @@ TODAY.setUTCHours(0, 0, 0, 0);
 export const RewardDaySchema = z.object({
   date: z.coerce.date(),
   reward_id: z.string().trim().min(1, "Reward id is required!"),
+  bumper_reward_id: z.string().trim().optional(),
 });
 
 export type RewardDaySchemaType = z.infer<typeof RewardDaySchema>;
