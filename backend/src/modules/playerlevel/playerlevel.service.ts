@@ -74,6 +74,7 @@ export class PlayerlevelService {
     }
   }
 
+  //Give player level info. from mongodb
   async findByLevelNo(level: number) {
     try {
       //Get data from redis if exist
@@ -122,7 +123,8 @@ export class PlayerlevelService {
     }
   }
 
-  async findAll() {
+  //All player level information calculated from formula or redis
+  async findAllFromRedis() {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(`playerLevelData:all`);
@@ -185,9 +187,9 @@ export class PlayerlevelService {
   }
 
   async getPlayerLevelInfo(level: number): Promise<AllPlayerLevelDoc> {
-    const playerAllLevel = await this.findAll();
+    const playerAllLevel = await this.findAllFromRedis();
 
-    console.log(playerAllLevel);
+    // console.log(playerAllLevel);
 
     if (level < 1) {
       return {
@@ -211,9 +213,9 @@ export class PlayerlevelService {
   }
 
   async findPlayerLevel(xp: number) {
-    const playerAllLevel = await this.findAll();
+    const playerAllLevel = await this.findAllFromRedis();
 
-    console.log(playerAllLevel);
+    // console.log(playerAllLevel);
 
     const playerLevelInx = playerAllLevel.data.findIndex(
       (lvl) => xp <= lvl.requiredXp,
