@@ -16,6 +16,13 @@ export class RewardDay {
     ref: 'Reward',
   })
   reward_id: Types.ObjectId;
+
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Reward',
+    required: false,
+  })
+  bumper_reward_id?: Types.ObjectId;
 }
 
 @Schema({

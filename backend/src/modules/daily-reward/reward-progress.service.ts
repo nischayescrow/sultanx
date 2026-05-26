@@ -243,6 +243,7 @@ export class RewardProgressService {
                 day5: false,
                 day6: false,
                 day7: false,
+                bumper_reward_claimed: false,
               },
               streak: 0,
               claimedToday: false,
@@ -257,17 +258,7 @@ export class RewardProgressService {
               updatedData.currentDay =
                 doc.currentDay < 7 ? doc.currentDay + 1 : 1;
               updatedData.claimState =
-                doc.currentDay >= 7
-                  ? updatedData.claimState
-                  : {
-                      day1: doc.claimState.day1,
-                      day2: doc.claimState.day2,
-                      day3: doc.claimState.day3,
-                      day4: doc.claimState.day4,
-                      day5: doc.claimState.day5,
-                      day6: doc.claimState.day6,
-                      day7: doc.claimState.day7,
-                    };
+                doc.currentDay >= 7 ? updatedData.claimState : doc.claimState;
               updatedData.streak = doc.streak;
               updatedData.claimedToday = false;
             }

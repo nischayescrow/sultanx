@@ -40,6 +40,10 @@ export class UserClaimStateDto {
   @IsOptional()
   @IsBoolean()
   day7?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  bumper_reward_claimed?: boolean;
 }
 
 export class CreateRewardProgressDto {

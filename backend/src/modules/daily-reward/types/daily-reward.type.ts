@@ -24,6 +24,7 @@ export interface RewardProgressClaimState {
   day5: boolean;
   day6: boolean;
   day7: boolean;
+  bumper_reward_claimed: boolean;
 }
 
 export type RewardProgressDoc = {
@@ -41,7 +42,6 @@ export type RewardProgressDoc = {
 
 export interface UserDailyRewardsType {
   day: number;
-  dayTitle: string;
   reward_type: ItemType | RewardCurrType;
   image_no: number;
   amount: number;

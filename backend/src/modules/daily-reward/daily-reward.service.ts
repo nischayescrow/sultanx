@@ -5,6 +5,7 @@ import { RewardDoc } from './types/daily-reward.type';
 import { GetCurrentWeek } from '@/utils/helperFunctions';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { Types } from 'mongoose';
 
 @Injectable()
 export class DailyRewardService {
@@ -47,7 +48,9 @@ export class DailyRewardService {
       );
 
       const rewards: RewardDay[] = findDoc.rewards.filter(
-        (rwd) => rwd.date >= weekStartAt && rwd.date <= weekEndAt,
+        (rwd) =>
+          new Date(rwd.date).getTime() >= new Date(weekStartAt).getTime() &&
+          new Date(rwd.date).getTime() <= new Date(weekEndAt).getTime(),
       );
 
       const data: RewardDoc = {
@@ -134,14 +137,30 @@ export class DailyRewardService {
     }
   }
 
-  async findByDay(cycle_id: string, day: number) {
+  async findByDay(day: number): Promise<RewardDay> {
     try {
       const findDoc = await this.getActiveCycle();
 
       const data = findDoc.data.rewards[day - 1];
 
+      return data;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findBumperRewardId(): Promise<{
+    reward_id: Types.ObjectId | undefined;
+  }> {
+    try {
+      const findDoc = await this.getActiveCycle();
+
+      const bumper_reward_id =
+        findDoc.data.rewards[findDoc.data.rewards.length - 1].bumper_reward_id;
+
       return {
-        data,
+        reward_id: bumper_reward_id,
       };
     } catch (error) {
       console.log(error);
