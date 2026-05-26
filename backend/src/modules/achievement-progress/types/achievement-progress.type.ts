@@ -8,7 +8,6 @@ export interface UserAchivementsType {
   name: string;
   achievements: {
     reward_name: string;
-    reward_type?: ItemType | RewardCurrType;
     reward_image_no: number;
     progress: number;
     requireAmount: number;

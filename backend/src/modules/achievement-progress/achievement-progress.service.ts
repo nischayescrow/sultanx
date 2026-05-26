@@ -161,9 +161,6 @@ export class AchievementProgressService {
               reward_name: isItem
                 ? (getReward?.item?.name as string)
                 : (getReward.reward.currency_name as string),
-              reward_type: isItem
-                ? (getReward.item?.type as ItemType)
-                : (getReward.reward.currency_type as RewardCurrType),
               reward_image_no: getReward.reward.image_no,
               progress: doc.progress,
               requireAmount: findAchmt.data.requiredAmount,
@@ -178,9 +175,6 @@ export class AchievementProgressService {
                   reward_name: isItem
                     ? (getReward?.item?.name as string)
                     : (getReward.reward.currency_name as string),
-                  reward_type: isItem
-                    ? (getReward.item?.type as ItemType)
-                    : (getReward.reward.currency_type as RewardCurrType),
                   reward_image_no: getReward.reward.image_no,
                   progress: doc.progress,
                   requireAmount: findAchmt.data.requiredAmount,
