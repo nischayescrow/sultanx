@@ -1,6 +1,38 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
+@Schema({ _id: false, timestamps: false })
+export class PlayerCharacter {
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Car',
+    required: true,
+  })
+  car_id: Types.ObjectId;
+
+  @Prop({
+    type: Number,
+    required: true,
+  })
+  image_no: number;
+}
+
+@Schema({ _id: false, timestamps: false })
+export class PlayerCar {
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'RewardItem',
+    required: true,
+  })
+  item_id: Types.ObjectId;
+
+  @Prop({
+    type: Number,
+    required: true,
+  })
+  image_no: number;
+}
+
 @Schema({
   collection: 'player-inventory',
   timestamps: true,
@@ -14,17 +46,16 @@ export class PlayerInventory {
   user_id: Types.ObjectId;
 
   @Prop({
-    type: SchemaTypes.ObjectId,
-    // ref: 'MatchHistory',
-    default: null,
+    type: Number,
+    required: true,
   })
-  equipped_avatar: Types.ObjectId;
+  equipped_character: number;
 
   @Prop({
-    type: [SchemaTypes.ObjectId],
-    default: [],
+    type: [PlayerCharacter],
+    required: true,
   })
-  owned_avatars: Types.ObjectId[];
+  owned_character: PlayerCharacter[];
 
   @Prop({
     type: SchemaTypes.ObjectId,
