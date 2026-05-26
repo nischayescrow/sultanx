@@ -76,6 +76,7 @@ export class UserService {
             picture: data.picture,
             avatar_id: data.avatar_id,
             totalCoins: data.totalCoins,
+            totalTickets: data.totalTickets,
             totalXp: data.totalXp,
             totalDriftScore: data.totalDriftScore,
             rank: PlayerRankArr[data.rank],
@@ -112,6 +113,7 @@ export class UserService {
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
+        totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
         rank: PlayerRankArr[findUser.rank],
@@ -158,6 +160,7 @@ export class UserService {
           picture: usr.picture,
           avatar_id: usr.avatar_id,
           totalCoins: usr.totalCoins,
+          totalTickets: usr.totalTickets,
           totalXp: usr.totalXp,
           totalDriftScore: usr.totalDriftScore,
           rank: PlayerRankArr[usr.rank],
@@ -205,6 +208,7 @@ export class UserService {
         picture: findUser.picture,
         avatar_id: findUser.avatar_id,
         totalCoins: findUser.totalCoins,
+        totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
         rank: PlayerRankArr[findUser.rank],
@@ -343,6 +347,7 @@ export class UserService {
 
       //Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
+        console.log('Player level up function called!!');
         const levelUpRes =
           await this.levelProgressService.updatePlayerLevel(id);
 
@@ -366,6 +371,7 @@ export class UserService {
         picture: updated.picture,
         avatar_id: updated.avatar_id,
         totalCoins: updated.totalCoins,
+        totalTickets: updated.totalTickets,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
         rank: PlayerRankArr[updated.rank],

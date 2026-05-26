@@ -219,7 +219,10 @@ export class PlayerlevelService {
       (lvl) => xp <= lvl.requiredXp,
     );
 
-    return playerLevelInx + 1;
+    return {
+      level: playerLevelInx + 1,
+      data: playerAllLevel.data[playerLevelInx],
+    };
   }
 
   async seedUserLevel() {
@@ -232,7 +235,10 @@ export class PlayerlevelService {
     await Promise.all(
       findUsers.data.map(async (usr) => {
         const userLevel = await this.findPlayerLevel(usr.totalXp);
-        await this.userService.updateById(usr.id, { level: userLevel });
+        await this.userService.updateById(usr.id, {
+          level: userLevel.level,
+          level_target: userLevel.data.requiredXp,
+        });
       }),
     );
 
