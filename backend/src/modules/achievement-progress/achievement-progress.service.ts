@@ -97,25 +97,7 @@ export class AchievementProgressService {
 
       console.log('findByAchmId', id);
 
-      // //Get data from redis if exists
-      // const getDataFromRedis = await this.redis.get(
-      //   `achievement-progress:achievement${id}`,
-      // );
-
-      // if (getDataFromRedis) {
-      //   const data: AchmtProgressDoc = JSON.parse(getDataFromRedis);
-      //   return { data };
-      // }
-
       const findDoc = await this.achmtProgressRepo.findByAchmId(id);
-
-      // // Store data in redis for 4 hr
-      // await this.redis.set(
-      //   `achievement-progress:${id}`,
-      //   JSON.stringify(findDoc),
-      //   'EX',
-      //   4 * 60 * 60,
-      // );
 
       return findDoc;
     } catch (error) {
@@ -168,18 +150,21 @@ export class AchievementProgressService {
             String(findAchmt.data.reward_id),
           );
 
+          const isItem = getReward.reward.reward_type === RewardType.ITEM;
+
           const isAchmExist = data.findIndex(
             (achm) => achm.name === findAchmt.data.name,
           );
 
           if (isAchmExist !== -1) {
             data[isAchmExist].achievements.push({
-              reward_id: String(findAchmt.data.reward_id),
-              reward_name:
-                getReward.reward.reward_type === RewardType.ITEM
-                  ? (getReward?.item?.name as string)
-                  : (getReward.reward.currency_name as string),
-              // reward_type: getReward.reward.reward_type,
+              reward_name: isItem
+                ? (getReward?.item?.name as string)
+                : (getReward.reward.currency_name as string),
+              reward_type: isItem
+                ? (getReward.item?.type as ItemType)
+                : (getReward.reward.currency_type as RewardCurrType),
+              reward_image_no: getReward.reward.image_no,
               progress: doc.progress,
               requireAmount: findAchmt.data.requiredAmount,
               isCompleted: doc.completedAt !== null,
@@ -190,12 +175,13 @@ export class AchievementProgressService {
               name: findAchmt.data.name,
               achievements: [
                 {
-                  reward_id: String(findAchmt.data.reward_id),
-                  reward_name:
-                    getReward.reward.reward_type === RewardType.ITEM
-                      ? (getReward?.item?.name as string)
-                      : (getReward.reward.currency_name as string),
-                  // reward_type: getReward.reward.reward_type,
+                  reward_name: isItem
+                    ? (getReward?.item?.name as string)
+                    : (getReward.reward.currency_name as string),
+                  reward_type: isItem
+                    ? (getReward.item?.type as ItemType)
+                    : (getReward.reward.currency_type as RewardCurrType),
+                  reward_image_no: getReward.reward.image_no,
                   progress: doc.progress,
                   requireAmount: findAchmt.data.requiredAmount,
                   isCompleted: doc.progress === findAchmt.data.requiredAmount,
