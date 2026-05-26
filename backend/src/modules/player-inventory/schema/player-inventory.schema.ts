@@ -1,8 +1,9 @@
+import { RewardTrnx } from '@/modules/reward-transaction/schemas/reward-transaction.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 @Schema({ _id: false, timestamps: false })
-export class PlayerCharacter {
+export class PlayerCar {
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'Car',
@@ -18,7 +19,7 @@ export class PlayerCharacter {
 }
 
 @Schema({ _id: false, timestamps: false })
-export class PlayerCar {
+export class PlayerItem {
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'RewardItem',
@@ -45,37 +46,34 @@ export class PlayerInventory {
   })
   user_id: Types.ObjectId;
 
-  @Prop({
-    type: Number,
-    required: true,
-  })
-  equipped_character: number;
+  equipped_avatarFrame: PlayerItem;
+  owned_avatarFrame: PlayerItem[];
 
-  @Prop({
-    type: [PlayerCharacter],
-    required: true,
-  })
-  owned_character: PlayerCharacter[];
+  equipped_character: PlayerItem;
+  owned_character: PlayerItem[];
+
+  equipped_nameFrame: PlayerItem;
+  owned_nameFrame: PlayerItem[];
+
+  equipped_title: RewardTrnx;
+  owned_titles: RewardTrnx[];
+
+  equipped_badges: RewardTrnx[]; // 1 2 3 must be in order user selected
+  owned_badges: RewardTrnx[];
 
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'Car',
     required: true,
   })
-  equipped_car_id: Types.ObjectId;
+  equipped_car: Types.ObjectId;
 
   @Prop({
-    type: [SchemaTypes.ObjectId],
+    type: [PlayerCar],
     ref: 'Car',
     required: true,
   })
-  owned_car_ids: Types.ObjectId[];
-
-  @Prop({
-    type: Number,
-    default: 0,
-  })
-  totalCarOwned: number;
+  owned_cars: PlayerCar;
 
   createdAt?: Date;
   updatedAt?: Date;

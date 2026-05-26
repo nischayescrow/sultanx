@@ -32,7 +32,6 @@ export class LevelProgressService {
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly levelProgressRepo: LevelProgressRepository,
-    private readonly rewardTrnxService: RewardTransactionService,
     private readonly pLevelService: PlayerlevelService,
     private readonly rewardService: RewardService,
     private readonly rewardTrxnService: RewardTransactionService,
@@ -86,7 +85,7 @@ export class LevelProgressService {
 
   async create(createLevelProgressDto: CreateLevelProgressDto) {
     try {
-      const findRewardTrnx = await this.rewardTrnxService.findById(
+      const findRewardTrnx = await this.rewardTrxnService.findById(
         createLevelProgressDto.reward_trnx_id,
       );
 
@@ -178,6 +177,7 @@ export class LevelProgressService {
         item_rarity: isItem
           ? (getReward?.item?.rarity as ItemRarity)
           : undefined,
+        image_no: getReward.reward.image_no,
         quantity: getReward.reward.quantity,
         isConsumable: getReward.reward.isConsumable,
         isTradable: getReward.reward.isTradable,

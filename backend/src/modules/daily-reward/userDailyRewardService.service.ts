@@ -149,6 +149,7 @@ export class UserDailyRewardService {
       reward_reason: RewardReason.DAILY_REWARD,
       item_type: itemDoc ? itemDoc.data.type : undefined,
       currency_type: rewardDoc.data.currency_type,
+      image_no: rewardDoc.data.image_no,
       reward_description: itemDoc
         ? itemDoc.data.description
         : rewardDoc.data.currency_name,
