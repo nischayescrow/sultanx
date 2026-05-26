@@ -10,7 +10,6 @@ import {
 } from './dto/create-playerlevel.dto';
 import { PlayerLevelStatus } from './schemas/playerLevel.schema';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
-import { Types } from 'mongoose';
 import { PlayerLevelDocType } from './types/playerLevel.type';
 import { RewardService } from '../reward/reward.service';
 import { RewardItemService } from '../reward-item/reward-item.service';

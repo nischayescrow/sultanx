@@ -66,6 +66,10 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsNumber()
+  totalTickets?: number;
+
+  @IsOptional()
+  @IsNumber()
   totalXp?: number;
 
   @IsOptional()

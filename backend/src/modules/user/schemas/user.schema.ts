@@ -29,6 +29,15 @@ export enum PlayerRank {
   SULTAN_X = 5,
 }
 
+export const PlayerRankArr = [
+  'SALIK',
+  'SAQR',
+  'FURSAN',
+  'AMEER',
+  'MALIK',
+  'SULTAN X',
+];
+
 @Schema({
   timestamps: true,
 })
@@ -68,6 +77,9 @@ export class User {
 
   @Prop({ type: Number, default: 0 })
   totalCoins: number;
+
+  @Prop({ type: Number, default: 0 })
+  totalTickets: number;
 
   @Prop({ type: Number, default: 0 })
   totalXp: number;
