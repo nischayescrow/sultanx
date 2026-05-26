@@ -179,7 +179,7 @@ export class AchievementProgressService {
                   progress: doc.progress,
                   requireAmount: findAchmt.data.requiredAmount,
                   isCompleted: doc.progress === findAchmt.data.requiredAmount,
-                  isCurrent: doc.progress < findAchmt.data.requiredAmount,
+                  isCurrent: false,
                 },
               ],
               requiredTask: findAchmt.data.requiredTask,
