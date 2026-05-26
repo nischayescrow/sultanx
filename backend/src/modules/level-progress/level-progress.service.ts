@@ -200,7 +200,6 @@ export class LevelProgressService {
       console.log('createdLevelUpTrxn: ', createdLevelUpTrxn);
 
       // XP_required(level) = BaseXP × Multiplier ^ (level − 1)
-
       const NEXT_TARGET =
         findUser.data.level_target +
         Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.data.level));
