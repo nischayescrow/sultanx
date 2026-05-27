@@ -178,13 +178,17 @@ export class DailyRewardService {
       createDailyRewardDto.endDate = GetUTCDate(createDailyRewardDto.endDate);
 
       createDailyRewardDto.rewards = await Promise.all(
-        createDailyRewardDto.rewards.map(async (rwd, inx) => {
-          await this.rewardService.findById(rwd.reward_id);
+        createDailyRewardDto.rewards.map(async (rwd) => {
+          await Promise.all(
+            rwd.reward_ids.map(async (rwId) => {
+              await this.rewardService.findById(rwId);
+            }),
+          );
 
           return {
             date: GetUTCDate(rwd.date),
-            reward_id: rwd.reward_id,
-            bumper_reward_id: rwd.bumper_reward_id,
+            reward_ids: rwd.reward_ids,
+            bumper_reward_ids: rwd.bumper_reward_ids,
           };
         }),
       );
@@ -251,7 +255,11 @@ export class DailyRewardService {
         await Promise.all(
           updateDailyRewardDto.rewards.map(async (rwd) => {
             try {
-              await this.rewardService.findById(rwd.reward_id);
+              await Promise.all(
+                rwd.reward_ids.map(async (rwId) => {
+                  await this.rewardService.findById(rwId);
+                }),
+              );
             } catch (error) {
               if (
                 error instanceof NotFoundException ||
@@ -261,6 +269,8 @@ export class DailyRewardService {
                   `Invalid reward id of Date: ${FormateDate(rwd.date)?.split(' ')[0]}`,
                 );
               }
+
+              throw error;
             }
           }),
         );

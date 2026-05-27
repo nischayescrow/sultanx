@@ -21,12 +21,12 @@ export class RewardDayDto {
   date: Date;
 
   @IsNotEmpty()
-  @IsString()
-  reward_id: string;
+  @IsArray()
+  reward_ids: string[];
 
   @IsOptional()
-  @IsString()
-  bumper_reward_id?: string;
+  @IsArray()
+  bumper_reward_ids?: string[];
 }
 
 export class CreateDailyRewardDto {
