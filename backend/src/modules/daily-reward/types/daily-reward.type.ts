@@ -34,7 +34,6 @@ export type RewardProgressDoc = {
   claimState: RewardProgressClaimState;
   currentDay: number;
   lastClaimedAt: Date;
-  streak: number;
   claimedToday: boolean;
   createdAt?: Date;
   updatedAt?: Date;

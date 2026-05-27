@@ -12,17 +12,18 @@ export class RewardDay {
   date: Date;
 
   @Prop({
-    type: SchemaTypes.ObjectId,
+    type: [SchemaTypes.ObjectId],
     ref: 'Reward',
+    default: [],
   })
-  reward_id: Types.ObjectId;
+  reward_ids: Types.ObjectId[];
 
   @Prop({
-    type: SchemaTypes.ObjectId,
+    type: [SchemaTypes.ObjectId],
     ref: 'Reward',
     required: false,
   })
-  bumper_reward_id?: Types.ObjectId;
+  bumper_reward_id?: Types.ObjectId[];
 }
 
 @Schema({

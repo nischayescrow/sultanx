@@ -72,10 +72,6 @@ export class CreateRewardProgressDto {
   lastClaimedAt?: Date;
 
   @IsOptional()
-  @IsNumber()
-  streak?: number;
-
-  @IsOptional()
   @IsBoolean()
   claimedToday?: boolean;
 }

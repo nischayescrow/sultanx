@@ -102,12 +102,6 @@ export class RewardProgress {
   lastClaimedAt: Date;
 
   @Prop({
-    type: Number,
-    default: 0,
-  })
-  streak: number;
-
-  @Prop({
     type: Boolean,
     default: false,
   })
