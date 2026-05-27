@@ -17,7 +17,11 @@ import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transactio
 import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
-import { UserDailyRewardsType } from './types/daily-reward.type';
+import {
+  DailyRewardsInfoType,
+  UserDailyBmpRewardsType,
+  UserDailyRewardsType,
+} from './types/daily-reward.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { ItemType } from '../reward-item/schemas/reward-item.schema';
@@ -73,42 +77,68 @@ export class UserDailyRewardService {
 
       const dailyProgress = await this.getUserRewardProgress(user_id);
 
-      console.log('dailyProgress: ', dailyRewards.data.rewards);
+      // console.log('dailyProgress: ', dailyRewards.data.rewards);
 
       let data: UserDailyRewardsType[] = await Promise.all(
         dailyRewards.data.rewards.map(async (rw, inx) => {
-          const findReward = await this.rewardService.getRewardAndItem(
-            String(rw.reward_id),
+          const rewards = await Promise.all(
+            rw.reward_ids.map(async (r) => {
+              const findReward = await this.rewardService.getRewardAndItem(
+                String(r),
+              );
+
+              const isItem = findReward.reward.reward_type === RewardType.ITEM;
+
+              return {
+                reward_type: isItem
+                  ? (findReward.item?.type as ItemType)
+                  : (findReward.reward.currency_type as RewardCurrType),
+                image_no: findReward.reward.image_no,
+              };
+            }),
           );
 
           return {
             day: inx + 1,
-            reward_type:
-              findReward.reward.reward_type === RewardType.CURRENCY
-                ? (findReward.reward.currency_type as RewardCurrType)
-                : (findReward.item?.type as ItemType),
-            image_no: findReward.reward.image_no,
-            amount: findReward.reward.quantity,
+            reward_title_text: rw.reward_title_text,
+            rewards: rewards.map((rwds) => ({
+              reward_type: rwds.reward_type,
+              image_no: rwds.image_no,
+            })),
+            reward_amt_text: rw.reward_amt_text,
             isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
             isCurrentDay: dailyProgress.data.currentDay === inx + 1,
           };
         }),
       );
 
-      const bumperRewardId =
+      const bumperReward =
         dailyRewards.data.rewards[dailyRewards.data.rewards.length - 1]
-          .bumper_reward_id;
-      const bumperReward = await this.rewardService.getRewardAndItem(
-        String(bumperRewardId),
-      );
+          ?.bumper_reward;
 
-      bumper_reward = {
-        reward_type:
-          bumperReward.reward.reward_type === RewardType.CURRENCY
-            ? (bumperReward.reward.currency_type as RewardCurrType)
-            : (bumperReward.item?.type as ItemType),
-        image_no: bumperReward.reward.image_no,
-        amount: bumperReward.reward.quantity,
+      let bumperRewardsInfo: DailyRewardsInfoType[] =
+        bumperReward?.bumper_reward_ids
+          ? await Promise.all(
+              bumperReward?.bumper_reward_ids.map(async (brw, inx) => {
+                const findReward = await this.rewardService.getRewardAndItem(
+                  String(brw),
+                );
+
+                return {
+                  reward_type:
+                    findReward.reward.reward_type === RewardType.CURRENCY
+                      ? (findReward.reward.currency_type as RewardCurrType)
+                      : (findReward.item?.type as ItemType),
+                  image_no: findReward.reward.image_no,
+                };
+              }),
+            )
+          : [];
+
+      const bumper_rewards: UserDailyBmpRewardsType = {
+        reward_title_text: bumperReward?.bmp_title_text as string,
+        rewards: bumperRewardsInfo,
+        reward_amt_text: bumperReward?.bmp_amt_text as string,
         isClaimed: dailyProgress.data.claimState.bumper_reward_claimed,
       };
 
@@ -125,7 +155,7 @@ export class UserDailyRewardService {
 
       return {
         data,
-        bumper_reward,
+        bumper_rewards,
       };
     } catch (error) {
       console.log(error);
@@ -136,8 +166,7 @@ export class UserDailyRewardService {
   async claimReward(user_id: string, isBumper: boolean = false) {
     const userProgress = await this.rewardProgressService.findByUserId(user_id);
 
-    // console.log('userProgress: ', userProgress.data);
-
+    //Check if user already claimed the reward or not!!
     if (isBumper) {
       if (userProgress.data.claimState.bumper_reward_claimed) {
         throw new BadRequestException('User already claimed reward!');
@@ -168,12 +197,12 @@ export class UserDailyRewardService {
     );
 
     const getBumperRewardData = isBumper
-      ? await this.dailyRewardService.findBumperRewardId()
+      ? await this.dailyRewardService.findBumperRewardIds()
       : null;
 
     const rewardDoc = await this.rewardService.findById(
       String(
-        isBumper ? getBumperRewardData?.reward_id : getRewardData.reward_id,
+        isBumper ? getBumperRewardData?.reward_ids : getRewardData.reward_ids,
       ),
     );
 
@@ -181,6 +210,7 @@ export class UserDailyRewardService {
       ? await this.rewardItemService.findById(String(rewardDoc.data.item_id))
       : null;
 
+    // create reward history transaction
     let payload: CreateRewardTrxnDto = {
       user_id,
       cycle_id: userProgress.data.cycle_id,
@@ -205,7 +235,6 @@ export class UserDailyRewardService {
 
     payload = removeUndefined(payload) as CreateRewardTrxnDto;
 
-    // create reward history transaction
     await this.rewardTrxnService.create(payload);
 
     if (isBumper) {

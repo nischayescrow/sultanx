@@ -150,17 +150,18 @@ export class DailyRewardService {
     }
   }
 
-  async findBumperRewardId(): Promise<{
-    reward_id: Types.ObjectId | undefined;
+  async findBumperRewardIds(): Promise<{
+    reward_ids: Types.ObjectId[] | undefined;
   }> {
     try {
       const findDoc = await this.getActiveCycle();
 
-      const bumper_reward_id =
-        findDoc.data.rewards[findDoc.data.rewards.length - 1].bumper_reward_id;
+      const bumper_reward_ids =
+        findDoc.data.rewards[findDoc.data.rewards.length - 1].bumper_reward
+          ?.bumper_reward_ids;
 
       return {
-        reward_id: bumper_reward_id,
+        reward_ids: bumper_reward_ids,
       };
     } catch (error) {
       console.log(error);
