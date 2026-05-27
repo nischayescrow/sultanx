@@ -4,6 +4,31 @@ import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 @Schema({
   _id: false,
 })
+export class BumperReward {
+  @Prop({
+    type: String,
+    required: true,
+  })
+  bmp_title_text: string;
+
+  @Prop({
+    type: String,
+    required: true,
+  })
+  bmp_amt_text: string;
+
+  @Prop({
+    type: [SchemaTypes.ObjectId],
+    ref: 'Reward',
+    required: false,
+    default: undefined,
+  })
+  bumper_reward_ids?: Types.ObjectId[];
+}
+
+@Schema({
+  _id: false,
+})
 export class RewardDay {
   @Prop({
     type: Date,
@@ -19,11 +44,23 @@ export class RewardDay {
   reward_ids: Types.ObjectId[];
 
   @Prop({
-    type: [SchemaTypes.ObjectId],
-    ref: 'Reward',
-    required: false,
+    type: String,
+    required: true,
   })
-  bumper_reward_ids?: Types.ObjectId[];
+  reward_title_text: string;
+
+  @Prop({
+    type: String,
+    required: true,
+  })
+  reward_amt_text: string;
+
+  @Prop({
+    type: BumperReward,
+    required: false,
+    default: undefined,
+  })
+  bumper_reward?: BumperReward;
 }
 
 @Schema({

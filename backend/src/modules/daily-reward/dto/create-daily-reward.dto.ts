@@ -14,6 +14,22 @@ import {
   ValidateNested,
 } from 'class-validator';
 
+export class BumperRewardDto {
+  @IsNotEmpty()
+  @IsString()
+  bmp_title_text: string;
+
+  @IsNotEmpty()
+  @IsString()
+  bmp_amt_text: string;
+
+  @IsNotEmpty()
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  bumper_reward_ids?: string[];
+}
+
 export class RewardDayDto {
   @IsNotEmpty()
   @Type(() => Date)
@@ -22,11 +38,22 @@ export class RewardDayDto {
 
   @IsNotEmpty()
   @IsArray()
+  @ArrayMinSize(1)
+  @IsString({ each: true })
   reward_ids: string[];
 
   @IsOptional()
-  @IsArray()
-  bumper_reward_ids?: string[];
+  @ValidateNested()
+  @Type(() => BumperRewardDto)
+  bumper_reward?: BumperRewardDto;
+
+  @IsNotEmpty()
+  @IsString()
+  reward_title_text: string;
+
+  @IsNotEmpty()
+  @IsString()
+  reward_amt_text: string;
 }
 
 export class CreateDailyRewardDto {

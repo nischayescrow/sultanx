@@ -9,7 +9,7 @@ import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
 } from './dto/create-daily-reward.dto';
-import { RewardDayDoc, RewardDoc } from './types/daily-reward.type';
+import { RewardDoc } from './types/daily-reward.type';
 import { FormateDate, GetUTCDate } from '@/utils/helperFunctions';
 import { RewardService } from '../reward/reward.service';
 import Redis from 'ioredis';
@@ -159,7 +159,7 @@ export class DailyRewardService {
 
   async create(createDailyRewardDto: CreateDailyRewardDto) {
     try {
-      console.log('createDailyRewardDto: ', createDailyRewardDto);
+      console.log('createDailyRewardDto-get: ', createDailyRewardDto);
 
       const findCycle = await this.dailyRewardRepo.findByDisplayName(
         createDailyRewardDto.displayName,
@@ -188,10 +188,14 @@ export class DailyRewardService {
           return {
             date: GetUTCDate(rwd.date),
             reward_ids: rwd.reward_ids,
-            bumper_reward_ids: rwd.bumper_reward_ids,
+            bumper_reward: rwd.bumper_reward,
+            reward_title_text: rwd.reward_title_text,
+            reward_amt_text: rwd.reward_amt_text,
           };
         }),
       );
+
+      console.log('createDailyRewardDto-modified: ', createDailyRewardDto);
 
       await this.dailyRewardRepo.create(createDailyRewardDto);
 
