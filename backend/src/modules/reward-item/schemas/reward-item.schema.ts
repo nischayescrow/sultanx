@@ -30,6 +30,9 @@ export enum ItemType {
   'POST_MATCH_STAMP' = 'post_match_stamp',
   'COMPANION' = 'companion',
   'STICKER_PACK' = 'sticker_pack',
+
+  //Combo
+  'COMBO' = 'combo',
 }
 
 export enum ItemRarity {

@@ -40,11 +40,14 @@ export class DailyRewardController {
 
   @Get('claim')
   @HttpCode(HttpStatus.OK)
-  claimReward(@Req() req: Request) {
+  claimReward(
+    @Req() req: Request,
+    @Query('isBumper') isBumper: boolean = false,
+  ) {
     if (!req.user) {
       throw new UnauthorizedException();
     }
-    return this.rewardService.claimReward(req.user.id);
+    return this.rewardService.claimReward(req.user.id, isBumper);
   }
 
   @Get('seed')

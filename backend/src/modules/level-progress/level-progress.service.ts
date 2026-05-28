@@ -171,6 +171,7 @@ export class LevelProgressService {
         reward_reason: RewardReason.LEVEL_UP,
         item_type: isItem ? (getReward?.item?.type as ItemType) : undefined,
         currency_type: getReward.reward.currency_type,
+        image_no: getReward.reward.image_no,
         reward_description: isItem
           ? (getReward?.item?.description as string)
           : getReward.reward.currency_name,
