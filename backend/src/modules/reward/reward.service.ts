@@ -3,7 +3,7 @@ import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
-import { RewardDocType } from './types/reward.type';
+import { GetRewardItemResType, RewardDocType } from './types/reward.type';
 import { RewardItem } from '../reward-item/schemas/reward-item.schema';
 import { RewardItemService } from '../reward-item/reward-item.service';
 import { Reward, RewardType } from './schemas/reward.schema';
@@ -72,10 +72,7 @@ export class RewardService {
     }
   }
 
-  async getRewardAndItem(reward_id: string): Promise<{
-    reward: RewardDocType;
-    item?: RewardItemDoc;
-  }> {
+  async getRewardAndItem(reward_id: string): Promise<GetRewardItemResType> {
     try {
       const findReward = await this.findById(reward_id);
 

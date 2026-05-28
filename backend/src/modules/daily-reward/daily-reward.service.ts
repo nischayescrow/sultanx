@@ -1,6 +1,10 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
-import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
+import {
+  BumperReward,
+  DailyRewardDocument,
+  RewardDay,
+} from './schemas/daily-reward.schema';
 import { RewardDoc } from './types/daily-reward.type';
 import { GetCurrentWeek } from '@/utils/helperFunctions';
 import Redis from 'ioredis';
@@ -150,18 +154,18 @@ export class DailyRewardService {
     }
   }
 
-  async findBumperRewardIds(): Promise<{
-    reward_ids: Types.ObjectId[] | undefined;
+  async findBumperReward(): Promise<{
+    bumper_reward: BumperReward;
   }> {
     try {
       const findDoc = await this.getActiveCycle();
 
-      const bumper_reward_ids =
-        findDoc.data.rewards[findDoc.data.rewards.length - 1].bumper_reward
-          ?.bumper_reward_ids;
+      const bumper_reward = findDoc.data.rewards[
+        findDoc.data.rewards.length - 1
+      ].bumper_reward as BumperReward;
 
       return {
-        reward_ids: bumper_reward_ids,
+        bumper_reward,
       };
     } catch (error) {
       console.log(error);
