@@ -54,6 +54,10 @@ export class CreateRewardTrxnDto {
   @IsEnum(RewardCurrType)
   currency_type?: RewardCurrType;
 
+  @IsNotEmpty()
+  @IsNumber()
+  image_no: number;
+
   @IsOptional()
   @IsString()
   reward_description?: string;

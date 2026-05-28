@@ -24,6 +24,7 @@ export interface RewardProgressClaimState {
   day5: boolean;
   day6: boolean;
   day7: boolean;
+  bumper_reward_claimed: boolean;
 }
 
 export type RewardProgressDoc = {
@@ -33,18 +34,26 @@ export type RewardProgressDoc = {
   claimState: RewardProgressClaimState;
   currentDay: number;
   lastClaimedAt: Date;
-  streak: number;
   claimedToday: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 };
 
-export interface UserDailyRewardsType {
-  day: number;
-  dayTitle: string;
+export interface DailyRewardsInfoType {
   reward_type: ItemType | RewardCurrType;
   image_no: number;
-  amount: number;
+}
+
+export interface UserDailyRewardsType {
+  day: number;
+  rewards: DailyRewardsInfoType[];
+  reward_title_text: string;
+  reward_amt_text: string;
   isClaimed: any;
   isCurrentDay: boolean;
 }
+
+export type UserDailyBmpRewardsType = Omit<
+  UserDailyRewardsType,
+  'day' | 'isCurrentDay'
+>;

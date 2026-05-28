@@ -1,10 +1,15 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
-import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
+import {
+  BumperReward,
+  DailyRewardDocument,
+  RewardDay,
+} from './schemas/daily-reward.schema';
 import { RewardDoc } from './types/daily-reward.type';
 import { GetCurrentWeek } from '@/utils/helperFunctions';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { Types } from 'mongoose';
 
 @Injectable()
 export class DailyRewardService {
@@ -47,7 +52,9 @@ export class DailyRewardService {
       );
 
       const rewards: RewardDay[] = findDoc.rewards.filter(
-        (rwd) => rwd.date >= weekStartAt && rwd.date <= weekEndAt,
+        (rwd) =>
+          new Date(rwd.date).getTime() >= new Date(weekStartAt).getTime() &&
+          new Date(rwd.date).getTime() <= new Date(weekEndAt).getTime(),
       );
 
       const data: RewardDoc = {
@@ -134,14 +141,31 @@ export class DailyRewardService {
     }
   }
 
-  async findByDay(cycle_id: string, day: number) {
+  async findByDay(day: number): Promise<RewardDay> {
     try {
       const findDoc = await this.getActiveCycle();
 
       const data = findDoc.data.rewards[day - 1];
 
+      return data;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findBumperReward(): Promise<{
+    bumper_reward: BumperReward;
+  }> {
+    try {
+      const findDoc = await this.getActiveCycle();
+
+      const bumper_reward = findDoc.data.rewards[
+        findDoc.data.rewards.length - 1
+      ].bumper_reward as BumperReward;
+
       return {
-        data,
+        bumper_reward,
       };
     } catch (error) {
       console.log(error);

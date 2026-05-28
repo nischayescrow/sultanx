@@ -6,7 +6,6 @@ import {
   DailyRewardDocument,
   RewardDay,
 } from '../schemas/daily-reward.schema';
-import { CreateDailyRewardDto } from '../dto/create-daily-reward.dto';
 
 @Injectable()
 export class DailyRewardRepository {

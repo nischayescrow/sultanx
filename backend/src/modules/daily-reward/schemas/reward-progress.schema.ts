@@ -44,6 +44,12 @@ export class UserClaimState {
     default: false,
   })
   day7: boolean;
+
+  @Prop({
+    type: Boolean,
+    default: false,
+  })
+  bumper_reward_claimed: boolean;
 }
 
 @Schema({
@@ -76,6 +82,7 @@ export class RewardProgress {
       day5: false,
       day6: false,
       day7: false,
+      bumper_reward_claimed: false,
     },
   })
   claimState: UserClaimState;
@@ -93,12 +100,6 @@ export class RewardProgress {
     default: null,
   })
   lastClaimedAt: Date;
-
-  @Prop({
-    type: Number,
-    default: 0,
-  })
-  streak: number;
 
   @Prop({
     type: Boolean,

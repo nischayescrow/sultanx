@@ -53,7 +53,6 @@ export class RewardProgressService {
         claimState: findDoc.claimState,
         currentDay: findDoc.currentDay,
         lastClaimedAt: findDoc.lastClaimedAt,
-        streak: findDoc.streak,
         claimedToday: findDoc.claimedToday,
       };
 
@@ -100,7 +99,6 @@ export class RewardProgressService {
         claimState: findDoc.claimState,
         currentDay: findDoc.currentDay,
         lastClaimedAt: findDoc.lastClaimedAt,
-        streak: findDoc.streak,
         claimedToday: findDoc.claimedToday,
       };
 
@@ -217,65 +215,56 @@ export class RewardProgressService {
 
       const getAllUserRewardProgress = await this.rewardProgressRepo.findAll();
 
-      if (getAllUserRewardProgress && getAllUserRewardProgress.length > 0) {
-        const result = await Promise.all(
-          getAllUserRewardProgress.map(async (doc) => {
-            const lastClaimedAt = doc.lastClaimedAt
-              ? new Date(doc.lastClaimedAt)
-              : new Date(Date.now());
-            lastClaimedAt.setUTCHours(0, 0, 0, 0);
-
-            const isMoreThen7Days: boolean =
-              Today_Start.getTime() - lastClaimedAt.getTime() >=
-              7 * 24 * 60 * 60 * 1000;
-
-            // console.log('isMoreThen7Days: ', isMoreThen7Days);
-
-            // Reset daily reward
-            let updatedData = {
-              cycle_id: activeRewardCycle.data.id,
-              currentDay: 1,
-              claimState: {
-                day1: false,
-                day2: false,
-                day3: false,
-                day4: false,
-                day5: false,
-                day6: false,
-                day7: false,
-              },
-              streak: 0,
-              claimedToday: false,
-            };
-
-            // update user reward progress
-            if (!isMoreThen7Days) {
-              updatedData.cycle_id =
-                doc.currentDay >= 7
-                  ? activeRewardCycle.data.id
-                  : String(doc.cycle_id);
-              updatedData.currentDay =
-                doc.currentDay < 7 ? doc.currentDay + 1 : 1;
-              updatedData.claimState =
-                doc.currentDay >= 7
-                  ? updatedData.claimState
-                  : {
-                      day1: doc.claimState.day1,
-                      day2: doc.claimState.day2,
-                      day3: doc.claimState.day3,
-                      day4: doc.claimState.day4,
-                      day5: doc.claimState.day5,
-                      day6: doc.claimState.day6,
-                      day7: doc.claimState.day7,
-                    };
-              updatedData.streak = doc.streak;
-              updatedData.claimedToday = false;
-            }
-
-            await this.updateById(doc.id, updatedData);
-          }),
-        );
+      if (getAllUserRewardProgress && !getAllUserRewardProgress.length) {
+        return;
       }
+
+      await Promise.all(
+        getAllUserRewardProgress.map(async (doc) => {
+          const lastClaimedAt = doc.lastClaimedAt
+            ? new Date(doc.lastClaimedAt)
+            : new Date(Date.now());
+          lastClaimedAt.setUTCHours(0, 0, 0, 0);
+
+          const isMoreThen7Days: boolean =
+            Today_Start.getTime() - lastClaimedAt.getTime() >=
+            7 * 24 * 60 * 60 * 1000;
+
+          // console.log('isMoreThen7Days: ', isMoreThen7Days);
+
+          // Reset daily reward
+          let updatedData = {
+            cycle_id: activeRewardCycle.data.id,
+            currentDay: 1,
+            claimState: {
+              day1: false,
+              day2: false,
+              day3: false,
+              day4: false,
+              day5: false,
+              day6: false,
+              day7: false,
+              bumper_reward_claimed: false,
+            },
+            claimedToday: false,
+          };
+
+          // update user reward progress
+          if (!isMoreThen7Days) {
+            updatedData.cycle_id =
+              doc.currentDay >= 7
+                ? activeRewardCycle.data.id
+                : String(doc.cycle_id);
+            updatedData.currentDay =
+              doc.currentDay < 7 ? doc.currentDay + 1 : 1;
+            updatedData.claimState =
+              doc.currentDay >= 7 ? updatedData.claimState : doc.claimState;
+            updatedData.claimedToday = false;
+          }
+
+          await this.updateById(doc.id, updatedData);
+        }),
+      );
     } catch (error) {
       console.log(error);
       throw error;
