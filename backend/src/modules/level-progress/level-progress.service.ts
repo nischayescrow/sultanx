@@ -21,10 +21,7 @@ import { RewardType } from '../reward/schemas/reward.schema';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UserDocType } from '../user/types/user.type';
-import {
-  ItemRarity,
-  ItemType,
-} from '../reward-item/schemas/reward-item.schema';
+import { ItemRarity, ItemType } from '../item/schemas/item.schema';
 
 @Injectable()
 export class LevelProgressService {
@@ -178,7 +175,6 @@ export class LevelProgressService {
         item_rarity: isItem
           ? (getReward?.item?.rarity as ItemRarity)
           : undefined,
-        image_no: getReward.reward.image_no,
         quantity: getReward.reward.quantity,
         isConsumable: getReward.reward.isConsumable,
         isTradable: getReward.reward.isTradable,

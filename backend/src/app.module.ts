@@ -40,7 +40,7 @@ import { LevelProgressModule } from './modules/level-progress/level-progress.mod
 import { AchievementProgressModule } from './modules/achievement-progress/achievement-progress.module';
 import { RewardModule } from './modules/reward/reward.module';
 import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
-import { RewardItemModule } from './modules/reward-item/reward-item.module';
+import { ItemModule } from './modules/item/item.module';
 import { validate } from './config/env/env.validation';
 import { I18nModule } from 'nestjs-i18n';
 import { LocalizationModule } from './modules/localization/localization.module';
@@ -101,7 +101,7 @@ import path from 'path';
     LevelProgressModule,
     AchievementProgressModule,
     RewardModule,
-    RewardItemModule,
+    ItemModule,
     RewardTransactionModule,
     LocalizationModule,
   ],

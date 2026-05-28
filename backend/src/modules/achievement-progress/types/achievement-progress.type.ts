@@ -1,4 +1,4 @@
-import { ItemType } from '@/modules/reward-item/schemas/reward-item.schema';
+import { ItemType } from '@/modules/item/schemas/item.schema';
 import {
   RewardCurrType,
   RewardType,

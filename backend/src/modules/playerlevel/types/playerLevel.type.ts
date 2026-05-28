@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { PlayerLevelStatus } from '../schemas/playerLevel.schema';
-import { ItemType } from '@/modules/reward-item/schemas/reward-item.schema';
+import { ItemType } from '@/modules/item/schemas/item.schema';
 import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
 
 export interface PlayerLevelDocType {

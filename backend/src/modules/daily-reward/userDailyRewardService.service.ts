@@ -7,11 +7,9 @@ import {
 import { DailyRewardService } from './daily-reward.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
-import { WeekDay } from '@/constants/Constants';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 import { RewardService } from '../reward/reward.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
-import { RewardItemService } from '../reward-item/reward-item.service';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transaction.dto';
 import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
@@ -24,9 +22,8 @@ import {
 } from './types/daily-reward.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
-import { ItemType } from '../reward-item/schemas/reward-item.schema';
-import { BumperReward, RewardDay } from './schemas/daily-reward.schema';
-import { Types } from 'mongoose';
+import { ItemType } from '../item/schemas/item.schema';
+import { BumperReward } from './schemas/daily-reward.schema';
 
 @Injectable()
 export class UserDailyRewardService {
@@ -38,7 +35,6 @@ export class UserDailyRewardService {
     private readonly userService: UserService,
     private readonly rewardService: RewardService,
     private readonly rewardTrxnService: RewardTransactionService,
-    private readonly rewardItemService: RewardItemService,
     private readonly gameSettService: GameSettingService,
     private readonly localeService: LocalizationService,
   ) {}

@@ -1,7 +1,4 @@
-import {
-  ItemRarity,
-  ItemType,
-} from '@/modules/reward-item/schemas/reward-item.schema';
+import { ItemRarity, ItemType } from '@/modules/item/schemas/item.schema';
 import {
   RewardCurrType,
   RewardType,

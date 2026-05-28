@@ -1,15 +1,15 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { RewardItemRepository } from './repositories/reward-item.repository';
 import { isObjectIdOrHexString } from 'mongoose';
-import { RewardItemDoc } from './types/reward-item.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { ItemRepository } from './repositories/item.repository';
+import { ItemDoc } from './types/item.type';
 
 @Injectable()
-export class RewardItemService {
+export class ItemService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    private readonly rewardItemRepo: RewardItemRepository,
+    private readonly itemRepo: ItemRepository,
   ) {}
 
   async findById(id: string) {
@@ -25,16 +25,16 @@ export class RewardItemService {
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: RewardItemDoc = JSON.parse(getDataFromRedis);
+        const data: ItemDoc = JSON.parse(getDataFromRedis);
 
         return {
           data,
         };
       }
 
-      const findDoc = await this.rewardItemRepo.findById(id);
+      const findDoc = await this.itemRepo.findById(id);
 
-      const data: RewardItemDoc = {
+      const data: ItemDoc = {
         id: findDoc.id,
         name: findDoc.name,
         type: findDoc.type,

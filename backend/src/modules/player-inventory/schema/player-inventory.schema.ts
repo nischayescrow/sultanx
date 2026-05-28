@@ -1,37 +1,49 @@
-import { RewardTrnx } from '@/modules/reward-transaction/schemas/reward-transaction.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-@Schema({ _id: false, timestamps: false })
-export class PlayerCar {
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    required: true,
-  })
-  car_id: Types.ObjectId;
-
-  @Prop({
-    type: Number,
-    required: true,
-  })
-  image_no: number;
+export enum TrxnType {
+  REWARD = 'reward',
+  PURCHASE = 'purchased',
 }
 
+// @Schema({ _id: false, timestamps: false })
+// export class PlayerCar {
+//   @Prop({
+//     type: SchemaTypes.ObjectId,
+//     ref: 'Car',
+//     required: true,
+//   })
+//   car_id: Types.ObjectId;
+
+//   @Prop({
+//     type: Number,
+//     required: true,
+//   })
+//   image_no: number;
+// }
+
+export const OwnedAssetField = {
+  equipped_avatarFrame: 'owned_avatarFrame',
+  equipped_character: 'owned_character',
+  equipped_nameFrame: 'owned_nameFrame',
+  equipped_title: 'owned_titles',
+  equipped_badges: 'owned_badges',
+};
+
 @Schema({ _id: false, timestamps: false })
-export class PlayerItem {
+export class PlayerAsset {
   @Prop({
     type: SchemaTypes.ObjectId,
-    ref: 'RewardItem',
     required: true,
   })
-  item_id: Types.ObjectId;
+  trxn_id: Types.ObjectId;
 
   @Prop({
-    type: Number,
+    type: String,
+    enum: TrxnType,
     required: true,
   })
-  image_no: number;
+  trxn_type: TrxnType;
 }
 
 @Schema({
@@ -43,43 +55,60 @@ export class PlayerInventory {
     type: SchemaTypes.ObjectId,
     ref: 'User',
     required: true,
+    unique: true,
+    index: true,
   })
   user_id: Types.ObjectId;
 
-  equipped_avatarFrame: PlayerItem;
-  owned_avatarFrame: PlayerItem[];
+  @Prop({ type: PlayerAsset, required: false })
+  equipped_avatarFrame: PlayerAsset;
 
-  equipped_character: PlayerItem;
-  owned_character: PlayerItem[];
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  owned_avatarFrame: PlayerAsset[];
 
-  equipped_nameFrame: PlayerItem;
-  owned_nameFrame: PlayerItem[];
+  @Prop({ type: PlayerAsset, required: false })
+  equipped_character: PlayerAsset;
 
-  equipped_title: RewardTrnx;
-  owned_titles: RewardTrnx[];
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  owned_character: PlayerAsset[];
 
-  equipped_badges: RewardTrnx[]; // 1 2 3 must be in order user selected
-  owned_badges: RewardTrnx[];
+  @Prop({ type: PlayerAsset, required: false })
+  equipped_nameFrame: PlayerAsset;
 
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    required: true,
-  })
-  equipped_car: Types.ObjectId;
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  owned_nameFrame: PlayerAsset[];
 
-  @Prop({
-    type: [PlayerCar],
-    ref: 'Car',
-    required: true,
-  })
-  owned_cars: PlayerCar;
+  @Prop({ type: PlayerAsset, required: false })
+  equipped_title: PlayerAsset;
 
-  createdAt?: Date;
-  updatedAt?: Date;
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  owned_titles: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  equipped_badges: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  owned_badges: PlayerAsset[];
+
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export type PlayerInventoryDocument = HydratedDocument<PlayerInventory>;
 
 export const PlayerInventorySchema =
   SchemaFactory.createForClass(PlayerInventory);
+
+// @Prop({
+//   type: SchemaTypes.ObjectId,
+//   ref: 'Car',
+//   required: true,
+// })
+// equipped_car: Types.ObjectId;
+
+// @Prop({
+//   type: [PlayerCar],
+//   ref: 'Car',
+//   required: true,
+// })
+// owned_cars: PlayerCar;

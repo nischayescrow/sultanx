@@ -4,12 +4,12 @@ import { RewardController } from './reward.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Reward, RewardSchema } from './schemas/reward.schema';
 import { RewardRepository } from './repositories/reward.repository';
-import { RewardItemModule } from '../reward-item/reward-item.module';
+import { ItemModule } from '../item/item.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Reward.name, schema: RewardSchema }]),
-    RewardItemModule,
+    ItemModule,
   ],
   controllers: [RewardController],
   providers: [RewardService, RewardRepository],

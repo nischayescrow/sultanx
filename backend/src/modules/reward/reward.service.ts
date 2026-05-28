@@ -1,13 +1,9 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
-import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
-import { removeUndefined } from '@/utils/helperFunctions';
 import { GetRewardItemResType, RewardDocType } from './types/reward.type';
-import { RewardItem } from '../reward-item/schemas/reward-item.schema';
-import { RewardItemService } from '../reward-item/reward-item.service';
-import { Reward, RewardType } from './schemas/reward.schema';
-import { RewardItemDoc } from '../reward-item/types/reward-item.type';
+import { ItemService } from '../item/item.service';
+import { RewardType } from './schemas/reward.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 
@@ -16,7 +12,7 @@ export class RewardService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly rewardRepo: RewardRepository,
-    private readonly rewardItemService: RewardItemService,
+    private readonly itemService: ItemService,
   ) {}
 
   async findById(id: string) {
@@ -77,7 +73,7 @@ export class RewardService {
       const findReward = await this.findById(reward_id);
 
       if (findReward.data.reward_type === RewardType.ITEM) {
-        const findItem = await this.rewardItemService.findById(
+        const findItem = await this.itemService.findById(
           String(findReward.data.item_id),
         );
 

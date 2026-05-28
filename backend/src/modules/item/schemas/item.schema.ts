@@ -44,10 +44,10 @@ export enum ItemRarity {
 }
 
 @Schema({
-  collection: 'reward-item',
+  collection: 'items',
   timestamps: true,
 })
-export class RewardItem {
+export class Item {
   @Prop({ type: String, required: true })
   name: string;
 
@@ -67,5 +67,5 @@ export class RewardItem {
   updatedAt: Date;
 }
 
-export type RewardItemDocument = HydratedDocument<RewardItem>;
-export const RewardItemSchema = SchemaFactory.createForClass(RewardItem);
+export type ItemDocument = HydratedDocument<Item>;
+export const ItemSchema = SchemaFactory.createForClass(Item);

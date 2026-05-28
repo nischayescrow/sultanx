@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { PlayerInventoryService } from './player-inventory.service';
 import { PlayerInventoryController } from './player-inventory.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -7,12 +7,16 @@ import {
   PlayerInventorySchema,
 } from './schema/player-inventory.schema';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
+import { UserModule } from '../user/user.module';
+import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: PlayerInventory.name, schema: PlayerInventorySchema },
     ]),
+    forwardRef(() => UserModule),
+    RewardTransactionModule,
   ],
   controllers: [PlayerInventoryController],
   providers: [PlayerInventoryService, PlayerInventoryRepository],

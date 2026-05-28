@@ -29,7 +29,7 @@ import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { AchievementDocument } from '../achievement/schemas/achievement.schema';
-import { ItemType } from '../reward-item/schemas/reward-item.schema';
+import { ItemType } from '../item/schemas/item.schema';
 
 @Injectable()
 export class AchievementProgressService {
