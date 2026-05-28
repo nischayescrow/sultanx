@@ -4,7 +4,6 @@ import type {
   AddRewardSchemaType,
   EditRewardSchemaType,
 } from "../schemas/daily-reward.schema";
-import type { DailyRewardPayloadDoc } from "../daily-reward.type";
 
 export const searchRewards = async (
   text: string,

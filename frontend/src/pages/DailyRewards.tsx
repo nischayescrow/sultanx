@@ -836,7 +836,7 @@ const DailyReward = () => {
                     {/* Reward Ids */}
                     <div className="w-full flex flex-col gap-y-2">
                       {rwd &&
-                        rwd.reward_ids.map((rw, rInx) => (
+                        rwd.reward_ids.map((_, rInx) => (
                           <div
                             key={`bumper-reward-day-rewardId-${rInx}`}
                             className="w-full flex flex-col justify-center"
@@ -973,80 +973,76 @@ const DailyReward = () => {
                       <div className="w-full flex flex-col gap-y-2">
                         {rwd.bumper_reward &&
                           rwd.bumper_reward.bumper_reward_ids &&
-                          rwd.bumper_reward.bumper_reward_ids.map(
-                            (brw, bInx) => (
-                              <div
-                                key={`bumper-reward-day-rewardId-${bInx}`}
-                                className="w-full flex flex-col justify-center"
-                              >
-                                <Controller
-                                  name={`rewards.${inx}.bumper_reward.bumper_reward_ids.${bInx}`}
-                                  control={addRewardControl}
-                                  render={({
-                                    field: { onChange, value, name },
-                                  }) => (
-                                    <>
-                                      <div className="relative">
-                                        <TextField
-                                          type="text"
-                                          size={
-                                            rwd.bumper_reward &&
-                                            rwd.bumper_reward
-                                              .bumper_reward_ids &&
-                                            rwd.bumper_reward.bumper_reward_ids
-                                              .length > 1
-                                              ? "small"
-                                              : "medium"
+                          rwd.bumper_reward.bumper_reward_ids.map((_, bInx) => (
+                            <div
+                              key={`bumper-reward-day-rewardId-${bInx}`}
+                              className="w-full flex flex-col justify-center"
+                            >
+                              <Controller
+                                name={`rewards.${inx}.bumper_reward.bumper_reward_ids.${bInx}`}
+                                control={addRewardControl}
+                                render={({
+                                  field: { onChange, value, name },
+                                }) => (
+                                  <>
+                                    <div className="relative">
+                                      <TextField
+                                        type="text"
+                                        size={
+                                          rwd.bumper_reward &&
+                                          rwd.bumper_reward.bumper_reward_ids &&
+                                          rwd.bumper_reward.bumper_reward_ids
+                                            .length > 1
+                                            ? "small"
+                                            : "medium"
+                                        }
+                                        fullWidth
+                                        label="Bumper Reward Id"
+                                        variant="outlined"
+                                        name={name}
+                                        value={value}
+                                        onChange={onChange}
+                                        disabled={adding}
+                                      />
+
+                                      {bInx === 0 ? (
+                                        <button
+                                          type="button"
+                                          className="absolute top-1/2 -translate-y-1/2 right-0  text-xl text-primary p-2 cursor-pointer"
+                                          onClick={() =>
+                                            addExtraRewards(inx, true)
                                           }
-                                          fullWidth
-                                          label="Bumper Reward Id"
-                                          variant="outlined"
-                                          name={name}
-                                          value={value}
-                                          onChange={onChange}
-                                          disabled={adding}
-                                        />
+                                        >
+                                          <FaCirclePlus />
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          className="absolute top-1/2 -translate-y-1/2 right-0  text-xl text-red-600 p-2 cursor-pointer"
+                                          onClick={() =>
+                                            removeExtraReward(inx, bInx, true)
+                                          }
+                                        >
+                                          <FaTrash />
+                                        </button>
+                                      )}
+                                    </div>
 
-                                        {bInx === 0 ? (
-                                          <button
-                                            type="button"
-                                            className="absolute top-1/2 -translate-y-1/2 right-0  text-xl text-primary p-2 cursor-pointer"
-                                            onClick={() =>
-                                              addExtraRewards(inx, true)
-                                            }
-                                          >
-                                            <FaCirclePlus />
-                                          </button>
-                                        ) : (
-                                          <button
-                                            type="button"
-                                            className="absolute top-1/2 -translate-y-1/2 right-0  text-xl text-red-600 p-2 cursor-pointer"
-                                            onClick={() =>
-                                              removeExtraReward(inx, bInx, true)
-                                            }
-                                          >
-                                            <FaTrash />
-                                          </button>
-                                        )}
-                                      </div>
-
-                                      <p className="min-h-5 text-xs text-red-600">
-                                        {addRewardError.rewards?.[inx]
-                                          ?.bumper_reward?.bumper_reward_ids?.[
-                                          bInx
-                                        ]
-                                          ? addRewardError.rewards?.[inx]
-                                              ?.bumper_reward
-                                              ?.bumper_reward_ids?.[bInx]
-                                              ?.message
-                                          : ""}
-                                      </p>
-                                    </>
-                                  )}
-                                />
-                              </div>
-                            ),
-                          )}
+                                    <p className="min-h-5 text-xs text-red-600">
+                                      {addRewardError.rewards?.[inx]
+                                        ?.bumper_reward?.bumper_reward_ids?.[
+                                        bInx
+                                      ]
+                                        ? addRewardError.rewards?.[inx]
+                                            ?.bumper_reward
+                                            ?.bumper_reward_ids?.[bInx]?.message
+                                        : ""}
+                                    </p>
+                                  </>
+                                )}
+                              />
+                            </div>
+                          ))}
                       </div>
 
                       {/* Bumper Title Text */}
@@ -1375,7 +1371,7 @@ const DailyReward = () => {
                       {/* Reward Ids */}
                       <div className="w-full flex flex-col gap-y-2">
                         {rwd &&
-                          rwd.reward_ids.map((rw, rInx) => (
+                          rwd.reward_ids.map((_, rInx) => (
                             <div
                               key={`bumper-reward-day-rewardId-${rInx}`}
                               className="w-full flex flex-col justify-center"
@@ -1527,7 +1523,7 @@ const DailyReward = () => {
                             rwd.bumper_reward.bumper_reward_ids &&
                             rwd.bumper_reward &&
                             rwd.bumper_reward.bumper_reward_ids.map(
-                              (brw, bInx) => (
+                              (_, bInx) => (
                                 <div
                                   key={`bumper-reward-day-rewardId-${bInx}`}
                                   className="w-full flex flex-col justify-center"
