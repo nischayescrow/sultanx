@@ -80,7 +80,7 @@ export class UserDailyRewardService {
 
       let data: UserDailyRewardsType[] = await Promise.all(
         dailyRewards.data.rewards.map(async (rw, inx) => {
-          const rewards = await Promise.all(
+          let rewards: DailyRewardsInfoType[] = await Promise.all(
             rw.reward_ids.map(async (r) => {
               const findReward = await this.rewardService.getRewardAndItem(
                 String(r),
@@ -97,13 +97,19 @@ export class UserDailyRewardService {
             }),
           );
 
+          if (rewards.length > 1) {
+            rewards = [
+              {
+                reward_type: ItemType.COMBO,
+                image_no: rewards[0].image_no,
+              },
+            ];
+          }
+
           return {
             day: inx + 1,
             reward_title_text: rw.reward_title_text,
-            rewards: rewards.map((rwds) => ({
-              reward_type: rwds.reward_type,
-              image_no: rwds.image_no,
-            })),
+            rewards,
             reward_amt_text: rw.reward_amt_text,
             isClaimed: dailyProgress.data.claimState[`day${inx + 1}`],
             isCurrentDay: dailyProgress.data.currentDay === inx + 1,
