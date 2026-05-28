@@ -3,9 +3,30 @@ import * as z from "zod";
 const TODAY = new Date();
 TODAY.setUTCHours(0, 0, 0, 0);
 
+export const BumperRewardSchema = z.object({
+  bumper_reward_ids: z.array(
+    z.string().trim().min(1, "Bumper Reward ID is required!"),
+  ),
+  bmp_title_text: z
+    .string()
+    .trim()
+    .min(1, "Bumper Reward title ID is required!"),
+  bmp_amt_text: z
+    .string()
+    .trim()
+    .min(1, "Bumper Reward Reward amount text is required!"),
+});
+
+export type BumperRewardSchemaType = z.infer<typeof BumperRewardSchema>;
+
 export const RewardDaySchema = z.object({
   date: z.coerce.date(),
-  reward_id: z.string().trim().min(1, "Reward id is required!"),
+  reward_ids: z
+    .array(z.string().trim().min(1, "Reward ID is required!"))
+    .min(1, "At least one reward ID is required"),
+  reward_title_text: z.string().trim().min(1, "Reward title ID is required!"),
+  reward_amt_text: z.string().trim().min(1, "Reward amount text is required!"),
+  bumper_reward: BumperRewardSchema.optional(),
 });
 
 export type RewardDaySchemaType = z.infer<typeof RewardDaySchema>;
@@ -17,7 +38,7 @@ export const AddRewardSchema = z
     displayName: z.string().trim().min(1, "Cycle Name is required!"),
     startDate: z.date(),
     endDate: z.date().min(TODAY, "End date can not be past date!"),
-    rewards: z.array(RewardDaySchema).optional(),
+    rewards: z.array(RewardDaySchema),
   })
   .superRefine((values, ctx) => {
     //Check if endDate is before startDate

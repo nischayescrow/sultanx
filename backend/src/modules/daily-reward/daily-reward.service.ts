@@ -9,7 +9,7 @@ import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
 } from './dto/create-daily-reward.dto';
-import { RewardDayDoc, RewardDoc } from './types/daily-reward.type';
+import { RewardDoc } from './types/daily-reward.type';
 import { FormateDate, GetUTCDate } from '@/utils/helperFunctions';
 import { RewardService } from '../reward/reward.service';
 import Redis from 'ioredis';
@@ -72,30 +72,6 @@ export class DailyRewardService {
         rewards: findDoc.rewards,
         createdAt: findDoc.createdAt,
         updatedAt: findDoc.updatedAt,
-      };
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async findByDay(cycle_id: string, day: number) {
-    try {
-      const findDoc = await this.dailyRewardRepo.findByDay(cycle_id, day);
-
-      // console.log('findById', findDoc);
-
-      if (!findDoc) {
-        throw new NotFoundException('Daily reward do not found!');
-      }
-
-      const data: RewardDayDoc = {
-        date: findDoc.date,
-        reward_id: String(findDoc.reward_id),
       };
 
       return {
@@ -183,7 +159,7 @@ export class DailyRewardService {
 
   async create(createDailyRewardDto: CreateDailyRewardDto) {
     try {
-      console.log('createDailyRewardDto: ', createDailyRewardDto);
+      console.log('createDailyRewardDto-get: ', createDailyRewardDto);
 
       const findCycle = await this.dailyRewardRepo.findByDisplayName(
         createDailyRewardDto.displayName,
@@ -203,14 +179,23 @@ export class DailyRewardService {
 
       createDailyRewardDto.rewards = await Promise.all(
         createDailyRewardDto.rewards.map(async (rwd) => {
-          await this.rewardService.findById(rwd.reward_id);
+          await Promise.all(
+            rwd.reward_ids.map(async (rwId) => {
+              await this.rewardService.findById(rwId);
+            }),
+          );
 
           return {
             date: GetUTCDate(rwd.date),
-            reward_id: rwd.reward_id,
+            reward_ids: rwd.reward_ids,
+            bumper_reward: rwd.bumper_reward,
+            reward_title_text: rwd.reward_title_text,
+            reward_amt_text: rwd.reward_amt_text,
           };
         }),
       );
+
+      console.log('createDailyRewardDto-modified: ', createDailyRewardDto);
 
       await this.dailyRewardRepo.create(createDailyRewardDto);
 
@@ -274,7 +259,11 @@ export class DailyRewardService {
         await Promise.all(
           updateDailyRewardDto.rewards.map(async (rwd) => {
             try {
-              await this.rewardService.findById(rwd.reward_id);
+              await Promise.all(
+                rwd.reward_ids.map(async (rwId) => {
+                  await this.rewardService.findById(rwId);
+                }),
+              );
             } catch (error) {
               if (
                 error instanceof NotFoundException ||
@@ -284,6 +273,8 @@ export class DailyRewardService {
                   `Invalid reward id of Date: ${FormateDate(rwd.date)?.split(' ')[0]}`,
                 );
               }
+
+              throw error;
             }
           }),
         );

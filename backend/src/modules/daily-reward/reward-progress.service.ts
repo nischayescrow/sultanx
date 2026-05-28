@@ -9,6 +9,7 @@ import {
   CreateRewardProgressDto,
   UpdateRewardProgressDto,
 } from './dto/create-reward-progress.dto';
+import { RewardProgressDoc } from './types/daily-reward.type';
 
 @Injectable()
 export class RewardProgressService {
@@ -23,14 +24,13 @@ export class RewardProgressService {
         throw new NotFoundException('Reward progress document do not found!');
       }
 
-      const data: Partial<RewardProgressDocument> & { id: string } = {
+      const data: RewardProgressDoc = {
         id: findDoc.id,
-        user_id: findDoc.user_id,
-        cycle_id: findDoc.cycle_id,
+        user_id: String(findDoc.user_id),
+        cycle_id: String(findDoc.cycle_id),
         claimState: findDoc.claimState,
         currentDay: findDoc.currentDay,
         lastClaimedAt: findDoc.lastClaimedAt,
-        streak: findDoc.streak,
         claimedToday: findDoc.claimedToday,
       };
 

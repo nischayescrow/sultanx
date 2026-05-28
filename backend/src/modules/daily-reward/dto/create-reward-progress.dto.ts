@@ -40,6 +40,10 @@ export class UserClaimStateDto {
   @IsOptional()
   @IsBoolean()
   day7?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  bumper_reward_claimed?: boolean;
 }
 
 export class CreateRewardProgressDto {
@@ -66,10 +70,6 @@ export class CreateRewardProgressDto {
   @Type(() => Date)
   @IsDate()
   lastClaimedAt?: Date;
-
-  @IsOptional()
-  @IsNumber()
-  streak?: number;
 
   @IsOptional()
   @IsBoolean()
