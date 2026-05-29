@@ -329,7 +329,9 @@ export class PlayerInventoryService {
           const getOwnField: string = OwnedAssetField[key];
 
           await this.isUserOwnAsset(
-            findInvetory.data[getOwnField] as PlayerAsset[],
+            Object.hasOwn(updatePlayerInventoryDto, getOwnField)
+              ? updatePlayerInventoryDto[getOwnField]
+              : (findInvetory.data[getOwnField] as PlayerAsset[]),
             String((updatePlayerInventoryDto[key] as PlayerAsset).trxn_id),
           );
         }

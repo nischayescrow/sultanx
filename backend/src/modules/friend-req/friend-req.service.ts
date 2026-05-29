@@ -18,8 +18,9 @@ import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
-import { UserLiveStatus } from '../user/schemas/user.schema';
+import { PlayerRankArr, UserLiveStatus } from '../user/schemas/user.schema';
 import { RecentPlayerFindDoc } from './types/friend-req.type';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 
 @Injectable()
 export class FriendReqService {
@@ -32,6 +33,7 @@ export class FriendReqService {
     private readonly recentPlayerService: RecentPlayerService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
+    private readonly playerInvService: PlayerInventoryService,
   ) {}
 
   async create(createFriendReqDto: CreateFriendReqDto) {
@@ -170,11 +172,28 @@ export class FriendReqService {
           throw new NotFoundException('User do not found!');
         }
 
+        const userInventory = await this.playerInvService.findByUserId(
+          findUser.data.id,
+        );
+
         return {
           friend_id: findUser.data.id,
           first_name: findUser.data.first_name,
           last_name: findUser.data.last_name,
-          auth_id: findUser.data.auth_id,
+          equipped_avatarFrame: userInventory.data.equipped_avatarFrame
+            ? {
+                trxn_type: userInventory.data.equipped_avatarFrame.trxn_type,
+                asset_no: userInventory.data.equipped_avatarFrame.asset_no,
+              }
+            : null,
+          equipped_nameFrame: userInventory.data.equipped_nameFrame
+            ? {
+                trxn_type: userInventory.data.equipped_nameFrame.trxn_type,
+                asset_no: userInventory.data.equipped_nameFrame.asset_no,
+              }
+            : null,
+          level: findUser.data.level,
+          rank: PlayerRankArr[findUser.data.rank],
           picture: findUser.data.picture,
           avatar_id: findUser.data.avatar_id,
           live_status: findUser.data.live_status,
@@ -196,13 +215,30 @@ export class FriendReqService {
           throw new NotFoundException('User do not found!');
         }
 
+        const userInventory = await this.playerInvService.findByUserId(
+          findUser.data.id,
+        );
+
         return {
           id: rq.id,
           receiver: {
             id: findUser.data.id,
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
-            auth_id: findUser.data.auth_id,
+            equipped_avatarFrame: userInventory.data.equipped_avatarFrame
+              ? {
+                  trxn_type: userInventory.data.equipped_avatarFrame.trxn_type,
+                  asset_no: userInventory.data.equipped_avatarFrame.asset_no,
+                }
+              : null,
+            equipped_nameFrame: userInventory.data.equipped_nameFrame
+              ? {
+                  trxn_type: userInventory.data.equipped_nameFrame.trxn_type,
+                  asset_no: userInventory.data.equipped_nameFrame.asset_no,
+                }
+              : null,
+            level: findUser.data.level,
+            rank: PlayerRankArr[findUser.data.rank],
             avatar_id: findUser.data.avatar_id,
             picture: findUser.data.picture,
           },
@@ -227,14 +263,30 @@ export class FriendReqService {
           throw new NotFoundException('User do not found!');
         }
 
+        const userInventory = await this.playerInvService.findByUserId(
+          findUser.data.id,
+        );
+
         return {
           id: rq.id,
           sender: {
             id: findUser.data.id,
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
-            auth_id: findUser.data.auth_id,
-            auth_id_verified: findUser.data.auth_id,
+            equipped_avatarFrame: userInventory.data.equipped_avatarFrame
+              ? {
+                  trxn_type: userInventory.data.equipped_avatarFrame.trxn_type,
+                  asset_no: userInventory.data.equipped_avatarFrame.asset_no,
+                }
+              : null,
+            equipped_nameFrame: userInventory.data.equipped_nameFrame
+              ? {
+                  trxn_type: userInventory.data.equipped_nameFrame.trxn_type,
+                  asset_no: userInventory.data.equipped_nameFrame.asset_no,
+                }
+              : null,
+            level: findUser.data.level,
+            rank: PlayerRankArr[findUser.data.rank],
             avatar_id: findUser.data.avatar_id,
             picture: findUser.data.picture,
           },

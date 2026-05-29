@@ -66,9 +66,9 @@ export class CreatePlayerInventoryDto {
   owned_titles?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
+  @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  equipped_badges?: PlayerAssetDto;
+  equipped_badges?: PlayerAssetDto[];
 
   @IsOptional()
   @ValidateNested({ each: true })

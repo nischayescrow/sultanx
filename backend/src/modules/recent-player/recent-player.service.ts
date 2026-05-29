@@ -13,16 +13,19 @@ import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { RecentPlayersDataType } from './types/recent-player.types';
 import { RecentPlayerDocument } from './schemas/recent-player.schema';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import { PlayerRankArr } from '../user/schemas/user.schema';
 
 @Injectable()
 export class RecentPlayerService {
   constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly recentPlayerRepo: RecentPlayerRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly playerInvService: PlayerInventoryService,
   ) {}
 
   async getCurrRecentPlayers(user_id: string) {
@@ -97,11 +100,28 @@ export class RecentPlayerService {
             throw new NotFoundException('User do not found!');
           }
 
+          const userInventory = await this.playerInvService.findByUserId(
+            findUser.data.id,
+          );
+
           return {
             id: findUser.data.id,
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
-            auth_id: findUser.data.auth_id,
+            equipped_avatarFrame: userInventory.data.equipped_avatarFrame
+              ? {
+                  trxn_type: userInventory.data.equipped_avatarFrame.trxn_type,
+                  asset_no: userInventory.data.equipped_avatarFrame.asset_no,
+                }
+              : null,
+            equipped_nameFrame: userInventory.data.equipped_nameFrame
+              ? {
+                  trxn_type: userInventory.data.equipped_nameFrame.trxn_type,
+                  asset_no: userInventory.data.equipped_nameFrame.asset_no,
+                }
+              : null,
+            level: findUser.data.level,
+            rank: PlayerRankArr[findUser.data.rank],
             picture: findUser.data.picture,
             avatar_id: findUser.data.avatar_id,
             live_status: findUser.data.live_status,

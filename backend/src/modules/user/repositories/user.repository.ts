@@ -88,17 +88,13 @@ export class UserRepository {
     ];
 
     const findQuery = all
-      ? {
-          $or: [{ first_name: { $regex: text, $options: 'i' } }],
-        }
+      ? { first_name: { $regex: text, $options: 'i' } }
       : {
           $and: [
             { _id: { $ne: user_id } },
             { _id: { $nin: friendsList } },
             { _id: { $nin: pendingReqUsers } },
-            {
-              $or: [{ first_name: { $regex: text, $options: 'i' } }],
-            },
+            { first_name: { $regex: text, $options: 'i' } },
             { acc_status: UserAccStatus.ACTIVE },
           ],
         };

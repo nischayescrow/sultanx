@@ -260,21 +260,41 @@ export class UserService {
         all,
       );
 
-      // console.log(findUsers);
+      console.log('Search: ', findUsers);
 
       if (!findUsers.users || findUsers.users.length <= 0) {
         return { data: [], total: 0, page, limit };
       }
 
-      const data: SearchUserDocType[] = findUsers.users.map((usr) => {
-        return {
-          id: usr.id,
-          first_name: usr.first_name,
-          picture: usr.picture,
-          avatar_id: usr.avatar_id,
-          live_status: usr.live_status,
-        };
-      });
+      const data: SearchUserDocType[] = await Promise.all(
+        findUsers.users.map(async (usr) => {
+          const userInventory = await this.playerInvService.findByUserId(
+            usr.id,
+          );
+
+          return {
+            id: usr.id,
+            first_name: usr.first_name,
+            avatar_id: usr.avatar_id,
+            picture: usr.picture,
+            equipped_avatarFrame: userInventory.data.equipped_avatarFrame
+              ? {
+                  trxn_type: userInventory.data.equipped_avatarFrame.trxn_type,
+                  asset_no: userInventory.data.equipped_avatarFrame.asset_no,
+                }
+              : null,
+            equipped_nameFrame: userInventory.data.equipped_nameFrame
+              ? {
+                  trxn_type: userInventory.data.equipped_nameFrame.trxn_type,
+                  asset_no: userInventory.data.equipped_nameFrame.asset_no,
+                }
+              : null,
+            level: usr.level,
+            rank: PlayerRankArr[usr.rank],
+            live_status: usr.live_status,
+          };
+        }),
+      );
 
       return {
         data,

@@ -27,5 +27,6 @@ export class UpdatePlayerInvByUserDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(3)
+  @IsString({ each: true })
   equipped_badges?: string[];
 }
