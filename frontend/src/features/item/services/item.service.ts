@@ -3,12 +3,12 @@ import api from "../../../lib/api";
 import type {
   AddItemSchemaType,
   EditItemSchemaType,
-} from "../schemas/reward-item.schema";
+} from "../schemas/item.schema";
 
 export const fetchAllItem = async (limit: number, page: number) => {
   try {
     const fetchAllRes = await api.get(
-      `/admin/reward-item/findall?limit=${limit}&page=${page}`,
+      `/admin/item/findall?limit=${limit}&page=${page}`,
     );
 
     return fetchAllRes;
@@ -28,7 +28,7 @@ export const searchItems = async (
 ) => {
   try {
     const searchRes = await api.get(
-      `/admin/reward-item/search?text=${text}&limit=${limit}&page=${page}`,
+      `/admin/item/search?text=${text}&limit=${limit}&page=${page}`,
     );
 
     return searchRes;
@@ -43,9 +43,7 @@ export const searchItems = async (
 
 export const fetchItemId = async (item_id: string) => {
   try {
-    const fetchRes = await api.get(
-      `/admin/reward-item/find/${item_id}?all=true`,
-    );
+    const fetchRes = await api.get(`/admin/item/find/${item_id}?all=true`);
 
     return fetchRes;
   } catch (error: any) {
@@ -59,7 +57,7 @@ export const fetchItemId = async (item_id: string) => {
 
 export const addItem = async (data: AddItemSchemaType) => {
   try {
-    const addRes = await api.post(`/admin/reward-item/create`, data);
+    const addRes = await api.post(`/admin/item/create`, data);
 
     return addRes;
   } catch (error: any) {
@@ -73,10 +71,7 @@ export const addItem = async (data: AddItemSchemaType) => {
 
 export const editItem = async (item_id: string, data: EditItemSchemaType) => {
   try {
-    const editItemRes = await api.patch(
-      `/admin/reward-item/update/${item_id}`,
-      data,
-    );
+    const editItemRes = await api.patch(`/admin/item/update/${item_id}`, data);
 
     return editItemRes;
   } catch (error: any) {
@@ -90,7 +85,7 @@ export const editItem = async (item_id: string, data: EditItemSchemaType) => {
 
 export const deleteItem = async (item_id: string) => {
   try {
-    const deleteRes = await api.delete(`/admin/reward-item/delete/${item_id}`);
+    const deleteRes = await api.delete(`/admin/item/delete/${item_id}`);
 
     return deleteRes;
   } catch (error: any) {

@@ -298,15 +298,15 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Rewards</span>}
               </NavLink>
             </li>
-            {/* Reward Items */}
+            {/* Items */}
             <li>
               <NavLink
-                to="/reward-item"
+                to="/item"
                 className={({ isActive }) =>
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
               >
-                <Tooltip title="Reward Items" placement="right" arrow>
+                <Tooltip title="Items" placement="right" arrow>
                   <FaGift
                     className="text-xl min-w-5 min-h-5"
                     style={{
@@ -315,7 +315,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                     }}
                   />
                 </Tooltip>
-                {openSideBar && <span>Reward Items</span>}
+                {openSideBar && <span>Items</span>}
               </NavLink>
             </li>
             {/* User Feedback */}

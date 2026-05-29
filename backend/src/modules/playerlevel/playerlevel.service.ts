@@ -12,7 +12,7 @@ import { PlayerLevelStatus } from './schemas/playerLevel.schema';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import { PlayerLevelDocType } from './types/playerLevel.type';
 import { RewardService } from '../reward/reward.service';
-import { RewardItemService } from '../reward-item/reward-item.service';
+import { ItemService } from '../item/item.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 
@@ -23,7 +23,7 @@ export class PlayerlevelService {
     private readonly redis: Redis,
     private readonly playerLevelRepo: PlayerLevelRepository,
     private readonly rewardService: RewardService,
-    private readonly rewardItemService: RewardItemService,
+    private readonly itemService: ItemService,
   ) {}
 
   async findById(id: string) {

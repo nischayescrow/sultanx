@@ -1,0 +1,114 @@
+import {
+  BadRequestException,
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { Item, ItemDocument } from '../schemas/item.schema';
+import { CreateItemDto, UpdateItemDto } from '../dto/item.dto';
+
+@Injectable()
+export class ItemRepository {
+  constructor(
+    @InjectModel(Item.name)
+    private itemModel: Model<ItemDocument>,
+  ) {}
+
+  async create(data: CreateItemDto): Promise<ItemDocument> {
+    const doc = new this.itemModel(data);
+    return await doc.save();
+  }
+
+  async findByName(name: string): Promise<ItemDocument | null> {
+    const findDoc = await this.itemModel.findOne({ name });
+
+    return findDoc ?? null;
+  }
+
+  async findById(id: string): Promise<ItemDocument> {
+    const findDoc = await this.itemModel.findOne({ _id: id });
+
+    if (!findDoc) {
+      throw new NotFoundException('Item do not found!');
+    }
+
+    return findDoc;
+  }
+
+  async search(
+    text: string,
+    limit: number = 10,
+    page: number = 0,
+  ): Promise<{ data: ItemDocument[]; total: number }> {
+    const skip = page * limit;
+
+    const findQuery: any[] = [
+      { name: { $regex: text, $options: 'i' } },
+      { description: { $regex: text, $options: 'i' } },
+    ];
+
+    if (Types.ObjectId.isValid(text)) {
+      findQuery.push({ _id: new Types.ObjectId(text) });
+    }
+
+    const items = await this.itemModel
+      .find({ $or: findQuery })
+      .limit(limit)
+      .skip(skip);
+
+    const totalItems = await this.itemModel.countDocuments({
+      $or: findQuery,
+    });
+
+    return {
+      data: items,
+      total: totalItems,
+    };
+  }
+
+  async findAll(
+    limit: number = 10,
+    page: number = 0,
+  ): Promise<{
+    data: ItemDocument[];
+    total: number;
+  }> {
+    const skip = page * limit;
+
+    const items = await this.itemModel.find({}).limit(limit).skip(skip);
+    const totalItems = await this.itemModel.countDocuments({});
+
+    return {
+      data: items,
+      total: totalItems,
+    };
+  }
+
+  async update(id: string, data: UpdateItemDto): Promise<ItemDocument> {
+    const updated = await this.itemModel.findByIdAndUpdate(id, data, {
+      returnDocument: 'after',
+    });
+
+    if (!updated) {
+      throw new InternalServerErrorException(
+        'Error occured while updating Item!',
+      );
+    }
+
+    return updated;
+  }
+
+  async delete(id: string): Promise<ItemDocument> {
+    const deleted = await this.itemModel.findByIdAndDelete(id);
+
+    if (!deleted) {
+      throw new InternalServerErrorException(
+        'Error occured while deleting Item!',
+      );
+    }
+
+    return deleted;
+  }
+}
