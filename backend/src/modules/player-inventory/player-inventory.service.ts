@@ -319,16 +319,21 @@ export class PlayerInventoryService {
             );
           } else {
             await this.fetchAsset(updatePlayerInventoryDto[uKey]);
-
-            const getOwnField: string = OwnedAssetField[uKey];
-
-            await this.isUserOwnAsset(
-              findInvetory.data[getOwnField] as PlayerAsset[],
-              String((updatePlayerInventoryDto[uKey] as PlayerAsset).trxn_id),
-            );
           }
         }),
       );
+
+      //check weather equipped assets owned by user or not
+      Object.keys(OwnedAssetField).map(async (key) => {
+        if (Object.hasOwn(updatePlayerInventoryDto, key)) {
+          const getOwnField: string = OwnedAssetField[key];
+
+          await this.isUserOwnAsset(
+            findInvetory.data[getOwnField] as PlayerAsset[],
+            String((updatePlayerInventoryDto[key] as PlayerAsset).trxn_id),
+          );
+        }
+      });
 
       await this.playerInvetoryRepo.update(id, updatePlayerInventoryDto);
 
