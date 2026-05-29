@@ -11,7 +11,7 @@ import {
 } from '@nestjs/common';
 import { ItemService } from './item.service';
 
-@Controller('reward-item')
+@Controller('item')
 export class ItemController {
   constructor(private readonly itemService: ItemService) {}
 

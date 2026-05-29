@@ -63,7 +63,7 @@ export class Item {
   @Prop({ type: Boolean, default: false })
   isActive: boolean;
 
-  createAt: Date;
+  createdAt: Date;
   updatedAt: Date;
 }
 

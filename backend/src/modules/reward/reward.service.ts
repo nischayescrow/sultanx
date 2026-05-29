@@ -72,16 +72,18 @@ export class RewardService {
     try {
       const findReward = await this.findById(reward_id);
 
-      if (findReward.data.reward_type === RewardType.ITEM) {
-        const findItem = await this.itemService.findById(
-          String(findReward.data.item_id),
-        );
+      console.log('findReward: ', findReward);
 
-        return {
-          reward: findReward.data,
-          item: findItem.data,
-        };
-      }
+      // if (findReward.data.reward_type === RewardType.ITEM) {
+      //   const findItem = await this.itemService.findById(
+      //     String(findReward.data.item_id),
+      //   );
+
+      //   return {
+      //     reward: findReward.data,
+      //     item: findItem.data,
+      //   };
+      // }
 
       return {
         reward: findReward.data,
