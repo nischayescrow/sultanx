@@ -45,7 +45,7 @@ export class CreateRewardTrxnDto {
 
   @IsOptional()
   @IsEnum(ItemType)
-  item_type?: string;
+  item_type?: ItemType;
 
   @IsOptional()
   @IsEnum(RewardCurrType)

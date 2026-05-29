@@ -15,6 +15,7 @@ import {
   PlayerAssetResType,
   PlayerAssets,
   PlayerInventoryDocType,
+  PlayerInventoryFullDoc,
   PlayerInvetoryByUser,
 } from './types/player-inventory.type';
 import { removeUndefined, toDotNotation } from '@/utils/helperFunctions';
@@ -47,14 +48,14 @@ export class PlayerInventoryService {
         String(asset.trxn_id),
       );
 
-      const isItem = findTrxn.data.reward_type === RewardType.ITEM;
+      const isItem = findTrxn.reward_type === RewardType.ITEM;
 
       return {
-        trxn_id: findTrxn.data.id,
+        trxn_id: String(findTrxn._id),
         trxn_type: isItem
-          ? (findTrxn.data.item_type as ItemType)
-          : (findTrxn.data.currency_type as RewardCurrType),
-        asset_no: findTrxn.data.image_no,
+          ? (findTrxn.item_type as ItemType)
+          : (findTrxn.currency_type as RewardCurrType),
+        asset_no: findTrxn.image_no,
       };
     } else {
       return {
@@ -139,7 +140,7 @@ export class PlayerInventoryService {
     }
   }
 
-  async findByUserIdFullDoc(id: string): Promise<PlayerInventoryDocument> {
+  async findByUserIdFullDoc(id: string): Promise<PlayerInventoryFullDoc> {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(
@@ -148,12 +149,13 @@ export class PlayerInventoryService {
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: PlayerInventoryDocument = JSON.parse(getDataFromRedis);
+        const data: PlayerInventoryFullDoc = JSON.parse(getDataFromRedis);
 
         return data;
       }
 
-      const findInvetory = await this.playerInvetoryRepo.findByUserId(id);
+      const findInvetory: PlayerInventoryFullDoc | null =
+        await this.playerInvetoryRepo.findByUserId(id);
 
       if (!findInvetory) {
         throw new NotFoundException('Player Inventory do not found!');
@@ -402,14 +404,12 @@ export class PlayerInventoryService {
       );
 
       await this.playerInvetoryRepo.update(
-        findInvetory.id ?? findInvetory._id,
+        String(findInvetory._id),
         updatePlayerInventoryDto,
       );
 
       //clear data in redis
-      await this.redis.del(
-        `playerInventoryData:${findInvetory.id ?? findInvetory._id}`,
-      );
+      await this.redis.del(`playerInventoryData:${String(findInvetory._id)}`);
       await this.redis.del(`playerInventoryData:user:full:${user_id}`);
       await this.redis.del(`playerInventoryData:user:${user_id}`);
 

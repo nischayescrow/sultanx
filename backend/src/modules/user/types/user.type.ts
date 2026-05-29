@@ -3,6 +3,7 @@ import {
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
+import { PlayerRankArr } from '../schemas/user.schema';
 
 export interface UserDocType {
   id: string;
@@ -35,4 +36,9 @@ export interface SearchUserDocType {
   picture?: string;
   avatar_id?: number;
   live_status?: UserLiveStatus;
+  equipped_avatarFrame: number;
+  equipped_nameFrame: number;
+  level: number;
+  rank_text: string;
+  rank_id: PlayerRank;
 }

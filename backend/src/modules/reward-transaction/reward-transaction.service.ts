@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { RewardTrxnRepository } from './repositories/reward-transaction.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import {
@@ -6,10 +11,24 @@ import {
   UpdateRewardTrxnDto,
 } from './dto/reward-transaction.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
+import Redis from 'ioredis';
+import { REDIS_CLIENT } from '../redis/redis.constant';
+import { RewardTrnxDocType } from './types/reward-transaction.type';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import { ItemType } from '../item/schemas/item.schema';
+import {
+  ItemTypeAssetField,
+  PlayerAsset,
+} from '../player-inventory/schema/player-inventory.schema';
 
 @Injectable()
 export class RewardTransactionService {
-  constructor(private readonly rewardTrxnRepo: RewardTrxnRepository) {}
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly rewardTrxnRepo: RewardTrxnRepository,
+    @Inject(forwardRef(() => PlayerInventoryService))
+    private readonly playerInvService: PlayerInventoryService,
+  ) {}
 
   async findById(id: string) {
     try {
@@ -19,9 +38,26 @@ export class RewardTransactionService {
         throw new BadRequestException('Invalid reward trxn document id!');
       }
 
-      const findDoc = await this.rewardTrxnRepo.findById(id);
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(`rewardTrxnData:${id}`);
 
-      return { data: findDoc };
+      if (getDataFromRedis) {
+        const data: RewardTrnxDocType = JSON.parse(getDataFromRedis);
+
+        return data;
+      }
+
+      const findDoc: RewardTrnxDocType = await this.rewardTrxnRepo.findById(id);
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `rewardTrxnData:${id}`,
+        JSON.stringify(findDoc),
+        'EX',
+        4 * 60 * 60,
+      );
+
+      return findDoc;
     } catch (error) {
       console.log(error);
       throw error;
@@ -31,6 +67,39 @@ export class RewardTransactionService {
   async create(createRewardTrxnDto: CreateRewardTrxnDto) {
     try {
       const created = await this.rewardTrxnRepo.create(createRewardTrxnDto);
+
+      if (
+        created.item_type &&
+        Object.hasOwn(ItemTypeAssetField, created.item_type)
+      ) {
+        //assign reward item into player inventory:
+        const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+          String(createRewardTrxnDto.user_id),
+        );
+
+        let isOwnAlready: boolean = false;
+
+        findInvetory[ItemTypeAssetField[created.item_type]].map(
+          async (ast: PlayerAsset) => {
+            const findAsset = await this.playerInvService.fetchAsset(ast);
+
+            if (
+              findAsset.trxn_type === created.item_type &&
+              findAsset.asset_no === created.image_no
+            ) {
+              isOwnAlready = true;
+            }
+          },
+        );
+
+        if (!isOwnAlready) {
+          await this.playerInvService.updateById(String(findInvetory._id), {
+            [ItemTypeAssetField[created.item_type]]: [
+              ...findInvetory[ItemTypeAssetField[created.item_type]],
+            ],
+          });
+        }
+      }
 
       return created;
     } catch (error) {
@@ -47,6 +116,16 @@ export class RewardTransactionService {
 
       const updated = await this.rewardTrxnRepo.update(id, updateRewardTrxnDto);
 
+      const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+        String(updated.user_id),
+      );
+
+      //remove data from redis
+      await this.redis.del(`rewardTrxnData:${id}`);
+      await this.redis.del(`playerInventoryData:${findInvetory._id}`);
+      await this.redis.del(`playerInventoryData:user:full:${updated.user_id}`);
+      await this.redis.del(`playerInventoryData:user:${updated.user_id}`);
+
       return updated;
     } catch (error) {
       console.log(error);
@@ -56,9 +135,19 @@ export class RewardTransactionService {
 
   async deleteById(id: string) {
     try {
-      await this.findById(id);
+      const findTrnx = await this.findById(id);
 
       const deleted = await this.rewardTrxnRepo.delete(id);
+
+      const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+        String(findTrnx.user_id),
+      );
+
+      //remove data from redis
+      await this.redis.del(`rewardTrxnData:${id}`);
+      await this.redis.del(`playerInventoryData:${findInvetory._id}`);
+      await this.redis.del(`playerInventoryData:user:full:${findTrnx.user_id}`);
+      await this.redis.del(`playerInventoryData:user:${findTrnx.user_id}`);
 
       return deleted;
     } catch (error) {

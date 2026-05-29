@@ -48,7 +48,7 @@ export class RewardTrnx {
   reward_reason: string;
 
   @Prop({ type: String, enum: ItemType, required: false })
-  item_type?: string;
+  item_type?: ItemType;
 
   @Prop({ type: String, enum: RewardCurrType, required: false })
   currency_type?: RewardCurrType;

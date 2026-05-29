@@ -278,19 +278,14 @@ export class UserService {
             avatar_id: usr.avatar_id,
             picture: usr.picture,
             equipped_avatarFrame: userInventory.data.equipped_avatarFrame
-              ? {
-                  trxn_type: userInventory.data.equipped_avatarFrame.trxn_type,
-                  asset_no: userInventory.data.equipped_avatarFrame.asset_no,
-                }
-              : null,
+              ? userInventory.data.equipped_avatarFrame.asset_no
+              : 0,
             equipped_nameFrame: userInventory.data.equipped_nameFrame
-              ? {
-                  trxn_type: userInventory.data.equipped_nameFrame.trxn_type,
-                  asset_no: userInventory.data.equipped_nameFrame.asset_no,
-                }
-              : null,
+              ? userInventory.data.equipped_nameFrame.asset_no
+              : 0,
+            rank_text: PlayerRankArr[usr.rank],
+            rank_id: usr.rank,
             level: usr.level,
-            rank: PlayerRankArr[usr.rank],
             live_status: usr.live_status,
           };
         }),

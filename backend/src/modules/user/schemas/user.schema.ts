@@ -29,7 +29,7 @@ export enum PlayerRank {
   SULTAN_X = 5,
 }
 
-export const PlayerRankArr = [
+export const PlayerRankArr: string[] = [
   'SALIK',
   'SAQR',
   'FURSAN',
@@ -88,7 +88,7 @@ export class User {
   totalDriftScore: number;
 
   @Prop({ type: Number, enum: PlayerRank, default: PlayerRank.SALIK })
-  rank: number;
+  rank: PlayerRank;
 
   @Prop({ type: Number, default: 0, max: 50 })
   level: number;

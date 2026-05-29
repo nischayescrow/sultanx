@@ -1,5 +1,8 @@
 import { ItemType } from '@/modules/item/schemas/item.schema';
-import { PlayerAsset } from '../schema/player-inventory.schema';
+import {
+  PlayerAsset,
+  PlayerInventoryDocument,
+} from '../schema/player-inventory.schema';
 import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
 
 export interface PlayerInventoryDocType {
@@ -42,3 +45,8 @@ export interface PlayerInvetoryByUser {
   equipped_badges: PlayerAssetResType | null;
   owned_badges: PlayerAssetResType[] | [];
 }
+
+export type PlayerInventoryFullDoc = Omit<
+  PlayerInventoryDocument,
+  'id' | '__v'
+>;

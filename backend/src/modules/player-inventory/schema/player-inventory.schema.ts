@@ -1,3 +1,4 @@
+import { ItemType } from '@/modules/item/schemas/item.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -28,6 +29,14 @@ export const OwnedAssetField: Record<string, string> = {
   equipped_nameFrame: 'owned_nameFrame',
   equipped_title: 'owned_titles',
   equipped_badges: 'owned_badges',
+};
+
+export const ItemTypeAssetField: Record<string, string> = {
+  photo_frame: 'owned_avatarFrame',
+  character: 'owned_character',
+  name_frame: 'owned_nameFrame',
+  player_title: 'owned_titles',
+  badge: 'owned_badges',
 };
 
 @Schema({ _id: false, timestamps: false })
