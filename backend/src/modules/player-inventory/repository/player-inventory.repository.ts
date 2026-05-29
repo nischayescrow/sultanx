@@ -7,12 +7,14 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { CreatePlayerInventoryDto } from '../dto/create-player-inventory.dto';
+import {
+  CreatePlayerInventoryDto,
+  UpdatePlayerInventoryDto,
+} from '../dto/create-player-inventory.dto';
 import {
   PlayerInventory,
   PlayerInventoryDocument,
 } from '../schema/player-inventory.schema';
-import { UpdatePlayerInventoryDto } from '../dto/update-player-inventory.dto';
 
 @Injectable()
 export class PlayerInventoryRepository {

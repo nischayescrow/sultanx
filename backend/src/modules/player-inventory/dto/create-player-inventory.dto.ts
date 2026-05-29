@@ -1,23 +1,81 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import { PartialType } from '@nestjs/mapped-types';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
+import { TrxnType } from '../schema/player-inventory.schema';
+import { Type } from 'class-transformer';
+
+export class PlayerAssetDto {
+  @IsNotEmpty()
+  @IsString()
+  trxn_id: string;
+
+  @IsNotEmpty()
+  @IsEnum(TrxnType)
+  trxn_type: TrxnType;
+}
 
 export class CreatePlayerInventoryDto {
-  @IsOptional()
+  @IsNotEmpty()
   @IsString()
-  equipped_avatar?: string;
+  user_id: string;
 
   @IsOptional()
-  @IsString()
-  owned_avatars?: string[];
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  equipped_avatarFrame?: PlayerAssetDto;
 
   @IsOptional()
-  @IsString()
-  equipped_car_id?: string;
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  owned_avatarFrame?: PlayerAssetDto[];
 
   @IsOptional()
-  @IsString()
-  owned_car_ids?: string[];
-  
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  equipped_character?: PlayerAssetDto;
+
   @IsOptional()
-  @IsNumber()
-  totalCarOwned?: number;
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  owned_character?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  equipped_nameFrame?: PlayerAssetDto;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  owned_nameFrame?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  equipped_title?: PlayerAssetDto;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  owned_titles?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  equipped_badges?: PlayerAssetDto;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  owned_badges?: PlayerAssetDto[];
 }
+
+export class UpdatePlayerInventoryDto extends PartialType(
+  CreatePlayerInventoryDto,
+) {}

@@ -3,7 +3,7 @@ import {
   RewardType,
 } from '@/modules/reward/schemas/reward.schema';
 import { RewardDay } from '../schemas/daily-reward.schema';
-import { ItemType } from '@/modules/reward-item/schemas/reward-item.schema';
+import { ItemType } from '@/modules/item/schemas/item.schema';
 
 export type RewardDoc = {
   id: string;

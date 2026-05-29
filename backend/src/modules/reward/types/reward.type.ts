@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { RewardCurrType, RewardType } from '../schemas/reward.schema';
-import { RewardItemDoc } from '@/modules/reward-item/types/reward-item.type';
+import { ItemDoc } from '@/modules/item/types/item.type';
 
 export interface RewardDocType {
   id: string;
@@ -20,5 +20,5 @@ export interface RewardDocType {
 
 export interface GetRewardItemResType {
   reward: RewardDocType;
-  item?: RewardItemDoc;
+  item?: ItemDoc;
 }

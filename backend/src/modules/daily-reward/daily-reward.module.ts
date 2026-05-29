@@ -12,7 +12,7 @@ import {
   RewardProgressSchema,
 } from './schemas/reward-progress.schema';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
-import { RewardItemModule } from '../reward-item/reward-item.module';
+import { ItemModule } from '../item/item.module';
 import { UserDailyRewardService } from './userDailyRewardService.service';
 import { RewardModule } from '../reward/reward.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
@@ -26,10 +26,10 @@ import { LocalizationModule } from '../localization/localization.module';
     ]),
     forwardRef(() => UserModule),
     RewardModule,
-    RewardItemModule,
+    ItemModule,
     RewardTransactionModule,
     GameSettingModule,
-    LocalizationModule
+    LocalizationModule,
   ],
   controllers: [DailyRewardController],
   providers: [
@@ -38,7 +38,6 @@ import { LocalizationModule } from '../localization/localization.module';
     DailyRewardRepository,
     RewardProgressRepository,
     UserDailyRewardService,
-    
   ],
   exports: [DailyRewardService, RewardProgressService],
 })

@@ -13,7 +13,7 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
 import { MatchHistoryModule } from '../match-history/match-history.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
 import { RewardModule } from '../reward/reward.module';
-import { RewardItemModule } from '../reward-item/reward-item.module';
+import { ItemModule } from '../item/item.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
 
@@ -28,7 +28,7 @@ import { LocalizationModule } from '../localization/localization.module';
     forwardRef(() => MatchHistoryModule),
     forwardRef(() => MatchPlayerDataModule),
     RewardModule,
-    RewardItemModule,
+    ItemModule,
     GameSettingModule,
     LocalizationModule,
   ],

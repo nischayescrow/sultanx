@@ -1,6 +1,6 @@
-import { ItemRarity, ItemType } from '../schemas/reward-item.schema';
+import { ItemRarity, ItemType } from '../schemas/item.schema';
 
-export interface RewardItemDoc {
+export interface ItemDoc {
   id: string;
   name: string;
   type: ItemType;

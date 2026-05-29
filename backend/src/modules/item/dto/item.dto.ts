@@ -7,9 +7,9 @@ import {
   IsString,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
-import { ItemRarity, ItemType } from '../schemas/reward-item.schema';
+import { ItemRarity, ItemType } from '../schemas/item.schema';
 
-export class CreateRewardItemDto {
+export class CreateItemDto {
   @IsNotEmpty()
   @IsString()
   name: string;
@@ -31,4 +31,4 @@ export class CreateRewardItemDto {
   isActive?: boolean;
 }
 
-export class UpdateRewardItemDto extends PartialType(CreateRewardItemDto) {}
+export class UpdateItemDto extends PartialType(CreateItemDto) {}

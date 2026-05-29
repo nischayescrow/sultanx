@@ -16,7 +16,7 @@ import {
 import { UserService } from '../user/user.service';
 import { RewardService } from '../reward/reward.service';
 import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
-import { ItemType } from '../reward-item/schemas/reward-item.schema';
+import { ItemType } from '../item/schemas/item.schema';
 
 @Injectable()
 export class PlayerlevelService {

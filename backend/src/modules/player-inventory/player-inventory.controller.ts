@@ -9,61 +9,67 @@ import {
   HttpCode,
   HttpStatus,
   Req,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { PlayerInventoryService } from './player-inventory.service';
-import { CreatePlayerInventoryDto } from './dto/create-player-inventory.dto';
-import { UpdatePlayerInventoryDto } from './dto/update-player-inventory.dto';
-import type { Request } from 'express';
+import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 
-@Controller('player-inventory')
+import type { Request } from 'express';
+import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto copy';
+
+@Controller('inventory')
 export class PlayerInventoryController {
   constructor(
     private readonly playerInventoryService: PlayerInventoryService,
   ) {}
 
-  @Get('find/:id')
+  // @Get('find/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findById(@Param('id') id: string) {
+  //   return this.playerInventoryService.findById(id);
+  // }
+
+  @Get('user')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.playerInventoryService.findById(id.trim());
+  findByUserId(@Req() req: Request) {
+    return this.playerInventoryService.findByUserId(req.user.id);
   }
 
-  @Get('user/:id')
-  @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string) {
-    return this.playerInventoryService.findByUserId(id.trim());
-  }
+  // @Patch('update/:id')
+  // @HttpCode(HttpStatus.OK)
+  // updateById(
+  //   @Param('id') id: string,
+  //   @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
+  // ) {
+  //   return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
+  // }
 
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(
-    @Body() createPlayerInventoryDto: CreatePlayerInventoryDto,
+  @Patch('user/update')
+  @HttpCode(HttpStatus.OK)
+  updateByUserId(
     @Req() req: Request,
+    @Body() updatePlayerInvByUserDto: UpdatePlayerInvByUserDto,
   ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-    return this.playerInventoryService.create(
+    return this.playerInventoryService.updateByUserId(
       req.user.id,
-      createPlayerInventoryDto,
+      updatePlayerInvByUserDto,
     );
   }
 
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
-  ) {
-    return this.playerInventoryService.updateById(
-      id.trim(),
-      updatePlayerInventoryDto,
-    );
-  }
+  // @Post('create')
+  // @HttpCode(HttpStatus.CREATED)
+  // create(@Req() req: Request) {
+  //   return this.playerInventoryService.create(req.user.id);
+  // }
 
-  @Delete('delete/:id')
+  // @Delete('delete/:id')
+  // @HttpCode(HttpStatus.OK)
+  // deleteById(@Param('id') id: string) {
+  //   return this.playerInventoryService.deleteById(id.trim());
+  // }
+
+  @Get('seed')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.playerInventoryService.deleteById(id.trim());
+  seed() {
+    return this.playerInventoryService.seed();
   }
 }

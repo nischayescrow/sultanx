@@ -87,7 +87,11 @@ export function GetRiyadhDate(date: Date): Date {
 }
 
 export const removeUndefined = (data: Record<string, any>) => {
-  Object.keys(data).filter((key) => data[key] !== undefined);
+  Object.keys(data).forEach((key) => {
+    if (data[key] === undefined) {
+      delete data[key];
+    }
+  });
 
   return data;
 };
