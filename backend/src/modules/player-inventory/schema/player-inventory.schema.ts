@@ -22,7 +22,7 @@ export enum TrxnType {
 //   image_no: number;
 // }
 
-export const OwnedAssetField = {
+export const OwnedAssetField: Record<string, string> = {
   equipped_avatarFrame: 'owned_avatarFrame',
   equipped_character: 'owned_character',
   equipped_nameFrame: 'owned_nameFrame',
@@ -60,25 +60,25 @@ export class PlayerInventory {
   })
   user_id: Types.ObjectId;
 
-  @Prop({ type: PlayerAsset, required: false })
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
   equipped_avatarFrame: PlayerAsset;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   owned_avatarFrame: PlayerAsset[];
 
-  @Prop({ type: PlayerAsset, required: false })
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
   equipped_character: PlayerAsset;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   owned_character: PlayerAsset[];
 
-  @Prop({ type: PlayerAsset, required: false })
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
   equipped_nameFrame: PlayerAsset;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   owned_nameFrame: PlayerAsset[];
 
-  @Prop({ type: PlayerAsset, required: false })
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
   equipped_title: PlayerAsset;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })

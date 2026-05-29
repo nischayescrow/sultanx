@@ -5,13 +5,13 @@ import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
 export interface PlayerInventoryDocType {
   id: string;
   user_id: string;
-  equipped_avatarFrame: PlayerAsset;
+  equipped_avatarFrame: PlayerAsset | null;
   owned_avatarFrame: PlayerAsset[];
-  equipped_character: PlayerAsset;
+  equipped_character: PlayerAsset | null;
   owned_character: PlayerAsset[];
-  equipped_nameFrame: PlayerAsset;
+  equipped_nameFrame: PlayerAsset | null;
   owned_nameFrame: PlayerAsset[];
-  equipped_title: PlayerAsset;
+  equipped_title: PlayerAsset | null;
   owned_titles: PlayerAsset[];
   equipped_badges: PlayerAsset[];
   owned_badges: PlayerAsset[];

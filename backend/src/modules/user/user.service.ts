@@ -28,6 +28,7 @@ import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { LevelProgressService } from '../level-progress/level-progress.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 
 @Injectable()
 export class UserService {
@@ -48,6 +49,8 @@ export class UserService {
     private readonly levelProgressService: LevelProgressService,
     @Inject(forwardRef(() => PlayerlevelService))
     private readonly playerLevelService: PlayerlevelService,
+    @Inject(forwardRef(() => PlayerInventoryService))
+    private readonly playerInvService: PlayerInventoryService,
   ) {}
 
   async findById(
@@ -314,6 +317,9 @@ export class UserService {
 
       //Create user deafult achievement progress
       await this.achmtProgressService.createUserAchievements(created.id);
+
+      //create player default inventory
+      await this.playerInvService.create(created.id);
 
       return {
         message: 'User created successfully',

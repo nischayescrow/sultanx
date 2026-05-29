@@ -34,14 +34,14 @@ export class PlayerInventoryController {
     return this.playerInventoryService.findByUserId(req.user.id);
   }
 
-  // @Patch('update/:id')
-  // @HttpCode(HttpStatus.OK)
-  // updateById(
-  //   @Param('id') id: string,
-  //   @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
-  // ) {
-  //   return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
-  // }
+  @Patch('update/:id')
+  @HttpCode(HttpStatus.OK)
+  updateById(
+    @Param('id') id: string,
+    @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
+  ) {
+    return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
+  }
 
   @Patch('user/update')
   @HttpCode(HttpStatus.OK)

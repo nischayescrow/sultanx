@@ -16,7 +16,7 @@ export class RewardTransactionService {
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid document id!');
+        throw new BadRequestException('Invalid reward trxn document id!');
       }
 
       const findDoc = await this.rewardTrxnRepo.findById(id);
