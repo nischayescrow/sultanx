@@ -115,7 +115,7 @@ export class AchievementProgressService {
 
       const userLang = await this.gameSettService.getUserLang(user_id);
 
-      if (!achievement_id) {
+      if (achievement_id === undefined) {
         //Get data from redis if exists
         const getDataFromRedis = await this.redis.get(
           `achievement-progress:user:${user_id}`,
@@ -132,7 +132,7 @@ export class AchievementProgressService {
 
       let findDoc = await this.achmtProgressRepo.findByUserId(user_id);
 
-      if (achievement_id) {
+      if (achievement_id && achievement_id.length > 1) {
         await this.achmtService.findById(achievement_id);
 
         findDoc = findDoc.filter(

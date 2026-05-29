@@ -114,8 +114,8 @@ export class RecentPlayerService {
             equipped_nameFrame: userInventory.data.equipped_nameFrame
               ? userInventory.data.equipped_nameFrame.asset_no
               : 0,
-            rank_text: PlayerRankArr[findUser.data.rank],
-            rank_id: findUser.data.rank,
+            rank_text: findUser.data.rank_text,
+            rank_id: findUser.data.rank_id,
             level: findUser.data.level,
             picture: findUser.data.picture,
             avatar_id: findUser.data.avatar_id,

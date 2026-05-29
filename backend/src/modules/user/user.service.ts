@@ -82,7 +82,8 @@ export class UserService {
             totalTickets: data.totalTickets,
             totalXp: data.totalXp,
             totalDriftScore: data.totalDriftScore,
-            rank: PlayerRankArr[data.rank],
+            rank_text: data.rank_text,
+            rank_id: data.rank_id,
             level: data.level,
             level_target: data.level_target,
             currentBase_XP: data.currentBase_XP,
@@ -119,7 +120,8 @@ export class UserService {
         totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
-        rank: PlayerRankArr[findUser.rank],
+        rank_text: PlayerRankArr[findUser.rank],
+        rank_id: findUser.rank,
         level: findUser.level,
         level_target: findUser.level_target,
         currentBase_XP: currLevel.requiredXp,
@@ -166,7 +168,8 @@ export class UserService {
           totalTickets: usr.totalTickets,
           totalXp: usr.totalXp,
           totalDriftScore: usr.totalDriftScore,
-          rank: PlayerRankArr[usr.rank],
+          rank_text: PlayerRankArr[usr.rank],
+          rank_id: usr.rank,
           level: usr.level,
           level_target: usr.level_target,
           tutorial_progress: usr.tutorial_progress,
@@ -214,7 +217,8 @@ export class UserService {
         totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
-        rank: PlayerRankArr[findUser.rank],
+        rank_text: PlayerRankArr[findUser.rank],
+        rank_id: findUser.rank,
         level: findUser.level,
         level_target: findUser.level_target,
         currentBase_XP: currLevel.requiredXp,
@@ -368,40 +372,42 @@ export class UserService {
 
       //Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
-        console.log('Player level up function called!!');
-        const levelUpRes =
-          await this.levelProgressService.updatePlayerLevel(id);
+        await this.levelProgressService.updatePlayerLevel(id);
+      }
 
-        if (levelUpRes) {
-          updated = levelUpRes;
-        }
+      //fetch latest user
+      const updatedUser = await this.findById(id, true);
+
+      if (!updatedUser || !updatedUser.data) {
+        throw new NotFoundException('User do not found!');
       }
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        updated.level - 1,
+        updatedUser.data.level - 1,
       );
 
       const xpFillImage_Percentage =
-        (updated.totalXp - currLevel.requiredXp) /
-        ((updated.level_target as number) - currLevel.requiredXp);
+        (updatedUser.data.totalXp - currLevel.requiredXp) /
+        ((updatedUser.data.level_target as number) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: updated.id,
-        first_name: updated.first_name,
-        last_name: updated.last_name,
-        picture: updated.picture,
-        avatar_id: updated.avatar_id,
-        totalCoins: updated.totalCoins,
-        totalTickets: updated.totalTickets,
-        totalXp: updated.totalXp,
-        totalDriftScore: updated.totalDriftScore,
-        rank: PlayerRankArr[updated.rank],
-        level: updated.level,
-        level_target: updated.level_target,
+        id: updatedUser.data.id,
+        first_name: updatedUser.data.first_name,
+        last_name: updatedUser.data.last_name,
+        picture: updatedUser.data.picture,
+        avatar_id: updatedUser.data.avatar_id,
+        totalCoins: updatedUser.data.totalCoins,
+        totalTickets: updatedUser.data.totalTickets,
+        totalXp: updatedUser.data.totalXp,
+        totalDriftScore: updatedUser.data.totalDriftScore,
+        rank_text: updatedUser.data.rank_text,
+        rank_id: updatedUser.data.rank_id,
+        level: updatedUser.data.level,
+        level_target: updatedUser.data.level_target,
         currentBase_XP: currLevel.requiredXp,
         xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
-        tutorial_progress: updated.tutorial_progress,
-        live_status: updated.live_status,
+        tutorial_progress: updatedUser.data.tutorial_progress,
+        live_status: updatedUser.data.live_status,
       };
 
       return {

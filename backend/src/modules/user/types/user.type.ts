@@ -18,7 +18,8 @@ export interface UserDocType {
   totalTickets: number;
   totalXp: number;
   totalDriftScore: number;
-  rank: PlayerRank | string;
+  rank_text: string;
+  rank_id: PlayerRank;
   level: number;
   level_target?: number;
   currentBase_XP?: number;

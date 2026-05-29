@@ -68,37 +68,24 @@ export class RewardTransactionService {
     try {
       const created = await this.rewardTrxnRepo.create(createRewardTrxnDto);
 
+      //assign reward item into player inventory:
       if (
         created.item_type &&
         Object.hasOwn(ItemTypeAssetField, created.item_type)
       ) {
-        //assign reward item into player inventory:
         const findInvetory = await this.playerInvService.findByUserIdFullDoc(
           String(createRewardTrxnDto.user_id),
         );
 
-        let isOwnAlready: boolean = false;
-
-        findInvetory[ItemTypeAssetField[created.item_type]].map(
-          async (ast: PlayerAsset) => {
-            const findAsset = await this.playerInvService.fetchAsset(ast);
-
-            if (
-              findAsset.trxn_type === created.item_type &&
-              findAsset.asset_no === created.image_no
-            ) {
-              isOwnAlready = true;
-            }
-          },
-        );
-
-        if (!isOwnAlready) {
-          await this.playerInvService.updateById(String(findInvetory._id), {
-            [ItemTypeAssetField[created.item_type]]: [
-              ...findInvetory[ItemTypeAssetField[created.item_type]],
-            ],
-          });
-        }
+        await this.playerInvService.updateById(String(findInvetory._id), {
+          [ItemTypeAssetField[created.item_type]]: [
+            ...findInvetory[ItemTypeAssetField[created.item_type]],
+            {
+              trxn_id: created.id,
+              trxn_type: created.item_type,
+            },
+          ],
+        });
       }
 
       return created;

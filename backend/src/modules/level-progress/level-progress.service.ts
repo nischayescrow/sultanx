@@ -126,7 +126,7 @@ export class LevelProgressService {
     }
   }
 
-  async updatePlayerLevel(user_id: string): Promise<UserDocType> {
+  async updatePlayerLevel(user_id: string): Promise<void> {
     const findUser = await this.userService.findById(user_id);
     const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
     const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
@@ -137,78 +137,70 @@ export class LevelProgressService {
 
     if (
       findUser.data.totalXp === undefined ||
-      findUser.data.level_target === undefined
+      findUser.data.level_target === undefined ||
+      findUser.data.totalXp < findUser.data.level_target
     ) {
-      return findUser.data;
+      return;
     }
 
-    if (findUser.data.totalXp >= findUser.data.level_target) {
-      console.log('CurrPlayerLevel: ', findUser.data.level);
-      const findPlayerLevel = await this.pLevelService.findByLevelNo(
-        findUser.data.level as number,
-      );
+    const findPlayerLevel = await this.pLevelService.findByLevelNo(
+      findUser.data.level as number,
+    );
 
-      console.log('findPlayerLevel: ', findPlayerLevel);
+    console.log('findPlayerLevel: ', findPlayerLevel);
 
-      const getReward = await this.rewardService.getRewardAndItem(
-        String(findPlayerLevel.data.reward_id),
-      );
+    const getReward = await this.rewardService.getRewardAndItem(
+      String(findPlayerLevel.data.reward_id),
+    );
 
-      console.log('getReward: ', getReward);
+    console.log('getReward: ', getReward);
 
-      const isItem = getReward.reward.reward_type === RewardType.ITEM;
+    const isItem = getReward.reward.reward_type === RewardType.ITEM;
 
-      let payload: CreateRewardTrxnDto = {
-        user_id,
-        reward_date: new Date(Date.now()),
-        reward_name: isItem
-          ? (getReward?.item?.name as string)
-          : (getReward.reward.currency_name as string),
-        reward_type: getReward.reward.reward_type,
-        reward_reason: RewardReason.LEVEL_UP,
-        item_type: isItem ? (getReward?.item?.type as ItemType) : undefined,
-        currency_type: getReward.reward.currency_type,
-        image_no: getReward.reward.image_no,
-        reward_description: isItem
-          ? (getReward?.item?.description as string)
-          : getReward.reward.currency_name,
-        item_rarity: isItem
-          ? (getReward?.item?.rarity as ItemRarity)
-          : undefined,
-        quantity: getReward.reward.quantity,
-        isConsumable: getReward.reward.isConsumable,
-        isTradable: getReward.reward.isTradable,
-        expiresAt: getReward.reward.expiresAt,
-      };
+    let payload: CreateRewardTrxnDto = {
+      user_id,
+      reward_date: new Date(Date.now()),
+      reward_name: isItem
+        ? (getReward?.item?.name as string)
+        : (getReward.reward.currency_name as string),
+      reward_type: getReward.reward.reward_type,
+      reward_reason: RewardReason.LEVEL_UP,
+      item_type: isItem ? (getReward?.item?.type as ItemType) : undefined,
+      currency_type: getReward.reward.currency_type,
+      image_no: getReward.reward.image_no,
+      reward_description: isItem
+        ? (getReward?.item?.description as string)
+        : getReward.reward.currency_name,
+      item_rarity: isItem ? (getReward?.item?.rarity as ItemRarity) : undefined,
+      quantity: getReward.reward.quantity,
+      isConsumable: getReward.reward.isConsumable,
+      isTradable: getReward.reward.isTradable,
+      expiresAt: getReward.reward.expiresAt,
+    };
 
-      payload = removeUndefined(payload) as CreateRewardTrxnDto;
+    payload = removeUndefined(payload) as CreateRewardTrxnDto;
 
-      // create reward history transaction
-      const rewardTrxn = await this.rewardTrxnService.create(payload);
+    // create reward history transaction
+    const rewardTrxn = await this.rewardTrxnService.create(payload);
 
-      const createdLevelUpTrxn = await this.create({
-        user_id: findUser.data.id,
-        prev_level: findUser.data.level,
-        current_level: findUser.data.level + 1,
-        changed_at: new Date(Date.now()),
-        reward_trnx_id: rewardTrxn.id,
-      });
+    const createdLevelUpTrxn = await this.create({
+      user_id: findUser.data.id,
+      prev_level: findUser.data.level,
+      current_level: findUser.data.level + 1,
+      changed_at: new Date(Date.now()),
+      reward_trnx_id: rewardTrxn.id,
+    });
 
-      console.log('createdLevelUpTrxn: ', createdLevelUpTrxn);
+    // console.log('createdLevelUpTrxn: ', createdLevelUpTrxn);
 
-      // XP_required(level) = BaseXP × Multiplier ^ (level − 1)
-      const NEXT_TARGET =
-        findUser.data.level_target +
-        Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.data.level));
+    // XP_required(level) = BaseXP × Multiplier ^ (level − 1)
+    const NEXT_TARGET =
+      findUser.data.level_target +
+      Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.data.level));
 
-      const updatedUser = await this.userService.updateById(findUser.data.id, {
-        level: findUser.data.level + 1,
-        level_target: NEXT_TARGET,
-      });
-
-      return updatedUser.data;
-    } else {
-      return findUser.data;
-    }
+    await this.userService.updateById(findUser.data.id, {
+      level: findUser.data.level + 1,
+      level_target: NEXT_TARGET,
+    });
   }
 }

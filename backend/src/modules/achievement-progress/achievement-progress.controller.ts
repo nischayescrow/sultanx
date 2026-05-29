@@ -33,15 +33,8 @@ export class AchievementProgressController {
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
-  async findByUserId(
-    @Query('id') id: string,
-    @Query('achmt_id') achmt_id: string,
-    @Req() req: Request,
-  ) {
-    return await this.achmtProgressService.getUserAchmts(
-      id ?? req.user.id,
-      achmt_id,
-    );
+  async findByUserId(@Query('id') id: string, @Req() req: Request) {
+    return await this.achmtProgressService.getUserAchmts(id ?? req.user.id);
   }
 
   @Post('create')
