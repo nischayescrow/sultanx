@@ -6,10 +6,7 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import {
-  CreatePlayerInventoryDto,
-  UpdatePlayerInventoryDto,
-} from './dto/create-player-inventory.dto';
+import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import Redis from 'ioredis';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
@@ -43,6 +40,7 @@ export class PlayerInventoryService {
     private readonly rewardTrxnService: RewardTransactionService,
   ) {}
 
+  //helper functions
   async fetchAsset(asset: PlayerAsset): Promise<PlayerAssetResType> {
     if (asset.trxn_type === TrxnType.REWARD) {
       const findTrxn = await this.rewardTrxnService.findById(
@@ -67,10 +65,36 @@ export class PlayerInventoryService {
     }
   }
 
+  async isUserOwnAsset(ownField: PlayerAsset[], trxn_id: string) {
+    const isOwn = Array.from(ownField).findIndex(
+      (ast) => String(ast.trxn_id) === trxn_id,
+    );
+
+    if (isOwn === -1)
+      throw new UnauthorizedException('User do not own the Asset!!');
+
+    return isOwn;
+  }
+
+  //CRUD apis
   async findById(id: string): Promise<{ data: PlayerInventoryDocType }> {
     try {
       if (!isObjectIdOrHexString(id)) {
-        throw new BadRequestException('Invalid Match Id!');
+        throw new BadRequestException('Invalid Inventory Id!');
+      }
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `playerInventoryData:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: PlayerInventoryDocType = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
       }
 
       const findInvetory = await this.playerInvetoryRepo.findById(id);
@@ -98,6 +122,14 @@ export class PlayerInventoryService {
         updatedAt: findInvetory.updatedAt,
       };
 
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `playerInventoryData:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
+      );
+
       return {
         data,
       };
@@ -109,11 +141,31 @@ export class PlayerInventoryService {
 
   async findByUserIdFullDoc(id: string): Promise<PlayerInventoryDocument> {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `playerInventoryData:user:full:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: PlayerInventoryDocument = JSON.parse(getDataFromRedis);
+
+        return data;
+      }
+
       const findInvetory = await this.playerInvetoryRepo.findByUserId(id);
 
       if (!findInvetory) {
         throw new NotFoundException('Player Inventory do not found!');
       }
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `playerInventoryData:user:full:${id}`,
+        JSON.stringify(findInvetory),
+        'EX',
+        4 * 60 * 60,
+      );
 
       return findInvetory;
     } catch (error) {
@@ -124,6 +176,20 @@ export class PlayerInventoryService {
 
   async findByUserId(id: string): Promise<{ data: PlayerInvetoryByUser }> {
     try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `playerInventoryData:user:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
       const findInvetory = await this.playerInvetoryRepo.findByUserId(id);
 
       // console.log('findById', findInvetory);
@@ -161,15 +227,29 @@ export class PlayerInventoryService {
       await Promise.all(
         Object.keys(playerAssets).map(async (aKey) => {
           if (Array.isArray(playerAssets[aKey])) {
-            data[aKey] = await Promise.all(
-              playerAssets[aKey].map(async (ast) => {
-                return await this.fetchAsset(ast);
-              }),
-            );
+            data[aKey] =
+              playerAssets[aKey].length >= 1
+                ? await Promise.all(
+                    playerAssets[aKey].map(async (ast) => {
+                      return await this.fetchAsset(ast);
+                    }),
+                  )
+                : [];
           } else {
-            data[aKey] = await this.fetchAsset(playerAssets[aKey]);
+            data[aKey] =
+              playerAssets[aKey] !== null
+                ? await this.fetchAsset(playerAssets[aKey])
+                : null;
           }
         }),
+      );
+
+      //Store data in redis for 4 hr
+      await this.redis.set(
+        `playerInventoryData:user:${id}`,
+        JSON.stringify(data),
+        'EX',
+        4 * 60 * 60,
       );
 
       return {
@@ -223,9 +303,43 @@ export class PlayerInventoryService {
         }
       }
 
-      updatePlayerInventoryDto = toDotNotation(updatePlayerInventoryDto);
+      updatePlayerInventoryDto = removeUndefined(updatePlayerInventoryDto);
+
+      console.log('updatePlayerInventoryDto-after: ', updatePlayerInventoryDto);
+
+      //Verify given trxn_ids
+      await Promise.all(
+        Object.keys(updatePlayerInventoryDto).map(async (uKey) => {
+          if (Array.isArray(updatePlayerInventoryDto[uKey])) {
+            //Verify owned assets
+            await Promise.all(
+              updatePlayerInventoryDto[uKey].map(async (k) => {
+                return await this.fetchAsset(k);
+              }),
+            );
+          } else {
+            await this.fetchAsset(updatePlayerInventoryDto[uKey]);
+
+            const getOwnField: string = OwnedAssetField[uKey];
+
+            await this.isUserOwnAsset(
+              findInvetory.data[getOwnField] as PlayerAsset[],
+              String((updatePlayerInventoryDto[uKey] as PlayerAsset).trxn_id),
+            );
+          }
+        }),
+      );
 
       await this.playerInvetoryRepo.update(id, updatePlayerInventoryDto);
+
+      //clear data in redis
+      await this.redis.del(`playerInventoryData:${id}`);
+      await this.redis.del(
+        `playerInventoryData:user:full:${findInvetory.data.user_id}`,
+      );
+      await this.redis.del(
+        `playerInventoryData:user:${findInvetory.data.user_id}`,
+      );
 
       return {
         message: 'Inventory updated successfully',
@@ -234,17 +348,6 @@ export class PlayerInventoryService {
       console.log(error);
       throw error;
     }
-  }
-
-  async isUserOwnAsset(ownField: PlayerAsset[], trxn_id: string) {
-    const isOwn = Array.from(ownField).findIndex(
-      (ast) => String(ast.trxn_id) === trxn_id,
-    );
-
-    if (isOwn === -1)
-      throw new UnauthorizedException('User do not own the Asset!!');
-
-    return isOwn;
   }
 
   async updateByUserId(user_id: string, updateDto: UpdatePlayerInvByUserDto) {
@@ -296,6 +399,13 @@ export class PlayerInventoryService {
         updatePlayerInventoryDto,
       );
 
+      //clear data in redis
+      await this.redis.del(
+        `playerInventoryData:${findInvetory.id ?? findInvetory._id}`,
+      );
+      await this.redis.del(`playerInventoryData:user:full:${user_id}`);
+      await this.redis.del(`playerInventoryData:user:${user_id}`);
+
       return {
         message: 'Inventory updated successfully',
       };
@@ -310,6 +420,15 @@ export class PlayerInventoryService {
       const findInvetory = await this.findById(id);
 
       await this.playerInvetoryRepo.delete(id);
+
+      //clear data in redis
+      await this.redis.del(`playerInventoryData:${findInvetory.data.id}`);
+      await this.redis.del(
+        `playerInventoryData:user:full:${findInvetory.data.user_id}`,
+      );
+      await this.redis.del(
+        `playerInventoryData:user:${findInvetory.data.user_id}`,
+      );
 
       return {
         message: 'Player inventory deleted successfully',
