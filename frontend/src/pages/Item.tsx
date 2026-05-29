@@ -23,20 +23,20 @@ import {
   editItem,
   fetchItemId,
   searchItems,
-} from "../features/reward-item/services/reward-item.service";
+} from "../features/item/services/item.service";
 import {
   AddItemSchema,
   EditItemSchema,
   ItemRarity,
   ItemType,
   type AddItemSchemaType,
-} from "../features/reward-item/schemas/reward-item.schema";
+} from "../features/item/schemas/item.schema";
 import { CapitalizeIt } from "../utils/helperFunctions";
 import Switch from "@mui/material/Switch";
-import type { RewardItemDoc } from "../features/reward-item/reward-item.type";
+import type { RewardItemDoc } from "../features/item/item.type";
 import { PaginationOption } from "../components/common/Constants";
 
-const RewardItem = () => {
+const Item = () => {
   let debounceTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
@@ -838,4 +838,4 @@ const RewardItem = () => {
   );
 };
 
-export default RewardItem;
+export default Item;

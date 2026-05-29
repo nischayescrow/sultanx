@@ -1,20 +1,17 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
-import { RewardItemRepository } from './repositories/reward-item.repository';
+import { ItemRepository } from './repositories/item.repository';
 import { isObjectIdOrHexString } from 'mongoose';
-import {
-  CreateRewardItemDto,
-  UpdateRewardItemDto,
-} from './dto/reward-item.dto';
-import { RewardItemDoc } from './types/reward-item.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { ItemDoc } from './types/item.type';
+import { CreateItemDto, UpdateItemDto } from './dto/item.dto';
 
 @Injectable()
-export class RewardItemService {
+export class ItemService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    private readonly rewardItemRepo: RewardItemRepository,
+    private readonly itemRepo: ItemRepository,
   ) {}
 
   async findById(id: string) {
@@ -22,24 +19,24 @@ export class RewardItemService {
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid reward item id!');
+        throw new BadRequestException('Invalid item id!');
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`rewardItemData:${id}`);
+      const getDataFromRedis = await this.redis.get(`itemData:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: RewardItemDoc = JSON.parse(getDataFromRedis);
+        const data: ItemDoc = JSON.parse(getDataFromRedis);
 
         return {
           data,
         };
       }
 
-      const findDoc = await this.rewardItemRepo.findById(id);
+      const findDoc = await this.itemRepo.findById(id);
 
-      const data: RewardItemDoc = {
+      const data: ItemDoc = {
         id: findDoc.id,
         name: findDoc.name,
         type: findDoc.type,
@@ -50,7 +47,7 @@ export class RewardItemService {
 
       //Store data in redis for 4 hr
       await this.redis.set(
-        `rewardItemData:${id}`,
+        `itemData:${id}`,
         JSON.stringify(data),
         'EX',
         4 * 60 * 60,
@@ -65,13 +62,9 @@ export class RewardItemService {
 
   async search(text: string, limit: number = 10, page: number = 0) {
     try {
-      const findRewarditems = await this.rewardItemRepo.search(
-        text,
-        limit,
-        page,
-      );
+      const findRewarditems = await this.itemRepo.search(text, limit, page);
 
-      const data: RewardItemDoc[] = findRewarditems.data.map((doc) => ({
+      const data: ItemDoc[] = findRewarditems.data.map((doc) => ({
         id: doc.id,
         name: doc.name,
         type: doc.type,
@@ -96,9 +89,9 @@ export class RewardItemService {
 
   async findAll(limit: number = 10, page: number = 0) {
     try {
-      const findRewarditems = await this.rewardItemRepo.findAll(limit, page);
+      const findRewarditems = await this.itemRepo.findAll(limit, page);
 
-      const data: RewardItemDoc[] = findRewarditems.data.map((doc) => ({
+      const data: ItemDoc[] = findRewarditems.data.map((doc) => ({
         id: doc.id,
         name: doc.name,
         type: doc.type,
@@ -121,12 +114,12 @@ export class RewardItemService {
     }
   }
 
-  async create(createRewardItemDto: CreateRewardItemDto) {
+  async create(createItemDto: CreateItemDto) {
     try {
-      const created = await this.rewardItemRepo.create(createRewardItemDto);
+      const created = await this.itemRepo.create(createItemDto);
 
       return {
-        message: 'Reward Item Created successfully!',
+        message: 'Item Created successfully!',
       };
     } catch (error) {
       console.log(error);
@@ -153,33 +146,29 @@ export class RewardItemService {
     }
   }
 
-  async updateById(id: string, updateRewardItemDto: UpdateRewardItemDto) {
+  async updateById(id: string, updateItemDto: UpdateItemDto) {
     try {
       await this.findById(id);
 
-      updateRewardItemDto = removeUndefined(updateRewardItemDto);
+      updateItemDto = removeUndefined(updateItemDto);
 
-      if (updateRewardItemDto.name) {
-        const findItem = await this.rewardItemRepo.findByName(
-          updateRewardItemDto.name,
-        );
+      if (updateItemDto.name) {
+        const findItem = await this.itemRepo.findByName(updateItemDto.name);
 
         if (findItem && findItem.id !== findItem.id) {
-          throw new BadRequestException(
-            'Reward Item with give name already exist!',
-          );
+          throw new BadRequestException('Item with give name already exist!');
         }
       }
 
-      const updated = await this.rewardItemRepo.update(id, updateRewardItemDto);
+      await this.itemRepo.update(id, updateItemDto);
 
       //remove data from redis
-      await this.redis.del(`rewardItemData:${id}`);
+      await this.redis.del(`itemData:${id}`);
       await this.deleteRedisPattern('driftgame:dailyRewardData:*');
       await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
 
       return {
-        message: 'Reward Item updated successfully!',
+        message: 'Item updated successfully!',
       };
     } catch (error) {
       console.log(error);
@@ -191,15 +180,15 @@ export class RewardItemService {
     try {
       await this.findById(id);
 
-      const deleted = await this.rewardItemRepo.delete(id);
+      const deleted = await this.itemRepo.delete(id);
 
       //remove data from redis
-      await this.redis.del(`rewardItemData:${id}`);
+      await this.redis.del(`itemData:${id}`);
       await this.deleteRedisPattern('driftgame:dailyRewardData:*');
       await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
 
       return {
-        message: 'Reward Item deleted successfully!',
+        message: 'Item deleted successfully!',
       };
     } catch (error) {
       console.log(error);

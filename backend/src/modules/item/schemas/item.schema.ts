@@ -30,6 +30,9 @@ export enum ItemType {
   'POST_MATCH_STAMP' = 'post_match_stamp',
   'COMPANION' = 'companion',
   'STICKER_PACK' = 'sticker_pack',
+
+  //Combo
+  'COMBO' = 'combo',
 }
 
 export enum ItemRarity {
@@ -41,11 +44,11 @@ export enum ItemRarity {
 }
 
 @Schema({
-  collection: 'reward-item',
+  collection: 'items',
   timestamps: true,
 })
-export class RewardItem {
-  @Prop({ type: String, required: true, unique: true })
+export class Item {
+  @Prop({ type: String, required: true })
   name: string;
 
   @Prop({ type: String, enum: ItemType, required: true })
@@ -57,12 +60,12 @@ export class RewardItem {
   @Prop({ type: String, enum: ItemRarity, required: true })
   rarity: ItemRarity;
 
-  @Prop({ type: Boolean, default: true })
+  @Prop({ type: Boolean, default: false })
   isActive: boolean;
 
   createdAt: Date;
   updatedAt: Date;
 }
 
-export type RewardItemDocument = HydratedDocument<RewardItem>;
-export const RewardItemSchema = SchemaFactory.createForClass(RewardItem);
+export type ItemDocument = HydratedDocument<Item>;
+export const ItemSchema = SchemaFactory.createForClass(Item);

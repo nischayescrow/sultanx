@@ -25,7 +25,7 @@ import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { AchievementModule } from './modules/achievement/achievement.module';
-import { RewardItemModule } from './modules/reward-item/reward-item.module';
+import { ItemModule } from './modules/item/item.module';
 import { RewardModule } from './modules/reward/reward.module';
 import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
 import { PlayerRankModule } from './modules/player-rank/player-rank.module';
@@ -59,7 +59,7 @@ import { PlayerRankModule } from './modules/player-rank/player-rank.module';
     FeedbackQuestionModule,
     FeedbackModule,
     AchievementModule,
-    RewardItemModule,
+    ItemModule,
     RewardModule,
     RewardTransactionModule,
     PlayerRankModule,

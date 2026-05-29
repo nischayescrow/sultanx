@@ -4,8 +4,8 @@ import { isObjectIdOrHexString } from 'mongoose';
 import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { RewardDocType } from './types/reward.type';
-import { RewardItemService } from '../reward-item/reward-item.service';
-import { RewardItemDoc } from '../reward-item/types/reward-item.type';
+import { ItemService } from '../item/item.service';
+import { ItemDoc } from '../item/types/item.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 
@@ -15,7 +15,7 @@ export class RewardService {
     @Inject(REDIS_CLIENT)
     private readonly redis: Redis,
     private readonly rewardRepo: RewardRepository,
-    private readonly rewardItemService: RewardItemService,
+    private readonly itemService: ItemService,
   ) {}
 
   async findById(id: string) {
@@ -79,12 +79,10 @@ export class RewardService {
 
       const data: RewardDocType[] = await Promise.all(
         findRewards.data.map(async (doc) => {
-          let findItem: { data: RewardItemDoc } | null = null;
+          let findItem: { data: ItemDoc } | null = null;
 
           if (doc.item_id) {
-            findItem = await this.rewardItemService.findById(
-              String(doc.item_id),
-            );
+            findItem = await this.itemService.findById(String(doc.item_id));
           }
 
           return {
@@ -127,12 +125,10 @@ export class RewardService {
 
       const data: RewardDocType[] = await Promise.all(
         findRewards.data.map(async (doc) => {
-          let findItem: { data: RewardItemDoc } | null = null;
+          let findItem: { data: ItemDoc } | null = null;
 
           if (doc.item_id) {
-            findItem = await this.rewardItemService.findById(
-              String(doc.item_id),
-            );
+            findItem = await this.itemService.findById(String(doc.item_id));
           }
 
           return {
@@ -208,7 +204,7 @@ export class RewardService {
       updateRewardDto = removeUndefined(updateRewardDto);
 
       if (updateRewardDto.item_id) {
-        await this.rewardItemService.findById(updateRewardDto.item_id);
+        await this.itemService.findById(updateRewardDto.item_id);
       }
 
       const updated = await this.rewardRepo.update(id, updateRewardDto);

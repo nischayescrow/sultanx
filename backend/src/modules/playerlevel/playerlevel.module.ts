@@ -5,7 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { PlayerLevel, PlayerLevelSchema } from './schemas/playerLevel.schema';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import { RewardModule } from '../reward/reward.module';
-import { RewardItemModule } from '../reward-item/reward-item.module';
+import { ItemModule } from '../item/item.module';
 
 @Module({
   imports: [
@@ -13,7 +13,7 @@ import { RewardItemModule } from '../reward-item/reward-item.module';
       { name: PlayerLevel.name, schema: PlayerLevelSchema },
     ]),
     RewardModule,
-    RewardItemModule
+    ItemModule,
   ],
   controllers: [PlayerlevelController],
   providers: [PlayerlevelService, PlayerLevelRepository],
