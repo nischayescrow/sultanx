@@ -281,12 +281,8 @@ export class UserService {
             first_name: usr.first_name,
             avatar_id: usr.avatar_id,
             picture: usr.picture,
-            equipped_avatarFrame: userInventory.data.equipped_avatarFrame
-              ? userInventory.data.equipped_avatarFrame.asset_no
-              : 0,
-            equipped_nameFrame: userInventory.data.equipped_nameFrame
-              ? userInventory.data.equipped_nameFrame.asset_no
-              : 0,
+            equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
+            equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
             rank_text: PlayerRankArr[usr.rank],
             rank_id: usr.rank,
             level: usr.level,

@@ -10,7 +10,7 @@ import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import Redis from 'ioredis';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
-import { isObjectIdOrHexString } from 'mongoose';
+import { isObjectIdOrHexString, Types } from 'mongoose';
 import {
   PlayerAssetResType,
   PlayerAssets,
@@ -49,10 +49,14 @@ export class PlayerInventoryService {
       );
 
       return {
+        trxn_id: findTrxn._id,
+        trxn_type: TrxnType.REWARD,
         asset_no: findTrxn.image_no,
       };
     } else {
       return {
+        trxn_id: new Types.ObjectId(''),
+        trxn_type: TrxnType.PURCHASE,
         asset_no: 0,
       };
     }
@@ -195,15 +199,15 @@ export class PlayerInventoryService {
       }
 
       let data: PlayerInvetoryByUser = {
-        equipped_avatarFrame: null,
+        equipped_avatarFrame: 0,
         owned_avatarFrame: [],
-        equipped_character: null,
+        equipped_character: 0,
         owned_character: [],
-        equipped_nameFrame: null,
+        equipped_nameFrame: 0,
         owned_nameFrame: [],
-        equipped_title: null,
+        equipped_title: 0,
         owned_titles: [],
-        equipped_badges: null,
+        equipped_badges: 0,
         owned_badges: [],
       };
 
@@ -252,6 +256,35 @@ export class PlayerInventoryService {
       console.log(error);
       throw error;
     }
+  }
+
+  async isUserOwnAssetNo(
+    user_id: string,
+    ownField: string,
+    num: number,
+  ): Promise<PlayerAsset> {
+    let userAsset: PlayerAsset | null = null;
+    const findInvetory = await this.findByUserIdFullDoc(user_id);
+
+    const ownArr = findInvetory[ownField] as PlayerAsset[];
+
+    if (!ownArr || ownArr.length < 1) {
+      throw new UnauthorizedException('User do not own the Asset!!');
+    }
+
+    ownArr.map(async (ast) => {
+      const findAsset = await this.fetchAsset(ast);
+      if (findAsset.asset_no === num)
+        userAsset = {
+          trxn_id: findAsset.trxn_id,
+          trxn_type: findAsset.trxn_type,
+        };
+    });
+
+    if (!userAsset)
+      throw new UnauthorizedException('User do not own the Asset!!');
+
+    return userAsset;
   }
 
   async updateById(
@@ -370,26 +403,20 @@ export class PlayerInventoryService {
           let equippedAssets: PlayerAsset | PlayerAsset[] = [];
 
           if (Array.isArray(updateDto[uKey])) {
-            const indexs: number[] = await Promise.all(
-              (updateDto[uKey] as string[]).map(async (k) => {
-                return await this.isUserOwnAsset(
-                  findInvetory[getOwnField] as PlayerAsset[],
-                  k,
-                );
+            equippedAssets = await Promise.all(
+              (updateDto[uKey] as number[]).map(async (k) => {
+                return await this.isUserOwnAssetNo(user_id, getOwnField, k);
               }),
             );
-
-            updatePlayerInventoryDto[uKey] = indexs.map(
-              (inx) => findInvetory[getOwnField][inx] as PlayerAsset,
-            );
           } else {
-            const index = await this.isUserOwnAsset(
-              findInvetory[getOwnField] as PlayerAsset[],
-              updateDto[uKey] as string,
+            equippedAssets = await this.isUserOwnAssetNo(
+              user_id,
+              getOwnField,
+              updateDto[uKey],
             );
-
-            updatePlayerInventoryDto[uKey] = findInvetory[getOwnField][index];
           }
+
+          updatePlayerInventoryDto[uKey] = equippedAssets;
         }),
       );
 

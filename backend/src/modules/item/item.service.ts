@@ -17,11 +17,11 @@ export class ItemService {
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid reward item id!');
+        throw new BadRequestException('Invalid item id!');
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`rewardItemData:${id}`);
+      const getDataFromRedis = await this.redis.get(`itemData:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -45,7 +45,7 @@ export class ItemService {
 
       //Store data in redis for 4 hr
       await this.redis.set(
-        `rewardItemData:${id}`,
+        `itemData:${id}`,
         JSON.stringify(data),
         'EX',
         4 * 60 * 60,

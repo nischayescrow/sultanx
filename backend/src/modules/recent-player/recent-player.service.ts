@@ -108,12 +108,8 @@ export class RecentPlayerService {
             id: findUser.data.id,
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
-            equipped_avatarFrame: userInventory.data.equipped_avatarFrame
-              ? userInventory.data.equipped_avatarFrame.asset_no
-              : 0,
-            equipped_nameFrame: userInventory.data.equipped_nameFrame
-              ? userInventory.data.equipped_nameFrame.asset_no
-              : 0,
+            equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
+            equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
             rank_text: findUser.data.rank_text,
             rank_id: findUser.data.rank_id,
             level: findUser.data.level,

@@ -2,8 +2,10 @@ import { ItemType } from '@/modules/item/schemas/item.schema';
 import {
   PlayerAsset,
   PlayerInventoryDocument,
+  TrxnType,
 } from '../schema/player-inventory.schema';
 import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
+import { Types } from 'mongoose';
 
 export interface PlayerInventoryDocType {
   id: string;
@@ -28,20 +30,22 @@ export type PlayerAssets = Omit<
 >;
 
 export interface PlayerAssetResType {
+  trxn_id: Types.ObjectId;
+  trxn_type: TrxnType;
   asset_no: number;
 }
 
 export interface PlayerInvetoryByUser {
-  equipped_avatarFrame: PlayerAssetResType | null;
-  owned_avatarFrame: PlayerAssetResType[] | [];
-  equipped_character: PlayerAssetResType | null;
-  owned_character: PlayerAssetResType[] | [];
-  equipped_nameFrame: PlayerAssetResType | null;
-  owned_nameFrame: PlayerAssetResType[] | [];
-  equipped_title: PlayerAssetResType | null;
-  owned_titles: PlayerAssetResType[] | [];
-  equipped_badges: PlayerAssetResType | null;
-  owned_badges: PlayerAssetResType[] | [];
+  equipped_avatarFrame: number;
+  owned_avatarFrame: number[] | [];
+  equipped_character: number;
+  owned_character: number[] | [];
+  equipped_nameFrame: number;
+  owned_nameFrame: number[] | [];
+  equipped_title: number;
+  owned_titles: number[] | [];
+  equipped_badges: number;
+  owned_badges: number[] | [];
 }
 
 export type PlayerInventoryFullDoc = Omit<

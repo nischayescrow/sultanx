@@ -10,23 +10,23 @@ import {
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
   @IsString()
-  equipped_avatarFrame?: string;
+  equipped_avatarFrame?: number;
 
   @IsOptional()
   @IsString()
-  equipped_character?: string;
+  equipped_character?: number;
 
   @IsOptional()
   @IsString()
-  equipped_nameFrame?: string;
+  equipped_nameFrame?: number;
 
   @IsOptional()
   @IsString()
-  equipped_title?: string;
+  equipped_title?: number;
 
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(3)
   @IsString({ each: true })
-  equipped_badges?: string[];
+  equipped_badges?: number[];
 }
