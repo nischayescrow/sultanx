@@ -19,6 +19,7 @@ import { ItemType } from '../item/schemas/item.schema';
 import {
   ItemTypeAssetField,
   PlayerAsset,
+  TrxnType,
 } from '../player-inventory/schema/player-inventory.schema';
 
 @Injectable()
@@ -68,6 +69,8 @@ export class RewardTransactionService {
     try {
       const created = await this.rewardTrxnRepo.create(createRewardTrxnDto);
 
+      console.log('createdDeafultTrxn: ', created);
+
       //assign reward item into player inventory:
       if (
         created.item_type &&
@@ -82,7 +85,7 @@ export class RewardTransactionService {
             ...findInvetory[ItemTypeAssetField[created.item_type]],
             {
               trxn_id: created.id,
-              trxn_type: created.item_type,
+              trxn_type: TrxnType.REWARD,
             },
           ],
         });

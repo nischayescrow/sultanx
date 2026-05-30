@@ -28,8 +28,6 @@ export type PlayerAssets = Omit<
 >;
 
 export interface PlayerAssetResType {
-  trxn_id: string;
-  trxn_type: ItemType | RewardCurrType;
   asset_no: number;
 }
 

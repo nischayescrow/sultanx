@@ -43,6 +43,10 @@ const EnvSchema = z.object({
 
   //#Langauge
   DEFAULT_LANGUAGE: z.string().min(1, 'Default langauge is required!'),
+
+  DEFAULT_INVENTORY_ASSETS: z
+    .string()
+    .min(1, 'Default assets ids are required!'),
 });
 
 export type EnvSchemaType = z.infer<typeof EnvSchema>;

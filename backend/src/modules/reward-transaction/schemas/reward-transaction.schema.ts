@@ -11,6 +11,7 @@ export enum RewardReason {
   LEVEL_UP = 'level_up',
   RANK_UP = 'rank_up',
   ACHIEVEMENT = 'achievement',
+  DEFAULT_ASSESTS = 'default_assets',
 }
 
 @Schema({

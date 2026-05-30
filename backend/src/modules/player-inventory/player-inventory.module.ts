@@ -9,6 +9,7 @@ import {
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { UserModule } from '../user/user.module';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
+import { RewardModule } from '../reward/reward.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { RewardTransactionModule } from '../reward-transaction/reward-transactio
     ]),
     forwardRef(() => UserModule),
     RewardTransactionModule,
+    RewardModule,
   ],
   controllers: [PlayerInventoryController],
   providers: [PlayerInventoryService, PlayerInventoryRepository],

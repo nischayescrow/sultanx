@@ -23,13 +23,12 @@ import { UserService } from '../user/user.service';
 import {
   OwnedAssetField,
   PlayerAsset,
-  PlayerInventoryDocument,
   TrxnType,
 } from './schema/player-inventory.schema';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
-import { ItemType } from '../item/schemas/item.schema';
-import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto copy';
+import { RewardService } from '../reward/reward.service';
+import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -39,34 +38,29 @@ export class PlayerInventoryService {
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly rewardTrxnService: RewardTransactionService,
+    private readonly rewardService: RewardService,
   ) {}
 
   //helper functions
   async fetchAsset(asset: PlayerAsset): Promise<PlayerAssetResType> {
-    if (asset.trxn_type === TrxnType.REWARD) {
+    if (asset && asset.trxn_type === TrxnType.REWARD) {
       const findTrxn = await this.rewardTrxnService.findById(
         String(asset.trxn_id),
       );
 
-      const isItem = findTrxn.reward_type === RewardType.ITEM;
-
       return {
-        trxn_id: String(findTrxn._id),
-        trxn_type: isItem
-          ? (findTrxn.item_type as ItemType)
-          : (findTrxn.currency_type as RewardCurrType),
         asset_no: findTrxn.image_no,
       };
     } else {
       return {
-        trxn_id: '',
-        trxn_type: ItemType.COMBO,
         asset_no: 0,
       };
     }
   }
 
   async isUserOwnAsset(ownField: PlayerAsset[], trxn_id: string) {
+    console.log('ownField:', ownField, 'trxn_id: ', trxn_id);
+
     const isOwn = Array.from(ownField).findIndex(
       (ast) => String(ast.trxn_id) === trxn_id,
     );
@@ -229,19 +223,16 @@ export class PlayerInventoryService {
       await Promise.all(
         Object.keys(playerAssets).map(async (aKey) => {
           if (Array.isArray(playerAssets[aKey])) {
-            data[aKey] =
-              playerAssets[aKey].length >= 1
-                ? await Promise.all(
-                    playerAssets[aKey].map(async (ast) => {
-                      return await this.fetchAsset(ast);
-                    }),
-                  )
-                : [];
+            data[aKey] = await Promise.all(
+              playerAssets[aKey].map(async (ast) => {
+                const findAsset = await this.fetchAsset(ast);
+                return findAsset.asset_no;
+              }),
+            );
           } else {
-            data[aKey] =
-              playerAssets[aKey] !== null
-                ? await this.fetchAsset(playerAssets[aKey])
-                : null;
+            const findAsset = await this.fetchAsset(playerAssets[aKey]);
+
+            data[aKey] = findAsset.asset_no;
           }
         }),
       );
@@ -263,32 +254,12 @@ export class PlayerInventoryService {
     }
   }
 
-  async create(user_id: string) {
-    // console.log('CreatePlayerInventoryDto: ', CreatePlayerInventoryDto);
-
-    try {
-      const findInvetory = await this.playerInvetoryRepo.findByUserId(user_id);
-
-      if (findInvetory) {
-        throw new BadRequestException('Player already have inventory!');
-      }
-
-      const createdInventory = await this.playerInvetoryRepo.create({
-        user_id,
-      });
-
-      return createdInventory;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async updateById(
     id: string,
     updatePlayerInventoryDto: UpdatePlayerInventoryDto,
   ) {
-    // console.log('updatePlayerInventoryDto: ', updatePlayerInventoryDto);
+    console.log('updatePlayerInventoryDto: ', updatePlayerInventoryDto);
+
     try {
       const findInvetory = await this.findById(id);
 
@@ -330,12 +301,31 @@ export class PlayerInventoryService {
         if (Object.hasOwn(updatePlayerInventoryDto, key)) {
           const getOwnField: string = OwnedAssetField[key];
 
-          await this.isUserOwnAsset(
-            Object.hasOwn(updatePlayerInventoryDto, getOwnField)
-              ? updatePlayerInventoryDto[getOwnField]
-              : (findInvetory.data[getOwnField] as PlayerAsset[]),
+          console.log(
+            'isOwnAsset-trxn_id: ',
+            updatePlayerInventoryDto[key],
             String((updatePlayerInventoryDto[key] as PlayerAsset).trxn_id),
           );
+
+          if (Array.isArray(updatePlayerInventoryDto[key])) {
+            (updatePlayerInventoryDto[key] as PlayerAsset[]).map(
+              async (ast) => {
+                await this.isUserOwnAsset(
+                  Object.hasOwn(updatePlayerInventoryDto, getOwnField)
+                    ? updatePlayerInventoryDto[getOwnField]
+                    : (findInvetory.data[getOwnField] as PlayerAsset[]),
+                  String(ast.trxn_id),
+                );
+              },
+            );
+          } else {
+            await this.isUserOwnAsset(
+              Object.hasOwn(updatePlayerInventoryDto, getOwnField)
+                ? updatePlayerInventoryDto[getOwnField]
+                : (findInvetory.data[getOwnField] as PlayerAsset[]),
+              String((updatePlayerInventoryDto[key] as PlayerAsset).trxn_id),
+            );
+          }
         }
       });
 
@@ -440,6 +430,98 @@ export class PlayerInventoryService {
       return {
         message: 'Player inventory deleted successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async create(user_id: string) {
+    // console.log('CreatePlayerInventoryDto: ', CreatePlayerInventoryDto);
+
+    let findInvetory: PlayerInventoryFullDoc;
+
+    try {
+      try {
+        findInvetory = await this.findByUserIdFullDoc(user_id);
+
+        if (findInvetory) {
+          throw new BadRequestException('Player already have inventory!');
+        }
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        }
+      }
+
+      const createdInventory = await this.playerInvetoryRepo.create({
+        user_id,
+      });
+
+      // assign default asset to user as reward
+      const DEFAULT_ASSETS: string[] = process.env.DEFAULT_INVENTORY_ASSETS!
+        ? process.env.DEFAULT_INVENTORY_ASSETS!.split(',')
+        : [];
+
+      if (DEFAULT_ASSETS.length >= 1) {
+        await Promise.all(
+          DEFAULT_ASSETS.map(async (asset) => {
+            const findReward = await this.rewardService.getRewardAndItem(asset);
+
+            await this.rewardTrxnService.create({
+              user_id,
+              reward_date: new Date(Date.now()),
+              reward_name: findReward.item?.name as string,
+              reward_type: findReward.reward.reward_type,
+              reward_reason: RewardReason.DEFAULT_ASSESTS,
+              item_type: findReward.item?.type,
+              image_no: findReward.reward.image_no,
+              reward_description: findReward.item?.description,
+              item_rarity: findReward.item?.rarity,
+              quantity: findReward.reward.quantity,
+              isConsumable: findReward.reward.isConsumable,
+              isTradable: findReward.reward.isTradable,
+              expiresAt: findReward.reward.expiresAt,
+            });
+          }),
+        );
+      }
+
+      findInvetory = await this.findByUserIdFullDoc(user_id);
+
+      // console.log('findInvetory: ', findInvetory);
+
+      const playload = {
+        equipped_avatarFrame: {
+          trxn_id: String(findInvetory.owned_avatarFrame[0].trxn_id),
+          trxn_type: findInvetory.owned_avatarFrame[0].trxn_type,
+        },
+        equipped_character: {
+          trxn_id: String(findInvetory.owned_character[0].trxn_id),
+          trxn_type: findInvetory.owned_character[0].trxn_type,
+        },
+        equipped_nameFrame: {
+          trxn_id: String(findInvetory.owned_nameFrame[0].trxn_id),
+          trxn_type: findInvetory.owned_nameFrame[0].trxn_type,
+        },
+        equipped_title: {
+          trxn_id: String(findInvetory.owned_titles[0].trxn_id),
+          trxn_type: findInvetory.owned_titles[0].trxn_type,
+        },
+        equipped_badges: [
+          {
+            trxn_id: String(findInvetory.owned_badges[0].trxn_id),
+            trxn_type: findInvetory.owned_badges[0].trxn_type,
+          },
+        ],
+      };
+
+      //Equipe default assetes
+      await this.updateById(createdInventory.id, playload);
+
+      // console.log('playload: ', playload);
+
+      return createdInventory;
     } catch (error) {
       console.log(error);
       throw error;
