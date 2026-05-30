@@ -3,11 +3,10 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { isObjectIdOrHexString, Types } from 'mongoose';
+import { isObjectIdOrHexString } from 'mongoose';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import { UserService } from '../user/user.service';
 import { FriendReqStatus } from './schemas/friend-req.schema';
@@ -18,7 +17,7 @@ import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
-import { PlayerRankArr, UserLiveStatus } from '../user/schemas/user.schema';
+import { UserLiveStatus } from '../user/schemas/user.schema';
 import { RecentPlayerFindDoc } from './types/friend-req.type';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 

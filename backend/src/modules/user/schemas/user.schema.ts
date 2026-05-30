@@ -90,7 +90,7 @@ export class User {
   @Prop({ type: Number, enum: PlayerRank, default: PlayerRank.SALIK })
   rank: PlayerRank;
 
-  @Prop({ type: Number, default: 0, max: 50 })
+  @Prop({ type: Number, default: 1, max: 50 })
   level: number;
 
   @Prop({ type: Number, default: process.env.LEVEL_BASE_XP ?? 300 })

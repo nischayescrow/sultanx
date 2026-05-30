@@ -272,14 +272,16 @@ export class PlayerInventoryService {
       throw new UnauthorizedException('User do not own the Asset!!');
     }
 
-    ownArr.map(async (ast) => {
-      const findAsset = await this.fetchAsset(ast);
-      if (findAsset.asset_no === num)
-        userAsset = {
-          trxn_id: findAsset.trxn_id,
-          trxn_type: findAsset.trxn_type,
-        };
-    });
+    await Promise.all(
+      ownArr.map(async (ast) => {
+        const findAsset = await this.fetchAsset(ast);
+        if (findAsset.asset_no === num)
+          userAsset = {
+            trxn_id: findAsset.trxn_id,
+            trxn_type: findAsset.trxn_type,
+          };
+      }),
+    );
 
     if (!userAsset)
       throw new UnauthorizedException('User do not own the Asset!!');

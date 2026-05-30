@@ -3,30 +3,30 @@ import {
   ArrayMinSize,
   IsArray,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
 } from 'class-validator';
 
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
-  @IsString()
+  @IsNumber()
   equipped_avatarFrame?: number;
 
   @IsOptional()
-  @IsString()
+  @IsNumber()
   equipped_character?: number;
 
   @IsOptional()
-  @IsString()
+  @IsNumber()
   equipped_nameFrame?: number;
 
   @IsOptional()
-  @IsString()
+  @IsNumber()
   equipped_title?: number;
 
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(3)
-  @IsString({ each: true })
   equipped_badges?: number[];
 }
