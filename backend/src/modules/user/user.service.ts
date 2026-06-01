@@ -29,6 +29,7 @@ import { AchievementProgressService } from '../achievement-progress/achievement-
 import { LevelProgressService } from '../level-progress/level-progress.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import { PlayerRankService } from '../player-rank/player-rank.service';
 
 @Injectable()
 export class UserService {
@@ -51,6 +52,8 @@ export class UserService {
     private readonly playerLevelService: PlayerlevelService,
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly playerInvService: PlayerInventoryService,
+    @Inject(forwardRef(() => PlayerRankService))
+    private readonly playerRankService: PlayerRankService,
   ) {}
 
   async findById(
@@ -368,6 +371,9 @@ export class UserService {
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
         await this.levelProgressService.updatePlayerLevel(id);
       }
+
+      //Update user Rank
+      await this.playerRankService.updatePlayerRank(id);
 
       //fetch latest user
       const updatedUser = await this.findById(id, true);

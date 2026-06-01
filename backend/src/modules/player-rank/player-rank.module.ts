@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PlayerRankRepository } from './repository/player-rank.repository';
 import { RewardModule } from '../reward/reward.module';
@@ -17,7 +17,7 @@ import { MatchPlayerDataModule } from '../match-player-data/match-player-data.mo
     ]),
     RewardModule,
     ItemModule,
-    UserModule,
+    forwardRef(() => UserModule),
     MatchPlayerDataModule,
   ],
   controllers: [PlayerRankController],

@@ -13,6 +13,7 @@ import { AchievementProgressModule } from '../achievement-progress/achievement-p
 import { LevelProgressModule } from '../level-progress/level-progress.module';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
+import { PlayerRankModule } from '../player-rank/player-rank.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { PlayerInventoryModule } from '../player-inventory/player-inventory.modu
     forwardRef(() => LevelProgressModule),
     forwardRef(() => PlayerlevelModule),
     forwardRef(() => PlayerInventoryModule),
+    forwardRef(() => PlayerRankModule),
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

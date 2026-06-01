@@ -147,13 +147,13 @@ export class LevelProgressService {
       findUser.data.level as number,
     );
 
-    console.log('findPlayerLevel: ', findPlayerLevel);
+    // console.log('findPlayerLevel: ', findPlayerLevel);
 
     const getReward = await this.rewardService.getRewardAndItem(
       String(findPlayerLevel.data.reward_id),
     );
 
-    console.log('getReward: ', getReward);
+    // console.log('getReward: ', getReward);
 
     const isItem = getReward.reward.reward_type === RewardType.ITEM;
 
