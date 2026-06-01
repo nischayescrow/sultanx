@@ -31,6 +31,7 @@ import { randomUUID } from 'crypto';
 import { UserDocType } from '../user/types/user.type';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
+import { GuestLoginDto } from './dto/guestLogin.dto';
 
 @Injectable()
 export class AuthService {
@@ -100,13 +101,13 @@ export class AuthService {
     user_id: string,
   ): Promise<verifySessionRes | null> {
     try {
-      console.log('verifySession: ', session_id);
+      // console.log('verifySession: ', session_id);
 
       const findSession = (await this.redis.hgetall(
         `sessions:${user_id}`,
       )) as unknown as SessionHash;
 
-      console.log('verifySession-findSession: ', findSession);
+      // console.log('verifySession-findSession: ', findSession);
 
       if (
         !findSession ||
@@ -240,11 +241,11 @@ export class AuthService {
 
       const userData = await this.getUserDataGoogle(authCode);
 
-      console.log('userData: ', userData);
+      // console.log('userData: ', userData);
 
       const findUser = await this.userService.findByAuthId(userData.id);
 
-      console.log('findUser: ', findUser);
+      // console.log('findUser: ', findUser);
 
       if (!findUser || !findUser.data) {
         throw new BadRequestException('User is not registered!');
@@ -366,7 +367,7 @@ export class AuthService {
         `https://graph.facebook.com/v20.0/me?access_token=${token}&fields=id,name,first_name,last_name,email,picture`,
       );
 
-      console.log('getFacebookProfile 1: ', profileRes.data);
+      // console.log('getFacebookProfile 1: ', profileRes.data);
 
       return profileRes.data;
     } catch (error: any) {
@@ -395,7 +396,7 @@ export class AuthService {
     try {
       const userFbProfile = await this.getFacebookProfile(token);
 
-      console.log('userFbProfile: ', userFbProfile);
+      // console.log('userFbProfile: ', userFbProfile);
 
       let findUser = await this.userService.findByAuthId(
         userFbProfile.id,
@@ -484,7 +485,7 @@ export class AuthService {
         throw new UnauthorizedException();
       }
 
-      console.log('refresh_tokenDecoded: ', tokenDecoded);
+      // console.log('refresh_tokenDecoded: ', tokenDecoded);
 
       const userData = await this.verifySession(
         tokenDecoded.session_id,
@@ -561,6 +562,95 @@ export class AuthService {
       };
     } catch (error) {
       console.log(error);
+      throw error;
+    }
+  }
+
+  async loginAsGuest(guestLoginDto: GuestLoginDto): Promise<LoginUserRes> {
+    try {
+      let findUser = await this.userService.findByAuthId(
+        guestLoginDto.auth_id,
+        false,
+      );
+
+      if (!findUser || !findUser.data) {
+        // Create user
+        const createGuestUser = await this.userService.create({
+          auth_type: AuthType.GUEST,
+          auth_id: guestLoginDto.auth_id,
+          first_name: `Guest_${Math.floor(Math.random() * 10000)}`,
+        });
+
+        const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+          createGuestUser.level - 1,
+        );
+
+        const xpFillImage_Percentage =
+          (createGuestUser.totalXp - currLevel.requiredXp) /
+          (createGuestUser.level_target - currLevel.requiredXp);
+
+        findUser = {
+          data: {
+            id: createGuestUser.id,
+            first_name: createGuestUser.first_name,
+            last_name: createGuestUser.last_name,
+            picture: createGuestUser.picture,
+            avatar_id: createGuestUser.avatar_id,
+            totalCoins: createGuestUser.totalCoins,
+            totalTickets: createGuestUser.totalTickets,
+            totalXp: createGuestUser.totalXp,
+            totalDriftScore: createGuestUser.totalDriftScore,
+            rank_text: PlayerRankArr[createGuestUser.rank],
+            rank_id: createGuestUser.rank,
+            level: createGuestUser.level,
+            level_target: createGuestUser.level_target,
+            currentBase_XP: currLevel.requiredXp,
+            xpFillImage_Percentage,
+            acc_status: createGuestUser.acc_status,
+            live_status: createGuestUser.live_status,
+            tutorial_progress: createGuestUser.tutorial_progress,
+          },
+        };
+      }
+
+      // console.log('findUser.data: ', findUser.data);
+
+      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
+        throw new BadRequestException('User account is not active');
+      }
+
+      const { access_token, refresh_token } = await this.createSession(
+        findUser.data.id,
+      );
+
+      let data: UserDocType = {
+        id: findUser.data.id,
+        first_name: findUser.data.first_name,
+        last_name: findUser.data.last_name,
+        picture: findUser.data.picture,
+        avatar_id: findUser.data.avatar_id,
+        totalCoins: findUser.data.totalCoins,
+        totalTickets: findUser.data.totalTickets,
+        totalXp: findUser.data.totalXp,
+        totalDriftScore: findUser.data.totalDriftScore,
+        rank_text: findUser.data.rank_text,
+        rank_id: findUser.data.rank_id,
+        level: findUser.data.level,
+        level_target: findUser.data.level_target,
+        currentBase_XP: findUser.data.currentBase_XP,
+        xpFillImage_Percentage: findUser.data.xpFillImage_Percentage,
+        tutorial_progress: findUser.data.tutorial_progress,
+        live_status: findUser.data.live_status,
+      };
+
+      return {
+        message: 'You have logged in successfully',
+        data,
+        access_token,
+        refresh_token,
+      };
+    } catch (error) {
+      console.log('error: ', error);
       throw error;
     }
   }

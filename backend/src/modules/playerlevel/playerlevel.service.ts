@@ -153,7 +153,7 @@ export class PlayerlevelService {
             BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1),
           );
 
-          console.log('Level: ', lvl.level, ' : ', NEXT_TARGET);
+          // console.log('Level: ', lvl.level, ' : ', NEXT_TARGET);
 
           data.push({
             levelName: `Level ${lvl.level}`,

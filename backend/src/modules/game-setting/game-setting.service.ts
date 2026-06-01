@@ -202,7 +202,7 @@ export class GameSettingService {
 
   async updateById(id: string, updateGameSettingDto: UpdateGameSettingDto) {
     try {
-      console.log('updateGameSettingDto: ', updateGameSettingDto);
+      // console.log('updateGameSettingDto: ', updateGameSettingDto);
 
       const findSetting = await this.findById(id);
 
@@ -215,7 +215,7 @@ export class GameSettingService {
         updateGameSettingDto,
       );
 
-      console.log('updatedSettings: ', updated);
+      // console.log('updatedSettings: ', updated);
 
       //remove data from redis
       await this.redis.del(`gameSettfromgData:${findSetting.data.id}`);

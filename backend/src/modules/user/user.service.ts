@@ -303,7 +303,7 @@ export class UserService {
     }
   }
 
-  async create(createUserDto: CreateUserDto) {
+  async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
       const findUser = await this.findByAuthId(createUserDto.auth_id, true);
 
@@ -336,9 +336,7 @@ export class UserService {
       //create player default inventory
       await this.playerInvService.create(created.id);
 
-      return {
-        message: 'User created successfully',
-      };
+      return created;
     } catch (error) {
       console.log(error);
       throw error;

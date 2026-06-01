@@ -15,7 +15,7 @@ export class PushNotificationService {
     try {
       const findUserToken = await this.userService.getUserFcmToken(user_id);
 
-      console.log('findUserToken: ', findUserToken);
+      // console.log('findUserToken: ', findUserToken);
 
       if (!findUserToken) {
         throw new NotFoundException('User fcmToken do not found!');
@@ -39,7 +39,7 @@ export class PushNotificationService {
 
       const result = await admin.messaging().send(message);
 
-      console.log('result: ', result);
+      // console.log('result: ', result);
     } catch (error) {
       console.log(error);
       throw error;

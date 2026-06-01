@@ -187,7 +187,7 @@ export class UserDailyRewardService {
         0,
       );
 
-      console.log('bumper-steak: ', steak);
+      // console.log('bumper-steak: ', steak);
 
       if (steak < 5) {
         throw new BadRequestException(

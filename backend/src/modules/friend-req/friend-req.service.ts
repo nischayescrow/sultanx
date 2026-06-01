@@ -334,7 +334,7 @@ export class FriendReqService {
         if (exist) isAlreadyFriend = true;
       }
 
-      console.log('getSenderFriends!');
+      // console.log('getSenderFriends!');
 
       if (isAlreadyFriend) {
         client.emit('message', {
@@ -368,7 +368,7 @@ export class FriendReqService {
             r.status === FriendReqStatus.PENDING,
         );
 
-        console.log('friend-req-exist: ', exist);
+        // console.log('friend-req-exist: ', exist);
 
         if (exist && exist.length > 0) {
           client.emit('message', {
@@ -384,14 +384,14 @@ export class FriendReqService {
         'socket_id',
       );
 
-      console.log('findReceiverSocket: ', findReceiverSocket);
+      // console.log('findReceiverSocket: ', findReceiverSocket);
 
       const friendRequest = await this.friendReqRepo.create({
         sender_id: payload.sender_id,
         receiver_id: payload.receiver_id,
       });
 
-      console.log('friendRequest: ', friendRequest);
+      // console.log('friendRequest: ', friendRequest);
 
       if (receiver.data.live_status !== UserLiveStatus.OFFLINE) {
         const findUser = await this.userService.findById(client.data.user);
@@ -401,7 +401,7 @@ export class FriendReqService {
           throw new UnauthorizedException('User do not found!');
         }
 
-        console.log('friend:request:received fired!!');
+        // console.log('friend:request:received fired!!');
 
         server.to(String(findReceiverSocket)).emit('friend:request:received', {
           request: {
@@ -452,7 +452,7 @@ export class FriendReqService {
     try {
       const findReqest = await this.friendReqRepo.findById(payload.requestId);
 
-      console.log('findReqest: ', findReqest);
+      // console.log('findReqest: ', findReqest);
 
       if (!findReqest) {
         client.emit('message', {
@@ -467,14 +467,14 @@ export class FriendReqService {
         'socket_id',
       );
 
-      console.log('findSenderSocket: ', findSenderSocket);
+      // console.log('findSenderSocket: ', findSenderSocket);
 
       const sender = await this.userService.findById(
         String(findReqest.sender_id),
         false,
       );
 
-      console.log('sender: ', sender);
+      // console.log('sender: ', sender);
 
       if (!sender || !sender.data) {
         client.emit('message', { status: 400, message: 'Invalid Sender id!' });
@@ -486,7 +486,7 @@ export class FriendReqService {
         false,
       );
 
-      console.log('receiver: ', receiver);
+      // console.log('receiver: ', receiver);
 
       if (!receiver || !receiver.data) {
         client.emit('message', {
@@ -496,10 +496,10 @@ export class FriendReqService {
         return;
       }
 
-      console.log('sender.data.live_status: ', sender.data.live_status);
+      // console.log('sender.data.live_status: ', sender.data.live_status);
 
       if (sender.data.live_status !== UserLiveStatus.OFFLINE) {
-        console.log('message(Friend request accepted by....) fired!!');
+        // console.log('message(Friend request accepted by....) fired!!');
         server.to(String(findSenderSocket)).emit('message', {
           status: 200,
           message: `Friend request accepted by "${receiver.data.first_name + ' ' + receiver.data.last_name}"`,
@@ -517,7 +517,7 @@ export class FriendReqService {
           receiver.data.id,
         );
 
-      console.log('fetchRecentPlayer-remove him: ', fetchRecentPlayer);
+      // console.log('fetchRecentPlayer-remove him: ', fetchRecentPlayer);
 
       if (fetchRecentPlayer && fetchRecentPlayer.data) {
         await this.recentPlayerService.deleteById(fetchRecentPlayer.data.id);
@@ -541,7 +541,7 @@ export class FriendReqService {
     try {
       const findReqest = await this.friendReqRepo.findById(payload.requestId);
 
-      console.log('findReqest: ', findReqest);
+      // console.log('findReqest: ', findReqest);
 
       if (!findReqest) {
         client.emit('message', {
@@ -556,14 +556,14 @@ export class FriendReqService {
         'socket_id',
       );
 
-      console.log('findSenderSocket: ', findSenderSocket);
+      // console.log('findSenderSocket: ', findSenderSocket);
 
       const sender = await this.userService.findById(
         String(findReqest.sender_id),
         false,
       );
 
-      console.log('sender: ', sender);
+      // console.log('sender: ', sender);
 
       if (!sender || !sender.data) {
         client.emit('message', {
@@ -578,7 +578,7 @@ export class FriendReqService {
         false,
       );
 
-      console.log('receiver: ', receiver);
+      // console.log('receiver: ', receiver);
 
       if (!receiver || !receiver.data) {
         client.emit('message', {
@@ -588,7 +588,7 @@ export class FriendReqService {
         return;
       }
 
-      console.log('sender.data.live_status: ', sender.data.live_status);
+      // console.log('sender.data.live_status: ', sender.data.live_status);
 
       if (sender.data.live_status !== UserLiveStatus.OFFLINE) {
         console.log('message(Friend request rejected by....) fired!!');

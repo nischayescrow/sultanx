@@ -798,32 +798,7 @@ export class AchievementProgressService {
       );
     }
 
-    console.log('userAchieved-before: ', userAchieved);
-
-    //<=========== Localization of response ===========>
-    const userLang = await this.gameSettService.getUserLang(findUser.data.id);
-
-    console.log('userLang: ', userLang);
-
-    userAchieved = await Promise.all(
-      userAchieved.map(async (achieved) => ({
-        ...achieved,
-        achm_name: await this.localService.translate(
-          `achievement.achievements.${achieved.achm_name}.name`,
-          userLang,
-        ),
-        task: await this.localService.translate(
-          `achievement.achievements.${achieved.achm_name}.requiredTask`,
-          userLang,
-        ),
-        reward_name: await this.localService.translate(
-          `achievement.achievements.${achieved.achm_name}.reward_name.${achieved.requireAmount}`,
-          userLang,
-        ),
-      })),
-    );
-
-    console.log('userAchieved-after: ', userAchieved);
+    console.log('userAchieved: ', userAchieved);
 
     return {
       userAchieved,

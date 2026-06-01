@@ -73,7 +73,7 @@ export class RecentPlayerService {
     try {
       let findPlayers = await this.getCurrRecentPlayers(user_id);
 
-      console.log('findRecentPlayers: ', findPlayers);
+      // console.log('findRecentPlayers: ', findPlayers);
 
       if (!findPlayers || !findPlayers.data) {
         return {
@@ -229,7 +229,7 @@ export class RecentPlayerService {
       //   await this.recentPlayerRepo.findAllRecentPlayers(user_id);
       const currRecentPlayers = await this.getCurrRecentPlayers(user_id);
 
-      console.log('currRecentPlayers: ', currRecentPlayers);
+      // console.log('currRecentPlayers: ', currRecentPlayers);
 
       const isExit = currRecentPlayers.data.filter(
         (pl) =>

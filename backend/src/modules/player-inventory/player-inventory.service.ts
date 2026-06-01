@@ -293,7 +293,7 @@ export class PlayerInventoryService {
     id: string,
     updatePlayerInventoryDto: UpdatePlayerInventoryDto,
   ) {
-    console.log('updatePlayerInventoryDto: ', updatePlayerInventoryDto);
+    // console.log('updatePlayerInventoryDto: ', updatePlayerInventoryDto);
 
     try {
       const findInvetory = await this.findById(id);
@@ -313,7 +313,7 @@ export class PlayerInventoryService {
 
       updatePlayerInventoryDto = removeUndefined(updatePlayerInventoryDto);
 
-      console.log('updatePlayerInventoryDto-after: ', updatePlayerInventoryDto);
+      // console.log('updatePlayerInventoryDto-after: ', updatePlayerInventoryDto);
 
       //Verify given trxn_ids
       await Promise.all(

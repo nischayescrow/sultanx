@@ -392,7 +392,7 @@ export class MatchPlayerDataService {
     user_id: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
   ) {
-    console.log(`Player data received:${user_id}: `, createMatchPlayerDataDto);
+    // console.log(`Player data received:${user_id}: `, createMatchPlayerDataDto);
 
     try {
       const findUser = await this.userService.findById(user_id);
@@ -495,7 +495,7 @@ export class MatchPlayerDataService {
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
   ) {
     try {
-      console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
+      // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
 
       //<========== Update user live_status ==========>
       await this.userService.updateById(user_id, {

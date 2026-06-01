@@ -14,6 +14,7 @@ import type { Request } from 'express';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 import { FacebookLoginDto } from './dto/facebookLogin.dto';
+import { GuestLoginDto } from './dto/guestLogin.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -74,7 +75,7 @@ export class AuthController {
   @Post('login/facebook')
   @HttpCode(HttpStatus.OK)
   async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
-    console.log('access_token: ', facebookLoginDto);
+    // console.log('access_token: ', facebookLoginDto);
 
     if (!facebookLoginDto || !facebookLoginDto.access_token) {
       throw new UnauthorizedException('Access token required!');
@@ -84,10 +85,24 @@ export class AuthController {
       facebookLoginDto.access_token,
     );
 
-    console.log('loginRes: ', loginRes);
+    // console.log('loginRes: ', loginRes);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login with facebook!');
+    }
+
+    return loginRes;
+  }
+
+  @Post('login/guest')
+  @HttpCode(HttpStatus.OK)
+  async loginAsGuest(@Body() guestLoginDto: GuestLoginDto) {
+    const loginRes = await this.authService.loginAsGuest(guestLoginDto);
+
+    // console.log('loginRes: ', loginRes);
+
+    if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+      throw new InternalServerErrorException('Failed to login!');
     }
 
     return loginRes;

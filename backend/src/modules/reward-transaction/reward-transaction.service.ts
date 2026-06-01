@@ -69,7 +69,7 @@ export class RewardTransactionService {
     try {
       const created = await this.rewardTrxnRepo.create(createRewardTrxnDto);
 
-      console.log('createdDeafultTrxn: ', created);
+      // console.log('createdDeafultTrxn: ', created);
 
       //assign reward item into player inventory:
       if (

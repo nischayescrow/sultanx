@@ -318,7 +318,7 @@ export class LeaderboardService {
           );
 
           if (!findUser || !findUser.data) {
-            console.log('User do not found!: ', String(doc.user_id));
+            // console.log('User do not found!: ', String(doc.user_id));
             // throw new BadRequestException('User do not found!');
             return null;
           }
@@ -350,7 +350,7 @@ export class LeaderboardService {
         period,
       );
 
-      console.log('leaderboard-user: ', user);
+      // console.log('leaderboard-user: ', user);
 
       return {
         total: leaderBoard.total,

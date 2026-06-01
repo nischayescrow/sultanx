@@ -18,6 +18,7 @@ export enum AuthType {
   GOOGLE = 0,
   FACEBOOK = 1,
   EMAIL = 2,
+  GUEST = 3,
 }
 
 export enum PlayerRank {
@@ -93,7 +94,7 @@ export class User {
   @Prop({ type: Number, default: 1, max: 50 })
   level: number;
 
-  @Prop({ type: Number, default: process.env.LEVEL_BASE_XP ?? 300 })
+  @Prop({ type: Number, default: process.env.LEVEL_BASE_XP! ?? 300 })
   level_target: number;
 
   @Prop({ type: Number, default: 0 })
