@@ -87,7 +87,7 @@ export class DailyRewardService {
     try {
       const findDocs = await this.dailyRewardRepo.findAll(limit, page, all);
 
-      console.log('findDocs-findAll: ', findDocs);
+      // console.log('findDocs-findAll: ', findDocs);
 
       if (!findDocs || !findDocs.data || findDocs.data.length <= 0) {
         return { data: [], total: 0, page, limit };
@@ -124,7 +124,7 @@ export class DailyRewardService {
     try {
       const findDocs = await this.dailyRewardRepo.search(text, limit, page);
 
-      console.log(findDocs);
+      // console.log(findDocs);
 
       if (!findDocs || !findDocs.data || findDocs.data.length <= 0) {
         return { data: [], total: 0, page, limit };
@@ -159,7 +159,7 @@ export class DailyRewardService {
 
   async create(createDailyRewardDto: CreateDailyRewardDto) {
     try {
-      console.log('createDailyRewardDto-get: ', createDailyRewardDto);
+      // console.log('createDailyRewardDto-get: ', createDailyRewardDto);
 
       const findCycle = await this.dailyRewardRepo.findByDisplayName(
         createDailyRewardDto.displayName,
@@ -195,9 +195,15 @@ export class DailyRewardService {
         }),
       );
 
-      console.log('createDailyRewardDto-modified: ', createDailyRewardDto);
+      // console.log('createDailyRewardDto-modified: ', createDailyRewardDto);
 
-      await this.dailyRewardRepo.create(createDailyRewardDto);
+      const createdCycle =
+        await this.dailyRewardRepo.create(createDailyRewardDto);
+
+      // Deactive other cycles
+      if (createdCycle.isActive) {
+        await this.dailyRewardRepo.deactiveOthers(createdCycle.id);
+      }
 
       return {
         message: 'Daily reward created successfully',
@@ -280,7 +286,7 @@ export class DailyRewardService {
         );
       }
 
-      console.log('updateDailyRewardDto: ', updateDailyRewardDto);
+      // console.log('updateDailyRewardDto: ', updateDailyRewardDto);
 
       await this.dailyRewardRepo.update(id, updateDailyRewardDto);
 
