@@ -6,12 +6,17 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
+import {
+  EquippedBadgesDto,
+  UpdatePlayerInventoryDto,
+} from './dto/create-player-inventory.dto';
 import Redis from 'ioredis';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import {
+  EquippedBadgesResType,
+  EquippedBadgesType,
   PlayerAssetResType,
   PlayerAssets,
   PlayerInventoryDocType,
@@ -21,6 +26,7 @@ import {
 import { removeUndefined, toDotNotation } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
 import {
+  EquippedBadges,
   OwnedAssetField,
   PlayerAsset,
   TrxnType,
@@ -29,6 +35,7 @@ import { RewardTransactionService } from '../reward-transaction/reward-transacti
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto copy';
 import { RewardService } from '../reward/reward.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
+import { ItemType } from '../item/schemas/item.schema';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -43,6 +50,8 @@ export class PlayerInventoryService {
 
   //helper functions
   async fetchAsset(asset: PlayerAsset): Promise<PlayerAssetResType> {
+    // console.log('asset', asset);
+
     if (asset && asset.trxn_type === TrxnType.REWARD) {
       const findTrxn = await this.rewardTrxnService.findById(
         String(asset.trxn_id),
@@ -63,7 +72,7 @@ export class PlayerInventoryService {
   }
 
   async isUserOwnAsset(ownField: PlayerAsset[], trxn_id: string) {
-    console.log('ownField:', ownField, 'trxn_id: ', trxn_id);
+    // console.log('ownField:', ownField, 'trxn_id: ', trxn_id);
 
     const isOwn = Array.from(ownField).findIndex(
       (ast) => String(ast.trxn_id) === trxn_id,
@@ -177,37 +186,37 @@ export class PlayerInventoryService {
   async findByUserId(id: string): Promise<{ data: PlayerInvetoryByUser }> {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `playerInventoryData:user:${id}`,
-      );
+      // const getDataFromRedis = await this.redis.get(
+      //   `playerInventoryData:user:${id}`,
+      // );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
+      // if (getDataFromRedis) {
+      //   // console.log('From redis');
+      //   const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
-      }
+      //   return {
+      //     data,
+      //   };
+      // }
 
       const findInvetory = await this.playerInvetoryRepo.findByUserId(id);
 
-      // console.log('findById', findInvetory);
+      console.log('findById', findInvetory);
 
       if (!findInvetory) {
         throw new NotFoundException('Player Inventory do not found!');
       }
 
       let data: PlayerInvetoryByUser = {
-        equipped_avatarFrame: 0,
+        equipped_avatarFrame: null,
         owned_avatarFrame: [],
-        equipped_character: 0,
+        equipped_character: null,
         owned_character: [],
-        equipped_nameFrame: 0,
+        equipped_nameFrame: null,
         owned_nameFrame: [],
-        equipped_title: 0,
+        equipped_title: null,
         owned_titles: [],
-        equipped_badges: 0,
+        equipped_badges: null,
         owned_badges: [],
       };
 
@@ -226,6 +235,8 @@ export class PlayerInventoryService {
 
       await Promise.all(
         Object.keys(playerAssets).map(async (aKey) => {
+          if (playerAssets[aKey] === null) return;
+
           if (Array.isArray(playerAssets[aKey])) {
             data[aKey] = await Promise.all(
               playerAssets[aKey].map(async (ast) => {
@@ -233,6 +244,27 @@ export class PlayerInventoryService {
                 return findAsset.asset_no;
               }),
             );
+          } else if (aKey === 'equipped_badges') {
+            if (playerAssets.equipped_badges) {
+              const equippedBadges: EquippedBadgesResType = {};
+
+              const cleanObject = (
+                playerAssets.equipped_badges as any
+              ).toObject();
+
+              Object.entries(cleanObject).map(async ([key, val]) => {
+                if (val === null) {
+                  equippedBadges[key] = null;
+                  return;
+                }
+
+                const findAsset = await this.fetchAsset(val as PlayerAsset);
+
+                equippedBadges[key] = findAsset.asset_no;
+              });
+
+              data[aKey] = equippedBadges;
+            }
           } else {
             const findAsset = await this.fetchAsset(playerAssets[aKey]);
 
@@ -262,8 +294,12 @@ export class PlayerInventoryService {
     user_id: string,
     ownField: string,
     num: number,
-  ): Promise<PlayerAsset> {
+  ): Promise<PlayerAsset | null> {
+    if (num === null) return null;
+
     let userAsset: PlayerAsset | null = null;
+    // console.log('isUserOwnAssetNo: ', user_id, ownField, num);
+
     const findInvetory = await this.findByUserIdFullDoc(user_id);
 
     const ownArr = findInvetory[ownField] as PlayerAsset[];
@@ -394,6 +430,8 @@ export class PlayerInventoryService {
         };
       }
 
+      // console.log('updateDto: ', updateDto);
+
       const findInvetory = await this.findByUserIdFullDoc(user_id);
 
       updateDto = removeUndefined(updateDto);
@@ -402,23 +440,44 @@ export class PlayerInventoryService {
         Object.keys(updateDto).map(async (uKey) => {
           const getOwnField: string = OwnedAssetField[uKey];
 
-          let equippedAssets: PlayerAsset | PlayerAsset[] = [];
+          if (
+            uKey === 'equipped_badges' &&
+            updateDto.equipped_badges &&
+            Object.keys(updateDto.equipped_badges).length > 0
+          ) {
+            const equippedBadges: EquippedBadgesDto = {
+              1: null,
+              2: null,
+              3: null,
+            };
 
-          if (Array.isArray(updateDto[uKey])) {
-            equippedAssets = await Promise.all(
-              (updateDto[uKey] as number[]).map(async (k) => {
-                return await this.isUserOwnAssetNo(user_id, getOwnField, k);
+            await Promise.all(
+              Object.keys(updateDto.equipped_badges).map(async (k) => {
+                if (
+                  updateDto.equipped_badges?.[k] === null ||
+                  updateDto.equipped_badges?.[k] === undefined
+                ) {
+                  equippedBadges[k] = null;
+                } else {
+                  const ast: PlayerAsset | null = await this.isUserOwnAssetNo(
+                    user_id,
+                    getOwnField,
+                    updateDto.equipped_badges?.[k],
+                  );
+
+                  equippedBadges[k] = ast;
+                }
               }),
             );
+
+            updatePlayerInventoryDto.equipped_badges = equippedBadges;
           } else {
-            equippedAssets = await this.isUserOwnAssetNo(
+            updatePlayerInventoryDto[uKey] = await this.isUserOwnAssetNo(
               user_id,
               getOwnField,
               updateDto[uKey],
             );
           }
-
-          updatePlayerInventoryDto[uKey] = equippedAssets;
         }),
       );
 
@@ -533,16 +592,6 @@ export class PlayerInventoryService {
           trxn_id: String(findInvetory.owned_nameFrame[0].trxn_id),
           trxn_type: findInvetory.owned_nameFrame[0].trxn_type,
         },
-        equipped_title: {
-          trxn_id: String(findInvetory.owned_titles[0].trxn_id),
-          trxn_type: findInvetory.owned_titles[0].trxn_type,
-        },
-        equipped_badges: [
-          {
-            trxn_id: String(findInvetory.owned_badges[0].trxn_id),
-            trxn_type: findInvetory.owned_badges[0].trxn_type,
-          },
-        ],
       };
 
       //Equipe default assetes

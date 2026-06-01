@@ -55,6 +55,18 @@ export class PlayerAsset {
   trxn_type: TrxnType;
 }
 
+@Schema({ _id: false, timestamps: false })
+export class EquippedBadges {
+  @Prop({ type: PlayerAsset, required: false, default: null })
+  '1': PlayerAsset;
+
+  @Prop({ type: PlayerAsset, required: false, default: null })
+  '2': PlayerAsset;
+
+  @Prop({ type: PlayerAsset, required: false, default: null })
+  '3': PlayerAsset;
+}
+
 @Schema({
   collection: 'player-inventory',
   timestamps: true,
@@ -93,8 +105,12 @@ export class PlayerInventory {
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   owned_titles: PlayerAsset[];
 
-  @Prop({ type: [PlayerAsset], required: false, default: [] })
-  equipped_badges: PlayerAsset[];
+  @Prop({
+    type: EquippedBadges,
+    required: false,
+    default: { 1: null, 2: null, 3: null },
+  })
+  equipped_badges: EquippedBadges;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   owned_badges: PlayerAsset[];

@@ -1,11 +1,24 @@
 import { ItemType } from '@/modules/item/schemas/item.schema';
 import {
+  EquippedBadges,
   PlayerAsset,
   PlayerInventoryDocument,
   TrxnType,
 } from '../schema/player-inventory.schema';
 import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
 import { Types } from 'mongoose';
+
+export interface EquippedBadgesType {
+  1?: PlayerAsset;
+  2?: PlayerAsset;
+  3?: PlayerAsset;
+}
+
+export interface EquippedBadgesResType {
+  1?: number;
+  2?: number;
+  3?: number;
+}
 
 export interface PlayerInventoryDocType {
   id: string;
@@ -18,7 +31,7 @@ export interface PlayerInventoryDocType {
   owned_nameFrame: PlayerAsset[];
   equipped_title: PlayerAsset | null;
   owned_titles: PlayerAsset[];
-  equipped_badges: PlayerAsset[];
+  equipped_badges: EquippedBadges | null;
   owned_badges: PlayerAsset[];
   createdAt?: Date;
   updatedAt?: Date;
@@ -36,15 +49,15 @@ export interface PlayerAssetResType {
 }
 
 export interface PlayerInvetoryByUser {
-  equipped_avatarFrame: number;
+  equipped_avatarFrame: number | null;
   owned_avatarFrame: number[] | [];
-  equipped_character: number;
+  equipped_character: number | null;
   owned_character: number[] | [];
-  equipped_nameFrame: number;
+  equipped_nameFrame: number | null;
   owned_nameFrame: number[] | [];
-  equipped_title: number;
+  equipped_title: number | null;
   owned_titles: number[] | [];
-  equipped_badges: number;
+  equipped_badges: EquippedBadgesResType | null;
   owned_badges: number[] | [];
 }
 

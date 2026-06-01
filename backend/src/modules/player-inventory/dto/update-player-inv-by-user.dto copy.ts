@@ -1,3 +1,4 @@
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -6,7 +7,22 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  ValidateNested,
 } from 'class-validator';
+
+export class EquippedBadgesDto {
+  @IsOptional()
+  @IsNumber()
+  1: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  2: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  3: number | null;
+}
 
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
@@ -26,7 +42,7 @@ export class UpdatePlayerInvByUserDto {
   equipped_title?: number;
 
   @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(3)
-  equipped_badges?: number[];
+  @ValidateNested()
+  @Type(() => EquippedBadgesDto)
+  equipped_badges?: EquippedBadgesDto;
 }

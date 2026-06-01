@@ -39,6 +39,7 @@ export class MatchPlayerDataRepository {
     id: string,
     limit: number = 50,
     page: number = 1,
+    all: boolean = false,
   ): Promise<{ total: number; data: MatchPlayerDataDocument[] }> {
     const findQuery = {
       user_id: id,
@@ -48,11 +49,13 @@ export class MatchPlayerDataRepository {
     const totalMatches =
       await this.matchPlayerDataModel.countDocuments(findQuery);
 
-    const findPlayer = await this.matchPlayerDataModel
-      .find(findQuery)
-      .limit(limit)
-      .skip(skip)
-      .sort({ createdAt: -1 });
+    const findPlayer = all
+      ? await this.matchPlayerDataModel.find(findQuery).sort({ createdAt: -1 })
+      : await this.matchPlayerDataModel
+          .find(findQuery)
+          .limit(limit)
+          .skip(skip)
+          .sort({ createdAt: -1 });
 
     return {
       total: totalMatches,

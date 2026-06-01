@@ -106,6 +106,30 @@ export class MatchPlayerDataService {
     }
   }
 
+  async findAllByUserId(
+    user_id: string,
+  ): Promise<{ data: MatchPlayerDataDocument[]; total: number }> {
+    try {
+      const findMatchs = await this.matchPlayerDataRepo.findByUserId(
+        user_id,
+        undefined,
+        undefined,
+        true,
+      );
+
+      // console.log('findById', findMatch);
+
+      if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
+        return { data: [], total: 0 };
+      }
+
+      return findMatchs;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findByUserId(id: string, limit: number = 100, page: number = 1) {
     try {
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(

@@ -221,7 +221,7 @@ export const GameSettingSchema = SchemaFactory.createForClass(GameSetting);
 
 export const DefaultGameSetting: CreateGameSettingDto = {
   gameplay: {
-    speed_unit: 1,
+    speed_unit: 0,
     show_minimap: 1,
     language: Language.ENGLISH,
   },

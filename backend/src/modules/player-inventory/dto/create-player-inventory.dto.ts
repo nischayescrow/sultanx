@@ -20,6 +20,23 @@ export class PlayerAssetDto {
   trxn_type: TrxnType;
 }
 
+export class EquippedBadgesDto {
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  1?: PlayerAssetDto | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  2?: PlayerAssetDto | null;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  3?: PlayerAssetDto | null;
+}
+
 export class CreatePlayerInventoryDto {
   @IsNotEmpty()
   @IsString()
@@ -66,9 +83,9 @@ export class CreatePlayerInventoryDto {
   owned_titles?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested({ each: true })
-  @Type(() => PlayerAssetDto)
-  equipped_badges?: PlayerAssetDto[];
+  @ValidateNested()
+  @Type(() => EquippedBadgesDto)
+  equipped_badges?: EquippedBadgesDto;
 
   @IsOptional()
   @ValidateNested({ each: true })
