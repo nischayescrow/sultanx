@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -6,8 +7,8 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
   timestamps: true,
 })
 export class Achievement {
-  @Prop({ type: String, required: true })
-  name: string;
+  @Prop({ type: LocalizedText, required: true })
+  name: LocalizedText;
 
   @Prop({
     type: SchemaTypes.ObjectId,
@@ -15,10 +16,10 @@ export class Achievement {
     required: false,
     default: null,
   })
-  game_mode: Types.ObjectId | null;
+  game_mode: Types.ObjectId;
 
-  @Prop({ type: String, required: true })
-  requiredTask: string;
+  @Prop({ type: LocalizedText, required: true })
+  requiredTask: LocalizedText;
 
   @Prop({ type: Number, required: true })
   requiredAmount: number;

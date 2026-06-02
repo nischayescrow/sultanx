@@ -6,6 +6,8 @@ import { Achievement, AchievementSchema } from './schemas/achievement.schema';
 import { AchievementRepository } from './repositories/achievement.repository';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { RewardModule } from '../reward/reward.module';
+import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -13,7 +15,9 @@ import { RewardModule } from '../reward/reward.module';
       { name: Achievement.name, schema: AchievementSchema },
     ]),
     GamemodeModule,
-    RewardModule
+    RewardModule,
+    RedisModule,
+    LocalizationModule,
   ],
   controllers: [AchievementController],
   providers: [AchievementService, AchievementRepository],

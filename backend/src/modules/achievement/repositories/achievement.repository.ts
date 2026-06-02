@@ -49,13 +49,15 @@ export class AchievementRepository {
   ): Promise<{ data: AchievementDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [{ name: { $regex: text, $options: 'i' } }];
+    const findQuery: any[] = [];
 
     if (Types.ObjectId.isValid(text)) {
       findQuery.push(
         { _id: new Types.ObjectId(text) },
         { game_mode: new Types.ObjectId(text) },
       );
+    } else {
+      findQuery.push({ name: { $regex: text, $options: 'i' } });
     }
 
     const playerAchms = await this.achievementModel

@@ -71,15 +71,16 @@ export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
     consumer
       .apply(AuthMiddleware)
-      .exclude(
-        { path: '/', method: RequestMethod.GET },
-        { path: 'health-check', method: RequestMethod.GET },
-        { path: 'admin/auth/signup/{*splat}', method: RequestMethod.ALL },
-        { path: 'admin/auth/login/{*splat}', method: RequestMethod.ALL },
-        { path: 'admin/auth/refresh', method: RequestMethod.GET },
-        { path: 'admin/feedback-question/findall', method: RequestMethod.ALL },
-        { path: 'admin/feedback/create', method: RequestMethod.ALL },
-      )
+      .exclude('*')
+      // .exclude(
+      //   { path: '/', method: RequestMethod.GET },
+      //   { path: 'health-check', method: RequestMethod.GET },
+      //   { path: 'admin/auth/signup/{*splat}', method: RequestMethod.ALL },
+      //   { path: 'admin/auth/login/{*splat}', method: RequestMethod.ALL },
+      //   { path: 'admin/auth/refresh', method: RequestMethod.GET },
+      //   { path: 'admin/feedback-question/findall', method: RequestMethod.ALL },
+      //   { path: 'admin/feedback/create', method: RequestMethod.ALL },
+      // )
       .forRoutes('*');
   }
 }

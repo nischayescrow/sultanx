@@ -1,19 +1,29 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { Types } from 'mongoose';
+import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
+import { Type } from 'class-transformer';
 
 export class CreateAchievementDto {
   @IsNotEmpty()
-  @IsString()
-  name: string;
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  name: CreateLocalizedTextDto;
 
   @IsOptional()
   @IsString()
   game_mode?: string;
 
   @IsNotEmpty()
-  @IsString()
-  requiredTask: string;
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  requiredTask: CreateLocalizedTextDto;
 
   @IsNotEmpty()
   @IsNumber()

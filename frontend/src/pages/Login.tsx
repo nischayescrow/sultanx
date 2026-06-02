@@ -1,7 +1,7 @@
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import { Controller, useForm } from "react-hook-form";
-import { NavLink, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   LoginSchema,
   type LoginSchemaType,
@@ -161,7 +161,7 @@ const Login = () => {
             </Button>
           </div>
 
-          <p className="flex justify-center items-center gap-1">
+          {/* <p className="flex justify-center items-center gap-1">
             <span className="text-sm font-semibold">
               Don't have an account ?
             </span>
@@ -171,7 +171,7 @@ const Login = () => {
             >
               Signup
             </NavLink>
-          </p>
+          </p> */}
         </form>
       </div>
     </div>

@@ -11,6 +11,9 @@ import { RewardService } from '../reward/reward.service';
 import { AchievementDocument } from './schemas/achievement.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class AchievementService {
@@ -20,6 +23,8 @@ export class AchievementService {
     private readonly achievementRepo: AchievementRepository,
     private readonly gameModeService: GamemodeService,
     private readonly rewardService: RewardService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -31,7 +36,9 @@ export class AchievementService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`achievement:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `achievement:${id}:lang:${Language.ENGLISH}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -54,18 +61,16 @@ export class AchievementService {
       const findDoc = await this.achievementRepo.findById(id);
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `achievement:${findDoc.id}`,
-        JSON.stringify(findDoc),
-        'EX',
-        4 * 60 * 60,
+      await this.redisService.set(
+        `achievement:${findDoc.id}:lang:${Language.ENGLISH}`,
+        findDoc,
       );
 
       const data: AchmDocType = {
         id: findDoc.id,
-        name: findDoc.name,
+        name: await this.localService.translate(findDoc.name),
         game_mode: findDoc.game_mode,
-        requiredTask: findDoc.requiredTask,
+        requiredTask: await this.localService.translate(findDoc.requiredTask),
         requiredAmount: findDoc.requiredAmount,
         reward_id: findDoc.reward_id,
         createdAt: findDoc.createdAt,
@@ -82,8 +87,8 @@ export class AchievementService {
   async findByGameMode(id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `achievement:gamemode:${id}`,
+      const getDataFromRedis = await this.redisService.get(
+        `achievement:gamemode:${id}:lang:${Language.ENGLISH}`,
       );
 
       if (getDataFromRedis) {
@@ -98,11 +103,9 @@ export class AchievementService {
       const findDoc = await this.achievementRepo.findByGameMode(id);
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `achievement:gamemode:${id}`,
-        JSON.stringify(findDoc),
-        'EX',
-        4 * 60 * 60,
+      await this.redisService.set(
+        `achievement:gamemode:${id}:lang:${Language.ENGLISH}`,
+        findDoc,
       );
 
       return { data: findDoc };
@@ -128,14 +131,14 @@ export class AchievementService {
 
           let data: AchmDocType = {
             id: doc.id,
-            name: doc.name,
-            requiredTask: doc.requiredTask,
-            requiredAmount: doc.requiredAmount,
-            reward_id: doc.reward_id,
+            name: await this.localService.translate(doc.name),
             reward_name: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
             quantity: findReward?.data[0].quantity ?? 0,
+            requiredTask: await this.localService.translate(doc.requiredTask),
+            requiredAmount: doc.requiredAmount,
+            reward_id: doc.reward_id,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
           };
@@ -176,14 +179,14 @@ export class AchievementService {
 
           let data: AchmDocType = {
             id: doc.id,
-            name: doc.name,
-            requiredTask: doc.requiredTask,
-            requiredAmount: doc.requiredAmount,
-            reward_id: doc.reward_id,
+            name: await this.localService.translate(doc.name),
             reward_name: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
             quantity: findReward?.data[0].quantity ?? 0,
+            requiredTask: await this.localService.translate(doc.requiredTask),
+            requiredAmount: doc.requiredAmount,
+            reward_id: doc.reward_id,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
           };

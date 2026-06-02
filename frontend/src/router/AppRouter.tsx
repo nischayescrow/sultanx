@@ -2,7 +2,6 @@ import { createBrowserRouter } from "react-router-dom";
 import Login from "../pages/Login";
 import App from "../App";
 import AuthLayout from "../components/layouts/AuthLayout";
-import Signup from "../pages/Signup";
 import DashboardLayout from "../components/layouts/DashboardLayout";
 import Dashboard from "../pages/Dashboard";
 import Users from "../pages/Users";
@@ -31,14 +30,14 @@ const AppRouter = createBrowserRouter([
           </AuthLayout>
         ),
       },
-      {
-        path: "/signup",
-        element: (
-          <AuthLayout>
-            <Signup />
-          </AuthLayout>
-        ),
-      },
+      // {
+      //   path: "/signup",
+      //   element: (
+      //     <AuthLayout>
+      //       <Signup />
+      //     </AuthLayout>
+      //   ),
+      // },
       {
         path: "/dashboard",
         element: (
