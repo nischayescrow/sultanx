@@ -9,6 +9,7 @@ export enum RewardType {
 export enum RewardCurrType {
   COIN = 'coin',
   TICKET = 'ticket',
+  XP = 'xp',
 }
 
 @Schema({ _id: false })

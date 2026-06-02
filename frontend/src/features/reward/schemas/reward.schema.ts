@@ -3,7 +3,7 @@ import * as z from "zod";
 const TODAY = new Date();
 TODAY.setUTCHours(0, 0, 0, 0);
 
-export const RewardCurrType = ["coin", "ticket"];
+export const RewardCurrType = ["coin", "ticket", "xp"];
 
 // Add Mode schema
 export const AddMainRewardSchema = z.object({
