@@ -25,6 +25,7 @@ export class RecentPlayerService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
+    @Inject(forwardRef(() => PlayerInventoryService))
     private readonly playerInvService: PlayerInventoryService,
   ) {}
 

@@ -36,6 +36,7 @@ import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto co
 import { RewardService } from '../reward/reward.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 import { ItemType } from '../item/schemas/item.schema';
+import { PlayerRankConfig } from '../player-rank/player-rank.service';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -186,18 +187,18 @@ export class PlayerInventoryService {
   async findByUserId(id: string): Promise<{ data: PlayerInvetoryByUser }> {
     try {
       //Get data from redis if exist
-      // const getDataFromRedis = await this.redis.get(
-      //   `playerInventoryData:user:${id}`,
-      // );
+      const getDataFromRedis = await this.redis.get(
+        `playerInventoryData:user:${id}`,
+      );
 
-      // if (getDataFromRedis) {
-      //   // console.log('From redis');
-      //   const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
 
-      //   return {
-      //     data,
-      //   };
-      // }
+        return {
+          data,
+        };
+      }
 
       const findInvetory = await this.playerInvetoryRepo.findByUserId(id);
 
@@ -430,7 +431,7 @@ export class PlayerInventoryService {
         };
       }
 
-      // console.log('updateDto: ', updateDto);
+      console.log('updateDto: ', updateDto);
 
       const findInvetory = await this.findByUserIdFullDoc(user_id);
 

@@ -18,7 +18,7 @@ import { MatchPlayerDataModule } from '../match-player-data/match-player-data.mo
     RewardModule,
     ItemModule,
     forwardRef(() => UserModule),
-    MatchPlayerDataModule,
+    forwardRef(() => MatchPlayerDataModule),
   ],
   controllers: [PlayerRankController],
   providers: [PlayerRankService, PlayerRankRepository],

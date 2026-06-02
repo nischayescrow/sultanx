@@ -13,6 +13,7 @@ import { MatchHistoryModule } from '../match-history/match-history.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { AchievementProgressModule } from '../achievement-progress/achievement-progress.module';
+import { PlayerRankModule } from '../player-rank/player-rank.module';
 
 @Module({
   imports: [
@@ -22,9 +23,10 @@ import { AchievementProgressModule } from '../achievement-progress/achievement-p
     GamemodeModule,
     forwardRef(() => UserModule),
     forwardRef(() => MatchHistoryModule),
-    RecentPlayerModule,
+    forwardRef(() => RecentPlayerModule),
     LeaderboardModule,
     forwardRef(() => AchievementProgressModule),
+    forwardRef(() => PlayerRankModule),
   ],
   controllers: [MatchPlayerDataController],
   providers: [MatchPlayerDataService, MatchPlayerDataRepository],

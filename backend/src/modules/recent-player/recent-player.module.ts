@@ -18,7 +18,7 @@ import { PlayerInventoryModule } from '../player-inventory/player-inventory.modu
     ]),
     forwardRef(() => UserModule),
     forwardRef(() => FriendReqModule),
-    PlayerInventoryModule,
+    forwardRef(() => PlayerInventoryModule),
   ],
   controllers: [RecentPlayerController],
   providers: [RecentPlayerService, RecentPlayerRepository],

@@ -5,8 +5,9 @@ import {
   PlayerInventoryDocument,
   TrxnType,
 } from '../schema/player-inventory.schema';
-import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
 import { Types } from 'mongoose';
+import { PlayerRank } from '@/modules/user/schemas/user.schema';
+import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
 
 export interface EquippedBadgesType {
   1?: PlayerAsset;

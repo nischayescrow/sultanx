@@ -28,6 +28,7 @@ import { UserLiveStatus } from '../user/schemas/user.schema';
 import { AchievementService } from '../achievement/achievement.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { CompletedAchmDoc } from '../achievement-progress/types/achievement-progress.type';
+import { PlayerRankService } from '../player-rank/player-rank.service';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -39,10 +40,13 @@ export class MatchPlayerDataService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => MatchHistoryService))
     private readonly matchHistoryService: MatchHistoryService,
+    @Inject(forwardRef(() => RecentPlayerService))
     private readonly recentPlayerService: RecentPlayerService,
     private readonly leaderboardService: LeaderboardService,
     @Inject(forwardRef(() => AchievementProgressService))
     private readonly achmProgressService: AchievementProgressService,
+    @Inject(forwardRef(() => PlayerRankService))
+    private readonly playerRankService: PlayerRankService,
   ) {}
 
   async findById(id: string) {
@@ -489,6 +493,11 @@ export class MatchPlayerDataService {
       //<========== Updating the Achievements ==========>
       const userAchievement =
         await this.achmProgressService.updateAchievement(updatedMatchData);
+
+      //<========== Updating Player Rank ==========>
+      // await this.playerRankService.updatePlayerRank(
+      //   String(findPlayerData.data.user_id),
+      // );
 
       //remove data in redis
       await this.redis.del(`matchPlayersData:${id}`);

@@ -372,9 +372,6 @@ export class UserService {
         await this.levelProgressService.updatePlayerLevel(id);
       }
 
-      //Update user Rank
-      await this.playerRankService.updatePlayerRank(id);
-
       //fetch latest user
       const updatedUser = await this.findById(id, true);
 
