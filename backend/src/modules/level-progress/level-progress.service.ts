@@ -62,9 +62,9 @@ export class LevelProgressService {
 
   async findByUserId(user_id: string) {
     try {
-      const findDoc = await this.levelProgressRepo.findByUserId(user_id);
+      const findDocs = await this.levelProgressRepo.findByUserId(user_id);
 
-      const data: LevelProgressDoc[] = findDoc.map((doc) => ({
+      const data: LevelProgressDoc[] = findDocs.map((doc) => ({
         id: doc.id,
         user_id: doc.user_id,
         prev_level: doc.prev_level,
@@ -120,6 +120,23 @@ export class LevelProgressService {
       const deleted = await this.levelProgressRepo.delete(id);
 
       return deleted;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const docs = await this.findByUserId(user_id);
+
+      await Promise.all(
+        docs.data.map(async (doc) => {
+          await this.deleteById(doc.id);
+        }),
+      );
+
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;

@@ -73,7 +73,7 @@ export class GameOpenService {
     }
   }
 
-  async findByUserId(user_id: Types.ObjectId, min?: Date, max?: Date) {
+  async findByUserId(user_id: string, min?: Date, max?: Date) {
     try {
       const findLogs = await this.gameOpenLogRepo.findByUserId(
         user_id,
@@ -113,7 +113,7 @@ export class GameOpenService {
       Today_End.setUTCHours(23, 59, 59, 999);
 
       const findConfig = await this.gameOpenLogRepo.findByUserId(
-        new Types.ObjectId(createGameOpenLogDto.user_id),
+        createGameOpenLogDto.user_id,
         Today_Start,
         Today_End,
       );
@@ -197,6 +197,23 @@ export class GameOpenService {
       return {
         message: 'Game Log deleted successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const docs = await this.findByUserId(user_id);
+
+      await Promise.all(
+        docs.data.map(async (doc) => {
+          await this.deleteById(doc.id);
+        }),
+      );
+
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;

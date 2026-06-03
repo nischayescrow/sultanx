@@ -28,7 +28,7 @@ export class GameOpenController {
   @Get('user/:id')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Param('id') id: string) {
-    return this.gameOpenService.findByUserId(new Types.ObjectId(id.trim()));
+    return this.gameOpenService.findByUserId(id.trim());
   }
 
   @Post('create')

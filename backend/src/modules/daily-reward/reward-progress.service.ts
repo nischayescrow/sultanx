@@ -206,6 +206,19 @@ export class RewardProgressService {
     }
   }
 
+  async deleteByUserId(user_id: string) {
+    try {
+      const findDoc = await this.findByUserId(user_id);
+
+      await this.deleteById(findDoc.data.id);
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async resetAllUserDailyReward() {
     try {
       const Today_Start = new Date(Date.now());

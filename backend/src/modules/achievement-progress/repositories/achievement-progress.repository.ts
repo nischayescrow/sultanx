@@ -28,15 +28,15 @@ export class AchmtProgressRepository {
 
   async findByUserId(user_id: string): Promise<AchmtProgressDoc[]> {
     // console.log('findByUserId', user_id);
-    const findDoc = await this.achievementProgressModel.find({ user_id });
+    const findDocs = await this.achievementProgressModel.find({ user_id });
 
-    if (findDoc.length < 1) {
+    if (findDocs.length < 1) {
       throw new BadRequestException(
         'Achievement progress document do not found! - findByUserId',
       );
     }
 
-    return findDoc;
+    return findDocs;
   }
 
   async findById(id: string): Promise<AchmtProgressDoc> {

@@ -15,5 +15,6 @@ import { DailyRewardModule } from '../daily-reward/daily-reward.module';
   ],
   controllers: [GameOpenController],
   providers: [GameOpenService, GameOpenLogRepository],
+  exports: [GameOpenService],
 })
 export class GameOpenModule {}

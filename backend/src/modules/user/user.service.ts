@@ -30,6 +30,14 @@ import { LevelProgressService } from '../level-progress/level-progress.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
+import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
+import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
+import { FeedbackService } from '../feedback/feedback.service';
+import { GameOpenService } from '../game-open/game-open.service';
+import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
+import { RankProgressService } from '../rank-progress/rank-progress.service';
+import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 
 @Injectable()
 export class UserService {
@@ -54,6 +62,20 @@ export class UserService {
     private readonly playerInvService: PlayerInventoryService,
     @Inject(forwardRef(() => PlayerRankService))
     private readonly playerRankService: PlayerRankService,
+    @Inject(forwardRef(() => DeleteAccReqService))
+    private readonly delAccReqService: DeleteAccReqService,
+    @Inject(forwardRef(() => FeedbackService))
+    private readonly feedbackService: FeedbackService,
+    @Inject(forwardRef(() => GameOpenService))
+    private readonly gameOpenService: GameOpenService,
+    @Inject(forwardRef(() => MatchPlayerDataService))
+    private readonly matchPlayerDataService: MatchPlayerDataService,
+    @Inject(forwardRef(() => RankProgressService))
+    private readonly rankProgressService: RankProgressService,
+    @Inject(forwardRef(() => RecentPlayerService))
+    private readonly recentPlayerService: RecentPlayerService,
+    @Inject(forwardRef(() => RewardTransactionService))
+    private readonly rewardTransactionService: RewardTransactionService,
   ) {}
 
   async findById(
@@ -426,16 +448,99 @@ export class UserService {
         throw new NotFoundException('User do not found!');
       }
 
-      await this.updateById(findUser.data.id, {
-        acc_status: UserAccStatus.DELETED,
+      //created delete account request
+      await this.delAccReqService.create({
+        user_id: findUser.data.id,
+        requestedAt: new Date(Date.now()),
       });
 
-      //remove data from redis
-      await this.redis.del(`userData:${findUser.data.id}`);
-
       return {
-        message: 'User deleted successfully',
+        message: 'Account deletion request created successfully!!',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  //Be careful this onr delete one user all data permenently!!!
+  async deleteUserAllData(user_id: string) {
+    try {
+      const findUser = await this.findById(user_id, true);
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
+
+      // User data must be deleted from Modules:
+
+      // achievement-progress
+      await this.achmtProgressService.deleteByUserId(findUser.data.id);
+      console.log('achievement-progress DELETED');
+
+      // feedback-user
+      await this.feedbackService.deleteByUserId(findUser.data.id);
+      console.log('feedback-user DELETED');
+
+      // friend-req
+      await this.friendReqService.deleteByUserId(findUser.data.id);
+      console.log('friend-req DELETED');
+
+      // gameOpenLog
+      await this.gameOpenService.deleteByUserId(findUser.data.id);
+      console.log('gameOpenLog DELTED');
+
+      //gameSetting
+      await this.gameSettingService.deleteByUserId(findUser.data.id);
+      console.log('gameSetting DELETED');
+
+      // leaderboard
+      await this.leaderBoardService.deleteByUserId(findUser.data.id);
+      console.log('leaderboard DELETED');
+
+      //level-progress
+      await this.levelProgressService.deleteByUserId(findUser.data.id);
+      console.log('level-progress DELTED');
+
+      // match-player-data
+      await this.matchPlayerDataService.deleteByUserId(findUser.data.id);
+      console.log('match-player-data DELETED');
+
+      // rank-progress
+      await this.rankProgressService.deleteByUserId(findUser.data.id);
+      console.log('rank-progress DELETED');
+
+      // recent-players
+      await this.recentPlayerService.deleteByUserId(findUser.data.id);
+      console.log('recent-players DELETED');
+
+      //reward-progress
+      await this.rewardProgressService.deleteByUserId(findUser.data.id);
+      console.log('reward-progress DELETED');
+
+      // reward-transaction
+      await this.rewardTransactionService.deleteByUserId(findUser.data.id);
+      console.log('reward-transaction DELETED');
+
+      // player-inventory
+      await this.playerInvService.deleteByUserId(findUser.data.id);
+      console.log('player-inventory DELETED');
+
+      // users
+      await this.userRepo.delete(findUser.data.id);
+      console.log('users DELETED');
+
+      //update delete account request
+      const getReqDoc = await this.delAccReqService.findByUserId(user_id);
+
+      await this.delAccReqService.updateById(getReqDoc.id, {
+        status: DeleteAccReqStatus.COMPLETED,
+        deletedAt: new Date(Date.now()),
+      });
+
+      console.log('========> User all data deleted successfully!!<========');
+
+      return { ok: true };
     } catch (error) {
       console.log(error);
       throw error;

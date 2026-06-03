@@ -262,4 +262,21 @@ export class FeedbackService {
       throw error;
     }
   }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const findFeedBack = await this.findByUserId(user_id);
+
+      await Promise.all(
+        findFeedBack.data.map(async (fb) => {
+          await this.deleteById(fb.id);
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
 }

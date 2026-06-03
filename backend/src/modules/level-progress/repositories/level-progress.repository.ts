@@ -27,13 +27,9 @@ export class LevelProgressRepository {
   }
 
   async findByUserId(user_id: string): Promise<LevelProgressDocument[]> {
-    const findDoc = await this.levelProgressModel.find({ user_id });
+    const findDocs = await this.levelProgressModel.find({ user_id });
 
-    if (!findDoc) {
-      throw new BadRequestException('Level progress document do not found!');
-    }
-
-    return findDoc;
+    return findDocs;
   }
 
   async findById(id: string): Promise<LevelProgressDocument> {

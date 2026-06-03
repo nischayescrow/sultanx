@@ -40,13 +40,9 @@ export class RewardTrxnRepository {
     user_id: string,
     cycle_id?: string,
   ): Promise<RewardTrnxDocument[]> {
-    const query = cycle_id ? { user_id } : { user_id, cycle_id };
+    const query = !cycle_id ? { user_id } : { user_id, cycle_id };
 
     const findDocs = await this.rewardTrxnModel.find(query);
-
-    if (!findDocs) {
-      throw new BadRequestException('Reward transaction do not found!');
-    }
 
     return findDocs;
   }

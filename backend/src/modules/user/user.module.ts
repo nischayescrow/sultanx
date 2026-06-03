@@ -14,6 +14,13 @@ import { LevelProgressModule } from '../level-progress/level-progress.module';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
 import { PlayerRankModule } from '../player-rank/player-rank.module';
+import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
+import { FeedbackModule } from '../feedback/feedback.module';
+import { GameOpenModule } from '../game-open/game-open.module';
+import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
+import { RankProgressModule } from '../rank-progress/rank-progress.module';
+import { RecentPlayerModule } from '../recent-player/recent-player.module';
+import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 
 @Module({
   imports: [
@@ -28,6 +35,13 @@ import { PlayerRankModule } from '../player-rank/player-rank.module';
     forwardRef(() => PlayerlevelModule),
     forwardRef(() => PlayerInventoryModule),
     forwardRef(() => PlayerRankModule),
+    forwardRef(() => DeleteAccReqModule),
+    forwardRef(() => FeedbackModule),
+    forwardRef(() => GameOpenModule),
+    forwardRef(() => MatchPlayerDataModule),
+    forwardRef(() => RankProgressModule),
+    forwardRef(() => RecentPlayerModule),
+    forwardRef(() => RewardTransactionModule),
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

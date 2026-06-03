@@ -291,6 +291,30 @@ export class LeaderboardService {
     }
   }
 
+  async deleteByUserId(user_id: string) {
+    try {
+      const isObjectId = isObjectIdOrHexString(user_id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid id!');
+      }
+
+      const findUserAllDocs =
+        await this.leaderboardRepo.findByUserIdAll(user_id);
+
+      await Promise.all(
+        findUserAllDocs.map(async (brd) => {
+          await this.deleteById(brd.id);
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async getLeaderboard(
     mode: string | null,
     period: LeaderboardPeriod,

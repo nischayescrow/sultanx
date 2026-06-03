@@ -9,7 +9,10 @@ import {
 import { isObjectIdOrHexString } from 'mongoose';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import { UserService } from '../user/user.service';
-import { FriendReqStatus } from './schemas/friend-req.schema';
+import {
+  FriendReqDocument,
+  FriendReqStatus,
+} from './schemas/friend-req.schema';
 import { CreateFriendReqDto } from './dto/create-friend-req.dto';
 import { UpdateFriendReqDto } from './dto/update-friend-req.dto';
 import { REDIS_CLIENT } from '../redis/redis.constant';
@@ -18,7 +21,7 @@ import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
-import { RecentPlayerFindDoc } from './types/friend-req.type';
+import { FriendReqDocType, RecentPlayerFindDoc } from './types/friend-req.type';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 
 @Injectable()
@@ -117,6 +120,44 @@ export class FriendReqService {
     }
   }
 
+  async findByUserId(user_id: string): Promise<{ data: FriendReqDocType[] }> {
+    try {
+      const isObjectId = isObjectIdOrHexString(user_id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid request user id!');
+      }
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redis.get(
+        `friendReqData:user:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: FriendReqDocType[] = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
+      const findReq = await this.friendReqRepo.findByUserId(user_id);
+
+      await this.redis.set(
+        `friendReqData:user:${user_id}`,
+        JSON.stringify(findReq),
+        'EX',
+        4 * 60 * 60,
+      );
+
+      return { data: findReq };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async update(id: string, updateFriendReqDto: UpdateFriendReqDto) {
     try {
       const findReq = await this.findById(id);
@@ -131,6 +172,8 @@ export class FriendReqService {
 
       //remove data from redis
       await this.redis.del(`friendReqData:${id}`);
+      await this.redis.del(`friendReqData:user:${findReq.data.receiver_id}`);
+      await this.redis.del(`friendReqData:user:${findReq.data.sender_id}`);
 
       return {
         message: 'Friend request updated successfully',
@@ -150,10 +193,30 @@ export class FriendReqService {
 
       //remove data from redis
       await this.redis.del(`friendReqData:${id}`);
+      await this.redis.del(`friendReqData:user:${findReq.data.receiver_id}`);
+      await this.redis.del(`friendReqData:user:${findReq.data.sender_id}`);
 
       return {
         message: 'Friend request deleted successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      // console.log('UpdateId: ', id);
+      const findReq = await this.findByUserId(user_id);
+
+      await Promise.all(
+        findReq.data.map(async (frn) => {
+          await this.friendReqRepo.delete(String(frn._id));
+        }),
+      );
+
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;

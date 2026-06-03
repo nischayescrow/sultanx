@@ -9,5 +9,6 @@ import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 @Module({
   imports: [ScheduleModule.forRoot(), LeaderboardModule, DailyRewardModule],
   providers: [TasksService, LeaderBoardTaskService, DailyRewardTaskService],
+  exports: [TasksService],
 })
 export class TasksModule {}
