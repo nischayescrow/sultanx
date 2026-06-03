@@ -11,7 +11,10 @@ import { UserService } from '../user/user.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
-import { RecentPlayersDataType } from './types/recent-player.types';
+import {
+  RecentPlayerDocType,
+  RecentPlayersDataType,
+} from './types/recent-player.types';
 import { RecentPlayerDocument } from './schemas/recent-player.schema';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankArr } from '../user/schemas/user.schema';
@@ -31,9 +34,9 @@ export class RecentPlayerService {
 
   async getCurrRecentPlayers(
     user_id: string,
-  ): Promise<{ data: RecentPlayerDocument[] }> {
+  ): Promise<{ data: RecentPlayerDocType[] }> {
     try {
-      let data: RecentPlayerDocument[] = [];
+      let data: RecentPlayerDocType[] = [];
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(
@@ -201,7 +204,7 @@ export class RecentPlayerService {
 
       await Promise.all(
         findDocs.data.map(async (ply) => {
-          await this.deleteById(ply.id);
+          await this.deleteById(String(ply._id));
         }),
       );
 
@@ -282,7 +285,7 @@ export class RecentPlayerService {
         const lastPlayerRecPlys = await this.getCurrRecentPlayers(lastPlayerId);
 
         if (lastPlayerRecPlys.data.length === MAX_RECENT_PLAYERS_ALLOWED) {
-          await this.deleteById(lastDoc.id);
+          await this.deleteById(String(lastDoc._id));
         }
       }
 

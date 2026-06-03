@@ -1,4 +1,7 @@
-import { RecentActivityType } from '../schemas/recent-player.schema';
+import {
+  RecentActivityType,
+  RecentPlayerDocument,
+} from '../schemas/recent-player.schema';
 
 export interface RecentPlayersDataType {
   id: string;
@@ -8,3 +11,5 @@ export interface RecentPlayersDataType {
   meta_data: any;
   createdAt?: Date;
 }
+
+export type RecentPlayerDocType = Omit<RecentPlayerDocument, 'id'>;
