@@ -1,5 +1,8 @@
 import { RecentPlayerDocument } from '@/modules/recent-player/schemas/recent-player.schema';
-import { FriendReqStatus } from '../schemas/friend-req.schema';
+import {
+  FriendReqDocument,
+  FriendReqStatus,
+} from '../schemas/friend-req.schema';
 
 export interface GetUserSentReqRes {
   id: string;
@@ -25,3 +28,5 @@ export interface RecentPlayerFindDoc {
   createdAt: Date;
   updatedAt: Date;
 }
+
+export type FriendReqDocType = Omit<FriendReqDocument, 'id'>;

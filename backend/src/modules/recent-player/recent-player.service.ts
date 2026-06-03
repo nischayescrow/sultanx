@@ -29,7 +29,9 @@ export class RecentPlayerService {
     private readonly playerInvService: PlayerInventoryService,
   ) {}
 
-  async getCurrRecentPlayers(user_id: string) {
+  async getCurrRecentPlayers(
+    user_id: string,
+  ): Promise<{ data: RecentPlayerDocument[] }> {
     try {
       let data: RecentPlayerDocument[] = [];
 
@@ -187,6 +189,23 @@ export class RecentPlayerService {
       return {
         message: 'Recent player deleted successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const findDocs = await this.getCurrRecentPlayers(user_id);
+
+      await Promise.all(
+        findDocs.data.map(async (ply) => {
+          await this.deleteById(ply.id);
+        }),
+      );
+
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;

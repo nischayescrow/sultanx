@@ -136,12 +136,8 @@ export class AuthController {
   }
 
   @Get('logout')
-  @HttpCode(HttpStatus.CREATED)
+  @HttpCode(HttpStatus.OK)
   async logoutUser(@Req() req: Request) {
-    if (!req.user) {
-      throw new UnauthorizedException('Session expired, Please login again!');
-    }
-
     return await this.authService.logout(req.user.id);
   }
 }

@@ -51,6 +51,16 @@ export class LeaderboardRepository {
     return findLeaderboard;
   }
 
+  async findByUserIdAll(user_id: string): Promise<LeaderboardDocument[]> {
+    const findQuery = {
+      user_id,
+    };
+
+    const findLeaderboards = await this.leaderboardModel.find(findQuery);
+
+    return findLeaderboards;
+  }
+
   async findById(id: string): Promise<LeaderboardDocument | null> {
     if (!isObjectIdOrHexString(id)) {
       throw new BadRequestException('Invalid Leaderboard document id!');

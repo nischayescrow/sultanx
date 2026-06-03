@@ -104,4 +104,21 @@ export class RankProgressService {
       throw error;
     }
   }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const docs = await this.findByUserId(user_id);
+
+      await Promise.all(
+        docs.data.map(async (doc) => {
+          await this.deleteById(doc.id);
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
 }

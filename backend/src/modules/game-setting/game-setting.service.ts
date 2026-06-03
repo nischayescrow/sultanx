@@ -75,7 +75,7 @@ export class GameSettingService {
     }
   }
 
-  async findByUserId(user_id: string) {
+  async findByUserId(user_id: string): Promise<{ data: GameModeDocType }> {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(
@@ -254,6 +254,19 @@ export class GameSettingService {
       return {
         message: 'Game Setting deleted successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const findSetting = await this.findByUserId(user_id);
+
+      await this.deleteById(findSetting.data.id);
+
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;

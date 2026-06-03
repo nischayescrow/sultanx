@@ -66,9 +66,9 @@ export class UserController {
     return this.userService.updateById(id.trim(), updateUserDto);
   }
 
-  @Delete('delete/:id')
+  @Delete('delete/me')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.userService.deleteById(id.trim());
+  deleteById(@Req() req: Request) {
+    return this.userService.deleteById(req.user.id);
   }
 }

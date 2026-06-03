@@ -145,4 +145,21 @@ export class RewardTransactionService {
       throw error;
     }
   }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const findTrxns = await this.rewardTrxnRepo.findByUserId(user_id);
+
+      await Promise.all(
+        findTrxns.map(async (trxn) => {
+          await this.deleteById(trxn.id);
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
 }

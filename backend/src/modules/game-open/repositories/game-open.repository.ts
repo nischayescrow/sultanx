@@ -18,12 +18,12 @@ export class GameOpenLogRepository {
   }
 
   async findByUserId(
-    user_id: Types.ObjectId,
+    user_id: string,
     min?: Date,
     max?: Date,
   ): Promise<GameOpenLogDocument[] | null> {
     const findQuery: {
-      user_id: Types.ObjectId;
+      user_id: string;
       lastOpenedAt?: {
         $gte?: Date;
         $lte?: Date;

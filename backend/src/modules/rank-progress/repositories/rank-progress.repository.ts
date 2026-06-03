@@ -29,10 +29,6 @@ export class RankProgressRepository {
   async findByUserId(user_id: string): Promise<RankProgressDocument[]> {
     const findDoc = await this.rankProgressModel.find({ user_id });
 
-    if (!findDoc) {
-      throw new BadRequestException('Rank progress document do not found!');
-    }
-
     return findDoc;
   }
 

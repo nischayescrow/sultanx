@@ -1,8 +1,6 @@
 import { ItemType } from '@/modules/item/schemas/item.schema';
-import {
-  RewardCurrType,
-  RewardType,
-} from '@/modules/reward/schemas/reward.schema';
+import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
+import { AchmtProgressDoc } from '../schemas/achievement-progress.schema';
 
 export interface UserAchivementsType {
   name: string;
@@ -26,3 +24,5 @@ export interface CompletedAchmDoc {
   reward_id: string;
   reward_type: ItemType | RewardCurrType;
 }
+
+export type AchievementDocType = Omit<AchmtProgressDoc, 'id'>;

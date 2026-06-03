@@ -18,5 +18,6 @@ import { RewardTransactionModule } from '../reward-transaction/reward-transactio
   ],
   controllers: [RankProgressController],
   providers: [RankProgressService, RankProgressRepository],
+  exports: [RankProgressService],
 })
 export class RankProgressModule {}

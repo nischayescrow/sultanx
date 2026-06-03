@@ -15,6 +15,7 @@ import { AchievementService } from '../achievement/achievement.service';
 import { UserService } from '../user/user.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import {
+  AchievementDocType,
   CompletedAchmDoc,
   UserAchivementsType,
 } from './types/achievement-progress.type';
@@ -224,14 +225,14 @@ export class AchievementProgressService {
   async findByUserId(
     user_id: string,
     achievement_id?: string,
-  ): Promise<{ data: AchmtProgressDoc[] }> {
+  ): Promise<{ data: AchievementDocType[] }> {
     try {
       const getDataFromRedis = await this.redis.get(
         `achievement-progress:user_id:${user_id}`,
       );
 
       if (getDataFromRedis) {
-        const data: AchmtProgressDoc[] = JSON.parse(getDataFromRedis);
+        const data: AchievementDocType[] = JSON.parse(getDataFromRedis);
 
         return { data };
       }
@@ -364,6 +365,23 @@ export class AchievementProgressService {
     }
   }
 
+  async deleteByUserId(user_id: string): Promise<{ status: boolean }> {
+    try {
+      const getAchmProgress = await this.findByUserId(user_id);
+
+      await Promise.all(
+        getAchmProgress.data.map(async (achm) => {
+          await this.deleteById(String(achm._id));
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async seedAchievement() {
     const findUsers = await this.userService.findAll();
 
@@ -465,7 +483,7 @@ export class AchievementProgressService {
               !userAchmProgress.data[0].completedAt
             ) {
               const updatedAchm = await this.updateById(
-                userAchmProgress.data[0].id ?? userAchmProgress.data[0]._id,
+                String(userAchmProgress.data[0]._id),
                 {
                   progress:
                     mathcWininDD.length > achm.requiredAmount
@@ -514,7 +532,7 @@ export class AchievementProgressService {
               !userAchmProgress.data[0].completedAt
             ) {
               const updatedAchm = await this.updateById(
-                userAchmProgress.data[0].id ?? userAchmProgress.data[0]._id,
+                String(userAchmProgress.data[0]._id),
                 {
                   progress:
                     matchWonInRow > achm.requiredAmount
@@ -565,7 +583,7 @@ export class AchievementProgressService {
               !userAchmProgress.data[0].completedAt
             ) {
               const updatedAchm = await this.updateById(
-                userAchmProgress.data[0].id ?? userAchmProgress.data[0]._id,
+                String(userAchmProgress.data[0]._id),
                 {
                   progress:
                     mathcWininEl.length > achm.requiredAmount
@@ -603,7 +621,7 @@ export class AchievementProgressService {
               const newAchmVal = userAchmProgress.data[0].progress + 1;
 
               const updatedAchm = await this.updateById(
-                userAchmProgress.data[0].id ?? userAchmProgress.data[0]._id,
+                String(userAchmProgress.data[0]._id),
                 {
                   progress:
                     newAchmVal > achm.requiredAmount
@@ -650,7 +668,7 @@ export class AchievementProgressService {
               const newAchmVal = userAchmProgress.data[0].progress + 1;
 
               const updatedAchm = await this.updateById(
-                userAchmProgress.data[0].id ?? userAchmProgress.data[0]._id,
+                String(userAchmProgress.data[0]._id),
                 {
                   progress:
                     newAchmVal > achm.requiredAmount
@@ -692,7 +710,7 @@ export class AchievementProgressService {
                 userAchmProgress.data[0].progress + matchData.microChlWon;
 
               const updatedAchm = await this.updateById(
-                userAchmProgress.data[0].id ?? userAchmProgress.data[0]._id,
+                String(userAchmProgress.data[0]._id),
                 {
                   progress:
                     newAchmVal > achm.requiredAmount
@@ -734,7 +752,7 @@ export class AchievementProgressService {
                 userAchmProgress.data[0].progress + matchData.drift_score;
 
               const updatedAchm = await this.updateById(
-                userAchmProgress.data[0].id ?? userAchmProgress.data[0]._id,
+                String(userAchmProgress.data[0]._id),
                 {
                   progress:
                     newAchmVal > achm.requiredAmount
@@ -777,7 +795,7 @@ export class AchievementProgressService {
               userAchmProgress.data[0].progress + matchData.coins;
 
             const updatedAchm = await this.updateById(
-              userAchmProgress.data[0].id ?? userAchmProgress.data[0]._id,
+              String(userAchmProgress.data[0]._id),
               {
                 progress:
                   newAchmVal > achm.requiredAmount

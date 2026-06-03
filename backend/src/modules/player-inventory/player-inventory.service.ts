@@ -373,12 +373,6 @@ export class PlayerInventoryService {
         if (Object.hasOwn(updatePlayerInventoryDto, key)) {
           const getOwnField: string = OwnedAssetField[key];
 
-          console.log(
-            'isOwnAsset-trxn_id: ',
-            updatePlayerInventoryDto[key],
-            String((updatePlayerInventoryDto[key] as PlayerAsset).trxn_id),
-          );
-
           if (Array.isArray(updatePlayerInventoryDto[key])) {
             (updatePlayerInventoryDto[key] as PlayerAsset[]).map(
               async (ast) => {
@@ -519,6 +513,19 @@ export class PlayerInventoryService {
       return {
         message: 'Player inventory deleted successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const findInvetory = await this.findByUserIdFullDoc(user_id);
+
+      await this.deleteById(String(findInvetory._id));
+
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;

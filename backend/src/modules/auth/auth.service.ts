@@ -5,6 +5,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
 import axios from 'axios';
@@ -32,6 +33,8 @@ import { UserDocType } from '../user/types/user.type';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { GuestLoginDto } from './dto/guestLogin.dto';
+import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
+import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
 
 @Injectable()
 export class AuthService {
@@ -41,8 +44,10 @@ export class AuthService {
     private readonly tokenService: TokenService,
     @Inject(forwardRef(() => PlayerlevelService))
     private readonly playerLevelService: PlayerlevelService,
+    private readonly deleteAccReqService: DeleteAccReqService,
   ) {}
 
+  // auth helper functions
   async getUserDataGoogle(authCode: string) {
     const googleAccessTokenPayload = {
       code: authCode,
@@ -177,6 +182,25 @@ export class AuthService {
     };
   }
 
+  async getUserAccDelReq(user_id: string) {
+    try {
+      const findReq = await this.deleteAccReqService.findByUserId(user_id);
+
+      //once user login after requested to delete account, request will be cancelled.
+      await this.deleteAccReqService.updateById(findReq.id, {
+        status: DeleteAccReqStatus.CANCELLED,
+        cancelledAt: new Date(Date.now()),
+      });
+    } catch (error) {
+      if (!(error instanceof NotFoundException)) {
+        console.log(error);
+        throw error;
+      }
+    }
+  }
+
+  // auth apis
+
   async singupWithEmail(createUserDto: EmailSignupDto) {
     try {
       // Create user
@@ -279,6 +303,9 @@ export class AuthService {
         live_status: findUser.data.live_status,
       };
 
+      //check it user has account deletion request
+      await this.getUserAccDelReq(findUser.data.id);
+
       return {
         message: 'You have logged in successfully',
         data,
@@ -348,6 +375,9 @@ export class AuthService {
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
+
+      //check it user has account deletion request
+      await this.getUserAccDelReq(findUser.data.id);
 
       return {
         message: 'You have logged in successfully',
@@ -446,6 +476,9 @@ export class AuthService {
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
+
+      //check it user has account deletion request
+      await this.getUserAccDelReq(findUser.data.id);
 
       return {
         message: 'You have logged in successfully',
@@ -554,6 +587,9 @@ export class AuthService {
         live_status: userData.user.live_status,
       };
 
+      //check it user has account deletion request
+      await this.getUserAccDelReq(userData.user.id);
+
       return {
         message: 'You have logged in successfully',
         data,
@@ -642,6 +678,9 @@ export class AuthService {
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
+
+      //check it user has account deletion request
+      await this.getUserAccDelReq(findUser.data.id);
 
       return {
         message: 'You have logged in successfully',

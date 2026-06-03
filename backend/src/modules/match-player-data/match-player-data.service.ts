@@ -110,22 +110,10 @@ export class MatchPlayerDataService {
     }
   }
 
-  async findAllByUserId(
-    user_id: string,
-  ): Promise<{ data: MatchPlayerDataDocument[]; total: number }> {
+  async findAllByUserId(user_id: string): Promise<MatchPlayerDataDocument[]> {
     try {
-      const findMatchs = await this.matchPlayerDataRepo.findByUserId(
-        user_id,
-        undefined,
-        undefined,
-        true,
-      );
-
-      // console.log('findById', findMatch);
-
-      if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
-        return { data: [], total: 0 };
-      }
+      const findMatchs =
+        await this.matchPlayerDataRepo.findByUserIdAll(user_id);
 
       return findMatchs;
     } catch (error) {
@@ -643,6 +631,23 @@ export class MatchPlayerDataService {
       return {
         message: 'Player data deleted successfully',
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(user_id: string) {
+    try {
+      const findPlayerData = await this.findAllByUserId(user_id);
+
+      await Promise.all(
+        findPlayerData.map(async (match) => {
+          await this.deleteById(match.id);
+        }),
+      );
+
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;

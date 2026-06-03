@@ -5,9 +5,14 @@ import { UserModule } from '../user/user.module';
 import { MongooseModule } from '@nestjs/mongoose';
 import { TokenService } from './token.service';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
+import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
 
 @Module({
-  imports: [UserModule, forwardRef(() => PlayerlevelModule)],
+  imports: [
+    UserModule,
+    forwardRef(() => PlayerlevelModule),
+    DeleteAccReqModule,
+  ],
   controllers: [AuthController],
   providers: [AuthService, TokenService],
   exports: [AuthService, TokenService],

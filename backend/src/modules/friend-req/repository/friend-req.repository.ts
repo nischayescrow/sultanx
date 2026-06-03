@@ -34,6 +34,21 @@ export class FriendReqRepository {
     return await this.friendReqModel.findById(id);
   }
 
+  async findByUserId(user_id: string): Promise<FriendReqDocument[]> {
+    const docs = await this.friendReqModel.find({
+      $or: [
+        {
+          sender_id: user_id,
+        },
+        {
+          receiver_id: user_id,
+        },
+      ],
+    });
+
+    return docs;
+  }
+
   async getAllFriend(user_id: string): Promise<string[]> {
     const friends = await this.friendReqModel.find({
       $or: [
