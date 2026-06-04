@@ -8,12 +8,14 @@ import {
   Delete,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common';
 import { LevelProgressService } from './level-progress.service';
 import {
   CreateLevelProgressDto,
   UpdateLevelProgressDto,
 } from './dto/level-progress.dto';
+import type { Request } from 'express';
 
 @Controller('level-progress')
 export class LevelProgressController {
@@ -25,10 +27,10 @@ export class LevelProgressController {
     return this.levelProgressService.findById(id.trim());
   }
 
-  @Get('user/:id')
+  @Get('user/popup')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string) {
-    return this.levelProgressService.findByUserId(id);
+  recentPopUp(@Req() req: Request) {
+    return this.levelProgressService.getUserLevelPopUp(req.user.id);
   }
 
   @Post('create')

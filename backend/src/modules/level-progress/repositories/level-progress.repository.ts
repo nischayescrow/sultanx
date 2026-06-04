@@ -27,7 +27,9 @@ export class LevelProgressRepository {
   }
 
   async findByUserId(user_id: string): Promise<LevelProgressDocument[]> {
-    const findDocs = await this.levelProgressModel.find({ user_id });
+    const findDocs = await this.levelProgressModel
+      .find({ user_id })
+      .sort({ changed_at: -1 });
 
     return findDocs;
   }

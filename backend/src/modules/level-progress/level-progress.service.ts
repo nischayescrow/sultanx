@@ -12,12 +12,15 @@ import {
   UpdateLevelProgressDto,
 } from './dto/level-progress.dto';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
-import { LevelProgressDoc } from './types/level-progress.type';
+import {
+  LevelProgressDoc,
+  LevelProgressPopUp,
+} from './types/level-progress.type';
 import { UserService } from '../user/user.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { RewardService } from '../reward/reward.service';
 import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transaction.dto';
-import { RewardType } from '../reward/schemas/reward.schema';
+import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UserDocType } from '../user/types/user.type';
@@ -72,6 +75,31 @@ export class LevelProgressService {
         changed_at: doc.changed_at,
         reward_trnx_id: doc.reward_trnx_id,
       }));
+
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getUserLevelPopUp(user_id: string) {
+    try {
+      const findDocs = await this.levelProgressRepo.findByUserId(user_id);
+
+      const findReward = await this.rewardService.getRewardAndItem(
+        String(findDocs[0].reward_trnx_id),
+      );
+
+      const data: LevelProgressPopUp = {
+        current_level: findDocs[0].current_level,
+        reward_type:
+          findReward.reward.reward_type === RewardType.ITEM
+            ? (findReward.item?.type as ItemType)
+            : (findReward.reward.currency_type as RewardCurrType),
+        image_no: findReward.reward.image_no,
+        amt_text: `+${findReward.reward.quantity}`,
+      };
 
       return { data };
     } catch (error) {
