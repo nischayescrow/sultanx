@@ -20,7 +20,10 @@ import {
   fetchQuestionById,
   searchQuestions,
 } from "../features/feedback-question/services/feedback-question.service";
-import type { FeedbackQueDoc } from "../features/feedback-question/types/feedback-question.type";
+import type {
+  FeedbackQueDoc,
+  FeedbackQueFullDoc,
+} from "../features/feedback-question/types/feedback-question.type";
 import {
   AddQuestionSchema,
   EditQuestionSchema,
@@ -33,6 +36,8 @@ import Select from "@mui/material/Select";
 import MenuItem from "@mui/material/MenuItem";
 import { IoMdClose } from "react-icons/io";
 import { PaginationOption } from "../components/common/Constants";
+import TranslationsBox from "../components/ui/TranslationsBox";
+import type { LocalizedTextType } from "../types/common.type";
 
 const FeedbackQuestion = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -58,6 +63,7 @@ const FeedbackQuestion = () => {
     id: null,
   });
   const [fbOptions, setFbOptions] = useState<Record<number, string>>({});
+  const [fetchedDoc, setFetchedDoc] = useState<FeedbackQueFullDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -313,11 +319,26 @@ const FeedbackQuestion = () => {
       // console.log("fetchQuestion: ", fetchQuestion);
 
       if (fetchQuestion && fetchQuestion.data.data) {
-        editQueSetVal("question", fetchQuestion.data.data.question);
+        const Options: Record<number, string> = {};
+
+        if (fetchQuestion.data.data.options !== undefined) {
+          Object.entries(
+            fetchQuestion.data.data.options as Record<
+              number,
+              LocalizedTextType
+            >,
+          ).map(([key, val]) => {
+            Options[parseInt(key)] = val.en;
+          });
+        }
+
+        setFetchedDoc(fetchQuestion.data.data);
+
+        editQueSetVal("question", fetchQuestion.data.data.question.en);
         editQueSetVal("isActive", fetchQuestion.data.data.isActive);
         editQueSetVal("question_type", fetchQuestion.data.data.question_type);
-        editQueSetVal("options", fetchQuestion.data.data.options);
-        setFbOptions(fetchQuestion.data.data.options);
+        editQueSetVal("options", Options);
+        setFbOptions(Options);
       }
     }
     setFetchingQue(false);
@@ -775,6 +796,10 @@ const FeedbackQuestion = () => {
                         ? editQueError.question.message
                         : ""}
                     </p>
+
+                    <TranslationsBox
+                      data={fetchedDoc ? fetchedDoc.question : null}
+                    />
                   </>
                 )}
               />

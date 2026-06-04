@@ -13,8 +13,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
 import type {
+  BmpRewardResType,
   DailyRewardDoc,
   DailyRewardNewRow,
+  DayRewardResType,
+  RewardDayResType,
 } from "../features/daily-reward/daily-reward.type";
 import {
   addReward,
@@ -38,6 +41,7 @@ import { FormateDate, FormateDateFull } from "../utils/helperFunctions";
 import dayjs from "dayjs";
 import { PaginationOption } from "../components/common/Constants";
 import { FaCirclePlus } from "react-icons/fa6";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const DailyReward = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -62,6 +66,7 @@ const DailyReward = () => {
     actionType: null,
     id: null,
   });
+  const [fetchedDoc, setFetchedDoc] = useState<DailyRewardDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -436,12 +441,32 @@ const DailyReward = () => {
 
       if (fetchReward && fetchReward.data.data) {
         console.log("fetchRewards: ", fetchReward.data.data);
+        const fetchedRewards: DayRewardResType[] =
+          fetchReward.data.data.rewards.map((rwd: RewardDayResType) => {
+            const reward: DayRewardResType = {
+              date: rwd.date,
+              reward_ids: rwd.reward_ids,
+              reward_title_text: rwd.reward_title_text.en,
+              reward_amt_text: rwd.reward_amt_text.en,
+            };
 
+            if (rwd.bumper_reward) {
+              reward.bumper_reward = {
+                bmp_amt_text: rwd.bumper_reward.bmp_amt_text.en,
+                bmp_title_text: rwd.bumper_reward.bmp_title_text.en,
+                bumper_reward_ids: rwd.bumper_reward.bumper_reward_ids,
+              };
+            }
+
+            return reward;
+          });
+
+        setFetchedDoc(fetchReward.data.data);
         editRewardSetVal(`isActive`, fetchReward.data.data.isActive);
         editRewardSetVal(`displayName`, fetchReward.data.data.displayName);
         editRewardSetVal(`startDate`, fetchReward.data.data.startDate);
         editRewardSetVal(`endDate`, fetchReward.data.data.endDate);
-        editRewardSetVal(`rewards`, fetchReward.data.data.rewards);
+        editRewardSetVal(`rewards`, fetchedRewards);
       }
     }
     setFetchingReward(false);
@@ -1369,7 +1394,7 @@ const DailyReward = () => {
                       </div>
 
                       {/* Reward Ids */}
-                      <div className="w-full flex flex-col gap-y-2">
+                      <div className="w-full flex flex-col justify-center gap-y-2">
                         {rwd &&
                           rwd.reward_ids.map((_, rInx) => (
                             <div
@@ -1457,13 +1482,21 @@ const DailyReward = () => {
                                 />
                               </div>
 
-                              <p className="min-h-5 text-xs text-red-600">
+                              <p className="text-xs text-red-600">
                                 {editRewardError.rewards?.[inx]
                                   ?.reward_title_text
                                   ? editRewardError.rewards?.[inx]
                                       ?.reward_title_text?.message
                                   : ""}
                               </p>
+
+                              <TranslationsBox
+                                data={
+                                  fetchedDoc
+                                    ? fetchedDoc.rewards[inx].reward_title_text
+                                    : null
+                                }
+                              />
                             </>
                           )}
                         />
@@ -1489,12 +1522,19 @@ const DailyReward = () => {
                                 />
                               </div>
 
-                              <p className="min-h-5 text-xs text-red-600">
+                              <p className="text-xs text-red-600">
                                 {editRewardError.rewards?.[inx]?.reward_amt_text
                                   ? editRewardError.rewards?.[inx]
                                       ?.reward_amt_text?.message
                                   : ""}
                               </p>
+                              <TranslationsBox
+                                data={
+                                  fetchedDoc
+                                    ? fetchedDoc.rewards[inx].reward_amt_text
+                                    : null
+                                }
+                              />
                             </>
                           )}
                         />
@@ -1512,7 +1552,7 @@ const DailyReward = () => {
                     </div>
 
                     {/* Bumper Reward */}
-                    {(inx + 1) % 7 === 0 && (
+                    {(inx + 1) % 7 === 0 && rwd.bumper_reward && (
                       <div
                         key={`reward-day-${inx}`}
                         className="flex gap-x-4 mb-2"
@@ -1624,13 +1664,23 @@ const DailyReward = () => {
                                   />
                                 </div>
 
-                                <p className="min-h-5 text-xs text-red-600">
+                                <p className="text-xs text-red-600">
                                   {editRewardError.rewards?.[inx]?.bumper_reward
                                     ?.bmp_title_text
                                     ? editRewardError.rewards?.[inx]
                                         ?.bumper_reward?.bmp_title_text?.message
                                     : ""}
                                 </p>
+                                <TranslationsBox
+                                  data={
+                                    fetchedDoc
+                                      ? (
+                                          fetchedDoc.rewards[inx]
+                                            .bumper_reward as BmpRewardResType
+                                        ).bmp_title_text
+                                      : null
+                                  }
+                                />
                               </>
                             )}
                           />
@@ -1656,13 +1706,24 @@ const DailyReward = () => {
                                   />
                                 </div>
 
-                                <p className="min-h-5 text-xs text-red-600">
+                                <p className="text-xs text-red-600">
                                   {editRewardError.rewards?.[inx]?.bumper_reward
                                     ?.bmp_amt_text
                                     ? editRewardError.rewards?.[inx]
                                         ?.bumper_reward?.bmp_amt_text?.message
                                     : ""}
                                 </p>
+
+                                <TranslationsBox
+                                  data={
+                                    fetchedDoc
+                                      ? (
+                                          fetchedDoc.rewards[inx]
+                                            .bumper_reward as BmpRewardResType
+                                        ).bmp_amt_text
+                                      : null
+                                  }
+                                />
                               </>
                             )}
                           />

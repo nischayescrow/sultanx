@@ -43,7 +43,7 @@ export class FeedbackQuetionRepository {
   }
 
   async findByQuestion(que: string): Promise<FeedbackQuestionDocument | null> {
-    return await this.feedbackQuestionModel.findOne({ question: que });
+    return await this.feedbackQuestionModel.findOne({ question: { en: que } });
   }
 
   async search(

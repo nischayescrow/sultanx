@@ -184,7 +184,7 @@ export class RewardService {
     const prefix = 'driftgame:';
 
     const stream = this.redis.scanStream({
-      match: pattern,
+      match: prefix + pattern,
       count: 100,
     });
 

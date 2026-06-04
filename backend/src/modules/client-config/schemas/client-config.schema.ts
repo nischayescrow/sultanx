@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument } from 'mongoose';
 
@@ -14,8 +15,8 @@ export class UnderMaintenance {
   @Prop({ type: Boolean, required: true })
   upcomingStatus: boolean;
 
-  @Prop({ type: String, required: true })
-  message: string;
+  @Prop({ type: LocalizedText, required: true })
+  message: LocalizedText;
 }
 
 @Schema({

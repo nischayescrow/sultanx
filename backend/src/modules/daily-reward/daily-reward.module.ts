@@ -11,6 +11,7 @@ import { DailyRewardRepository } from './repository/daily-reward.repository';
 import { RewardProgressRepository } from './repository/reward-progress.repository copy';
 import { RewardProgressService } from './reward-progress.service';
 import { RewardModule } from '../reward/reward.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { RewardModule } from '../reward/reward.module';
       { name: RewardProgress.name, schema: RewardProgressSchema },
     ]),
     RewardModule,
+    LocalizationModule
   ],
   controllers: [DailyRewardController],
   providers: [

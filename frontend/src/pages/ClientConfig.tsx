@@ -28,6 +28,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import Switch from "@mui/material/Switch";
 import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const ClientConfig = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -51,6 +52,7 @@ const ClientConfig = () => {
     actionType: null,
     id: null,
   });
+  const [fetchedDoc, setFetchedDoc] = useState<ClientConfigDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -269,6 +271,7 @@ const ClientConfig = () => {
 
         console.log("fetchConfig: ", fetchConfig);
         if (fetchConfig && fetchConfig.data.data) {
+          setFetchedDoc(fetchConfig.data.data);
           editConfigSetVal(
             "clientBuildVersion",
             fetchConfig.data.data.clientBuildVersion,
@@ -287,7 +290,7 @@ const ClientConfig = () => {
           );
           editConfigSetVal(
             "message",
-            fetchConfig.data.data.underMaintenance.message,
+            fetchConfig.data.data.underMaintenance.message.en,
           );
         }
       }
@@ -486,8 +489,6 @@ const ClientConfig = () => {
               />
             </div>
 
-            <p className="text-lg font-bold">Under maintenance:</p>
-
             {/* Update Required */}
             <div className="mb-3 flex items-center gap-4">
               <p className="">Update Required: </p>
@@ -512,6 +513,8 @@ const ClientConfig = () => {
                 )}
               />
             </div>
+
+            <p className="text-lg font-bold">Under maintenance:</p>
 
             {/* Current Status */}
             <div className="mb-3 flex items-center gap-4">
@@ -575,6 +578,8 @@ const ClientConfig = () => {
                     <TextField
                       type="text"
                       fullWidth
+                      multiline
+                      minRows={3}
                       size="small"
                       label="Messsage"
                       variant="outlined"
@@ -671,8 +676,6 @@ const ClientConfig = () => {
                 />
               </div>
 
-              <p className="text-lg font-bold">Under maintenance:</p>
-
               {/* Update Required */}
               <div className="mb-3 flex items-center gap-4">
                 <p className="">Update Required: </p>
@@ -697,6 +700,8 @@ const ClientConfig = () => {
                   )}
                 />
               </div>
+
+              <p className="text-lg font-bold">Under maintenance:</p>
 
               {/* Current Status */}
               <div className="mb-3 flex items-center gap-4">
@@ -760,6 +765,8 @@ const ClientConfig = () => {
                       <TextField
                         type="text"
                         fullWidth
+                        multiline
+                        minRows={3}
                         size="small"
                         label="Messsage"
                         variant="outlined"
@@ -768,11 +775,20 @@ const ClientConfig = () => {
                         onChange={onChange}
                         disabled={adding}
                       />
-                      <p className="min-h-5 text-sm text-red-600">
+                      <p className="text-sm text-red-600">
                         {editConfigError.message
                           ? editConfigError.message.message
                           : ""}
                       </p>
+
+                      <TranslationsBox
+                        isMultiline={true}
+                        data={
+                          fetchedDoc
+                            ? fetchedDoc.underMaintenance.message
+                            : null
+                        }
+                      />
                     </>
                   )}
                 />

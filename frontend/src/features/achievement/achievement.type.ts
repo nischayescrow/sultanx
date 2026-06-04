@@ -1,10 +1,14 @@
-export interface PlayerLevelDoc {
+import type { LocalizedTextType } from "../../types/common.type";
+
+export interface AchmDocType {
   id: string;
-  level: number;
-  displayName: string;
-  xpToLevel: number;
+  name: LocalizedTextType;
+  game_mode: string | null;
+  requiredTask: LocalizedTextType;
+  requiredAmount: number;
   reward_id: string;
-  status: number;
-  createdAt?: Date;
-  updatedAt?: Date;
+  reward_name: string;
+  quantity: number;
+  createdAt: Date;
+  updatedAt: Date;
 }

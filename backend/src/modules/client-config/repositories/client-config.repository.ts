@@ -6,6 +6,7 @@ import {
   ClientConfigDocument,
 } from '../schemas/client-config.schema';
 import { UpdateClientConfigDto } from '../dto/update-config.dto';
+import { ClientConfigPayloadType } from '../types/client-config.type';
 
 @Injectable()
 export class ClientConfigRepository {
@@ -91,7 +92,7 @@ export class ClientConfigRepository {
 
   async update(
     id: string,
-    data: UpdateClientConfigDto,
+    data: Partial<ClientConfigPayloadType>,
   ): Promise<UpdateClientConfigDto | null> {
     return await this.clientConfigModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',

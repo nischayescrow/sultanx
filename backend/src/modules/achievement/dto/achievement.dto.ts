@@ -6,24 +6,19 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
-import { Types } from 'mongoose';
-import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
-import { Type } from 'class-transformer';
 
 export class CreateAchievementDto {
   @IsNotEmpty()
-  @ValidateNested()
-  @Type(() => CreateLocalizedTextDto)
-  name: CreateLocalizedTextDto;
+  @IsString()
+  name: string;
 
   @IsOptional()
   @IsString()
   game_mode?: string;
 
   @IsNotEmpty()
-  @ValidateNested()
-  @Type(() => CreateLocalizedTextDto)
-  requiredTask: CreateLocalizedTextDto;
+  @IsString()
+  requiredTask: string;
 
   @IsNotEmpty()
   @IsNumber()
@@ -31,7 +26,7 @@ export class CreateAchievementDto {
 
   @IsNotEmpty()
   @IsString()
-  reward_id: Types.ObjectId;
+  reward_id: string;
 }
 
 export class UpdateAchievementDto extends PartialType(CreateAchievementDto) {}

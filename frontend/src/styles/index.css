@@ -1,5 +1,7 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400..700&display=swap");
 @import "tailwindcss";
 
 @theme {
   --color-primary: #405189;
+  --font-noto-naskh: "Noto Naskh Arabic", sans-serif;
 }

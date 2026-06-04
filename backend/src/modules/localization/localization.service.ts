@@ -27,6 +27,8 @@ export class LocalizationService implements OnModuleInit {
 
   async translateText(text: string, lang: Language) {
     try {
+      if (!lang) return text;
+
       const result = await this.lara.translate(text, 'en', lang);
       return result.translation ?? text;
     } catch (error: any) {

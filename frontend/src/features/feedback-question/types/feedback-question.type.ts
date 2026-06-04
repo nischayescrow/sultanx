@@ -1,3 +1,5 @@
+import type { LocalizedTextType } from "../../../types/common.type";
+
 export interface FeedbackQueDoc {
   id: string;
   question: string;
@@ -6,4 +8,14 @@ export interface FeedbackQueDoc {
   isActive?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
+}
+
+export interface FeedbackQueFullDoc {
+  id: string;
+  question: LocalizedTextType;
+  question_type: number;
+  options: Record<number, LocalizedTextType>;
+  isActive: boolean;
+  createdAt: Date;
+  updatedAt: Date;
 }

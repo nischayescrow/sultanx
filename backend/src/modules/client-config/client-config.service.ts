@@ -10,15 +10,22 @@ import { CreateClientConfigDto } from './dto/create-config.dto';
 import { InjectModel } from '@nestjs/mongoose';
 import { ClientConfig } from './schemas/client-config.schema';
 import { ClientConfigRepository } from './repositories/client-config.repository';
-import { ClientConfigDataType } from './types/client-config.type';
+import {
+  ClientConfigDataType,
+  ClientConfigPayloadType,
+  ClientConfigResType,
+} from './types/client-config.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class ClientConfigService {
   constructor(
-    private readonly clientConfigRepo: ClientConfigRepository,
     @Inject(REDIS_CLIENT) private redis: Redis,
+    private readonly clientConfigRepo: ClientConfigRepository,
+    private readonly localService: LocalizationService,
   ) {
     console.log('Client configed initialized!!');
   }
@@ -129,12 +136,16 @@ export class ClientConfigService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data = findConfigs.data.map((config) => {
+      const data: ClientConfigResType[] = findConfigs.data.map((config) => {
         return {
           id: config.id,
           clientBuildVersion: config.clientBuildVersion,
           updateRequired: config.updateRequired,
-          underMaintenance: config.underMaintenance,
+          underMaintenance: {
+            currentStatus: config.underMaintenance.currentStatus,
+            upcomingStatus: config.underMaintenance.upcomingStatus,
+            message: config.underMaintenance.message.en,
+          },
           createdAt: config.createdAt,
           updatedAt: config.updatedAt,
         };
@@ -162,12 +173,16 @@ export class ClientConfigService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data = findConfigs.data.map((config) => {
+      const data: ClientConfigResType[] = findConfigs.data.map((config) => {
         return {
           id: String(config._id),
           clientBuildVersion: config.clientBuildVersion,
           updateRequired: config.updateRequired,
-          underMaintenance: config.underMaintenance,
+          underMaintenance: {
+            currentStatus: config.underMaintenance.currentStatus,
+            upcomingStatus: config.underMaintenance.upcomingStatus,
+            message: config.underMaintenance.message.en,
+          },
           createdAt: config.createdAt,
           updatedAt: config.updatedAt,
         };
@@ -199,7 +214,23 @@ export class ClientConfigService {
         );
       }
 
-      const created = await this.clientConfigRepo.create(createClientConfigDto);
+      const payload: ClientConfigPayloadType = {
+        clientBuildVersion: createClientConfigDto.clientBuildVersion,
+        updateRequired: createClientConfigDto.updateRequired,
+        underMaintenance: {
+          currentStatus: createClientConfigDto.underMaintenance.currentStatus,
+          upcomingStatus: createClientConfigDto.underMaintenance.upcomingStatus,
+          message: {
+            en: createClientConfigDto.underMaintenance.message,
+            ar: await this.localService.translateText(
+              createClientConfigDto.underMaintenance.message,
+              Language.ARABIC,
+            ),
+          },
+        },
+      };
+
+      const created = await this.clientConfigRepo.create(payload);
 
       if (created && created.underMaintenance.currentStatus) {
         await this.redis.sadd(
@@ -243,7 +274,9 @@ export class ClientConfigService {
       const oldMaintainanceStatus =
         findConfig.data.underMaintenance.currentStatus;
 
-      console.log('findConfig: ', findConfig);
+      // console.log('findConfig: ', findConfig);
+
+      const payload: Partial<ClientConfigPayloadType> = {};
 
       if (updateClientConfigDto.clientBuildVersion) {
         const dubConfig = await this.clientConfigRepo.findByBuildVer(
@@ -255,25 +288,49 @@ export class ClientConfigService {
             'Client config with same model already exist!',
           );
         }
+
+        payload.clientBuildVersion = updateClientConfigDto.clientBuildVersion;
+      }
+
+      if (updateClientConfigDto.updateRequired) {
+        payload.updateRequired = updateClientConfigDto.updateRequired;
       }
 
       if (updateClientConfigDto.underMaintenance) {
-        updateClientConfigDto.underMaintenance = Object.assign(
-          findConfig.data.underMaintenance,
-          updateClientConfigDto.underMaintenance,
-        );
+        const { message, ...rest } = updateClientConfigDto.underMaintenance;
+
+        if (message) {
+          const translatedMessage = await this.localService.translateText(
+            message,
+            Language.ARABIC,
+          );
+
+          payload.underMaintenance = Object.assign(
+            findConfig.data.underMaintenance,
+            {
+              ...rest,
+              message: {
+                en: message,
+                ar: translatedMessage,
+              },
+            },
+          );
+        } else {
+          payload.underMaintenance = Object.assign(
+            findConfig.data.underMaintenance,
+            {
+              ...rest,
+            },
+          );
+        }
       }
 
-      const updated = await this.clientConfigRepo.update(
-        id,
-        updateClientConfigDto,
-      );
+      const updated = await this.clientConfigRepo.update(id, payload);
 
       // Remove old value from redis
       this.redis.del(
         `masterClientConfig:version:${findConfig.data.clientBuildVersion}`,
       );
-
       this.redis.del(`masterClientConfig:id:${findConfig.data.id}`);
 
       // Under maintenance redis pub/sub event trigger

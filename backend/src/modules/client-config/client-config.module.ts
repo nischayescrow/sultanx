@@ -7,12 +7,14 @@ import {
   ClientConfigSchema,
 } from './schemas/client-config.schema';
 import { ClientConfigRepository } from './repositories/client-config.repository';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: ClientConfig.name, schema: ClientConfigSchema },
     ]),
+    LocalizationModule
   ],
   controllers: [ClientConfigController],
   providers: [ClientConfigService, ClientConfigRepository],

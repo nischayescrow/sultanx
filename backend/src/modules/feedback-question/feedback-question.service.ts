@@ -7,17 +7,27 @@ import {
 import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
-import { FeedbackQueDoc } from './types/feedbackQue.type';
+import {
+  FeedbackQueDoc,
+  FeedbackQueLocalDoc,
+  FeedbackQuePayload,
+} from './types/feedbackQue.type';
 import {
   CreateFeedbackQuestionDto,
   UpdateFeedbackQuestionDto,
 } from './dto/createFeedbackQue.dto';
+import { FeedbackQuestionDocument } from './schemas/feedbackQue.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizedTextType } from '../localization/types/localized.type';
+import { FeedbackDocType } from '../feedback/types/feedback.type';
 
 @Injectable()
 export class FeedbackQuestionService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly feedbackQuestionRepo: FeedbackQuetionRepository,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -74,7 +84,10 @@ export class FeedbackQuestionService {
     fulldoc: boolean = false,
   ) {
     try {
-      let findQuestion: any;
+      let findQuestion: { data: FeedbackQuestionDocument[]; total: number } = {
+        data: [],
+        total: 0,
+      };
 
       if (fulldoc) {
         findQuestion = await this.feedbackQuestionRepo.findAll(
@@ -94,26 +107,49 @@ export class FeedbackQuestionService {
         };
       } else {
         if (fulldoc) {
-          const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
-            id: que.id,
-            question: que.question,
-            question_type: que.question_type,
-            options: que.options,
-            isActive: que.isActive,
-            createdAt: que.createdAt,
-            updatedAt: que.updatedAt,
-          }));
+          const data: FeedbackQueLocalDoc[] = findQuestion.data.map(
+            (que: FeedbackQueDoc) => {
+              const options: Record<string, string> = {};
+
+              const feedbackQueData: FeedbackQueLocalDoc = {
+                id: que.id,
+                question: que.question.en,
+                question_type: que.question_type,
+                isActive: que.isActive,
+                createdAt: que.createdAt,
+                updatedAt: que.updatedAt,
+              };
+
+              if (que.options) {
+                Object.entries(que.options).map(([key, val]) => {
+                  options[key] = val.en;
+                });
+
+                feedbackQueData.options = options;
+              }
+
+              return feedbackQueData;
+            },
+          );
 
           return {
             data,
           };
         } else {
-          const data: FeedbackQueDoc[] = findQuestion.data.map((que) => ({
-            id: que.id,
-            question: que.question,
-            question_type: que.question_type,
-            options: que.options,
-          }));
+          const data: FeedbackQueLocalDoc[] = findQuestion.data.map((que) => {
+            const options: Record<string, string> = {};
+
+            Object.entries(que.options).map(([key, val]) => {
+              options[key] = val.en;
+            });
+
+            return {
+              id: que.id,
+              question: que.question.en,
+              question_type: que.question_type,
+              options,
+            };
+          });
 
           return {
             data,
@@ -142,15 +178,23 @@ export class FeedbackQuestionService {
           limit,
         };
       } else {
-        const data = findQuestion.data.map((que) => ({
-          id: que.id,
-          question: que.question,
-          question_type: que.question_type,
-          options: que.options,
-          isActive: que.isActive,
-          createdAt: que.createdAt,
-          updatedAt: que.updatedAt,
-        }));
+        const data: FeedbackQueLocalDoc[] = findQuestion.data.map((que) => {
+          const options: Record<string, string> = {};
+
+          Object.entries(que.options).map(([key, val]) => {
+            options[key] = val.en;
+          });
+
+          return {
+            id: que.id,
+            question: que.question.en,
+            question_type: que.question_type,
+            options,
+            isActive: que.isActive,
+            createdAt: que.createdAt,
+            updatedAt: que.updatedAt,
+          };
+        });
 
         return {
           data,
@@ -167,8 +211,6 @@ export class FeedbackQuestionService {
 
   async create(CreateFeedbackQuestionDto: CreateFeedbackQuestionDto) {
     try {
-      console.log('CreateFeedbackQuestionDto: ', CreateFeedbackQuestionDto);
-
       const findQuestion = await this.feedbackQuestionRepo.findByQuestion(
         CreateFeedbackQuestionDto.question,
       );
@@ -177,9 +219,36 @@ export class FeedbackQuestionService {
         throw new BadRequestException('Question already exist!');
       }
 
-      CreateFeedbackQuestionDto.isActive = true;
+      const payload: FeedbackQuePayload = {
+        isActive: CreateFeedbackQuestionDto.isActive ?? true,
+        question: {
+          en: CreateFeedbackQuestionDto.question,
+          ar: await this.localService.translateText(
+            CreateFeedbackQuestionDto.question,
+            Language.ARABIC,
+          ),
+        },
+        question_type: CreateFeedbackQuestionDto.question_type,
+        options: {},
+      };
 
-      await this.feedbackQuestionRepo.create(CreateFeedbackQuestionDto);
+      if (CreateFeedbackQuestionDto.options) {
+        await Promise.all(
+          Object.entries(CreateFeedbackQuestionDto.options).map(
+            async ([key, value]) => {
+              payload.options[key] = {
+                en: value,
+                ar: await this.localService.translateText(
+                  value,
+                  Language.ARABIC,
+                ),
+              };
+            },
+          ),
+        );
+      }
+
+      await this.feedbackQuestionRepo.create(payload);
 
       //remove data in redis
       await this.redis.del(`feedbackQueData:all`);
@@ -197,7 +266,7 @@ export class FeedbackQuestionService {
     id: string,
     updateFeedbackQuestionDto: UpdateFeedbackQuestionDto,
   ) {
-    console.log('updateFeedbackQuestionDto: ', updateFeedbackQuestionDto);
+    const payload: Partial<FeedbackQuePayload> = {};
 
     try {
       const findQuestion = await this.findById(id);
@@ -210,9 +279,45 @@ export class FeedbackQuestionService {
         if (findDoc && findDoc.id !== findQuestion.data.id) {
           throw new BadRequestException('Feedback question already exist!');
         }
+
+        payload.question = {
+          en: updateFeedbackQuestionDto.question,
+          ar: await this.localService.translateText(
+            updateFeedbackQuestionDto.question,
+            Language.ARABIC,
+          ),
+        };
       }
 
-      await this.feedbackQuestionRepo.update(id, updateFeedbackQuestionDto);
+      if (updateFeedbackQuestionDto.question_type) {
+        payload.question_type = updateFeedbackQuestionDto.question_type;
+      }
+
+      if (updateFeedbackQuestionDto.isActive !== undefined) {
+        payload.isActive = updateFeedbackQuestionDto.isActive;
+      }
+
+      if (updateFeedbackQuestionDto.options) {
+        const Options: Record<number, LocalizedTextType> = {};
+
+        await Promise.all(
+          Object.entries(updateFeedbackQuestionDto.options).map(
+            async ([key, value]) => {
+              Options[key] = {
+                en: value,
+                ar: await this.localService.translateText(
+                  value,
+                  Language.ARABIC,
+                ),
+              };
+            },
+          ),
+        );
+
+        payload.options = Options;
+      }
+
+      await this.feedbackQuestionRepo.update(id, payload);
 
       //remove data in redis
       await this.redis.del(`feedbackQueData:all`);
