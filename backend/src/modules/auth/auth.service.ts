@@ -327,7 +327,7 @@ export class AuthService {
         true,
       );
 
-      console.log('findUser: ', findUser);
+      // console.log('findUser: ', findUser);
 
       if (!findUser || !findUser.data) {
         throw new NotFoundException('User is not registered!');

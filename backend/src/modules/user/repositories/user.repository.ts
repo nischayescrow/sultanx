@@ -25,13 +25,13 @@ export class UserRepository {
   }
 
   async findByAuthId(auth_id: string, all: boolean = false) {
+    console.log('auth_id: string: ', auth_id);
+
     const findQuery = all
       ? {
           auth_id,
         }
-      : {
-          $and: [{ auth_id }, { acc_status: UserAccStatus.ACTIVE }],
-        };
+      : { auth_id, acc_status: UserAccStatus.ACTIVE };
 
     const findUser = await this.userModel.findOne(findQuery);
 
