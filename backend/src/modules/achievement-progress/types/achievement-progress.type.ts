@@ -1,6 +1,7 @@
 import { ItemType } from '@/modules/item/schemas/item.schema';
 import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
 import { AchmtProgressDoc } from '../schemas/achievement-progress.schema';
+import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
 export interface UserAchivementsType {
   name: string;

@@ -19,6 +19,7 @@ import { SocketService } from '@/modules/socket/socket.service';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { UserService } from '@/modules/user/user.service';
 import { UserLiveStatus } from '@/modules/user/schemas/user.schema';
+import { RedisService } from '@/modules/redis/redis.service';
 
 export enum SocketStatus {
   DISCONNECTED = 'disconnected',
@@ -36,7 +37,8 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     @Inject(TokenService) private readonly tokenService: TokenService,
     @Inject(forwardRef(() => AuthService))
     private readonly authService: AuthService,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendService: FriendReqService,
     @Inject(forwardRef(() => SocketService))
@@ -104,7 +106,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       client.data.user = userData.user.id;
 
       // Only one socket connection per user allows if user connect with another socket/session we will end old one and start new one
-      const oldUserSocket = await this.redis.hget(
+      const oldUserSocket = await this.redisService.hget(
         `sessions:${client.data.user}`,
         'socket_id',
       );
@@ -118,7 +120,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       }
 
       // Add user to redis
-      await this.redis.hset(`sessions:${client.data.user}`, {
+      await this.redisService.hset(`sessions:${client.data.user}`, {
         socket_id: client.id,
         socketStatus: SocketStatus.CONNECTED,
         lastSeen: Date.now(),
@@ -161,7 +163,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         });
 
         //Clear Redis:userData
-        await this.redis.hdel(
+        await this.redisService.hdel(
           `sessions:${user_id}`,
           'socket_id',
           'socketStatus',
@@ -273,7 +275,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
               });
 
               //Clear Redis:userData
-              await this.redis.hdel(
+              await this.redisService.hdel(
                 `sessions:${usr}`,
                 'socket_id',
                 'socketStatus',

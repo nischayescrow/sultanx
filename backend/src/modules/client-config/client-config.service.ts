@@ -1,25 +1,29 @@
 import {
   BadRequestException,
+  forwardRef,
   Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { ClientConfigRepository } from './repositories/client-config.repository';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import { ClientConfigDataType } from './types/client-cnofig.types';
+import { ClientConfigResType } from './types/client-cnofig.types';
+import { RedisService } from '../redis/redis.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizationService } from '../localization/localization.service';
 
 @Injectable()
 export class ClientConfigService {
   constructor(
     private readonly clientConfigRepo: ClientConfigRepository,
-    @Inject(REDIS_CLIENT) private redis: Redis,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
-  async findByVersion(version: number) {
+  async findByVersion(version: number, lang: Language) {
     try {
       //Get user from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `masterClientConfig:${version}`,
       );
 
@@ -40,20 +44,21 @@ export class ClientConfigService {
         throw new NotFoundException('Client config do not found!');
       }
 
-      const data: ClientConfigDataType = {
+      const data: ClientConfigResType = {
         id: findConfig.id,
         clientBuildVersion: findConfig.clientBuildVersion,
         updateRequired: findConfig.updateRequired,
-        underMaintenance: findConfig.underMaintenance,
+        underMaintenance: {
+          currentStatus: findConfig.underMaintenance.currentStatus,
+          message: await this.localService.translate(
+            findConfig.underMaintenance.message,
+          ),
+          upcomingStatus: findConfig.underMaintenance.currentStatus,
+        },
       };
 
       //Store user data in redis for 4 hr
-      await this.redis.set(
-        `masterClientConfig:${version}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`masterClientConfig:${version}`, data);
 
       return {
         data,

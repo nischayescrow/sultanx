@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -14,8 +15,8 @@ export enum RewardCurrType {
 
 @Schema({ _id: false })
 export class RewardCurrency {
-  @Prop({ type: String, required: true })
-  name: string;
+  @Prop({ type: LocalizedText, required: true })
+  name: LocalizedText;
 
   @Prop({ type: String, enum: RewardCurrType, required: true })
   type: RewardCurrType;
@@ -27,9 +28,9 @@ export class RewardCurrency {
 })
 export class Reward {
   @Prop({ type: Number, enum: RewardType, required: true })
-  reward_type: number;
+  reward_type: RewardType;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'RewardItem', required: false })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Item', required: false })
   item_id?: Types.ObjectId;
 
   @Prop({ type: RewardCurrency, required: false })

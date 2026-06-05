@@ -16,6 +16,7 @@ import { RewardModule } from '../reward/reward.module';
 import { ItemModule } from '../item/item.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { LocalizationModule } from '../localization/localization.module';
     ItemModule,
     GameSettingModule,
     LocalizationModule,
+    RedisModule,
   ],
   controllers: [AchievementProgressController],
   providers: [AchievementProgressService, AchmtProgressRepository],

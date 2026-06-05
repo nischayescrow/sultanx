@@ -5,11 +5,15 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Reward, RewardSchema } from './schemas/reward.schema';
 import { RewardRepository } from './repositories/reward.repository';
 import { ItemModule } from '../item/item.module';
+import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Reward.name, schema: RewardSchema }]),
     ItemModule,
+    RedisModule,
+    LocalizationModule,
   ],
   controllers: [RewardController],
   providers: [RewardService, RewardRepository],

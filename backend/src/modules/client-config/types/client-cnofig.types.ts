@@ -6,3 +6,14 @@ export interface ClientConfigDataType {
   updateRequired: number;
   underMaintenance: UnderMaintenance;
 }
+
+export interface ClientConfigResType {
+  id: string;
+  clientBuildVersion: number;
+  updateRequired: number;
+  underMaintenance: {
+    currentStatus: boolean;
+    message: string;
+    upcomingStatus: boolean;
+  };
+}

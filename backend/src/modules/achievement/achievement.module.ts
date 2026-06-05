@@ -4,12 +4,16 @@ import { AchievementController } from './achievement.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Achievement, AchievementSchema } from './schemas/achievement.schema';
 import { AchievementRepository } from './repositories/achievement.repository';
+import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: Achievement.name, schema: AchievementSchema },
     ]),
+    RedisModule,
+    LocalizationModule,
   ],
   controllers: [AchievementController],
   providers: [AchievementService, AchievementRepository],

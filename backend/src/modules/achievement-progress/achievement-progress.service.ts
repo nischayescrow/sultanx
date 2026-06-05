@@ -19,8 +19,6 @@ import {
   CompletedAchmDoc,
   UserAchivementsType,
 } from './types/achievement-progress.type';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
 import { AchmtProgressDoc } from './schemas/achievement-progress.schema';
 import { MatchPlayerDataDocument } from '../match-player-data/schemas/match-players-data.schema';
 import { MatchHistoryService } from '../match-history/match-history.service';
@@ -31,11 +29,12 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { AchievementDocument } from '../achievement/schemas/achievement.schema';
 import { ItemType } from '../item/schemas/item.schema';
+import { RedisService } from '../redis/redis.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class AchievementProgressService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly achmtProgressRepo: AchmtProgressRepository,
     private readonly achmtService: AchievementService,
     @Inject(forwardRef(() => UserService))
@@ -48,11 +47,11 @@ export class AchievementProgressService {
     private readonly rewardService: RewardService,
     private readonly gameSettService: GameSettingService,
     private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string) {
     try {
-      console.log('findById', id);
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
@@ -62,7 +61,7 @@ export class AchievementProgressService {
       }
 
       //Get data from redis if exists
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `achievement-progress:${id}`,
       );
 
@@ -74,12 +73,7 @@ export class AchievementProgressService {
       const findDoc = await this.achmtProgressRepo.findById(id);
 
       // Store data in redis for 4 hr
-      await this.redis.set(
-        `achievement-progress:${id}`,
-        JSON.stringify(findDoc),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`achievement-progress:${id}`, findDoc);
 
       return { data: findDoc };
     } catch (error) {
@@ -118,8 +112,8 @@ export class AchievementProgressService {
 
       if (achievement_id === undefined) {
         //Get data from redis if exists
-        const getDataFromRedis = await this.redis.get(
-          `achievement-progress:user:${user_id}`,
+        const getDataFromRedis = await this.redisService.get(
+          `achievement-progress:user:${user_id}:lang:${userLang}`,
         );
 
         if (getDataFromRedis) {
@@ -149,18 +143,19 @@ export class AchievementProgressService {
 
           const getReward = await this.rewardService.getRewardAndItem(
             String(findAchmt.data.reward_id),
+            userLang,
           );
 
           const isItem = getReward.reward.reward_type === RewardType.ITEM;
 
           const isAchmExist = data.findIndex(
-            (achm) => achm.name === findAchmt.data.name,
+            (achm) => achm.name === findAchmt.data.name.en,
           );
 
           if (isAchmExist !== -1) {
             data[isAchmExist].achievements.push({
               reward_name: isItem
-                ? (getReward?.item?.name as string)
+                ? (getReward.item?.name as string)
                 : (getReward.reward.currency_name as string),
               reward_image_no: getReward.reward.image_no,
               progress: doc.progress,
@@ -170,7 +165,10 @@ export class AchievementProgressService {
             });
           } else {
             data.push({
-              name: findAchmt.data.name,
+              name: await this.localService.translate(
+                findAchmt.data.name,
+                userLang,
+              ),
               achievements: [
                 {
                   reward_name: isItem
@@ -183,7 +181,10 @@ export class AchievementProgressService {
                   isCurrent: false,
                 },
               ],
-              requiredTask: findAchmt.data.requiredTask,
+              requiredTask: await this.localService.translate(
+                findAchmt.data.requiredTask,
+                userLang,
+              ),
               achievement_type:
                 (getReward?.item?.type as ItemType) ??
                 getReward.reward.currency_type,
@@ -208,11 +209,9 @@ export class AchievementProgressService {
       });
 
       // Store data in redis for 4 hr
-      await this.redis.set(
-        `achievement-progress:user:${user_id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
+      await this.redisService.set(
+        `achievement-progress:user:${user_id}:lang:${userLang}`,
+        data,
       );
 
       return { data };
@@ -227,7 +226,7 @@ export class AchievementProgressService {
     achievement_id?: string,
   ): Promise<{ data: AchievementDocType[] }> {
     try {
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `achievement-progress:user_id:${user_id}`,
       );
 
@@ -240,11 +239,9 @@ export class AchievementProgressService {
       let findDoc = await this.achmtProgressRepo.findByUserId(user_id);
 
       // Store data in redis for 4 hr
-      await this.redis.set(
+      await this.redisService.set(
         `achievement-progress:user_id:${user_id}`,
-        JSON.stringify(findDoc),
-        'EX',
-        4 * 60 * 60,
+        findDoc,
       );
 
       if (achievement_id) {
@@ -295,6 +292,10 @@ export class AchievementProgressService {
         String(findAchmtProgress.data.achievement_id),
       );
 
+      const userLang = await this.gameSettService.getUserLang(
+        String(findAchmtProgress.data.user_id),
+      );
+
       if (updateAchmtProgressDto.user_id) {
         const findUser = await this.userService.findById(
           updateAchmtProgressDto.user_id,
@@ -328,12 +329,12 @@ export class AchievementProgressService {
       );
 
       // remove old data from redis
-      await this.redis.del(`achievement-progress:${id}`);
-      await this.redis.del(
+      await this.redisService.del(`achievement-progress:${id}`);
+      await this.redisService.del(
         `achievement-progress:user_id:${findAchmtProgress.data.user_id}`,
       );
-      await this.redis.del(
-        `achievement-progress:user:${findAchmtProgress.data.user_id}`,
+      await this.redisService.del(
+        `achievement-progress:user:${findAchmtProgress.data.user_id}:lang:${userLang}`,
       );
 
       return updated;
@@ -346,16 +347,19 @@ export class AchievementProgressService {
   async deleteById(id: string) {
     try {
       const findAchmtProgress = await this.findById(id);
+      const userLang = await this.gameSettService.getUserLang(
+        String(findAchmtProgress.data.user_id),
+      );
 
       const deleted = await this.achmtProgressRepo.delete(id);
 
       // remove old data from redis
-      await this.redis.del(`achievement-progress:${id}`);
-      await this.redis.del(
+      await this.redisService.del(`achievement-progress:${id}`);
+      await this.redisService.del(
         `achievement-progress:user_id:${findAchmtProgress.data.user_id}`,
       );
-      await this.redis.del(
-        `achievement-progress:user:${findAchmtProgress.data.user_id}`,
+      await this.redisService.del(
+        `achievement-progress:user:${findAchmtProgress.data.user_id}:lang:${userLang}`,
       );
 
       return deleted;
@@ -410,7 +414,10 @@ export class AchievementProgressService {
   async updateAchievement(matchData: MatchPlayerDataDocument) {
     let userAchieved: CompletedAchmDoc[] = [];
 
-    const addIntoAchieved = async (ach: AchievementDocument) => {
+    const addIntoAchieved = async (
+      ach: AchievementDocument,
+      lang: Language = Language.ENGLISH,
+    ) => {
       const reward = await this.rewardService.getRewardAndItem(
         String(ach.reward_id),
       );
@@ -418,8 +425,8 @@ export class AchievementProgressService {
       const isItem = reward.reward.reward_type === RewardType.ITEM;
 
       userAchieved.push({
-        achm_name: ach.name,
-        task: ach.requiredTask,
+        achm_name: await this.localService.translate(ach.name, lang),
+        task: await this.localService.translate(ach.requiredTask, lang),
         requireAmount: ach.requiredAmount,
         reward_name: isItem
           ? (reward?.item?.name as string)
@@ -444,6 +451,10 @@ export class AchievementProgressService {
       throw new NotFoundException('User do not found!');
     }
 
+    const userLang = await this.gameSettService.getUserLang(
+      String(matchData.user_id),
+    );
+
     const findMatch = await this.matchHistoryService.findById(
       String(matchData.match_id),
     );
@@ -467,7 +478,7 @@ export class AchievementProgressService {
 
       //<========== Win Duels: 1/10/50/200/500 ==========>
       const winDuelAchms = getAllAchievements.data.filter(
-        (achm) => achm.requiredTask === 'Win Duels',
+        (achm) => achm.requiredTask.en === 'Win Duels',
       );
 
       await Promise.all(
@@ -497,7 +508,7 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm);
+                await addIntoAchieved(achm, userLang);
               }
             }
           }),
@@ -506,7 +517,7 @@ export class AchievementProgressService {
       //<========== Win Row: 2/5/10/20/50 ==========>
       let matchWonInRow = 0;
       const winInRowAchms = getAllAchievements.data.filter(
-        (achm) => achm.requiredTask === 'Win in a Row',
+        (achm) => achm.requiredTask.en === 'Win in a Row',
       );
 
       getUserDDMatchs.some((mtc) => {
@@ -546,7 +557,7 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm);
+                await addIntoAchieved(achm, userLang);
               }
             }
           }),
@@ -568,7 +579,7 @@ export class AchievementProgressService {
         const mathcWininEl = getUserElMatchs.filter((mt) => mt.position === 1);
 
         const winElAchms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask === 'Win Elimination',
+          (achm) => achm.requiredTask.en === 'Win Elimination',
         );
 
         await Promise.all(
@@ -597,7 +608,7 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm);
+                await addIntoAchieved(achm, userLang);
               }
             }
           }),
@@ -607,7 +618,7 @@ export class AchievementProgressService {
       //<=========== Stay Top 2 (full match) ===========>
       if (matchData.stayTop2) {
         const stayTop2Achms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask === 'Stay Top 2 (full match)',
+          (achm) => achm.requiredTask.en === 'Stay Top 2 (full match)',
         );
 
         await Promise.all(
@@ -635,7 +646,7 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm);
+                await addIntoAchieved(achm, userLang);
               }
             }
           }),
@@ -651,7 +662,7 @@ export class AchievementProgressService {
       //<=========== Photo snaps ===========>
       if (matchData.photoSnaps) {
         const photoSnapAchms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask === 'Photo Snaps',
+          (achm) => achm.requiredTask.en === 'Photo Snaps',
         );
 
         await Promise.all(
@@ -682,7 +693,7 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm);
+                await addIntoAchieved(achm, userLang);
               }
             }
           }),
@@ -692,7 +703,7 @@ export class AchievementProgressService {
       //<=========== Micro challenges ===========>
       if (matchData.microChlWon > 0) {
         const microChlAchms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask === 'Win Micro Challenges',
+          (achm) => achm.requiredTask.en === 'Win Micro Challenges',
         );
 
         await Promise.all(
@@ -724,7 +735,7 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm);
+                await addIntoAchieved(achm, userLang);
               }
             }
           }),
@@ -734,7 +745,7 @@ export class AchievementProgressService {
       //<=========== Drift Points ===========>
       if (matchData.drift_score > 0) {
         const driftPointAchms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask === 'Drift Points',
+          (achm) => achm.requiredTask.en === 'Drift Points',
         );
 
         await Promise.all(
@@ -766,7 +777,7 @@ export class AchievementProgressService {
               );
 
               if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm);
+                await addIntoAchieved(achm, userLang);
               }
             }
           }),
@@ -777,7 +788,7 @@ export class AchievementProgressService {
     //<=========== Credits Earned (Lifetime) ===========>
     if (matchData.coins > 0) {
       const coinsAchms = getAllAchievements.data.filter(
-        (achm) => achm.requiredTask === 'Credits Earned (Lifetime)',
+        (achm) => achm.requiredTask.en === 'Credits Earned (Lifetime)',
       );
 
       await Promise.all(
@@ -809,7 +820,7 @@ export class AchievementProgressService {
             );
 
             if (updatedAchm.completedAt !== null) {
-              await addIntoAchieved(achm);
+              await addIntoAchieved(achm, userLang);
             }
           }
         }),

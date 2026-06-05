@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -6,16 +7,16 @@ import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 })
 export class BumperReward {
   @Prop({
-    type: String,
+    type: LocalizedText,
     required: true,
   })
-  bmp_title_text: string;
+  bmp_title_text: LocalizedText;
 
   @Prop({
-    type: String,
+    type: LocalizedText,
     required: true,
   })
-  bmp_amt_text: string;
+  bmp_amt_text: LocalizedText;
 
   @Prop({
     type: [SchemaTypes.ObjectId],
@@ -44,16 +45,16 @@ export class RewardDay {
   reward_ids: Types.ObjectId[];
 
   @Prop({
-    type: String,
+    type: LocalizedText,
     required: true,
   })
-  reward_title_text: string;
+  reward_title_text: LocalizedText;
 
   @Prop({
-    type: String,
+    type: LocalizedText,
     required: true,
   })
-  reward_amt_text: string;
+  reward_amt_text: LocalizedText;
 
   @Prop({
     type: BumperReward,

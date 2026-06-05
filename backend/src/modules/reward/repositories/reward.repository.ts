@@ -6,7 +6,6 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Reward, RewardDocument } from '../schemas/reward.schema';
-import { CreateRewardDto, UpdateRewardDto } from '../dto/reward.dto';
 
 @Injectable()
 export class RewardRepository {

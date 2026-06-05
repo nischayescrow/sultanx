@@ -15,7 +15,6 @@ import { UnderMaintenanceDoc } from './types/redis.type';
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private subscriber: Redis;
   private umInteralId?: NodeJS.Timeout;
-  private prevMaintenanceState: string[] = [];
 
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
@@ -76,86 +75,6 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         );
       }
     });
-
-    // Under maintenance fall back interval continously check redis "undermaintainance:list"
-    // this.umInteralId = setInterval(async () => {
-    //   console.log('UnderMaintenance-check running...');
-    //   const allUnderMaintenanceNow = await this.redis.smembers(
-    //     `undermaintainance:list`,
-    //   );
-
-    //   console.log('allUnderMaintenanceNow: ', allUnderMaintenanceNow);
-
-    //   if (allUnderMaintenanceNow.length > this.prevMaintenanceState.length) {
-    //     this.prevMaintenanceState = allUnderMaintenanceNow;
-
-    //     const newVer = allUnderMaintenanceNow.filter(
-    //       (v) => !this.prevMaintenanceState.includes(v),
-    //     );
-
-    //     console.log('newVer: ', newVer);
-
-    //     const newVerDoc = (await this.redis.hgetall(
-    //       `undermaintainance:version:${newVer}`,
-    //     )) as unknown as UnderMaintenanceDoc;
-
-    //     console.log('newVerDoc: ', newVerDoc);
-
-    //     if (
-    //       newVerDoc &&
-    //       Object.hasOwn(newVerDoc, 'isBroadcatedOnce') &&
-    //       !newVerDoc.isBroadcatedOnce
-    //     ) {
-    //       const maintainancePayload = {
-    //         clientBuildVersion: newVer,
-    //         isUnderMaintainance: true,
-    //         appliedAt: Date.now(),
-    //         isBroadcatedOnce: true,
-    //       };
-
-    //       console.log('Maintenance Broadcasted....!!');
-
-    //       this.socketGateway.server.emit(
-    //         'undermaintainance:status',
-    //         JSON.stringify(maintainancePayload),
-    //       );
-    //     }
-    //   } else if (
-    //     allUnderMaintenanceNow.length < this.prevMaintenanceState.length
-    //   ) {
-    //     this.prevMaintenanceState = allUnderMaintenanceNow;
-
-    //     const removedVer = this.prevMaintenanceState.filter(
-    //       (v) => !allUnderMaintenanceNow.includes(v),
-    //     );
-
-    //     await Promise.all(
-    //       removedVer.map(async (rv) => {
-    //         const removedVerDoc = (await this.redis.hgetall(
-    //           `undermaintainance:version:${rv}`,
-    //         )) as unknown as UnderMaintenanceDoc;
-
-    //         console.log('removedVerDoc: ', removedVerDoc);
-
-    //         if (!removedVerDoc || Object.entries(removedVerDoc).length <= 0) {
-    //           const maintainancePayload = {
-    //             clientBuildVersion: rv,
-    //             isUnderMaintainance: false,
-    //             removedAt: Date.now(),
-    //             isBroadcatedOnce: true,
-    //           };
-
-    //           console.log('Maintenance removal Broadcasted....!!');
-
-    //           this.socketGateway.server.emit(
-    //             'undermaintainance:status',
-    //             JSON.stringify(maintainancePayload),
-    //           );
-    //         }
-    //       }),
-    //     );
-    //   }
-    // }, 10000);
   }
 
   onModuleDestroy() {
@@ -173,5 +92,60 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   async unsubscribe(channel: string) {
     return await this.subscriber.unsubscribe(channel);
+  }
+
+  async get(key: string) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.get(key);
+  }
+
+  async set(key: string, data: any) {
+    if (!key || !data) return null;
+
+    return await this.redis.set(key, JSON.stringify(data), 'EX', 4 * 60 * 60);
+  }
+
+  async del(key: string) {
+    if (!key) return null;
+
+    return await this.redis.del(key);
+  }
+
+  async delPattern(pattern: string): Promise<void> {
+    const prefix = 'driftgame:';
+
+    const stream = this.redis.scanStream({
+      match: prefix + pattern,
+      count: 100,
+    });
+
+    for await (const keys of stream) {
+      if (!keys.length) continue;
+
+      const cleanKeys = keys.map((key: string) =>
+        key.startsWith(prefix) ? key.slice(prefix.length) : key,
+      );
+
+      await this.redis.unlink(...cleanKeys);
+    }
+  }
+
+  async hget(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.hget(key, arg);
+  }
+
+  async hset(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.hset(key, arg);
+  }
+
+  async hdel(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.hdel(key, arg);
   }
 }

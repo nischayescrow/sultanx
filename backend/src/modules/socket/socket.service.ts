@@ -9,7 +9,6 @@ import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { ClientConfigService } from '../client-config/client-config.service';
 import { SocketGateway, SocketStatus } from '@/common/gateway/socket.gateway';
-import { FriendReqModule } from '../friend-req/friend-req.module';
 import { FriendReqService } from '../friend-req/friend-req.service';
 
 @Injectable()
@@ -29,7 +28,10 @@ export class SocketService {
   ) {
     try {
       const findMaintainanceStatus =
-        await this.clientConfigService.findByVersion(payload.version);
+        await this.clientConfigService.findByVersion(
+          payload.version,
+          client.data.user,
+        );
 
       if (client)
         client.emit('undermaintainance:status', findMaintainanceStatus);

@@ -6,16 +6,20 @@ import { ItemService } from '../item/item.service';
 import { RewardType } from './schemas/reward.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class RewardService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly rewardRepo: RewardRepository,
     private readonly itemService: ItemService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
-  async findById(id: string) {
+  async findById(id: string, lang: Language = Language.ENGLISH) {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -24,7 +28,7 @@ export class RewardService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`rewardData:${id}`);
+      const getDataFromRedis = await this.redisService.get(`rewardData:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -40,9 +44,6 @@ export class RewardService {
       const data: RewardDocType = {
         id: findDoc.id,
         reward_type: findDoc.reward_type,
-        item_id: findDoc.item_id,
-        currency_name: findDoc.currency?.name,
-        currency_type: findDoc.currency?.type,
         image_no: findDoc.image_no,
         quantity: findDoc.quantity,
         isConsumable: findDoc.isConsumable,
@@ -53,13 +54,21 @@ export class RewardService {
         updatedAt: findDoc.updatedAt,
       };
 
+      if (findDoc.reward_type === RewardType.ITEM) {
+        data.item_id = findDoc.item_id;
+      } else if (
+        findDoc.reward_type === RewardType.CURRENCY &&
+        findDoc.currency
+      ) {
+        data.currency_name = await this.localService.translate(
+          findDoc.currency.name,
+          lang,
+        );
+        data.currency_type = findDoc.currency.type;
+      }
+
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `rewardData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`rewardData:${id}`, data);
 
       return { data };
     } catch (error) {
@@ -68,9 +77,12 @@ export class RewardService {
     }
   }
 
-  async getRewardAndItem(reward_id: string): Promise<GetRewardItemResType> {
+  async getRewardAndItem(
+    reward_id: string,
+    lang: Language = Language.ENGLISH,
+  ): Promise<GetRewardItemResType> {
     try {
-      const findReward = await this.findById(reward_id);
+      const findReward = await this.findById(reward_id, lang);
 
       if (findReward.data.reward_type === RewardType.ITEM) {
         const findItem = await this.itemService.findById(

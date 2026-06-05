@@ -1,18 +1,15 @@
-import { Injectable } from '@nestjs/common';
-import { I18nService } from 'nestjs-i18n';
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { LocalizedText } from './schema/localizedText.schema';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class LocalizationService {
-  constructor(private readonly i18n: I18nService) {}
+  constructor() {}
 
   async translate(
-    key: string,
-    lang: string = process.env.DEFAULT_LANGUAGE!,
-    args?: any,
-  ): Promise<string> {
-    return this.i18n.t(key, {
-      lang,
-      args,
-    });
+    fieldName: LocalizedText,
+    lang: Language = process.env.DEFAULT_LANGUAGE! as Language,
+  ) {
+    return fieldName[lang] ?? fieldName[process.env.DEFAULT_LANGUAGE!];
   }
 }
