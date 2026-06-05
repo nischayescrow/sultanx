@@ -4,14 +4,19 @@ import { isObjectIdOrHexString } from 'mongoose';
 import { removeUndefined } from '@/utils/helperFunctions';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
-import { ItemDoc } from './types/item.type';
+import { ItemDoc, ItemFullDoc, ItemPayload } from './types/item.type';
 import { CreateItemDto, UpdateItemDto } from './dto/item.dto';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class ItemService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly itemRepo: ItemRepository,
+    private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string) {
@@ -23,11 +28,11 @@ export class ItemService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`itemData:${id}`);
+      const getDataFromRedis = await this.redisService.get(`itemData:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: ItemDoc = JSON.parse(getDataFromRedis);
+        const data: ItemFullDoc = JSON.parse(getDataFromRedis);
 
         return {
           data,
@@ -36,7 +41,7 @@ export class ItemService {
 
       const findDoc = await this.itemRepo.findById(id);
 
-      const data: ItemDoc = {
+      const data: ItemFullDoc = {
         id: findDoc.id,
         name: findDoc.name,
         type: findDoc.type,
@@ -46,12 +51,7 @@ export class ItemService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `itemData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`itemData:${id}`, data);
 
       return { data };
     } catch (error) {
@@ -66,10 +66,10 @@ export class ItemService {
 
       const data: ItemDoc[] = findRewarditems.data.map((doc) => ({
         id: doc.id,
-        name: doc.name,
+        name: doc.name.en,
         type: doc.type,
         rarity: doc.rarity,
-        description: doc.description,
+        description: doc.description.en,
         isActive: doc.isActive,
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
@@ -93,10 +93,10 @@ export class ItemService {
 
       const data: ItemDoc[] = findRewarditems.data.map((doc) => ({
         id: doc.id,
-        name: doc.name,
+        name: doc.name.en,
         type: doc.type,
         rarity: doc.rarity,
-        description: doc.description,
+        description: doc.description.en,
         isActive: doc.isActive,
         createdAt: doc.createdAt,
         updatedAt: doc.updatedAt,
@@ -116,7 +116,30 @@ export class ItemService {
 
   async create(createItemDto: CreateItemDto) {
     try {
-      const created = await this.itemRepo.create(createItemDto);
+      const payload: ItemPayload = {
+        name: {
+          en: createItemDto.name,
+          ar: await this.localService.translateText(
+            createItemDto.name,
+            Language.ARABIC,
+          ),
+        },
+        type: createItemDto.type,
+        rarity: createItemDto.rarity,
+        isActive: createItemDto.isActive ?? false,
+      };
+
+      if (createItemDto.description) {
+        payload.description = {
+          en: createItemDto.description,
+          ar: await this.localService.translateText(
+            createItemDto.description,
+            Language.ARABIC,
+          ),
+        };
+      }
+
+      const created = await this.itemRepo.create(payload);
 
       return {
         message: 'Item Created successfully!',
@@ -150,7 +173,7 @@ export class ItemService {
     try {
       await this.findById(id);
 
-      updateItemDto = removeUndefined(updateItemDto);
+      const payload: Partial<ItemPayload> = {};
 
       if (updateItemDto.name) {
         const findItem = await this.itemRepo.findByName(updateItemDto.name);
@@ -158,14 +181,44 @@ export class ItemService {
         if (findItem && findItem.id !== findItem.id) {
           throw new BadRequestException('Item with give name already exist!');
         }
+
+        payload.name = {
+          en: updateItemDto.name,
+          ar: await this.localService.translateText(
+            updateItemDto.name,
+            Language.ARABIC,
+          ),
+        };
       }
 
-      await this.itemRepo.update(id, updateItemDto);
+      if (updateItemDto.description) {
+        payload.description = {
+          en: updateItemDto.description,
+          ar: await this.localService.translateText(
+            updateItemDto.description,
+            Language.ARABIC,
+          ),
+        };
+      }
+
+      if (updateItemDto.type) {
+        payload.type = updateItemDto.type;
+      }
+
+      if (updateItemDto.rarity) {
+        payload.rarity = updateItemDto.rarity;
+      }
+
+      if (updateItemDto.isActive !== undefined) {
+        payload.isActive = updateItemDto.isActive;
+      }
+
+      await this.itemRepo.update(id, payload);
 
       //remove data from redis
-      await this.redis.del(`itemData:${id}`);
-      await this.deleteRedisPattern('driftgame:dailyRewardData:*');
-      await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
+      await this.redisService.del(`itemData:${id}`);
+      await this.redisService.delPattern('dailyRewardData:*');
+      await this.redisService.delPattern('getDailyReward:user:*');
 
       return {
         message: 'Item updated successfully!',
@@ -183,9 +236,9 @@ export class ItemService {
       const deleted = await this.itemRepo.delete(id);
 
       //remove data from redis
-      await this.redis.del(`itemData:${id}`);
-      await this.deleteRedisPattern('driftgame:dailyRewardData:*');
-      await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
+      await this.redisService.del(`itemData:${id}`);
+      await this.redisService.delPattern('dailyRewardData:*');
+      await this.redisService.delPattern('getDailyReward:user:*');
 
       return {
         message: 'Item deleted successfully!',

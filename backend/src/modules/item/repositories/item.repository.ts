@@ -7,7 +7,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Item, ItemDocument } from '../schemas/item.schema';
-import { CreateItemDto, UpdateItemDto } from '../dto/item.dto';
+import { ItemPayload } from '../types/item.type';
 
 @Injectable()
 export class ItemRepository {
@@ -16,13 +16,17 @@ export class ItemRepository {
     private itemModel: Model<ItemDocument>,
   ) {}
 
-  async create(data: CreateItemDto): Promise<ItemDocument> {
+  async create(data: ItemPayload): Promise<ItemDocument> {
     const doc = new this.itemModel(data);
     return await doc.save();
   }
 
   async findByName(name: string): Promise<ItemDocument | null> {
-    const findDoc = await this.itemModel.findOne({ name });
+    const findDoc = await this.itemModel.findOne({
+      name: {
+        en: name,
+      },
+    });
 
     return findDoc ?? null;
   }
@@ -86,7 +90,7 @@ export class ItemRepository {
     };
   }
 
-  async update(id: string, data: UpdateItemDto): Promise<ItemDocument> {
+  async update(id: string, data: Partial<ItemPayload>): Promise<ItemDocument> {
     const updated = await this.itemModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
     });

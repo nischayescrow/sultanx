@@ -29,7 +29,9 @@ export class GameModeRepository {
 
   async findByName(name: string): Promise<GameModeDocument[] | null> {
     return await this.gameModeModel.find({
-      name,
+      name: {
+        en: name,
+      },
     });
   }
 

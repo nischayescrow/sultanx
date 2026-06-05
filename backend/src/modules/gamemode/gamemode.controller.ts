@@ -11,8 +11,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { GamemodeService } from './gamemode.service';
-import { CreateGameModeDto } from './dto/createGameMode.dto';
-import { UpdateGameModeDto } from './dto/updateGameMode.dto';
+import { CreateGameModeDto, UpdateGameModeDto } from './dto/createGameMode.dto';
 
 @Controller('admin/gamemode')
 export class GamemodeController {

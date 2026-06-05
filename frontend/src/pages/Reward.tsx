@@ -37,8 +37,12 @@ import {
   type AddMainRewardSchemaType,
   type EditMainRewardSchemaType,
 } from "../features/reward/schemas/reward.schema";
-import type { RewardDocType } from "../features/reward/reward.type";
+import type {
+  RewardDocType,
+  RewardFullDocType,
+} from "../features/reward/reward.type";
 import { CapitalizeIt } from "../utils/helperFunctions";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const Reward = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -63,6 +67,7 @@ const Reward = () => {
     actionType: null,
     id: null,
   });
+  const [fetchedDoc, setFetchedDoc] = useState<RewardFullDocType | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -394,7 +399,6 @@ const Reward = () => {
   }, [editRewardType]);
 
   const openEditDialog = async (item_id: string) => {
-    console.log("item_id: ", item_id);
     setFetchingReward(true);
     if (item_id) {
       const fetchItem = await fetchMainReward(item_id);
@@ -402,12 +406,17 @@ const Reward = () => {
       console.log("fetchItem: ", fetchItem);
 
       if (fetchItem && fetchItem.data.data) {
+        setFetchedDoc(fetchItem.data.data);
+
         editRewardSetVal("reward_type", fetchItem.data.data.reward_type);
 
         if (fetchItem.data.data.reward_type === 0) {
           editRewardSetVal("item_id", fetchItem.data.data.item_id);
         } else {
-          editRewardSetVal("currency_name", fetchItem.data.data.currency_name);
+          editRewardSetVal(
+            "currency_name",
+            fetchItem.data.data.currency_name.en,
+          );
           editRewardSetVal("currency_type", fetchItem.data.data.currency_type);
         }
 
@@ -1014,11 +1023,19 @@ const Reward = () => {
                           onChange={onChange}
                           disabled={adding}
                         />
-                        <p className="min-h-5 text-sm text-red-600">
+                        <p className="text-sm text-red-600">
                           {editRewardError.currency_name
                             ? editRewardError.currency_name.message
                             : ""}
                         </p>
+
+                        <TranslationsBox
+                          data={
+                            fetchedDoc && fetchedDoc.currency_name
+                              ? fetchedDoc.currency_name
+                              : null
+                          }
+                        />
                       </>
                     )}
                   />

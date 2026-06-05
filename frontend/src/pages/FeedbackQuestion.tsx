@@ -38,6 +38,7 @@ import { IoMdClose } from "react-icons/io";
 import { PaginationOption } from "../components/common/Constants";
 import TranslationsBox from "../components/ui/TranslationsBox";
 import type { LocalizedTextType } from "../types/common.type";
+import { FaTrash } from "react-icons/fa";
 
 const FeedbackQuestion = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -774,7 +775,7 @@ const FeedbackQuestion = () => {
             </div>
 
             {/* Question */}
-            <div className="mb-3">
+            <div className="mb-5">
               <Controller
                 name="question"
                 control={editQueControl}
@@ -791,7 +792,7 @@ const FeedbackQuestion = () => {
                       onChange={onChange}
                       disabled={adding}
                     />
-                    <p className="min-h-5 text-sm text-red-600">
+                    <p className="text-sm text-red-600">
                       {editQueError.question
                         ? editQueError.question.message
                         : ""}
@@ -839,11 +840,18 @@ const FeedbackQuestion = () => {
                                 onChange={onChange}
                                 disabled={adding}
                               />
-                              <p className="min-h-5 text-sm text-red-600">
+                              <p className="text-sm text-red-600">
                                 {editQueError?.options?.[op]
                                   ? editQueError?.options?.[op].message
                                   : ""}
                               </p>
+                              <TranslationsBox
+                                data={
+                                  fetchedDoc
+                                    ? fetchedDoc.options[parseInt(op)]
+                                    : null
+                                }
+                              />
                             </div>
                           )}
                         />
@@ -854,7 +862,7 @@ const FeedbackQuestion = () => {
                         disabled={adding}
                         className="-mt-5 p-2 cursor-pointer disabled:text-slate-300 disabled:cursor-default"
                       >
-                        <IoMdClose className="text-red-600 w-6 h-6" />
+                        <FaTrash className="text-red-600 text-lg" />
                       </button>
                     </li>
                   ))}

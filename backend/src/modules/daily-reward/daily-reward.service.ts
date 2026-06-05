@@ -21,6 +21,7 @@ import { RewardService } from '../reward/reward.service';
 import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class DailyRewardService {
@@ -28,6 +29,7 @@ export class DailyRewardService {
     private readonly dailyRewardRepo: DailyRewardRepository,
     private readonly rewardService: RewardService,
     private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
   ) {}
 
   // <====================== Daily rewards ======================>
@@ -436,8 +438,8 @@ export class DailyRewardService {
       await this.dailyRewardRepo.update(id, payload);
 
       //remove data from redis
-      await this.rewardService.deleteRedisPattern('dailyRewardData:*');
-      await this.rewardService.deleteRedisPattern('getDailyReward:user:*');
+      await this.redisService.delPattern('dailyRewardData:*');
+      await this.redisService.delPattern('getDailyReward:user:*');
 
       return {
         status: true,
