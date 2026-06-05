@@ -319,6 +319,7 @@ export class AuthService {
   }
 
   async loginWithEmail(emailLoginDto: EmailLoginDto): Promise<LoginUserRes> {
+    console.log('emailLoginDto: ', emailLoginDto);
     try {
       let findUser = await this.userService.findByAuthId(
         emailLoginDto.email,
@@ -326,8 +327,10 @@ export class AuthService {
         true,
       );
 
+      console.log('findUser: ', findUser);
+
       if (!findUser || !findUser.data) {
-        throw new BadRequestException('User is not registered!');
+        throw new NotFoundException('User is not registered!');
       }
 
       // console.log('findUser.data: ', findUser.data);
@@ -604,10 +607,7 @@ export class AuthService {
 
   async loginAsGuest(guestLoginDto: GuestLoginDto): Promise<LoginUserRes> {
     try {
-      let findUser = await this.userService.findByAuthId(
-        guestLoginDto.auth_id,
-        false,
-      );
+      let findUser = await this.userService.findByAuthId(guestLoginDto.auth_id);
 
       if (!findUser || !findUser.data) {
         // Create user

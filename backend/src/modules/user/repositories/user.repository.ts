@@ -27,7 +27,7 @@ export class UserRepository {
   async findByAuthId(auth_id: string, all: boolean = false) {
     const findQuery = all
       ? {
-          $and: [{ auth_id }],
+          auth_id,
         }
       : {
           $and: [{ auth_id }, { acc_status: UserAccStatus.ACTIVE }],

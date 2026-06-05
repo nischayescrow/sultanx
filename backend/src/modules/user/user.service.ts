@@ -391,6 +391,7 @@ export class UserService {
 
       //Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
+        console.log('User updated: ', updateUserDto);
         await this.levelProgressService.updatePlayerLevel(id);
       }
 
