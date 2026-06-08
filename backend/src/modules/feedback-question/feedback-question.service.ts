@@ -1,29 +1,25 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
-import { FeedbackQueDoc } from './types/feedbackQue.type';
+import { FeedbackQueDoc, FeedbackQueResDoc } from './types/feedbackQue.type';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class FeedbackQuestionService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly feedbackQuestionRepo: FeedbackQuetionRepository,
     private readonly gameSettService: GameSettingService,
+    private readonly redisService: RedisService,
     private readonly localeService: LocalizationService,
   ) {}
 
   async findById(id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`feedbackQueData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `feedbackQueData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -51,12 +47,7 @@ export class FeedbackQuestionService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `feedbackQueData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`feedbackQueData:${id}`, data);
 
       return {
         data,
@@ -72,18 +63,42 @@ export class FeedbackQuestionService {
       const userLang = await this.gameSettService.getUserLang(user_id);
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`feedbackQueData:all`);
+      const getDataFromRedis = await this.redisService.get(
+        `feedbackQueData:all:lang:${userLang}`,
+      );
 
       if (getDataFromRedis) {
-        let data: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
+        let cached: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
 
-        data = await Promise.all(
-          data.map(async (que) => ({
-            id: que.id ?? que._id,
-            question: que.question,
-            question_type: que.question_type,
-            options: que.options,
-          })),
+        const data: FeedbackQueResDoc[] = await Promise.all(
+          cached.map(async (que) => {
+            let Options: Record<number, string> = {};
+
+            if (que.options) {
+              Object.entries(que.options).map(async ([key, value]) => {
+                Options[parseInt(key)] = await this.localeService.translate(
+                  value,
+                  userLang,
+                );
+              });
+            }
+
+            const queData = {
+              id: que.id ?? que._id,
+              question: await this.localeService.translate(
+                que.question,
+                userLang,
+              ),
+              question_type: que.question_type,
+            };
+
+            return que.options
+              ? {
+                  ...queData,
+                  options: Options,
+                }
+              : queData;
+          }),
         );
 
         return {
@@ -101,20 +116,40 @@ export class FeedbackQuestionService {
         };
       } else {
         //Store data in redis for 4 hr
-        await this.redis.set(
-          `feedbackQueData:all`,
-          JSON.stringify(findQuestion.data),
-          'EX',
-          4 * 60 * 60,
+        await this.redisService.set(
+          `feedbackQueData:all:lang:${userLang}`,
+          findQuestion.data,
         );
 
-        const data: FeedbackQueDoc[] = await Promise.all(
-          findQuestion.data.map(async (que) => ({
-            id: que.id ?? que._id,
-            question: que.question,
-            question_type: que.question_type,
-            options: que.options,
-          })),
+        const data: FeedbackQueResDoc[] = await Promise.all(
+          findQuestion.data.map(async (que) => {
+            let Options: Record<number, string> = {};
+
+            if (que.options) {
+              Object.entries(que.options).map(async ([key, value]) => {
+                Options[parseInt(key)] = await this.localeService.translate(
+                  value,
+                  userLang,
+                );
+              });
+            }
+
+            const queData = {
+              id: que.id ?? que._id,
+              question: await this.localeService.translate(
+                que.question,
+                userLang,
+              ),
+              question_type: que.question_type,
+            };
+
+            return que.options
+              ? {
+                  ...queData,
+                  options: Options,
+                }
+              : queData;
+          }),
         );
 
         return {

@@ -3,7 +3,6 @@ import {
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
-import { PlayerRankArr } from '../schemas/user.schema';
 
 export interface UserDocType {
   id: string;

@@ -8,7 +8,6 @@ import {
 } from '@nestjs/common';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import {
-  PlayerRankArr,
   UserAccStatus,
   UserDocument,
   UserLiveStatus,
@@ -16,12 +15,13 @@ import {
 import * as bcrypt from 'bcrypt';
 import { SearchUserDocType, UserDocType } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
 import { isObjectIdOrHexString } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
-import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
+import {
+  DefaultGameSetting,
+  Language,
+} from '../game-setting/schemas/game-setting.schema';
 import { Server } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
@@ -38,12 +38,12 @@ import { MatchPlayerDataService } from '../match-player-data/match-player-data.s
 import { RankProgressService } from '../rank-progress/rank-progress.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepo: UserRepository,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => LeaderboardService))
@@ -76,6 +76,7 @@ export class UserService {
     private readonly recentPlayerService: RecentPlayerService,
     @Inject(forwardRef(() => RewardTransactionService))
     private readonly rewardTransactionService: RewardTransactionService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(
@@ -89,8 +90,14 @@ export class UserService {
         throw new BadRequestException('Invalid user id!');
       }
 
+      const userLang = await this.gameSettingService.getUserLang(id);
+
+      console.log('userLang: ', userLang);
+
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`userData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `userData:${id}:lang:${userLang}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -135,6 +142,13 @@ export class UserService {
         (findUser.totalXp - currLevel.requiredXp) /
         (findUser.level_target - currLevel.requiredXp);
 
+      const playerRankData = await this.playerRankService.findByRank(
+        findUser.rank,
+        userLang,
+      );
+
+      // console.log('playerRankData: ', playerRankData);
+
       let data: UserDocType = {
         id: findUser.id,
         first_name: findUser.first_name,
@@ -145,7 +159,7 @@ export class UserService {
         totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
-        rank_text: PlayerRankArr[findUser.rank],
+        rank_text: playerRankData.data.displayName,
         rank_id: findUser.rank,
         level: findUser.level,
         level_target: findUser.level_target,
@@ -156,18 +170,13 @@ export class UserService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `userData:${findUser.id}`,
-        JSON.stringify({
-          ...data,
-          auth_type: findUser.auth_type,
-          auth_id: findUser.auth_id,
-          auth_id_verified: findUser.auth_id_verified,
-          acc_status: findUser.acc_status,
-        }),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`userData:${id}:lang:${userLang}`, {
+        ...data,
+        auth_type: findUser.auth_type,
+        auth_id: findUser.auth_id,
+        auth_id_verified: findUser.auth_id_verified,
+        acc_status: findUser.acc_status,
+      });
 
       return { data };
     } catch (error) {
@@ -180,28 +189,35 @@ export class UserService {
     try {
       const findUsers = await this.userRepo.findAll();
 
-      const data: UserDocType[] = findUsers.map((usr) => {
-        return {
-          id: usr.id,
-          first_name: usr.first_name,
-          last_name: usr.last_name,
-          auth_id: usr.auth_id,
-          auth_id_verified: usr.auth_id_verified,
-          picture: usr.picture,
-          avatar_id: usr.avatar_id,
-          totalCoins: usr.totalCoins,
-          totalTickets: usr.totalTickets,
-          totalXp: usr.totalXp,
-          totalDriftScore: usr.totalDriftScore,
-          rank_text: PlayerRankArr[usr.rank],
-          rank_id: usr.rank,
-          level: usr.level,
-          level_target: usr.level_target,
-          tutorial_progress: usr.tutorial_progress,
-          acc_status: usr.acc_status,
-          live_status: usr.live_status,
-        };
-      });
+      const data: UserDocType[] = await Promise.all(
+        findUsers.map(async (usr) => {
+          const playerRankData = await this.playerRankService.findByRank(
+            usr.rank,
+            Language.ENGLISH,
+          );
+
+          return {
+            id: usr.id,
+            first_name: usr.first_name,
+            last_name: usr.last_name,
+            auth_id: usr.auth_id,
+            auth_id_verified: usr.auth_id_verified,
+            picture: usr.picture,
+            avatar_id: usr.avatar_id,
+            totalCoins: usr.totalCoins,
+            totalTickets: usr.totalTickets,
+            totalXp: usr.totalXp,
+            totalDriftScore: usr.totalDriftScore,
+            rank_text: playerRankData.data.displayName,
+            rank_id: usr.rank,
+            level: usr.level,
+            level_target: usr.level_target,
+            tutorial_progress: usr.tutorial_progress,
+            acc_status: usr.acc_status,
+            live_status: usr.live_status,
+          };
+        }),
+      );
 
       return { data };
     } catch (error) {
@@ -221,6 +237,13 @@ export class UserService {
       if (!findUser) {
         return { data: null };
       }
+
+      const userLang = await this.gameSettingService.getUserLang(findUser.id);
+
+      const playerRankData = await this.playerRankService.findByRank(
+        findUser.rank,
+        userLang,
+      );
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
         findUser.level - 1,
@@ -242,7 +265,7 @@ export class UserService {
         totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
-        rank_text: PlayerRankArr[findUser.rank],
+        rank_text: playerRankData.data.displayName,
         rank_id: findUser.rank,
         level: findUser.level,
         level_target: findUser.level_target,
@@ -253,16 +276,11 @@ export class UserService {
         live_status: findUser.live_status,
       };
 
-      //Store data in redis for 4 hr
-      await this.redis.set(
-        `userData:${findUser.id}`,
-        JSON.stringify({
-          ...data,
-          auth_type: findUser.auth_type,
-        }),
-        'EX',
-        4 * 60 * 60,
-      );
+      // Store data in redis for 4 hr
+      await this.redisService.set(`userData:${findUser.id}:lang:${userLang}`, {
+        ...data,
+        auth_type: findUser.auth_type,
+      });
 
       if (pass) data.password = findUser.password;
 
@@ -281,6 +299,8 @@ export class UserService {
     all: boolean = false,
   ) {
     try {
+      const userLang = await this.gameSettingService.getUserLang(user_id);
+
       const findUsers = await this.userRepo.search(
         user_id,
         text,
@@ -301,6 +321,11 @@ export class UserService {
             usr.id,
           );
 
+          const playerRankData = await this.playerRankService.findByRank(
+            usr.rank,
+            userLang,
+          );
+
           return {
             id: usr.id,
             first_name: usr.first_name,
@@ -308,7 +333,7 @@ export class UserService {
             picture: usr.picture,
             equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
             equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            rank_text: PlayerRankArr[usr.rank],
+            rank_text: playerRankData.data.displayName,
             rank_id: usr.rank,
             level: usr.level,
             live_status: usr.live_status,
@@ -387,7 +412,7 @@ export class UserService {
       }
 
       //remove data from redis
-      await this.redis.del(`userData:${updated.id}`);
+      await this.redisService.delPattern(`userData:${updated.id}`);
 
       //Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
@@ -541,6 +566,8 @@ export class UserService {
 
       console.log('========> User all data deleted successfully!!<========');
 
+      await this.redisService.delPattern(`userData:${user_id}`);
+
       return { ok: true };
     } catch (error) {
       console.log(error);
@@ -561,7 +588,7 @@ export class UserService {
       await Promise.all(
         getAllFriends.data.map(async (frn) => {
           if (frn.live_status === UserLiveStatus.ONLINE) {
-            const socket = await this.redis.hget(
+            const socket = await this.redisService.hget(
               `sessions:${frn.friend_id}`,
               'socket_id',
             );
@@ -588,7 +615,7 @@ export class UserService {
       throw new NotFoundException('User do not found!');
     }
 
-    const socket = await this.redis.hget(
+    const socket = await this.redisService.hget(
       `sessions:${user.data.id}`,
       'socket_id',
     );

@@ -26,8 +26,6 @@ export class GameSettingRepository {
   constructor(
     @InjectModel(GameSetting.name)
     private gameSettingModel: Model<GameSettingDocument>,
-    @Inject(forwardRef(() => UserService))
-    private readonly userService: UserService,
   ) {}
 
   async create(
@@ -49,17 +47,9 @@ export class GameSettingRepository {
         throw new BadRequestException('Invalid user_id!');
       }
 
-      const findUser = await this.userService.findById(String(user_id), true);
-
-      // console.log('findByUserId-findUser: ', findUser);
-
-      if (!findUser || !findUser.data) {
-        return null;
-      }
-
       const findSetting = await this.gameSettingModel.findOne(
         {
-          user_id: findUser.data.id,
+          user_id,
         },
         {
           _id: 1,

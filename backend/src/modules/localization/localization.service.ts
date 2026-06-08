@@ -6,10 +6,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 export class LocalizationService {
   constructor() {}
 
-  async translate(
-    fieldName: LocalizedText,
-    lang: Language = process.env.DEFAULT_LANGUAGE! as Language,
-  ) {
+  async translate(fieldName: LocalizedText, lang: Language) {
     return fieldName[lang] ?? fieldName[process.env.DEFAULT_LANGUAGE!];
   }
 }

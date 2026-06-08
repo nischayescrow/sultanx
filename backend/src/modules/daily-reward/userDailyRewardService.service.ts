@@ -24,6 +24,7 @@ import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { ItemType } from '../item/schemas/item.schema';
 import { BumperReward } from './schemas/daily-reward.schema';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class UserDailyRewardService {
@@ -55,18 +56,19 @@ export class UserDailyRewardService {
 
   async getDailyReward(user_id: string) {
     try {
-      // const userLang = await this.gameSettService.getUserLang(user_id);
+      const userLang = await this.gameSettService.getUserLang(user_id);
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(
-        `getDailyReward:user:${user_id}`,
+        `getDailyReward:user:${user_id}:lang:${userLang}`,
       );
 
       if (getDataFromRedis) {
         return JSON.parse(getDataFromRedis);
       }
 
-      const dailyRewards = await this.dailyRewardService.getActiveCycle();
+      const dailyRewards =
+        await this.dailyRewardService.getActiveCycle(userLang);
 
       // console.log('dailyRewards: ', JSON.stringify(dailyRewards));
 
@@ -80,6 +82,7 @@ export class UserDailyRewardService {
             rw.reward_ids.map(async (r) => {
               const findReward = await this.rewardService.getRewardAndItem(
                 String(r),
+                userLang,
               );
 
               const isItem = findReward.reward.reward_type === RewardType.ITEM;
@@ -113,43 +116,49 @@ export class UserDailyRewardService {
         }),
       );
 
-      const bumperReward = dailyRewards.data.rewards[
-        dailyRewards.data.rewards.length - 1
-      ].bumper_reward as BumperReward;
+      let bumper_rewards: UserDailyBmpRewardsType | null = null;
+      const bumperReward =
+        dailyRewards.data.rewards[dailyRewards.data.rewards.length - 1]
+          .bumper_reward;
 
-      let bumperRewardsInfo: DailyRewardsInfoType[] =
-        bumperReward.bumper_reward_ids
-          ? await Promise.all(
-              bumperReward.bumper_reward_ids.map(async (brw) => {
-                const findReward = await this.rewardService.getRewardAndItem(
-                  String(brw),
-                );
+      console.log('bumperReward: ', bumperReward);
 
-                return {
-                  reward_type:
-                    findReward.reward.reward_type === RewardType.CURRENCY
-                      ? (findReward.reward.currency_type as RewardCurrType)
-                      : (findReward.item?.type as ItemType),
-                  image_no: findReward.reward.image_no,
-                };
-              }),
-            )
-          : [];
+      if (bumperReward) {
+        let bumperRewardsInfo: DailyRewardsInfoType[] =
+          bumperReward.bumper_reward_ids
+            ? await Promise.all(
+                bumperReward.bumper_reward_ids.map(async (brw) => {
+                  const findReward = await this.rewardService.getRewardAndItem(
+                    String(brw),
+                    userLang,
+                  );
 
-      // console.log('bumperRewardsInfo: ', bumperRewardsInfo);
+                  return {
+                    reward_type:
+                      findReward.reward.reward_type === RewardType.CURRENCY
+                        ? (findReward.reward.currency_type as RewardCurrType)
+                        : (findReward.item?.type as ItemType),
+                    image_no: findReward.reward.image_no,
+                  };
+                }),
+              )
+            : [];
 
-      const bumper_rewards: UserDailyBmpRewardsType = {
-        reward_title_text: bumperReward.bmp_title_text,
-        rewards: bumperRewardsInfo,
-        reward_amt_text: bumperReward.bmp_amt_text,
-        isClaimed: dailyProgress.data.claimState.bumper_reward_claimed,
-      };
+        // console.log('bumperRewardsInfo: ', bumperRewardsInfo);
 
-      // console.log('bumper_rewards: ', bumper_rewards);
+        bumper_rewards = {
+          reward_title_text: bumperReward.bmp_title_text,
+          rewards: bumperRewardsInfo,
+          reward_amt_text: bumperReward.bmp_amt_text,
+          isClaimed: dailyProgress.data.claimState.bumper_reward_claimed,
+        };
+      }
+
+      console.log('bumper_rewards: ', bumper_rewards);
 
       //Store data in redis for 4 hr
       await this.redis.set(
-        `getDailyReward:user:${user_id}`,
+        `getDailyReward:user:${user_id}:lang:${userLang}`,
         JSON.stringify({
           data,
           bumper_rewards,
@@ -169,6 +178,7 @@ export class UserDailyRewardService {
   }
 
   async claimReward(user_id: string, isBumper: boolean = false) {
+    const userLang = await this.gameSettService.getUserLang(user_id);
     const userProgress = await this.rewardProgressService.findByUserId(user_id);
     let reward_date: Date = new Date(Date.now());
 
@@ -202,14 +212,16 @@ export class UserDailyRewardService {
     let getRewardIds: string[] = [];
 
     if (isBumper) {
-      const getBumperReward = await this.dailyRewardService.findBumperReward();
+      const getBumperReward =
+        await this.dailyRewardService.findBumperReward(userLang);
 
-      getRewardIds = getBumperReward.bumper_reward.bumper_reward_ids?.map(
+      getRewardIds = getBumperReward?.bumper_reward?.bumper_reward_ids?.map(
         (brId) => String(brId),
       ) as string[];
     } else {
       const getDailyRewardData = await this.dailyRewardService.findByDay(
         userProgress.data.currentDay as number,
+        Language.ENGLISH,
       );
 
       getRewardIds = getDailyRewardData.reward_ids.map((rwId) => String(rwId));
@@ -219,7 +231,10 @@ export class UserDailyRewardService {
     //Fetching rewards data
     const rewardsData = await Promise.all(
       getRewardIds.map(async (rwdId) => {
-        const findReward = await this.rewardService.getRewardAndItem(rwdId);
+        const findReward = await this.rewardService.getRewardAndItem(
+          rwdId,
+          Language.ENGLISH,
+        );
         return findReward;
       }),
     );

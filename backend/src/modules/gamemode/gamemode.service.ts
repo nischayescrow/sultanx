@@ -1,22 +1,31 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { GameModeRepository } from './gamemode.repository';
-import { GameModeDoc, GameModeFindAllResType } from './types/gamemode.type';
+import {
+  GameModeDoc,
+  GameModeFindAllResType,
+  GameModeResDoc,
+} from './types/gamemode.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
 
 @Injectable()
 export class GamemodeService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly gameModeRepo: GameModeRepository,
     private readonly gamesettService: GameSettingService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string, all: boolean = false) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`gameModeData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `gameModeData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -46,12 +55,7 @@ export class GamemodeService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `gameModeData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`gameModeData:${id}`, data);
 
       return {
         data,
@@ -98,27 +102,20 @@ export class GamemodeService {
     limit: number = 10,
     page: number = 0,
     all: boolean = false,
-    user_id?: string,
+    user_id: string,
   ): Promise<GameModeFindAllResType> {
     try {
-      console.log('user_id: ', user_id);
-
-      const userLang = user_id
-        ? await this.gamesettService.getUserLang(user_id)
-        : null;
+      const userLang = await this.gamesettService.getUserLang(user_id);
 
       //Get data from redis if exist,
       // ======> if game mode is more then 10 we have change here in redis <======
-      const getDataFromRedis = await this.redis.get(`gameModeData:all`);
+      const getDataFromRedis = await this.redisService.get(
+        `gameModeData:all:lang:${userLang}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const cached: {
-          data: Partial<GameModeDoc>[];
-          total: number;
-          page: number;
-          limit: number;
-        } = JSON.parse(getDataFromRedis);
+        const cached: GameModeFindAllResType = JSON.parse(getDataFromRedis);
 
         return cached;
       }
@@ -130,36 +127,24 @@ export class GamemodeService {
       if (!findGameModes || findGameModes.total <= 0) {
         throw new NotFoundException('Game mode do not found!');
       } else {
-        let data: Partial<GameModeDoc>[] = findGameModes.modes.map((md) => ({
-          id: md.id,
-          name: md.name,
-          identity: md.identity,
-          purpose: md.purpose,
-          map: md.map,
-          players: md.players,
-        }));
-
-        //Store data in redis for 4 hr
-        await this.redis.set(
-          `gameModeData:all`,
-          JSON.stringify({
-            data,
-            total: findGameModes.total,
-            page,
-            limit,
-          }),
-          'EX',
-          4 * 60 * 60,
+        let data: GameModeResDoc[] = await Promise.all(
+          findGameModes.modes.map(async (md) => ({
+            id: md.id,
+            name: await this.localService.translate(md.name, userLang),
+            identity: md.identity,
+            purpose: await this.localService.translate(md.purpose, userLang),
+            map: md.map,
+            players: md.players,
+          })),
         );
 
-        if (!userLang) {
-          return {
-            data,
-            total: findGameModes.total,
-            page,
-            limit,
-          };
-        }
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameModeData:all:lang:${userLang}`, {
+          data,
+          total: findGameModes.total,
+          page,
+          limit,
+        });
 
         return {
           data,

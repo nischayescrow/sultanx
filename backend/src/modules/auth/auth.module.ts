@@ -6,12 +6,16 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { TokenService } from './token.service';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
+import { PlayerRankModule } from '../player-rank/player-rank.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
     UserModule,
     forwardRef(() => PlayerlevelModule),
     DeleteAccReqModule,
+    PlayerRankModule,
+    RedisModule
   ],
   controllers: [AuthController],
   providers: [AuthService, TokenService],

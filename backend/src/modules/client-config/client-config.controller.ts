@@ -1,6 +1,13 @@
-import { Controller, Get, HttpCode, HttpStatus, Param } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Req,
+} from '@nestjs/common';
 import { ClientConfigService } from './client-config.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
+import type { Request } from 'express';
 
 @Controller('client-config')
 export class ClientConfigController {
@@ -8,7 +15,7 @@ export class ClientConfigController {
 
   @Get('get/version/:version')
   @HttpCode(HttpStatus.OK)
-  async findByVersion(@Param('version') version: number, lang: Language) {
-    return await this.clientConfigService.findByVersion(version, lang);
+  async findByVersion(@Param('version') version: number, @Req() req: Request) {
+    return await this.clientConfigService.findByVersion(version, req.user.id);
   }
 }

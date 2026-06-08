@@ -6,6 +6,7 @@ import { Leaderboard, LeaderboardSchema } from './schemas/leaderboard.schema';
 import { UserModule } from '../user/user.module';
 import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { GamemodeModule } from '../gamemode/gamemode.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
     ]),
     forwardRef(() => UserModule),
     GamemodeModule,
+    GameSettingModule,
   ],
   controllers: [LeaderboardController],
   providers: [LeaderboardService, LeaderboardRepository],

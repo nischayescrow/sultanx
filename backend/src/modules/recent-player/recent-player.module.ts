@@ -10,6 +10,7 @@ import { RecentPlayerRepository } from './repositories/recent-player.repository'
 import { UserModule } from '../user/user.module';
 import { FriendReqModule } from '../friend-req/friend-req.module';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -19,6 +20,7 @@ import { PlayerInventoryModule } from '../player-inventory/player-inventory.modu
     forwardRef(() => UserModule),
     forwardRef(() => FriendReqModule),
     forwardRef(() => PlayerInventoryModule),
+    forwardRef(() => RedisModule),
   ],
   controllers: [RecentPlayerController],
   providers: [RecentPlayerService, RecentPlayerRepository],

@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { RewardService } from './reward.service';
 import { RewardController } from './reward.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -12,7 +12,7 @@ import { LocalizationModule } from '../localization/localization.module';
   imports: [
     MongooseModule.forFeature([{ name: Reward.name, schema: RewardSchema }]),
     ItemModule,
-    RedisModule,
+    forwardRef(() => RedisModule),
     LocalizationModule,
   ],
   controllers: [RewardController],

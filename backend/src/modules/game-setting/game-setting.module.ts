@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { GameSetting, GameSettingSchema } from './schemas/game-setting.schema';
 import { GameSettingRepository } from './repositories/game-setting.repository';
 import { UserModule } from '../user/user.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { UserModule } from '../user/user.module';
       { name: GameSetting.name, schema: GameSettingSchema },
     ]),
     forwardRef(() => UserModule),
+    forwardRef(() => RedisModule),
   ],
   controllers: [GameSettingController],
   providers: [GameSettingService, GameSettingRepository],

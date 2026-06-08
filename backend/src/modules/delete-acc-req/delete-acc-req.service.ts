@@ -67,6 +67,8 @@ export class DeleteAccReqService {
         throw new NotFoundException('Request do not found!');
       }
 
+      console.log('findDoc: ', findDoc);
+
       return findDoc;
     } catch (error) {
       console.log(error);

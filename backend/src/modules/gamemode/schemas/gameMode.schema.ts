@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
+import { LocalizedText } from '../../localization/schema/localizedText.schema';
 
 export enum GameModeStatus {
   NOTACTIVE = 0,
@@ -12,14 +13,14 @@ export enum GameModeStatus {
   timestamps: true,
 })
 export class GameMode {
-  @Prop({ type: String, required: true, unique: true, trim: true })
-  name: string;
+  @Prop({ type: LocalizedText, required: true, unique: true })
+  name: LocalizedText;
 
   @Prop({ type: String, required: true, trim: true })
   identity: string;
 
-  @Prop({ type: String, required: true, trim: true })
-  purpose: string;
+  @Prop({ type: LocalizedText, required: true })
+  purpose: LocalizedText;
 
   @Prop({ type: String, required: false, trim: true })
   map: string;
@@ -32,7 +33,7 @@ export class GameMode {
     enum: GameModeStatus,
     default: GameModeStatus.NOTACTIVE,
   })
-  status: number;
+  status: GameModeStatus;
 
   createdAt: Date;
   updatedAt: Date;

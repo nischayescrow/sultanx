@@ -37,6 +37,7 @@ import { RewardService } from '../reward/reward.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 import { ItemType } from '../item/schemas/item.schema';
 import { PlayerRankConfig } from '../player-rank/player-rank.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -562,7 +563,10 @@ export class PlayerInventoryService {
       if (DEFAULT_ASSETS.length >= 1) {
         await Promise.all(
           DEFAULT_ASSETS.map(async (asset) => {
-            const findReward = await this.rewardService.getRewardAndItem(asset);
+            const findReward = await this.rewardService.getRewardAndItem(
+              asset,
+              Language.ENGLISH,
+            );
 
             await this.rewardTrxnService.create({
               user_id,

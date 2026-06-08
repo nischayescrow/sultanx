@@ -1,11 +1,18 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
-import { GetRewardItemResType, RewardDocType } from './types/reward.type';
+import {
+  GetRewardItemResType,
+  RewardDocType,
+  RewardResDocType,
+} from './types/reward.type';
 import { ItemService } from '../item/item.service';
 import { RewardType } from './schemas/reward.schema';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -15,11 +22,12 @@ export class RewardService {
   constructor(
     private readonly rewardRepo: RewardRepository,
     private readonly itemService: ItemService,
+    @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
   ) {}
 
-  async findById(id: string, lang: Language = Language.ENGLISH) {
+  async findById(id: string, lang: Language) {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -28,11 +36,13 @@ export class RewardService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(`rewardData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `rewardData:${id}:lang:${lang}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: RewardDocType = JSON.parse(getDataFromRedis);
+        const data: RewardResDocType = JSON.parse(getDataFromRedis);
 
         return {
           data,
@@ -41,7 +51,7 @@ export class RewardService {
 
       const findDoc = await this.rewardRepo.findById(id);
 
-      const data: RewardDocType = {
+      const data: RewardResDocType = {
         id: findDoc.id,
         reward_type: findDoc.reward_type,
         image_no: findDoc.image_no,
@@ -55,7 +65,7 @@ export class RewardService {
       };
 
       if (findDoc.reward_type === RewardType.ITEM) {
-        data.item_id = findDoc.item_id;
+        data.item_id = String(findDoc.item_id);
       } else if (
         findDoc.reward_type === RewardType.CURRENCY &&
         findDoc.currency
@@ -68,7 +78,7 @@ export class RewardService {
       }
 
       //Store data in redis for 4 hr
-      await this.redisService.set(`rewardData:${id}`, data);
+      await this.redisService.set(`rewardData:${id}:lang:${lang}`, data);
 
       return { data };
     } catch (error) {
@@ -79,7 +89,7 @@ export class RewardService {
 
   async getRewardAndItem(
     reward_id: string,
-    lang: Language = Language.ENGLISH,
+    lang: Language,
   ): Promise<GetRewardItemResType> {
     try {
       const findReward = await this.findById(reward_id, lang);
@@ -87,6 +97,7 @@ export class RewardService {
       if (findReward.data.reward_type === RewardType.ITEM) {
         const findItem = await this.itemService.findById(
           String(findReward.data.item_id),
+          lang,
         );
 
         return {

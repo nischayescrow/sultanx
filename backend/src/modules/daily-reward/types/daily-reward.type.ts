@@ -16,6 +16,31 @@ export type RewardDoc = {
   updatedAt: Date;
 };
 
+export interface BumperRewardResDoc {
+  bmp_title_text: string;
+  bmp_amt_text: string;
+  bumper_reward_ids: string[];
+}
+
+export interface RewardDayResDoc {
+  date: Date;
+  reward_ids: string[];
+  reward_title_text: string;
+  reward_amt_text: string;
+  bumper_reward?: BumperRewardResDoc;
+}
+
+export type RewardResDoc = {
+  id: string;
+  isActive: boolean;
+  startDate: Date;
+  endDate: Date;
+  displayName: string | null;
+  rewards: RewardDayResDoc[];
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 export interface RewardProgressClaimState {
   day1: boolean;
   day2: boolean;

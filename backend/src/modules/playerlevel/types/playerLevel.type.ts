@@ -2,6 +2,7 @@ import { Types } from 'mongoose';
 import { PlayerLevelStatus } from '../schemas/playerLevel.schema';
 import { ItemType } from '@/modules/item/schemas/item.schema';
 import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
+import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
 export interface PlayerLevelDocType {
   id: string;
@@ -12,6 +13,19 @@ export interface PlayerLevelDocType {
   reward_name?: string;
   quantity?: number;
   status?: PlayerLevelStatus;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export interface PlayerLevelFullDocType {
+  id: string;
+  level: number;
+  displayName: LocalizedTextType;
+  xpToLevel: number;
+  reward_id: Types.ObjectId;
+  reward_name?: string;
+  quantity?: number;
+  status: PlayerLevelStatus;
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -12,10 +12,14 @@ import { PlayerRankRepository } from './repository/player-rank.repository';
 import {
   PlayerRankConfigType,
   PlayerRankDocType,
+  PlayerRankFullDocType,
 } from './types/player-rank.type';
 import { UserService } from '../user/user.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { PlayerRank } from '../user/schemas/user.schema';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 export const PlayerRankConfig: PlayerRankConfigType[] = [
   { rank: PlayerRank.SALIK, min: 0, max: 1499 },
@@ -37,6 +41,8 @@ export class PlayerRankService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => MatchPlayerDataService))
     private readonly mtPlDataService: MatchPlayerDataService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -49,7 +55,7 @@ export class PlayerRankService {
         throw new NotFoundException('Player rank do not found!');
       }
 
-      const data: PlayerRankDocType = {
+      const data: PlayerRankFullDocType = {
         id: findPlayerLevel.id,
         rank: findPlayerLevel.rank,
         displayName: findPlayerLevel.displayName,
@@ -67,37 +73,43 @@ export class PlayerRankService {
     }
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
+  async findByRank(rank: number, lang: Language) {
     try {
-      const findPlayerRank = await this.playerRankRepo.findAll(limit, page);
-
-      const data: PlayerRankDocType[] = await Promise.all(
-        findPlayerRank.data.map(async (doc) => {
-          const findReward = await this.rewardService.getRewardAndItem(
-            String(doc.reward_id),
-          );
-
-          return {
-            id: doc.id,
-            rank: doc.rank,
-            displayName: doc.displayName,
-            xpToRank: doc.xpToRank,
-            reward_id: doc.reward_id,
-            reward_name: (findReward.item?.name ??
-              findReward.reward?.currency_name) as string,
-            quantity: findReward.reward.quantity,
-            status: doc.status,
-            createdAt: doc.createdAt,
-            updatedAt: doc.updatedAt,
-          };
-        }),
+      //Get data from redis if exists
+      const getDataFromRedis = await this.redisService.get(
+        `playerRank:${rank}:lang:${lang}`,
       );
+
+      if (getDataFromRedis) {
+        const data: PlayerRankDocType = JSON.parse(getDataFromRedis);
+        return { data };
+      }
+
+      const findPlayerRank = await this.playerRankRepo.findByRankNo(rank);
+
+      // console.log('findById', findConfig);
+
+      if (!findPlayerRank) {
+        throw new NotFoundException('Player rank do not found!');
+      }
+
+      const data: PlayerRankDocType = {
+        id: findPlayerRank.id,
+        rank: findPlayerRank.rank,
+        displayName: await this.localService.translate(
+          findPlayerRank.displayName,
+          lang,
+        ),
+        xpToRank: findPlayerRank.xpToRank,
+        reward_id: findPlayerRank.reward_id,
+        status: findPlayerRank.status,
+      };
+
+      // Store data in redis for 4 hr
+      await this.redisService.set(`playerRank:${rank}:lang:${lang}`, data);
 
       return {
         data,
-        total: findPlayerRank.total,
-        page,
-        limit,
       };
     } catch (error) {
       console.log(error);

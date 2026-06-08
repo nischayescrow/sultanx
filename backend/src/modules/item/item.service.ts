@@ -1,18 +1,26 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { ItemRepository } from './repositories/item.repository';
-import { ItemDoc } from './types/item.type';
+import { ItemResDoc } from './types/item.type';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class ItemService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly itemRepo: ItemRepository,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
-  async findById(id: string) {
+  async findById(id: string, lang: Language) {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -21,11 +29,13 @@ export class ItemService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`itemData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `itemData:${id}:lang${lang}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: ItemDoc = JSON.parse(getDataFromRedis);
+        const data: ItemResDoc = JSON.parse(getDataFromRedis);
 
         return {
           data,
@@ -34,22 +44,20 @@ export class ItemService {
 
       const findDoc = await this.itemRepo.findById(id);
 
-      const data: ItemDoc = {
+      const data: ItemResDoc = {
         id: findDoc.id,
-        name: findDoc.name,
+        name: await this.localService.translate(findDoc.name, lang),
         type: findDoc.type,
         rarity: findDoc.rarity,
-        description: findDoc.description,
+        description: await this.localService.translate(
+          findDoc.description,
+          lang,
+        ),
         isActive: findDoc.isActive,
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `itemData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`itemData:${id}:lang${lang}`, data);
 
       return { data };
     } catch (error) {

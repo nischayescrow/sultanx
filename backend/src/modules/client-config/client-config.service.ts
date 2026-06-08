@@ -10,6 +10,7 @@ import { ClientConfigResType } from './types/client-cnofig.types';
 import { RedisService } from '../redis/redis.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
 export class ClientConfigService {
@@ -18,13 +19,17 @@ export class ClientConfigService {
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
-  async findByVersion(version: number, lang: Language) {
+  async findByVersion(version: number, user_id: string) {
     try {
+      const userLang = await this.gameSettingService.getUserLang(user_id);
+
       //Get user from redis if exist
       const getDataFromRedis = await this.redisService.get(
-        `masterClientConfig:${version}`,
+        `masterClientConfig:${version}:lang:${userLang}`,
       );
 
       if (getDataFromRedis) {
@@ -52,13 +57,17 @@ export class ClientConfigService {
           currentStatus: findConfig.underMaintenance.currentStatus,
           message: await this.localService.translate(
             findConfig.underMaintenance.message,
+            userLang,
           ),
           upcomingStatus: findConfig.underMaintenance.currentStatus,
         },
       };
 
       //Store user data in redis for 4 hr
-      await this.redisService.set(`masterClientConfig:${version}`, data);
+      await this.redisService.set(
+        `masterClientConfig:${version}:lang:${userLang}`,
+        data,
+      );
 
       return {
         data,

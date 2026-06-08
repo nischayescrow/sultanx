@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
@@ -48,14 +49,14 @@ export enum ItemRarity {
   timestamps: true,
 })
 export class Item {
-  @Prop({ type: String, required: true })
-  name: string;
+  @Prop({ type: LocalizedText, required: true })
+  name: LocalizedText;
 
   @Prop({ type: String, enum: ItemType, required: true })
   type: ItemType;
 
-  @Prop({ type: String, default: null })
-  description: string;
+  @Prop({ type: LocalizedText, default: null })
+  description: LocalizedText;
 
   @Prop({ type: String, enum: ItemRarity, required: true })
   rarity: ItemRarity;

@@ -420,6 +420,7 @@ export class AchievementProgressService {
     ) => {
       const reward = await this.rewardService.getRewardAndItem(
         String(ach.reward_id),
+        lang,
       );
 
       const isItem = reward.reward.reward_type === RewardType.ITEM;

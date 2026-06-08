@@ -17,6 +17,7 @@ import { UserDailyRewardService } from './userDailyRewardService.service';
 import { RewardModule } from '../reward/reward.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { LocalizationModule } from '../localization/localization.module';
     RewardTransactionModule,
     GameSettingModule,
     LocalizationModule,
+    RedisModule,
   ],
   controllers: [DailyRewardController],
   providers: [

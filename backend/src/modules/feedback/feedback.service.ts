@@ -60,13 +60,13 @@ export class FeedbackService {
 
             questions.push({
               question_id: q,
-              question: findQuestion.data.question,
+              question: findQuestion.data.question.en,
               answer: answers.join(','),
             });
           } else {
             questions.push({
               question_id: q,
-              question: findQuestion.data.question,
+              question: findQuestion.data.question.en,
               answer: findFeedback.questions[q],
             });
           }
@@ -145,13 +145,13 @@ export class FeedbackService {
 
                   questions.push({
                     question_id: q,
-                    question: findQuestion.data.question,
+                    question: findQuestion.data.question.en,
                     answer: answers.join(','),
                   });
                 } else {
                   questions.push({
                     question_id: q,
-                    question: findQuestion.data.question,
+                    question: findQuestion.data.question.en,
                     answer: fb.questions[q],
                   });
                 }

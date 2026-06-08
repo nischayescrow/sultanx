@@ -21,6 +21,7 @@ import { MatchPlayerDataModule } from '../match-player-data/match-player-data.mo
 import { RankProgressModule } from '../rank-progress/rank-progress.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -28,7 +29,6 @@ import { RewardTransactionModule } from '../reward-transaction/reward-transactio
     forwardRef(() => GameSettingModule),
     forwardRef(() => FriendReqModule),
     forwardRef(() => LeaderboardModule),
-    GamemodeModule,
     forwardRef(() => DailyRewardModule),
     forwardRef(() => AchievementProgressModule),
     forwardRef(() => LevelProgressModule),
@@ -42,9 +42,10 @@ import { RewardTransactionModule } from '../reward-transaction/reward-transactio
     forwardRef(() => RankProgressModule),
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => RewardTransactionModule),
+    RedisModule,
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],
-  exports: [UserService, UserRepository],
+  exports: [UserService],
 })
 export class UserModule {}

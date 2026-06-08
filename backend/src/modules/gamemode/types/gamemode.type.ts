@@ -1,10 +1,10 @@
-import { GameModeDocument } from '../schemas/gameMode.schema';
+import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
 export interface GameModeDoc {
   id: string;
-  name: string;
+  name: LocalizedTextType;
   identity: string;
-  purpose: string;
+  purpose: LocalizedTextType;
   map: string;
   players: number;
   status: number;
@@ -12,8 +12,20 @@ export interface GameModeDoc {
   updatedAt: Date;
 }
 
+export interface GameModeResDoc {
+  id: string;
+  name: string;
+  identity: string;
+  purpose: string;
+  map: string;
+  players: number;
+  status?: number;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
 export interface GameModeFindAllResType {
-  data: Partial<GameModeDoc>[];
+  data: Partial<GameModeResDoc>[];
   total: number;
   page: number;
   limit: number;

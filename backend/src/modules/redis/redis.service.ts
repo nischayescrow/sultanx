@@ -137,6 +137,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.redis.hget(key, arg);
   }
 
+  async hgetall(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.hgetall(key, arg);
+  }
+
   async hset(key: string, ...arg: any) {
     if (!key || !key.length) return null;
 
@@ -147,5 +153,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     if (!key || !key.length) return null;
 
     return await this.redis.hdel(key, arg);
+  }
+
+  async pexpire(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.pexpire(key, arg);
   }
 }

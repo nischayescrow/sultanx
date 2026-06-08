@@ -6,6 +6,9 @@ import { PlayerLevel, PlayerLevelSchema } from './schemas/playerLevel.schema';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import { UserModule } from '../user/user.module';
 import { RewardModule } from '../reward/reward.module';
+import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -13,7 +16,10 @@ import { RewardModule } from '../reward/reward.module';
       { name: PlayerLevel.name, schema: PlayerLevelSchema },
     ]),
     forwardRef(() => UserModule),
-    RewardModule
+    RewardModule,
+    RedisModule,
+    LocalizationModule,
+    GameSettingModule,
   ],
   controllers: [PlayerlevelController],
   providers: [PlayerlevelService, PlayerLevelRepository],

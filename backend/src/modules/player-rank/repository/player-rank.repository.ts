@@ -10,11 +10,6 @@ export class PlayerRankRepository {
     private plRankModel: Model<PlayerRankDocument>,
   ) {}
 
-  async create(data: Partial<PlayerRankDocument>): Promise<PlayerRankDocument> {
-    const playerLevel = new this.plRankModel(data);
-    return await playerLevel.save();
-  }
-
   async findById(id: string): Promise<PlayerRankDocument | null> {
     const isObjectId = isObjectIdOrHexString(id);
 
@@ -39,24 +34,5 @@ export class PlayerRankRepository {
     };
 
     return await this.plRankModel.findOne(findQuery);
-  }
-
-  async findAll(
-    limit: number = 10,
-    page: number = 0,
-  ): Promise<{
-    data: PlayerRankDocument[];
-    total: number;
-  }> {
-    const skip = page * limit;
-
-    const playerRanks = await this.plRankModel.find({}).limit(limit).skip(skip);
-
-    const totalPlRanks = await this.plRankModel.countDocuments({});
-
-    return {
-      data: playerRanks,
-      total: totalPlRanks,
-    };
   }
 }

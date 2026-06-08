@@ -22,22 +22,13 @@ export enum AuthType {
 }
 
 export enum PlayerRank {
-  SALIK = 0,
-  SAQR = 1,
-  FURSAN = 2,
+  SALIK = 6,
+  SAQR = 5,
+  FURSAN = 4,
   AMEER = 3,
-  MALIK = 4,
-  SULTAN_X = 5,
+  MALIK = 2,
+  SULTAN_X = 1,
 }
-
-export const PlayerRankArr: string[] = [
-  'SALIK',
-  'SAQR',
-  'FURSAN',
-  'AMEER',
-  'MALIK',
-  'SULTAN X',
-];
 
 @Schema({
   timestamps: true,

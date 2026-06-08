@@ -6,6 +6,7 @@ import { GameMode, GameModeSchema } from './schemas/gameMode.schema';
 import { GameModeRepository } from './gamemode.repository';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     ]),
     LocalizationModule,
     GameSettingModule,
+    RedisModule,
   ],
   controllers: [GamemodeController],
   providers: [GamemodeService, GameModeRepository],

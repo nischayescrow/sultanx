@@ -9,6 +9,8 @@ import { PlayerRankSchema } from './schemas/player-rank.schema';
 import { PlayerRank } from './schemas/player-rank.schema';
 import { UserModule } from '../user/user.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
+import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -19,6 +21,8 @@ import { MatchPlayerDataModule } from '../match-player-data/match-player-data.mo
     ItemModule,
     forwardRef(() => UserModule),
     forwardRef(() => MatchPlayerDataModule),
+    RedisModule,
+    LocalizationModule,
   ],
   controllers: [PlayerRankController],
   providers: [PlayerRankService, PlayerRankRepository],

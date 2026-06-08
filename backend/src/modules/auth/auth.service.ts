@@ -20,7 +20,6 @@ import {
 } from './types/auth.type';
 import {
   AuthType,
-  PlayerRankArr,
   UserAccStatus,
   UserLiveStatus,
 } from '../user/schemas/user.schema';
@@ -35,16 +34,20 @@ import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { GuestLoginDto } from './dto/guestLogin.dto';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
 import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
+import { PlayerRankService } from '../player-rank/player-rank.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class AuthService {
   constructor(
-    @Inject(REDIS_CLIENT) private redis: Redis,
     private readonly userService: UserService,
     private readonly tokenService: TokenService,
     @Inject(forwardRef(() => PlayerlevelService))
     private readonly playerLevelService: PlayerlevelService,
     private readonly deleteAccReqService: DeleteAccReqService,
+    private readonly playerRankService: PlayerRankService,
+    private readonly redisService: RedisService,
   ) {}
 
   // auth helper functions
@@ -108,7 +111,7 @@ export class AuthService {
     try {
       // console.log('verifySession: ', session_id);
 
-      const findSession = (await this.redis.hgetall(
+      const findSession = (await this.redisService.hgetall(
         `sessions:${user_id}`,
       )) as unknown as SessionHash;
 
@@ -164,7 +167,7 @@ export class AuthService {
     // console.log('refresh_token_hashed: ', refresh_token_hashed);
 
     //Store session data in redis
-    await this.redis.hset(`sessions:${user_id}`, {
+    await this.redisService.hset(`sessions:${user_id}`, {
       session_id: createdSession,
       user_id: user_id,
       hashedToken: refresh_token_hashed,
@@ -173,7 +176,10 @@ export class AuthService {
       expiresAt: refresh_token_expires,
     });
 
-    await this.redis.pexpire(`sessions:${user_id}`, 7 * 24 * 60 * 60 * 1000);
+    await this.redisService.pexpire(
+      `sessions:${user_id}`,
+      7 * 24 * 60 * 60 * 1000,
+    );
 
     return {
       session_id: createdSession,
@@ -200,7 +206,6 @@ export class AuthService {
   }
 
   // auth apis
-
   async singupWithEmail(createUserDto: EmailSignupDto) {
     try {
       // Create user
@@ -319,7 +324,7 @@ export class AuthService {
   }
 
   async loginWithEmail(emailLoginDto: EmailLoginDto): Promise<LoginUserRes> {
-    console.log('emailLoginDto: ', emailLoginDto);
+    // console.log('emailLoginDto: ', emailLoginDto);
     try {
       let findUser = await this.userService.findByAuthId(
         emailLoginDto.email,
@@ -351,6 +356,8 @@ export class AuthService {
         findUser.data.password,
       );
 
+      // console.log('isMatch: ', isMatch);
+
       if (!isMatch) {
         throw new UnauthorizedException('Incorrect credentials!');
       }
@@ -378,6 +385,8 @@ export class AuthService {
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
+
+      // console.log('data: ', data);
 
       //check it user has account deletion request
       await this.getUserAccDelReq(findUser.data.id);
@@ -497,7 +506,7 @@ export class AuthService {
 
   async logout(user_id: string) {
     try {
-      await this.redis.del(`sessions:${user_id}`);
+      await this.redisService.del(`sessions:${user_id}`);
 
       await this.userService.updateById(user_id, {
         live_status: UserLiveStatus.OFFLINE,
@@ -558,17 +567,9 @@ export class AuthService {
       const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
 
       //Store session data in redis
-      await this.redis.hset(`sessions:${tokenDecoded.user_id}`, {
+      await this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
         hashedToken: refresh_token_hashed,
       });
-
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        userData.user.level - 1,
-      );
-
-      const xpFillImage_Percentage =
-        (userData.user.totalXp - currLevel.requiredXp) /
-        ((userData.user.level_target as number) - currLevel.requiredXp);
 
       let data: UserDocType = {
         id: userData.user.id,
@@ -617,6 +618,11 @@ export class AuthService {
           first_name: `Guest_${Math.floor(Math.random() * 10000)}`,
         });
 
+        const playerRankData = await this.playerRankService.findByRank(
+          createGuestUser.rank,
+          Language.ENGLISH,
+        );
+
         const currLevel = await this.playerLevelService.getPlayerLevelInfo(
           createGuestUser.level - 1,
         );
@@ -636,7 +642,7 @@ export class AuthService {
             totalTickets: createGuestUser.totalTickets,
             totalXp: createGuestUser.totalXp,
             totalDriftScore: createGuestUser.totalDriftScore,
-            rank_text: PlayerRankArr[createGuestUser.rank],
+            rank_text: playerRankData.data.displayName,
             rank_id: createGuestUser.rank,
             level: createGuestUser.level,
             level_target: createGuestUser.level_target,

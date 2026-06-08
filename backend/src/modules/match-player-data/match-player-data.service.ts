@@ -29,6 +29,8 @@ import { AchievementService } from '../achievement/achievement.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { CompletedAchmDoc } from '../achievement-progress/types/achievement-progress.type';
 import { PlayerRankService } from '../player-rank/player-rank.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizationService } from '../localization/localization.service';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -47,6 +49,8 @@ export class MatchPlayerDataService {
     private readonly achmProgressService: AchievementProgressService,
     @Inject(forwardRef(() => PlayerRankService))
     private readonly playerRankService: PlayerRankService,
+    private readonly gameSettService: GameSettingService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -124,6 +128,8 @@ export class MatchPlayerDataService {
 
   async findByUserId(id: string, limit: number = 100, page: number = 1) {
     try {
+      const userLang = await this.gameSettService.getUserLang(id);
+
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         id,
         limit,
@@ -156,7 +162,10 @@ export class MatchPlayerDataService {
             return {
               id: mt.id,
               match_id: String(mt.match_id),
-              mode_name: findGameMode.data.name,
+              mode_name: await this.localService.translate(
+                findGameMode.data.name,
+                userLang,
+              ),
               drift_score: mt.drift_score,
               xp: mt.xp,
               coins: mt.coins,

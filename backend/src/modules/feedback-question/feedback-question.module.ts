@@ -9,6 +9,7 @@ import {
 import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { LocalizationModule } from '../localization/localization.module';
     ]),
     GameSettingModule,
     LocalizationModule,
+    RedisModule,
   ],
   controllers: [FeedbackQuestionController],
   providers: [FeedbackQuestionService, FeedbackQuetionRepository],

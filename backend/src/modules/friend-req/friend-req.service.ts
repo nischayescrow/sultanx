@@ -490,7 +490,7 @@ export class FriendReqService {
         console.log('User is not live, pending req. added!!!');
       }
 
-      console.log('message(Friend request sent successfully) fired!!');
+      // console.log('message(Friend request sent successfully) fired!!');
       client.emit('message', {
         status: 200,
         message: `Friend request sent successfully`,

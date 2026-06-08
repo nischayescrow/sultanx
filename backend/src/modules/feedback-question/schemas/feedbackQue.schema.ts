@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -12,8 +13,8 @@ export enum FeedabackQuestionTypes {
   timestamps: true,
 })
 export class FeedbackQuestion {
-  @Prop({ type: String, required: true })
-  question: string;
+  @Prop({ type: LocalizedText, required: true })
+  question: LocalizedText;
 
   @Prop({
     type: Number,
@@ -23,7 +24,7 @@ export class FeedbackQuestion {
   question_type: number;
 
   @Prop({ type: SchemaTypes.Mixed, required: false })
-  options: Record<number, string>;
+  options: Record<number, LocalizedText>;
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;

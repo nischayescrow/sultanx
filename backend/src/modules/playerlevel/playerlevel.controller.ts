@@ -9,8 +9,10 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common';
 import { PlayerlevelService } from './playerlevel.service';
+import type { Request } from 'express';
 
 @Controller('playerlevel')
 export class PlayerlevelController {
@@ -18,8 +20,8 @@ export class PlayerlevelController {
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllLevel() {
-    return this.playerlevelService.findAllFromRedis();
+  findAllLevel(@Req() req: Request) {
+    return this.playerlevelService.findAllFromRedis(req.user.id);
   }
 
   @Get('find/:id')

@@ -12,30 +12,39 @@ import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import {
   AllPlayerLevelDoc,
   PlayerLevelDocType,
+  PlayerLevelFullDocType,
 } from './types/playerLevel.type';
 import { UserService } from '../user/user.service';
 import { RewardService } from '../reward/reward.service';
 import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
 import { ItemType } from '../item/schemas/item.schema';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class PlayerlevelService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly playerLevelRepo: PlayerLevelRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly rewardService: RewardService,
+    private readonly gameSettService: GameSettingService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string, all: boolean = false) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`playerLevelData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `playerLevelData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: PlayerLevelFullDocType = JSON.parse(getDataFromRedis);
 
         return { data };
       }
@@ -48,7 +57,7 @@ export class PlayerlevelService {
         throw new NotFoundException('Player level do not found!');
       }
 
-      const data: PlayerLevelDocType = {
+      const data: PlayerLevelFullDocType = {
         id: findPlayerLevel.id,
         level: findPlayerLevel.level,
         displayName: findPlayerLevel.displayName,
@@ -58,12 +67,7 @@ export class PlayerlevelService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `playerLevelData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`playerLevelData:${id}`, data);
 
       return {
         data,
@@ -75,11 +79,11 @@ export class PlayerlevelService {
   }
 
   //Give player level info. from mongodb
-  async findByLevelNo(level: number) {
+  async findByLevelNo(level: number, lang: Language) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
-        `playerLevelData:level:${level}`,
+      const getDataFromRedis = await this.redisService.get(
+        `playerLevelData:level:${level}:lang:${lang}`,
       );
 
       if (getDataFromRedis) {
@@ -100,18 +104,19 @@ export class PlayerlevelService {
       const data: PlayerLevelDocType = {
         id: findPlayerLevel.id,
         level: findPlayerLevel.level,
-        displayName: findPlayerLevel.displayName,
+        displayName: await this.localService.translate(
+          findPlayerLevel.displayName,
+          lang,
+        ),
         xpToLevel: findPlayerLevel.xpToLevel,
         reward_id: findPlayerLevel.reward_id,
         status: findPlayerLevel.status,
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `playerLevelData:level:${level}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
+      await this.redisService.set(
+        `playerLevelData:level:${level}:lang:${lang}`,
+        data,
       );
 
       return {
@@ -124,10 +129,16 @@ export class PlayerlevelService {
   }
 
   //All player level information calculated from formula or redis
-  async findAllFromRedis() {
+  async findAllFromRedis(user_id?: string) {
     try {
+      const userLang = user_id
+        ? await this.gameSettService.getUserLang(user_id)
+        : Language.ENGLISH;
+
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`playerLevelData:all`);
+      const getDataFromRedis = await this.redisService.get(
+        `playerLevelData:all:lang:${userLang}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -147,6 +158,7 @@ export class PlayerlevelService {
         for (let lvl of findPlayerLevels) {
           const findReward = await this.rewardService.getRewardAndItem(
             String(lvl.reward_id),
+            userLang,
           );
           const isItem = findReward.reward.reward_type === RewardType.ITEM;
           NEXT_TARGET += Math.round(
@@ -156,7 +168,10 @@ export class PlayerlevelService {
           // console.log('Level: ', lvl.level, ' : ', NEXT_TARGET);
 
           data.push({
-            levelName: `Level ${lvl.level}`,
+            levelName: await this.localService.translate(
+              lvl.displayName,
+              userLang,
+            ),
             requiredXp: NEXT_TARGET,
             reward_type: isItem
               ? (findReward.item?.type as ItemType)
@@ -170,7 +185,10 @@ export class PlayerlevelService {
         }
 
         //Store data in redis for 4 hr
-        await this.redis.set(`playerLevelData:all`, JSON.stringify(data));
+        await this.redisService.set(
+          `playerLevelData:all:lang:${userLang}`,
+          data,
+        );
 
         return {
           data,

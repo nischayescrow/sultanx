@@ -9,6 +9,7 @@ import { DailyRewardService } from './daily-reward.service';
 import { RewardProgressDocument } from './schemas/reward-progress.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class RewardProgressService {
@@ -121,7 +122,9 @@ export class RewardProgressService {
     try {
       const TODAY = new Date(Date.now());
       TODAY.setUTCHours(0, 0, 0, 0);
-      const activeCycle = await this.dailyRewardService.getActiveCycle();
+      const activeCycle = await this.dailyRewardService.getActiveCycle(
+        Language.ENGLISH,
+      );
 
       if (!createRewardProgressDto.cycle_id) {
         createRewardProgressDto.cycle_id = activeCycle.data.id;
@@ -224,7 +227,9 @@ export class RewardProgressService {
       const Today_Start = new Date(Date.now());
       Today_Start.setUTCHours(0, 0, 0, 0);
 
-      const activeRewardCycle = await this.dailyRewardService.getActiveCycle();
+      const activeRewardCycle = await this.dailyRewardService.getActiveCycle(
+        Language.ENGLISH,
+      );
 
       const getAllUserRewardProgress = await this.rewardProgressRepo.findAll();
 

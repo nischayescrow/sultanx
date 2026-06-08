@@ -25,6 +25,7 @@ import { RewardReason } from '../reward-transaction/schemas/reward-transaction.s
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UserDocType } from '../user/types/user.type';
 import { ItemRarity, ItemType } from '../item/schemas/item.schema';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class LevelProgressService {
@@ -89,6 +90,7 @@ export class LevelProgressService {
 
       const findReward = await this.rewardService.getRewardAndItem(
         String(findDocs[0].reward_trnx_id),
+        Language.ENGLISH,
       );
 
       const data: LevelProgressPopUp = {
@@ -190,12 +192,14 @@ export class LevelProgressService {
 
     const findPlayerLevel = await this.pLevelService.findByLevelNo(
       findUser.data.level as number,
+      Language.ENGLISH,
     );
 
     // console.log('findPlayerLevel: ', findPlayerLevel);
 
     const getReward = await this.rewardService.getRewardAndItem(
       String(findPlayerLevel.data.reward_id),
+      Language.ENGLISH,
     );
 
     // console.log('getReward: ', getReward);

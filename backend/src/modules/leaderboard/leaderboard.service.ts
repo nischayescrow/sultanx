@@ -22,15 +22,16 @@ import {
 import { GamemodeService } from '../gamemode/gamemode.service';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
 export class LeaderboardService {
   constructor(
-    @Inject(REDIS_CLIENT) private redis: Redis,
     private readonly leaderboardRepo: LeaderboardRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly gameModeService: GamemodeService,
+    private readonly gameSettService: GameSettingService,
   ) {}
 
   async findById(id: string) {
@@ -171,12 +172,12 @@ export class LeaderboardService {
 
   async createUserLeaderBoards(user_id: string) {
     const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
-
+    const userLang = await this.gameSettService.getUserLang(user_id);
     const findUser = await this.userService.findById(user_id, true);
 
     // console.log('findUser: ', findUser);
 
-    const gameModes = await this.gameModeService.findAll(10, 1, true);
+    const gameModes = await this.gameModeService.findAll(10, 1, true, user_id);
 
     const gameModeIds =
       gameModes && gameModes.data.length > 0

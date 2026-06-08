@@ -9,6 +9,7 @@ import {
 import { ClientConfigRepository } from './repositories/client-config.repository';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { LocalizationModule } from '../localization/localization.module';
     ]),
     forwardRef(() => RedisModule),
     LocalizationModule,
+    forwardRef(() => GameSettingModule),
   ],
   controllers: [ClientConfigController],
   providers: [ClientConfigService, ClientConfigRepository],
