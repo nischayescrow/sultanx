@@ -17,7 +17,6 @@ import ActionButtons from "../components/ui/ActionButtons";
 import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
-import type { PlayerLevelDoc } from "../features/playerlevel/playerLevel.type";
 import { PaginationOption } from "../components/common/Constants";
 import { searchRewardDocs } from "../features/reward/services/reward.service";
 import {
@@ -32,8 +31,11 @@ import {
   EditRankSchema,
   type AddRankSchemaType,
 } from "../features/playerrank/schemas/playerrank.schema";
-import type { PlayerLevelFullDoc } from "../features/playerrank/playerrank.type";
 import TranslationsBox from "../components/ui/TranslationsBox";
+import type {
+  PlayerRankDoc,
+  PlayerRankFullDoc,
+} from "../features/playerrank/playerrank.type";
 
 const PlayerRank = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -46,7 +48,7 @@ const PlayerRank = () => {
     page: 0,
     pageSize: 5,
   });
-  const [ranks, setRanks] = useState<PlayerLevelDoc[]>([]);
+  const [ranks, setRanks] = useState<PlayerRankDoc[]>([]);
   const [reward, setReward] = useState<string | null>(null);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
@@ -58,7 +60,7 @@ const PlayerRank = () => {
     actionType: null,
     id: null,
   });
-  const [fetchedDoc, setFetchedDoc] = useState<PlayerLevelFullDoc | null>(null);
+  const [fetchedDoc, setFetchedDoc] = useState<PlayerRankFullDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
