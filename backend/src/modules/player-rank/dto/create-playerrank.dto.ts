@@ -26,7 +26,7 @@ export class CreatePlayerRankDto {
 
   @IsNotEmpty()
   @IsString()
-  reward_id: Types.ObjectId;
+  reward_id: string;
 
   @IsOptional()
   @IsEnum(PlayerRankStatus)

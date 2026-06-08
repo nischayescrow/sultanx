@@ -40,7 +40,7 @@ export class RewardService {
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: RewardDocType = JSON.parse(getDataFromRedis);
+        const data: RewardFullDocType = JSON.parse(getDataFromRedis);
 
         return {
           data,
@@ -140,11 +140,17 @@ export class RewardService {
             reward_type: doc.reward_type,
             item_id: doc.item_id,
             item_name:
-              findItem && findItem.data ? findItem.data.name.en : undefined,
+              findItem && findItem.data && findItem.data?.name
+                ? findItem.data?.name?.en
+                : undefined,
             item_type:
               findItem && findItem.data ? findItem.data.type : undefined,
-            currency_name: doc.currency?.name.en,
-            currency_type: doc.currency?.type,
+            currency_name:
+              doc.currency && doc.currency.name
+                ? doc.currency.name.en
+                : undefined,
+            currency_type:
+              doc.currency && doc.currency.type ? doc.currency.type : undefined,
             image_no: doc.image_no,
             quantity: doc.quantity,
             isConsumable: doc.isConsumable,

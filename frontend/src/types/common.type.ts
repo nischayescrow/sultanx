@@ -3,7 +3,7 @@ export interface LocalizedTextType {
   ar: string;
 }
 
-export const LanguagesName =  {
+export const LanguagesName = {
   en: "English",
   ar: "Arabic",
-}
+};

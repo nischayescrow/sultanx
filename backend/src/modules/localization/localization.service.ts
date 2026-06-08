@@ -18,10 +18,7 @@ export class LocalizationService implements OnModuleInit {
     this.lara = new Translator(credentials);
   }
 
-  async translate(
-    fieldName: LocalizedText,
-    lang: Language = process.env.DEFAULT_LANGUAGE! as Language,
-  ) {
+  async translate(fieldName: LocalizedText, lang: Language) {
     return fieldName[lang] ?? fieldName[process.env.DEFAULT_LANGUAGE!];
   }
 

@@ -64,9 +64,12 @@ export class AchievementService {
 
       const data: AchmDocType = {
         id: findDoc.id,
-        name: await this.localService.translate(findDoc.name),
+        name: await this.localService.translate(findDoc.name, Language.ENGLISH),
         game_mode: findDoc.game_mode,
-        requiredTask: await this.localService.translate(findDoc.requiredTask),
+        requiredTask: await this.localService.translate(
+          findDoc.requiredTask,
+          Language.ENGLISH,
+        ),
         requiredAmount: findDoc.requiredAmount,
         reward_id: findDoc.reward_id,
         createdAt: findDoc.createdAt,
@@ -176,12 +179,15 @@ export class AchievementService {
 
           let data: AchmDocType = {
             id: doc.id,
-            name: await this.localService.translate(doc.name),
+            name: await this.localService.translate(doc.name, Language.ENGLISH),
             reward_name: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
             quantity: findReward?.data[0].quantity ?? 0,
-            requiredTask: await this.localService.translate(doc.requiredTask),
+            requiredTask: await this.localService.translate(
+              doc.requiredTask,
+              Language.ENGLISH,
+            ),
             requiredAmount: doc.requiredAmount,
             reward_id: doc.reward_id,
             createdAt: doc.createdAt,
@@ -224,12 +230,15 @@ export class AchievementService {
 
           let data: AchmDocType = {
             id: doc.id,
-            name: await this.localService.translate(doc.name),
+            name: await this.localService.translate(doc.name, Language.ENGLISH),
             reward_name: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
             quantity: findReward?.data[0].quantity ?? 0,
-            requiredTask: await this.localService.translate(doc.requiredTask),
+            requiredTask: await this.localService.translate(
+              doc.requiredTask,
+              Language.ENGLISH,
+            ),
             requiredAmount: doc.requiredAmount,
             reward_id: doc.reward_id,
             createdAt: doc.createdAt,

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import { PlayerRank, PlayerRankDocument } from '../schemas/player-rank.schema';
+import { PlayerRankPayloadType } from '../types/player-rank.type';
 
 @Injectable()
 export class PlayerRankRepository {
@@ -90,7 +91,7 @@ export class PlayerRankRepository {
 
   async update(
     id: string,
-    data: Partial<PlayerRankDocument>,
+    data: Partial<PlayerRankPayloadType>,
   ): Promise<PlayerRankDocument | null> {
     return await this.plRankModel.findByIdAndUpdate(id, data);
   }
