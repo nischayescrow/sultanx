@@ -1,6 +1,6 @@
-import { LocalizedTextType } from "../../types/common.type";
+import type { LocalizedTextType } from "../../types/common.type";
 
-export interface PlayerLevelDoc {
+export interface PlayerRankDoc {
   id: string;
   level: number;
   displayName: string;
@@ -11,7 +11,7 @@ export interface PlayerLevelDoc {
   updatedAt?: Date;
 }
 
-export interface PlayerLevelFullDoc {
+export interface PlayerRankFullDoc {
   id: string;
   level: number;
   displayName: LocalizedTextType;

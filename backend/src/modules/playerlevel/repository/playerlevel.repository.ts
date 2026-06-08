@@ -1,7 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { PlayerLevel, PlayerLevelDocument } from '../schemas/playerLevel.schema';
+import {
+  PlayerLevel,
+  PlayerLevelDocument,
+} from '../schemas/playerLevel.schema';
+import { PlayerLevelPayloadType } from '../types/playerLevel.type';
 
 @Injectable()
 export class PlayerLevelRepository {
@@ -93,7 +97,7 @@ export class PlayerLevelRepository {
 
   async update(
     id: string,
-    data: Partial<PlayerLevelDocument>,
+    data: Partial<PlayerLevelPayloadType>,
   ): Promise<PlayerLevelDocument | null> {
     return await this.plLevelModel.findByIdAndUpdate(id, data);
   }

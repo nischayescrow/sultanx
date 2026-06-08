@@ -6,6 +6,8 @@ import { PlayerLevel, PlayerLevelSchema } from './schemas/playerLevel.schema';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import { RewardModule } from '../reward/reward.module';
 import { ItemModule } from '../item/item.module';
+import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -14,6 +16,8 @@ import { ItemModule } from '../item/item.module';
     ]),
     RewardModule,
     ItemModule,
+    RedisModule,
+    LocalizationModule,
   ],
   controllers: [PlayerlevelController],
   providers: [PlayerlevelService, PlayerLevelRepository],
