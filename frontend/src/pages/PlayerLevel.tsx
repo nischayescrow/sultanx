@@ -17,7 +17,10 @@ import ActionButtons from "../components/ui/ActionButtons";
 import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
-import type { PlayerLevelDoc } from "../features/playerlevel/playerLevel.type";
+import type {
+  PlayerLevelDoc,
+  PlayerLevelFullDoc,
+} from "../features/playerlevel/playerLevel.type";
 import {
   addLevel,
   deleteLevel,
@@ -32,6 +35,7 @@ import {
 } from "../features/playerlevel/schemas/playerLevel.schema";
 import { PaginationOption } from "../components/common/Constants";
 import { searchRewardDocs } from "../features/reward/services/reward.service";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const PlayerLevel = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -48,6 +52,7 @@ const PlayerLevel = () => {
   const [levels, setLevel] = useState<PlayerLevelDoc[]>([]);
   const [reward, setReward] = useState<string | null>(null);
   const [addDialog, setAddDialog] = useState(false);
+  const [fetchedDoc, setFetchedDoc] = useState<PlayerLevelFullDoc | null>(null);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
     actionType: "view" | "edit" | "delete" | null;
@@ -294,9 +299,11 @@ const PlayerLevel = () => {
 
       console.log("fetchLevel: ", fetchLevel);
       if (fetchLevel && fetchLevel.data.data) {
+        setFetchedDoc(fetchLevel.data.data);
+
         editLevelSetVal("level", fetchLevel.data.data.level);
         editLevelSetVal("xpToLevel", fetchLevel.data.data.xpToLevel);
-        editLevelSetVal("displayName", fetchLevel.data.data.displayName);
+        editLevelSetVal("displayName", fetchLevel.data.data.displayName.en);
         editLevelSetVal("reward_id", fetchLevel.data.data.reward_id);
         editLevelSetVal("status", fetchLevel.data.data.status);
       }
@@ -711,11 +718,14 @@ const PlayerLevel = () => {
                         onChange={onChange}
                         disabled={adding}
                       />
-                      <p className="min-h-5 text-sm text-red-600">
+                      <p className="text-sm text-red-600">
                         {editLevelError.displayName
                           ? editLevelError.displayName.message
                           : ""}
                       </p>
+                      <TranslationsBox
+                        data={fetchedDoc ? fetchedDoc.displayName : null}
+                      />
                     </>
                   )}
                 />

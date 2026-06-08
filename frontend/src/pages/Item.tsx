@@ -33,8 +33,9 @@ import {
 } from "../features/item/schemas/item.schema";
 import { CapitalizeIt } from "../utils/helperFunctions";
 import Switch from "@mui/material/Switch";
-import type { RewardItemDoc } from "../features/item/item.type";
+import type { ItemDoc, ItemFullDoc } from "../features/item/item.type";
 import { PaginationOption } from "../components/common/Constants";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const Item = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -48,7 +49,7 @@ const Item = () => {
     page: 0,
     pageSize: 5,
   });
-  const [items, setItems] = useState<RewardItemDoc[]>([]);
+  const [items, setItems] = useState<ItemDoc[]>([]);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
@@ -59,6 +60,7 @@ const Item = () => {
     actionType: null,
     id: null,
   });
+  const [fetchedDoc, setFetchedDoc] = useState<ItemFullDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -256,10 +258,12 @@ const Item = () => {
       console.log("fetchItem: ", fetchItem);
 
       if (fetchItem && fetchItem.data.data) {
-        editItemSetVal("name", fetchItem.data.data.name);
+        setFetchedDoc(fetchItem.data.data);
+
+        editItemSetVal("name", fetchItem.data.data.name.en);
         editItemSetVal("type", fetchItem.data.data.type);
         editItemSetVal("rarity", fetchItem.data.data.rarity);
-        editItemSetVal("description", fetchItem.data.data.description);
+        editItemSetVal("description", fetchItem.data.data.description.en);
         editItemSetVal("isActive", fetchItem.data.data.isActive);
       }
     }
@@ -622,9 +626,13 @@ const Item = () => {
                       onChange={onChange}
                       disabled={adding}
                     />
-                    <p className="min-h-5 text-sm text-red-600">
+                    <p className="text-sm text-red-600">
                       {editItemError.name ? editItemError.name.message : ""}
                     </p>
+
+                    <TranslationsBox
+                      data={fetchedDoc ? fetchedDoc.name : null}
+                    />
                   </>
                 )}
               />
@@ -741,11 +749,14 @@ const Item = () => {
                       onChange={onChange}
                       disabled={adding}
                     />
-                    <p className="min-h-5 text-sm text-red-600">
+                    <p className="text-sm text-red-600">
                       {editItemError.description
                         ? editItemError.description.message
                         : ""}
                     </p>
+                    <TranslationsBox
+                      data={fetchedDoc ? fetchedDoc.description : null}
+                    />
                   </>
                 )}
               />

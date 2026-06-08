@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { LocalizedText } from '../../localization/schema/localizedText.schema';
 
 export enum PlayerLevelStatus {
   NOTACTIVE = 0,
@@ -18,8 +19,8 @@ export class PlayerLevel {
   @Prop({ type: Number, required: true, trim: true })
   xpToLevel: number;
 
-  @Prop({ type: String, required: true, trim: true })
-  displayName: string;
+  @Prop({ type: LocalizedText, required: true, trim: true })
+  displayName: LocalizedText;
 
   @Prop({
     type: SchemaTypes.ObjectId,

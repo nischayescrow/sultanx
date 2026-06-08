@@ -1,6 +1,11 @@
-import { IsNotEmpty, IsNumber, IsOptional, IsString } from 'class-validator';
+import {
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  ValidateNested,
+} from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
-import { Types } from 'mongoose';
 
 export class CreateAchievementDto {
   @IsNotEmpty()
@@ -21,7 +26,7 @@ export class CreateAchievementDto {
 
   @IsNotEmpty()
   @IsString()
-  reward_id: Types.ObjectId;
+  reward_id: string;
 }
 
 export class UpdateAchievementDto extends PartialType(CreateAchievementDto) {}

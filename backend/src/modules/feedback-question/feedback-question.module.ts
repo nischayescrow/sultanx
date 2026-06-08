@@ -7,12 +7,14 @@ import {
   FeedbackQuestionSchema,
 } from './schemas/feedbackQue.schema';
 import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: FeedbackQuestion.name, schema: FeedbackQuestionSchema },
     ]),
+    LocalizationModule,
   ],
   controllers: [FeedbackQuestionController],
   providers: [FeedbackQuestionService, FeedbackQuetionRepository],

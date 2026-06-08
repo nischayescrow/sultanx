@@ -7,6 +7,8 @@ import { PlayerRankService } from './player-rank.service';
 import { PlayerRankController } from './player-rank.controller';
 import { PlayerRankSchema } from './schemas/player-rank.schema';
 import { PlayerRank } from './schemas/player-rank.schema';
+import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -15,6 +17,8 @@ import { PlayerRank } from './schemas/player-rank.schema';
     ]),
     RewardModule,
     ItemModule,
+    RedisModule,
+    LocalizationModule,
   ],
   controllers: [PlayerRankController],
   providers: [PlayerRankService, PlayerRankRepository],

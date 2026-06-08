@@ -32,6 +32,8 @@ import {
   EditRankSchema,
   type AddRankSchemaType,
 } from "../features/playerrank/schemas/playerrank.schema";
+import type { PlayerLevelFullDoc } from "../features/playerrank/playerrank.type";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const PlayerRank = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -56,6 +58,7 @@ const PlayerRank = () => {
     actionType: null,
     id: null,
   });
+  const [fetchedDoc, setFetchedDoc] = useState<PlayerLevelFullDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -303,9 +306,10 @@ const PlayerRank = () => {
 
       console.log("fetchRank: ", fetchRank);
       if (fetchRank && fetchRank.data.data) {
+        setFetchedDoc(fetchRank.data.data);
         editRankSetVal("rank", fetchRank.data.data.rank);
         editRankSetVal("xpToRank", fetchRank.data.data.xpToRank);
-        editRankSetVal("displayName", fetchRank.data.data.displayName);
+        editRankSetVal("displayName", fetchRank.data.data.displayName.en);
         editRankSetVal("reward_id", fetchRank.data.data.reward_id);
         editRankSetVal("status", fetchRank.data.data.status);
       }
@@ -718,11 +722,15 @@ const PlayerRank = () => {
                         onChange={onChange}
                         disabled={adding}
                       />
-                      <p className="min-h-5 text-sm text-red-600">
+                      <p className="text-sm text-red-600">
                         {editRankError.displayName
                           ? editRankError.displayName.message
                           : ""}
                       </p>
+
+                      <TranslationsBox
+                        data={fetchedDoc ? fetchedDoc.displayName : null}
+                      />
                     </>
                   )}
                 />

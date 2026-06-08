@@ -25,7 +25,10 @@ import {
   fetchModeById,
   searchModes,
 } from "../features/gamemode/services/gameMode.service";
-import type { GameModeDoc } from "../features/gamemode/gameMode.type";
+import type {
+  GameModeDoc,
+  GameModeFullDoc,
+} from "../features/gamemode/gameMode.type";
 import {
   AddModeSchema,
   EditModeSchema,
@@ -33,6 +36,7 @@ import {
   type EditModeSchemaType,
 } from "../features/gamemode/schemas/gameMode.schema";
 import { PaginationOption } from "../components/common/Constants";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const GameMode = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -57,6 +61,7 @@ const GameMode = () => {
     actionType: null,
     id: null,
   });
+  const [fetchedDoc, setFetchedDoc] = useState<GameModeFullDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -253,9 +258,11 @@ const GameMode = () => {
 
       console.log("fetchMode: ", fetchMode);
       if (fetchMode && fetchMode.data) {
-        editModeSetVal("name", fetchMode.data.data.name);
+        setFetchedDoc(fetchMode.data.data);
+
+        editModeSetVal("name", fetchMode.data.data.name.en);
         editModeSetVal("identity", fetchMode.data.data.identity);
-        editModeSetVal("purpose", fetchMode.data.data.purpose);
+        editModeSetVal("purpose", fetchMode.data.data.purpose.en);
         editModeSetVal("map", fetchMode.data.data.map);
         editModeSetVal("players", fetchMode.data.data.players);
         editModeSetVal("status", fetchMode.data.data.status);
@@ -634,9 +641,13 @@ const GameMode = () => {
                         onChange={onChange}
                         disabled={adding}
                       />
-                      <p className="min-h-5 text-sm text-red-600">
+                      <p className="text-sm text-red-600">
                         {editModeError.name ? editModeError.name.message : ""}
                       </p>
+
+                      <TranslationsBox
+                        data={fetchedDoc ? fetchedDoc.name : null}
+                      />
                     </>
                   )}
                 />
@@ -692,11 +703,16 @@ const GameMode = () => {
                         onChange={onChange}
                         disabled={adding}
                       />
-                      <p className="min-h-5 text-sm text-red-600">
+                      <p className="text-sm text-red-600">
                         {editModeError.purpose
                           ? editModeError.purpose.message
                           : ""}
                       </p>
+
+                      <TranslationsBox
+                        isMultiline={true}
+                        data={fetchedDoc ? fetchedDoc.purpose : null}
+                      />
                     </>
                   )}
                 />

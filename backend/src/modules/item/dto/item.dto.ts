@@ -16,7 +16,7 @@ export class CreateItemDto {
 
   @IsNotEmpty()
   @IsEnum(ItemType)
-  type: string;
+  type: ItemType;
 
   @IsOptional()
   @IsString()
@@ -24,7 +24,7 @@ export class CreateItemDto {
 
   @IsNotEmpty()
   @IsEnum(ItemRarity)
-  rarity: string;
+  rarity: ItemRarity;
 
   @IsOptional()
   @IsBoolean()

@@ -9,10 +9,7 @@ import {
   Achievement,
   AchievementDocument,
 } from '../schemas/achievement.schema';
-import {
-  CreateAchievementDto,
-  UpdateAchievementDto,
-} from '../dto/achievement.dto';
+import { CreateAchmDocDto, UpdateAchmDocDto } from '../dto/achievementDoc.dto';
 
 @Injectable()
 export class AchievementRepository {
@@ -21,7 +18,7 @@ export class AchievementRepository {
     private achievementModel: Model<AchievementDocument>,
   ) {}
 
-  async create(data: CreateAchievementDto): Promise<AchievementDocument> {
+  async create(data: CreateAchmDocDto): Promise<AchievementDocument> {
     const doc = new this.achievementModel(data);
     return await doc.save();
   }
@@ -49,13 +46,15 @@ export class AchievementRepository {
   ): Promise<{ data: AchievementDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [{ name: { $regex: text, $options: 'i' } }];
+    const findQuery: any[] = [];
 
     if (Types.ObjectId.isValid(text)) {
       findQuery.push(
         { _id: new Types.ObjectId(text) },
         { game_mode: new Types.ObjectId(text) },
       );
+    } else {
+      findQuery.push({ name: { $regex: text, $options: 'i' } });
     }
 
     const playerAchms = await this.achievementModel
@@ -96,7 +95,7 @@ export class AchievementRepository {
 
   async update(
     id: string,
-    data: UpdateAchievementDto,
+    data: UpdateAchmDocDto,
   ): Promise<AchievementDocument> {
     const updated = await this.achievementModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',

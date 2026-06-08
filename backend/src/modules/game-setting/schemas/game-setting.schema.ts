@@ -13,21 +13,8 @@ export enum SpeedUnit {
 }
 
 export enum Language {
-  HINDI = 'hi',
   ENGLISH = 'en',
-  SPANISH = 'es',
-  FRENCH = 'fr',
-  GERMAN = 'de',
-  JAPANESE = 'ja',
-  KOREAN = 'ko',
-  PORTUGUESE = 'pt',
-  RUSSIAN = 'ru',
-  ITALIAN = 'it',
-  POLISH = 'pl',
-  TURKISH = 'tr',
   ARABIC = 'ar',
-  DUTCH = 'nl',
-  INDONESIAN = 'id',
 }
 
 export enum AccelerationPaddle {

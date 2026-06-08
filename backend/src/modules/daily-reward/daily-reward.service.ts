@@ -9,18 +9,27 @@ import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
 } from './dto/create-daily-reward.dto';
-import { RewardDoc } from './types/daily-reward.type';
+import {
+  CreateDailyRewardPayloadDto,
+  DailRewardDocResType,
+  RewardDayPayloadType,
+  RewardDayResType,
+  RewardDoc,
+} from './types/daily-reward.type';
 import { FormateDate, GetUTCDate } from '@/utils/helperFunctions';
 import { RewardService } from '../reward/reward.service';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
+import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class DailyRewardService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly dailyRewardRepo: DailyRewardRepository,
     private readonly rewardService: RewardService,
+    private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
   ) {}
 
   // <====================== Daily rewards ======================>
@@ -93,7 +102,7 @@ export class DailyRewardService {
         return { data: [], total: 0, page, limit };
       }
 
-      let data: RewardDoc[] = [];
+      let data: DailRewardDocResType[] = [];
 
       findDocs.data.map((doc) => {
         data.push({
@@ -102,7 +111,26 @@ export class DailyRewardService {
           startDate: doc.startDate,
           endDate: doc.endDate,
           displayName: doc.displayName,
-          rewards: doc.rewards,
+          rewards: doc.rewards.map((rwd) => {
+            const resData: RewardDayResType = {
+              date: rwd.date,
+              reward_ids: rwd.reward_ids.map((rid) => String(rid)),
+              reward_title_text: rwd.reward_title_text.en,
+              reward_amt_text: rwd.reward_title_text.en,
+            };
+
+            if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
+              resData.bumper_reward = {
+                bmp_amt_text: rwd.bumper_reward.bmp_amt_text.en,
+                bmp_title_text: rwd.bumper_reward.bmp_title_text.en,
+                bumper_reward_ids: rwd.bumper_reward.bumper_reward_ids.map(
+                  (rid) => String(rid),
+                ),
+              };
+            }
+
+            return resData;
+          }),
           createdAt: doc.createdAt,
           updatedAt: doc.updatedAt,
         });
@@ -130,7 +158,7 @@ export class DailyRewardService {
         return { data: [], total: 0, page, limit };
       }
 
-      let data: RewardDoc[] = [];
+      let data: DailRewardDocResType[] = [];
 
       findDocs.data.map((doc) => {
         data.push({
@@ -139,7 +167,26 @@ export class DailyRewardService {
           startDate: doc.startDate,
           endDate: doc.endDate,
           displayName: doc.displayName,
-          rewards: doc.rewards,
+          rewards: doc.rewards.map((rwd) => {
+            const resData: RewardDayResType = {
+              date: rwd.date,
+              reward_ids: rwd.reward_ids.map((rid) => String(rid)),
+              reward_title_text: rwd.reward_title_text.en,
+              reward_amt_text: rwd.reward_title_text.en,
+            };
+
+            if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
+              resData.bumper_reward = {
+                bmp_amt_text: rwd.bumper_reward.bmp_amt_text.en,
+                bmp_title_text: rwd.bumper_reward.bmp_title_text.en,
+                bumper_reward_ids: rwd.bumper_reward.bumper_reward_ids.map(
+                  (rid) => String(rid),
+                ),
+              };
+            }
+
+            return resData;
+          }),
           createdAt: doc.createdAt,
           updatedAt: doc.updatedAt,
         });
@@ -159,8 +206,6 @@ export class DailyRewardService {
 
   async create(createDailyRewardDto: CreateDailyRewardDto) {
     try {
-      // console.log('createDailyRewardDto-get: ', createDailyRewardDto);
-
       const findCycle = await this.dailyRewardRepo.findByDisplayName(
         createDailyRewardDto.displayName,
       );
@@ -171,34 +216,71 @@ export class DailyRewardService {
         );
       }
 
-      createDailyRewardDto.startDate = GetUTCDate(
-        createDailyRewardDto.startDate,
-      );
+      const payload: CreateDailyRewardPayloadDto = {
+        displayName: createDailyRewardDto.displayName,
+        startDate: createDailyRewardDto.startDate,
+        endDate: createDailyRewardDto.endDate,
+        rewards: await Promise.all(
+          createDailyRewardDto.rewards.map(async (rwd) => {
+            const rewardDay: RewardDayPayloadType = {
+              date: GetUTCDate(rwd.date),
+              reward_ids: await Promise.all(
+                rwd.reward_ids.map(async (rid) => {
+                  await this.rewardService.findById(rid);
 
-      createDailyRewardDto.endDate = GetUTCDate(createDailyRewardDto.endDate);
+                  return rid;
+                }),
+              ),
+              reward_title_text: {
+                en: rwd.reward_title_text,
+                ar: await this.localService.translateText(
+                  rwd.reward_title_text,
+                  Language.ARABIC,
+                ),
+              },
+              reward_amt_text: {
+                en: rwd.reward_amt_text,
+                ar: await this.localService.translateText(
+                  rwd.reward_amt_text,
+                  Language.ARABIC,
+                ),
+              },
+            };
 
-      createDailyRewardDto.rewards = await Promise.all(
-        createDailyRewardDto.rewards.map(async (rwd) => {
-          await Promise.all(
-            rwd.reward_ids.map(async (rwId) => {
-              await this.rewardService.findById(rwId);
-            }),
-          );
+            if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
+              rewardDay.bumper_reward = {
+                bmp_amt_text: {
+                  en: rwd.bumper_reward.bmp_amt_text,
+                  ar: await this.localService.translateText(
+                    rwd.bumper_reward.bmp_amt_text,
+                    Language.ARABIC,
+                  ),
+                },
+                bmp_title_text: {
+                  en: rwd.bumper_reward.bmp_title_text,
+                  ar: await this.localService.translateText(
+                    rwd.bumper_reward.bmp_title_text,
+                    Language.ARABIC,
+                  ),
+                },
+                bumper_reward_ids: await Promise.all(
+                  rwd.bumper_reward.bumper_reward_ids.map(async (rid) => {
+                    await this.rewardService.findById(rid);
+                    return rid;
+                  }),
+                ),
+              };
+            }
 
-          return {
-            date: GetUTCDate(rwd.date),
-            reward_ids: rwd.reward_ids,
-            bumper_reward: rwd.bumper_reward,
-            reward_title_text: rwd.reward_title_text,
-            reward_amt_text: rwd.reward_amt_text,
-          };
-        }),
-      );
+            return rewardDay;
+          }),
+        ),
+        isActive: createDailyRewardDto.isActive ?? false,
+      };
 
       // console.log('createDailyRewardDto-modified: ', createDailyRewardDto);
 
-      const createdCycle =
-        await this.dailyRewardRepo.create(createDailyRewardDto);
+      const createdCycle = await this.dailyRewardRepo.create(payload);
 
       // Deactive other cycles
       if (createdCycle.isActive) {
@@ -214,25 +296,6 @@ export class DailyRewardService {
     }
   }
 
-  async deleteRedisPattern(pattern: string): Promise<void> {
-    const prefix = 'driftgame:';
-
-    const stream = this.redis.scanStream({
-      match: pattern,
-      count: 100,
-    });
-
-    for await (const keys of stream) {
-      if (!keys.length) continue;
-
-      const cleanKeys = keys.map((key: string) =>
-        key.startsWith(prefix) ? key.slice(prefix.length) : key,
-      );
-
-      await this.redis.unlink(...cleanKeys);
-    }
-  }
-
   async updateById(id: string, updateDailyRewardDto: UpdateDailyRewardDto) {
     try {
       const findDoc = await this.findById(id);
@@ -241,9 +304,12 @@ export class DailyRewardService {
         throw new NotFoundException('Daily reward do not found!');
       }
 
-      if (updateDailyRewardDto.isActive && !findDoc.data.isActive) {
+      const payload: Partial<CreateDailyRewardPayloadDto> = {};
+
+      if (updateDailyRewardDto.isActive === false && !findDoc.data.isActive) {
         await this.dailyRewardRepo.deactiveOthers(id);
       }
+      payload.isActive = updateDailyRewardDto.isActive;
 
       if (updateDailyRewardDto.displayName) {
         const findDailyRewardCycles =
@@ -259,6 +325,16 @@ export class DailyRewardService {
             'Daily reward already exist with given display name!',
           );
         }
+
+        payload.displayName = updateDailyRewardDto.displayName;
+      }
+
+      if (updateDailyRewardDto.startDate) {
+        payload.startDate = updateDailyRewardDto.startDate;
+      }
+
+      if (updateDailyRewardDto.endDate) {
+        payload.endDate = updateDailyRewardDto.endDate;
       }
 
       if (updateDailyRewardDto.rewards) {
@@ -286,13 +362,84 @@ export class DailyRewardService {
         );
       }
 
+      if (updateDailyRewardDto.rewards) {
+        payload.rewards = await Promise.all(
+          updateDailyRewardDto.rewards.map(async (rwd) => {
+            try {
+              const rewardDay: RewardDayPayloadType = {
+                date: GetUTCDate(rwd.date),
+                reward_ids: await Promise.all(
+                  rwd.reward_ids.map(async (rid) => {
+                    await this.rewardService.findById(rid);
+
+                    return rid;
+                  }),
+                ),
+                reward_title_text: {
+                  en: rwd.reward_title_text,
+                  ar: await this.localService.translateText(
+                    rwd.reward_title_text,
+                    Language.ARABIC,
+                  ),
+                },
+                reward_amt_text: {
+                  en: rwd.reward_amt_text,
+                  ar: await this.localService.translateText(
+                    rwd.reward_amt_text,
+                    Language.ARABIC,
+                  ),
+                },
+              };
+
+              if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
+                rewardDay.bumper_reward = {
+                  bmp_amt_text: {
+                    en: rwd.bumper_reward.bmp_amt_text,
+                    ar: await this.localService.translateText(
+                      rwd.bumper_reward.bmp_amt_text,
+                      Language.ARABIC,
+                    ),
+                  },
+                  bmp_title_text: {
+                    en: rwd.bumper_reward.bmp_title_text,
+                    ar: await this.localService.translateText(
+                      rwd.bumper_reward.bmp_title_text,
+                      Language.ARABIC,
+                    ),
+                  },
+                  bumper_reward_ids: await Promise.all(
+                    rwd.bumper_reward.bumper_reward_ids.map(async (rid) => {
+                      await this.rewardService.findById(rid);
+                      return rid;
+                    }),
+                  ),
+                };
+              }
+
+              return rewardDay;
+            } catch (error) {
+              if (
+                error instanceof NotFoundException ||
+                error instanceof BadRequestException
+              ) {
+                throw new BadRequestException(
+                  `Invalid reward id of Date: ${FormateDate(rwd.date)?.split(' ')[0]}`,
+                );
+              }
+
+              throw error;
+            }
+          }),
+        );
+      }
+
       // console.log('updateDailyRewardDto: ', updateDailyRewardDto);
 
-      await this.dailyRewardRepo.update(id, updateDailyRewardDto);
+      await this.dailyRewardRepo.update(id, payload);
 
       //remove data from redis
-      await this.deleteRedisPattern('driftgame:dailyRewardData:*');
-      await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
+      await this.redisService.delPattern('dailyRewardData:*');
+      await this.redisService.delPattern('getDailyReward:user:*');
 
       return {
         status: true,

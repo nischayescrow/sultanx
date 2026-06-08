@@ -1,8 +1,22 @@
+import type { LocalizedTextType } from "../../types/common.type";
+
 export interface GameModeDoc {
-  _id: string;
+  id: string;
   name: string;
   identity: string;
   purpose: string;
+  map: string;
+  players: string;
+  status: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface GameModeFullDoc {
+  id: string;
+  name: LocalizedTextType;
+  identity: string;
+  purpose: LocalizedTextType;
   map: string;
   players: string;
   status: number;

@@ -23,7 +23,8 @@ export class AchievementController {
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {
-    return this.achievementService.findById(id.trim());
+    // return this.achievementService.findById(id.trim());
+    return this.achievementService.findByIdFullDoc(id.trim());
   }
 
   @Get('search')
@@ -40,11 +41,11 @@ export class AchievementController {
     return this.achievementService.search(text, limit, page);
   }
 
-  @Get('gamemode/:id')
-  @HttpCode(HttpStatus.OK)
-  findByGameMode(@Param('id') id: string) {
-    return this.achievementService.findByGameMode(id);
-  }
+  // @Get('gamemode/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findByGameMode(@Param('id') id: string) {
+  //   return this.achievementService.findByGameMode(id);
+  // }
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)

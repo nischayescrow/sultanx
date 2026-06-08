@@ -5,18 +5,25 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { GameModeRepository } from './gamemode.repository';
-import { GameModeFindAllResType } from './types/gamemode.type';
-import { CreateGameModeDto } from './dto/createGameMode.dto';
-import { GameModeDocument, GameModeStatus } from './schemas/gameMode.schema';
-import { UpdateGameModeDto } from './dto/updateGameMode.dto';
+import {
+  GameModeDoc,
+  GameModeFindAllResType,
+  GameModePayload,
+  GameModeResDoc,
+} from './types/gamemode.type';
+import { CreateGameModeDto, UpdateGameModeDto } from './dto/createGameMode.dto';
+import { GameModeStatus } from './schemas/gameMode.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class GamemodeService {
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly gameModeRepo: GameModeRepository,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -39,7 +46,7 @@ export class GamemodeService {
         throw new NotFoundException('Game mode do not found!');
       }
 
-      const data: Partial<GameModeDocument> & { id: string } = {
+      const data: GameModeDoc = {
         id: findGameMode.id,
         name: findGameMode.name,
         identity: findGameMode.identity,
@@ -86,11 +93,11 @@ export class GamemodeService {
           limit,
         };
       } else {
-        const data = findGameModes.modes.map((md) => ({
+        const data: GameModeResDoc[] = findGameModes.modes.map((md) => ({
           id: md.id,
-          name: md.name,
+          name: md.name.en,
           identity: md.identity,
-          purpose: md.purpose,
+          purpose: md.purpose.en,
           map: md.map,
           players: md.players,
           status: md.status,
@@ -121,11 +128,11 @@ export class GamemodeService {
           limit,
         };
       } else {
-        const data = findModes.modes.map((md) => ({
+        const data: GameModeResDoc[] = findModes.modes.map((md) => ({
           id: md.id,
-          name: md.name,
+          name: md.name.en,
           identity: md.identity,
-          purpose: md.purpose,
+          purpose: md.purpose.en,
           map: md.map,
           players: md.players,
           status: md.status,
@@ -150,15 +157,32 @@ export class GamemodeService {
         createGameModeDto.name,
       );
 
-      // console.log('findGameMode: ', findGameMode);
-
       if (findGameMode && findGameMode.length > 0) {
         throw new BadRequestException('Game mode with name already exist!');
       }
 
-      createGameModeDto.status = GameModeStatus.ACTIVE;
+      const payload: GameModePayload = {
+        name: {
+          en: createGameModeDto.name,
+          ar: await this.localService.translateText(
+            createGameModeDto.name,
+            Language.ARABIC,
+          ),
+        },
+        identity: createGameModeDto.identity,
+        purpose: {
+          en: createGameModeDto.purpose,
+          ar: await this.localService.translateText(
+            createGameModeDto.purpose,
+            Language.ARABIC,
+          ),
+        },
+        map: createGameModeDto.map,
+        players: createGameModeDto.players,
+        status: createGameModeDto.status ?? GameModeStatus.NOTACTIVE,
+      };
 
-      await this.gameModeRepo.create(createGameModeDto);
+      await this.gameModeRepo.create(payload);
 
       return {
         message: 'Game mode created successfully',
@@ -173,6 +197,8 @@ export class GamemodeService {
     try {
       await this.findById(id);
 
+      const payload: Partial<GameModePayload> = {};
+
       if (updateGameModeDto.name) {
         const findGameMode = await this.gameModeRepo.findByName(
           updateGameModeDto.name,
@@ -181,9 +207,43 @@ export class GamemodeService {
         if (findGameMode && findGameMode.length > 1) {
           throw new BadRequestException('Game mode name already exist!');
         }
+
+        payload.name = {
+          en: updateGameModeDto.name,
+          ar: await this.localService.translateText(
+            updateGameModeDto.name,
+            Language.ARABIC,
+          ),
+        };
       }
 
-      await this.gameModeRepo.update(id, updateGameModeDto);
+      if (updateGameModeDto.purpose) {
+        payload.purpose = {
+          en: updateGameModeDto.purpose,
+          ar: await this.localService.translateText(
+            updateGameModeDto.purpose,
+            Language.ARABIC,
+          ),
+        };
+      }
+
+      if (updateGameModeDto.identity) {
+        payload.identity = updateGameModeDto.identity;
+      }
+
+      if (updateGameModeDto.map) {
+        payload.map = updateGameModeDto.map;
+      }
+
+      if (updateGameModeDto.players) {
+        payload.players = updateGameModeDto.players;
+      }
+
+      if (updateGameModeDto.status) {
+        payload.status = updateGameModeDto.status;
+      }
+
+      await this.gameModeRepo.update(id, payload);
 
       // Remove cached value from redis
       await this.redis.del(`gameModeData:${id}`);

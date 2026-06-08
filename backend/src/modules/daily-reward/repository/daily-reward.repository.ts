@@ -6,11 +6,8 @@ import {
   DailyRewardDocument,
   RewardDay,
 } from '../schemas/daily-reward.schema';
-import {
-  CreateDailyRewardDto,
-  UpdateDailyRewardDto,
-} from '../dto/create-daily-reward.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { CreateDailyRewardPayloadDto } from '../types/daily-reward.type';
 
 @Injectable()
 export class DailyRewardRepository {
@@ -19,7 +16,9 @@ export class DailyRewardRepository {
     private dailyRewardModel: Model<DailyRewardDocument>,
   ) {}
 
-  async create(data: CreateDailyRewardDto): Promise<DailyRewardDocument> {
+  async create(
+    data: CreateDailyRewardPayloadDto,
+  ): Promise<DailyRewardDocument> {
     const reward = new this.dailyRewardModel(data);
     return await reward.save();
   }
@@ -113,7 +112,7 @@ export class DailyRewardRepository {
 
   async update(
     id: string,
-    data: UpdateDailyRewardDto,
+    data: Partial<CreateDailyRewardPayloadDto>,
   ): Promise<DailyRewardDocument | null> {
     const findDoc = await this.findById(id);
 

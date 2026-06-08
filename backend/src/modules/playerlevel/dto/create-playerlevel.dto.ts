@@ -12,7 +12,7 @@ import { Types } from 'mongoose';
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreatePlayerlevelDto {
-  @IsNotEmpty() 
+  @IsNotEmpty()
   @IsNumber()
   level: number;
 
@@ -26,7 +26,7 @@ export class CreatePlayerlevelDto {
 
   @IsNotEmpty()
   @IsString()
-  reward_id: Types.ObjectId;
+  reward_id: string;
 
   @IsOptional()
   @IsEnum(PlayerLevelStatus)

@@ -10,20 +10,26 @@ import {
 } from './dto/create-playerlevel.dto';
 import { PlayerLevelStatus } from './schemas/playerLevel.schema';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
-import { PlayerLevelDocType } from './types/playerLevel.type';
+import {
+  PlayerLevelDocType,
+  PlayerLevelFullDocType,
+  PlayerLevelPayloadType,
+} from './types/playerLevel.type';
 import { RewardService } from '../reward/reward.service';
 import { ItemService } from '../item/item.service';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { Types } from 'mongoose';
 
 @Injectable()
 export class PlayerlevelService {
   constructor(
-    @Inject(REDIS_CLIENT)
-    private readonly redis: Redis,
     private readonly playerLevelRepo: PlayerLevelRepository,
     private readonly rewardService: RewardService,
     private readonly itemService: ItemService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -36,7 +42,7 @@ export class PlayerlevelService {
         throw new NotFoundException('Player level do not found!');
       }
 
-      const data: PlayerLevelDocType = {
+      const data: PlayerLevelFullDocType = {
         id: findPlayerLevel.id,
         level: findPlayerLevel.level,
         displayName: findPlayerLevel.displayName,
@@ -71,9 +77,9 @@ export class PlayerlevelService {
           return {
             id: doc.id,
             level: doc.level,
-            displayName: doc.displayName,
+            displayName: doc.displayName.en,
             xpToLevel: doc.xpToLevel,
-            reward_id: doc.reward_id,
+            reward_id: String(doc.reward_id),
             reward_name: (findReward.data[0].item_name ??
               findReward.data[0].currency_name) as string,
             quantity: findReward.data[0].quantity,
@@ -109,9 +115,9 @@ export class PlayerlevelService {
           return {
             id: doc.id,
             level: doc.level,
-            displayName: doc.displayName,
+            displayName: doc.displayName.en,
             xpToLevel: doc.xpToLevel,
-            reward_id: doc.reward_id,
+            reward_id: String(doc.reward_id),
             reward_name: (findReward.data[0].item_name ??
               findReward.data[0].currency_name) as string,
             quantity: findReward.data[0].quantity,
@@ -152,7 +158,17 @@ export class PlayerlevelService {
 
       createPlayerlevelDto.status = PlayerLevelStatus.ACTIVE;
 
-      await this.playerLevelRepo.create(createPlayerlevelDto);
+      await this.playerLevelRepo.create({
+        ...createPlayerlevelDto,
+        reward_id: new Types.ObjectId(createPlayerlevelDto.reward_id),
+        displayName: {
+          en: createPlayerlevelDto.displayName,
+          ar: await this.localService.translateText(
+            createPlayerlevelDto.displayName,
+            Language.ARABIC,
+          ),
+        },
+      });
 
       return {
         message: 'Player level created successfully',
@@ -165,6 +181,9 @@ export class PlayerlevelService {
 
   async updateById(id: string, updatePlayerlevelDto: UpdatePlayerlevelDto) {
     try {
+      const { displayName, ...rest } = updatePlayerlevelDto;
+      const payload: Partial<PlayerLevelPayloadType> = { ...rest };
+
       const findLevel = await this.findById(id);
 
       if (updatePlayerlevelDto.level) {
@@ -183,11 +202,23 @@ export class PlayerlevelService {
         );
       }
 
-      await this.playerLevelRepo.update(id, updatePlayerlevelDto);
+      if (updatePlayerlevelDto.displayName) {
+        payload.displayName = {
+          en: updatePlayerlevelDto.displayName,
+          ar: await this.localService.translateText(
+            updatePlayerlevelDto.displayName,
+            Language.ARABIC,
+          ),
+        };
+      }
+
+      await this.playerLevelRepo.update(id, payload);
 
       //Remove data from redis
-      await this.redis.del(`playerLevelData:${id}`);
-      await this.redis.del(`playerLevelData:level:${findLevel.data.level}`);
+      await this.redisService.del(`playerLevelData:${id}`);
+      await this.redisService.del(
+        `playerLevelData:level:${findLevel.data.level}`,
+      );
 
       return {
         message: 'Player level updated successfully',
@@ -201,9 +232,15 @@ export class PlayerlevelService {
   async deleteById(id: string) {
     try {
       //   console.log('deleteById: ', id);
-      await this.findById(id);
+      const findLevel = await this.findById(id);
 
-      await this.updateById(id, { status: PlayerLevelStatus.DELETED });
+      await this.playerLevelRepo.delete(id);
+
+      //Remove data from redis
+      await this.redisService.del(`playerLevelData:${id}`);
+      await this.redisService.del(
+        `playerLevelData:level:${findLevel.data.level}`,
+      );
 
       return {
         message: 'Player level deleted successfully',

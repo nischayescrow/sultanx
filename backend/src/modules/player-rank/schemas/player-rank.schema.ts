@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -18,8 +19,8 @@ export class PlayerRank {
   @Prop({ type: Number, required: true })
   xpToRank: number;
 
-  @Prop({ type: String, required: true, trim: true })
-  displayName: string;
+  @Prop({ type: LocalizedText, required: true, trim: true })
+  displayName: LocalizedText;
 
   @Prop({
     type: SchemaTypes.ObjectId,

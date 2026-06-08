@@ -3,11 +3,18 @@ import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
-import { RewardDocType } from './types/reward.type';
+import {
+  RewardDocPayload,
+  RewardDocType,
+  RewardFullDocType,
+} from './types/reward.type';
 import { ItemService } from '../item/item.service';
-import { ItemDoc } from '../item/types/item.type';
+import { ItemFullDoc } from '../item/types/item.type';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class RewardService {
@@ -16,6 +23,8 @@ export class RewardService {
     private readonly redis: Redis,
     private readonly rewardRepo: RewardRepository,
     private readonly itemService: ItemService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -27,11 +36,11 @@ export class RewardService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`rewardData:${id}`);
+      const getDataFromRedis = await this.redisService.get(`rewardData:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: RewardDocType = JSON.parse(getDataFromRedis);
+        const data: RewardFullDocType = JSON.parse(getDataFromRedis);
 
         return {
           data,
@@ -40,7 +49,7 @@ export class RewardService {
 
       const findDoc = await this.rewardRepo.findById(id);
 
-      const data: RewardDocType = {
+      const data: RewardFullDocType = {
         id: findDoc.id,
         reward_type: findDoc.reward_type,
         item_id: findDoc.item_id,
@@ -57,12 +66,7 @@ export class RewardService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `rewardData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`rewardData:${id}`, data);
 
       return { data };
     } catch (error) {
@@ -79,7 +83,7 @@ export class RewardService {
 
       const data: RewardDocType[] = await Promise.all(
         findRewards.data.map(async (doc) => {
-          let findItem: { data: ItemDoc } | null = null;
+          let findItem: { data: ItemFullDoc } | null = null;
 
           if (doc.item_id) {
             findItem = await this.itemService.findById(String(doc.item_id));
@@ -90,10 +94,10 @@ export class RewardService {
             reward_type: doc.reward_type,
             item_id: doc.item_id,
             item_name:
-              findItem && findItem.data ? findItem.data.name : undefined,
+              findItem && findItem.data ? findItem.data.name.en : undefined,
             item_type:
               findItem && findItem.data ? findItem.data.type : undefined,
-            currency_name: doc.currency?.name,
+            currency_name: doc.currency?.name.en,
             currency_type: doc.currency?.type,
             image_no: doc.image_no,
             quantity: doc.quantity,
@@ -125,7 +129,7 @@ export class RewardService {
 
       const data: RewardDocType[] = await Promise.all(
         findRewards.data.map(async (doc) => {
-          let findItem: { data: ItemDoc } | null = null;
+          let findItem: { data: ItemFullDoc } | null = null;
 
           if (doc.item_id) {
             findItem = await this.itemService.findById(String(doc.item_id));
@@ -136,11 +140,17 @@ export class RewardService {
             reward_type: doc.reward_type,
             item_id: doc.item_id,
             item_name:
-              findItem && findItem.data ? findItem.data.name : undefined,
+              findItem && findItem.data && findItem.data?.name
+                ? findItem.data?.name?.en
+                : undefined,
             item_type:
               findItem && findItem.data ? findItem.data.type : undefined,
-            currency_name: doc.currency?.name,
-            currency_type: doc.currency?.type,
+            currency_name:
+              doc.currency && doc.currency.name
+                ? doc.currency.name.en
+                : undefined,
+            currency_type:
+              doc.currency && doc.currency.type ? doc.currency.type : undefined,
             image_no: doc.image_no,
             quantity: doc.quantity,
             isConsumable: doc.isConsumable,
@@ -167,9 +177,36 @@ export class RewardService {
 
   async create(createRewardDto: CreateRewardDto) {
     try {
-      createRewardDto.isActive = true;
+      const payload: RewardDocPayload = {
+        reward_type: createRewardDto.reward_type,
+        image_no: createRewardDto.image_no,
+        quantity: createRewardDto.quantity,
+        isConsumable: createRewardDto.isConsumable ?? false,
+        isTradable: createRewardDto.isTradable ?? false,
+        expiresAt: createRewardDto.expiresAt ?? null,
+        isActive: createRewardDto.isActive ?? false,
+      };
 
-      const created = await this.rewardRepo.create(createRewardDto);
+      if (createRewardDto.item_id) {
+        payload.item_id = createRewardDto.item_id;
+      }
+
+      if (createRewardDto.currency) {
+        payload.currency = {
+          name: {
+            en: createRewardDto.currency.name,
+            ar: await this.localService.translateText(
+              createRewardDto.currency.name,
+              Language.ARABIC,
+            ),
+          },
+          type: createRewardDto.currency.type,
+        };
+      }
+
+      console.log('payload: ', payload);
+
+      const created = await this.rewardRepo.create(payload);
 
       return {
         message: 'Reward created successfully!',
@@ -180,39 +217,40 @@ export class RewardService {
     }
   }
 
-  async deleteRedisPattern(pattern: string): Promise<void> {
-    const prefix = 'driftgame:';
-
-    const stream = this.redis.scanStream({
-      match: pattern,
-      count: 100,
-    });
-
-    for await (const keys of stream) {
-      if (!keys.length) continue;
-
-      const cleanKeys = keys.map((key: string) =>
-        key.startsWith(prefix) ? key.slice(prefix.length) : key,
-      );
-
-      await this.redis.unlink(...cleanKeys);
-    }
-  }
-
   async updateById(id: string, updateRewardDto: UpdateRewardDto) {
     try {
-      updateRewardDto = removeUndefined(updateRewardDto);
+      // updateRewardDto = removeUndefined(updateRewardDto);
+
+      let payload: Partial<RewardDocPayload> = {};
 
       if (updateRewardDto.item_id) {
         await this.itemService.findById(updateRewardDto.item_id);
+        payload.item_id = updateRewardDto.item_id;
       }
 
-      const updated = await this.rewardRepo.update(id, updateRewardDto);
+      if (updateRewardDto.currency) {
+        payload.currency = {
+          name: {
+            en: updateRewardDto.currency.name,
+            ar: await this.localService.translateText(
+              updateRewardDto.currency.name,
+              Language.ARABIC,
+            ),
+          },
+          type: updateRewardDto.currency.type,
+        };
+      }
+
+      const { item_id, currency, ...rest } = updateRewardDto;
+
+      payload = { ...payload, ...rest };
+
+      const updated = await this.rewardRepo.update(id, payload);
 
       //remove data from redis
-      await this.redis.del(`rewardData:${id}`);
-      await this.deleteRedisPattern('driftgame:dailyRewardData:*');
-      await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
+      await this.redisService.del(`rewardData:${id}`);
+      await this.redisService.delPattern('dailyRewardData:*');
+      await this.redisService.delPattern('getDailyReward:user:*');
 
       return {
         message: 'Reward created successfully!',
@@ -231,8 +269,8 @@ export class RewardService {
 
       //remove data from redis
       await this.redis.del(`rewardData:${id}`);
-      await this.deleteRedisPattern('driftgame:dailyRewardData:*');
-      await this.deleteRedisPattern('driftgame:getDailyReward:user:*');
+      await this.redisService.delPattern('dailyRewardData:*');
+      await this.redisService.delPattern('getDailyReward:user:*');
 
       return {
         message: 'Reward deleted successfully!',

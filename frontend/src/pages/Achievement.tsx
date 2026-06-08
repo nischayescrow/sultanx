@@ -13,7 +13,6 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
 import ActionButtons from "../components/ui/ActionButtons";
-import type { PlayerLevelDoc } from "../features/playerlevel/playerLevel.type";
 import { PaginationOption } from "../components/common/Constants";
 import {
   addAchm,
@@ -26,9 +25,12 @@ import {
   AddAchmSchema,
   EditAchmSchema,
   type AddAchmSchemaType,
+  type EditAchmSchemaType,
 } from "../features/achievement/schemas/achievement.schema";
 import { searchModes } from "../features/gamemode/services/gameMode.service";
 import { searchRewardDocs } from "../features/reward/services/reward.service";
+import type { AchmDocType } from "../features/achievement/achievement.type";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const Achievement = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -44,7 +46,7 @@ const Achievement = () => {
     page: 0,
     pageSize: 5,
   });
-  const [achms, setAchms] = useState<PlayerLevelDoc[]>([]);
+  const [achms, setAchms] = useState<AchmDocType[]>([]);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
@@ -55,6 +57,7 @@ const Achievement = () => {
     actionType: null,
     id: null,
   });
+  const [fetchedDoc, setFetchedDoc] = useState<AchmDocType | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -157,24 +160,29 @@ const Achievement = () => {
 
   // <==================== GetAllUsers OR SearchUser ====================>
   const searchAchievement = async (text: string = "") => {
-    setLoading(true);
-    const getAllRes = await searchAchms(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    try {
+      setLoading(true);
+      const getAllRes = await searchAchms(
+        text,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
 
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
+      console.log("getAllRes: ", getAllRes);
 
-    console.log("getAllRes: ", getAllRes);
-
-    if (getAllRes) {
-      setTotalAchms(getAllRes.data.total);
-      setAchms(getAllRes.data.data);
-    } else {
-      setAchms([]);
+      if (getAllRes) {
+        setTotalAchms(getAllRes.data.total);
+        setAchms(getAllRes.data.data);
+      } else {
+        setAchms([]);
+      }
+    } catch (error) {
+      console.log(error);
+      throw error;
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -303,9 +311,10 @@ const Achievement = () => {
 
       console.log("fetchAchm: ", fetchAchm);
       if (fetchAchm && fetchAchm.data.data) {
-        editAchmSetVal("name", fetchAchm.data.data.name);
+        setFetchedDoc(fetchAchm.data.data);
+        editAchmSetVal("name", fetchAchm.data.data.name.en);
         editAchmSetVal("game_mode", fetchAchm.data.data.game_mode);
-        editAchmSetVal("requiredTask", fetchAchm.data.data.requiredTask);
+        editAchmSetVal("requiredTask", fetchAchm.data.data.requiredTask.en);
         editAchmSetVal("requiredAmount", fetchAchm.data.data.requiredAmount);
         editAchmSetVal("reward_id", fetchAchm.data.data.reward_id);
       }
@@ -332,21 +341,23 @@ const Achievement = () => {
       editAchmReset();
       setGameMode(null);
       setReward(null);
+      setFetchedDoc(null);
     }
   };
 
-  const handleSaveAchm = async (data: any) => {
+  const handleSaveAchm = async (data: EditAchmSchemaType) => {
     if (!editDialog.id) {
       toast.error("Achievement id do not found!");
       throw new Error("Achievement id do not found!");
     }
 
-    console.log(data);
+    // console.log(data);
+
     setAdding(true);
     const editRes = await editAchm(editDialog.id, data);
     setAdding(false);
 
-    console.log(editRes);
+    // console.log(editRes);
 
     if (editRes && editRes.status === 200) {
       toast.success(editRes.data.message);
@@ -509,7 +520,8 @@ const Achievement = () => {
                       onChange={onChange}
                       disabled={adding}
                     />
-                    <p className="min-h-5 text-sm text-red-600">
+
+                    <p className="w-full min-h-5 text-sm text-red-600">
                       {addAchmError.name ? addAchmError.name.message : ""}
                     </p>
                   </>
@@ -698,9 +710,14 @@ const Achievement = () => {
                         onChange={onChange}
                         disabled={adding}
                       />
-                      <p className="min-h-5 text-sm text-red-600">
+
+                      <p className="w-full text-sm text-red-600">
                         {editAchmError.name ? editAchmError.name.message : ""}
                       </p>
+
+                      <TranslationsBox
+                        data={fetchedDoc ? fetchedDoc.name : null}
+                      />
                     </>
                   )}
                 />
@@ -753,11 +770,15 @@ const Achievement = () => {
                         onChange={onChange}
                         disabled={adding}
                       />
-                      <p className="min-h-5 text-sm text-red-600">
+                      <p className="text-sm text-red-600">
                         {editAchmError.requiredTask
                           ? editAchmError.requiredTask.message
                           : ""}
                       </p>
+
+                      <TranslationsBox
+                        data={fetchedDoc ? fetchedDoc.requiredTask : null}
+                      />
                     </>
                   )}
                 />

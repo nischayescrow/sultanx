@@ -6,11 +6,15 @@ import {
   UpdateAchievementDto,
 } from './dto/achievement.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import { AchmDocType } from './types/achievement.type';
+import { AchmDocType, AchmFullDocType } from './types/achievement.type';
 import { RewardService } from '../reward/reward.service';
 import { AchievementDocument } from './schemas/achievement.schema';
 import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { CreateAchmDocDto, UpdateAchmDocDto } from './dto/achievementDoc.dto';
 
 @Injectable()
 export class AchievementService {
@@ -20,6 +24,8 @@ export class AchievementService {
     private readonly achievementRepo: AchievementRepository,
     private readonly gameModeService: GamemodeService,
     private readonly rewardService: RewardService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string) {
@@ -31,7 +37,7 @@ export class AchievementService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`achievement:${id}`);
+      const getDataFromRedis = await this.redisService.get(`achievement:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -54,14 +60,64 @@ export class AchievementService {
       const findDoc = await this.achievementRepo.findById(id);
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `achievement:${findDoc.id}`,
-        JSON.stringify(findDoc),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`achievement:${id}`, findDoc);
 
       const data: AchmDocType = {
+        id: findDoc.id,
+        name: await this.localService.translate(findDoc.name, Language.ENGLISH),
+        game_mode: findDoc.game_mode,
+        requiredTask: await this.localService.translate(
+          findDoc.requiredTask,
+          Language.ENGLISH,
+        ),
+        requiredAmount: findDoc.requiredAmount,
+        reward_id: findDoc.reward_id,
+        createdAt: findDoc.createdAt,
+        updatedAt: findDoc.updatedAt,
+      };
+
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByIdFullDoc(id: string) {
+    try {
+      const isObjectId = isObjectIdOrHexString(id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid Achievement document id!');
+      }
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redisService.get(`achievement:${id}`);
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: AchievementDocument = JSON.parse(getDataFromRedis);
+
+        return {
+          data: {
+            id: data._id ?? data.id,
+            name: data.name,
+            game_mode: data.game_mode,
+            requiredTask: data.requiredTask,
+            requiredAmount: data.requiredAmount,
+            reward_id: data.reward_id,
+            createdAt: data.createdAt,
+            updatedAt: data.updatedAt,
+          },
+        };
+      }
+
+      const findDoc = await this.achievementRepo.findById(id);
+
+      //Store data in redis for 4 hr
+      await this.redisService.set(`achievement:${id}`, findDoc);
+
+      const data: AchmFullDocType = {
         id: findDoc.id,
         name: findDoc.name,
         game_mode: findDoc.game_mode,
@@ -82,7 +138,7 @@ export class AchievementService {
   async findByGameMode(id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `achievement:gamemode:${id}`,
       );
 
@@ -98,12 +154,7 @@ export class AchievementService {
       const findDoc = await this.achievementRepo.findByGameMode(id);
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `achievement:gamemode:${id}`,
-        JSON.stringify(findDoc),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`achievement:gamemode:${id}`, findDoc);
 
       return { data: findDoc };
     } catch (error) {
@@ -128,14 +179,17 @@ export class AchievementService {
 
           let data: AchmDocType = {
             id: doc.id,
-            name: doc.name,
-            requiredTask: doc.requiredTask,
-            requiredAmount: doc.requiredAmount,
-            reward_id: doc.reward_id,
+            name: await this.localService.translate(doc.name, Language.ENGLISH),
             reward_name: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
             quantity: findReward?.data[0].quantity ?? 0,
+            requiredTask: await this.localService.translate(
+              doc.requiredTask,
+              Language.ENGLISH,
+            ),
+            requiredAmount: doc.requiredAmount,
+            reward_id: doc.reward_id,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
           };
@@ -176,14 +230,17 @@ export class AchievementService {
 
           let data: AchmDocType = {
             id: doc.id,
-            name: doc.name,
-            requiredTask: doc.requiredTask,
-            requiredAmount: doc.requiredAmount,
-            reward_id: doc.reward_id,
+            name: await this.localService.translate(doc.name, Language.ENGLISH),
             reward_name: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
             quantity: findReward?.data[0].quantity ?? 0,
+            requiredTask: await this.localService.translate(
+              doc.requiredTask,
+              Language.ENGLISH,
+            ),
+            requiredAmount: doc.requiredAmount,
+            reward_id: doc.reward_id,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
           };
@@ -218,7 +275,27 @@ export class AchievementService {
         String(createAchievementDto.reward_id),
       );
 
-      const created = await this.achievementRepo.create(createAchievementDto);
+      const payload: CreateAchmDocDto = {
+        name: {
+          en: createAchievementDto.name,
+          ar: await this.localService.translateText(
+            createAchievementDto.name,
+            Language.ARABIC,
+          ),
+        },
+        game_mode: createAchievementDto.game_mode,
+        requiredTask: {
+          en: createAchievementDto.requiredTask,
+          ar: await this.localService.translateText(
+            createAchievementDto.requiredTask,
+            Language.ARABIC,
+          ),
+        },
+        requiredAmount: createAchievementDto.requiredAmount,
+        reward_id: createAchievementDto.reward_id,
+      };
+
+      const created = await this.achievementRepo.create(payload);
 
       return created;
     } catch (error) {
@@ -231,16 +308,43 @@ export class AchievementService {
     try {
       await this.findById(id);
 
+      const payload: UpdateAchmDocDto = {};
+
+      if (updateAchievementDto.name) {
+        payload.name = {
+          en: updateAchievementDto.name,
+          ar: await this.localService.translateText(
+            updateAchievementDto.name,
+            Language.ARABIC,
+          ),
+        };
+      }
+
+      if (updateAchievementDto.game_mode) {
+        payload.game_mode = updateAchievementDto.game_mode;
+      }
+
+      if (updateAchievementDto.requiredTask) {
+        payload.requiredTask = {
+          en: updateAchievementDto.requiredTask,
+          ar: await this.localService.translateText(
+            updateAchievementDto.requiredTask,
+            Language.ARABIC,
+          ),
+        };
+      }
+
+      if (updateAchievementDto.requiredAmount) {
+        payload.requiredAmount = updateAchievementDto.requiredAmount;
+      }
+
       if (updateAchievementDto.reward_id) {
         const findReward = await this.rewardService.findById(
           String(updateAchievementDto.reward_id),
         );
       }
 
-      const updated = await this.achievementRepo.update(
-        id,
-        updateAchievementDto,
-      );
+      const updated = await this.achievementRepo.update(id, payload);
 
       //remove old data from redis
       await this.redis.del(`achievement:${id}`);

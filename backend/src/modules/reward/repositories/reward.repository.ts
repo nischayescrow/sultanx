@@ -7,6 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Reward, RewardDocument } from '../schemas/reward.schema';
 import { CreateRewardDto, UpdateRewardDto } from '../dto/reward.dto';
+import { RewardDocPayload } from '../types/reward.type';
 
 @Injectable()
 export class RewardRepository {
@@ -15,7 +16,7 @@ export class RewardRepository {
     private rewardModel: Model<RewardDocument>,
   ) {}
 
-  async create(data: CreateRewardDto): Promise<RewardDocument> {
+  async create(data: RewardDocPayload): Promise<RewardDocument> {
     const doc = new this.rewardModel(data);
     return await doc.save();
   }
@@ -79,7 +80,10 @@ export class RewardRepository {
     };
   }
 
-  async update(id: string, data: UpdateRewardDto): Promise<RewardDocument> {
+  async update(
+    id: string,
+    data: Partial<RewardDocPayload>,
+  ): Promise<RewardDocument> {
     const findDoc = await this.findById(id);
 
     if (data.reward_type === 0 || findDoc.reward_type === 0) {

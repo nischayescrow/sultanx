@@ -1,3 +1,5 @@
+import type { LocalizedTextType } from "../../types/common.type";
+
 export interface ClientConfigDoc {
   id: string;
   clientBuildVersion: number;
@@ -5,7 +7,7 @@ export interface ClientConfigDoc {
   underMaintenance: {
     currentStatus: boolean;
     upcomingStatus: boolean;
-    message: string;
+    message: LocalizedTextType;
   };
   createdAt: string;
   updatedAt?: string;
