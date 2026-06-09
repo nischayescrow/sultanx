@@ -85,7 +85,7 @@ export class GameSettingService {
 
       const findSetting = await this.gameSettingRepo.findByUserId(user_id);
 
-      // console.log('findByUserId', findSetting);
+      console.log('GameSettingService-findByUserId', findSetting);
 
       if (!findSetting) {
         throw new NotFoundException('Game Setting do not found!');
@@ -130,6 +130,8 @@ export class GameSettingService {
       }
 
       const findSetting = await this.gameSettingRepo.findByUserId(user_id);
+
+      console.log('getUserLang-findSetting: ', findSetting);
 
       if (!findSetting) {
         return Language.ENGLISH;

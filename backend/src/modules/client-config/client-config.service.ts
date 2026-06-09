@@ -45,7 +45,7 @@ export class ClientConfigService {
 
       const findConfig = await this.clientConfigRepo.findByBuildVer(version);
 
-      // console.log('findById', findConfig);
+      console.log('findConfig: ', findConfig);
 
       if (!findConfig) {
         throw new NotFoundException('Client config do not found!');

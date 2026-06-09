@@ -27,7 +27,11 @@ export class SocketService {
     payload: { version: number },
   ) {
     try {
-      console.log(payload.version, client.data.user);
+      console.log(
+        'checkUnderMaintainanceStatus: ',
+        payload.version,
+        client.data.user,
+      );
 
       const findMaintainanceStatus =
         await this.clientConfigService.findByVersion(
