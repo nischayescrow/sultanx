@@ -121,14 +121,14 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     });
 
     for await (const keys of stream) {
-      console.log('Keys: ', keys);
+      // console.log('Keys: ', keys);
       if (!keys.length) continue;
 
       const cleanKeys = keys.map((key: string) =>
         key.startsWith(prefix) ? key.slice(prefix.length) : key,
       );
 
-      console.log('CleanKeys: ', cleanKeys);
+      // console.log('CleanKeys: ', cleanKeys);
 
       await this.redis.unlink(...cleanKeys);
     }
