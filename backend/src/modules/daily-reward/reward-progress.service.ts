@@ -7,16 +7,15 @@ import {
 import { RewardProgressDoc } from './types/daily-reward.type';
 import { DailyRewardService } from './daily-reward.service';
 import { RewardProgressDocument } from './schemas/reward-progress.schema';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class RewardProgressService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly rewardProgressRepo: RewardProgressRepository,
     private readonly dailyRewardService: DailyRewardService,
+    private readonly redisService: RedisService,
   ) {}
 
   // <====================== Rewards progress ======================>
@@ -25,7 +24,7 @@ export class RewardProgressService {
       let findDoc: RewardProgressDocument | null = null;
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `dailyRewardProgressData:${id}`,
       );
 
@@ -35,12 +34,7 @@ export class RewardProgressService {
         findDoc = await this.rewardProgressRepo.findById(id);
 
         //Store data in redis for 4 hr
-        await this.redis.set(
-          `dailyRewardProgressData:${id}`,
-          JSON.stringify(findDoc),
-          'EX',
-          4 * 60 * 60,
-        );
+        await this.redisService.set(`dailyRewardProgressData:${id}`, findDoc);
       }
 
       if (!findDoc) {
@@ -71,7 +65,7 @@ export class RewardProgressService {
       let findDoc: RewardProgressDocument | null = null;
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `dailyRewardProgressData:user:${user_id}`,
       );
 
@@ -81,11 +75,9 @@ export class RewardProgressService {
         findDoc = await this.rewardProgressRepo.findByUserId(user_id);
 
         //Store data in redis for 4 hr
-        await this.redis.set(
+        await this.redisService.set(
           `dailyRewardProgressData:user:${user_id}`,
-          JSON.stringify(findDoc),
-          'EX',
-          4 * 60 * 60,
+          findDoc,
         );
       }
 
@@ -172,8 +164,8 @@ export class RewardProgressService {
       );
 
       // Remove data from redis
-      await this.redis.del(`dailyRewardProgressData:${id}`);
-      await this.redis.del(
+      await this.redisService.del(`dailyRewardProgressData:${id}`);
+      await this.redisService.del(
         `dailyRewardProgressData:user:${findDoc.data.user_id}`,
       );
 
@@ -195,10 +187,8 @@ export class RewardProgressService {
       await this.rewardProgressRepo.delete(id);
 
       // Remove data from redis
-      await this.redis.del(`dailyRewardProgressData:${id}`);
-      await this.redis.del(
-        `dailyRewardProgressData:user:${findDoc.data.user_id}`,
-      );
+      await this.redisService.del(`dailyRewardProgressData:${id}`);
+      await this.redisService.del(`redisService:user:${findDoc.data.user_id}`);
 
       return {
         message: 'Reward progress document deleted successfully',
@@ -283,6 +273,10 @@ export class RewardProgressService {
           await this.updateById(doc.id, updatedData);
         }),
       );
+
+      //remove data from redis
+      await this.redisService.delPattern('dailyRewardData:*');
+      await this.redisService.delPattern('getDailyReward:user:*');
     } catch (error) {
       console.log(error);
       throw error;

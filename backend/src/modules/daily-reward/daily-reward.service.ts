@@ -129,7 +129,7 @@ export class DailyRewardService {
               lang,
             ),
             reward_amt_text: await this.localService.translate(
-              rwd.reward_title_text,
+              rwd.reward_amt_text,
               lang,
             ),
           };

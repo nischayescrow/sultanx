@@ -207,21 +207,26 @@ export class AchievementProgressService {
       // Localization
       const localizedData: UserAchivementsType[] = [];
 
-      data.map((lAchm: UserFullAchivementsType) => {
-        localizedData.push({
-          name: lAchm.name.en,
-          achievements: lAchm.achievements.map((ach: SingleAchmType) => ({
-            reward_name: ach.reward_name,
-            reward_image_no: ach.reward_image_no,
-            progress: ach.progress,
-            requireAmount: ach.requireAmount,
-            isCompleted: ach.isCompleted,
-            isCurrent: ach.isCurrent,
-          })),
-          requiredTask: lAchm.requiredTask.en,
-          achievement_type: lAchm.achievement_type,
-        });
-      });
+      await Promise.all(
+        data.map(async (lAchm: UserFullAchivementsType) => {
+          localizedData.push({
+            name: await this.localService.translate(lAchm.name, userLang),
+            achievements: lAchm.achievements.map((ach: SingleAchmType) => ({
+              reward_name: ach.reward_name,
+              reward_image_no: ach.reward_image_no,
+              progress: ach.progress,
+              requireAmount: ach.requireAmount,
+              isCompleted: ach.isCompleted,
+              isCurrent: ach.isCurrent,
+            })),
+            requiredTask: await this.localService.translate(
+              lAchm.requiredTask,
+              userLang,
+            ),
+            achievement_type: lAchm.achievement_type,
+          });
+        }),
+      );
 
       // Store data in redis for 4 hr
       await this.redisService.set(
