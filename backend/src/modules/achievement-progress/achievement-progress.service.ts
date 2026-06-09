@@ -226,7 +226,7 @@ export class AchievementProgressService {
       // Store data in redis for 4 hr
       await this.redisService.set(
         `achievement-progress:user:${user_id}:lang:${userLang}`,
-        data,
+        localizedData,
       );
 
       return { data: localizedData };
