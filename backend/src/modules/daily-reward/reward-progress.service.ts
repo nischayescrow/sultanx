@@ -169,12 +169,8 @@ export class RewardProgressService {
       await this.redisService.del(
         `dailyRewardProgressData:user:${findDoc.data.user_id}`,
       );
-      await Promise.all(
-        GameLangauges.map(async (lang) => {
-          await this.redisService.delPattern(
-            `getDailyReward:user:${findDoc.data.user_id}:lang:${lang}`,
-          );
-        }),
+      await this.redisService.delPattern(
+        `getDailyReward:user:${findDoc.data.user_id}:*`,
       );
 
       return updated;
@@ -199,12 +195,8 @@ export class RewardProgressService {
       await this.redisService.del(
         `dailyRewardProgressData:user:${findDoc.data.user_id}`,
       );
-      await Promise.all(
-        GameLangauges.map(async (lang) => {
-          await this.redisService.delPattern(
-            `getDailyReward:user:${findDoc.data.user_id}:lang:${lang}`,
-          );
-        }),
+      await this.redisService.delPattern(
+        `getDailyReward:user:${findDoc.data.user_id}:*`,
       );
 
       return {

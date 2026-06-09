@@ -39,6 +39,7 @@ import { RankProgressService } from '../rank-progress/rank-progress.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 import { RedisService } from '../redis/redis.service';
+import { GameLangauges } from '@/constants/Constants';
 
 @Injectable()
 export class UserService {
@@ -412,7 +413,7 @@ export class UserService {
       }
 
       //remove data from redis
-      await this.redisService.delPattern(`userData:${updated.id}`);
+      await this.redisService.delPattern(`userData:${id}:*`);
 
       //Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
@@ -566,7 +567,7 @@ export class UserService {
 
       console.log('========> User all data deleted successfully!!<========');
 
-      await this.redisService.delPattern(`userData:${user_id}`);
+      await this.redisService.delPattern(`userData:${user_id}:*`);
 
       return { ok: true };
     } catch (error) {

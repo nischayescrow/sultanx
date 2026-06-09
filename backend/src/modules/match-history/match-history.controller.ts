@@ -12,8 +12,10 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { MatchHistoryService } from './match-history.service';
-import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
-import { UpdateMatchHistoryDto } from './dto/update-match-history.dto';
+import {
+  CreateMatchHistoryDto,
+  UpdateMatchHistoryDto,
+} from './dto/create-match-history.dto';
 import type { Request } from 'express';
 
 @Controller('match-history')

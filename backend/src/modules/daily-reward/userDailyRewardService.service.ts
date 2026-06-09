@@ -303,13 +303,7 @@ export class UserDailyRewardService {
         }
 
         //remove data from redis
-        await Promise.all(
-          GameLangauges.map(async (lang) => {
-            await this.redisService.delPattern(
-              `getDailyReward:user:${user_id}:lang:${lang}`,
-            );
-          }),
-        );
+        await this.redisService.delPattern(`getDailyReward:user:${user_id}:*`);
         await this.redisService.del(`dailyRewardProgressData:user:${user_id}`);
       }),
     );

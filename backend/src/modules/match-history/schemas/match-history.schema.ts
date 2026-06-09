@@ -7,6 +7,12 @@ export enum MatchStatus {
   ABORTED = 2,
 }
 
+export enum RoomType {
+  ONLINE_ROOM = 0,
+  CREATED_ROOM = 1,
+  JOINED_ROOM = 2,
+}
+
 export enum DoNotFinishReason {
   NONE = 0,
   DISCONNECTED = 1,
@@ -25,6 +31,9 @@ export class MatchHistory extends Document {
   })
   room_id: string;
 
+  @Prop({ type: Number, enum: RoomType, default: RoomType.ONLINE_ROOM })
+  room_type: RoomType;
+
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameMode',
@@ -33,7 +42,7 @@ export class MatchHistory extends Document {
   game_mode: Types.ObjectId;
 
   @Prop({ type: Number, enum: MatchStatus, default: MatchStatus.CREATED })
-  status: number;
+  status: MatchStatus;
 
   @Prop({ type: Date })
   started_at: Date;
