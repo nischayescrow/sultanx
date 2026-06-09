@@ -17,7 +17,9 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 import {
   AchievementDocType,
   CompletedAchmDoc,
+  SingleAchmType,
   UserAchivementsType,
+  UserFullAchivementsType,
 } from './types/achievement-progress.type';
 import { AchmtProgressDoc } from './schemas/achievement-progress.schema';
 import { MatchPlayerDataDocument } from '../match-player-data/schemas/match-players-data.schema';
@@ -123,7 +125,7 @@ export class AchievementProgressService {
         }
       }
 
-      let data: UserAchivementsType[] = [];
+      let data: UserFullAchivementsType[] = [];
 
       let findDoc = await this.achmtProgressRepo.findByUserId(user_id);
 
@@ -149,7 +151,7 @@ export class AchievementProgressService {
           const isItem = getReward.reward.reward_type === RewardType.ITEM;
 
           const isAchmExist = data.findIndex(
-            (achm) => achm.name === findAchmt.data.name.en,
+            (achm) => achm.name.en === findAchmt.data.name.en,
           );
 
           if (isAchmExist !== -1) {
@@ -165,10 +167,7 @@ export class AchievementProgressService {
             });
           } else {
             data.push({
-              name: await this.localService.translate(
-                findAchmt.data.name,
-                userLang,
-              ),
+              name: findAchmt.data.name,
               achievements: [
                 {
                   reward_name: isItem
@@ -181,10 +180,7 @@ export class AchievementProgressService {
                   isCurrent: false,
                 },
               ],
-              requiredTask: await this.localService.translate(
-                findAchmt.data.requiredTask,
-                userLang,
-              ),
+              requiredTask: findAchmt.data.requiredTask,
               achievement_type:
                 (getReward?.item?.type as ItemType) ??
                 getReward.reward.currency_type,
@@ -208,13 +204,32 @@ export class AchievementProgressService {
         achm.achievements = [...achms];
       });
 
+      // Localization
+      const localizedData: UserAchivementsType[] = [];
+
+      data.map((lAchm: UserFullAchivementsType) => {
+        localizedData.push({
+          name: lAchm.name.en,
+          achievements: lAchm.achievements.map((ach: SingleAchmType) => ({
+            reward_name: ach.reward_name,
+            reward_image_no: ach.reward_image_no,
+            progress: ach.progress,
+            requireAmount: ach.requireAmount,
+            isCompleted: ach.isCompleted,
+            isCurrent: ach.isCurrent,
+          })),
+          requiredTask: lAchm.requiredTask.en,
+          achievement_type: lAchm.achievement_type,
+        });
+      });
+
       // Store data in redis for 4 hr
       await this.redisService.set(
         `achievement-progress:user:${user_id}:lang:${userLang}`,
         data,
       );
 
-      return { data };
+      return { data: localizedData };
     } catch (error) {
       console.log(error);
       throw error;
