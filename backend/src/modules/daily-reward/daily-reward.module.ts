@@ -41,6 +41,6 @@ import { RedisModule } from '../redis/redis.module';
     RewardProgressRepository,
     UserDailyRewardService,
   ],
-  exports: [DailyRewardService, RewardProgressService],
+  exports: [DailyRewardService, RewardProgressService, UserDailyRewardService],
 })
 export class DailyRewardModule {}

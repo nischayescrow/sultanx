@@ -17,23 +17,22 @@ import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
 import { UpdateMatchHistoryDto } from './dto/update-match-history.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { isObjectIdOrHexString, Types } from 'mongoose';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { MatchHistoryFindbyIdResType } from './types/match-history.types';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { UserService } from '../user/user.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class MatchHistoryService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly matchHistoryRepo: MatchHistoryRepository,
     private readonly gameModeService: GamemodeService,
     @Inject(forwardRef(() => MatchPlayerDataService))
     private readonly matchPlayerDataService: MatchPlayerDataService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string): Promise<{ data: MatchHistoryFindbyIdResType }> {
@@ -43,7 +42,9 @@ export class MatchHistoryService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`matchHistoryData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `matchHistoryData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -70,12 +71,7 @@ export class MatchHistoryService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `matchHistoryData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`matchHistoryData:${id}`, data);
 
       return {
         data,
@@ -89,7 +85,7 @@ export class MatchHistoryService {
   async findByRoomId(id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `matchHistoryData:room:${id}`,
       );
 
@@ -118,12 +114,7 @@ export class MatchHistoryService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `matchHistoryData:room:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`matchHistoryData:room:${id}`, data);
 
       return {
         data,
@@ -260,10 +251,12 @@ export class MatchHistoryService {
       });
 
       //remove data in redis
-      await this.redis.del(`matchHistoryData:${findMatch.data.id}`);
+      await this.redisService.del(`matchHistoryData:${findMatch.data.id}`);
 
       //remove data in redis
-      await this.redis.del(`matchHistoryData:room:${findMatch.data.room_id}`);
+      await this.redisService.del(
+        `matchHistoryData:room:${findMatch.data.room_id}`,
+      );
 
       return {
         status: true,
@@ -284,10 +277,12 @@ export class MatchHistoryService {
       await this.matchHistoryRepo.delete(id);
 
       //remove data in redis
-      await this.redis.del(`matchHistoryData:${findMatch.data.id}`);
+      await this.redisService.del(`matchHistoryData:${findMatch.data.id}`);
 
       //remove data in redis
-      await this.redis.del(`matchHistoryData:room:${findMatch.data.room_id}`);
+      await this.redisService.del(
+        `matchHistoryData:room:${findMatch.data.room_id}`,
+      );
 
       return {
         message: 'Match deleted successfully',

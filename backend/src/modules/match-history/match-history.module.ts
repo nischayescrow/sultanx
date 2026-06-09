@@ -11,6 +11,7 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
 import { UserModule } from '../user/user.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { RecentPlayerModule } from '../recent-player/recent-player.module';
     forwardRef(() => UserModule),
     forwardRef(() => MatchPlayerDataModule),
     RecentPlayerModule,
+    RedisModule,
   ],
   controllers: [MatchHistoryController],
   providers: [MatchHistoryService, MatchHistoryRepository],

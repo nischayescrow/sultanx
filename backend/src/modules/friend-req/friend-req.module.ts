@@ -8,6 +8,7 @@ import { FriendReqRepository } from './repository/friend-req.repository';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { SocketModule } from '../socket/socket.module';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -17,7 +18,8 @@ import { PlayerInventoryModule } from '../player-inventory/player-inventory.modu
     forwardRef(() => UserModule),
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => SocketModule),
-    PlayerInventoryModule
+    PlayerInventoryModule,
+    forwardRef(() => RedisModule),
   ],
   controllers: [FriendReqController],
   providers: [FriendReqService, FriendReqRepository],

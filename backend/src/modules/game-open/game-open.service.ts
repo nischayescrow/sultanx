@@ -8,18 +8,16 @@ import { GameOpenLogRepository } from './repositories/game-open.repository';
 import { CreateGameOpenLogDto } from './dto/create-game-open.dto';
 import { UpdateGameOpenLogDto } from './dto/update-game-open.dto';
 import { isObjectIdOrHexString, Types } from 'mongoose';
-import { GameOpenLogDocument } from './schemas/game-open.schema';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { GameOpenDataType } from './types/game-open.type';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class GameOpenService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly gameOpenLogRepo: GameOpenLogRepository,
     private readonly rewardProgressService: RewardProgressService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string) {
@@ -31,7 +29,9 @@ export class GameOpenService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`gameOpenData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `gameOpenData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -57,12 +57,7 @@ export class GameOpenService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `gameOpenData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`gameOpenData:${id}`, data);
 
       return {
         data,
@@ -173,7 +168,7 @@ export class GameOpenService {
       await this.gameOpenLogRepo.update(id, updateGameOpenLogDto);
 
       //remove data from redis
-      await this.redis.del(`gameOpenData:${id}`);
+      await this.redisService.del(`gameOpenData:${id}`);
 
       return {
         status: true,
@@ -192,7 +187,7 @@ export class GameOpenService {
       await this.gameOpenLogRepo.delete(id);
 
       //remove data from redis
-      await this.redis.del(`gameOpenData:${id}`);
+      await this.redisService.del(`gameOpenData:${id}`);
 
       return {
         message: 'Game Log deleted successfully',

@@ -6,8 +6,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { RewardService } from '../reward/reward.service';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { PlayerRankRepository } from './repository/player-rank.repository';
 import {
   PlayerRankConfigType,
@@ -33,8 +31,6 @@ export const PlayerRankConfig: PlayerRankConfigType[] = [
 @Injectable()
 export class PlayerRankService {
   constructor(
-    @Inject(REDIS_CLIENT)
-    private readonly redis: Redis,
     private readonly playerRankRepo: PlayerRankRepository,
     private readonly rewardService: RewardService,
     @Inject(forwardRef(() => UserService))

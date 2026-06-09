@@ -7,6 +7,7 @@ import { UserModule } from '../user/user.module';
 import { ClientConfigModule } from '../client-config/client-config.module';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { FriendReqModule } from '../friend-req/friend-req.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { FriendReqModule } from '../friend-req/friend-req.module';
     forwardRef(() => UserModule),
     forwardRef(() => ClientConfigModule),
     forwardRef(() => FriendReqModule),
+    forwardRef(() => RedisModule),
   ],
   controllers: [SocketController],
   providers: [SocketService, SocketGateway],

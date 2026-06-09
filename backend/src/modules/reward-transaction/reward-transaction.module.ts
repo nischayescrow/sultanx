@@ -8,6 +8,7 @@ import {
 } from './schemas/reward-transaction.schema';
 import { RewardTrxnRepository } from './repositories/reward-transaction.repository';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { PlayerInventoryModule } from '../player-inventory/player-inventory.modu
       { name: RewardTrnx.name, schema: RewardTrnxSchema },
     ]),
     forwardRef(() => PlayerInventoryModule),
+    forwardRef(() => RedisModule),
   ],
   controllers: [RewardTransactionController],
   providers: [RewardTransactionService, RewardTrxnRepository],

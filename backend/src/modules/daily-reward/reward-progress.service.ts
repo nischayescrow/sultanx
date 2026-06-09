@@ -9,6 +9,7 @@ import { DailyRewardService } from './daily-reward.service';
 import { RewardProgressDocument } from './schemas/reward-progress.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
+import { GameLangauges } from '@/constants/Constants';
 
 @Injectable()
 export class RewardProgressService {
@@ -168,6 +169,13 @@ export class RewardProgressService {
       await this.redisService.del(
         `dailyRewardProgressData:user:${findDoc.data.user_id}`,
       );
+      await Promise.all(
+        GameLangauges.map(async (lang) => {
+          await this.redisService.delPattern(
+            `getDailyReward:user:${findDoc.data.user_id}:lang:${lang}`,
+          );
+        }),
+      );
 
       return updated;
     } catch (error) {
@@ -188,7 +196,16 @@ export class RewardProgressService {
 
       // Remove data from redis
       await this.redisService.del(`dailyRewardProgressData:${id}`);
-      await this.redisService.del(`redisService:user:${findDoc.data.user_id}`);
+      await this.redisService.del(
+        `dailyRewardProgressData:user:${findDoc.data.user_id}`,
+      );
+      await Promise.all(
+        GameLangauges.map(async (lang) => {
+          await this.redisService.delPattern(
+            `getDailyReward:user:${findDoc.data.user_id}:lang:${lang}`,
+          );
+        }),
+      );
 
       return {
         message: 'Reward progress document deleted successfully',

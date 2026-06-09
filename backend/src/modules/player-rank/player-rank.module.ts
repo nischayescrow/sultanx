@@ -23,6 +23,7 @@ import { LocalizationModule } from '../localization/localization.module';
     forwardRef(() => MatchPlayerDataModule),
     RedisModule,
     LocalizationModule,
+    RedisModule
   ],
   controllers: [PlayerRankController],
   providers: [PlayerRankService, PlayerRankRepository],

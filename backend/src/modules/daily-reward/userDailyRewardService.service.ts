@@ -20,16 +20,14 @@ import {
   UserDailyBmpRewardsType,
   UserDailyRewardsType,
 } from './types/daily-reward.type';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { ItemType } from '../item/schemas/item.schema';
-import { BumperReward } from './schemas/daily-reward.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
+import { GameLangauges } from '@/constants/Constants';
 
 @Injectable()
 export class UserDailyRewardService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly dailyRewardService: DailyRewardService,
     private readonly rewardProgressService: RewardProgressService,
     @Inject(forwardRef(() => UserService))
@@ -38,6 +36,7 @@ export class UserDailyRewardService {
     private readonly rewardTrxnService: RewardTransactionService,
     private readonly gameSettService: GameSettingService,
     private readonly localeService: LocalizationService,
+    private readonly redisService: RedisService,
   ) {}
 
   async getUserRewardProgress(user_id: string) {
@@ -59,7 +58,7 @@ export class UserDailyRewardService {
       const userLang = await this.gameSettService.getUserLang(user_id);
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `getDailyReward:user:${user_id}:lang:${userLang}`,
       );
 
@@ -157,14 +156,12 @@ export class UserDailyRewardService {
       console.log('bumper_rewards: ', bumper_rewards);
 
       //Store data in redis for 4 hr
-      await this.redis.set(
+      await this.redisService.set(
         `getDailyReward:user:${user_id}:lang:${userLang}`,
-        JSON.stringify({
+        {
           data,
           bumper_rewards,
-        }),
-        'EX',
-        4 * 60 * 60,
+        },
       );
 
       return {
@@ -306,8 +303,14 @@ export class UserDailyRewardService {
         }
 
         //remove data from redis
-        await this.redis.del(`getDailyReward:user:${user_id}`);
-        await this.redis.del(`dailyRewardProgressData:user:${user_id}`);
+        await Promise.all(
+          GameLangauges.map(async (lang) => {
+            await this.redisService.delPattern(
+              `getDailyReward:user:${user_id}:lang:${lang}`,
+            );
+          }),
+        );
+        await this.redisService.del(`dailyRewardProgressData:user:${user_id}`);
       }),
     );
 

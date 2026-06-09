@@ -5,8 +5,6 @@ import {
   GameModeFindAllResType,
   GameModeResDoc,
 } from './types/gamemode.type';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';

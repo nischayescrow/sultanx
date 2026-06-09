@@ -15,19 +15,19 @@ import {
 } from './schemas/friend-req.schema';
 import { CreateFriendReqDto } from './dto/create-friend-req.dto';
 import { UpdateFriendReqDto } from './dto/update-friend-req.dto';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { FriendReqDocType, RecentPlayerFindDoc } from './types/friend-req.type';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class FriendReqService {
   constructor(
-    @Inject(REDIS_CLIENT) private redis: Redis,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
     private readonly friendReqRepo: FriendReqRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
@@ -79,7 +79,9 @@ export class FriendReqService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`friendReqData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `friendReqData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -106,12 +108,7 @@ export class FriendReqService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `friendReqData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`friendReqData:${id}`, data);
 
       return { data };
     } catch (error) {
@@ -129,7 +126,7 @@ export class FriendReqService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `friendReqData:user:${user_id}`,
       );
 
@@ -144,12 +141,7 @@ export class FriendReqService {
 
       const findReq = await this.friendReqRepo.findByUserId(user_id);
 
-      await this.redis.set(
-        `friendReqData:user:${user_id}`,
-        JSON.stringify(findReq),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`friendReqData:user:${user_id}`, findReq);
 
       return { data: findReq };
     } catch (error) {
@@ -171,9 +163,13 @@ export class FriendReqService {
       await this.friendReqRepo.update(id, updateFriendReqDto);
 
       //remove data from redis
-      await this.redis.del(`friendReqData:${id}`);
-      await this.redis.del(`friendReqData:user:${findReq.data.receiver_id}`);
-      await this.redis.del(`friendReqData:user:${findReq.data.sender_id}`);
+      await this.redisService.del(`friendReqData:${id}`);
+      await this.redisService.del(
+        `friendReqData:user:${findReq.data.receiver_id}`,
+      );
+      await this.redisService.del(
+        `friendReqData:user:${findReq.data.sender_id}`,
+      );
 
       return {
         message: 'Friend request updated successfully',
@@ -192,9 +188,13 @@ export class FriendReqService {
       await this.friendReqRepo.delete(findReq.data.id);
 
       //remove data from redis
-      await this.redis.del(`friendReqData:${id}`);
-      await this.redis.del(`friendReqData:user:${findReq.data.receiver_id}`);
-      await this.redis.del(`friendReqData:user:${findReq.data.sender_id}`);
+      await this.redisService.del(`friendReqData:${id}`);
+      await this.redisService.del(
+        `friendReqData:user:${findReq.data.receiver_id}`,
+      );
+      await this.redisService.del(
+        `friendReqData:user:${findReq.data.sender_id}`,
+      );
 
       return {
         message: 'Friend request deleted successfully',
@@ -442,7 +442,7 @@ export class FriendReqService {
         }
       }
 
-      const findReceiverSocket = await this.redis.hget(
+      const findReceiverSocket = await this.redisService.hget(
         `sessions:${payload.receiver_id}`,
         'socket_id',
       );
@@ -525,7 +525,7 @@ export class FriendReqService {
         return;
       }
 
-      const findSenderSocket = await this.redis.hget(
+      const findSenderSocket = await this.redisService.hget(
         `sessions:${findReqest.sender_id}`,
         'socket_id',
       );
@@ -614,7 +614,7 @@ export class FriendReqService {
         return;
       }
 
-      const findSenderSocket = await this.redis.hget(
+      const findSenderSocket = await this.redisService.hget(
         `sessions:${findReqest.sender_id}`,
         'socket_id',
       );

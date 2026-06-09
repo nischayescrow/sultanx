@@ -5,9 +5,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PlayerLevelDocument } from './schemas/playerLevel.schema';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import {
   AllPlayerLevelDoc,

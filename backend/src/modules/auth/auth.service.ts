@@ -25,8 +25,6 @@ import {
 } from '../user/schemas/user.schema';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import * as bcrypt from 'bcrypt';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
 import { randomUUID } from 'crypto';
 import { UserDocType } from '../user/types/user.type';
 import { EmailSignupDto } from './dto/emailSignup.dto';

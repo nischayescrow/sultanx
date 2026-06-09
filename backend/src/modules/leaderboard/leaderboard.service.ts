@@ -20,8 +20,6 @@ import {
   UpdateUserLeaderboardData,
 } from './types/leaderboard.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()

@@ -12,7 +12,6 @@ import {
 } from './dto/create-player-inventory.dto';
 import Redis from 'ioredis';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { isObjectIdOrHexString, Types } from 'mongoose';
 import {
   EquippedBadgesResType,
@@ -35,19 +34,19 @@ import { RewardTransactionService } from '../reward-transaction/reward-transacti
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto copy';
 import { RewardService } from '../reward/reward.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
-import { ItemType } from '../item/schemas/item.schema';
-import { PlayerRankConfig } from '../player-rank/player-rank.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class PlayerInventoryService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly playerInvetoryRepo: PlayerInventoryRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly rewardTrxnService: RewardTransactionService,
     private readonly rewardService: RewardService,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
   ) {}
 
   //helper functions
@@ -94,7 +93,7 @@ export class PlayerInventoryService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `playerInventoryData:${id}`,
       );
 
@@ -133,12 +132,7 @@ export class PlayerInventoryService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `playerInventoryData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`playerInventoryData:${id}`, data);
 
       return {
         data,
@@ -152,7 +146,7 @@ export class PlayerInventoryService {
   async findByUserIdFullDoc(id: string): Promise<PlayerInventoryFullDoc> {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `playerInventoryData:user:full:${id}`,
       );
 
@@ -171,11 +165,9 @@ export class PlayerInventoryService {
       }
 
       //Store data in redis for 4 hr
-      await this.redis.set(
+      await this.redisService.set(
         `playerInventoryData:user:full:${id}`,
-        JSON.stringify(findInvetory),
-        'EX',
-        4 * 60 * 60,
+        findInvetory,
       );
 
       return findInvetory;
@@ -188,7 +180,7 @@ export class PlayerInventoryService {
   async findByUserId(id: string): Promise<{ data: PlayerInvetoryByUser }> {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `playerInventoryData:user:${id}`,
       );
 
@@ -276,12 +268,7 @@ export class PlayerInventoryService {
       );
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `playerInventoryData:user:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`playerInventoryData:user:${id}`, data);
 
       return {
         data,
@@ -399,11 +386,11 @@ export class PlayerInventoryService {
       await this.playerInvetoryRepo.update(id, updatePlayerInventoryDto);
 
       //clear data in redis
-      await this.redis.del(`playerInventoryData:${id}`);
-      await this.redis.del(
+      await this.redisService.del(`playerInventoryData:${id}`);
+      await this.redisService.del(
         `playerInventoryData:user:full:${findInvetory.data.user_id}`,
       );
-      await this.redis.del(
+      await this.redisService.del(
         `playerInventoryData:user:${findInvetory.data.user_id}`,
       );
 
@@ -483,9 +470,11 @@ export class PlayerInventoryService {
       );
 
       //clear data in redis
-      await this.redis.del(`playerInventoryData:${String(findInvetory._id)}`);
-      await this.redis.del(`playerInventoryData:user:full:${user_id}`);
-      await this.redis.del(`playerInventoryData:user:${user_id}`);
+      await this.redisService.del(
+        `playerInventoryData:${String(findInvetory._id)}`,
+      );
+      await this.redisService.del(`playerInventoryData:user:full:${user_id}`);
+      await this.redisService.del(`playerInventoryData:user:${user_id}`);
 
       return {
         message: 'Inventory updated successfully',
@@ -503,11 +492,13 @@ export class PlayerInventoryService {
       await this.playerInvetoryRepo.delete(id);
 
       //clear data in redis
-      await this.redis.del(`playerInventoryData:${findInvetory.data.id}`);
-      await this.redis.del(
+      await this.redisService.del(
+        `playerInventoryData:${findInvetory.data.id}`,
+      );
+      await this.redisService.del(
         `playerInventoryData:user:full:${findInvetory.data.user_id}`,
       );
-      await this.redis.del(
+      await this.redisService.del(
         `playerInventoryData:user:${findInvetory.data.user_id}`,
       );
 

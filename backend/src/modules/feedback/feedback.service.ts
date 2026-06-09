@@ -8,24 +8,25 @@ import { FeedbackRepository } from './repositories/feedback.repository';
 import { FeedbackDocType, QuestionsType } from './types/feedback.type';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
 import { UpdateFeedbackDto } from './dto/create-feedback.dto';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
 import { Types } from 'mongoose';
 import { FeedbackQuestionService } from '../feedback-question/feedback-question.service';
 import { FeedabackQuestionTypes } from '../feedback-question/schemas/feedbackQue.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class FeedbackService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly feedbackRepo: FeedbackRepository,
     private readonly feedbackQuestionService: FeedbackQuestionService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`userFeedbackData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `userFeedbackData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -84,12 +85,7 @@ export class FeedbackService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `userFeedbackData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`userFeedbackData:${id}`, data);
 
       return {
         data,
@@ -103,7 +99,7 @@ export class FeedbackService {
   async findByUserId(user_id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `userFeedbackData:user:${user_id}`,
       );
 
@@ -172,12 +168,7 @@ export class FeedbackService {
       }
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `userFeedbackData:user:${user_id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`userFeedbackData:user:${user_id}`, data);
 
       return {
         data,
@@ -210,7 +201,7 @@ export class FeedbackService {
       });
 
       //Remove data in redis
-      await this.redis.del(`userFeedbackData:user:${user_id}`);
+      await this.redisService.del(`userFeedbackData:user:${user_id}`);
 
       return {
         message: 'Feedback created successfully',
@@ -228,8 +219,8 @@ export class FeedbackService {
       await this.feedbackRepo.update(id, updateFeedbackDto);
 
       //Remove data in redis
-      await this.redis.del(`userFeedbackData:${findFeedBack.data.id}`);
-      await this.redis.del(
+      await this.redisService.del(`userFeedbackData:${findFeedBack.data.id}`);
+      await this.redisService.del(
         `userFeedbackData:user:${findFeedBack.data.user_id}`,
       );
 
@@ -249,8 +240,8 @@ export class FeedbackService {
       await this.feedbackRepo.delete(id);
 
       //Remove data in redis
-      await this.redis.del(`userFeedbackData:${findFeedBack.data.id}`);
-      await this.redis.del(
+      await this.redisService.del(`userFeedbackData:${findFeedBack.data.id}`);
+      await this.redisService.del(
         `userFeedbackData:user:${findFeedBack.data.user_id}`,
       );
 

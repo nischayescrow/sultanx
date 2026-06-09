@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { StoreItemRepository } from './repositories/store-item.repository';
 import { ItemModule } from '../item/item.module';
 import { StoreItem, StoreItemSchema } from './schemas/store-item.schema';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { StoreItem, StoreItemSchema } from './schemas/store-item.schema';
       { name: StoreItem.name, schema: StoreItemSchema },
     ]),
     ItemModule,
+    RedisModule
   ],
   controllers: [StoreItemController],
   providers: [StoreItemService, StoreItemRepository],

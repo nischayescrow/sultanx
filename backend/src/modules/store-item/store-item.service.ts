@@ -1,17 +1,16 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
 import { ItemService } from '../item/item.service';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { StoreItemRepository } from './repositories/store-item.repository';
 import { StoreItemDocType } from './types/store-item.type';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class StoreItemService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly storeItemRepo: StoreItemRepository,
     private readonly itemService: ItemService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string) {
@@ -23,7 +22,7 @@ export class StoreItemService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`rewardData:${id}`);
+      const getDataFromRedis = await this.redisService.get(`rewardData:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -53,12 +52,7 @@ export class StoreItemService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `rewardData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`rewardData:${id}`, data);
 
       return { data };
     } catch (error) {

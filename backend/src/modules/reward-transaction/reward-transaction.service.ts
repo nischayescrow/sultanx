@@ -11,8 +11,6 @@ import {
   UpdateRewardTrxnDto,
 } from './dto/reward-transaction.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { RewardTrnxDocType } from './types/reward-transaction.type';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { ItemType } from '../item/schemas/item.schema';
@@ -21,14 +19,16 @@ import {
   PlayerAsset,
   TrxnType,
 } from '../player-inventory/schema/player-inventory.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class RewardTransactionService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly rewardTrxnRepo: RewardTrxnRepository,
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly playerInvService: PlayerInventoryService,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string) {
@@ -40,7 +40,9 @@ export class RewardTransactionService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`rewardTrxnData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `rewardTrxnData:${id}`,
+      );
 
       if (getDataFromRedis) {
         const data: RewardTrnxDocType = JSON.parse(getDataFromRedis);
@@ -51,12 +53,7 @@ export class RewardTransactionService {
       const findDoc: RewardTrnxDocType = await this.rewardTrxnRepo.findById(id);
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `rewardTrxnData:${id}`,
-        JSON.stringify(findDoc),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`rewardTrxnData:${id}`, findDoc);
 
       return findDoc;
     } catch (error) {
@@ -111,10 +108,14 @@ export class RewardTransactionService {
       );
 
       //remove data from redis
-      await this.redis.del(`rewardTrxnData:${id}`);
-      await this.redis.del(`playerInventoryData:${findInvetory._id}`);
-      await this.redis.del(`playerInventoryData:user:full:${updated.user_id}`);
-      await this.redis.del(`playerInventoryData:user:${updated.user_id}`);
+      await this.redisService.del(`rewardTrxnData:${id}`);
+      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
+      await this.redisService.del(
+        `playerInventoryData:user:full:${updated.user_id}`,
+      );
+      await this.redisService.del(
+        `playerInventoryData:user:${updated.user_id}`,
+      );
 
       return updated;
     } catch (error) {
@@ -134,10 +135,14 @@ export class RewardTransactionService {
       );
 
       //remove data from redis
-      await this.redis.del(`rewardTrxnData:${id}`);
-      await this.redis.del(`playerInventoryData:${findInvetory._id}`);
-      await this.redis.del(`playerInventoryData:user:full:${findTrnx.user_id}`);
-      await this.redis.del(`playerInventoryData:user:${findTrnx.user_id}`);
+      await this.redisService.del(`rewardTrxnData:${id}`);
+      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
+      await this.redisService.del(
+        `playerInventoryData:user:full:${findTrnx.user_id}`,
+      );
+      await this.redisService.del(
+        `playerInventoryData:user:${findTrnx.user_id}`,
+      );
 
       return deleted;
     } catch (error) {

@@ -16,6 +16,7 @@ import { AchievementProgressModule } from '../achievement-progress/achievement-p
 import { PlayerRankModule } from '../player-rank/player-rank.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { LocalizationModule } from '../localization/localization.module';
     forwardRef(() => PlayerRankModule),
     GameSettingModule,
     LocalizationModule,
+    RedisModule
   ],
   controllers: [MatchPlayerDataController],
   providers: [MatchPlayerDataService, MatchPlayerDataRepository],

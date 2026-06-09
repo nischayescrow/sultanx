@@ -8,20 +8,19 @@ import { CreateCarDto } from './dto/create-car.dto';
 import { UpdateCarDto } from './dto/update-car.dto';
 import { CarRepository } from './car.repository';
 import { CarDocument, CarStatus } from './schemas/car.schema';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class CarService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly redisService: RedisService,
     private readonly carRepo: CarRepository,
   ) {}
 
   async findById(id: string, all: boolean = false) {
     try {
       //Get user from redis if exist
-      const getDataFromRedis = await this.redis.get(`carData:${id}`);
+      const getDataFromRedis = await this.redisService.get(`carData:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -56,12 +55,7 @@ export class CarService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `carData:${findCar.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`carData:${findCar.id}`, data);
 
       return {
         data,

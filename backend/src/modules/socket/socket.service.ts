@@ -4,22 +4,22 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
 import { Server, Socket } from 'socket.io';
 import { ClientConfigService } from '../client-config/client-config.service';
 import { SocketGateway, SocketStatus } from '@/common/gateway/socket.gateway';
 import { FriendReqService } from '../friend-req/friend-req.service';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class SocketService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly clientConfigService: ClientConfigService,
     @Inject(forwardRef(() => SocketGateway))
     private readonly socketGateway: SocketGateway,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
   ) {}
 
   async checkUnderMaintainanceStatus(
@@ -52,12 +52,12 @@ export class SocketService {
   }
 
   async emitUnfriend(user_id: string) {
-    const userSocketId = await this.redis.hget(
+    const userSocketId = await this.redisService.hget(
       `sessions:${user_id}`,
       'socket_id',
     );
 
-    const userSocketStatus = await this.redis.hget(
+    const userSocketStatus = await this.redisService.hget(
       `sessions:${user_id}`,
       'socketStatus',
     );
