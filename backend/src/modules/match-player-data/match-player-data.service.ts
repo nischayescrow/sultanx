@@ -9,7 +9,10 @@ import {
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
 import { isObjectIdOrHexString } from 'mongoose';
-import { MatchPlayerDataDocument } from './schemas/match-players-data.schema';
+import {
+  MatchDataHistoryGameMode,
+  MatchPlayerDataDocument,
+} from './schemas/match-players-data.schema';
 import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
 import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
@@ -30,6 +33,7 @@ import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
+import { RoomType } from '../match-history/schemas/match-history.schema';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -122,12 +126,26 @@ export class MatchPlayerDataService {
     }
   }
 
-  async findByUserId(id: string, limit: number = 100, page: number = 1) {
+  async findByUserId(
+    id: string,
+    room_type: RoomType,
+    game_mode: number,
+    limit: number = 50,
+    page: number = 1,
+  ) {
     try {
       const userLang = await this.gameSettService.getUserLang(id);
 
+      const findGameMode = await this.gameModeService.findByIdentity(
+        MatchDataHistoryGameMode[game_mode],
+      );
+
+      console.log('findGameMode: ', findGameMode);
+
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         id,
+        room_type,
+        findGameMode.id,
         limit,
         page,
       );
@@ -151,10 +169,6 @@ export class MatchPlayerDataService {
               String(findMatch.data.game_mode),
             );
 
-            // const play_time =
-            //   new Date(mt.finishedAt as Date).getTime() -
-            //   new Date(mt.createdAt as Date).getTime();
-
             return {
               id: mt.id,
               match_id: String(mt.match_id),
@@ -165,7 +179,6 @@ export class MatchPlayerDataService {
               drift_score: mt.drift_score,
               xp: mt.xp,
               coins: mt.coins,
-              // play_time: ConvertMiliseconds(play_time),
               play_time: ConvertSeconds(mt.finish_time_ms),
               createdAt: mt.createdAt as Date,
             };

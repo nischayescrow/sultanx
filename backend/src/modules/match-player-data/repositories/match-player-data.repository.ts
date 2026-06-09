@@ -14,6 +14,7 @@ import {
 } from '../schemas/match-players-data.schema';
 import { CreateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
 import { UpdateMatchPlayerDataDto } from '../dto/update-match-player-data.dto';
+import { RoomType } from '@/modules/match-history/schemas/match-history.schema';
 
 @Injectable()
 export class MatchPlayerDataRepository {
@@ -36,31 +37,65 @@ export class MatchPlayerDataRepository {
   }
 
   async findByUserId(
-    id: string,
+    user_id: string,
+    room_type: RoomType,
+    game_mode_id: string,
     limit: number = 50,
     page: number = 1,
     all: boolean = false,
   ): Promise<{ total: number; data: MatchPlayerDataDocument[] }> {
-    const findQuery = {
-      user_id: id,
-    };
+    if (all) {
+      const totalMatches = await this.matchPlayerDataModel.countDocuments({});
 
-    const skip = (page - 1) * limit;
-    const totalMatches =
-      await this.matchPlayerDataModel.countDocuments(findQuery);
+      const findPlayer = await this.matchPlayerDataModel
+        .find({})
+        .sort({ createdAt: -1 });
 
-    const findPlayer = all
-      ? await this.matchPlayerDataModel.find(findQuery).sort({ createdAt: -1 })
-      : await this.matchPlayerDataModel
-          .find(findQuery)
-          .limit(limit)
-          .skip(skip)
-          .sort({ createdAt: -1 });
+      return {
+        total: totalMatches,
+        data: findPlayer,
+      };
+    } else {
+      console.log('data: ', user_id, room_type, game_mode_id);
+      const skip = (page - 1) * limit;
 
-    return {
-      total: totalMatches,
-      data: findPlayer,
-    };
+      const results = await this.matchPlayerDataModel.aggregate([
+        {
+          $lookup: {
+            from: 'match-history',
+            localField: 'match_id',
+            foreignField: '_id',
+            as: 'mt',
+          },
+        },
+        {
+          $unwind: '$mt',
+        },
+        {
+          $match: {
+            user_id: new Types.ObjectId(user_id),
+            'mt.room_type': room_type,
+            'mt.game_mode': new Types.ObjectId(game_mode_id),
+          },
+        },
+        {
+          $sort: {
+            createdAt: -1,
+          },
+        },
+        {
+          $skip: skip,
+        },
+        { $limit: limit },
+      ]);
+
+      console.log('results: ', results);
+
+      return {
+        total: results.length,
+        data: results,
+      };
+    }
   }
 
   async findByUserIdAll(user_id: string): Promise<MatchPlayerDataDocument[]> {

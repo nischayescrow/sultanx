@@ -7,6 +7,12 @@ export enum DoNotFinishReason {
   ABORTED = 2,
 }
 
+export const MatchDataHistoryGameMode = [
+  'Eliminate',
+  'DriftDual',
+  'FreeToPlay',
+];
+
 @Schema({
   collection: 'match-player-data',
   timestamps: true,

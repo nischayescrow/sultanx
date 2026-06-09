@@ -11,11 +11,13 @@ import {
   Query,
   Req,
   UnauthorizedException,
+  BadRequestException,
 } from '@nestjs/common';
 import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
 import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { Request } from 'express';
+import { RoomType } from '../match-history/schemas/match-history.schema';
 
 @Controller('match-player-data')
 export class MatchPlayerDataController {
@@ -33,12 +35,26 @@ export class MatchPlayerDataController {
   @HttpCode(HttpStatus.OK)
   findByUserId(
     @Req() req: Request,
+    @Query('room_type') room_type: RoomType,
+    @Query('game_mode') game_mode: number,
     @Query('limit') limit: number,
     @Query('page') page: number,
   ) {
     if (!req.user) throw new UnauthorizedException();
 
-    return this.matchPlayerDataService.findByUserId(req.user.id, limit, page);
+    if (room_type > 2 || room_type < 0 || game_mode < 0 || game_mode > 2) {
+      throw new BadRequestException(
+        'Room Type and Game mode must be from 0,1,2',
+      );
+    }
+
+    return this.matchPlayerDataService.findByUserId(
+      req.user.id,
+      room_type,
+      game_mode,
+      limit,
+      page,
+    );
   }
 
   @Get('match/:id')
@@ -83,12 +99,6 @@ export class MatchPlayerDataController {
       req.user.id,
       updateMatchPlayerDataDto,
     );
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.matchPlayerDataService.deleteById(id.trim());
   }
 
   @Get('seed')
