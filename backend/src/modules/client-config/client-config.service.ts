@@ -25,6 +25,8 @@ export class ClientConfigService {
 
   async findByVersion(version: number, user_id: string) {
     try {
+      console.log('findByVersion-user_id: ', user_id);
+
       const userLang = await this.gameSettingService.getUserLang(user_id);
 
       //Get user from redis if exist

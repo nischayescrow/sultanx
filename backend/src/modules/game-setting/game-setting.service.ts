@@ -115,6 +115,8 @@ export class GameSettingService {
 
   async getUserLang(user_id: string): Promise<Language> {
     try {
+      console.log('getUserLang-user_id: ', user_id);
+
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `gameSettingData:user:${user_id}`,
