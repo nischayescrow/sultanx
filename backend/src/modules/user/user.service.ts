@@ -299,6 +299,11 @@ export class UserService {
     page: number = 1,
   ) {
     try {
+      if (!limit || !page || page < 1) {
+        limit = 100;
+        page = 1;
+      }
+
       const userLang = await this.gameSettingService.getUserLang(user_id);
 
       const findUsers = await this.userRepo.search(user_id, text, limit, page);

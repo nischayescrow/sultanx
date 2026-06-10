@@ -106,6 +106,8 @@ export class UserRepository {
     ];
 
     if (isValidObjectId(searchText)) {
+      console.log('skip: ', skip);
+
       const findQuery: Record<string, any>[] = [
         { _id: { $ne: user_id, $nin: ignoreUsers, $eq: searchText } },
         { acc_status: UserAccStatus.ACTIVE },
@@ -127,6 +129,8 @@ export class UserRepository {
         total: totalUsers,
       };
     } else {
+      console.log('skip: ', skip);
+
       const result = await this.userModel.aggregate([
         {
           $addFields: {

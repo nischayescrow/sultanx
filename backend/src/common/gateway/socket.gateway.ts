@@ -187,6 +187,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //<=================== Undermaintenance Events ===================>
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: { version: number }) {
+    console.log('undermaintainance:get-status: ', client);
     await this.socketService.checkUnderMaintainanceStatus(client, payload);
     return { ok: true };
   }

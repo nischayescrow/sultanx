@@ -38,7 +38,7 @@ export class MatchPlayerDataRepository {
 
   async findByUserId(
     user_id: string,
-    room_type: RoomType,
+    room_type: RoomType = RoomType.ONLINE_ROOM,
     game_mode_id: string,
     limit: number = 50,
     page: number = 1,

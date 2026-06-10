@@ -128,8 +128,8 @@ export class MatchPlayerDataService {
 
   async findByUserId(
     id: string,
-    room_type: RoomType,
-    game_mode: number,
+    room_type: RoomType = RoomType.ONLINE_ROOM,
+    game_mode: number = 0,
     limit: number = 50,
     page: number = 1,
   ) {
