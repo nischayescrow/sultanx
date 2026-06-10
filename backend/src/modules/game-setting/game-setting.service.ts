@@ -85,7 +85,7 @@ export class GameSettingService {
 
       const findSetting = await this.gameSettingRepo.findByUserId(user_id);
 
-      console.log('GameSettingService-findByUserId', findSetting);
+      // console.log('GameSettingService-findByUserId', findSetting);
 
       if (!findSetting) {
         throw new NotFoundException('Game Setting do not found!');
@@ -115,7 +115,7 @@ export class GameSettingService {
 
   async getUserLang(user_id: string): Promise<Language> {
     try {
-      console.log('getUserLang-user_id: ', user_id);
+      // console.log('getUserLang-user_id: ', user_id);
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
@@ -123,15 +123,15 @@ export class GameSettingService {
       );
 
       if (getDataFromRedis) {
-        // console.log('From redis');
+        console.log('From redis - Game setting findById');
         const data: GameModeDocType = JSON.parse(getDataFromRedis);
 
         return data.gameplay.language;
       }
 
-      const findSetting = await this.gameSettingRepo.findByUserId(user_id);
+      const findSetting = await this.findByUserId(user_id);
 
-      console.log('getUserLang-findSetting: ', findSetting);
+      // console.log('getUserLang-findSetting: ', findSetting);
 
       if (!findSetting) {
         return Language.ENGLISH;

@@ -73,9 +73,9 @@ export class RecentPlayerService {
     try {
       let findPlayers = await this.getCurrRecentPlayers(user_id);
 
-      // console.log('findRecentPlayers: ', findPlayers);
+      console.log('findRecentPlayers: ', findPlayers);
 
-      if (!findPlayers || !findPlayers.data) {
+      if (!findPlayers || !findPlayers.data || findPlayers.data.length < 1) {
         return {
           data: [],
         };

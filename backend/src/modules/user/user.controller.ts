@@ -43,15 +43,9 @@ export class UserController {
     @Query('text') text: string,
     @Query('limit') limit: number,
     @Query('page') page: number,
-    @Query('all') all: boolean,
-    @Query('pass') pass: boolean,
     @Req() req: Request,
   ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-
-    return this.userService.search(req.user.id, text, limit, page, all);
+    return this.userService.search(req.user.id, text, limit, page);
   }
 
   @Post('create')

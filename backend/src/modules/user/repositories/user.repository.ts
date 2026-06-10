@@ -5,7 +5,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
 import { User, UserAccStatus, UserDocument } from '../schemas/user.schema';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
@@ -63,10 +63,12 @@ export class UserRepository {
   async search(
     user_id: string,
     text: string,
-    limit: number = 10,
+    limit: number = 100,
     page: number = 1,
-    all: boolean = false,
   ): Promise<{ users: UserDocument[]; total: number }> {
+    const skip = (page - 1) * limit;
+    const searchText = text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
     const friends = await this.friendReqService.getAllFriend(user_id);
 
     const friendsList = friends.data.map((frn) => frn.friend_id);
@@ -82,30 +84,129 @@ export class UserRepository {
       (rq) => rq.sender.id,
     );
 
-    const pendingReqUsers = [
+    // const pendingReqUsers = [
+    //   ...userSentReqReceivers,
+    //   ...userReceviedReqSenders,
+    // ];
+
+    // const findQuery = {
+    //   $and: [
+    //     { _id: { $ne: user_id } },
+    //     { _id: { $nin: friendsList } },
+    //     { _id: { $nin: pendingReqUsers } },
+    //     { first_name: { $regex: text, $options: 'i' } },
+    //     { acc_status: UserAccStatus.ACTIVE },
+    //   ],
+    // };
+
+    const ignoreUsers = [
       ...userSentReqReceivers,
       ...userReceviedReqSenders,
+      ...friendsList,
     ];
 
-    const findQuery = all
-      ? { first_name: { $regex: text, $options: 'i' } }
-      : {
-          $and: [
-            { _id: { $ne: user_id } },
-            { _id: { $nin: friendsList } },
-            { _id: { $nin: pendingReqUsers } },
-            { first_name: { $regex: text, $options: 'i' } },
-            { acc_status: UserAccStatus.ACTIVE },
-          ],
-        };
+    if (isValidObjectId(searchText)) {
+      const findQuery: Record<string, any>[] = [
+        { _id: { $ne: user_id, $nin: ignoreUsers, $eq: searchText } },
+        { acc_status: UserAccStatus.ACTIVE },
+      ];
 
-    const skip = (page - 1) * limit;
-    const totalUsers = await this.userModel.countDocuments(findQuery);
+      const totalUsers = await this.userModel.countDocuments({
+        $and: findQuery,
+      });
 
-    return {
-      users: await this.userModel.find(findQuery).limit(limit).skip(skip),
-      total: totalUsers,
-    };
+      const users = await this.userModel
+        .find({ $and: findQuery })
+        .limit(limit)
+        .skip(skip);
+
+      console.log('users-result-id: ', users);
+
+      return {
+        users,
+        total: totalUsers,
+      };
+    } else {
+      const result = await this.userModel.aggregate([
+        {
+          $addFields: {
+            score: {
+              $switch: {
+                branches: [
+                  {
+                    case: {
+                      $eq: [
+                        { $toLower: '$first_name' },
+                        searchText.toLowerCase(),
+                      ],
+                    },
+                    then: 3, // exact match
+                  },
+                  {
+                    case: {
+                      $regexMatch: {
+                        input: { $toLower: '$first_name' },
+                        regex: `^${searchText.toLowerCase()}`,
+                      },
+                    },
+                    then: 2, // starts with
+                  },
+                  {
+                    case: {
+                      $regexMatch: {
+                        input: { $toLower: '$first_name' },
+                        regex: searchText.toLowerCase(),
+                      },
+                    },
+                    then: 1, // contains
+                  },
+                ],
+                default: 0,
+              },
+            },
+          },
+        },
+        {
+          $match: {
+            score: { $gt: 0 },
+            _id: { $ne: user_id, $nin: ignoreUsers },
+            acc_status: UserAccStatus.ACTIVE,
+          },
+        },
+        {
+          $sort: {
+            score: -1,
+            first_name: 1,
+          },
+        },
+        {
+          $facet: {
+            data: [
+              {
+                $sort: {
+                  score: -1,
+                  first_name: 1,
+                },
+              },
+              { $skip: skip },
+              { $limit: limit },
+            ],
+            totalCount: [
+              {
+                $count: 'count',
+              },
+            ],
+          },
+        },
+      ]);
+
+      console.log('users-result-text: ', result);
+
+      return {
+        users: result[0].data,
+        total: result[0].totalCount[0]?.count ?? 0,
+      };
+    }
   }
 
   async findAll(): Promise<UserDocument[]> {
@@ -113,8 +214,6 @@ export class UserRepository {
   }
 
   async update(id: string, data: UpdateUserDto): Promise<UserDocument | null> {
-    // console.log('id', id, 'data: ', data);
-
     return await this.userModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
     });

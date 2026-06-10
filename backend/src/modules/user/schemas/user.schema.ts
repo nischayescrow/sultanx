@@ -49,7 +49,7 @@ export class User {
   @Prop({ type: Boolean, default: false })
   auth_id_verified: boolean;
 
-  @Prop({ type: String, default: null, trim: true })
+  @Prop({ type: String, default: null, index:true, trim: true })
   first_name: string;
 
   @Prop({ type: String, default: null, trim: true })

@@ -134,7 +134,10 @@ export class MatchPlayerDataService {
     page: number = 1,
   ) {
     try {
+      console.log('findByUserId-input: ', room_type, game_mode, limit, page);
       const userLang = await this.gameSettService.getUserLang(id);
+
+      console.log('userLang: ', userLang);
 
       const findGameMode = await this.gameModeService.findByIdentity(
         MatchDataHistoryGameMode[game_mode],
@@ -150,7 +153,7 @@ export class MatchPlayerDataService {
         page,
       );
 
-      // console.log('findById', findMatch);
+      console.log('findByUserId-findMatchs', findMatchs);
 
       if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
         return { data: [], total: 0, page, limit };
@@ -161,19 +164,11 @@ export class MatchPlayerDataService {
       const results = await Promise.all(
         findMatchs.data.map(async (mt) => {
           try {
-            const findMatch = await this.matchHistoryService.findById(
-              String(mt.match_id),
-            );
-
-            const findGameMode = await this.gameModeService.findById(
-              String(findMatch.data.game_mode),
-            );
-
             return {
-              id: mt.id,
+              id: String(mt._id),
               match_id: String(mt.match_id),
               mode_name: await this.localService.translate(
-                findGameMode.data.name,
+                findGameMode.name,
                 userLang,
               ),
               drift_score: mt.drift_score,
@@ -560,21 +555,24 @@ export class MatchPlayerDataService {
       }
 
       if (
-        (updateMatchHistoryDto.xp as number) >= 0 &&
-        (updateMatchHistoryDto.coins as number) >= 0 &&
-        (updateMatchHistoryDto.drift_score as number) >= 0
+        (updateMatchHistoryDto.xp !== undefined &&
+          updateMatchHistoryDto.xp > 0) ||
+        (updateMatchHistoryDto.coins !== undefined &&
+          updateMatchHistoryDto.coins > 0) ||
+        (updateMatchHistoryDto.drift_score !== undefined &&
+          updateMatchHistoryDto.drift_score > 0)
       ) {
         //<==================== Update user profile ====================>
         // console.log('Updating the user profile...');
         await this.userService.updateById(user_id, {
           totalXp:
-            (findUser.data.totalXp ?? 0) + (updateMatchHistoryDto.xp as number),
+            (findUser.data.totalXp ?? 0) + (updateMatchHistoryDto.xp ?? 0),
           totalCoins:
             (findUser.data.totalCoins ?? 0) +
-            (updateMatchHistoryDto.coins as number),
+            (updateMatchHistoryDto.coins ?? 0),
           totalDriftScore:
             (findUser.data.totalDriftScore ?? 0) +
-            (updateMatchHistoryDto.drift_score as number),
+            (updateMatchHistoryDto.drift_score ?? 0),
         });
 
         //<==================== Update leaderboards ====================>

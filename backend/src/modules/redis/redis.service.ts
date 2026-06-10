@@ -128,9 +128,9 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         key.startsWith(prefix) ? key.slice(prefix.length) : key,
       );
 
-      // console.log('CleanKeys: ', cleanKeys);
+      const deleted = await this.redis.unlink(...cleanKeys);
 
-      await this.redis.unlink(...cleanKeys);
+      // console.log('deleted: ', deleted);
     }
   }
 

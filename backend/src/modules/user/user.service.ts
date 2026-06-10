@@ -93,7 +93,7 @@ export class UserService {
 
       const userLang = await this.gameSettingService.getUserLang(id);
 
-      console.log('userLang: ', userLang);
+      // console.log('userLang: ', userLang);
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
@@ -101,7 +101,7 @@ export class UserService {
       );
 
       if (getDataFromRedis) {
-        // console.log('From redis');
+        // console.log('From redis- User findById');
         const data: UserDocType = JSON.parse(getDataFromRedis);
 
         return {
@@ -295,20 +295,13 @@ export class UserService {
   async search(
     user_id: string,
     text: string,
-    limit: number = 10,
+    limit: number = 100,
     page: number = 1,
-    all: boolean = false,
   ) {
     try {
       const userLang = await this.gameSettingService.getUserLang(user_id);
 
-      const findUsers = await this.userRepo.search(
-        user_id,
-        text,
-        limit,
-        page,
-        all,
-      );
+      const findUsers = await this.userRepo.search(user_id, text, limit, page);
 
       console.log('Search: ', findUsers);
 
@@ -319,7 +312,7 @@ export class UserService {
       const data: SearchUserDocType[] = await Promise.all(
         findUsers.users.map(async (usr) => {
           const userInventory = await this.playerInvService.findByUserId(
-            usr.id,
+            String(usr._id),
           );
 
           const playerRankData = await this.playerRankService.findByRank(
@@ -328,7 +321,7 @@ export class UserService {
           );
 
           return {
-            id: usr.id,
+            id: String(usr._id),
             first_name: usr.first_name,
             avatar_id: usr.avatar_id,
             picture: usr.picture,
@@ -396,7 +389,11 @@ export class UserService {
 
   async updateById(id: string, updateUserDto: UpdateUserDto) {
     try {
-      await this.findById(id, true);
+      const findUser = await this.findById(id, true);
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
 
       if (updateUserDto.password) {
         updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
@@ -413,12 +410,18 @@ export class UserService {
       }
 
       //remove data from redis
-      await this.redisService.delPattern(`userData:${id}:*`);
+      console.log(`userData:${findUser.data.id}:*`);
+      await this.redisService.delPattern(`userData:${findUser.data.id}:lang*`);
 
-      //Update user level
-      if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
-        console.log('User updated: ', updateUserDto);
+      // Update user level
+      if (
+        updateUserDto.totalXp !== undefined &&
+        updateUserDto.totalXp > 0 &&
+        updateUserDto.totalXp !== findUser.data.totalXp
+      ) {
+        console.log('User XP updated: ', updateUserDto);
         await this.levelProgressService.updatePlayerLevel(id);
+        console.log('User level up!!!: ');
       }
 
       //fetch latest user
