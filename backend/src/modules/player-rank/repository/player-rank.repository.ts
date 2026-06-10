@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { isObjectIdOrHexString, isValidObjectId, Model, Types } from 'mongoose';
 import { PlayerRank, PlayerRankDocument } from '../schemas/player-rank.schema';
 import { PlayerRankPayloadType } from '../types/player-rank.type';
 
@@ -51,7 +51,7 @@ export class PlayerRankRepository {
 
     let findQuery: Record<string, any> = {};
 
-    if (Types.ObjectId.isValid(text)) {
+    if (isValidObjectId(text)) {
       findQuery = { _id: new Types.ObjectId(text) };
     } else {
       findQuery = { displayName: { $regex: text, $options: 'i' } };

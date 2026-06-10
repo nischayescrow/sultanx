@@ -97,8 +97,8 @@ export class PlayerRankService {
             displayName: doc.displayName.en,
             xpToRank: doc.xpToRank,
             reward_id: doc.reward_id,
-            reward_name: (findReward.data[0].item_name ??
-              findReward.data[0].currency_name) as string,
+            reward_name: (String(findReward.data.item_id) ??
+              findReward.data.currency_name) as string,
             quantity: findReward.data[0].quantity,
             status: doc.status,
             createdAt: doc.createdAt,
