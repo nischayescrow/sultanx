@@ -64,7 +64,6 @@ export class MatchHistoryService {
       const data: MatchHistoryFindbyIdResType = {
         id: findMatch.id,
         room_id: findMatch.room_id,
-        room_type: findMatch.room_type,
         game_mode: findMatch.game_mode,
         status: findMatch.status,
         started_at: findMatch.started_at,
@@ -108,7 +107,6 @@ export class MatchHistoryService {
       const data: MatchHistoryFindbyIdResType = {
         id: findMatch.id,
         room_id: findMatch.room_id,
-        room_type: findMatch.room_type,
         game_mode: findMatch.game_mode,
         status: findMatch.status,
         started_at: findMatch.started_at,
@@ -214,10 +212,6 @@ export class MatchHistoryService {
         findMatch.data.room_id = updateMatchHistoryDto.room_id;
       }
 
-      if (updateMatchHistoryDto.room_type !== undefined) {
-        findMatch.data.room_type = updateMatchHistoryDto.room_type;
-      }
-
       // Game mode validation
       if (updateMatchHistoryDto.game_mode) {
         const findGameMode = await this.gameModeService.findById(
@@ -250,7 +244,6 @@ export class MatchHistoryService {
 
       await this.matchHistoryRepo.update(id, {
         room_id: findMatch.data.room_id,
-        room_type: findMatch.data.room_type,
         game_mode: findMatch.data.game_mode,
         status: findMatch.data.status,
         started_at: findMatch.data.started_at,

@@ -13,6 +13,12 @@ export const MatchDataHistoryGameMode = [
   'FreeToPlay',
 ];
 
+export enum RoomType {
+  ONLINE_ROOM = 0,
+  CREATED_ROOM = 1,
+  JOINED_ROOM = 2,
+}
+
 @Schema({
   collection: 'match-player-data',
   timestamps: true,
@@ -31,6 +37,9 @@ export class MatchPlayerData {
     required: true,
   })
   match_id: Types.ObjectId;
+
+  @Prop({ type: Number, enum: RoomType })
+  room_type: RoomType;
 
   @Prop({
     type: Boolean,

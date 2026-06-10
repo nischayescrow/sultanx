@@ -6,13 +6,11 @@ import {
   WebSocketServer,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import Redis from 'ioredis';
 import {
   forwardRef,
   Inject,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { REDIS_CLIENT } from '../../modules/redis/redis.constant';
 import { TokenService } from '@/modules/auth/token.service';
 import { AuthService } from '@/modules/auth/auth.service';
 import { SocketService } from '@/modules/socket/socket.service';
@@ -92,7 +90,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         tokenDecoded.user_id,
       );
 
-      // console.log('userData: ', userData);
+      console.log('handleConnection-userData: ', userData);
 
       if (!userData) {
         client.emit('message', {
@@ -187,7 +185,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //<=================== Undermaintenance Events ===================>
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: { version: number }) {
-    console.log('undermaintainance:get-status: ', client);
+    console.log('undermaintainance:get-status: ', client.data);
+
+    if (!client.data.user) {
+      return { ok: true };
+    }
+
     await this.socketService.checkUnderMaintainanceStatus(client, payload);
     return { ok: true };
   }

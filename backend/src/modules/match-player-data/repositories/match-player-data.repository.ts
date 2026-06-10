@@ -11,10 +11,12 @@ import { UserService } from '@/modules/user/user.service';
 import {
   MatchPlayerData,
   MatchPlayerDataDocument,
+  RoomType,
 } from '../schemas/match-players-data.schema';
-import { CreateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
-import { UpdateMatchPlayerDataDto } from '../dto/update-match-player-data.dto';
-import { RoomType } from '@/modules/match-history/schemas/match-history.schema';
+import {
+  CreateMatchPlayerDataDto,
+  UpdateMatchPlayerDataDto,
+} from '../dto/create-match-player-data.dto';
 
 @Injectable()
 export class MatchPlayerDataRepository {
@@ -74,7 +76,7 @@ export class MatchPlayerDataRepository {
         {
           $match: {
             user_id: new Types.ObjectId(user_id),
-            'mt.room_type': room_type,
+            room_type: Number(room_type),
             'mt.game_mode': new Types.ObjectId(game_mode_id),
           },
         },

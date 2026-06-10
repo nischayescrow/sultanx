@@ -7,12 +7,6 @@ export enum MatchStatus {
   ABORTED = 2,
 }
 
-export enum RoomType {
-  ONLINE_ROOM = 0,
-  CREATED_ROOM = 1,
-  JOINED_ROOM = 2,
-}
-
 export enum DoNotFinishReason {
   NONE = 0,
   DISCONNECTED = 1,
@@ -30,9 +24,6 @@ export class MatchHistory extends Document {
     unique: true,
   })
   room_id: string;
-
-  @Prop({ type: Number, enum: RoomType, default: RoomType.ONLINE_ROOM })
-  room_type: RoomType;
 
   @Prop({
     type: SchemaTypes.ObjectId,

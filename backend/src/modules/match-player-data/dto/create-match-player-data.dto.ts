@@ -8,13 +8,22 @@ import {
   IsString,
   Min,
 } from 'class-validator';
-import { DoNotFinishReason } from '../schemas/match-players-data.schema';
+import {
+  DoNotFinishReason,
+  RoomType,
+} from '../schemas/match-players-data.schema';
 import { Type } from 'class-transformer';
+import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateMatchPlayerDataDto {
   @IsNotEmpty()
   @IsString()
   match_id: string;
+
+  @IsOptional()
+  @IsNotEmpty()
+  @IsEnum(RoomType)
+  room_type?: RoomType;
 
   @IsNotEmpty()
   @IsBoolean()
@@ -87,3 +96,7 @@ export class CreateMatchPlayerDataDto {
   @Min(0)
   crashes: number;
 }
+
+export class UpdateMatchPlayerDataDto extends PartialType(
+  CreateMatchPlayerDataDto,
+) {}

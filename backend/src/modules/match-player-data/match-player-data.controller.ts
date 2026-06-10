@@ -13,11 +13,13 @@ import {
   UnauthorizedException,
   BadRequestException,
 } from '@nestjs/common';
-import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
-import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
+import {
+  CreateMatchPlayerDataDto,
+  UpdateMatchPlayerDataDto,
+} from './dto/create-match-player-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { Request } from 'express';
-import { RoomType } from '../match-history/schemas/match-history.schema';
+import { RoomType } from './schemas/match-players-data.schema';
 
 @Controller('match-player-data')
 export class MatchPlayerDataController {

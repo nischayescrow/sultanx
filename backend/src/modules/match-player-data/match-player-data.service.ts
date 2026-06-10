@@ -12,9 +12,12 @@ import { isObjectIdOrHexString } from 'mongoose';
 import {
   MatchDataHistoryGameMode,
   MatchPlayerDataDocument,
+  RoomType,
 } from './schemas/match-players-data.schema';
-import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
-import { UpdateMatchPlayerDataDto } from './dto/update-match-player-data.dto';
+import {
+  CreateMatchPlayerDataDto,
+  UpdateMatchPlayerDataDto,
+} from './dto/create-match-player-data.dto';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
@@ -33,7 +36,6 @@ import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
-import { RoomType } from '../match-history/schemas/match-history.schema';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -82,6 +84,7 @@ export class MatchPlayerDataService {
         id: findPlayer.id,
         user_id: findPlayer.user_id,
         match_id: findPlayer.match_id,
+        room_type: findPlayer.room_type,
         is_master: findPlayer.is_master,
         car_id: findPlayer.car_id,
         position: findPlayer.position,
@@ -134,16 +137,16 @@ export class MatchPlayerDataService {
     page: number = 1,
   ) {
     try {
-      console.log('findByUserId-input: ', room_type, game_mode, limit, page);
+      // console.log('findByUserId-input: ', room_type, game_mode, limit, page);
       const userLang = await this.gameSettService.getUserLang(id);
 
-      console.log('userLang: ', userLang);
+      // console.log('userLang: ', userLang);
 
       const findGameMode = await this.gameModeService.findByIdentity(
         MatchDataHistoryGameMode[game_mode],
       );
 
-      console.log('findGameMode: ', findGameMode);
+      // console.log('findGameMode: ', findGameMode);
 
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         id,
@@ -272,6 +275,7 @@ export class MatchPlayerDataService {
           id: findPlayers.id,
           user_id: findPlayers.user_id,
           match_id: findPlayers.match_id,
+          room_type: findPlayers.room_type,
           is_master: findPlayers.is_master,
           car_id: findPlayers.car_id,
           position: findPlayers.position,
@@ -321,6 +325,7 @@ export class MatchPlayerDataService {
           id: pl.id,
           user_id: pl.user_id,
           match_id: pl.match_id,
+          room_type: pl.room_type,
           is_master: pl.is_master,
           car_id: pl.car_id,
           position: pl.position,
