@@ -53,20 +53,21 @@ export class FeedbackQuetionRepository {
   ): Promise<{ data: FeedbackQuestionDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [{ question: { $regex: text, $options: 'i' } }];
+    let findQuery: Record<string, any> = {};
 
     if (Types.ObjectId.isValid(text)) {
-      findQuery.push({ _id: new Types.ObjectId(text) });
+      findQuery = { _id: new Types.ObjectId(text) };
+    } else {
+      findQuery = { question: { $regex: text, $options: 'i' } };
     }
 
     const questions = await this.feedbackQuestionModel
-      .find({ $or: findQuery })
+      .find(findQuery)
       .limit(limit)
       .skip(skip);
 
-    const totalQuestions = await this.feedbackQuestionModel.countDocuments({
-      $or: findQuery,
-    });
+    const totalQuestions =
+      await this.feedbackQuestionModel.countDocuments(findQuery);
 
     return {
       data: questions,

@@ -76,8 +76,7 @@ const TranslationsBox = ({
                             <textarea
                               value={data[key] ?? ""}
                               disabled
-                              rows={3}
-                              className="w-full pe-9 text-lg px-3.5 py-1 border border-[#BDBDBD] rounded-sm disabled:text-[#aaaaaa] font-noto-naskh"
+                              className="w-full min-h-24 pe-9 text-lg px-3.5 py-1 border border-[#BDBDBD] rounded-sm disabled:text-[#aaaaaa] font-noto-naskh"
                             />
                           ) : (
                             <input

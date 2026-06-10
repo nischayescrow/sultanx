@@ -48,23 +48,22 @@ export class ItemRepository {
   ): Promise<{ data: ItemDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [
-      { name: { $regex: text, $options: 'i' } },
-      { description: { $regex: text, $options: 'i' } },
-    ];
+    let findQuery: Record<string, any> = {};
 
     if (Types.ObjectId.isValid(text)) {
-      findQuery.push({ _id: new Types.ObjectId(text) });
+      findQuery = { _id: new Types.ObjectId(text) };
+    } else {
+      findQuery = {
+        $or: [
+          { name: { $regex: text, $options: 'i' } },
+          { description: { $regex: text, $options: 'i' } },
+        ],
+      };
     }
 
-    const items = await this.itemModel
-      .find({ $or: findQuery })
-      .limit(limit)
-      .skip(skip);
+    const items = await this.itemModel.find(findQuery).limit(limit).skip(skip);
 
-    const totalItems = await this.itemModel.countDocuments({
-      $or: findQuery,
-    });
+    const totalItems = await this.itemModel.countDocuments(findQuery);
 
     return {
       data: items,

@@ -49,20 +49,20 @@ export class PlayerRankRepository {
   ): Promise<{ data: PlayerRankDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [{ displayName: { $regex: text, $options: 'i' } }];
+    let findQuery: Record<string, any> = {};
 
     if (Types.ObjectId.isValid(text)) {
-      findQuery.push({ _id: new Types.ObjectId(text) });
+      findQuery = { _id: new Types.ObjectId(text) };
+    } else {
+      findQuery = { displayName: { $regex: text, $options: 'i' } };
     }
 
     const playerRanks = await this.plRankModel
-      .find({ $or: findQuery })
+      .find(findQuery)
       .limit(limit)
       .skip(skip);
 
-    const totalPlRanks = await this.plRankModel.countDocuments({
-      $or: findQuery,
-    });
+    const totalPlRanks = await this.plRankModel.countDocuments(findQuery);
 
     return {
       data: playerRanks,

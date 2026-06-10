@@ -26,14 +26,14 @@ export class GamemodeService {
     private readonly localService: LocalizationService,
   ) {}
 
-  async findById(id: string) {
+  async findById(id: string): Promise<{ data: GameModeDoc }> {
     try {
       //Get data from redis if exist
       const getDataFromRedis = await this.redis.get(`gameModeData:${id}`);
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        const data: GameModeDoc = JSON.parse(getDataFromRedis);
 
         return { data };
       }
@@ -247,7 +247,6 @@ export class GamemodeService {
 
       // Remove cached value from redis
       await this.redis.del(`gameModeData:${id}`);
-
       await this.redis.del(`matchPlayersData:user`);
 
       return {
@@ -263,10 +262,11 @@ export class GamemodeService {
     try {
       await this.findById(id);
 
-      await this.updateById(id, { status: GameModeStatus.DELETED });
+      await this.gameModeRepo.delete(id);
 
       // Remove cached value from redis
       await this.redis.del(`gameModeData:${id}`);
+      await this.redis.del(`matchPlayersData:user`);
 
       return {
         message: 'Game mode deleted successfully',

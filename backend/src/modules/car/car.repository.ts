@@ -59,17 +59,19 @@ export class CarRepository {
   ): Promise<{ data: CarDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [{ name: { $regex: text, $options: 'i' } }];
+    let findQuery: Record<string, any> = {};
 
     if (Types.ObjectId.isValid(text)) {
-      findQuery.push({ _id: new Types.ObjectId(text) });
+      findQuery = { _id: new Types.ObjectId(text) };
+    } else {
+      findQuery = { name: { $regex: text, $options: 'i' } };
     }
 
     const cars = await this.carModel
-      .find({ $or: findQuery }, this.carDocProj)
+      .find(findQuery, this.carDocProj)
       .limit(limit)
       .skip(skip);
-    const totalCars = await this.carModel.countDocuments({ $or: findQuery });
+    const totalCars = await this.carModel.countDocuments(findQuery);
 
     return {
       data: cars,

@@ -4,7 +4,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
 import { Reward, RewardDocument } from '../schemas/reward.schema';
 import { CreateRewardDto, UpdateRewardDto } from '../dto/reward.dto';
 import { RewardDocPayload } from '../types/reward.type';
@@ -38,23 +38,24 @@ export class RewardRepository {
   ): Promise<{ data: RewardDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [];
+    let findQuery: Record<string, any> = {};
 
-    if (Types.ObjectId.isValid(text)) {
-      findQuery.push(
-        { _id: new Types.ObjectId(text) },
-        { item_id: new Types.ObjectId(text) },
-      );
+    if (isValidObjectId(text)) {
+      findQuery = { _id: new Types.ObjectId(text) };
+    } else {
+      findQuery = {
+        currency: {
+          name: text,
+        },
+      };
     }
 
     const rewards = await this.rewardModel
-      .find({ $or: findQuery })
+      .find(findQuery)
       .limit(limit)
       .skip(skip);
 
-    const totalRewards = await this.rewardModel.countDocuments({
-      $or: findQuery,
-    });
+    const totalRewards = await this.rewardModel.countDocuments();
 
     return {
       data: rewards,

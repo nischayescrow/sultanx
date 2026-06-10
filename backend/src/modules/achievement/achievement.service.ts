@@ -15,6 +15,7 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { CreateAchmDocDto, UpdateAchmDocDto } from './dto/achievementDoc.dto';
+import { LocalizedTextType } from '../localization/types/localized.type';
 
 @Injectable()
 export class AchievementService {
@@ -199,7 +200,10 @@ export class AchievementService {
               String(doc.game_mode),
             );
 
-            data.game_mode = findGameMode.data.name;
+            data.game_mode = await this.localService.translate(
+              findGameMode.data.name as LocalizedTextType,
+              Language.ENGLISH,
+            );
           }
 
           return data;
@@ -250,7 +254,10 @@ export class AchievementService {
               String(doc.game_mode),
             );
 
-            data.game_mode = findGameMode.data.name;
+            data.game_mode = await this.localService.translate(
+              findGameMode.data.name as LocalizedTextType,
+              Language.ENGLISH,
+            );
           }
 
           return data;

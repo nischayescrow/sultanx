@@ -89,7 +89,7 @@ export class FeedbackQuestionService {
         total: 0,
       };
 
-      if (fulldoc) {
+      if (!fulldoc) {
         findQuestion = await this.feedbackQuestionRepo.findAll(
           limit,
           page,
@@ -104,6 +104,9 @@ export class FeedbackQuestionService {
       if (!findQuestion || findQuestion.total <= 0) {
         return {
           data: [],
+          total: 0,
+          page,
+          limit,
         };
       } else {
         if (fulldoc) {
@@ -153,6 +156,9 @@ export class FeedbackQuestionService {
 
           return {
             data,
+            total: findQuestion.total,
+            page,
+            limit,
           };
         }
       }

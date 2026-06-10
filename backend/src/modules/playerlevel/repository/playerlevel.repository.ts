@@ -54,19 +54,19 @@ export class PlayerLevelRepository {
   ): Promise<{ data: PlayerLevelDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [{ displayName: { $regex: text, $options: 'i' } }];
+    let findQuery: Record<string, any> = {};
 
     if (Types.ObjectId.isValid(text)) {
-      findQuery.push({ _id: new Types.ObjectId(text) });
+      findQuery = { _id: new Types.ObjectId(text) };
+    } else {
+      findQuery = { displayName: { $regex: text, $options: 'i' } };
     }
 
     const playerLevels = await this.plLevelModel
-      .find({ $or: findQuery })
+      .find(findQuery)
       .limit(limit)
       .skip(skip);
-    const totalPlLevels = await this.plLevelModel.countDocuments({
-      $or: findQuery,
-    });
+    const totalPlLevels = await this.plLevelModel.countDocuments(findQuery);
 
     return {
       data: playerLevels,

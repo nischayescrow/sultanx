@@ -50,11 +50,13 @@ export class FeedbackRepository {
   ): Promise<{ data: FeedbackDocument[]; total: number }> {
     const skip = page * limit;
 
-    const findQuery: any[] = [{ description: { $regex: text, $options: 'i' } }];
+    const findQuery: any[] = [];
 
     if (Types.ObjectId.isValid(text)) {
       findQuery.push({ _id: new Types.ObjectId(text) });
       findQuery.push({ user_id: new Types.ObjectId(text) });
+    } else {
+      findQuery.push({ description: { $regex: text, $options: 'i' } });
     }
 
     const feedbacks = await this.feedbackModel
