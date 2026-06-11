@@ -17,6 +17,7 @@ export enum RoomType {
   ONLINE_ROOM = 0,
   CREATED_ROOM = 1,
   JOINED_ROOM = 2,
+  TRAINING = 3,
 }
 
 @Schema({
@@ -94,12 +95,6 @@ export class MatchPlayerData {
     required: true,
   })
   finish_time_ms: number;
-
-  @Prop({
-    type: Date,
-    default: null,
-  })
-  finishedAt: Date;
 
   @Prop({
     type: Number,

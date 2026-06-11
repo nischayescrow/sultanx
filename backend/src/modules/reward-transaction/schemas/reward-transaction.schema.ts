@@ -1,4 +1,5 @@
 import { ItemRarity, ItemType } from '@/modules/item/schemas/item.schema';
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import {
   RewardCurrType,
   RewardType,
@@ -39,8 +40,8 @@ export class RewardTrnx {
   })
   reward_date: Date;
 
-  @Prop({ type: String, required: true })
-  reward_name: string;
+  @Prop({ type: LocalizedText, required: true })
+  reward_name: LocalizedText;
 
   @Prop({ type: Number, enum: RewardType, required: true })
   reward_type: RewardType;
@@ -57,8 +58,8 @@ export class RewardTrnx {
   @Prop({ type: Number, required: true })
   image_no: number;
 
-  @Prop({ type: String, default: null })
-  reward_description: string;
+  @Prop({ type: LocalizedText, default: null })
+  reward_description: LocalizedText;
 
   @Prop({ type: String, enum: ItemRarity, required: false })
   item_rarity?: string;

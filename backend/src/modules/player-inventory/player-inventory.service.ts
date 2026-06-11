@@ -36,6 +36,9 @@ import { RewardService } from '../reward/reward.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizedTextType } from '../localization/types/localized.type';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -47,6 +50,8 @@ export class PlayerInventoryService {
     private readonly rewardService: RewardService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
   //helper functions
@@ -58,16 +63,23 @@ export class PlayerInventoryService {
         String(asset.trxn_id),
       );
 
+      console.log('findTrxn: ', findTrxn);
+
       return {
         trxn_id: findTrxn._id,
         trxn_type: TrxnType.REWARD,
         asset_no: findTrxn.image_no,
+        asset_name: findTrxn.reward_name,
       };
     } else {
       return {
         trxn_id: new Types.ObjectId(''),
         trxn_type: TrxnType.PURCHASE,
         asset_no: 0,
+        asset_name: {
+          en: '',
+          ar: '',
+        },
       };
     }
   }
@@ -179,9 +191,11 @@ export class PlayerInventoryService {
 
   async findByUserId(id: string): Promise<{ data: PlayerInvetoryByUser }> {
     try {
+      const userLang = await this.gameSettingService.getUserLang(id);
+
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
-        `playerInventoryData:user:${id}`,
+        `playerInventoryData:user:${id}:lang:${userLang}`,
       );
 
       if (getDataFromRedis) {
@@ -235,6 +249,15 @@ export class PlayerInventoryService {
             data[aKey] = await Promise.all(
               playerAssets[aKey].map(async (ast) => {
                 const findAsset = await this.fetchAsset(ast);
+                if (aKey === 'owned_titles' || aKey === 'owned_badges') {
+                  return {
+                    [findAsset.asset_no]: await this.localService.translate(
+                      findAsset.asset_name,
+                      userLang,
+                    ),
+                  };
+                }
+
                 return findAsset.asset_no;
               }),
             );
@@ -254,7 +277,12 @@ export class PlayerInventoryService {
 
                 const findAsset = await this.fetchAsset(val as PlayerAsset);
 
-                equippedBadges[key] = findAsset.asset_no;
+                equippedBadges[key] = {
+                  [findAsset.asset_no]: await this.localService.translate(
+                    findAsset.asset_name,
+                    userLang,
+                  ),
+                };
               });
 
               data[aKey] = equippedBadges;
@@ -262,13 +290,25 @@ export class PlayerInventoryService {
           } else {
             const findAsset = await this.fetchAsset(playerAssets[aKey]);
 
-            data[aKey] = findAsset.asset_no;
+            if (aKey === 'equipped_title') {
+              data[aKey] = {
+                [findAsset.asset_no]: await this.localService.translate(
+                  findAsset.asset_name,
+                  userLang,
+                ),
+              };
+            } else {
+              data[aKey] = findAsset.asset_no;
+            }
           }
         }),
       );
 
       //Store data in redis for 4 hr
-      await this.redisService.set(`playerInventoryData:user:${id}`, data);
+      await this.redisService.set(
+        `playerInventoryData:user:${id}:lang:${userLang}`,
+        data,
+      );
 
       return {
         data,
@@ -390,9 +430,7 @@ export class PlayerInventoryService {
       await this.redisService.del(
         `playerInventoryData:user:full:${findInvetory.data.user_id}`,
       );
-      await this.redisService.del(
-        `playerInventoryData:user:${findInvetory.data.user_id}`,
-      );
+      await this.redisService.delPattern(`playerInventoryData:user:${id}:*`);
 
       return {
         message: 'Inventory updated successfully',
@@ -474,7 +512,9 @@ export class PlayerInventoryService {
         `playerInventoryData:${String(findInvetory._id)}`,
       );
       await this.redisService.del(`playerInventoryData:user:full:${user_id}`);
-      await this.redisService.del(`playerInventoryData:user:${user_id}`);
+      await this.redisService.delPattern(
+        `playerInventoryData:user:${user_id}:*`,
+      );
 
       return {
         message: 'Inventory updated successfully',
@@ -498,8 +538,8 @@ export class PlayerInventoryService {
       await this.redisService.del(
         `playerInventoryData:user:full:${findInvetory.data.user_id}`,
       );
-      await this.redisService.del(
-        `playerInventoryData:user:${findInvetory.data.user_id}`,
+      await this.redisService.delPattern(
+        `playerInventoryData:user:${findInvetory.data.user_id}:*`,
       );
 
       return {
@@ -554,15 +594,13 @@ export class PlayerInventoryService {
       if (DEFAULT_ASSETS.length >= 1) {
         await Promise.all(
           DEFAULT_ASSETS.map(async (asset) => {
-            const findReward = await this.rewardService.getRewardAndItem(
-              asset,
-              Language.ENGLISH,
-            );
+            const findReward =
+              await this.rewardService.getRewardAndItemFullDoc(asset);
 
             await this.rewardTrxnService.create({
               user_id,
               reward_date: new Date(Date.now()),
-              reward_name: findReward.item?.name as string,
+              reward_name: findReward.item?.name as LocalizedTextType,
               reward_type: findReward.reward.reward_type,
               reward_reason: RewardReason.DEFAULT_ASSESTS,
               item_type: findReward.item?.type,

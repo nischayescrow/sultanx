@@ -22,6 +22,8 @@ import { UserLiveStatus } from '../user/schemas/user.schema';
 import { FriendReqDocType, RecentPlayerFindDoc } from './types/friend-req.type';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
 export class FriendReqService {
@@ -36,6 +38,9 @@ export class FriendReqService {
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
     private readonly playerInvService: PlayerInventoryService,
+    private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
   async create(createFriendReqDto: CreateFriendReqDto) {
@@ -225,6 +230,15 @@ export class FriendReqService {
 
   async getAllFriend(user_id: string) {
     const friends = await this.friendReqRepo.getAllFriend(user_id);
+    const userLang = await this.gameSettingService.getUserLang(user_id);
+
+    const NoTitleRes = {
+      20: await this.localService.translateByI18('common.NO_TITLE', userLang),
+    };
+
+    const NoBadgeRes = {
+      20: await this.localService.translateByI18('common.NO_BADGE', userLang),
+    };
 
     const data = await Promise.all(
       friends.map(async (frn) => {
@@ -244,6 +258,12 @@ export class FriendReqService {
           last_name: findUser.data.last_name,
           equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
           equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
+          equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
+          equipped_badges: {
+            1: userInventory.data.equipped_badges?.[1] ?? NoBadgeRes,
+            2: userInventory.data.equipped_badges?.[2] ?? NoBadgeRes,
+            3: userInventory.data.equipped_badges?.[3] ?? NoBadgeRes,
+          },
           rank_text: findUser.data.rank_text,
           rank_id: findUser.data.rank_id,
           level: findUser.data.level,
@@ -259,6 +279,16 @@ export class FriendReqService {
 
   async getUserSentReqs(user_id: string) {
     const requests = await this.friendReqRepo.getUserSentReqs(user_id);
+
+    const userLang = await this.gameSettingService.getUserLang(user_id);
+
+    const NoTitleRes = {
+      20: await this.localService.translateByI18('common.NO_TITLE', userLang),
+    };
+
+    const NoBadgeRes = {
+      20: await this.localService.translateByI18('common.NO_BADGE', userLang),
+    };
 
     const data = await Promise.all(
       requests.map(async (rq) => {
@@ -280,6 +310,12 @@ export class FriendReqService {
             last_name: findUser.data.last_name,
             equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
             equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
+            equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
+            equipped_badges: {
+              1: userInventory.data.equipped_badges?.[1] ?? NoBadgeRes,
+              2: userInventory.data.equipped_badges?.[2] ?? NoBadgeRes,
+              3: userInventory.data.equipped_badges?.[3] ?? NoBadgeRes,
+            },
             rank_text: findUser.data.rank_text,
             rank_id: findUser.data.rank_id,
             level: findUser.data.level,
@@ -299,6 +335,15 @@ export class FriendReqService {
   async getUserReceivedReqs(user_id: string) {
     const requests = await this.friendReqRepo.getUserReceivedReqs(user_id);
 
+    const userLang = await this.gameSettingService.getUserLang(user_id);
+
+    const NoTitleRes = {
+      20: await this.localService.translateByI18('common.NO_TITLE', userLang),
+    };
+
+    const NoBadgeRes = {
+      20: await this.localService.translateByI18('common.NO_BADGE', userLang),
+    };
     const data = await Promise.all(
       requests.map(async (rq) => {
         const findUser = await this.userService.findById(rq.sender);
@@ -319,6 +364,12 @@ export class FriendReqService {
             last_name: findUser.data.last_name,
             equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
             equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
+            equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
+            equipped_badges: {
+              1: userInventory.data.equipped_badges?.[1] ?? NoBadgeRes,
+              2: userInventory.data.equipped_badges?.[2] ?? NoBadgeRes,
+              3: userInventory.data.equipped_badges?.[3] ?? NoBadgeRes,
+            },
             rank_text: findUser.data.rank_text,
             rank_id: findUser.data.rank_id,
             level: findUser.data.level,

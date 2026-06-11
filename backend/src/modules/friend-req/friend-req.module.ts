@@ -9,6 +9,8 @@ import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { SocketModule } from '../socket/socket.module';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
 import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { RedisModule } from '../redis/redis.module';
     forwardRef(() => SocketModule),
     PlayerInventoryModule,
     forwardRef(() => RedisModule),
+    LocalizationModule,
+    forwardRef(() => GameSettingModule),
   ],
   controllers: [FriendReqController],
   providers: [FriendReqService, FriendReqRepository],

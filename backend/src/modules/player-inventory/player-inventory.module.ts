@@ -11,6 +11,8 @@ import { UserModule } from '../user/user.module';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 import { RewardModule } from '../reward/reward.module';
 import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -21,6 +23,8 @@ import { RedisModule } from '../redis/redis.module';
     RewardTransactionModule,
     RewardModule,
     forwardRef(() => RedisModule),
+    forwardRef(() => LocalizationModule),
+    forwardRef(() => GameSettingModule),
   ],
   controllers: [PlayerInventoryController],
   providers: [PlayerInventoryService, PlayerInventoryRepository],

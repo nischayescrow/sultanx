@@ -24,6 +24,7 @@ import { ItemType } from '../item/schemas/item.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameLangauges } from '@/constants/Constants';
+import { LocalizedTextType } from '../localization/types/localized.type';
 
 @Injectable()
 export class UserDailyRewardService {
@@ -228,10 +229,8 @@ export class UserDailyRewardService {
     //Fetching rewards data
     const rewardsData = await Promise.all(
       getRewardIds.map(async (rwdId) => {
-        const findReward = await this.rewardService.getRewardAndItem(
-          rwdId,
-          Language.ENGLISH,
-        );
+        const findReward =
+          await this.rewardService.getRewardAndItemFullDoc(rwdId);
         return findReward;
       }),
     );
@@ -249,16 +248,16 @@ export class UserDailyRewardService {
           reward_name:
             isItem && rwd.item
               ? rwd.item.name
-              : (rwd.reward.currency_name as string),
+              : (rwd.reward.currency?.name as LocalizedTextType),
           reward_type: rwd.reward.reward_type,
           reward_reason: RewardReason.DAILY_REWARD,
           item_type: isItem && rwd.item ? rwd.item.type : undefined,
-          currency_type: rwd.reward.currency_type,
+          currency_type: rwd.reward.currency?.type,
           image_no: rwd.reward.image_no,
           reward_description:
             isItem && rwd.item
               ? rwd.item.description
-              : rwd.reward.currency_name,
+              : (rwd.reward.currency?.name as LocalizedTextType),
           item_rarity: isItem && rwd.item ? rwd.item.rarity : undefined,
           quantity: rwd.reward.quantity,
           isConsumable: rwd.reward.isConsumable,
@@ -292,11 +291,11 @@ export class UserDailyRewardService {
         }
 
         //give currency to user
-        if (!isItem && rwd.reward.currency_type === RewardCurrType.COIN) {
+        if (!isItem && rwd.reward.currency?.type === RewardCurrType.COIN) {
           await this.userService.updateById(user_id, {
             totalCoins: (getUser.data.totalCoins ?? 0) + rwd.reward.quantity,
           });
-        } else if (!isItem && rwd.reward.currency_type === RewardCurrType.XP) {
+        } else if (!isItem && rwd.reward.currency?.type === RewardCurrType.XP) {
           await this.userService.updateById(user_id, {
             totalXp: (getUser.data.totalXp ?? 0) + rwd.reward.quantity,
           });

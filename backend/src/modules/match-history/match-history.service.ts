@@ -166,8 +166,12 @@ export class MatchHistoryService {
       //Add the players match data with default values
       await this.matchPlayerDataService.create(user_id, {
         match_id: matchId,
+        room_type: createMatchHistoryDto.room_type,
         is_master: false,
         position: 0,
+        stayTop2: false,
+        photoSnaps: false,
+        microChlWon: 0,
         finished: false,
         finish_time_ms: 0,
         dnf_reason: 0,

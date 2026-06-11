@@ -40,6 +40,7 @@ import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 import { RedisService } from '../redis/redis.service';
 import { GameLangauges } from '@/constants/Constants';
+import { LocalizationService } from '../localization/localization.service';
 
 @Injectable()
 export class UserService {
@@ -78,6 +79,7 @@ export class UserService {
     @Inject(forwardRef(() => RewardTransactionService))
     private readonly rewardTransactionService: RewardTransactionService,
     private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async findById(
@@ -306,6 +308,14 @@ export class UserService {
 
       const userLang = await this.gameSettingService.getUserLang(user_id);
 
+      const NoTitleRes = {
+        20: await this.localService.translateByI18('common.NO_TITLE', userLang),
+      };
+
+      const NoBadgeRes = {
+        20: await this.localService.translateByI18('common.NO_BADGE', userLang),
+      };
+
       const findUsers = await this.userRepo.search(user_id, text, limit, page);
 
       console.log('Search: ', findUsers);
@@ -332,6 +342,12 @@ export class UserService {
             picture: usr.picture,
             equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
             equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
+            equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
+            equipped_badges: {
+              1: userInventory.data.equipped_badges?.[1] ?? NoBadgeRes,
+              2: userInventory.data.equipped_badges?.[2] ?? NoBadgeRes,
+              3: userInventory.data.equipped_badges?.[3] ?? NoBadgeRes,
+            },
             rank_text: playerRankData.data.displayName,
             rank_id: usr.rank,
             level: usr.level,

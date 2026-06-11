@@ -8,11 +8,17 @@ import {
 import { Type } from 'class-transformer';
 import { MatchStatus } from '../schemas/match-history.schema';
 import { PartialType } from '@nestjs/mapped-types';
+import { RoomType } from '@/modules/match-player-data/schemas/match-players-data.schema';
 
 export class CreateMatchHistoryDto {
   @IsNotEmpty()
   @IsString()
   room_id: string;
+
+  @IsOptional()
+  @IsNotEmpty()
+  @IsEnum(RoomType)
+  room_type?: RoomType;
 
   @IsNotEmpty()
   @IsString()

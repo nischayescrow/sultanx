@@ -12,7 +12,6 @@ import {
   DoNotFinishReason,
   RoomType,
 } from '../schemas/match-players-data.schema';
-import { Type } from 'class-transformer';
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateMatchPlayerDataDto {
@@ -56,11 +55,6 @@ export class CreateMatchPlayerDataDto {
   @IsNotEmpty()
   @IsNumber()
   finish_time_ms: number;
-
-  @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  finishedAt?: Date;
 
   @IsOptional()
   @IsNotEmpty()

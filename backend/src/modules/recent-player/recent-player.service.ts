@@ -16,6 +16,8 @@ import {
 import { RecentPlayerDocument } from './schemas/recent-player.schema';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
 export class RecentPlayerService {
@@ -29,6 +31,10 @@ export class RecentPlayerService {
     private readonly playerInvService: PlayerInventoryService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => LocalizationService))
+    private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
   async getCurrRecentPlayers(
@@ -73,7 +79,17 @@ export class RecentPlayerService {
     try {
       let findPlayers = await this.getCurrRecentPlayers(user_id);
 
-      console.log('findRecentPlayers: ', findPlayers);
+      // console.log('findRecentPlayers: ', findPlayers);
+
+      const userLang = await this.gameSettingService.getUserLang(user_id);
+
+      const NoTitleRes = {
+        20: await this.localService.translateByI18('common.NO_TITLE', userLang),
+      };
+
+      const NoBadgeRes = {
+        20: await this.localService.translateByI18('common.NO_BADGE', userLang),
+      };
 
       if (!findPlayers || !findPlayers.data || findPlayers.data.length < 1) {
         return {
@@ -110,6 +126,12 @@ export class RecentPlayerService {
             last_name: findUser.data.last_name,
             equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
             equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
+            equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
+            equipped_badges: {
+              1: userInventory.data.equipped_badges?.[1] ?? NoBadgeRes,
+              2: userInventory.data.equipped_badges?.[2] ?? NoBadgeRes,
+              3: userInventory.data.equipped_badges?.[3] ?? NoBadgeRes,
+            },
             rank_text: findUser.data.rank_text,
             rank_id: findUser.data.rank_id,
             level: findUser.data.level,

@@ -22,6 +22,7 @@ import { RankProgressModule } from '../rank-progress/rank-progress.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { RedisModule } from '../redis/redis.module';
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => RewardTransactionModule),
     RedisModule,
+    LocalizationModule,
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

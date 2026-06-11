@@ -8,6 +8,7 @@ import {
 import { Types } from 'mongoose';
 import { PlayerRank } from '@/modules/user/schemas/user.schema';
 import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
+import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
 export interface EquippedBadgesType {
   1?: PlayerAsset;
@@ -16,9 +17,9 @@ export interface EquippedBadgesType {
 }
 
 export interface EquippedBadgesResType {
-  1?: number;
-  2?: number;
-  3?: number;
+  1?: Record<number, Record<number, string>>;
+  2?: Record<number, Record<number, string>>;
+  3?: Record<number, Record<number, string>>;
 }
 
 export interface PlayerInventoryDocType {
@@ -47,6 +48,7 @@ export interface PlayerAssetResType {
   trxn_id: Types.ObjectId;
   trxn_type: TrxnType;
   asset_no: number;
+  asset_name: LocalizedTextType;
 }
 
 export interface PlayerInvetoryByUser {
@@ -56,10 +58,10 @@ export interface PlayerInvetoryByUser {
   owned_character: number[] | [];
   equipped_nameFrame: number | null;
   owned_nameFrame: number[] | [];
-  equipped_title: number | null;
-  owned_titles: number[] | [];
+  equipped_title: Record<number, string> | null;
+  owned_titles: Record<number, string>[] | [];
   equipped_badges: EquippedBadgesResType | null;
-  owned_badges: number[] | [];
+  owned_badges: Record<number, string>[] | [];
 }
 
 export type PlayerInventoryFullDoc = Omit<

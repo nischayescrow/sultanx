@@ -13,10 +13,8 @@ import {
 import { removeUndefined } from '@/utils/helperFunctions';
 import { RewardTrnxDocType } from './types/reward-transaction.type';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
-import { ItemType } from '../item/schemas/item.schema';
 import {
   ItemTypeAssetField,
-  PlayerAsset,
   TrxnType,
 } from '../player-inventory/schema/player-inventory.schema';
 import { RedisService } from '../redis/redis.service';

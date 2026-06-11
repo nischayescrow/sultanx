@@ -26,6 +26,7 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { UserDocType } from '../user/types/user.type';
 import { ItemRarity, ItemType } from '../item/schemas/item.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizedTextType } from '../localization/types/localized.type';
 
 @Injectable()
 export class LevelProgressService {
@@ -197,9 +198,8 @@ export class LevelProgressService {
 
     // console.log('findPlayerLevel: ', findPlayerLevel);
 
-    const getReward = await this.rewardService.getRewardAndItem(
+    const getReward = await this.rewardService.getRewardAndItemFullDoc(
       String(findPlayerLevel.data.reward_id),
-      Language.ENGLISH,
     );
 
     // console.log('getReward: ', getReward);
@@ -209,17 +209,19 @@ export class LevelProgressService {
     let payload: CreateRewardTrxnDto = {
       user_id,
       reward_date: new Date(Date.now()),
-      reward_name: isItem
-        ? (getReward?.item?.name as string)
-        : (getReward.reward.currency_name as string),
+      reward_name:
+        isItem && getReward.item
+          ? getReward.item.name
+          : (getReward.reward.currency?.name as LocalizedTextType),
       reward_type: getReward.reward.reward_type,
       reward_reason: RewardReason.LEVEL_UP,
       item_type: isItem ? (getReward?.item?.type as ItemType) : undefined,
-      currency_type: getReward.reward.currency_type,
+      currency_type: getReward.reward.currency?.type,
       image_no: getReward.reward.image_no,
-      reward_description: isItem
-        ? (getReward?.item?.description as string)
-        : getReward.reward.currency_name,
+      reward_description:
+        isItem && getReward.item
+          ? getReward.item.description
+          : (getReward.reward.currency?.name as LocalizedTextType),
       item_rarity: isItem ? (getReward?.item?.rarity as ItemRarity) : undefined,
       quantity: getReward.reward.quantity,
       isConsumable: getReward.reward.isConsumable,

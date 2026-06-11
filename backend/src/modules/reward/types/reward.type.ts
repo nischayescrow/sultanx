@@ -1,5 +1,9 @@
 import { Types } from 'mongoose';
-import { RewardCurrType, RewardType } from '../schemas/reward.schema';
+import {
+  RewardCurrType,
+  RewardDocument,
+  RewardType,
+} from '../schemas/reward.schema';
 import { ItemDoc, ItemResDoc } from '@/modules/item/types/item.type';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
@@ -38,4 +42,9 @@ export interface RewardResDocType {
 export interface GetRewardItemResType {
   reward: RewardResDocType;
   item?: ItemResDoc;
+}
+
+export interface GetRewardItemFullDocType {
+  reward: RewardDocument;
+  item?: ItemDoc;
 }

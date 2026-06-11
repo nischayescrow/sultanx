@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
@@ -16,6 +17,7 @@ import {
 } from '@/modules/reward/schemas/reward.schema';
 import { ItemRarity, ItemType } from '@/modules/item/schemas/item.schema';
 import { RewardReason } from '../schemas/reward-transaction.schema';
+import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
 
 export class CreateRewardTrxnDto {
   @IsOptional()
@@ -32,8 +34,9 @@ export class CreateRewardTrxnDto {
   reward_date: Date;
 
   @IsNotEmpty()
-  @IsString()
-  reward_name: string;
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  reward_name: CreateLocalizedTextDto;
 
   @IsNotEmpty()
   @IsEnum(RewardType)
@@ -56,8 +59,9 @@ export class CreateRewardTrxnDto {
   image_no: number;
 
   @IsOptional()
-  @IsString()
-  reward_description?: string;
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  reward_description?: CreateLocalizedTextDto;
 
   @IsOptional()
   @IsEnum(ItemRarity)

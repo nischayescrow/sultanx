@@ -93,7 +93,6 @@ export class MatchPlayerDataService {
         microChlWon: findPlayer.microChlWon,
         finished: findPlayer.finished,
         finish_time_ms: findPlayer.finish_time_ms,
-        finishedAt: findPlayer.finishedAt,
         dnf_reason: findPlayer.dnf_reason,
         xp: findPlayer.xp,
         coins: findPlayer.coins,
@@ -281,7 +280,6 @@ export class MatchPlayerDataService {
           position: findPlayers.position,
           finished: findPlayers.finished,
           finish_time_ms: findPlayers.finish_time_ms,
-          finishedAt: findPlayers.finishedAt,
           dnf_reason: findPlayers.dnf_reason,
           xp: findPlayers.xp,
           coins: findPlayers.coins,
@@ -331,7 +329,6 @@ export class MatchPlayerDataService {
           position: pl.position,
           finished: pl.finished,
           finish_time_ms: pl.finish_time_ms,
-          finishedAt: pl.finishedAt,
           dnf_reason: pl.dnf_reason,
           xp: pl.xp,
           coins: pl.coins,
@@ -469,10 +466,6 @@ export class MatchPlayerDataService {
 
       if (!findPlayerData) {
         throw new NotFoundException('Players data do not found!');
-      }
-
-      if (findPlayerData.data.finishedAt === null) {
-        updateMatchHistoryDto.finishedAt = new Date(Date.now());
       }
 
       const findPlayers = await this.matchPlayerDataRepo.findByMatchId(

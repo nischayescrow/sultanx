@@ -7,6 +7,7 @@ import {
 import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import {
+  GetRewardItemFullDocType,
   GetRewardItemResType,
   RewardDocType,
   RewardResDocType,
@@ -108,6 +109,32 @@ export class RewardService {
 
       return {
         reward: findReward.data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getRewardAndItemFullDoc(
+    reward_id: string,
+  ): Promise<GetRewardItemFullDocType> {
+    try {
+      const findReward = await this.rewardRepo.findById(reward_id);
+
+      if (findReward.reward_type === RewardType.ITEM) {
+        const findItem = await this.itemService.findByIdFullDoc(
+          String(findReward.item_id),
+        );
+
+        return {
+          reward: findReward,
+          item: findItem,
+        };
+      }
+
+      return {
+        reward: findReward,
       };
     } catch (error) {
       console.log(error);
