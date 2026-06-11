@@ -6,6 +6,8 @@ import {
   DailyRewardDocument,
   RewardDay,
 } from '../schemas/daily-reward.schema';
+import { CreateDailyRewardPayloadDto } from '../types/daily-reward.type';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class DailyRewardRepository {
@@ -55,5 +57,51 @@ export class DailyRewardRepository {
     }
 
     return findDoc;
+  }
+
+  async findAll(): Promise<DailyRewardDocument[]> {
+    try {
+      const findDocs = await this.dailyRewardModel.find({});
+
+      return findDocs;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async update(
+    id: string,
+    data: Partial<CreateDailyRewardPayloadDto>,
+  ): Promise<DailyRewardDocument | null> {
+    const findDoc = await this.findById(id);
+
+    if (!findDoc) {
+      return null;
+    }
+
+    data = removeUndefined(data);
+
+    const updatedDailyReward = await this.dailyRewardModel.findByIdAndUpdate(
+      id,
+      { $set: data },
+      { returnDocument: 'after' },
+    );
+
+    // console.log('updatedDailyReward: ', updatedDailyReward);
+
+    return updatedDailyReward;
+  }
+
+  async deactiveOthers(id: string) {
+    try {
+      await this.dailyRewardModel.updateMany(
+        { _id: { $ne: new Types.ObjectId(id) } },
+        { isActive: false },
+      );
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 }

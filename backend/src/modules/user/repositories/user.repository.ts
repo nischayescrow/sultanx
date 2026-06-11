@@ -99,17 +99,25 @@ export class UserRepository {
     //   ],
     // };
 
-    const ignoreUsers = [
+    let ignoreUsers: string[] | Types.ObjectId[] = [
       ...userSentReqReceivers,
       ...userReceviedReqSenders,
       ...friendsList,
     ];
 
+    ignoreUsers = ignoreUsers.map((id) => new Types.ObjectId(id));
+
     if (isValidObjectId(searchText)) {
       console.log('skip: ', skip);
 
       const findQuery: Record<string, any>[] = [
-        { _id: { $ne: user_id, $nin: ignoreUsers, $eq: searchText } },
+        {
+          _id: {
+            $ne: new Types.ObjectId(user_id),
+            $nin: ignoreUsers,
+            $eq: new Types.ObjectId(searchText),
+          },
+        },
         { acc_status: UserAccStatus.ACTIVE },
       ];
 
@@ -173,7 +181,7 @@ export class UserRepository {
         {
           $match: {
             score: { $gt: 0 },
-            _id: { $ne: user_id, $nin: ignoreUsers },
+            _id: { $ne: new Types.ObjectId(user_id), $nin: ignoreUsers },
             acc_status: UserAccStatus.ACTIVE,
           },
         },

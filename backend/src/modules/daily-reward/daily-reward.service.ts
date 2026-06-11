@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
 import {
   BumperReward,
@@ -7,14 +12,23 @@ import {
 } from './schemas/daily-reward.schema';
 import {
   BumperRewardResDoc,
+  CreateDailyRewardPayloadDto,
+  RewardDayPayloadType,
   RewardDayResDoc,
   RewardDoc,
   RewardResDoc,
 } from './types/daily-reward.type';
-import { GetCurrentWeek } from '@/utils/helperFunctions';
+import {
+  FormateDate,
+  GetCurrentWeek,
+  GetUTCDate,
+} from '@/utils/helperFunctions';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { UpdateDailyRewardDto } from './dto/create-dailyReward.dto';
+import { RewardService } from '../reward/reward.service';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 @Injectable()
 export class DailyRewardService {
@@ -22,6 +36,7 @@ export class DailyRewardService {
     private readonly dailyRewardRepo: DailyRewardRepository,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    private readonly rewardService: RewardService,
   ) {}
 
   // <====================== Daily rewards ======================>
@@ -74,6 +89,32 @@ export class DailyRewardService {
       return {
         data,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByIdFullDoc(id: string) {
+    try {
+      const findDoc = await this.dailyRewardRepo.findById(id);
+
+      if (!findDoc) {
+        throw new NotFoundException('Daily reward cycle do not found!');
+      }
+
+      const data: RewardDoc = {
+        id: findDoc.id,
+        isActive: findDoc.isActive,
+        startDate: findDoc.startDate,
+        endDate: findDoc.endDate,
+        displayName: findDoc.displayName,
+        rewards: findDoc.rewards,
+        createdAt: findDoc.createdAt,
+        updatedAt: findDoc.updatedAt,
+      };
+
+      return data;
     } catch (error) {
       console.log(error);
       throw error;
@@ -176,6 +217,42 @@ export class DailyRewardService {
     }
   }
 
+  async getNextCycle() {
+    try {
+      const findDoc = await this.dailyRewardRepo.findAll();
+      const currentCycle = findDoc.filter((cyc) => cyc.isActive === true);
+
+      const nextCycles = findDoc.filter(
+        (cyc) => cyc.startDate.getTime() > currentCycle[0].endDate.getTime(),
+      );
+
+      if (nextCycles.length > 1) {
+        let index = 0;
+        let timeDiff =
+          nextCycles[0].startDate.getTime() - currentCycle[0].endDate.getTime();
+
+        nextCycles.map((cyc, inx) => {
+          if (
+            nextCycles[0].startDate.getTime() -
+              currentCycle[0].endDate.getTime() <
+            timeDiff
+          ) {
+            index = inx;
+          }
+        });
+
+        return nextCycles[index];
+      } else if (nextCycles.length === 1) {
+        return nextCycles[0];
+      } else {
+        return null;
+      }
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findByDay(day: number, lang: Language): Promise<RewardDayResDoc> {
     try {
       const findDoc = await this.getActiveCycle(lang);
@@ -200,6 +277,64 @@ export class DailyRewardService {
 
       return {
         bumper_reward,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateById(id: string, updateDailyRewardDto: UpdateDailyRewardDto) {
+    try {
+      const findDoc = await this.findById(id);
+
+      if (!findDoc || !findDoc.data) {
+        throw new NotFoundException('Daily reward do not found!');
+      }
+
+      const payload: Partial<CreateDailyRewardPayloadDto> = {};
+
+      if (updateDailyRewardDto.isActive === false && !findDoc.data.isActive) {
+        await this.dailyRewardRepo.deactiveOthers(id);
+      }
+
+      payload.isActive = updateDailyRewardDto.isActive;
+
+      if (updateDailyRewardDto.startDate) {
+        payload.startDate = updateDailyRewardDto.startDate;
+      }
+
+      if (updateDailyRewardDto.endDate) {
+        payload.endDate = updateDailyRewardDto.endDate;
+      }
+
+      if (updateDailyRewardDto.rewards) {
+        payload.rewards = await Promise.all(
+          updateDailyRewardDto.rewards.map(async (rwd, inx) => {
+            const rewardDay: RewardDayPayloadType = {
+              date: GetUTCDate(rwd.date),
+              reward_ids: findDoc.data.rewards[inx].reward_ids.map((rid) =>
+                String(rid),
+              ),
+              reward_title_text: findDoc.data.rewards[inx].reward_title_text,
+              reward_amt_text: findDoc.data.rewards[inx].reward_amt_text,
+            };
+            return rewardDay;
+          }),
+        );
+      }
+
+      // console.log('updateDailyRewardDto: ', updateDailyRewardDto);
+
+      await this.dailyRewardRepo.update(id, payload);
+
+      //remove data from redis
+      await this.redisService.delPattern('dailyRewardData:*');
+      await this.redisService.delPattern('getDailyReward:user:*');
+
+      return {
+        status: true,
+        message: 'Daily reward updated successfully',
       };
     } catch (error) {
       console.log(error);

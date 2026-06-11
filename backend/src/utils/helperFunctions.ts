@@ -95,3 +95,11 @@ export const removeUndefined = (data: Record<string, any>) => {
 
   return data;
 };
+
+export function GetUTCDate(dt: Date): Date {
+  const monthDate = dt.getDate();
+  const month = dt.getMonth();
+  const year = dt.getFullYear();
+
+  return new Date(Date.UTC(year, month, monthDate));
+}

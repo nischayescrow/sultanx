@@ -4,6 +4,7 @@ import {
 } from '@/modules/reward/schemas/reward.schema';
 import { RewardDay } from '../schemas/daily-reward.schema';
 import { ItemType } from '@/modules/item/schemas/item.schema';
+import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
 export type RewardDoc = {
   id: string;
@@ -82,3 +83,25 @@ export type UserDailyBmpRewardsType = Omit<
   UserDailyRewardsType,
   'day' | 'isCurrentDay'
 >;
+
+export interface BmpRewardPayloadType {
+  bmp_title_text: LocalizedTextType;
+  bmp_amt_text: LocalizedTextType;
+  bumper_reward_ids?: string[];
+}
+
+export interface RewardDayPayloadType {
+  date: Date;
+  reward_ids: string[];
+  bumper_reward?: BmpRewardPayloadType;
+  reward_title_text: LocalizedTextType;
+  reward_amt_text: LocalizedTextType;
+}
+
+export interface CreateDailyRewardPayloadDto {
+  isActive?: boolean;
+  startDate: Date;
+  endDate: Date;
+  displayName: string;
+  rewards: RewardDayPayloadType[];
+}
