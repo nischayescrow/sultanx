@@ -152,34 +152,34 @@ export class PlayerlevelService {
       let data: AllPlayerLevelDoc[] = [];
 
       if (findPlayerLevels && findPlayerLevels.length > 0) {
-        await Promise.all(
-          findPlayerLevels.map(async (lvl) => {
-            const findReward = await this.rewardService.getRewardAndItem(
-              String(lvl.reward_id),
-              userLang,
-            );
-            const isItem = findReward.reward.reward_type === RewardType.ITEM;
-            NEXT_TARGET += Math.round(
-              BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1),
-            );
+        for (let lvl of findPlayerLevels) {
+          const findReward = await this.rewardService.getRewardAndItem(
+            String(lvl.reward_id),
+            userLang,
+          );
+          const isItem = findReward.reward.reward_type === RewardType.ITEM;
+          NEXT_TARGET += Math.round(
+            BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1),
+          );
 
-            data.push({
-              levelName: await this.localService.translate(
-                lvl.displayName,
-                userLang,
-              ),
-              requiredXp: NEXT_TARGET,
-              reward_type: isItem
-                ? (findReward.item?.type as ItemType)
-                : (findReward.reward.currency_type as RewardCurrType),
-              reward_name: isItem
-                ? findReward.item?.name
-                : findReward.reward.currency_name,
-              reward_image_no: findReward.reward.image_no,
-              quantity: findReward.reward.quantity,
-            });
-          }),
-        );
+          // console.log('Level: ', lvl.level, ' : ', NEXT_TARGET);
+
+          data.push({
+            levelName: await this.localService.translate(
+              lvl.displayName,
+              userLang,
+            ),
+            requiredXp: NEXT_TARGET,
+            reward_type: isItem
+              ? (findReward.item?.type as ItemType)
+              : (findReward.reward.currency_type as RewardCurrType),
+            reward_name: isItem
+              ? findReward.item?.name
+              : findReward.reward.currency_name,
+            reward_image_no: findReward.reward.image_no,
+            quantity: findReward.reward.quantity,
+          });
+        }
 
         //Store data in redis for 4 hr
         await this.redisService.set(

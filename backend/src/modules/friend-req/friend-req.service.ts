@@ -24,6 +24,7 @@ import { PlayerInventoryService } from '../player-inventory/player-inventory.ser
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class FriendReqService {
@@ -411,21 +412,12 @@ export class FriendReqService {
         return;
       }
 
-      const sender = await this.userService.findById(payload.sender_id, false);
-
-      if (!sender || !sender.data) {
-        client.emit('message', { status: 400, message: 'Invalid Sender id!' });
-        return;
-      }
-
-      console.log('sender!');
-
       const receiver = await this.userService.findById(
         payload.receiver_id,
         false,
       );
 
-      console.log('receiver!');
+      // console.log('receiver!');
 
       if (!receiver || !receiver.data) {
         client.emit('message', {
@@ -434,6 +426,28 @@ export class FriendReqService {
         });
         return;
       }
+
+      const receiverLang = await this.gameSettingService.getUserLang(
+        receiver.data.id,
+      );
+
+      const sender = await this.userService.findById(
+        payload.sender_id,
+        false,
+        receiverLang,
+      );
+
+      if (!sender || !sender.data) {
+        client.emit('message', {
+          status: 400,
+          message: 'Invalid Sender id!',
+        });
+        return;
+      }
+
+      const senderInventory = await this.playerInvService.findByUserId(
+        sender.data.id,
+      );
 
       let isAlreadyFriend: boolean = false;
 
@@ -508,15 +522,6 @@ export class FriendReqService {
       // console.log('friendRequest: ', friendRequest);
 
       if (receiver.data.live_status !== UserLiveStatus.OFFLINE) {
-        const findUser = await this.userService.findById(client.data.user);
-
-        if (!findUser || !findUser.data) {
-          client.disconnect();
-          throw new UnauthorizedException('User do not found!');
-        }
-
-        // console.log('friend:request:received fired!!');
-
         server.to(String(findReceiverSocket)).emit('friend:request:received', {
           request: {
             id: friendRequest.id,
@@ -524,12 +529,18 @@ export class FriendReqService {
               id: sender.data.id,
               first_name: sender.data.first_name,
               last_name: sender.data.last_name,
-              auth_id: sender.data.auth_id,
-              picture: sender.data.picture,
+              equipped_avatarFrame:
+                senderInventory.data.equipped_avatarFrame ?? 0,
+              equipped_nameFrame:
+                senderInventory.data.equipped_avatarFrame ?? 0,
+              rank_text: sender.data.rank_text,
+              rank_id: sender.data.rank_id,
+              level: sender.data.level,
               avatar_id: sender.data.avatar_id,
+              picture: sender.data.picture,
             },
           },
-          message: `Friend request received from ${findUser.data.first_name + ' ' + findUser.data.last_name}.`,
+          message: `Friend request received from ${sender.data.first_name + ' ' + (sender.data.last_name ?? '')}.`,
         });
 
         await this.friendReqRepo.update(String(friendRequest.id), {
@@ -616,7 +627,7 @@ export class FriendReqService {
         // console.log('message(Friend request accepted by....) fired!!');
         server.to(String(findSenderSocket)).emit('message', {
           status: 200,
-          message: `Friend request accepted by "${receiver.data.first_name + ' ' + receiver.data.last_name}"`,
+          message: `Friend request accepted by "${receiver.data.first_name + ' ' + (receiver.data.last_name ?? '')}"`,
         });
       }
 
@@ -708,7 +719,7 @@ export class FriendReqService {
         console.log('message(Friend request rejected by....) fired!!');
         server.to(String(findSenderSocket)).emit('message', {
           status: 201,
-          message: `Friend request rejected by "${receiver.data.first_name + ' ' + receiver.data.last_name}"`,
+          message: `Friend request rejected by "${receiver.data.first_name + ' ' + (receiver.data.last_name ?? '')}"`,
         });
       }
 

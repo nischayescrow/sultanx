@@ -121,7 +121,7 @@ export class UserDailyRewardService {
         dailyRewards.data.rewards[dailyRewards.data.rewards.length - 1]
           .bumper_reward;
 
-      console.log('bumperReward: ', bumperReward);
+      // console.log('bumperReward: ', bumperReward);
 
       if (bumperReward) {
         let bumperRewardsInfo: DailyRewardsInfoType[] =
@@ -145,6 +145,15 @@ export class UserDailyRewardService {
             : [];
 
         // console.log('bumperRewardsInfo: ', bumperRewardsInfo);
+
+        if (bumperRewardsInfo.length > 1) {
+          bumperRewardsInfo = [
+            {
+              reward_type: ItemType.COMBO,
+              image_no: bumperRewardsInfo[0].image_no,
+            },
+          ];
+        }
 
         bumper_rewards = {
           reward_title_text: bumperReward.bmp_title_text,

@@ -85,6 +85,7 @@ export class UserService {
   async findById(
     id: string,
     all: boolean = false,
+    lang?: Language,
   ): Promise<{ data: UserDocType } | null> {
     try {
       const isObjectId = isObjectIdOrHexString(id);
@@ -93,7 +94,10 @@ export class UserService {
         throw new BadRequestException('Invalid user id!');
       }
 
-      const userLang = await this.gameSettingService.getUserLang(id);
+      const userLang =
+        lang !== undefined
+          ? lang
+          : await this.gameSettingService.getUserLang(id);
 
       // console.log('userLang: ', userLang);
 
