@@ -390,20 +390,6 @@ export class DailyRewardService {
         payload.rewards = await Promise.all(
           updateDailyRewardDto.rewards.map(async (rwd) => {
             try {
-              let amountStringAr: string[] = [];
-
-              if (rwd.reward_amt_text.includes(',')) {
-                const strArr: string[] = rwd.reward_amt_text.split('.');
-
-                for (let str of strArr) {
-                  amountStringAr.push(
-                    await this.localService.translateText(str, Language.ARABIC),
-                  );
-                }
-
-                console.log('amountStringAr: ', amountStringAr);
-              }
-
               const rewardDay: RewardDayPayloadType = {
                 date: GetUTCDate(rwd.date),
                 reward_ids: await Promise.all(
