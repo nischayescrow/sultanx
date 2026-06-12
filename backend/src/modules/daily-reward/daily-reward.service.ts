@@ -205,10 +205,12 @@ export class DailyRewardService {
   }
 
   async rewardAmtStrIntoArabic(input: string): Promise<string> {
+    console.log('inputString: ', input, input.includes(','));
+
     let amountStringAr: string[] = [];
 
     if (input.includes(',')) {
-      const strArr: string[] = input.split('.');
+      const strArr: string[] = input.split(',');
 
       for (let str of strArr) {
         amountStringAr.push(
