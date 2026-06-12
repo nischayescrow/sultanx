@@ -204,6 +204,26 @@ export class DailyRewardService {
     }
   }
 
+  async rewardAmtStrIntoArabic(input: string): Promise<string> {
+    let amountStringAr: string[] = [];
+
+    if (input.includes(',')) {
+      const strArr: string[] = input.split('.');
+
+      for (let str of strArr) {
+        amountStringAr.push(
+          await this.localService.translateText(str, Language.ARABIC),
+        );
+      }
+
+      console.log('amountStringAr: ', amountStringAr);
+
+      return amountStringAr.join(',');
+    } else {
+      return await this.localService.translateText(input, Language.ARABIC);
+    }
+  }
+
   async create(createDailyRewardDto: CreateDailyRewardDto) {
     try {
       const findCycle = await this.dailyRewardRepo.findByDisplayName(
@@ -227,7 +247,6 @@ export class DailyRewardService {
               reward_ids: await Promise.all(
                 rwd.reward_ids.map(async (rid) => {
                   await this.rewardService.findById(rid);
-
                   return rid;
                 }),
               ),
@@ -240,10 +259,7 @@ export class DailyRewardService {
               },
               reward_amt_text: {
                 en: rwd.reward_amt_text,
-                ar: await this.localService.translateText(
-                  rwd.reward_amt_text,
-                  Language.ARABIC,
-                ),
+                ar: await this.rewardAmtStrIntoArabic(rwd.reward_amt_text),
               },
             };
 
@@ -251,9 +267,8 @@ export class DailyRewardService {
               rewardDay.bumper_reward = {
                 bmp_amt_text: {
                   en: rwd.bumper_reward.bmp_amt_text,
-                  ar: await this.localService.translateText(
+                  ar: await this.rewardAmtStrIntoArabic(
                     rwd.bumper_reward.bmp_amt_text,
-                    Language.ARABIC,
                   ),
                 },
                 bmp_title_text: {
@@ -366,6 +381,20 @@ export class DailyRewardService {
         payload.rewards = await Promise.all(
           updateDailyRewardDto.rewards.map(async (rwd) => {
             try {
+              let amountStringAr: string[] = [];
+
+              if (rwd.reward_amt_text.includes(',')) {
+                const strArr: string[] = rwd.reward_amt_text.split('.');
+
+                for (let str of strArr) {
+                  amountStringAr.push(
+                    await this.localService.translateText(str, Language.ARABIC),
+                  );
+                }
+
+                console.log('amountStringAr: ', amountStringAr);
+              }
+
               const rewardDay: RewardDayPayloadType = {
                 date: GetUTCDate(rwd.date),
                 reward_ids: await Promise.all(
@@ -384,10 +413,7 @@ export class DailyRewardService {
                 },
                 reward_amt_text: {
                   en: rwd.reward_amt_text,
-                  ar: await this.localService.translateText(
-                    rwd.reward_amt_text,
-                    Language.ARABIC,
-                  ),
+                  ar: await this.rewardAmtStrIntoArabic(rwd.reward_amt_text),
                 },
               };
 
@@ -395,9 +421,8 @@ export class DailyRewardService {
                 rewardDay.bumper_reward = {
                   bmp_amt_text: {
                     en: rwd.bumper_reward.bmp_amt_text,
-                    ar: await this.localService.translateText(
+                    ar: await this.rewardAmtStrIntoArabic(
                       rwd.bumper_reward.bmp_amt_text,
-                      Language.ARABIC,
                     ),
                   },
                   bmp_title_text: {
