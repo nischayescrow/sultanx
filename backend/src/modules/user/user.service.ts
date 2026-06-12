@@ -149,6 +149,8 @@ export class UserService {
         (findUser.totalXp - currLevel.requiredXp) /
         (findUser.level_target - currLevel.requiredXp);
 
+      console.log('xpFillImage_Percentage: ', xpFillImage_Percentage);
+
       const playerRankData = await this.playerRankService.findByRank(
         findUser.rank,
         userLang,
