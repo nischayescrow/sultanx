@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
@@ -13,21 +14,23 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { Types } from 'mongoose';
 
 export class BumperRewardDto {
   @IsNotEmpty()
-  @IsString()
-  bmp_title_text: string;
+  @ValidateNested()
+  @Type(() => LocalizedText)
+  bmp_title_text: LocalizedText;
 
   @IsNotEmpty()
-  @IsString()
-  bmp_amt_text: string;
+  @ValidateNested()
+  @Type(() => LocalizedText)
+  bmp_amt_text: LocalizedText;
 
   @IsNotEmpty()
   @IsArray()
   @ArrayMinSize(1)
-  @IsString({ each: true })
-  bumper_reward_ids?: string[];
+  bumper_reward_ids?: Types.ObjectId[];
 }
 
 export class RewardDayDto {
@@ -35,6 +38,11 @@ export class RewardDayDto {
   @Type(() => Date)
   @IsDate()
   date: Date;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => BumperRewardDto)
+  bumper_reward?: BumperRewardDto;
 }
 
 export class CreateDailyRewardDto {

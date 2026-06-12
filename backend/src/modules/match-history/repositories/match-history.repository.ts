@@ -11,6 +11,7 @@ import { UserService } from '@/modules/user/user.service';
 import {
   MatchHistory,
   MatchHistoryDocument,
+  MatchStatus,
 } from '../schemas/match-history.schema';
 import { CreateMatchHistoryDto } from '../dto/create-match-history.dto';
 
@@ -33,7 +34,10 @@ export class MatchHistoryRepository {
   }
 
   async findByRoomId(id: string): Promise<MatchHistoryDocument | null> {
-    const findSetting = await this.matchHistoryModel.findOne({ room_id: id });
+    const findSetting = await this.matchHistoryModel.findOne({
+      room_id: id,
+      status: MatchStatus.OPEN,
+    });
 
     return findSetting;
   }

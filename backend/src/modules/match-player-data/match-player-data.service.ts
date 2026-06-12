@@ -136,7 +136,7 @@ export class MatchPlayerDataService {
     page: number = 1,
   ) {
     try {
-      // console.log('findByUserId-input: ', room_type, game_mode, limit, page);
+      console.log('findByUserId-input: ', room_type, game_mode, limit, page);
       const userLang = await this.gameSettService.getUserLang(id);
 
       // console.log('userLang: ', userLang);
@@ -145,7 +145,7 @@ export class MatchPlayerDataService {
         MatchDataHistoryGameMode[game_mode],
       );
 
-      // console.log('findGameMode: ', findGameMode);
+      console.log('findGameMode: ', findGameMode);
 
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         id,

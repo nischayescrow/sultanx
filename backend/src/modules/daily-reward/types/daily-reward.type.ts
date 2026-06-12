@@ -5,6 +5,7 @@ import {
 import { RewardDay } from '../schemas/daily-reward.schema';
 import { ItemType } from '@/modules/item/schemas/item.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
+import { Types } from 'mongoose';
 
 export type RewardDoc = {
   id: string;
@@ -87,7 +88,7 @@ export type UserDailyBmpRewardsType = Omit<
 export interface BmpRewardPayloadType {
   bmp_title_text: LocalizedTextType;
   bmp_amt_text: LocalizedTextType;
-  bumper_reward_ids?: string[];
+  bumper_reward_ids?: Types.ObjectId[];
 }
 
 export interface RewardDayPayloadType {

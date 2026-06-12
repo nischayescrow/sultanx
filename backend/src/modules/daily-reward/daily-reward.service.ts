@@ -233,8 +233,7 @@ export class DailyRewardService {
 
         nextCycles.map((cyc, inx) => {
           if (
-            nextCycles[0].startDate.getTime() -
-              currentCycle[0].endDate.getTime() <
+            cyc.startDate.getTime() - currentCycle[0].endDate.getTime() <
             timeDiff
           ) {
             index = inx;
@@ -286,15 +285,16 @@ export class DailyRewardService {
 
   async updateById(id: string, updateDailyRewardDto: UpdateDailyRewardDto) {
     try {
-      const findDoc = await this.findById(id);
+      const findDoc = await this.findByIdFullDoc(id);
 
-      if (!findDoc || !findDoc.data) {
-        throw new NotFoundException('Daily reward do not found!');
+      if (!findDoc) {
+        throw new NotFoundException('Daily reward cycle do not found!');
       }
 
+      //text
       const payload: Partial<CreateDailyRewardPayloadDto> = {};
 
-      if (updateDailyRewardDto.isActive === false && !findDoc.data.isActive) {
+      if (updateDailyRewardDto.isActive) {
         await this.dailyRewardRepo.deactiveOthers(id);
       }
 
@@ -313,12 +313,26 @@ export class DailyRewardService {
           updateDailyRewardDto.rewards.map(async (rwd, inx) => {
             const rewardDay: RewardDayPayloadType = {
               date: GetUTCDate(rwd.date),
-              reward_ids: findDoc.data.rewards[inx].reward_ids.map((rid) =>
+              reward_ids: findDoc.rewards[inx].reward_ids.map((rid) =>
                 String(rid),
               ),
-              reward_title_text: findDoc.data.rewards[inx].reward_title_text,
-              reward_amt_text: findDoc.data.rewards[inx].reward_amt_text,
+              reward_title_text: findDoc.rewards[inx].reward_title_text,
+              reward_amt_text: findDoc.rewards[inx].reward_amt_text,
             };
+
+            if (
+              findDoc.rewards[inx].bumper_reward &&
+              findDoc.rewards[inx].bumper_reward.bumper_reward_ids
+            ) {
+              rewardDay.bumper_reward = {
+                bmp_amt_text: findDoc.rewards[inx].bumper_reward.bmp_amt_text,
+                bmp_title_text:
+                  findDoc.rewards[inx].bumper_reward.bmp_title_text,
+                bumper_reward_ids:
+                  findDoc.rewards[inx].bumper_reward.bumper_reward_ids,
+              };
+            }
+
             return rewardDay;
           }),
         );
