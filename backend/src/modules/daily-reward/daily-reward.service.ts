@@ -213,9 +213,14 @@ export class DailyRewardService {
       const strArr: string[] = input.split(',');
 
       for (let str of strArr) {
-        amountStringAr.push(
-          await this.localService.translateText(str, Language.ARABIC),
+        const translated = await this.localService.translateText(
+          str,
+          Language.ARABIC,
         );
+
+        console.log('str: ', str, 'translated: ', translated);
+
+        amountStringAr.push(translated);
       }
 
       console.log('amountStringAr: ', amountStringAr);
