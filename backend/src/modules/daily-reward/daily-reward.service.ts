@@ -212,16 +212,18 @@ export class DailyRewardService {
     if (input.includes(',')) {
       const strArr: string[] = input.split(',');
 
-      for (let str of strArr) {
-        const translated = await this.localService.translateText(
-          str,
-          Language.ARABIC,
-        );
+      await Promise.all(
+        strArr.map(async (str) => {
+          const translated = await this.localService.translateText(
+            str,
+            Language.ARABIC,
+          );
 
-        console.log('str: ', str, 'translated: ', translated);
+          console.log('str: ', str, 'translated: ', translated);
 
-        amountStringAr.push(translated);
-      }
+          amountStringAr.push(translated);
+        }),
+      );
 
       console.log('amountStringAr: ', amountStringAr);
 
@@ -328,7 +330,7 @@ export class DailyRewardService {
 
       const payload: Partial<CreateDailyRewardPayloadDto> = {};
 
-      if (updateDailyRewardDto.isActive === false && !findDoc.data.isActive) {
+      if (updateDailyRewardDto.isActive === true) {
         await this.dailyRewardRepo.deactiveOthers(id);
       }
       payload.isActive = updateDailyRewardDto.isActive;
