@@ -29,6 +29,8 @@ import { ItemModule } from './modules/item/item.module';
 import { RewardModule } from './modules/reward/reward.module';
 import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
 import { PlayerRankModule } from './modules/player-rank/player-rank.module';
+import { I18nModule } from 'nestjs-i18n';
+import path from 'path';
 
 @Module({
   imports: [
@@ -45,6 +47,13 @@ import { PlayerRankModule } from './modules/player-rank/player-rank.module';
       },
     }),
     JwtModule.register({ global: true }),
+    I18nModule.forRoot({
+      fallbackLanguage: 'en',
+      loaderOptions: {
+        path: path.join(__dirname, '/i18n/'),
+        watch: true,
+      },
+    }),
     RedisModule,
     UserModule,
     AuthModule,

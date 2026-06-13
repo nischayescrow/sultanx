@@ -2,10 +2,11 @@ import { Injectable, OnModuleInit } from '@nestjs/common';
 import { LocalizedText } from './schema/localizedText.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { Credentials, Translator } from '@translated/lara';
+import { I18nService } from 'nestjs-i18n';
 
 @Injectable()
 export class LocalizationService implements OnModuleInit {
-  constructor() {}
+  constructor(private readonly i18n: I18nService) {}
 
   private lara: Translator;
 
@@ -32,5 +33,16 @@ export class LocalizationService implements OnModuleInit {
       console.error('Translation error:', error.message);
       throw error;
     }
+  }
+
+  async translateByI18(
+    key: string,
+    lang: Language,
+    args?: Record<string, any>,
+  ) {
+    return await this.i18n.translate(key, {
+      lang,
+      args,
+    });
   }
 }
