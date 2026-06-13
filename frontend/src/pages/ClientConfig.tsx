@@ -324,6 +324,8 @@ const ClientConfig = () => {
       throw new Error("Config id do not found!");
     }
 
+    data = { ...data };
+
     console.log(data);
     setAdding(true);
     const editLevelRes = await editConfig(editDialog.id, data);
@@ -685,7 +687,7 @@ const ClientConfig = () => {
                   render={({ field: { onChange, value, name } }) => (
                     <>
                       <Switch
-                        checked={value ? true : false}
+                        checked={value}
                         name={name}
                         onChange={onChange}
                         slotProps={{ input: { "aria-label": "controlled" } }}

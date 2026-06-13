@@ -278,7 +278,7 @@ export class ClientConfigService {
 
       const payload: Partial<ClientConfigPayloadType> = {};
 
-      if (updateClientConfigDto.clientBuildVersion) {
+      if (updateClientConfigDto.clientBuildVersion !== undefined) {
         const dubConfig = await this.clientConfigRepo.findByBuildVer(
           updateClientConfigDto.clientBuildVersion,
         );
@@ -292,11 +292,11 @@ export class ClientConfigService {
         payload.clientBuildVersion = updateClientConfigDto.clientBuildVersion;
       }
 
-      if (updateClientConfigDto.updateRequired) {
+      if (updateClientConfigDto.updateRequired !== undefined) {
         payload.updateRequired = updateClientConfigDto.updateRequired;
       }
 
-      if (updateClientConfigDto.underMaintenance) {
+      if (updateClientConfigDto.underMaintenance !== undefined) {
         const { message, ...rest } = updateClientConfigDto.underMaintenance;
 
         if (message) {

@@ -1,5 +1,5 @@
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
-import { UnderMaintenance } from '../schemas/client-config.schema';
+import { UnderMaintenance, UpdateRequired } from '../schemas/client-config.schema';
 
 export interface ClientConfigDataType {
   id: string;
@@ -10,7 +10,7 @@ export interface ClientConfigDataType {
 
 export interface ClientConfigPayloadType {
   clientBuildVersion: number;
-  updateRequired: number;
+  updateRequired: UpdateRequired;
   underMaintenance: {
     currentStatus: boolean;
     upcomingStatus: boolean;
