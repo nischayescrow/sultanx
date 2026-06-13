@@ -63,7 +63,7 @@ export class PlayerInventoryService {
         String(asset.trxn_id),
       );
 
-      console.log('findTrxn: ', findTrxn);
+      // console.log('findTrxn: ', findTrxn);
 
       return {
         trxn_id: findTrxn._id,
@@ -591,11 +591,16 @@ export class PlayerInventoryService {
         ? process.env.DEFAULT_INVENTORY_ASSETS!.split(',')
         : [];
 
+      // console.log("DEFAULT_ASSETS: ", DEFAULT_ASSETS);
+
       if (DEFAULT_ASSETS.length >= 1) {
-        await Promise.all(
-          DEFAULT_ASSETS.map(async (asset) => {
-            const findReward =
+        for(let asset of DEFAULT_ASSETS){
+          // console.log("asset: ", asset);
+
+          const findReward =
               await this.rewardService.getRewardAndItemFullDoc(asset);
+          
+              // console.log("findReward: ", findReward)
 
             await this.rewardTrxnService.create({
               user_id,
@@ -612,8 +617,7 @@ export class PlayerInventoryService {
               isTradable: findReward.reward.isTradable,
               expiresAt: findReward.reward.expiresAt,
             });
-          }),
-        );
+        }
       }
 
       findInvetory = await this.findByUserIdFullDoc(user_id);

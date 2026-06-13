@@ -75,7 +75,9 @@ export class RewardTransactionService {
           String(createRewardTrxnDto.user_id),
         );
 
-        await this.playerInvService.updateById(String(findInvetory._id), {
+        // console.log("reward-trxn0-create:findInvetory: ", findInvetory._id)
+
+        const updateInvRes = await this.playerInvService.updateById(String(findInvetory._id), {
           [ItemTypeAssetField[created.item_type]]: [
             ...findInvetory[ItemTypeAssetField[created.item_type]],
             {
@@ -84,6 +86,8 @@ export class RewardTransactionService {
             },
           ],
         });
+
+        // console.log("updateInvRes: ", updateInvRes)
       }
 
       return created;

@@ -55,11 +55,11 @@ export class PlayerInventoryController {
     );
   }
 
-  // @Post('create')
-  // @HttpCode(HttpStatus.CREATED)
-  // create(@Req() req: Request) {
-  //   return this.playerInventoryService.create(req.user.id);
-  // }
+  @Post('create')
+  @HttpCode(HttpStatus.CREATED)
+  create(@Req() req: Request) {
+    return this.playerInventoryService.create(req.user.id);
+  }
 
   // @Delete('delete/:id')
   // @HttpCode(HttpStatus.OK)
