@@ -189,9 +189,15 @@ export class PlayerInventoryService {
     }
   }
 
-  async findByUserId(id: string): Promise<{ data: PlayerInvetoryByUser }> {
+  async findByUserId(
+    id: string,
+    lang?: Language,
+  ): Promise<{ data: PlayerInvetoryByUser }> {
     try {
-      const userLang = await this.gameSettingService.getUserLang(id);
+      const userLang =
+        lang !== undefined
+          ? lang
+          : await this.gameSettingService.getUserLang(id);
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(

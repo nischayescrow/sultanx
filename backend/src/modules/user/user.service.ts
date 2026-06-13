@@ -334,6 +334,7 @@ export class UserService {
         findUsers.users.map(async (usr) => {
           const userInventory = await this.playerInvService.findByUserId(
             String(usr._id),
+            userLang,
           );
 
           const playerRankData = await this.playerRankService.findByRank(
