@@ -9,7 +9,6 @@ export enum RewardType {
 
 export enum RewardCurrType {
   COIN = 'coin',
-  TICKET = 'ticket',
   XP = 'xp',
 }
 

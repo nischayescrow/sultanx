@@ -451,7 +451,7 @@ export class PlayerInventoryService {
         };
       }
 
-      console.log('updateDto: ', updateDto);
+      // console.log('updateDto: ', updateDto);
 
       const findInvetory = await this.findByUserIdFullDoc(user_id);
 
@@ -594,29 +594,29 @@ export class PlayerInventoryService {
       // console.log("DEFAULT_ASSETS: ", DEFAULT_ASSETS);
 
       if (DEFAULT_ASSETS.length >= 1) {
-        for(let asset of DEFAULT_ASSETS){
+        for (let asset of DEFAULT_ASSETS) {
           // console.log("asset: ", asset);
 
           const findReward =
-              await this.rewardService.getRewardAndItemFullDoc(asset);
-          
-              // console.log("findReward: ", findReward)
+            await this.rewardService.getRewardAndItemFullDoc(asset);
 
-            await this.rewardTrxnService.create({
-              user_id,
-              reward_date: new Date(Date.now()),
-              reward_name: findReward.item?.name as LocalizedTextType,
-              reward_type: findReward.reward.reward_type,
-              reward_reason: RewardReason.DEFAULT_ASSESTS,
-              item_type: findReward.item?.type,
-              image_no: findReward.reward.image_no,
-              reward_description: findReward.item?.description,
-              item_rarity: findReward.item?.rarity,
-              quantity: findReward.reward.quantity,
-              isConsumable: findReward.reward.isConsumable,
-              isTradable: findReward.reward.isTradable,
-              expiresAt: findReward.reward.expiresAt,
-            });
+          // console.log("findReward: ", findReward)
+
+          await this.rewardTrxnService.create({
+            user_id,
+            reward_date: new Date(Date.now()),
+            reward_name: findReward.item?.name as LocalizedTextType,
+            reward_type: findReward.reward.reward_type,
+            reward_reason: RewardReason.DEFAULT_ASSESTS,
+            item_type: findReward.item?.type,
+            image_no: findReward.reward.image_no,
+            reward_description: findReward.item?.description,
+            item_rarity: findReward.item?.rarity,
+            quantity: findReward.reward.quantity,
+            isConsumable: findReward.reward.isConsumable,
+            isTradable: findReward.reward.isTradable,
+            expiresAt: findReward.reward.expiresAt,
+          });
         }
       }
 
@@ -661,6 +661,34 @@ export class PlayerInventoryService {
     await Promise.all(
       findUsers.data.map(async (usr) => {
         await this.create(usr.id);
+      }),
+    );
+
+    return { ok: true };
+  }
+
+  async seedEquippedItems() {
+    const findUsers = await this.userService.findAll();
+
+    if (!findUsers || !findUsers.data) {
+      return;
+    }
+
+    let i: number = 0;
+
+    await Promise.all(
+      findUsers.data.map(async (usr) => {
+        await this.updateByUserId(usr.id, {
+          equipped_avatarFrame: Math.floor(Math.random() * 10),
+          equipped_character: Math.floor(Math.random() * 5),
+          equipped_nameFrame: Math.floor(Math.random() * 10),
+          equipped_title: Math.floor(Math.random() * 20),
+          equipped_badges: {
+            '1': Math.floor(Math.random() * 20),
+            '2': Math.floor(Math.random() * 20),
+            '3': Math.floor(Math.random() * 20),
+          },
+        });
       }),
     );
 

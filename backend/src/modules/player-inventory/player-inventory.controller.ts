@@ -72,4 +72,10 @@ export class PlayerInventoryController {
   seed() {
     return this.playerInventoryService.seed();
   }
+
+  @Get('seedEquipe')
+  @HttpCode(HttpStatus.OK)
+  seedEquipe() {
+    return this.playerInventoryService.seedEquippedItems();
+  }
 }
