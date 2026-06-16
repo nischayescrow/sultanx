@@ -21,7 +21,7 @@ export class GameOpenLogRepository {
     user_id: string,
     min?: Date,
     max?: Date,
-  ): Promise<GameOpenLogDocument[] | null> {
+  ): Promise<GameOpenLogDocument[]> {
     const findQuery: {
       user_id: string;
       lastOpenedAt?: {

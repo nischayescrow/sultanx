@@ -188,7 +188,16 @@ export class AuthService {
 
   async getUserAccDelReq(user_id: string) {
     try {
-      const findReq = await this.deleteAccReqService.findByUserId(user_id);
+      const findReq =
+        await this.deleteAccReqService.findPendingByUserId(user_id);
+
+      if (!findReq) {
+        return null;
+      }
+
+      if (findReq.status === DeleteAccReqStatus.DELETING) {
+        throw new NotFoundException('User do not found!');
+      }
 
       //once user login after requested to delete account, request will be cancelled.
       await this.deleteAccReqService.updateById(findReq.id, {
@@ -196,10 +205,8 @@ export class AuthService {
         cancelledAt: new Date(Date.now()),
       });
     } catch (error) {
-      if (!(error instanceof NotFoundException)) {
-        console.log(error);
-        throw error;
-      }
+      console.log(error);
+      throw error;
     }
   }
 
@@ -282,6 +289,9 @@ export class AuthService {
         throw new BadRequestException('User account is not active!');
       }
 
+      //check it user has account deletion request
+      await this.getUserAccDelReq(findUser.data.id);
+
       const { access_token, refresh_token } = await this.createSession(
         findUser.data.id,
       );
@@ -305,9 +315,6 @@ export class AuthService {
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
-
-      //check it user has account deletion request
-      await this.getUserAccDelReq(findUser.data.id);
 
       return {
         message: 'You have logged in successfully',
@@ -341,6 +348,9 @@ export class AuthService {
       if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
       }
+
+      //check it user has account deletion request
+      await this.getUserAccDelReq(findUser.data.id);
 
       if (!findUser.data.password) {
         throw new BadRequestException(
@@ -385,9 +395,6 @@ export class AuthService {
       };
 
       // console.log('data: ', data);
-
-      //check it user has account deletion request
-      await this.getUserAccDelReq(findUser.data.id);
 
       return {
         message: 'You have logged in successfully',
@@ -463,6 +470,9 @@ export class AuthService {
         throw new BadRequestException('User account is not active');
       }
 
+      //check it user has account deletion request
+      await this.getUserAccDelReq(findUser.data.id);
+
       const { access_token, refresh_token } = await this.createSession(
         findUser.data.id,
       );
@@ -486,9 +496,6 @@ export class AuthService {
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
-
-      //check it user has account deletion request
-      await this.getUserAccDelReq(findUser.data.id);
 
       return {
         message: 'You have logged in successfully',
@@ -551,6 +558,9 @@ export class AuthService {
       if (!isMatch) {
         throw new UnauthorizedException();
       }
+
+      //check it user has account deletion request
+      await this.getUserAccDelReq(userData.user.id);
 
       const new_access_token = await this.tokenService.signAccessToken({
         session_id: tokenDecoded.session_id,
@@ -659,6 +669,9 @@ export class AuthService {
         throw new BadRequestException('User account is not active');
       }
 
+      //check it user has account deletion request
+      await this.getUserAccDelReq(findUser.data.id);
+
       const { access_token, refresh_token } = await this.createSession(
         findUser.data.id,
       );
@@ -682,9 +695,6 @@ export class AuthService {
         tutorial_progress: findUser.data.tutorial_progress,
         live_status: findUser.data.live_status,
       };
-
-      //check it user has account deletion request
-      await this.getUserAccDelReq(findUser.data.id);
 
       return {
         message: 'You have logged in successfully',

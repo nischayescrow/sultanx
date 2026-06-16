@@ -269,15 +269,7 @@ export class LeaderboardService {
 
   async deleteById(id: string) {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid id!');
-      }
-
       await this.findById(id);
-
-      // console.log('UpdateId: ', id);
 
       await this.leaderboardRepo.delete(id);
 
@@ -292,14 +284,12 @@ export class LeaderboardService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const isObjectId = isObjectIdOrHexString(user_id);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid id!');
-      }
-
       const findUserAllDocs =
         await this.leaderboardRepo.findByUserIdAll(user_id);
+
+      if (!findUserAllDocs || findUserAllDocs.length < 1) {
+        return;
+      }
 
       await Promise.all(
         findUserAllDocs.map(async (brd) => {

@@ -1,7 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { RewardProgressService } from '@/modules/daily-reward/reward-progress.service';
-import { CronJob } from 'cron';
 
 @Injectable()
 export class DailyRewardTaskService {

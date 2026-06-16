@@ -510,6 +510,8 @@ export class UserService {
       await this.delAccReqService.create({
         user_id: findUser.data.id,
         requestedAt: new Date(Date.now()),
+        // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        deleteAt: new Date(Date.now() + 2 * 60 * 1000),
       });
 
       return {
@@ -524,81 +526,72 @@ export class UserService {
   //Be careful this onr delete one user all data permenently!!!
   async deleteUserAllData(user_id: string) {
     try {
-      const findUser = await this.findById(user_id, true);
+      const findUser = await this.userRepo.findById(user_id, true);
 
-      if (!findUser || !findUser.data) {
+      if (!findUser) {
         throw new NotFoundException('User do not found!');
       }
 
-      // User data must be deleted from Modules:
+      // User data must be deleted from All Modules:
 
       // achievement-progress
-      await this.achmtProgressService.deleteByUserId(findUser.data.id);
+      await this.achmtProgressService.deleteByUserId(findUser.id);
       console.log('achievement-progress DELETED');
 
       // feedback-user
-      await this.feedbackService.deleteByUserId(findUser.data.id);
+      await this.feedbackService.deleteByUserId(findUser.id);
       console.log('feedback-user DELETED');
 
       // friend-req
-      await this.friendReqService.deleteByUserId(findUser.data.id);
+      await this.friendReqService.deleteByUserId(findUser.id);
       console.log('friend-req DELETED');
 
       // gameOpenLog
-      await this.gameOpenService.deleteByUserId(findUser.data.id);
+      await this.gameOpenService.deleteByUserId(findUser.id);
       console.log('gameOpenLog DELTED');
 
-      //gameSetting
-      await this.gameSettingService.deleteByUserId(findUser.data.id);
-      console.log('gameSetting DELETED');
-
       // leaderboard
-      await this.leaderBoardService.deleteByUserId(findUser.data.id);
+      await this.leaderBoardService.deleteByUserId(findUser.id);
       console.log('leaderboard DELETED');
 
       //level-progress
-      await this.levelProgressService.deleteByUserId(findUser.data.id);
+      await this.levelProgressService.deleteByUserId(findUser.id);
       console.log('level-progress DELTED');
 
       // match-player-data
-      await this.matchPlayerDataService.deleteByUserId(findUser.data.id);
+      await this.matchPlayerDataService.deleteByUserId(findUser.id);
       console.log('match-player-data DELETED');
 
       // rank-progress
-      await this.rankProgressService.deleteByUserId(findUser.data.id);
+      await this.rankProgressService.deleteByUserId(findUser.id);
       console.log('rank-progress DELETED');
 
       // recent-players
-      await this.recentPlayerService.deleteByUserId(findUser.data.id);
+      await this.recentPlayerService.deleteByUserId(findUser.id);
       console.log('recent-players DELETED');
 
       //reward-progress
-      await this.rewardProgressService.deleteByUserId(findUser.data.id);
+      await this.rewardProgressService.deleteByUserId(findUser.id);
       console.log('reward-progress DELETED');
 
       // reward-transaction
-      await this.rewardTransactionService.deleteByUserId(findUser.data.id);
+      await this.rewardTransactionService.deleteByUserId(findUser.id);
       console.log('reward-transaction DELETED');
 
       // player-inventory
-      await this.playerInvService.deleteByUserId(findUser.data.id);
+      await this.playerInvService.deleteByUserId(findUser.id);
       console.log('player-inventory DELETED');
 
+      //gameSetting
+      await this.gameSettingService.deleteByUserId(findUser.id);
+      console.log('gameSetting DELETED');
+
       // users
-      await this.userRepo.delete(findUser.data.id);
+      await this.userRepo.delete(findUser.id);
+      await this.redisService.delPattern(`userData:${user_id}:*`);
       console.log('users DELETED');
 
-      //update delete account request
-      const getReqDoc = await this.delAccReqService.findByUserId(user_id);
-
-      await this.delAccReqService.updateById(getReqDoc.id, {
-        status: DeleteAccReqStatus.COMPLETED,
-        deletedAt: new Date(Date.now()),
-      });
-
       console.log('========> User all data deleted successfully!!<========');
-
-      await this.redisService.delPattern(`userData:${user_id}:*`);
 
       return { ok: true };
     } catch (error) {

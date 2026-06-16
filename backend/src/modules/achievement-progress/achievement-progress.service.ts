@@ -367,10 +367,6 @@ export class AchievementProgressService {
   async deleteById(id: string) {
     try {
       const findAchmtProgress = await this.findById(id);
-      const userLang = await this.gameSettService.getUserLang(
-        String(findAchmtProgress.data.user_id),
-      );
-
       const deleted = await this.achmtProgressRepo.delete(id);
 
       // remove old data from redis
@@ -379,7 +375,7 @@ export class AchievementProgressService {
         `achievement-progress:user_id:${findAchmtProgress.data.user_id}`,
       );
       await this.redisService.del(
-        `achievement-progress:user:${findAchmtProgress.data.user_id}:lang:${userLang}`,
+        `achievement-progress:user:${findAchmtProgress.data.user_id}:lang:*`,
       );
 
       return deleted;
@@ -391,11 +387,12 @@ export class AchievementProgressService {
 
   async deleteByUserId(user_id: string): Promise<{ status: boolean }> {
     try {
-      const getAchmProgress = await this.findByUserId(user_id);
+      const getAchmProgress =
+        await this.achmtProgressRepo.findByUserId(user_id);
 
       await Promise.all(
-        getAchmProgress.data.map(async (achm) => {
-          await this.deleteById(String(achm._id));
+        getAchmProgress.map(async (achm) => {
+          await this.deleteById(achm.id);
         }),
       );
 

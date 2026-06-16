@@ -42,12 +42,6 @@ export class RewardProgressRepository {
   }
 
   async findByUserId(id: string): Promise<RewardProgressDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid reward id!');
-    }
-
     const findDoc = await this.rewardProgressModel.findOne({
       user_id: id,
     });

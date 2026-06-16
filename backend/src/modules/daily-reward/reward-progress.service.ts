@@ -212,9 +212,13 @@ export class RewardProgressService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findDoc = await this.findByUserId(user_id);
+      const findDoc = await this.rewardProgressRepo.findByUserId(user_id);
 
-      await this.deleteById(findDoc.data.id);
+      if (!findDoc) {
+        return;
+      }
+
+      await this.deleteById(findDoc.id);
 
       return { status: true };
     } catch (error) {
@@ -230,7 +234,7 @@ export class RewardProgressService {
 
       const RIYADH_TZ: string = 'Asia/Riyadh';
 
-      const Today_Start = dayjs().tz(RIYADH_TZ).startOf('day').utc().toDate();
+      const Today_Start = dayjs().tz(RIYADH_TZ).utc().toDate();
 
       console.log('Time right now in Riyadh: ', Today_Start);
 
@@ -246,106 +250,115 @@ export class RewardProgressService {
 
       console.log('Cycle Ends at: : ', activeCycEndDate);
 
+      const NextDay = dayjs(
+        new Date(activeCycEndDate.getTime() + 24 * 60 * 60 * 1000),
+      )
+        .tz(RIYADH_TZ)
+        .utc()
+        .toDate();
+
+      console.log('Time Next day in Riyadh: ', NextDay);
+
       console.log(
         'isCycleFinished: ',
-        activeCycEndDate.getTime() < Today_Start.getTime(),
+        activeCycEndDate.getTime() < NextDay.getTime(),
       );
 
-      if (activeCycEndDate.getTime() < Today_Start.getTime()) {
-        const currentFullCycle = await this.dailyRewardService.findByIdFullDoc(
-          activeRewardCycle.data.id,
-        );
+      // if (activeCycEndDate.getTime() < NextDay.getTime()) {
+      //   const currentFullCycle = await this.dailyRewardService.findByIdFullDoc(
+      //     activeRewardCycle.data.id,
+      //   );
 
-        const nextRewardCycles = await this.dailyRewardService.getNextCycle();
-        console.log('nextRewardCycles: ', nextRewardCycles);
+      //   const nextRewardCycles = await this.dailyRewardService.getNextCycle();
+      //   console.log('nextRewardCycles: ', nextRewardCycles);
 
-        if (nextRewardCycles === null) {
-          const noOfDays =
-            currentFullCycle.endDate.getDate() -
-            currentFullCycle.startDate.getDate();
+      //   if (nextRewardCycles === null) {
+      //     const noOfDays =
+      //       currentFullCycle.endDate.getDate() -
+      //       currentFullCycle.startDate.getDate();
 
-          console.log('noOfDays: ', noOfDays);
+      //     console.log('noOfDays: ', noOfDays);
 
-          const NextEndDate = new Date(new Date());
-          NextEndDate.setDate(new Date().getDate() + noOfDays);
+      //     const NextEndDate = new Date(new Date());
+      //     NextEndDate.setDate(new Date().getDate() + noOfDays);
 
-          console.log('NextEndDate: ', NextEndDate);
+      //     console.log('NextEndDate: ', NextEndDate);
 
-          const NewRewards: { date: Date }[] = [];
+      //     const NewRewards: { date: Date }[] = [];
 
-          for (let i = 0; i <= noOfDays; i++) {
-            const currDate = new Date();
-            currDate.setDate(currDate.getDate() + i);
-            NewRewards.push({ date: currDate });
-          }
+      //     for (let i = 0; i <= noOfDays; i++) {
+      //       const currDate = new Date();
+      //       currDate.setDate(currDate.getDate() + i);
+      //       NewRewards.push({ date: currDate });
+      //     }
 
-          console.log('NewRewards: ', NewRewards);
+      //     console.log('NewRewards: ', NewRewards);
 
-          await this.dailyRewardService.updateById(activeRewardCycle.data.id, {
-            isActive: true,
-            startDate: new Date(),
-            endDate: NextEndDate,
-            rewards: NewRewards.map((doc) => ({ date: doc.date })),
-          });
-        } else {
-          await this.dailyRewardService.updateById(nextRewardCycles.id, {
-            isActive: true,
-          });
-        }
-      }
+      //     await this.dailyRewardService.updateById(activeRewardCycle.data.id, {
+      //       isActive: true,
+      //       startDate: new Date(),
+      //       endDate: NextEndDate,
+      //       rewards: NewRewards.map((doc) => ({ date: doc.date })),
+      //     });
+      //   } else {
+      //     await this.dailyRewardService.updateById(nextRewardCycles.id, {
+      //       isActive: true,
+      //     });
+      //   }
+      // }
 
-      const getAllUserRewardProgress = await this.rewardProgressRepo.findAll();
+      // const getAllUserRewardProgress = await this.rewardProgressRepo.findAll();
 
-      if (getAllUserRewardProgress && !getAllUserRewardProgress.length) {
-        return;
-      }
+      // if (getAllUserRewardProgress && !getAllUserRewardProgress.length) {
+      //   return;
+      // }
 
-      await Promise.all(
-        getAllUserRewardProgress.map(async (doc) => {
-          const lastClaimedAt = doc.lastClaimedAt
-            ? new Date(doc.lastClaimedAt)
-            : new Date(Date.now());
-          lastClaimedAt.setUTCHours(0, 0, 0, 0);
+      // await Promise.all(
+      //   getAllUserRewardProgress.map(async (doc) => {
+      //     const lastClaimedAt = doc.lastClaimedAt
+      //       ? new Date(doc.lastClaimedAt)
+      //       : new Date(Date.now());
+      //     lastClaimedAt.setUTCHours(0, 0, 0, 0);
 
-          const isMoreThen7Days: boolean =
-            Today_Start.getTime() - lastClaimedAt.getTime() >=
-            7 * 24 * 60 * 60 * 1000;
+      //     const isMoreThen7Days: boolean =
+      //       Today_Start.getTime() - lastClaimedAt.getTime() >=
+      //       7 * 24 * 60 * 60 * 1000;
 
-          // console.log('isMoreThen7Days: ', isMoreThen7Days);
+      //     // console.log('isMoreThen7Days: ', isMoreThen7Days);
 
-          // Reset daily reward
-          let updatedData = {
-            cycle_id: activeRewardCycle.data.id,
-            currentDay: 1,
-            claimState: {
-              day1: false,
-              day2: false,
-              day3: false,
-              day4: false,
-              day5: false,
-              day6: false,
-              day7: false,
-              bumper_reward_claimed: false,
-            },
-            claimedToday: false,
-          };
+      //     // Reset daily reward
+      //     let updatedData = {
+      //       cycle_id: activeRewardCycle.data.id,
+      //       currentDay: 1,
+      //       claimState: {
+      //         day1: false,
+      //         day2: false,
+      //         day3: false,
+      //         day4: false,
+      //         day5: false,
+      //         day6: false,
+      //         day7: false,
+      //         bumper_reward_claimed: false,
+      //       },
+      //       claimedToday: false,
+      //     };
 
-          // update user reward progress
-          if (!isMoreThen7Days) {
-            updatedData.cycle_id =
-              doc.currentDay >= 7
-                ? activeRewardCycle.data.id
-                : String(doc.cycle_id);
-            updatedData.currentDay =
-              doc.currentDay < 7 ? doc.currentDay + 1 : 1;
-            updatedData.claimState =
-              doc.currentDay >= 7 ? updatedData.claimState : doc.claimState;
-            updatedData.claimedToday = false;
-          }
+      //     // update user reward progress
+      //     if (!isMoreThen7Days) {
+      //       updatedData.cycle_id =
+      //         doc.currentDay >= 7
+      //           ? activeRewardCycle.data.id
+      //           : String(doc.cycle_id);
+      //       updatedData.currentDay =
+      //         doc.currentDay < 7 ? doc.currentDay + 1 : 1;
+      //       updatedData.claimState =
+      //         doc.currentDay >= 7 ? updatedData.claimState : doc.claimState;
+      //       updatedData.claimedToday = false;
+      //     }
 
-          await this.updateById(doc.id, updatedData);
-        }),
-      );
+      //     await this.updateById(doc.id, updatedData);
+      //   }),
+      // );
 
       //remove data from redis
       await this.redisService.delPattern('dailyRewardData:*');

@@ -256,10 +256,14 @@ export class FeedbackService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findFeedBack = await this.findByUserId(user_id);
+      const findFeedBack = await this.feedbackRepo.findByUserId(user_id);
+
+      if (!findFeedBack || findFeedBack.length < 1) {
+        return;
+      }
 
       await Promise.all(
-        findFeedBack.data.map(async (fb) => {
+        findFeedBack.map(async (fb) => {
           await this.deleteById(fb.id);
         }),
       );

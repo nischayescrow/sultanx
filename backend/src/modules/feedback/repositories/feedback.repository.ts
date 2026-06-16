@@ -29,15 +29,7 @@ export class FeedbackRepository {
     return await this.feedbackModel.findOne({ _id: id });
   }
 
-  async findByUserId(id: string): Promise<FeedbackDocument[] | null> {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid user id!');
-    }
-
-    // console.log('findById: ', id);
-
+  async findByUserId(id: string): Promise<FeedbackDocument[]> {
     return await this.feedbackModel
       .find({ user_id: id })
       .sort({ updatedAt: -1 });

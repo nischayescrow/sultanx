@@ -4,6 +4,7 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum DeleteAccReqStatus {
   PENDING = 'pending',
+  DELETING = 'deleting',
   CANCELLED = 'cancelled',
   COMPLETED = 'completed',
 }
@@ -34,6 +35,13 @@ export class DeleteAccReq {
     index: true,
   })
   requestedAt: Date;
+
+  @Prop({
+    type: Date,
+    required: true,
+    index: true,
+  })
+  deleteAt: Date;
 
   @Prop({
     type: Date,

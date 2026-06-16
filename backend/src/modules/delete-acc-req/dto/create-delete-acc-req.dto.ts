@@ -14,6 +14,11 @@ export class CreateDeleteAccReqDto {
   @IsString()
   user_id: string;
 
+  @IsNotEmpty()
+  @Type(() => Date)
+  @IsDate()
+  deleteAt: Date;
+
   @IsOptional()
   @IsEnum(DeleteAccReqStatus)
   status?: DeleteAccReqStatus;

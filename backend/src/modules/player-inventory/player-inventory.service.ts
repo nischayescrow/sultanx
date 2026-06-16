@@ -559,9 +559,13 @@ export class PlayerInventoryService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findInvetory = await this.findByUserIdFullDoc(user_id);
+      const findInvetory = await this.playerInvetoryRepo.findByUserId(user_id);
 
-      await this.deleteById(String(findInvetory._id));
+      if (!findInvetory) {
+        return;
+      }
+
+      await this.deleteById(findInvetory.id);
 
       return { status: true };
     } catch (error) {

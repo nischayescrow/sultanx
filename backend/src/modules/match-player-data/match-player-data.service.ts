@@ -646,7 +646,12 @@ export class MatchPlayerDataService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findPlayerData = await this.findAllByUserId(user_id);
+      const findPlayerData =
+        await this.matchPlayerDataRepo.findByUserIdAll(user_id);
+
+      if (!findPlayerData || findPlayerData.length < 1) {
+        return;
+      }
 
       await Promise.all(
         findPlayerData.map(async (match) => {

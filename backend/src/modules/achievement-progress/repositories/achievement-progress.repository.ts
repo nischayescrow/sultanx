@@ -30,12 +30,6 @@ export class AchmtProgressRepository {
     // console.log('findByUserId', user_id);
     const findDocs = await this.achievementProgressModel.find({ user_id });
 
-    if (findDocs.length < 1) {
-      throw new BadRequestException(
-        'Achievement progress document do not found! - findByUserId',
-      );
-    }
-
     return findDocs;
   }
 

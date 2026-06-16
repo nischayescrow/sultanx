@@ -42,7 +42,6 @@ export class RecentPlayerRepository {
       .find({
         $or: [{ user_id }, { recent_player_id: user_id }],
       })
-      .limit(50)
       .sort({ createdAt: -1 });
 
     return {

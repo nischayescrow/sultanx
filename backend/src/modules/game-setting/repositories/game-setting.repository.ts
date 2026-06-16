@@ -41,7 +41,7 @@ export class GameSettingRepository {
     user_id: Types.ObjectId | string,
   ): Promise<GameSettingDocument | null> {
     try {
-      console.log('gameSetting-findByUserId-user_id: ', user_id);
+      // console.log('gameSetting-findByUserId-user_id: ', user_id);
 
       const findSetting = await this.gameSettingModel.findOne(
         {

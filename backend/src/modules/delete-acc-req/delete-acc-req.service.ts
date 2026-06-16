@@ -15,7 +15,10 @@ import {
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
 import { TasksService } from '../tasks/tasks.service';
-import { DeleteAccReqStatus } from './schema/delete-acc-req.schema';
+import {
+  DeleteAccReqDocument,
+  DeleteAccReqStatus,
+} from './schema/delete-acc-req.schema';
 
 @Injectable()
 export class DeleteAccReqService {
@@ -26,7 +29,7 @@ export class DeleteAccReqService {
     private readonly tasksService: TasksService,
   ) {}
 
-  async findById(id: string) {
+  async findById(id: string): Promise<DeleteAccReqDocument> {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -47,7 +50,7 @@ export class DeleteAccReqService {
     }
   }
 
-  async findByUserId(user_id: string) {
+  async findAllByUserId(user_id: string): Promise<DeleteAccReqDocument[]> {
     try {
       const isObjectId = isObjectIdOrHexString(user_id);
 
@@ -63,10 +66,6 @@ export class DeleteAccReqService {
 
       const findDoc = await this.delAccReqRepo.findByUserId(user_id);
 
-      if (!findDoc) {
-        throw new NotFoundException('Request do not found!');
-      }
-
       console.log('findDoc: ', findDoc);
 
       return findDoc;
@@ -76,42 +75,57 @@ export class DeleteAccReqService {
     }
   }
 
-  async create(createDeleteAccReqDto: CreateDeleteAccReqDto) {
+  async findPendingByUserId(
+    user_id: string,
+  ): Promise<DeleteAccReqDocument | null> {
     try {
-      try {
-        const findReq = await this.findByUserId(createDeleteAccReqDto.user_id);
+      const isObjectId = isObjectIdOrHexString(user_id);
 
-        if (findReq !== undefined) {
-          throw new BadRequestException(
-            'User already requested for account deletion!',
-          );
-        }
-      } catch (error) {
-        if (!(error instanceof NotFoundException)) {
-          console.log(error);
-          throw error;
-        }
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid User id!');
       }
 
-      const created = await this.delAccReqRepo.create(createDeleteAccReqDto);
+      const findUser = await this.userService.findById(user_id);
 
-      //add cron job after 24 hour to deleted user all data!!
-      // const deleteAccTime = new Date(Date.now() + 86400000);
-      const deleteAccTime = new Date(Date.now() + 60000);
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
 
-      const cronJobCreated = this.tasksService.createCronJob(
-        `delete-acc-req-${created.user_id}`,
-        deleteAccTime,
-        async () => this.userService.deleteUserAllData(String(created.user_id)),
+      const findDoc = await this.delAccReqRepo.findPendingByUserId(user_id);
+
+      return findDoc;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findAllPendingReq(): Promise<DeleteAccReqDocument[]> {
+    try {
+      const findDoc = await this.delAccReqRepo.findAllPendingReq();
+
+      return findDoc;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async create(
+    createDeleteAccReqDto: CreateDeleteAccReqDto,
+  ): Promise<DeleteAccReqDocument> {
+    try {
+      const findReq = await this.findPendingByUserId(
+        createDeleteAccReqDto.user_id,
       );
 
-      if (!cronJobCreated) {
-        throw new InternalServerErrorException(
-          'Error occured while added cron job for account deletion!!',
+      if (findReq) {
+        throw new BadRequestException(
+          'User already have pending request for account deletion!',
         );
       }
 
-      console.log('User account deletion cron job added!!');
+      const created = await this.delAccReqRepo.create(createDeleteAccReqDto);
 
       return created;
     } catch (error) {
@@ -120,9 +134,12 @@ export class DeleteAccReqService {
     }
   }
 
-  async updateById(id: string, updateDeleteAccReqDto: UpdateDeleteAccReqDto) {
+  async updateById(
+    id: string,
+    updateDeleteAccReqDto: UpdateDeleteAccReqDto,
+  ): Promise<DeleteAccReqDocument> {
     try {
-      const reqDoc = await this.findById(id);
+      await this.findById(id);
 
       updateDeleteAccReqDto = removeUndefined(updateDeleteAccReqDto);
 
@@ -131,20 +148,8 @@ export class DeleteAccReqService {
         updateDeleteAccReqDto,
       );
 
-      if (
-        updateDeleteAccReqDto.status !== undefined &&
-        updateDeleteAccReqDto.status !== DeleteAccReqStatus.PENDING
-      ) {
-        // stop cron job
-        const job = this.tasksService.getCronJobStatus(
-          `delete-acc-req-${reqDoc.user_id}`,
-        );
-
-        if (job.exists) {
-          this.tasksService.deleteCronJob(`delete-acc-req-${reqDoc.user_id}`);
-
-          console.log('User account deletion cron job deleted!!');
-        }
+      if (!updated) {
+        throw new NotFoundException('Error occured while updating request!');
       }
 
       return updated;
@@ -154,22 +159,17 @@ export class DeleteAccReqService {
     }
   }
 
-  async deleteById(id: string) {
+  async deleteById(id: string): Promise<DeleteAccReqDocument> {
     try {
-      const reqDoc = await this.findById(id);
+      await this.findById(id);
 
-      // stop cron job
-      const job = this.tasksService.getCronJobStatus(
-        `delete-acc-req-${reqDoc.user_id}`,
-      );
+      const deleted = await this.delAccReqRepo.delete(id);
 
-      if (job.exists) {
-        const deleted = await this.delAccReqRepo.delete(id);
-
-        this.tasksService.deleteCronJob(`delete-acc-req-${reqDoc.user_id}`);
-
-        return deleted;
+      if (!deleted) {
+        throw new NotFoundException('Error occured while deleting request!');
       }
+
+      return deleted;
     } catch (error) {
       console.log(error);
       throw error;

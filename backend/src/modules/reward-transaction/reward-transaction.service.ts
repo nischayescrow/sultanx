@@ -77,15 +77,18 @@ export class RewardTransactionService {
 
         // console.log("reward-trxn0-create:findInvetory: ", findInvetory._id)
 
-        const updateInvRes = await this.playerInvService.updateById(String(findInvetory._id), {
-          [ItemTypeAssetField[created.item_type]]: [
-            ...findInvetory[ItemTypeAssetField[created.item_type]],
-            {
-              trxn_id: created.id,
-              trxn_type: TrxnType.REWARD,
-            },
-          ],
-        });
+        const updateInvRes = await this.playerInvService.updateById(
+          String(findInvetory._id),
+          {
+            [ItemTypeAssetField[created.item_type]]: [
+              ...findInvetory[ItemTypeAssetField[created.item_type]],
+              {
+                trxn_id: created.id,
+                trxn_type: TrxnType.REWARD,
+              },
+            ],
+          },
+        );
 
         // console.log("updateInvRes: ", updateInvRes)
       }
@@ -156,6 +159,10 @@ export class RewardTransactionService {
   async deleteByUserId(user_id: string) {
     try {
       const findTrxns = await this.rewardTrxnRepo.findByUserId(user_id);
+
+      if (!findTrxns || findTrxns.length < 1) {
+        return;
+      }
 
       await Promise.all(
         findTrxns.map(async (trxn) => {

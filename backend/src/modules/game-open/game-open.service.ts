@@ -200,10 +200,14 @@ export class GameOpenService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const docs = await this.findByUserId(user_id);
+      const docs = await this.gameOpenLogRepo.findByUserId(user_id);
+
+      if (!docs || docs.length < 1) {
+        return;
+      }
 
       await Promise.all(
-        docs.data.map(async (doc) => {
+        docs.map(async (doc) => {
           await this.deleteById(doc.id);
         }),
       );
