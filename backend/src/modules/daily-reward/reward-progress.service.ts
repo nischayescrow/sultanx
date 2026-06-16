@@ -236,6 +236,7 @@ export class RewardProgressService {
 
       const Today_Start = dayjs(new Date(Date.now()))
         .tz(RIYADH_TZ)
+        .startOf('day')
         .utc()
         .toDate();
 
@@ -291,9 +292,11 @@ export class RewardProgressService {
 
           const NewRewards: { date: Date }[] = [];
 
+          let currDate = new Date(activeRewardCycle.data.endDate);
+          currDate.setUTCHours(0, 0, 0, 0);
+
           for (let i = 0; i <= noOfDays; i++) {
-            const currDate = new Date();
-            currDate.setDate(currDate.getDate() + i);
+            currDate = new Date(currDate.getTime() + 24 * 60 * 60 * 1000);
             NewRewards.push({ date: currDate });
           }
 
