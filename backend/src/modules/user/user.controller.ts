@@ -65,4 +65,10 @@ export class UserController {
   deleteById(@Req() req: Request) {
     return this.userService.deleteById(req.user.id);
   }
+
+  @Delete('seed/delete/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteOneById(@Param('id') id: string) {
+    return this.userService.deleteUserAllData(id);
+  }
 }

@@ -37,7 +37,7 @@ export class User {
   @Prop({ type: Number, enum: AuthType, default: null })
   auth_type: number;
 
-  @Prop({ type: String, required: true, unique: true, trim: true })
+  @Prop({ type: String, required: true, unique: true, index: true, trim: true })
   auth_id: string;
 
   @Prop({ type: String, trim: true, default: null })
@@ -49,7 +49,7 @@ export class User {
   @Prop({ type: Boolean, default: false })
   auth_id_verified: boolean;
 
-  @Prop({ type: String, default: null, index:true, trim: true })
+  @Prop({ type: String, default: null, index: true, trim: true })
   first_name: string;
 
   @Prop({ type: String, default: null, trim: true })
@@ -64,7 +64,12 @@ export class User {
   @Prop({ type: Number, enum: UserLiveStatus, default: UserLiveStatus.OFFLINE })
   live_status: number;
 
-  @Prop({ type: Number, enum: UserAccStatus, default: UserAccStatus.BLOCKED })
+  @Prop({
+    type: Number,
+    enum: UserAccStatus,
+    index: true,
+    default: UserAccStatus.BLOCKED,
+  })
   acc_status: number;
 
   @Prop({ type: Number, default: 0 })

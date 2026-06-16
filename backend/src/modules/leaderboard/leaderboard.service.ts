@@ -170,8 +170,7 @@ export class LeaderboardService {
 
   async createUserLeaderBoards(user_id: string) {
     const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
-    const userLang = await this.gameSettService.getUserLang(user_id);
-    const findUser = await this.userService.findById(user_id, true);
+    await this.userService.findById(user_id, true);
 
     // console.log('findUser: ', findUser);
 

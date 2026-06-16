@@ -116,7 +116,7 @@ export class RecentPlayerService {
             throw new NotFoundException('User do not found!');
           }
 
-          const userInventory = await this.playerInvService.findByUserId(
+          const userInventory = await this.playerInvService.findByUserIdEquipe(
             findUser.data.id,
           );
 

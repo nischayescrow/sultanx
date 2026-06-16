@@ -307,6 +307,8 @@ export class UserService {
     page: number = 1,
   ) {
     try {
+      console.log('Start time: ', new Date(Date.now()).toLocaleString());
+
       if (!limit || !page || page < 1) {
         limit = 100;
         page = 1;
@@ -324,6 +326,7 @@ export class UserService {
 
       const findUsers = await this.userRepo.search(user_id, text, limit, page);
 
+      console.log('find users time: ', new Date(Date.now()).toLocaleString());
       console.log('Search: ', findUsers);
 
       if (!findUsers.users || findUsers.users.length <= 0) {
@@ -332,7 +335,7 @@ export class UserService {
 
       const data: SearchUserDocType[] = await Promise.all(
         findUsers.users.map(async (usr) => {
-          const userInventory = await this.playerInvService.findByUserId(
+          const userInventory = await this.playerInvService.findByUserIdEquipe(
             String(usr._id),
             userLang,
           );
@@ -362,6 +365,8 @@ export class UserService {
           };
         }),
       );
+
+      console.log('end time: ', new Date(Date.now()).toLocaleString());
 
       return {
         data,
@@ -396,16 +401,16 @@ export class UserService {
       // create user default Game settings
       await this.gameSettingService.create(created.id, DefaultGameSetting);
 
-      // create user default leaderboards
+      // create user default leaderboards ==> time taking
       await this.leaderBoardService.createUserLeaderBoards(created.id);
 
-      // create user default daily-reward-progress
+      // create user default daily-reward-progress ==> time taking
       await this.rewardProgressService.create({ user_id: created.id });
 
-      //Create user deafult achievement progress
+      //Create user deafult achievement progress ==> time taking
       await this.achmtProgressService.createUserAchievements(created.id);
 
-      //create player default inventory
+      //create player default inventory ==> time taking
       await this.playerInvService.create(created.id);
 
       return created;

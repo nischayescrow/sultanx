@@ -18,6 +18,8 @@ import {
   EquippedBadgesType,
   PlayerAssetResType,
   PlayerAssets,
+  PlayerEquipeInvetory,
+  PlayerEquippedAssets,
   PlayerInventoryDocType,
   PlayerInventoryFullDoc,
   PlayerInvetoryByUser,
@@ -245,6 +247,132 @@ export class PlayerInventoryService {
         owned_titles: findInvetory.owned_titles,
         equipped_badges: findInvetory.equipped_badges,
         owned_badges: findInvetory.owned_badges,
+      };
+
+      await Promise.all(
+        Object.keys(playerAssets).map(async (aKey) => {
+          if (playerAssets[aKey] === null) return;
+
+          if (Array.isArray(playerAssets[aKey])) {
+            data[aKey] = await Promise.all(
+              playerAssets[aKey].map(async (ast) => {
+                const findAsset = await this.fetchAsset(ast);
+                if (aKey === 'owned_titles' || aKey === 'owned_badges') {
+                  return {
+                    [findAsset.asset_no]: await this.localService.translate(
+                      findAsset.asset_name,
+                      userLang,
+                    ),
+                  };
+                }
+
+                return findAsset.asset_no;
+              }),
+            );
+          } else if (aKey === 'equipped_badges') {
+            if (playerAssets.equipped_badges) {
+              const equippedBadges: EquippedBadgesResType = {};
+
+              const cleanObject = (
+                playerAssets.equipped_badges as any
+              ).toObject();
+
+              Object.entries(cleanObject).map(async ([key, val]) => {
+                if (val === null) {
+                  equippedBadges[key] = null;
+                  return;
+                }
+
+                const findAsset = await this.fetchAsset(val as PlayerAsset);
+
+                equippedBadges[key] = {
+                  [findAsset.asset_no]: await this.localService.translate(
+                    findAsset.asset_name,
+                    userLang,
+                  ),
+                };
+              });
+
+              data[aKey] = equippedBadges;
+            }
+          } else {
+            const findAsset = await this.fetchAsset(playerAssets[aKey]);
+
+            if (aKey === 'equipped_title') {
+              data[aKey] = {
+                [findAsset.asset_no]: await this.localService.translate(
+                  findAsset.asset_name,
+                  userLang,
+                ),
+              };
+            } else {
+              data[aKey] = findAsset.asset_no;
+            }
+          }
+        }),
+      );
+
+      //Store data in redis for 4 hr
+      await this.redisService.set(
+        `playerInventoryData:user:${id}:lang:${userLang}`,
+        data,
+      );
+
+      return {
+        data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByUserIdEquipe(
+    id: string,
+    lang?: Language,
+  ): Promise<{ data: PlayerEquipeInvetory }> {
+    try {
+      const userLang =
+        lang !== undefined
+          ? lang
+          : await this.gameSettingService.getUserLang(id);
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redisService.get(
+        `playerInventoryData:user:${id}:lang:${userLang}`,
+      );
+
+      if (getDataFromRedis) {
+        // console.log('From redis');
+        const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
+
+        return {
+          data,
+        };
+      }
+
+      const findInvetory = await this.playerInvetoryRepo.findByUserId(id);
+
+      console.log('findById', findInvetory);
+
+      if (!findInvetory) {
+        throw new NotFoundException('Player Inventory do not found!');
+      }
+
+      let data: PlayerEquipeInvetory = {
+        equipped_avatarFrame: null,
+        equipped_character: null,
+        equipped_nameFrame: null,
+        equipped_title: null,
+        equipped_badges: null,
+      };
+
+      const playerAssets: PlayerEquippedAssets = {
+        equipped_avatarFrame: findInvetory.equipped_avatarFrame,
+        equipped_character: findInvetory.equipped_character,
+        equipped_nameFrame: findInvetory.equipped_nameFrame,
+        equipped_title: findInvetory.equipped_title,
+        equipped_badges: findInvetory.equipped_badges,
       };
 
       await Promise.all(
@@ -652,7 +780,7 @@ export class PlayerInventoryService {
       //Equipe default assetes
       await this.updateById(createdInventory.id, playload);
 
-      // console.log('playload: ', playload);
+      console.log('playload: ', playload);
 
       return createdInventory;
     } catch (error) {

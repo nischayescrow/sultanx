@@ -44,6 +44,14 @@ export type PlayerAssets = Omit<
   'id' | 'user_id' | 'createAt' | 'updatedAt'
 >;
 
+export type PlayerEquippedAssets = {
+  equipped_avatarFrame: PlayerAsset | null;
+  equipped_character: PlayerAsset | null;
+  equipped_nameFrame: PlayerAsset | null;
+  equipped_title: PlayerAsset | null;
+  equipped_badges: EquippedBadges | null;
+};
+
 export interface PlayerAssetResType {
   trxn_id: Types.ObjectId;
   trxn_type: TrxnType;
@@ -62,6 +70,14 @@ export interface PlayerInvetoryByUser {
   owned_titles: Record<number, string>[] | [];
   equipped_badges: EquippedBadgesResType | null;
   owned_badges: Record<number, string>[] | [];
+}
+
+export interface PlayerEquipeInvetory {
+  equipped_avatarFrame: number | null;
+  equipped_character: number | null;
+  equipped_nameFrame: number | null;
+  equipped_title: Record<number, string> | null;
+  equipped_badges: EquippedBadgesResType | null;
 }
 
 export type PlayerInventoryFullDoc = Omit<

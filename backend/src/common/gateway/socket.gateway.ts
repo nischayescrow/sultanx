@@ -54,12 +54,15 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //<=================== Socket Connection methods ===================>
   async handleConnection(client: Socket) {
     try {
-      console.log('Connecting to user.....');
+      console.log(
+        'Connecting to user.....',
+        new Date(Date.now()).toLocaleString(),
+      );
       //<================ User Authentication ================>
       const token =
         client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-      console.log('socket-handshak: ', client.handshake);
+      console.log('socket-handshak: ', client.handshake?.headers?.auth);
 
       if (!token) {
         client.emit('message', {
@@ -143,7 +146,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         throw new InternalServerErrorException('Socket Server is not live!');
       }
 
-      console.log(`Client connected:User:${client.data.user} `, client.id);
+      console.log(
+        `Client connected:User:${client.data.user} `,
+        client.id,
+        'time: ',
+        new Date(Date.now()).toLocaleString(),
+      );
     } catch (error) {
       console.log(error);
       throw error;
@@ -185,7 +193,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //<=================== Undermaintenance Events ===================>
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: { version: number }) {
-    console.log('undermaintainance:get-status: ', client.data);
+    console.log(
+      'undermaintainance:get-status: called',
+      client.data,
+      'time: ',
+      new Date(Date.now()).toLocaleString(),
+    );
 
     if (!client.data.user) {
       return { ok: true };
