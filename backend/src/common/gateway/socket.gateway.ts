@@ -152,6 +152,10 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         'time: ',
         new Date(Date.now()).toLocaleString(),
       );
+
+      client.emit('message', {
+        status: 202,
+      });
     } catch (error) {
       console.log(error);
       throw error;
