@@ -163,7 +163,7 @@ export class UserDailyRewardService {
         };
       }
 
-      console.log('bumper_rewards: ', bumper_rewards);
+      // console.log('bumper_rewards: ', bumper_rewards);
 
       //Store data in redis for 4 hr
       await this.redisService.set(

@@ -18,11 +18,7 @@ import {
   RewardDoc,
   RewardResDoc,
 } from './types/daily-reward.type';
-import {
-  FormateDate,
-  GetCurrentWeek,
-  GetUTCDate,
-} from '@/utils/helperFunctions';
+import { GetUTCDate } from '@/utils/helperFunctions';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -42,6 +38,9 @@ export class DailyRewardService {
   // <====================== Daily rewards ======================>
   async findById(id: string) {
     try {
+      const TODAY = new Date();
+      TODAY.setUTCHours(0, 0, 0, 0);
+
       let findDoc: DailyRewardDocument | null = null;
 
       //Get data from redis if exist
@@ -64,16 +63,17 @@ export class DailyRewardService {
         throw new NotFoundException('Daily rewards do not found!');
       }
 
-      const { weekStartAt, weekEndAt } = GetCurrentWeek(
-        findDoc.startDate,
-        findDoc.endDate,
-      );
+      let rewards: RewardDay[] = [];
 
-      const rewards: RewardDay[] = findDoc.rewards.filter(
-        (rwd) =>
-          new Date(rwd.date).getTime() >= new Date(weekStartAt).getTime() &&
-          new Date(rwd.date).getTime() <= new Date(weekEndAt).getTime(),
-      );
+      for (let i = 0; i < findDoc.rewards.length; i += 6) {
+        if (
+          TODAY.getTime() >= findDoc.rewards[i].date.getTime() &&
+          TODAY.getTime() <= findDoc.rewards[i + 6].date.getTime()
+        ) {
+          rewards = findDoc.rewards.slice(i, i + 7);
+          break;
+        }
+      }
 
       const data: RewardDoc = {
         id: findDoc.id,
@@ -123,6 +123,9 @@ export class DailyRewardService {
 
   async getActiveCycle(lang: Language) {
     try {
+      const TODAY = new Date();
+      TODAY.setUTCHours(0, 0, 0, 0);
+
       let findDoc: DailyRewardDocument | null = null;
 
       //Get data from redis if exist
@@ -145,18 +148,17 @@ export class DailyRewardService {
         throw new NotFoundException('Daily rewards do not found!');
       }
 
-      const { weekStartAt, weekEndAt } = GetCurrentWeek(
-        new Date(findDoc.startDate),
-        new Date(findDoc.endDate),
-      );
+      let rewards: RewardDay[] = [];
 
-      // console.log('weekStartAt', weekStartAt, 'weekEndAt', weekEndAt);
-
-      const rewards: RewardDay[] = findDoc.rewards.filter(
-        (rwd) =>
-          new Date(rwd.date).getTime() >= new Date(weekStartAt).getTime() &&
-          new Date(rwd.date).getTime() <= new Date(weekEndAt).getTime(),
-      );
+      for (let i = 0; i < findDoc.rewards.length; i += 6) {
+        if (
+          TODAY.getTime() >= findDoc.rewards[i].date.getTime() &&
+          TODAY.getTime() <= findDoc.rewards[i + 6].date.getTime()
+        ) {
+          rewards = findDoc.rewards.slice(i, i + 7);
+          break;
+        }
+      }
 
       // console.log('filtered-rewards', rewards);
 

@@ -55,26 +55,6 @@ export function ConvertSeconds(s: number) {
   return `${hours}:${minutes}:${seconds}`;
 }
 
-export function GetCurrentWeek(startDate: Date, endDate: Date) {
-  const TODAY = new Date();
-  TODAY.setUTCHours(0, 0, 0, 0);
-
-  let weekStartAt: Date = new Date(startDate),
-    weekEndAt: Date = new Date(startDate);
-
-  for (let i = new Date(startDate); i <= endDate; i.setDate(i.getDate() + 7)) {
-    weekStartAt = new Date(i);
-    weekEndAt = new Date(i);
-    weekEndAt.setDate(i.getDate() + 6);
-
-    if (TODAY >= weekStartAt && TODAY <= weekEndAt) {
-      break;
-    }
-  }
-
-  return { weekStartAt, weekEndAt };
-}
-
 export const removeUndefined = (data: Record<string, any>) => {
   Object.keys(data).forEach((key) => {
     if (data[key] === undefined) {
