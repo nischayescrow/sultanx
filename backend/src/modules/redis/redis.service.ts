@@ -42,4 +42,58 @@ export class RedisService {
       await this.redis.unlink(...cleanKeys);
     }
   }
+
+  async hget(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.hget(key, arg);
+  }
+
+  async hgetall(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.hgetall(key, arg);
+  }
+
+  async hset(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.hset(key, arg);
+  }
+
+  async hdel(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.hdel(key, arg);
+  }
+
+  async pexpire(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.pexpire(key, arg);
+  }
+
+  async sadd(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.sadd(key, arg);
+  }
+
+  async srem(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.srem(key, arg);
+  }
+
+  async sismember(key: string, ...arg: any) {
+    if (!key || !key.length) return null;
+
+    return await this.redis.sismember(key, arg);
+  }
+
+  async publish(channel: string, ...arg: any) {
+    if (!channel || !channel.length) return null;
+
+    return await this.redis.publish(channel, arg);
+  }
 }

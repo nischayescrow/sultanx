@@ -8,6 +8,7 @@ import {
 } from './schemas/feedbackQue.schema';
 import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
 import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { LocalizationModule } from '../localization/localization.module';
       { name: FeedbackQuestion.name, schema: FeedbackQuestionSchema },
     ]),
     LocalizationModule,
+    RedisModule
   ],
   controllers: [FeedbackQuestionController],
   providers: [FeedbackQuestionService, FeedbackQuetionRepository],

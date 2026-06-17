@@ -20,18 +20,18 @@ import {
 } from '../user/schemas/user.schema';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import * as bcrypt from 'bcrypt';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import Redis from 'ioredis';
 import { randomUUID } from 'crypto';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 import { UserDocType } from '../user/types/user.type';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly userService: UserService,
     private readonly tokenService: TokenService,
-    @Inject(REDIS_CLIENT) private redis: Redis,
+    private readonly redisService: RedisService,
   ) {}
 
   async verifySession(
@@ -39,7 +39,7 @@ export class AuthService {
     user_id: string,
   ): Promise<verifySessionRes | null> {
     try {
-      const findSession = (await this.redis.hgetall(
+      const findSession = (await this.redisService.hgetall(
         `sessions:${user_id}`,
       )) as unknown as SessionHash;
 
@@ -96,7 +96,7 @@ export class AuthService {
     // console.log('refresh_token_hashed: ', refresh_token_hashed);
 
     //Store session data in redis
-    await this.redis.hset(`sessions:${user_id}`, {
+    await this.redisService.hset(`sessions:${user_id}`, {
       session_id: createdSession,
       user_id: user_id,
       hashedToken: refresh_token_hashed,
@@ -105,7 +105,10 @@ export class AuthService {
       expiresAt: refresh_token_expires,
     });
 
-    await this.redis.pexpire(`sessions:${user_id}`, 7 * 24 * 60 * 60 * 1000);
+    await this.redisService.pexpire(
+      `sessions:${user_id}`,
+      7 * 24 * 60 * 60 * 1000,
+    );
 
     return {
       session_id: createdSession,
@@ -197,7 +200,7 @@ export class AuthService {
 
   async logout(user_id: string) {
     try {
-      await this.redis.del(`sessions:${user_id}`);
+      await this.redisService.del(`sessions:${user_id}`);
 
       await this.userService.updateById(user_id, {
         live_status: UserLiveStatus.OFFLINE,
@@ -246,11 +249,6 @@ export class AuthService {
         throw new UnauthorizedException();
       }
 
-      // const {
-      //   access_token: new_access_token,
-      //   refresh_token: new_refresh_token,
-      // } = await this.createSession(userData.user.id);
-
       const new_access_token = await this.tokenService.signAccessToken({
         session_id: tokenDecoded.session_id,
         user_id: tokenDecoded.user_id,
@@ -268,15 +266,9 @@ export class AuthService {
       const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
 
       //Store session data in redis
-      await this.redis.hset(`sessions:${tokenDecoded.user_id}`, {
+      await this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
         hashedToken: refresh_token_hashed,
-        // expiresAt: refresh_token_expires,
       });
-
-      // await this.redis.pexpire(
-      //   `sessions:${tokenDecoded.user_id}`,
-      //   7 * 24 * 60 * 60 * 1000,
-      // );
 
       const data: UserDocType = {
         id: userData.user.id,

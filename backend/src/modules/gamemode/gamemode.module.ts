@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { GameMode, GameModeSchema } from './schemas/gameMode.schema';
 import { GameModeRepository } from './gamemode.repository';
 import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { LocalizationModule } from '../localization/localization.module';
       { name: GameMode.name, schema: GameModeSchema },
     ]),
     LocalizationModule,
+    RedisModule,
   ],
   controllers: [GamemodeController],
   providers: [GamemodeService, GameModeRepository],

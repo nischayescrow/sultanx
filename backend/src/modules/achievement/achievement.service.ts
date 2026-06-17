@@ -20,8 +20,6 @@ import { LocalizedTextType } from '../localization/types/localized.type';
 @Injectable()
 export class AchievementService {
   constructor(
-    @Inject(REDIS_CLIENT)
-    private readonly redis: Redis,
     private readonly achievementRepo: AchievementRepository,
     private readonly gameModeService: GamemodeService,
     private readonly rewardService: RewardService,
@@ -354,9 +352,7 @@ export class AchievementService {
       const updated = await this.achievementRepo.update(id, payload);
 
       //remove old data from redis
-      await this.redis.del(`achievement:${id}`);
-      await this.redis.del(`achievement:all`);
-      await this.redis.del(`achievement:gamemode:${id}`);
+      await this.redisService.delPattern(`achievement:*`);
 
       return updated;
     } catch (error) {
@@ -372,9 +368,7 @@ export class AchievementService {
       const deleted = await this.achievementRepo.delete(id);
 
       //remove old data from redis
-      await this.redis.del(`achievement:${id}`);
-      await this.redis.del(`achievement:all`);
-      await this.redis.del(`achievement:gamemode:${id}`);
+      await this.redisService.delPattern(`achievement:*`);
 
       return deleted;
     } catch (error) {

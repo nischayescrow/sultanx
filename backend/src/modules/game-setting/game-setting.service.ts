@@ -11,9 +11,8 @@ import {
   GameSettingDocument,
 } from './schemas/game-setting.schema';
 import { UserService } from '../user/user.service';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
 import { GameSettingRepository } from './repositories/game-setting.repository';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class GameSettingService {
@@ -21,13 +20,15 @@ export class GameSettingService {
     private readonly gameSettingRepo: GameSettingRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`gameSettingData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `gameSettingData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -54,12 +55,7 @@ export class GameSettingService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `gameSettingData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`gameSettingData:${id}`, data);
 
       return {
         data,
@@ -73,7 +69,7 @@ export class GameSettingService {
   async findByUserId(user_id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `gameSettingData:user:${user_id}`,
       );
 
@@ -113,20 +109,10 @@ export class GameSettingService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `gameSettingData:user:${user_id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`gameSettingData:user:${user_id}`, data);
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `gameSettingData:${findSetting.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`gameSettingData:${findSetting.id}`, data);
 
       return {
         data,
@@ -174,10 +160,12 @@ export class GameSettingService {
       console.log('updatedSettings: ', updated);
 
       //remove data from redis
-      await this.redis.del(`gameSettfromgData:${findSetting.data.id}`);
+      await this.redisService.del(`gameSettfromgData:${findSetting.data.id}`);
 
       //remove data in redis
-      await this.redis.del(`gameSettingData:user:${findSetting.data.user_id}`);
+      await this.redisService.del(
+        `gameSettingData:user:${findSetting.data.user_id}`,
+      );
 
       return {
         status: true,
@@ -202,10 +190,12 @@ export class GameSettingService {
       await this.gameSettingRepo.delete(id);
 
       //remove data from redis
-      await this.redis.del(`gameSettfromgData:${findSetting.data.id}`);
+      await this.redisService.del(`gameSettfromgData:${findSetting.data.id}`);
 
       //remove data in redis
-      await this.redis.del(`gameSettingData:user:${findSetting.data.user_id}`);
+      await this.redisService.del(
+        `gameSettingData:user:${findSetting.data.user_id}`,
+      );
 
       return {
         message: 'Game Setting deleted successfully',

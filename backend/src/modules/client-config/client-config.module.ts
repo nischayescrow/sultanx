@@ -8,13 +8,15 @@ import {
 } from './schemas/client-config.schema';
 import { ClientConfigRepository } from './repositories/client-config.repository';
 import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: ClientConfig.name, schema: ClientConfigSchema },
     ]),
-    LocalizationModule
+    LocalizationModule,
+    RedisModule,
   ],
   controllers: [ClientConfigController],
   providers: [ClientConfigService, ClientConfigRepository],

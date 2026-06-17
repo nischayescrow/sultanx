@@ -5,8 +5,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import Redis from 'ioredis';
 import {
   FeedbackQueDoc,
   FeedbackQueLocalDoc,
@@ -21,19 +19,22 @@ import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { LocalizedTextType } from '../localization/types/localized.type';
 import { FeedbackDocType } from '../feedback/types/feedback.type';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class FeedbackQuestionService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly feedbackQuestionRepo: FeedbackQuetionRepository,
     private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`feedbackQueData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `feedbackQueData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -61,12 +62,7 @@ export class FeedbackQuestionService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `feedbackQueData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`feedbackQueData:${id}`, data);
 
       return {
         data,
@@ -257,7 +253,7 @@ export class FeedbackQuestionService {
       await this.feedbackQuestionRepo.create(payload);
 
       //remove data in redis
-      await this.redis.del(`feedbackQueData:all`);
+      await this.redisService.del(`feedbackQueData:all`);
 
       return {
         message: 'Feedback Question created successfully',
@@ -326,8 +322,8 @@ export class FeedbackQuestionService {
       await this.feedbackQuestionRepo.update(id, payload);
 
       //remove data in redis
-      await this.redis.del(`feedbackQueData:all`);
-      await this.redis.del(`feedbackQueData:${findQuestion.data.id}`);
+      await this.redisService.del(`feedbackQueData:all`);
+      await this.redisService.del(`feedbackQueData:${findQuestion.data.id}`);
 
       return {
         message: 'Feedback question updated successfully',
@@ -345,8 +341,8 @@ export class FeedbackQuestionService {
       await this.feedbackQuestionRepo.delete(id);
 
       //remove data in redis
-      await this.redis.del(`feedbackQueData:all`);
-      await this.redis.del(`feedbackQueData:${findQuestion.data.id}`);
+      await this.redisService.del(`feedbackQueData:all`);
+      await this.redisService.del(`feedbackQueData:${findQuestion.data.id}`);
 
       return {
         message: 'Feedback question deleted successfully',

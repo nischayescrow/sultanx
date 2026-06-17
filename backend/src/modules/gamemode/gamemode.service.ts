@@ -17,19 +17,22 @@ import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class GamemodeService {
   constructor(
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     private readonly gameModeRepo: GameModeRepository,
     private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string): Promise<{ data: GameModeDoc }> {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`gameModeData:${id}`);
+      const getDataFromRedis = await this.redisService.get(
+        `gameModeData:${id}`,
+      );
 
       if (getDataFromRedis) {
         // console.log('From redis');
@@ -59,12 +62,7 @@ export class GamemodeService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `gameModeData:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`gameModeData:${id}`, data);
 
       return {
         data,
@@ -246,8 +244,8 @@ export class GamemodeService {
       await this.gameModeRepo.update(id, payload);
 
       // Remove cached value from redis
-      await this.redis.del(`gameModeData:${id}`);
-      await this.redis.del(`matchPlayersData:user`);
+      await this.redisService.del(`gameModeData:${id}`);
+      await this.redisService.delPattern(`matchPlayersData:user:*`);
 
       return {
         message: 'Game mode updated successfully',
@@ -265,8 +263,8 @@ export class GamemodeService {
       await this.gameModeRepo.delete(id);
 
       // Remove cached value from redis
-      await this.redis.del(`gameModeData:${id}`);
-      await this.redis.del(`matchPlayersData:user`);
+      await this.redisService.del(`gameModeData:${id}`);
+      await this.redisService.delPattern(`matchPlayersData:user:*`);
 
       return {
         message: 'Game mode deleted successfully',

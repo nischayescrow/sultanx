@@ -5,6 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Feedback, FeedbackSchema } from './schemas/feedback.schema';
 import { FeedbackRepository } from './repositories/feedback.repository';
 import { FeedbackQuestionModule } from '../feedback-question/feedback-question.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { FeedbackQuestionModule } from '../feedback-question/feedback-question.m
       { name: Feedback.name, schema: FeedbackSchema },
     ]),
     FeedbackQuestionModule,
+    RedisModule,
   ],
   controllers: [FeedbackController],
   providers: [FeedbackService, FeedbackRepository],

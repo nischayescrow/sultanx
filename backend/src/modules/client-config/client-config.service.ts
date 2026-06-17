@@ -16,16 +16,16 @@ import {
   ClientConfigResType,
 } from './types/client-config.type';
 import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class ClientConfigService {
   constructor(
-    @Inject(REDIS_CLIENT) private redis: Redis,
     private readonly clientConfigRepo: ClientConfigRepository,
     private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
   ) {
     console.log('Client configed initialized!!');
   }
@@ -33,7 +33,7 @@ export class ClientConfigService {
   async findById(id: string) {
     try {
       //Get user from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `masterClientConfig:id:${id}`,
       );
 
@@ -62,12 +62,7 @@ export class ClientConfigService {
       };
 
       //Store config data in redis for 4 hr
-      await this.redis.set(
-        `masterClientConfig:id:${id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`masterClientConfig:id:${id}`, data);
 
       return {
         data,
@@ -81,7 +76,7 @@ export class ClientConfigService {
   async findByVersion(version: number) {
     try {
       //Get user from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `masterClientConfig:version:${version}`,
       );
 
@@ -110,11 +105,9 @@ export class ClientConfigService {
       };
 
       //Store config data in redis for 4 hr
-      await this.redis.set(
+      await this.redisService.set(
         `masterClientConfig:version:${version}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
+        data,
       );
 
       return {
@@ -233,7 +226,7 @@ export class ClientConfigService {
       const created = await this.clientConfigRepo.create(payload);
 
       if (created && created.underMaintenance.currentStatus) {
-        await this.redis.sadd(
+        await this.redisService.sadd(
           `undermaintainance:list`,
           String(created.clientBuildVersion),
         );
@@ -245,14 +238,14 @@ export class ClientConfigService {
           isBroadcatedOnce: false,
         };
 
-        await this.redis.hset(
+        await this.redisService.hset(
           `undermaintainance:version:${created.clientBuildVersion}`,
           maintainancePayload,
         );
 
         console.log('UnderMaintainance triggered!!');
 
-        this.redis.publish(
+        this.redisService.publish(
           'under-maintenance:changed',
           JSON.stringify(maintainancePayload),
         );
@@ -328,15 +321,15 @@ export class ClientConfigService {
       const updated = await this.clientConfigRepo.update(id, payload);
 
       // Remove old value from redis
-      this.redis.del(
+      this.redisService.del(
         `masterClientConfig:version:${findConfig.data.clientBuildVersion}`,
       );
-      this.redis.del(`masterClientConfig:id:${findConfig.data.id}`);
+      this.redisService.del(`masterClientConfig:id:${findConfig.data.id}`);
 
       // Under maintenance redis pub/sub event trigger
       if (updated && updated.underMaintenance) {
         if (updated.underMaintenance.currentStatus && !oldMaintainanceStatus) {
-          const isAlreadyInMaintainance = await this.redis.sismember(
+          const isAlreadyInMaintainance = await this.redisService.sismember(
             `undermaintainance:list`,
             String(updated.clientBuildVersion),
           );
@@ -344,7 +337,7 @@ export class ClientConfigService {
           console.log('isAlreadyInMaintainance: ', isAlreadyInMaintainance);
 
           if (isAlreadyInMaintainance === 0) {
-            await this.redis.sadd(
+            await this.redisService.sadd(
               `undermaintainance:list`,
               String(updated.clientBuildVersion),
             );
@@ -356,14 +349,14 @@ export class ClientConfigService {
               isBroadcatedOnce: false,
             };
 
-            await this.redis.hset(
+            await this.redisService.hset(
               `undermaintainance:version:${updated.clientBuildVersion}`,
               maintainancePayload,
             );
 
             console.log('UnderMaintainance triggered!!');
 
-            this.redis.publish(
+            this.redisService.publish(
               'under-maintenance:changed',
               JSON.stringify(maintainancePayload),
             );
@@ -373,12 +366,12 @@ export class ClientConfigService {
         }
 
         if (!updated.underMaintenance.currentStatus) {
-          await this.redis.srem(
+          await this.redisService.srem(
             `undermaintainance:list`,
             String(updated.clientBuildVersion),
           );
 
-          await this.redis.del(
+          await this.redisService.del(
             `undermaintainance:version:${updated.clientBuildVersion}`,
           );
 
@@ -391,7 +384,7 @@ export class ClientConfigService {
 
           console.log('UnderMaintainance removal triggered!!');
 
-          this.redis.publish(
+          this.redisService.publish(
             'under-maintenance:changed',
             JSON.stringify(maintainancePayload),
           );
@@ -412,12 +405,12 @@ export class ClientConfigService {
       const findConfig = await this.findById(id);
 
       if (findConfig && findConfig.data.underMaintenance.currentStatus) {
-        await this.redis.srem(
+        await this.redisService.srem(
           `undermaintainance:list`,
           String(findConfig.data.clientBuildVersion),
         );
 
-        await this.redis.del(
+        await this.redisService.del(
           `undermaintainance:version:${findConfig.data.clientBuildVersion}`,
         );
 
@@ -430,7 +423,7 @@ export class ClientConfigService {
 
         console.log('UnderMaintainance removal triggered!!');
 
-        this.redis.publish(
+        this.redisService.publish(
           'under-maintenance:changed',
           JSON.stringify(maintainancePayload),
         );
@@ -439,11 +432,11 @@ export class ClientConfigService {
       await this.clientConfigRepo.delete(id);
 
       // Remove old value from redis
-      this.redis.del(
+      this.redisService.del(
         `masterClientConfig:version:${findConfig.data.clientBuildVersion}`,
       );
 
-      this.redis.del(`masterClientConfig:id:${findConfig.data.id}`);
+      this.redisService.del(`masterClientConfig:id:${findConfig.data.id}`);
 
       return {
         message: 'Config deleted successfully',
