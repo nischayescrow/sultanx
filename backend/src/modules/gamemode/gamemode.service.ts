@@ -239,7 +239,7 @@ export class GamemodeService {
         payload.players = updateGameModeDto.players;
       }
 
-      if (updateGameModeDto.status) {
+      if (updateGameModeDto.status !== undefined) {
         payload.status = updateGameModeDto.status;
       }
 

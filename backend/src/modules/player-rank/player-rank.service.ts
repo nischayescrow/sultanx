@@ -245,7 +245,7 @@ export class PlayerRankService {
         payload.xpToRank = updatePlayerRankDto.xpToRank;
       }
 
-      if (updatePlayerRankDto.status) {
+      if (updatePlayerRankDto.status !== undefined) {
         payload.status = updatePlayerRankDto.status;
       }
 
