@@ -67,8 +67,8 @@ export class DailyRewardService {
 
       for (let i = 0; i < findDoc.rewards.length; i += 6) {
         if (
-          TODAY.getTime() >= findDoc.rewards[i].date.getTime() &&
-          TODAY.getTime() <= findDoc.rewards[i + 6].date.getTime()
+          TODAY.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
+          TODAY.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()
         ) {
           rewards = findDoc.rewards.slice(i, i + 7);
           break;
@@ -152,8 +152,8 @@ export class DailyRewardService {
 
       for (let i = 0; i < findDoc.rewards.length; i += 6) {
         if (
-          TODAY.getTime() >= findDoc.rewards[i].date.getTime() &&
-          TODAY.getTime() <= findDoc.rewards[i + 6].date.getTime()
+          TODAY.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
+          TODAY.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()
         ) {
           rewards = findDoc.rewards.slice(i, i + 7);
           break;
