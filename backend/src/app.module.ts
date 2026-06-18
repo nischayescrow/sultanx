@@ -30,7 +30,10 @@ import { RewardModule } from './modules/reward/reward.module';
 import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
 import { PlayerRankModule } from './modules/player-rank/player-rank.module';
 import { I18nModule } from 'nestjs-i18n';
+import { CustomRoomModule } from './modules/custom-room/custom-room.module';
 import path from 'path';
+import { MatchHistoryModule } from './modules/match-history/match-history.module';
+import { MatchPlayerDataModule } from './modules/match-player-data/match-player-data.module';
 
 @Module({
   imports: [
@@ -72,6 +75,9 @@ import path from 'path';
     RewardModule,
     RewardTransactionModule,
     PlayerRankModule,
+    MatchHistoryModule,
+    MatchPlayerDataModule,
+    CustomRoomModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -64,15 +64,15 @@ const CustomRoom = () => {
 
   const columns: GridColDef[] = [
     {
-      field: "id",
-      headerName: "Id",
+      field: "room_id",
+      headerName: "Room Id",
       type: "string",
       headerAlign: "left",
       align: "left",
       width: 210,
     },
     {
-      field: "rank",
+      field: "room_type",
       headerName: "Rank",
       type: "number",
       headerAlign: "left",
@@ -401,7 +401,7 @@ const CustomRoom = () => {
       >
         <div>
           <p className="text-xl font-bold">Custom Rooms</p>
-          <p>Manage your custom rooms</p>
+          <p>Manage your custom rooms and player results</p>
         </div>
 
         <div className="flex items-center gap-3">
