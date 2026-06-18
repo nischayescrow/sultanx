@@ -13,8 +13,6 @@ import {
 } from './types/gamemode.type';
 import { CreateGameModeDto, UpdateGameModeDto } from './dto/createGameMode.dto';
 import { GameModeStatus } from './schemas/gameMode.schema';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';

@@ -1,3 +1,7 @@
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+dayjs.extend(utc);
+
 export function FormateDateFull(dt: Date) {
   if (!dt) return null;
 
@@ -28,4 +32,11 @@ export function CapitalizeIt(str: string) {
   if (!str) return null;
 
   return `${str[0].toUpperCase()}${str.slice(1)}`;
+}
+
+export function SetUTCAtStart(date: string | Date) {
+  return dayjs(new Date(date ?? Date.now()))
+    .startOf("day")
+    .utc()
+    .toDate();
 }

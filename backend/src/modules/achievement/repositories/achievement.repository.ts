@@ -54,7 +54,10 @@ export class AchievementRepository {
         { game_mode: new Types.ObjectId(text) },
       );
     } else {
-      findQuery.push({ name: { $regex: text, $options: 'i' } });
+      findQuery.push(
+        { 'name.en': { $regex: text, $options: 'i' } },
+        { 'requiredTask.en': { $regex: text, $options: 'i' } },
+      );
     }
 
     const playerAchms = await this.achievementModel
