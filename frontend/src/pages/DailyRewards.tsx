@@ -22,7 +22,6 @@ import type {
 import {
   addReward,
   deleteReward,
-  editReward,
   fetchRewardById,
   searchRewards,
 } from "../features/daily-reward/services/daily-reward.service";
