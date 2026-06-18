@@ -16,6 +16,7 @@ import Reward from "../pages/Reward";
 import PlayerRank from "../pages/PlayerRank";
 import Achievement from "../pages/Achievement";
 import Item from "../pages/Item";
+import CustomRoom from "../pages/CustomRoom";
 
 const AppRouter = createBrowserRouter([
   {
@@ -139,6 +140,14 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <Achievement />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/custom-room",
+        element: (
+          <DashboardLayout>
+            <CustomRoom />
           </DashboardLayout>
         ),
       },
