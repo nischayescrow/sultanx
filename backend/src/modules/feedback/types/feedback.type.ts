@@ -9,6 +9,7 @@ export interface QuestionsType {
 export interface FeedbackDocType {
   id: string;
   user_id: string;
+  user_name: string;
   rating: number;
   description: string;
   questions: QuestionsType[];
