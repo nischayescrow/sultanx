@@ -4,18 +4,14 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isObjectIdOrHexString, Model } from 'mongoose';
 import { UpdateClientConfigDto } from './dto/update-config.dto';
 import { CreateClientConfigDto } from './dto/create-config.dto';
-import { InjectModel } from '@nestjs/mongoose';
-import { ClientConfig } from './schemas/client-config.schema';
 import { ClientConfigRepository } from './repositories/client-config.repository';
 import {
   ClientConfigDataType,
   ClientConfigPayloadType,
   ClientConfigResType,
 } from './types/client-config.type';
-import Redis from 'ioredis';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';

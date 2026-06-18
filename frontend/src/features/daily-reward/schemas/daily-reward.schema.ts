@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { SetUTCAtStart } from "../../../utils/helperFunctions";
 
 const TODAY = new Date();
 TODAY.setUTCHours(0, 0, 0, 0);
@@ -92,7 +93,9 @@ export const AddRewardSchema = z
     //Check if any reward day outside startDate and endDate range
     if (values.rewards && values.startDate && values.endDate) {
       const isExist = values.rewards.findIndex(
-        (doc) => doc.date < values.startDate || doc.date > values.endDate,
+        (doc) =>
+          new Date(doc.date).getTime() < new Date(values.startDate).getTime() ||
+          new Date(doc.date).getTime() > new Date(values.endDate).getTime(),
       );
 
       if (isExist !== -1) {
@@ -141,7 +144,6 @@ export const EditRewardSchema = z
           const date2 = new Date(doc.date);
 
           if (date1.getTime() === date2.getTime() && inx !== dInx) {
-            console.log(date1.getTime(), date2.getTime(), inx, dInx);
             acc.push(inx);
           }
           return acc;
@@ -170,12 +172,21 @@ export const EditRewardSchema = z
 
     //Check if any reward day outside startDate and endDate range
     if (values.rewards && values.startDate && values.endDate) {
-      const start = values.startDate;
-      const end = values.endDate;
+      const start = new Date(values.startDate);
+      const end = new Date(values.endDate);
 
-      const isExist = values.rewards.findIndex(
-        (doc) => doc.date < start || doc.date > end,
-      );
+      console.log("start", start);
+      console.log("end", end);
+      console.log("values.rewards", values.rewards);
+
+      const isExist = values.rewards.findIndex((doc) => {
+        return (
+          SetUTCAtStart(doc.date).getTime() < SetUTCAtStart(start).getTime() ||
+          SetUTCAtStart(doc.date).getTime() > SetUTCAtStart(end).getTime()
+        );
+      });
+
+      console.log("isExist: ", isExist);
 
       if (isExist !== -1) {
         ctx.addIssue({

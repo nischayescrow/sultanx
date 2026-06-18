@@ -150,25 +150,6 @@ export class ItemService {
     }
   }
 
-  async deleteRedisPattern(pattern: string): Promise<void> {
-    const prefix = 'driftgame:';
-
-    const stream = this.redis.scanStream({
-      match: pattern,
-      count: 100,
-    });
-
-    for await (const keys of stream) {
-      if (!keys.length) continue;
-
-      const cleanKeys = keys.map((key: string) =>
-        key.startsWith(prefix) ? key.slice(prefix.length) : key,
-      );
-
-      await this.redis.unlink(...cleanKeys);
-    }
-  }
-
   async updateById(id: string, updateItemDto: UpdateItemDto) {
     try {
       await this.findById(id);

@@ -13,8 +13,6 @@ import {
 } from './types/gamemode.type';
 import { CreateGameModeDto, UpdateGameModeDto } from './dto/createGameMode.dto';
 import { GameModeStatus } from './schemas/gameMode.schema';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
@@ -182,6 +180,9 @@ export class GamemodeService {
 
       await this.gameModeRepo.create(payload);
 
+      // Remove cached value from redis
+      await this.redisService.delPattern(`gameModeData:all:lang:*`);
+
       return {
         message: 'Game mode created successfully',
       };
@@ -246,6 +247,7 @@ export class GamemodeService {
       // Remove cached value from redis
       await this.redisService.del(`gameModeData:${id}`);
       await this.redisService.delPattern(`matchPlayersData:user:*`);
+      await this.redisService.delPattern(`gameModeData:all:lang:*`);
 
       return {
         message: 'Game mode updated successfully',
@@ -265,6 +267,7 @@ export class GamemodeService {
       // Remove cached value from redis
       await this.redisService.del(`gameModeData:${id}`);
       await this.redisService.delPattern(`matchPlayersData:user:*`);
+      await this.redisService.delPattern(`gameModeData:all:lang:*`);
 
       return {
         message: 'Game mode deleted successfully',

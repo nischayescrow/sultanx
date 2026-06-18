@@ -9,8 +9,6 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 import { AchmDocType, AchmFullDocType } from './types/achievement.type';
 import { RewardService } from '../reward/reward.service';
 import { AchievementDocument } from './schemas/achievement.schema';
-import Redis from 'ioredis';
-import { REDIS_CLIENT } from '../redis/redis.constant';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';

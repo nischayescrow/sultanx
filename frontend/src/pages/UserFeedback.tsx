@@ -52,6 +52,8 @@ const UserFeedback = () => {
     id: null,
   });
 
+  const [fetchedDoc, setFetchedDoc] = useState<FeedbackDocType | null>(null);
+
   const columns: GridColDef[] = [
     {
       field: "id",
@@ -68,6 +70,15 @@ const UserFeedback = () => {
       headerAlign: "left",
       align: "left",
       width: 210,
+    },
+    {
+      field: "user_name",
+      headerName: "User Name",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 180,
+      renderCell: ({ value }) => <p className="capitalize">{value}</p>,
     },
     {
       field: "rating",
@@ -260,6 +271,7 @@ const UserFeedback = () => {
       console.log("fetchQuestion: ", fetchQuestion);
 
       if (fetchQuestion && fetchQuestion.data.data) {
+        setFetchedDoc(fetchQuestion.data.data);
         editSetVal("user_id", fetchQuestion.data.data.user_id);
         editSetVal("rating", fetchQuestion.data.data.rating);
         editSetVal("description", fetchQuestion.data.data.description);
@@ -368,20 +380,6 @@ const UserFeedback = () => {
             <LuFilter />
             <span>Filter</span>
           </button>
-          {/* <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-            onClick={openAddDialog}
-          >
-            <FiPlus />
-            <span>Add Question</span>
-          </button> */}
         </div>
       </div>
 
@@ -470,9 +468,18 @@ const UserFeedback = () => {
                       onChange={onChange}
                       disabled={adding}
                     />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editError.user_id ? editError.user_id.message : ""}
-                    </p>
+
+                    {editError.user_id ? (
+                      <p className="min-h-5 text-sm text-red-600">
+                        {editError.user_id.message}
+                      </p>
+                    ) : fetchedDoc ? (
+                      <p className="min-h-5 text-sm text-blue-600 capitalize">
+                        User name: {fetchedDoc.user_name}
+                      </p>
+                    ) : (
+                      <p className="min-h-5 text-sm"></p>
+                    )}
                   </>
                 )}
               />

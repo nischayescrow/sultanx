@@ -22,7 +22,6 @@ import type {
 import {
   addReward,
   deleteReward,
-  editReward,
   fetchRewardById,
   searchRewards,
 } from "../features/daily-reward/services/daily-reward.service";
@@ -486,22 +485,22 @@ const DailyReward = () => {
   const handleSaveReward = async (data: any) => {
     console.log(data);
 
-    if (!editDialog.id) {
-      toast.error("Rreward id do not found!");
-      throw new Error("Rreward id do not found!");
-    }
+    // if (!editDialog.id) {
+    //   toast.error("Rreward id do not found!");
+    //   throw new Error("Rreward id do not found!");
+    // }
 
-    setAdding(true);
-    const editLevelRes = await editReward(editDialog.id, data);
-    setAdding(false);
+    // setAdding(true);
+    // const editLevelRes = await editReward(editDialog.id, data);
+    // setAdding(false);
 
-    // console.log(editLevelRes);
+    // // console.log(editLevelRes);
 
-    if (editLevelRes && editLevelRes.status === 200) {
-      toast.success(editLevelRes.data.message);
-      handleRewardSearch(searchText);
-      closeEditDialog();
-    }
+    // if (editLevelRes && editLevelRes.status === 200) {
+    //   toast.success(editLevelRes.data.message);
+    //   handleRewardSearch(searchText);
+    //   closeEditDialog();
+    // }
   };
 
   const addNewRewardRow = () => {
@@ -824,7 +823,7 @@ const DailyReward = () => {
 
             {rewardArr &&
               rewardArr.map((rwd, inx) => (
-                <>
+                <div key={`reward+bumper-${inx}`}>
                   <div
                     key={`reward-day-${inx}`}
                     className="flex gap-x-4 mb-1.5"
@@ -1135,7 +1134,7 @@ const DailyReward = () => {
                       </div>
                     </div>
                   )}
-                </>
+                </div>
               ))}
           </div>
 
@@ -1356,9 +1355,9 @@ const DailyReward = () => {
 
               {editRewardArr &&
                 editRewardArr.map((rwd, inx) => (
-                  <>
+                  <div key={`edit-reward+bumper-${inx}`}>
                     <div
-                      key={`reward-day-${inx}`}
+                      key={`edit-reward-day-${inx}`}
                       className="flex gap-x-4 mb-2"
                     >
                       {/* Reward Date */}
@@ -1730,7 +1729,7 @@ const DailyReward = () => {
                         </div>
                       </div>
                     )}
-                  </>
+                  </div>
                 ))}
             </div>
 

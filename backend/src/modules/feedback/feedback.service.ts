@@ -12,6 +12,8 @@ import { FeedbackQuestionService } from '../feedback-question/feedback-question.
 import { Types } from 'mongoose';
 import { FeedabackQuestionTypes } from '../feedback-question/schemas/feedbackQue.schema';
 import { RedisService } from '../redis/redis.service';
+import { UserService } from '../user/user.service';
+import { UserDocType } from '../user/types/user.type';
 
 @Injectable()
 export class FeedbackService {
@@ -19,6 +21,7 @@ export class FeedbackService {
     private readonly feedbackRepo: FeedbackRepository,
     private readonly feedbackQuestionService: FeedbackQuestionService,
     private readonly redisService: RedisService,
+    private readonly userService: UserService,
   ) {}
 
   async findById(id: string) {
@@ -54,7 +57,7 @@ export class FeedbackService {
           ) {
             let answers: string[] = [];
             findFeedback.questions[q].split(',').map((opt) => {
-              answers.push(findQuestion.data.options[opt]);
+              answers.push(findQuestion.data.options[opt].en);
             });
 
             questions.push({
@@ -72,9 +75,20 @@ export class FeedbackService {
         }
       }
 
+      const findUser = await this.userService.findById(
+        String(findFeedback.user_id),
+      );
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
+
       const data: FeedbackDocType = {
         id: findFeedback.id,
         user_id: String(findFeedback.user_id),
+        user_name:
+          findUser.data.first_name +
+          (findUser.data.last_name ? ` ${findUser.data.last_name}` : ''),
         rating: findFeedback.rating,
         description: findFeedback.description,
         questions,
@@ -84,6 +98,8 @@ export class FeedbackService {
 
       //Store data in redis for 4 hr
       await this.redisService.set(`userFeedbackData:${id}`, data);
+
+      console.log('data: ', data);
 
       return {
         data,
@@ -111,6 +127,12 @@ export class FeedbackService {
       let data: FeedbackDocType[] = [];
 
       const findFeedback = await this.feedbackRepo.findByUserId(user_id);
+
+      const findUser = await this.userService.findById(String(user_id));
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
 
       // console.log('findById', findFeedback);
 
@@ -153,6 +175,9 @@ export class FeedbackService {
             return {
               id: fb.id,
               user_id: String(fb.user_id),
+              user_name:
+                (findUser.data as UserDocType).first_name +
+                ((findUser.data as UserDocType).last_name ?? ''),
               rating: fb.rating,
               description: fb.description,
               questions,
@@ -227,9 +252,20 @@ export class FeedbackService {
               }
             }
 
+            const findUser = await this.userService.findById(
+              String(fb.user_id),
+            );
+
+            if (!findUser || !findUser.data) {
+              throw new NotFoundException('User do not found!');
+            }
+
             return {
               id: fb.id,
               user_id: String(fb.user_id),
+              user_name:
+                findUser.data.first_name +
+                (findUser.data.last_name ? ` ${findUser.data.last_name}` : ''),
               rating: fb.rating,
               description: fb.description,
               questions,
@@ -304,9 +340,20 @@ export class FeedbackService {
               }
             }
 
+            const findUser = await this.userService.findById(
+              String(fb.user_id),
+            );
+
+            if (!findUser || !findUser.data) {
+              throw new NotFoundException('User do not found!');
+            }
+
             return {
               id: fb.id,
               user_id: String(fb.user_id),
+              user_name:
+                findUser.data.first_name +
+                (findUser.data.last_name ? ` ${findUser.data.last_name}` : ''),
               rating: fb.rating,
               description: fb.description,
               questions,

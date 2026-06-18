@@ -8,6 +8,7 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { DailyRewardModule } from '../daily-reward/daily-reward.module';
     GamemodeModule,
     forwardRef(() => GameSettingModule),
     forwardRef(() => DailyRewardModule),
+    RedisModule
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],
