@@ -368,20 +368,6 @@ const UserFeedback = () => {
             <LuFilter />
             <span>Filter</span>
           </button>
-          {/* <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-            onClick={openAddDialog}
-          >
-            <FiPlus />
-            <span>Add Question</span>
-          </button> */}
         </div>
       </div>
 

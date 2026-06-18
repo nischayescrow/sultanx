@@ -180,6 +180,9 @@ export class GamemodeService {
 
       await this.gameModeRepo.create(payload);
 
+      // Remove cached value from redis
+      await this.redisService.delPattern(`gameModeData:all:lang:*`);
+
       return {
         message: 'Game mode created successfully',
       };
@@ -244,6 +247,7 @@ export class GamemodeService {
       // Remove cached value from redis
       await this.redisService.del(`gameModeData:${id}`);
       await this.redisService.delPattern(`matchPlayersData:user:*`);
+      await this.redisService.delPattern(`gameModeData:all:lang:*`);
 
       return {
         message: 'Game mode updated successfully',
@@ -263,6 +267,7 @@ export class GamemodeService {
       // Remove cached value from redis
       await this.redisService.del(`gameModeData:${id}`);
       await this.redisService.delPattern(`matchPlayersData:user:*`);
+      await this.redisService.delPattern(`gameModeData:all:lang:*`);
 
       return {
         message: 'Game mode deleted successfully',

@@ -219,6 +219,7 @@ export class PlayerlevelService {
       await this.redisService.del(
         `playerLevelData:level:${findLevel.data.level}`,
       );
+      await this.redisService.delPattern(`playerLevelData:all:lang:*`);
 
       return {
         message: 'Player level updated successfully',
@@ -241,6 +242,7 @@ export class PlayerlevelService {
       await this.redisService.del(
         `playerLevelData:level:${findLevel.data.level}`,
       );
+      await this.redisService.delPattern(`playerLevelData:all:lang:*`);
 
       return {
         message: 'Player level deleted successfully',

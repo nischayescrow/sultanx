@@ -18,18 +18,19 @@ import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class UserService {
   constructor(
     private readonly userRepo: UserRepository,
-    @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => LeaderboardService))
     private readonly leaderBoardService: LeaderboardService,
     @Inject(forwardRef(() => RewardProgressService))
     private readonly rewardProgressService: RewardProgressService,
+    private readonly redisService: RedisService,
   ) {}
 
   async findById(id: string): Promise<{ data: UserDocType | null }> {
@@ -42,7 +43,7 @@ export class UserService {
       }
 
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(`userData:${id}`);
+      const getDataFromRedis = await this.redisService.get(`userData:${id}`);
 
       if (getDataFromRedis) {
         const data: UserDocType = JSON.parse(getDataFromRedis);
@@ -80,12 +81,7 @@ export class UserService {
       };
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `userData:${findUser.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`userData:${findUser.id}`, data);
 
       return { data };
     } catch (error) {
@@ -97,7 +93,7 @@ export class UserService {
   async findByAuthId(auth_id: string, pass: boolean = false) {
     try {
       //Get data from redis if exist
-      const getDataFromRedis = await this.redis.get(
+      const getDataFromRedis = await this.redisService.get(
         `userData:auth_id:${auth_id}`,
       );
 
@@ -136,23 +132,13 @@ export class UserService {
       };
 
       //Store user data in redis for 4 hr
-      await this.redis.set(
-        `userData:auth_id:${findUser.id}`,
-        JSON.stringify(data),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`userData:auth_id:${findUser.id}`, data);
 
       //Store data in redis for 4 hr
-      await this.redis.set(
-        `userData:${findUser.id}`,
-        JSON.stringify({
-          ...data,
-          auth_type: findUser.auth_type,
-        }),
-        'EX',
-        4 * 60 * 60,
-      );
+      await this.redisService.set(`userData:${findUser.id}`, {
+        ...data,
+        auth_type: findUser.auth_type,
+      });
 
       if (pass) data.password = findUser.password;
 
@@ -281,8 +267,8 @@ export class UserService {
       };
 
       //remove data from redis
-      await this.redis.del(`userData:${updated.id}`);
-      await this.redis.del(`userData:auth_id:${updated.auth_id}`);
+      await this.redisService.del(`userData:${updated.id}`);
+      await this.redisService.del(`userData:auth_id:${updated.auth_id}`);
 
       return {
         message: 'User updated successfully',
@@ -323,7 +309,7 @@ export class UserService {
       throw new NotFoundException('User do not found!');
     }
 
-    const socket = await this.redis.hget(
+    const socket = await this.redisService.hget(
       `sessions:${user.data.id}`,
       'socket_id',
     );

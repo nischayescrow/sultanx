@@ -253,6 +253,7 @@ export class PlayerRankService {
 
       //Remove data from redis
       await this.redisService.del(`playerRankData:${id}`);
+      await this.redisService.delPattern(`playerRank:*`);
 
       return {
         message: 'Player Rank updated successfully',
@@ -265,15 +266,13 @@ export class PlayerRankService {
 
   async deleteById(id: string) {
     try {
-      //   console.log('deleteById: ', id);
       await this.findById(id);
-
-      // await this.updateById(id, { status: PlayerRankStatus.DELETED });
 
       await this.playerRankRepo.delete(id);
 
-      //remove data from redis
+      //Remove data from redis
       await this.redisService.del(`playerRankData:${id}`);
+      await this.redisService.delPattern(`playerRank:*`);
 
       return {
         message: 'Player Rank deleted successfully',

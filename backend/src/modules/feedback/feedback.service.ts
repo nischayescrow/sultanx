@@ -54,7 +54,7 @@ export class FeedbackService {
           ) {
             let answers: string[] = [];
             findFeedback.questions[q].split(',').map((opt) => {
-              answers.push(findQuestion.data.options[opt]);
+              answers.push(findQuestion.data.options[opt].en);
             });
 
             questions.push({
@@ -84,6 +84,8 @@ export class FeedbackService {
 
       //Store data in redis for 4 hr
       await this.redisService.set(`userFeedbackData:${id}`, data);
+
+      console.log('data: ', data);
 
       return {
         data,

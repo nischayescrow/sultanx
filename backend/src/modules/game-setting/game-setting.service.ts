@@ -161,8 +161,7 @@ export class GameSettingService {
 
       //remove data from redis
       await this.redisService.del(`gameSettfromgData:${findSetting.data.id}`);
-
-      //remove data in redis
+      await this.redisService.del(`gameSettingData:${findSetting.data.id}`);
       await this.redisService.del(
         `gameSettingData:user:${findSetting.data.user_id}`,
       );
@@ -191,8 +190,7 @@ export class GameSettingService {
 
       //remove data from redis
       await this.redisService.del(`gameSettfromgData:${findSetting.data.id}`);
-
-      //remove data in redis
+      await this.redisService.del(`gameSettingData:${findSetting.data.id}`);
       await this.redisService.del(
         `gameSettingData:user:${findSetting.data.user_id}`,
       );

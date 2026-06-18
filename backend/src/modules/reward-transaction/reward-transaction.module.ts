@@ -7,12 +7,14 @@ import {
   RewardTrnxSchema,
 } from './schemas/reward-transaction.schema';
 import { RewardTrxnRepository } from './repositories/reward-transaction.repository';
+import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: RewardTrnx.name, schema: RewardTrnxSchema },
     ]),
+    RedisModule,
   ],
   controllers: [RewardTransactionController],
   providers: [RewardTransactionService, RewardTrxnRepository],

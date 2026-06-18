@@ -6,10 +6,14 @@ import {
   UpdateRewardTrxnDto,
 } from './dto/reward-transaction.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class RewardTransactionService {
-  constructor(private readonly rewardTrxnRepo: RewardTrxnRepository) {}
+  constructor(
+    private readonly rewardTrxnRepo: RewardTrxnRepository,
+    private readonly redisService: RedisService,
+  ) {}
 
   async findById(id: string) {
     try {
@@ -47,6 +51,16 @@ export class RewardTransactionService {
 
       const updated = await this.rewardTrxnRepo.update(id, updateRewardTrxnDto);
 
+      //remove data from redis
+      await this.redisService.del(`rewardTrxnData:${id}`);
+      await this.redisService.delPattern(`playerInventoryData:*`);
+      await this.redisService.del(
+        `playerInventoryData:user:full:${updated.user_id}`,
+      );
+      await this.redisService.del(
+        `playerInventoryData:user:${updated.user_id}`,
+      );
+
       return updated;
     } catch (error) {
       console.log(error);
@@ -59,6 +73,16 @@ export class RewardTransactionService {
       await this.findById(id);
 
       const deleted = await this.rewardTrxnRepo.delete(id);
+
+      //remove data from redis
+      await this.redisService.del(`rewardTrxnData:${id}`);
+      await this.redisService.delPattern(`playerInventoryData:*`);
+      await this.redisService.del(
+        `playerInventoryData:user:full:${deleted.user_id}`,
+      );
+      await this.redisService.del(
+        `playerInventoryData:user:${deleted.user_id}`,
+      );
 
       return deleted;
     } catch (error) {
