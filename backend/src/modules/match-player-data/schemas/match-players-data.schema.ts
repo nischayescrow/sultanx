@@ -42,6 +42,9 @@ export class MatchPlayerData {
   @Prop({ type: Number, enum: RoomType })
   room_type: RoomType;
 
+  @Prop({ type: Boolean, default: false })
+  isPrivateRoom: boolean;
+
   @Prop({
     type: Boolean,
     required: true,
