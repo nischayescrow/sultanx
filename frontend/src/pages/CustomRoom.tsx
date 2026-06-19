@@ -526,11 +526,11 @@ const CustomRoom = () => {
           <div className="relative">
             <input
               type="text"
-              value={searchText}
+              value={searchText ?? ""}
               onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                 setSearchText(event.target.value)
               }
-              className=" border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
+              className="border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
               placeholder="Search for room id/match id/user id..."
             />
 
