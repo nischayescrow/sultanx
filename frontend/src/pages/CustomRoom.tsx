@@ -373,8 +373,8 @@ const CustomRoom = () => {
   const searchRoom = async (text?: string) => {
     setLoading(true);
     const getAllRes = await searchRooms({
-      limit: paginationModel.pageSize,
-      page: paginationModel.page,
+      limit: 20,
+      page: 0,
       text: text && text.length > 1 ? text : undefined,
       ...filters,
     });
