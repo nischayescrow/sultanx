@@ -372,6 +372,10 @@ const CustomRoom = () => {
   // <==================== GetAllUsers OR SearchUser ====================>
   const searchRoom = async (text?: string) => {
     setLoading(true);
+    setPaginationModel({
+      page: 0,
+      pageSize: 20,
+    });
     const getAllRes = await searchRooms({
       limit: 20,
       page: 0,
