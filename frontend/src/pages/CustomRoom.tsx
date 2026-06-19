@@ -372,13 +372,9 @@ const CustomRoom = () => {
   // <==================== GetAllUsers OR SearchUser ====================>
   const searchRoom = async (text?: string) => {
     setLoading(true);
-    setPaginationModel({
-      page: 0,
-      pageSize: 20,
-    });
     const getAllRes = await searchRooms({
-      limit: 20,
-      page: 0,
+      limit: paginationModel.pageSize,
+      page: paginationModel.page,
       text: text && text.length > 1 ? text : undefined,
       ...filters,
     });
@@ -387,7 +383,7 @@ const CustomRoom = () => {
       setLoading(false);
     }, 300);
 
-    console.log("getAllRes: ", getAllRes);
+    // console.log("getAllRes: ", getAllRes);
 
     if (getAllRes) {
       setTotalRooms(getAllRes.data.total);
@@ -428,10 +424,13 @@ const CustomRoom = () => {
 
   useEffect(() => {
     handleSearch(searchText);
-  }, [paginationModel, searchText]);
+  }, [paginationModel, searchText, filters]);
 
   useEffect(() => {
-    handleSearch(searchText);
+    setPaginationModel({
+      page: 0,
+      pageSize: 20,
+    });
   }, [filters]);
 
   return (
