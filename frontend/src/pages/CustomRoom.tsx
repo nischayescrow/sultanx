@@ -459,7 +459,7 @@ const CustomRoom = () => {
                   if (
                     filters.endDate &&
                     newValue &&
-                    dayjs(newValue).toDate().getTime() >=
+                    dayjs(newValue).toDate().getTime() >
                       new Date(filters.endDate).getTime()
                   ) {
                     toast.error("Start date must be smaller then end date!");
@@ -489,7 +489,7 @@ const CustomRoom = () => {
                   if (
                     filters.startDate &&
                     newValue &&
-                    dayjs(newValue).toDate().getTime() <=
+                    dayjs(newValue).toDate().getTime() <
                       new Date(filters.startDate).getTime()
                   ) {
                     toast.error("End date must be bigger then start date!");
