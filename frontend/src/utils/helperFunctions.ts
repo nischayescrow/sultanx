@@ -2,30 +2,37 @@ import dayjs from "dayjs";
 import utc from "dayjs/plugin/utc";
 dayjs.extend(utc);
 
-export function FormateDateFull(dt: Date) {
-  if (!dt) return null;
+export function FormateDate(
+  dt: Date,
+  format?: "DD/MM/YYYY" | "YYYY/MM/DD" | "DD-MM-YYYY" | "FULL_DATE_STRING",
+): string {
+  if (!dt) return new Date(dt).toLocaleString();
 
-  const date = new Date(dt);
+  const iDate = new Date(dt);
 
-  const monthDate = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear());
-  const hours = String(date.getHours()).padStart(2, "0");
-  const minutes = String(date.getMinutes()).padStart(2, "0");
+  const date = String(iDate.getDate()).padStart(2, "0");
+  const month = String(iDate.getMonth() + 1).padStart(2, "0");
+  const year = String(iDate.getFullYear());
+  const hours = String(iDate.getHours()).padStart(2, "0");
+  const minutes = String(iDate.getMinutes()).padStart(2, "0");
 
-  return `${monthDate}-${month}-${year} ${hours}:${minutes} ${parseInt(hours) < 12 ? "AM" : "PM"}`;
-}
-
-export function FormateDate(dt: Date) {
-  if (!dt) return null;
-
-  const date = new Date(dt);
-
-  const monthDate = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear());
-
-  return `${monthDate}-${month}-${year}`;
+  switch (format) {
+    case "DD/MM/YYYY": {
+      return `${date}/${month}/${year}`;
+    }
+    case "YYYY/MM/DD": {
+      return `${year}/${month}/${date}`;
+    }
+    case "DD-MM-YYYY": {
+      return `${date}-${month}-${year}`;
+    }
+    case "FULL_DATE_STRING": {
+      return `${date}-${month}-${year} ${hours}:${minutes} ${parseInt(hours) < 12 ? "AM" : "PM"}`;
+    }
+    default: {
+      return new Date(dt).toLocaleString();
+    }
+  }
 }
 
 export function CapitalizeIt(str: string) {
@@ -39,4 +46,14 @@ export function SetUTCAtStart(date: string | Date) {
     .startOf("day")
     .utc()
     .toDate();
+}
+
+export function ConvertSeconds(s: number) {
+  if (!s || s < 0) return "00:00:00";
+
+  const hours = String(Math.floor(s / 3600)).padStart(2, "0");
+  const minutes = String(Math.floor((s % 3600) / 60)).padStart(2, "0");
+  const seconds = String(Math.floor(s % 60)).padStart(2, "0");
+
+  return `${hours}:${minutes}:${seconds}`;
 }

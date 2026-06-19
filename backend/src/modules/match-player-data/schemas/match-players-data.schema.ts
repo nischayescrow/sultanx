@@ -42,6 +42,9 @@ export class MatchPlayerData {
   @Prop({ type: Number, enum: RoomType })
   room_type: RoomType;
 
+  @Prop({ type: Boolean, default: false })
+  isPrivateRoom: boolean;
+
   @Prop({
     type: Boolean,
     required: true,
@@ -102,7 +105,7 @@ export class MatchPlayerData {
     enum: DoNotFinishReason,
     default: DoNotFinishReason.NONE,
   })
-  dnf_reason: DoNotFinishReason;
+  dnf_reason: number;
 
   @Prop({ type: Number, required: true, default: 0 })
   xp: number;

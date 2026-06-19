@@ -24,6 +24,10 @@ export class CreateMatchPlayerDataDto {
   @IsEnum(RoomType)
   room_type?: RoomType;
 
+  @IsOptional()
+  @IsBoolean()
+  isPrivateRoom?: boolean;
+
   @IsNotEmpty()
   @IsBoolean()
   is_master: boolean;

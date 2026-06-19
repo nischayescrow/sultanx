@@ -1,68 +1,51 @@
-import MenuItem from "@mui/material/MenuItem";
-import toast from "react-hot-toast";
-import { FiPlus } from "react-icons/fi";
-import { LuFilter } from "react-icons/lu";
+import { LuRefreshCcw } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
 import { useEffect, useRef, useState } from "react";
 import BlockLoader from "../components/common/loader/BlockLoader";
-import Button from "@mui/material/Button";
-import TextField from "@mui/material/TextField";
-import { Controller, useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import CircularProgress from "@mui/material/CircularProgress";
-import MyDialog from "../components/ui/MyDialog";
-import ActionButtons from "../components/ui/ActionButtons";
-import InputLabel from "@mui/material/InputLabel";
-import FormControl from "@mui/material/FormControl";
-import Select from "@mui/material/Select";
 import { PaginationOption } from "../components/common/Constants";
-import { searchRewardDocs } from "../features/reward/services/reward.service";
-import {
-  addRank,
-  deleteRank,
-  editRank,
-  fetchRankById,
-  searchRanks,
-} from "../features/playerrank/services/playerrank.service";
-import {
-  AddRankSchema,
-  EditRankSchema,
-  type AddRankSchemaType,
-} from "../features/playerrank/schemas/playerrank.schema";
-import TranslationsBox from "../components/ui/TranslationsBox";
-import type {
-  PlayerRankDoc,
-  PlayerRankFullDoc,
-} from "../features/playerrank/playerrank.type";
+import { ConvertSeconds, FormateDate } from "../utils/helperFunctions";
+import { searchRooms } from "../features/custom-room/services/custom-room.service";
+import type { CustomRoomDocType } from "../features/custom-room/custom-room.type";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import { DatePicker } from "@mui/x-date-pickers/DatePicker";
+import FormControl from "@mui/material/FormControl";
+import InputLabel from "@mui/material/InputLabel";
+import Select from "@mui/material/Select";
+import MenuItem from "@mui/material/MenuItem";
+import dayjs from "dayjs";
+import utc from "dayjs/plugin/utc";
+import { fetchAllMode } from "../features/gamemode/services/gameMode.service";
+import toast from "react-hot-toast";
+
+dayjs.extend(utc);
 
 const CustomRoom = () => {
   let debounceTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
-  const [adding, setAdding] = useState(false);
-  const [fetching, setFetching] = useState(false);
-  const [searchText, setSearchText] = useState("");
-  const [totalRanks, setTotalRanks] = useState<number>(0);
+  const [searchText, setSearchText] = useState<string | undefined>(undefined);
+  const [totalRooms, setTotalRooms] = useState<number>(0);
   const [paginationModel, setPaginationModel] = useState({
     page: 0,
     pageSize: 20,
   });
-  const [ranks, setRanks] = useState<PlayerRankDoc[]>([]);
-  const [reward, setReward] = useState<string | null>(null);
-  const [addDialog, setAddDialog] = useState(false);
-  const [editDialog, setEditDialog] = useState<{
-    status: boolean;
-    actionType: "view" | "edit" | "delete" | null;
-    id: string | null;
-  }>({
-    status: false,
-    actionType: null,
-    id: null,
-  });
-  const [fetchedDoc, setFetchedDoc] = useState<PlayerRankFullDoc | null>(null);
+  const [rooms, setRooms] = useState<CustomRoomDocType[]>([]);
+  const [filters, setFilters] = useState<Record<string, any>>({});
+  const [gameModes, setGameModes] = useState<{ id: string; name: string }[]>(
+    [],
+  );
 
   const columns: GridColDef[] = [
+    {
+      field: "id",
+      headerName: "Id",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
     {
       field: "room_id",
       headerName: "Room Id",
@@ -73,47 +56,302 @@ const CustomRoom = () => {
     },
     {
       field: "room_type",
-      headerName: "Rank",
+      headerName: "Room Type",
       type: "number",
       headerAlign: "left",
       align: "left",
-      width: 100,
+      width: 150,
+      renderCell: ({ value }) => (
+        <p>
+          {value === 0 && "ONLINE ROOM"}
+          {value === 1 && "CREATED ROOM"}
+          {value === 2 && "JOIN ROOM"}
+          {value === 3 && "TRAINING"}
+        </p>
+      ),
     },
     {
-      field: "xpToRank",
-      headerName: "XP to Rank",
+      field: "room_status",
+      headerName: "Room status",
       type: "number",
+      headerAlign: "center",
+      width: 130,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value === 0 && (
+            <p className="max-h-6 px-4 bg-blue-100 flex items-center justify-center rounded-sm">
+              <span className="text-blue-600 font-semibold">OPEN</span>
+            </p>
+          )}
+          {value === 1 && (
+            <p className="max-h-6 px-4 bg-red-100 flex items-center justify-center rounded-sm">
+              <span className="text-red-600 font-semibold">CLOSED</span>
+            </p>
+          )}
+          {value === 2 && (
+            <p className="max-h-6 px-4 bg-purple-100 flex items-center justify-center rounded-sm">
+              <span className="text-purple-600 font-semibold">ABORTED</span>
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      field: "isPrivateRoom",
+      headerName: "Is Private Room",
       headerAlign: "left",
       align: "left",
       width: 130,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value && (
+            <p className="max-h-6 px-4 bg-green-100 flex items-center justify-center rounded-sm">
+              <span className="text-green-600 font-semibold">Yes</span>
+            </p>
+          )}
+          {!value && (
+            <p className="max-h-6 px-4 bg-red-100 flex items-center justify-center rounded-sm">
+              <span className="text-red-600 font-semibold">No</span>
+            </p>
+          )}
+        </div>
+      ),
     },
     {
-      field: "displayName",
-      headerName: "Display Name",
+      field: "started_at",
+      headerName: "Start Date",
+      type: "string",
+      width: 180,
+      headerAlign: "left",
+      align: "left",
+      renderCell: (params) =>
+        `${new Date(params.value).toLocaleString("en-IN")}`,
+    },
+    {
+      field: "ended_at",
+      headerName: "End Date",
+      type: "string",
+      width: 180,
+      headerAlign: "left",
+      align: "left",
+      renderCell: (params) =>
+        `${new Date(params.value).toLocaleString("en-IN")}`,
+    },
+    {
+      field: "match_id",
+      headerName: "Match Id",
       type: "string",
       headerAlign: "left",
       align: "left",
       width: 210,
     },
     {
-      field: "reward_id",
-      headerName: "Reward id",
+      field: "game_mode_name",
+      headerName: "Game Mode",
       type: "string",
       headerAlign: "left",
       align: "left",
       width: 210,
     },
     {
-      field: "reward_name",
-      headerName: "Reward Name",
+      field: "user_id",
+      headerName: "User Id",
       type: "string",
       headerAlign: "left",
       align: "left",
       width: 210,
     },
     {
-      field: "quantity",
-      headerName: "Quantity",
+      field: "first_name",
+      headerName: "First name",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
+    {
+      field: "last_name",
+      headerName: "Last name",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
+    {
+      field: "position",
+      headerName: "Position",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 80,
+    },
+    {
+      field: "finished",
+      headerName: "Finished",
+      headerAlign: "left",
+      align: "left",
+      width: 130,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value && (
+            <p className="max-h-6 px-4 bg-green-100 flex items-center justify-center rounded-sm">
+              <span className="text-green-600 font-semibold">Yes</span>
+            </p>
+          )}
+          {!value && (
+            <p className="max-h-6 px-4 bg-red-100 flex items-center justify-center rounded-sm">
+              <span className="text-red-600 font-semibold">No</span>
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      field: "finish_time_ms",
+      headerName: "Play Time",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 120,
+      renderCell: ({ value }) => <p className="">{ConvertSeconds(value)}</p>,
+    },
+    {
+      field: "car_id",
+      headerName: "User Id",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
+    {
+      field: "xp",
+      headerName: "XP",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 80,
+    },
+    {
+      field: "coins",
+      headerName: "Coins",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 80,
+    },
+    {
+      field: "drift_score",
+      headerName: "Drift score",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 120,
+    },
+    {
+      field: "is_master",
+      headerName: "Is Master",
+      headerAlign: "left",
+      align: "left",
+      width: 80,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value && (
+            <p className="max-h-6 px-4 bg-green-100 flex items-center justify-center rounded-sm">
+              <span className="text-green-600 font-semibold">Yes</span>
+            </p>
+          )}
+          {!value && (
+            <p className="max-h-6 px-4 bg-red-100 flex items-center justify-center rounded-sm">
+              <span className="text-red-600 font-semibold">No</span>
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      field: "stayTop2",
+      headerName: "Stay In Top 2",
+      headerAlign: "left",
+      align: "left",
+      width: 100,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value && (
+            <p className="max-h-6 px-4 bg-green-100 flex items-center justify-center rounded-sm">
+              <span className="text-green-600 font-semibold">Yes</span>
+            </p>
+          )}
+          {!value && (
+            <p className="max-h-6 px-4 bg-red-100 flex items-center justify-center rounded-sm">
+              <span className="text-red-600 font-semibold">No</span>
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      field: "photoSnaps",
+      headerName: "Photo Snap",
+      headerAlign: "left",
+      align: "left",
+      width: 100,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value && (
+            <p className="max-h-6 px-4 bg-green-100 flex items-center justify-center rounded-sm">
+              <span className="text-green-600 font-semibold">Yes</span>
+            </p>
+          )}
+          {!value && (
+            <p className="max-h-6 px-4 bg-red-100 flex items-center justify-center rounded-sm">
+              <span className="text-red-600 font-semibold">No</span>
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      field: "microChlWon",
+      headerName: "Micro Challenges Won",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 200,
+    },
+    {
+      field: "dnf_reason",
+      headerName: "Do not finish Reason",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 180,
+      renderCell: ({ value }) => (
+        <p className="text-red-600">
+          {value === 0 && "NONE"}
+          {value === 1 && "DISCONNECTED"}
+          {value === 2 && "ABORTED"}
+        </p>
+      ),
+    },
+    {
+      field: "top_speed",
+      headerName: "Top speed",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 120,
+    },
+    {
+      field: "nitro_usage",
+      headerName: "Nitro usage",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 120,
+    },
+    {
+      field: "crashes",
+      headerName: "Crashes",
       type: "number",
       headerAlign: "left",
       align: "left",
@@ -129,61 +367,17 @@ const CustomRoom = () => {
       renderCell: (params) =>
         `${new Date(params.value).toLocaleString("en-IN")}`,
     },
-    {
-      field: "updatedAt",
-      headerName: "Updated At",
-      type: "string",
-      width: 180,
-      headerAlign: "left",
-      align: "left",
-      renderCell: (params) =>
-        `${new Date(params.value).toLocaleString("en-IN")}`,
-    },
-    {
-      field: "status",
-      headerName: "Level status",
-      type: "number",
-      width: 130,
-      headerAlign: "center",
-      align: "center",
-      renderCell: ({ value }) => (
-        <>
-          {value === 0 && (
-            <p className="text-slate-500 font-semibold">Not Active</p>
-          )}
-
-          {value === 1 && (
-            <p className="text-green-600 font-semibold">Active</p>
-          )}
-
-          {value === 2 && (
-            <p className="text-orange-600 font-semibold">Deleted</p>
-          )}
-        </>
-      ),
-    },
-    {
-      field: "actions",
-      headerName: "Actions",
-      width: 70,
-      headerAlign: "center",
-      align: "center",
-      sortable: false,
-      filterable: false,
-      renderCell: (params) => {
-        return <ActionButtons rowId={params.row.id} method={setEditDialog} />;
-      },
-    },
   ];
 
   // <==================== GetAllUsers OR SearchUser ====================>
-  const searchRank = async (text: string = "") => {
+  const searchRoom = async (text?: string) => {
     setLoading(true);
-    const getAllRes = await searchRanks(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    const getAllRes = await searchRooms({
+      limit: paginationModel.pageSize,
+      page: paginationModel.page,
+      text: text && text.length > 1 ? text : undefined,
+      ...filters,
+    });
 
     setTimeout(() => {
       setLoading(false);
@@ -192,10 +386,10 @@ const CustomRoom = () => {
     console.log("getAllRes: ", getAllRes);
 
     if (getAllRes) {
-      setTotalRanks(getAllRes.data.total);
-      setRanks(getAllRes.data.data);
+      setTotalRooms(getAllRes.data.total);
+      setRooms(getAllRes.data.data);
     } else {
-      setRanks([]);
+      setRooms([]);
     }
   };
 
@@ -203,192 +397,38 @@ const CustomRoom = () => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
 
     debounceTimerRef.current = setTimeout(async () => {
-      await searchRank(text);
+      await searchRoom(text);
     }, 500);
   };
+
+  const handleRefresh = async () => {
+    await searchRoom(searchText);
+  };
+
+  const fetchGameModes = async () => {
+    const modeRes = await fetchAllMode(10, 0);
+
+    if (modeRes && modeRes.data.data) {
+      const modeArr = modeRes.data.data.map((md: Record<string, string>) => ({
+        id: md.id,
+        name: md.name,
+      }));
+
+      setGameModes(modeArr);
+    }
+  };
+
+  useEffect(() => {
+    fetchGameModes();
+  }, []);
 
   useEffect(() => {
     handleSearch(searchText);
   }, [paginationModel, searchText]);
 
-  // <==================== Add user ====================>
-  // let {
-  //   control: addRankControl,
-  //   handleSubmit: addRankSubmit,
-  //   watch: addRankWatch,
-  //   reset: addRankReset,
-  //   formState: { errors: addRankError },
-  // } = useForm({
-  //   resolver: zodResolver(AddRankSchema),
-  //   defaultValues: {
-  //     rank: 0,
-  //     xpToRank: 0,
-  //     displayName: "",
-  //     reward_id: "",
-  //   },
-  // });
-
-  // const watchRewardInAddForm = addRankWatch("reward_id");
-
-  // const fetchReward = async (reward_id: string) => {
-  //   console.log("reward_id: ", reward_id);
-
-  //   if (reward_id) {
-  //     const fetchReward = await searchRewardDocs(reward_id, 10, 0);
-
-  //     if (fetchReward?.data.data[0]) {
-  //       setReward(
-  //         fetchReward?.data.data[0].item_name ??
-  //           fetchReward?.data.data[0].currency_name,
-  //       );
-  //     }
-  //   }
-  // };
-
-  // useEffect(() => {
-  //   console.log(watchRewardInAddForm);
-  //   fetchReward(watchRewardInAddForm);
-  // }, [watchRewardInAddForm]);
-
-  // const openAddDialog = () => {
-  //   setAddDialog(true);
-  // };
-
-  // const closeAddDialog = () => {
-  //   if (!adding) {
-  //     setAddDialog(false);
-  //     addRankReset();
-  //     setReward(null);
-  //   }
-  // };
-
-  // const handleAddRank = async (data: AddRankSchemaType) => {
-  //   console.log(data);
-  //   setAdding(true);
-  //   const addLevelRes = await addRank(data);
-  //   setTimeout(() => {
-  //     setAdding(false);
-
-  //     console.log(addLevelRes);
-
-  //     if (addLevelRes && addLevelRes.status === 201) {
-  //       toast.success(addLevelRes.data.message);
-  //       handleSearch(searchText);
-  //       closeAddDialog();
-  //     }
-  //   }, 300);
-  // };
-
-  // // <==================== Edit Mode ====================>
-  // let {
-  //   control: editRankControl,
-  //   handleSubmit: editRankSubmit,
-  //   reset: editRankReset,
-  //   watch: editRankWatch,
-  //   setValue: editRankSetVal,
-  //   formState: { errors: editRankError },
-  // } = useForm({
-  //   resolver: zodResolver(EditRankSchema),
-  //   defaultValues: {
-  //     rank: 0,
-  //     xpToRank: 0,
-  //     displayName: "",
-  //     reward_id: "",
-  //     status: "",
-  //   },
-  // });
-
-  // const watchRewardInEditForm = editRankWatch("reward_id");
-
-  // const openEditDialog = async (rank_id: string) => {
-  //   console.log("rank_id: ", rank_id);
-  //   setFetching(true);
-  //   if (rank_id) {
-  //     const fetchRank = await fetchRankById(rank_id);
-
-  //     console.log("fetchRank: ", fetchRank);
-  //     if (fetchRank && fetchRank.data.data) {
-  //       setFetchedDoc(fetchRank.data.data);
-  //       editRankSetVal("rank", fetchRank.data.data.rank);
-  //       editRankSetVal("xpToRank", fetchRank.data.data.xpToRank);
-  //       editRankSetVal("displayName", fetchRank.data.data.displayName.en);
-  //       editRankSetVal("reward_id", fetchRank.data.data.reward_id);
-  //       editRankSetVal("status", fetchRank.data.data.status);
-  //     }
-  //   }
-  //   setFetching(false);
-  // };
-
-  // useEffect(() => {
-  //   console.log(watchRewardInEditForm);
-  //   if (watchRewardInEditForm) fetchReward(watchRewardInEditForm);
-  // }, [watchRewardInEditForm]);
-
-  // const closeEditDialog = () => {
-  //   if (!adding) {
-  //     setEditDialog({
-  //       status: false,
-  //       actionType: null,
-  //       id: null,
-  //     });
-  //     editRankReset();
-  //     setReward(null);
-  //   }
-  // };
-
-  // const handleSaveRank = async (data: any) => {
-  //   if (!editDialog.id) {
-  //     toast.error("Rank id do not found!");
-  //     throw new Error("Rank id do not found!");
-  //   }
-
-  //   console.log(data);
-  //   setAdding(true);
-  //   const editRankRes = await editRank(editDialog.id, data);
-  //   setAdding(false);
-
-  //   console.log(editRankRes);
-
-  //   if (editRankRes && editRankRes.status === 200) {
-  //     toast.success(editRankRes.data.message);
-  //     handleSearch(searchText);
-  //     closeEditDialog();
-  //   }
-  // };
-
-  // // <==================== Delete user ====================>
-  // const handleDeleteRank = async () => {
-  //   if (!editDialog.id) {
-  //     toast.error("Rank id do not found!");
-  //     throw new Error("Rank id do not found!");
-  //   }
-
-  //   setAdding(true);
-  //   const delRankRes = await deleteRank(editDialog.id);
-  //   setAdding(false);
-
-  //   console.log(delRankRes);
-
-  //   if (delRankRes && delRankRes.status === 200) {
-  //     toast.success(delRankRes.data.message);
-  //     handleSearch(searchText);
-  //     closeEditDialog();
-  //   }
-  // };
-
-  // useEffect(() => {
-  //   if (editDialog && editDialog.status && editDialog.id) {
-  //     switch (editDialog.actionType) {
-  //       case "edit": {
-  //         openEditDialog(editDialog.id);
-  //         break;
-  //       }
-  //       case "delete": {
-  //         break;
-  //       }
-  //     }
-  //   }
-  // }, [editDialog]);
+  useEffect(() => {
+    handleSearch(searchText);
+  }, [filters]);
 
   return (
     <div className="flex-1 flex flex-col">
@@ -405,36 +445,242 @@ const CustomRoom = () => {
         </div>
 
         <div className="flex items-center gap-3">
+          {/* Start Date picker */}
+          <div className="max-w-45">
+            <LocalizationProvider dateAdapter={AdapterDayjs}>
+              <DatePicker
+                value={filters.startDate ? dayjs(filters.startDate) : null}
+                format="DD/MM/YYYY"
+                label="Start date"
+                onChange={(newValue) => {
+                  if (
+                    filters.endDate &&
+                    newValue &&
+                    dayjs(newValue).toDate().getTime() >=
+                      new Date(filters.endDate).getTime()
+                  ) {
+                    toast.error("Start date must be smaller then end date!");
+                    return;
+                  }
+
+                  setFilters((prev) => ({
+                    ...prev,
+                    startDate: FormateDate(
+                      dayjs(newValue).toDate(),
+                      "YYYY/MM/DD",
+                    ),
+                  }));
+                }}
+              />
+            </LocalizationProvider>
+          </div>
+
+          {/* End Date picker */}
+          <div className="max-w-45">
+            <LocalizationProvider dateAdapter={AdapterDayjs}>
+              <DatePicker
+                value={filters.endDate ? dayjs(filters.endDate) : null}
+                format="DD/MM/YYYY"
+                label="End date"
+                onChange={(newValue) => {
+                  if (
+                    filters.startDate &&
+                    newValue &&
+                    dayjs(newValue).toDate().getTime() <=
+                      new Date(filters.startDate).getTime()
+                  ) {
+                    toast.error("End date must be bigger then start date!");
+                    return;
+                  }
+
+                  setFilters((prev) => ({
+                    ...prev,
+                    endDate: FormateDate(
+                      dayjs(newValue).toDate(),
+                      "YYYY/MM/DD",
+                    ),
+                  }));
+                }}
+              />
+            </LocalizationProvider>
+          </div>
+
           <button
             type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white flex items-center gap-1 text-lg"
+            onClick={handleRefresh}
           >
-            <LuFilter />
-            <span>Filter</span>
+            <LuRefreshCcw />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
       {/* Room Table */}
       <div className={`flex-1 flex flex-col px-6 pb-6`}>
-        {/* Search room.. */}
-        <div className="relative m-4 ms-0">
-          <input
-            type="text"
-            value={searchText}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-              setSearchText(event.target.value)
-            }
-            className=" border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
-            placeholder="Search for room id/match id/user id..."
-          />
+        <div className="">
+          {/* Search room.. */}
+          <div className="relative">
+            <input
+              type="text"
+              value={searchText}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                setSearchText(event.target.value)
+              }
+              className=" border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
+              placeholder="Search for room id/match id/user id..."
+            />
 
-          <button
-            type="button"
-            className="h-full px-2.5 rounded-sm absolute left-0 top-1/2 -translate-y-1/2 cursor-pointer hover:scale-105"
-          >
-            <IoSearch className="text-lg" />
-          </button>
+            <button
+              type="button"
+              className="h-full px-2.5 rounded-sm absolute left-0 top-1/2 -translate-y-1/2 cursor-pointer hover:scale-105"
+            >
+              <IoSearch className="text-lg" />
+            </button>
+          </div>
+
+          <div className="flex justify-between items-center gap-x-5 my-5">
+            <div className="flex gap-x-5">
+              {/* Game mode select */}
+              <div className="min-w-45">
+                <FormControl fullWidth>
+                  <InputLabel id="game-mode-select-label">Game Mode</InputLabel>
+                  <Select
+                    size="small"
+                    labelId="game-mode-select-label"
+                    id="game-mode-select"
+                    label="Game Mode"
+                    value={filters.gameMode ?? "all"}
+                    onChange={(newValue) => {
+                      setFilters((prev) => ({
+                        ...prev,
+                        gameMode: newValue.target.value,
+                      }));
+                    }}
+                  >
+                    <MenuItem value={"all"}>All</MenuItem>
+                    {gameModes.map((mode) => (
+                      <MenuItem value={mode.id}>{mode.name}</MenuItem>
+                    ))}
+                  </Select>
+                </FormControl>
+              </div>
+
+              {/* Room status select */}
+              <div className="min-w-36">
+                <FormControl fullWidth>
+                  <InputLabel id="room-status-select-label">
+                    Room Status
+                  </InputLabel>
+                  <Select
+                    size="small"
+                    labelId="room-status-select-label"
+                    id="room-status-select"
+                    label="Room status"
+                    value={filters.status ?? "all"}
+                    onChange={(newValue) => {
+                      setFilters((prev) => ({
+                        ...prev,
+                        status: newValue.target.value,
+                      }));
+                    }}
+                  >
+                    <MenuItem value={"all"}>All</MenuItem>
+                    <MenuItem value={0}>Open</MenuItem>
+                    <MenuItem value={1}>Closed</MenuItem>
+                    <MenuItem value={2}>Aborted</MenuItem>
+                  </Select>
+                </FormControl>
+              </div>
+
+              {/* Room type select */}
+              <div className="min-w-45">
+                <FormControl fullWidth>
+                  <InputLabel id="room-type-select-label">Room Type</InputLabel>
+                  <Select
+                    size="small"
+                    labelId="room-type-select-label"
+                    id="room-type-select"
+                    label="Room type"
+                    value={filters.roomType ?? "all"}
+                    onChange={(newValue) => {
+                      setFilters((prev) => ({
+                        ...prev,
+                        roomType: newValue.target.value,
+                      }));
+                    }}
+                  >
+                    <MenuItem value={"all"}>All</MenuItem>
+                    <MenuItem value={0}>Online Room</MenuItem>
+                    <MenuItem value={1}>Created Room</MenuItem>
+                    <MenuItem value={2}>Joined Room</MenuItem>
+                    <MenuItem value={3}>Training</MenuItem>
+                  </Select>
+                </FormControl>
+              </div>
+
+              {/* Fininshed select */}
+              <div className="min-w-30">
+                <FormControl fullWidth>
+                  <InputLabel id="finished-select-label">Finished</InputLabel>
+                  <Select
+                    size="small"
+                    labelId="finished-select-label"
+                    id="finished-select"
+                    label="Finished"
+                    value={filters.finished ?? "all"}
+                    onChange={(newValue) => {
+                      setFilters((prev) => ({
+                        ...prev,
+                        finished: newValue.target.value,
+                      }));
+                    }}
+                  >
+                    <MenuItem value={"all"}>All</MenuItem>
+                    <MenuItem value={"true"}>Yes</MenuItem>
+                    <MenuItem value={"false"}>No</MenuItem>
+                  </Select>
+                </FormControl>
+              </div>
+
+              {/* Is Private Room */}
+              <div className="min-w-30">
+                <FormControl fullWidth>
+                  <InputLabel id="is-private-room-select-label">
+                    Is Private Room
+                  </InputLabel>
+                  <Select
+                    size="small"
+                    labelId="is-private-room-select-label"
+                    id="is-private-room-select"
+                    label="is-private-room"
+                    value={filters.isPrivateRoom ?? "all"}
+                    onChange={(newValue) => {
+                      setFilters((prev) => ({
+                        ...prev,
+                        isPrivateRoom: newValue.target.value,
+                      }));
+                    }}
+                  >
+                    <MenuItem value={"all"}>All</MenuItem>
+                    <MenuItem value={"true"}>Yes</MenuItem>
+                    <MenuItem value={"false"}>No</MenuItem>
+                  </Select>
+                </FormControl>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white text-lg"
+              onClick={() => {
+                setFilters({});
+                setSearchText(undefined);
+              }}
+            >
+              <span>Reset</span>
+            </button>
+          </div>
         </div>
 
         {/* Room Data grid */}
@@ -453,8 +699,8 @@ const CustomRoom = () => {
               }}
             >
               <DataGrid
-                rows={ranks}
-                rowCount={totalRanks}
+                rows={rooms}
+                rowCount={totalRooms}
                 columns={columns}
                 paginationMode="server"
                 paginationModel={paginationModel}
