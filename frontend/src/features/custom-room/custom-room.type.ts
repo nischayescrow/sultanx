@@ -1,9 +1,9 @@
 export interface CustomRoomDocType {
   id: string;
   room_id: string;
-  room_type: RoomType;
+  room_type: number;
   isPrivateRoom: boolean;
-  room_status: MatchStatus;
+  room_status: number;
   started_at: Date;
   ended_at: Date;
   match_id: string;
@@ -22,7 +22,7 @@ export interface CustomRoomDocType {
   stayTop2: boolean;
   photoSnaps: boolean;
   microChlWon: number;
-  dnf_reason: DoNotFinishReason;
+  dnf_reason: number;
   top_speed: number;
   nitro_usage: number;
   crashes: number;
