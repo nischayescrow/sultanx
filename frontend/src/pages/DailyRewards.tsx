@@ -36,7 +36,7 @@ import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
 import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { FaTrash, FaTrashAlt } from "react-icons/fa";
-import { FormateDate, FormateDateFull } from "../utils/helperFunctions";
+import { FormateDate } from "../utils/helperFunctions";
 import dayjs from "dayjs";
 import { PaginationOption } from "../components/common/Constants";
 import { FaCirclePlus } from "react-icons/fa6";
@@ -102,7 +102,7 @@ const DailyReward = () => {
       headerAlign: "left",
       align: "left",
       width: 120,
-      renderCell: (params) => `${FormateDate(params.value)}`,
+      renderCell: (params) => `${FormateDate(params.value, "DD-MM-YYYY")}`,
     },
     {
       field: "endDate",
@@ -111,9 +111,8 @@ const DailyReward = () => {
       headerAlign: "left",
       align: "left",
       width: 120,
-      renderCell: (params) => `${FormateDate(params.value)}`,
+      renderCell: (params) => `${FormateDate(params.value, "DD-MM-YYYY")}`,
     },
-
     {
       field: "rewards",
       headerName: "Rewards",
@@ -145,7 +144,8 @@ const DailyReward = () => {
       width: 180,
       headerAlign: "left",
       align: "left",
-      renderCell: (params) => `${FormateDateFull(params.value)}`,
+      renderCell: (params) =>
+        `${FormateDate(params.value, "FULL_DATE_STRING")}`,
     },
     {
       field: "updatedAt",
@@ -154,7 +154,8 @@ const DailyReward = () => {
       width: 180,
       headerAlign: "left",
       align: "left",
-      renderCell: (params) => `${FormateDateFull(params.value)}`,
+      renderCell: (params) =>
+        `${FormateDate(params.value, "FULL_DATE_STRING")}`,
     },
     {
       field: "actions",
