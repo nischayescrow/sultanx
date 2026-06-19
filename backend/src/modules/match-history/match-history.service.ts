@@ -167,6 +167,7 @@ export class MatchHistoryService {
       await this.matchPlayerDataService.create(user_id, {
         match_id: matchId,
         room_type: createMatchHistoryDto.room_type,
+        isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
         is_master: false,
         position: 0,
         stayTop2: false,

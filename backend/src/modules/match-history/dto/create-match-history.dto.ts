@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsDate,
   IsEnum,
   IsNotEmpty,
@@ -19,6 +20,10 @@ export class CreateMatchHistoryDto {
   @IsNotEmpty()
   @IsEnum(RoomType)
   room_type?: RoomType;
+
+  @IsOptional()
+  @IsBoolean()
+  isPrivateRoom?: boolean;
 
   @IsNotEmpty()
   @IsString()
