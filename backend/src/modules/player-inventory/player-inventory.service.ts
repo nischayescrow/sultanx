@@ -217,7 +217,7 @@ export class PlayerInventoryService {
 
       const findInvetory = await this.playerInvetoryRepo.findByUserId(id);
 
-      console.log('findById', findInvetory);
+      // console.log('findById', findInvetory);
 
       if (!findInvetory) {
         throw new NotFoundException('Player Inventory do not found!');
@@ -311,6 +311,8 @@ export class PlayerInventoryService {
           }
         }),
       );
+
+      console.log('data: ', data);
 
       //Store data in redis for 4 hr
       await this.redisService.set(
