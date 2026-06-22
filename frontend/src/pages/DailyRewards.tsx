@@ -486,22 +486,22 @@ const DailyReward = () => {
   const handleSaveReward = async (data: any) => {
     console.log(data);
 
-    // if (!editDialog.id) {
-    //   toast.error("Rreward id do not found!");
-    //   throw new Error("Rreward id do not found!");
-    // }
+    if (!editDialog.id) {
+      toast.error("Rreward id do not found!");
+      throw new Error("Rreward id do not found!");
+    }
 
-    // setAdding(true);
-    // const editLevelRes = await editReward(editDialog.id, data);
-    // setAdding(false);
+    setAdding(true);
+    const editLevelRes = await editReward(editDialog.id, data);
+    setAdding(false);
 
-    // // console.log(editLevelRes);
+    // console.log(editLevelRes);
 
-    // if (editLevelRes && editLevelRes.status === 200) {
-    //   toast.success(editLevelRes.data.message);
-    //   handleRewardSearch(searchText);
-    //   closeEditDialog();
-    // }
+    if (editLevelRes && editLevelRes.status === 200) {
+      toast.success(editLevelRes.data.message);
+      handleRewardSearch(searchText);
+      closeEditDialog();
+    }
   };
 
   const addNewRewardRow = () => {
