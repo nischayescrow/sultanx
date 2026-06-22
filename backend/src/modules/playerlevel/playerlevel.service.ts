@@ -12,9 +12,12 @@ import {
   PlayerLevelFullDocType,
 } from './types/playerLevel.type';
 import { UserService } from '../user/user.service';
-import { RewardService } from '../reward/reward.service';
-import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
-import { ItemType } from '../item/schemas/item.schema';
+import { RewardService } from '../gameData/gameData.service';
+import {
+  RewardCurrType,
+  RewardType,
+} from '../gameData/schemas/gameData.schema';
+import { ItemType } from '../assetData/schemas/item.schema';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';

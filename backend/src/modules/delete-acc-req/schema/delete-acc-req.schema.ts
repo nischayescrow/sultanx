@@ -1,4 +1,4 @@
-import { ItemType } from '@/modules/item/schemas/item.schema';
+import { ItemType } from '@/modules/assetData/schemas/item.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 

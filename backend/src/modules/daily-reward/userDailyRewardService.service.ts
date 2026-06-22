@@ -8,11 +8,14 @@ import { DailyRewardService } from './daily-reward.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
-import { RewardService } from '../reward/reward.service';
+import { RewardService } from '../gameData/gameData.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transaction.dto';
-import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
+import {
+  RewardCurrType,
+  RewardType,
+} from '../gameData/schemas/gameData.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import {
@@ -20,7 +23,7 @@ import {
   UserDailyBmpRewardsType,
   UserDailyRewardsType,
 } from './types/daily-reward.type';
-import { ItemType } from '../item/schemas/item.schema';
+import { ItemType } from '../assetData/schemas/item.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameLangauges } from '@/constants/Constants';

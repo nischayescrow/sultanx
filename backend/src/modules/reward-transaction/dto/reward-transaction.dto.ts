@@ -14,8 +14,8 @@ import { Type } from 'class-transformer';
 import {
   RewardCurrType,
   RewardType,
-} from '@/modules/reward/schemas/reward.schema';
-import { ItemRarity, ItemType } from '@/modules/item/schemas/item.schema';
+} from '@/modules/gameData/schemas/gameData.schema';
+import { ItemRarity, ItemType } from '@/modules/assetData/schemas/item.schema';
 import { RewardReason } from '../schemas/reward-transaction.schema';
 import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
 

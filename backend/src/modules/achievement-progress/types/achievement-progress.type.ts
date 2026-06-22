@@ -1,5 +1,5 @@
-import { ItemType } from '@/modules/item/schemas/item.schema';
-import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
+import { ItemType } from '@/modules/assetData/schemas/item.schema';
+import { RewardCurrType } from '@/modules/gameData/schemas/gameData.schema';
 import { AchmtProgressDoc } from '../schemas/achievement-progress.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 

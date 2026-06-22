@@ -1,4 +1,4 @@
-import { ItemType } from '@/modules/item/schemas/item.schema';
+import { ItemType } from '@/modules/assetData/schemas/item.schema';
 import {
   EquippedBadges,
   PlayerAsset,
@@ -7,7 +7,7 @@ import {
 } from '../schema/player-inventory.schema';
 import { Types } from 'mongoose';
 import { PlayerRank } from '@/modules/user/schemas/user.schema';
-import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
+import { RewardCurrType } from '@/modules/gameData/schemas/gameData.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
 export interface EquippedBadgesType {

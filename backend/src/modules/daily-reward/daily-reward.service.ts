@@ -23,7 +23,7 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { UpdateDailyRewardDto } from './dto/create-dailyReward.dto';
-import { RewardService } from '../reward/reward.service';
+import { RewardService } from '../gameData/gameData.service';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 @Injectable()

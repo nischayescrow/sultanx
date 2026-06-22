@@ -38,14 +38,14 @@ import { FeedbackQuestionModule } from './modules/feedback-question/feedback-que
 import { RankProgressModule } from './modules/rank-progress/rank-progress.module';
 import { LevelProgressModule } from './modules/level-progress/level-progress.module';
 import { AchievementProgressModule } from './modules/achievement-progress/achievement-progress.module';
-import { RewardModule } from './modules/reward/reward.module';
+import { RewardModule } from './modules/gameData/gameData.module';
 import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
-import { ItemModule } from './modules/item/item.module';
 import { validate } from './config/env/env.validation';
 import { I18nModule } from 'nestjs-i18n';
 import { LocalizationModule } from './modules/localization/localization.module';
 import { DeleteAccReqModule } from './modules/delete-acc-req/delete-acc-req.module';
 import path from 'path';
+import { AssetDataModule } from './modules/assetData/assetData.module';
 
 @Module({
   imports: [
@@ -101,7 +101,7 @@ import path from 'path';
     LevelProgressModule,
     AchievementProgressModule,
     RewardModule,
-    ItemModule,
+    AssetDataModule,
     RewardTransactionModule,
     LocalizationModule,
     DeleteAccReqModule,

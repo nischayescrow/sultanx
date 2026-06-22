@@ -34,7 +34,7 @@ import {
 } from './schema/player-inventory.schema';
 import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto copy';
-import { RewardService } from '../reward/reward.service';
+import { RewardService } from '../gameData/gameData.service';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';

@@ -1,8 +1,8 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { PlayerRankRepository } from './repository/player-rank.repository';
-import { RewardModule } from '../reward/reward.module';
-import { ItemModule } from '../item/item.module';
+import { RewardModule } from '../gameData/gameData.module';
+import { ItemModule } from '../assetData/item.module';
 import { PlayerRankService } from './player-rank.service';
 import { PlayerRankController } from './player-rank.controller';
 import { PlayerRankSchema } from './schemas/player-rank.schema';
@@ -23,7 +23,7 @@ import { LocalizationModule } from '../localization/localization.module';
     forwardRef(() => MatchPlayerDataModule),
     RedisModule,
     LocalizationModule,
-    RedisModule
+    RedisModule,
   ],
   controllers: [PlayerRankController],
   providers: [PlayerRankService, PlayerRankRepository],

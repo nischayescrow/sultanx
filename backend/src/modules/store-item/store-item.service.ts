@@ -1,6 +1,6 @@
 import { BadRequestException, Inject, Injectable } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
-import { ItemService } from '../item/item.service';
+import { ItemService } from '../assetData/item.service';
 import { StoreItemRepository } from './repositories/store-item.repository';
 import { StoreItemDocType } from './types/store-item.type';
 import { RedisService } from '../redis/redis.service';

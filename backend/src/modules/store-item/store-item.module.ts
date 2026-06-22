@@ -3,7 +3,7 @@ import { StoreItemService } from './store-item.service';
 import { StoreItemController } from './store-item.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { StoreItemRepository } from './repositories/store-item.repository';
-import { ItemModule } from '../item/item.module';
+import { ItemModule } from '../assetData/item.module';
 import { StoreItem, StoreItemSchema } from './schemas/store-item.schema';
 import { RedisModule } from '../redis/redis.module';
 
@@ -13,7 +13,7 @@ import { RedisModule } from '../redis/redis.module';
       { name: StoreItem.name, schema: StoreItemSchema },
     ]),
     ItemModule,
-    RedisModule
+    RedisModule,
   ],
   controllers: [StoreItemController],
   providers: [StoreItemService, StoreItemRepository],

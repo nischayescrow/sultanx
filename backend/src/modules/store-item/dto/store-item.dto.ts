@@ -10,7 +10,7 @@ import {
 import { PartialType } from '@nestjs/mapped-types';
 
 import { Type } from 'class-transformer';
-import { RewardType } from '@/modules/reward/schemas/reward.schema';
+import { RewardType } from '@/modules/gameData/schemas/gameData.schema';
 
 export class CreateRewardDto {
   @IsNotEmpty()

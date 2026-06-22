@@ -5,16 +5,16 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
-import { ItemRepository } from './repositories/item.repository';
-import { ItemDoc, ItemResDoc } from './types/item.type';
+import { AssetDataDoc, AssetDataResDoc } from './types/assetData.type';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { AssetDataRepository } from './repositories/assetData.repository';
 
 @Injectable()
-export class ItemService {
+export class AssetDataService {
   constructor(
-    private readonly itemRepo: ItemRepository,
+    private readonly assetDataRepo: AssetDataRepository,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
@@ -25,29 +25,30 @@ export class ItemService {
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid item id!');
+        throw new BadRequestException('Invalid asset id!');
       }
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
-        `itemData:${id}:lang${lang}`,
+        `assetData:${id}:lang${lang}`,
       );
 
       if (getDataFromRedis) {
         // console.log('From redis');
-        const data: ItemResDoc = JSON.parse(getDataFromRedis);
+        const data: AssetDataResDoc = JSON.parse(getDataFromRedis);
 
         return {
           data,
         };
       }
 
-      const findDoc = await this.itemRepo.findById(id);
+      const findDoc = await this.assetDataRepo.findById(id);
 
-      const data: ItemResDoc = {
+      const data: AssetDataResDoc = {
         id: findDoc.id,
-        name: await this.localService.translate(findDoc.name, lang),
-        type: findDoc.type,
+        assetName: await this.localService.translate(findDoc.assetName, lang),
+        assetType: findDoc.assetType,
+        assetId: findDoc.assetId,
         rarity: findDoc.rarity,
         description: await this.localService.translate(
           findDoc.description,
@@ -57,7 +58,7 @@ export class ItemService {
       };
 
       //Store data in redis for 4 hr
-      await this.redisService.set(`itemData:${id}:lang${lang}`, data);
+      await this.redisService.set(`assetData:${id}:lang${lang}`, data);
 
       return { data };
     } catch (error) {
@@ -66,7 +67,7 @@ export class ItemService {
     }
   }
 
-  async findByIdFullDoc(id: string): Promise<ItemDoc> {
+  async findByIdFullDoc(id: string): Promise<AssetDataDoc> {
     try {
       const isObjectId = isObjectIdOrHexString(id);
 
@@ -74,12 +75,13 @@ export class ItemService {
         throw new BadRequestException('Invalid item id!');
       }
 
-      const findDoc = await this.itemRepo.findById(id);
+      const findDoc = await this.assetDataRepo.findById(id);
 
-      const data: ItemDoc = {
+      const data: AssetDataDoc = {
         id: findDoc.id,
-        name: findDoc.name,
-        type: findDoc.type,
+        assetName: findDoc.assetName,
+        assetType: findDoc.assetType,
+        assetId: findDoc.assetId,
         rarity: findDoc.rarity,
         description: findDoc.description,
         isActive: findDoc.isActive,

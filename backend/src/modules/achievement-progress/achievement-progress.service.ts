@@ -25,12 +25,15 @@ import { AchmtProgressDoc } from './schemas/achievement-progress.schema';
 import { MatchPlayerDataDocument } from '../match-player-data/schemas/match-players-data.schema';
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
-import { RewardService } from '../reward/reward.service';
-import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
+import { RewardService } from '../gameData/gameData.service';
+import {
+  RewardCurrType,
+  RewardType,
+} from '../gameData/schemas/gameData.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { AchievementDocument } from '../achievement/schemas/achievement.schema';
-import { ItemType } from '../item/schemas/item.schema';
+import { ItemType } from '../assetData/schemas/item.schema';
 import { RedisService } from '../redis/redis.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 

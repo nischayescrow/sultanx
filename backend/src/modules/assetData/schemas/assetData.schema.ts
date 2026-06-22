@@ -2,7 +2,7 @@ import { LocalizedText } from '@/modules/localization/schema/localizedText.schem
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
-export enum ItemType {
+export enum AssetType {
   // player identity
   'CHARACTER' = 'character',
   'NAME_CARD' = 'name_card',
@@ -26,17 +26,23 @@ export enum ItemType {
   'HORN_SOUND' = 'horn_sound',
   'TIRE_SMOKE' = 'tire_smoke',
 
-  //other
+  //other assets
   'EMOTE_2D' = 'emote_2d',
   'POST_MATCH_STAMP' = 'post_match_stamp',
   'COMPANION' = 'companion',
   'STICKER_PACK' = 'sticker_pack',
 
-  //Combo
+  //Combo reward
   'COMBO' = 'combo',
+
+  //Currency
+  'CURRENCY' = 'currency',
+
+  //XP
+  'XP' = 'xp',
 }
 
-export enum ItemRarity {
+export enum AssetRarity {
   COMMON = 'common',
   RARE = 'rare',
   EPIC = 'epic',
@@ -45,21 +51,24 @@ export enum ItemRarity {
 }
 
 @Schema({
-  collection: 'items',
+  collection: 'assetData',
   timestamps: true,
 })
-export class Item {
+export class AssetData {
   @Prop({ type: LocalizedText, required: true })
-  name: LocalizedText;
+  assetName: LocalizedText;
 
-  @Prop({ type: String, enum: ItemType, required: true })
-  type: ItemType;
+  @Prop({ type: String, enum: AssetType, required: true })
+  assetType: AssetType;
+
+  @Prop({ type: Number, required: true })
+  assetId: number;
 
   @Prop({ type: LocalizedText, default: null })
   description: LocalizedText;
 
-  @Prop({ type: String, enum: ItemRarity, required: true })
-  rarity: ItemRarity;
+  @Prop({ type: String, enum: AssetRarity, required: true })
+  rarity: AssetRarity;
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;
@@ -68,5 +77,5 @@ export class Item {
   updatedAt: Date;
 }
 
-export type ItemDocument = HydratedDocument<Item>;
-export const ItemSchema = SchemaFactory.createForClass(Item);
+export type AssetDataDocument = HydratedDocument<AssetData>;
+export const AssetDataSchema = SchemaFactory.createForClass(AssetData);

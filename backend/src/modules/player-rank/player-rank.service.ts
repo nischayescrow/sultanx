@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { RewardService } from '../reward/reward.service';
+import { RewardService } from '../gameData/gameData.service';
 import { PlayerRankRepository } from './repository/player-rank.repository';
 import {
   PlayerRankConfigType,

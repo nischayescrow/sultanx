@@ -10,7 +10,7 @@ import { LevelProgressRepository } from './repositories/level-progress.repositor
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 import { UserModule } from '../user/user.module';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
-import { RewardModule } from '../reward/reward.module';
+import { RewardModule } from '../gameData/gameData.module';
 
 @Module({
   imports: [

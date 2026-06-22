@@ -13,8 +13,8 @@ import { Type } from 'class-transformer';
 import {
   RewardCurrType,
   RewardType,
-} from '@/modules/reward/schemas/reward.schema';
-import { ItemRarity, ItemType } from '@/modules/item/schemas/item.schema';
+} from '@/modules/gameData/schemas/gameData.schema';
+import { ItemRarity, ItemType } from '@/modules/assetData/schemas/item.schema';
 import { TrxnReason } from '../schemas/inventory-transaction.schema';
 
 export class CreateInventoryTrxnDto {

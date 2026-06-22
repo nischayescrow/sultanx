@@ -12,9 +12,9 @@ import {
   RewardProgressSchema,
 } from './schemas/reward-progress.schema';
 import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
-import { ItemModule } from '../item/item.module';
+import { ItemModule } from '../assetData/item.module';
 import { UserDailyRewardService } from './userDailyRewardService.service';
-import { RewardModule } from '../reward/reward.module';
+import { RewardModule } from '../gameData/gameData.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';

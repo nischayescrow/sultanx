@@ -1,8 +1,8 @@
-import { ItemRarity, ItemType } from '@/modules/item/schemas/item.schema';
+import { ItemRarity, ItemType } from '@/modules/assetData/schemas/item.schema';
 import {
   RewardCurrType,
   RewardType,
-} from '@/modules/reward/schemas/reward.schema';
+} from '@/modules/gameData/schemas/gameData.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 

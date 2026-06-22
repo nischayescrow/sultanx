@@ -1,9 +1,9 @@
 import {
   RewardCurrType,
   RewardType,
-} from '@/modules/reward/schemas/reward.schema';
+} from '@/modules/gameData/schemas/gameData.schema';
 import { RewardDay } from '../schemas/daily-reward.schema';
-import { ItemType } from '@/modules/item/schemas/item.schema';
+import { ItemType } from '@/modules/assetData/schemas/item.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import { Types } from 'mongoose';
 

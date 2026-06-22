@@ -18,13 +18,16 @@ import {
 } from './types/level-progress.type';
 import { UserService } from '../user/user.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
-import { RewardService } from '../reward/reward.service';
+import { RewardService } from '../gameData/gameData.service';
 import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transaction.dto';
-import { RewardCurrType, RewardType } from '../reward/schemas/reward.schema';
+import {
+  RewardCurrType,
+  RewardType,
+} from '../gameData/schemas/gameData.schema';
 import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UserDocType } from '../user/types/user.type';
-import { ItemRarity, ItemType } from '../item/schemas/item.schema';
+import { ItemRarity, ItemType } from '../assetData/schemas/item.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { LocalizedTextType } from '../localization/types/localized.type';
 
