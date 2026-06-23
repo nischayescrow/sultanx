@@ -11,25 +11,18 @@ import {
   CreateLevelProgressDto,
   UpdateLevelProgressDto,
 } from './dto/level-progress.dto';
-import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 import {
   LevelProgressDoc,
   LevelProgressPopUp,
 } from './types/level-progress.type';
 import { UserService } from '../user/user.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
-import { RewardService } from '../gameData/gameData.service';
-import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transaction.dto';
-import {
-  RewardCurrType,
-  RewardType,
-} from '../gameData/schemas/gameData.schema';
-import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
-import { removeUndefined } from '@/utils/helperFunctions';
-import { UserDocType } from '../user/types/user.type';
-import { ItemRarity, ItemType } from '../assetData/schemas/item.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
-import { LocalizedTextType } from '../localization/types/localized.type';
+import { GameDataService } from '../gameData/gameData.service';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
+import { GameDataSource } from '../gameData/schemas/gameData.schema';
+import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 
 @Injectable()
 export class LevelProgressService {
@@ -38,8 +31,8 @@ export class LevelProgressService {
     private readonly userService: UserService,
     private readonly levelProgressRepo: LevelProgressRepository,
     private readonly pLevelService: PlayerlevelService,
-    private readonly rewardService: RewardService,
-    private readonly rewardTrxnService: RewardTransactionService,
+    private readonly gameDataService: GameDataService,
+    private readonly gameDataTrxnService: GameDataTrxnService,
   ) {}
 
   async findById(id: string) {
@@ -54,11 +47,11 @@ export class LevelProgressService {
 
       const data: LevelProgressDoc = {
         id: findDoc.id,
-        user_id: findDoc.user_id,
-        prev_level: findDoc.prev_level,
-        current_level: findDoc.current_level,
-        changed_at: findDoc.changed_at,
-        reward_trnx_id: findDoc.reward_trnx_id,
+        user_id: findDoc.userId,
+        prev_level: findDoc.prevLevel,
+        current_level: findDoc.currentLevel,
+        changed_at: findDoc.changedAt,
+        gameData_trnx_id: findDoc.gameDataTrnxId,
       };
 
       return { data };
@@ -74,11 +67,11 @@ export class LevelProgressService {
 
       const data: LevelProgressDoc[] = findDocs.map((doc) => ({
         id: doc.id,
-        user_id: doc.user_id,
-        prev_level: doc.prev_level,
-        current_level: doc.current_level,
-        changed_at: doc.changed_at,
-        reward_trnx_id: doc.reward_trnx_id,
+        user_id: doc.userId,
+        prev_level: doc.prevLevel,
+        current_level: doc.currentLevel,
+        changed_at: doc.changedAt,
+        gameData_trnx_id: doc.gameDataTrnxId,
       }));
 
       return { data };
@@ -92,19 +85,16 @@ export class LevelProgressService {
     try {
       const findDocs = await this.levelProgressRepo.findByUserId(user_id);
 
-      const findReward = await this.rewardService.getRewardAndItem(
-        String(findDocs[0].reward_trnx_id),
+      const findData = await this.gameDataService.getGameAndAssetData(
+        String(findDocs[0].gameDataTrnxId),
         Language.ENGLISH,
       );
 
       const data: LevelProgressPopUp = {
-        current_level: findDocs[0].current_level,
-        reward_type:
-          findReward.reward.reward_type === RewardType.ITEM
-            ? (findReward.item?.type as ItemType)
-            : (findReward.reward.currency_type as RewardCurrType),
-        image_no: findReward.reward.image_no,
-        amt_text: `+${findReward.reward.quantity}`,
+        current_level: findDocs[0].currentLevel,
+        assetType: findData.assetData.assetType,
+        assetId: findData.assetData.assetId,
+        amt_text: `+${findData.gameData.quantity}`,
       };
 
       return { data };
@@ -116,8 +106,8 @@ export class LevelProgressService {
 
   async create(createLevelProgressDto: CreateLevelProgressDto) {
     try {
-      const findRewardTrnx = await this.rewardTrxnService.findById(
-        createLevelProgressDto.reward_trnx_id,
+      const findRewardTrnx = await this.gameDataTrxnService.findById(
+        createLevelProgressDto.gameDataTrnxId,
       );
 
       const created = await this.levelProgressRepo.create(
@@ -181,8 +171,8 @@ export class LevelProgressService {
     }
   }
 
-  async updatePlayerLevel(user_id: string): Promise<void> {
-    const findUser = await this.userService.findById(user_id);
+  async updatePlayerLevel(userId: string): Promise<void> {
+    const findUser = await this.userService.findById(userId);
     const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
     const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
 
@@ -205,48 +195,46 @@ export class LevelProgressService {
 
     // console.log('findPlayerLevel: ', findPlayerLevel);
 
-    const getReward = await this.rewardService.getRewardAndItemFullDoc(
+    const getData = await this.gameDataService.getGameAndAssetFullDoc(
       String(findPlayerLevel.data.reward_id),
     );
 
     // console.log('getReward: ', getReward);
 
-    const isItem = getReward.reward.reward_type === RewardType.ITEM;
-
-    let payload: CreateRewardTrxnDto = {
-      user_id,
-      reward_date: new Date(Date.now()),
-      reward_name:
-        isItem && getReward.item
-          ? getReward.item.name
-          : (getReward.reward.currency?.name as LocalizedTextType),
-      reward_type: getReward.reward.reward_type,
-      reward_reason: RewardReason.LEVEL_UP,
-      item_type: isItem ? (getReward?.item?.type as ItemType) : undefined,
-      currency_type: getReward.reward.currency?.type,
-      image_no: getReward.reward.image_no,
-      reward_description:
-        isItem && getReward.item
-          ? getReward.item.description
-          : (getReward.reward.currency?.name as LocalizedTextType),
-      item_rarity: isItem ? (getReward?.item?.rarity as ItemRarity) : undefined,
-      quantity: getReward.reward.quantity,
-      isConsumable: getReward.reward.isConsumable,
-      isTradable: getReward.reward.isTradable,
-      expiresAt: getReward.reward.expiresAt,
+    let payload: CreateGameDataTrxnDto = {
+      userId,
+      source: GameDataSource.REWARD_SYSTEM,
+      assetName: getData.assetData.assetName,
+      assetType: getData.assetData.assetType,
+      assetId: getData.assetData.assetId,
+      assetDescription:
+        getData.assetData.description !== null
+          ? getData.assetData.description
+          : undefined,
+      quantity: getData.gameData.quantity,
+      transactionType: GameDataTrxnType.CREDIT,
+      isConsumable: getData.gameData.isConsumable,
+      isTradable: getData.gameData.isTradable,
+      expiresAt: getData.gameData.expiresAt,
     };
 
-    payload = removeUndefined(payload) as CreateRewardTrxnDto;
+    if (getData.gameData.currencyType !== undefined) {
+      payload.currencyType = getData.gameData.currencyType;
+    }
+
+    if (getData.assetData.rarity !== undefined) {
+      payload.rarity = getData.assetData.rarity;
+    }
 
     // create reward history transaction
-    const rewardTrxn = await this.rewardTrxnService.create(payload);
+    const rewardTrxn = await this.gameDataTrxnService.create(payload);
 
     const createdLevelUpTrxn = await this.create({
-      user_id: findUser.data.id,
-      prev_level: findUser.data.level,
-      current_level: findUser.data.level + 1,
-      changed_at: new Date(Date.now()),
-      reward_trnx_id: rewardTrxn.id,
+      userId: findUser.data.id,
+      prevLevel: findUser.data.level,
+      currentLevel: findUser.data.level + 1,
+      changedAt: new Date(Date.now()),
+      gameDataTrnxId: rewardTrxn.id,
     });
 
     // console.log('createdLevelUpTrxn: ', createdLevelUpTrxn);

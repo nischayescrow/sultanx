@@ -6,10 +6,10 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 })
 export class AchievementProgress {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Achievement', required: true })
-  achievement_id: Types.ObjectId;
+  achievementId: Types.ObjectId;
 
   @Prop({ type: Number, default: 0 })
   progress: number;

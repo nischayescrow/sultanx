@@ -76,22 +76,22 @@ export class DeleteAccReqService {
   }
 
   async findPendingByUserId(
-    user_id: string,
+    userId: string,
   ): Promise<DeleteAccReqDocument | null> {
     try {
-      const isObjectId = isObjectIdOrHexString(user_id);
+      const isObjectId = isObjectIdOrHexString(userId);
 
       if (!isObjectId) {
         throw new BadRequestException('Invalid User id!');
       }
 
-      const findUser = await this.userService.findById(user_id);
+      const findUser = await this.userService.findById(userId);
 
       if (!findUser || !findUser.data) {
         throw new NotFoundException('User do not found!');
       }
 
-      const findDoc = await this.delAccReqRepo.findPendingByUserId(user_id);
+      const findDoc = await this.delAccReqRepo.findPendingByUserId(userId);
 
       return findDoc;
     } catch (error) {
@@ -116,7 +116,7 @@ export class DeleteAccReqService {
   ): Promise<DeleteAccReqDocument> {
     try {
       const findReq = await this.findPendingByUserId(
-        createDeleteAccReqDto.user_id,
+        createDeleteAccReqDto.userId,
       );
 
       if (findReq) {

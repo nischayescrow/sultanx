@@ -7,15 +7,7 @@ import {
 import { DailyRewardService } from './daily-reward.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
-import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
-import { RewardService } from '../gameData/gameData.service';
-import { RewardReason } from '../reward-transaction/schemas/reward-transaction.schema';
-import { removeUndefined } from '@/utils/helperFunctions';
-import { CreateRewardTrxnDto } from '../reward-transaction/dto/reward-transaction.dto';
-import {
-  RewardCurrType,
-  RewardType,
-} from '../gameData/schemas/gameData.schema';
+import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import {
@@ -23,11 +15,17 @@ import {
   UserDailyBmpRewardsType,
   UserDailyRewardsType,
 } from './types/daily-reward.type';
-import { ItemType } from '../assetData/schemas/item.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
-import { GameLangauges } from '@/constants/Constants';
 import { LocalizedTextType } from '../localization/types/localized.type';
+import { GameDataService } from '../gameData/gameData.service';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import {
+  CurrencyType,
+  GameDataSource,
+} from '../gameData/schemas/gameData.schema';
+import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
 
 @Injectable()
 export class UserDailyRewardService {
@@ -36,8 +34,8 @@ export class UserDailyRewardService {
     private readonly rewardProgressService: RewardProgressService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
-    private readonly rewardService: RewardService,
-    private readonly rewardTrxnService: RewardTransactionService,
+    private readonly gameDataService: GameDataService,
+    private readonly gameDataTrxnService: GameDataTrxnService,
     private readonly gameSettService: GameSettingService,
     private readonly localeService: LocalizationService,
     private readonly redisService: RedisService,
@@ -83,18 +81,14 @@ export class UserDailyRewardService {
         dailyRewards.data.rewards.map(async (rw, inx) => {
           let rewards: DailyRewardsInfoType[] = await Promise.all(
             rw.reward_ids.map(async (r) => {
-              const findReward = await this.rewardService.getRewardAndItem(
+              const findData = await this.gameDataService.getGameAndAssetData(
                 String(r),
                 userLang,
               );
 
-              const isItem = findReward.reward.reward_type === RewardType.ITEM;
-
               return {
-                reward_type: isItem
-                  ? (findReward.item?.type as ItemType)
-                  : (findReward.reward.currency_type as RewardCurrType),
-                image_no: findReward.reward.image_no,
+                assetType: findData.assetData.assetType,
+                assetId: findData.assetData.assetId,
               };
             }),
           );
@@ -102,8 +96,8 @@ export class UserDailyRewardService {
           if (rewards.length > 1) {
             rewards = [
               {
-                reward_type: ItemType.COMBO,
-                image_no: rewards[0].image_no,
+                assetType: AssetType.COMBO,
+                assetId: rewards[0].assetId,
               },
             ];
           }
@@ -131,17 +125,15 @@ export class UserDailyRewardService {
           bumperReward.bumper_reward_ids
             ? await Promise.all(
                 bumperReward.bumper_reward_ids.map(async (brw) => {
-                  const findReward = await this.rewardService.getRewardAndItem(
-                    String(brw),
-                    userLang,
-                  );
+                  const findData =
+                    await this.gameDataService.getGameAndAssetData(
+                      String(brw),
+                      userLang,
+                    );
 
                   return {
-                    reward_type:
-                      findReward.reward.reward_type === RewardType.CURRENCY
-                        ? (findReward.reward.currency_type as RewardCurrType)
-                        : (findReward.item?.type as ItemType),
-                    image_no: findReward.reward.image_no,
+                    assetType: findData.assetData.assetType,
+                    assetId: findData.assetData.assetId,
                   };
                 }),
               )
@@ -152,8 +144,8 @@ export class UserDailyRewardService {
         if (bumperRewardsInfo.length > 1) {
           bumperRewardsInfo = [
             {
-              reward_type: ItemType.COMBO,
-              image_no: bumperRewardsInfo[0].image_no,
+              assetType: AssetType.COMBO,
+              assetId: bumperRewardsInfo[0].assetId,
             },
           ];
         }
@@ -239,47 +231,42 @@ export class UserDailyRewardService {
     }
 
     //Fetching rewards data
-    const rewardsData = await Promise.all(
+    const docData = await Promise.all(
       getRewardIds.map(async (rwdId) => {
-        const findReward =
-          await this.rewardService.getRewardAndItemFullDoc(rwdId);
-        return findReward;
+        return await this.gameDataService.getGameAndAssetFullDoc(rwdId);
       }),
     );
 
     //giving rewards to User
     await Promise.all(
-      rewardsData.map(async (rwd) => {
-        const isItem = rwd.reward.reward_type === RewardType.ITEM;
-
+      docData.map(async (rwd) => {
         // create rewards transactions
-        let payload: CreateRewardTrxnDto = {
-          user_id,
-          cycle_id: userProgress.data.cycle_id,
-          reward_date,
-          reward_name:
-            isItem && rwd.item
-              ? rwd.item.name
-              : (rwd.reward.currency?.name as LocalizedTextType),
-          reward_type: rwd.reward.reward_type,
-          reward_reason: RewardReason.DAILY_REWARD,
-          item_type: isItem && rwd.item ? rwd.item.type : undefined,
-          currency_type: rwd.reward.currency?.type,
-          image_no: rwd.reward.image_no,
-          reward_description:
-            isItem && rwd.item
-              ? rwd.item.description
-              : (rwd.reward.currency?.name as LocalizedTextType),
-          item_rarity: isItem && rwd.item ? rwd.item.rarity : undefined,
-          quantity: rwd.reward.quantity,
-          isConsumable: rwd.reward.isConsumable,
-          isTradable: rwd.reward.isTradable,
-          expiresAt: rwd.reward.expiresAt,
+        let payload: CreateGameDataTrxnDto = {
+          userId: user_id,
+          source: GameDataSource.REWARD_SYSTEM,
+          assetName: rwd.assetData.assetName,
+          assetType: rwd.assetData.assetType,
+          assetId: rwd.assetData.assetId,
+          assetDescription:
+            rwd.assetData.description !== null
+              ? rwd.assetData.description
+              : undefined,
+          quantity: rwd.gameData.quantity,
+          transactionType: GameDataTrxnType.CREDIT,
+          isConsumable: rwd.gameData.isConsumable,
+          isTradable: rwd.gameData.isTradable,
+          expiresAt: rwd.gameData.expiresAt,
         };
 
-        payload = removeUndefined(payload) as CreateRewardTrxnDto;
+        if (rwd.gameData.currencyType !== undefined) {
+          payload.currencyType = rwd.gameData.currencyType;
+        }
 
-        await this.rewardTrxnService.create(payload);
+        if (rwd.assetData.rarity !== undefined) {
+          payload.rarity = rwd.assetData.rarity;
+        }
+
+        await this.gameDataTrxnService.create(payload);
 
         // update user reward progress
         if (isBumper) {
@@ -303,13 +290,17 @@ export class UserDailyRewardService {
         }
 
         //give currency to user
-        if (!isItem && rwd.reward.currency?.type === RewardCurrType.COIN) {
+        if (
+          rwd.assetData.assetType === AssetType.CURRENCY &&
+          rwd.gameData.currencyType !== undefined &&
+          rwd.gameData.currencyType === CurrencyType.COIN
+        ) {
           await this.userService.updateById(user_id, {
-            totalCoins: (getUser.data.totalCoins ?? 0) + rwd.reward.quantity,
+            totalCoins: (getUser.data.totalCoins ?? 0) + rwd.gameData.quantity,
           });
-        } else if (!isItem && rwd.reward.currency?.type === RewardCurrType.XP) {
+        } else if (rwd.assetData.assetType === AssetType.XP) {
           await this.userService.updateById(user_id, {
-            totalXp: (getUser.data.totalXp ?? 0) + rwd.reward.quantity,
+            totalXp: (getUser.data.totalXp ?? 0) + rwd.gameData.quantity,
           });
         }
 

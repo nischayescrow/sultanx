@@ -6,8 +6,8 @@ export interface AssetDataDoc {
   assetName: LocalizedTextType;
   assetType: AssetType;
   assetId: number;
-  rarity: AssetRarity;
-  description: LocalizedTextType;
+  rarity?: AssetRarity;
+  description: LocalizedTextType | null;
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;
@@ -18,8 +18,8 @@ export interface AssetDataResDoc {
   assetName: string;
   assetType: AssetType;
   assetId: number;
-  rarity: AssetRarity;
-  description: string;
+  rarity?: AssetRarity;
+  description: string | null;
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;

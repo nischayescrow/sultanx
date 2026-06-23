@@ -2,7 +2,6 @@ import { PartialType } from '@nestjs/mapped-types';
 import {
   IsEnum,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
   ValidateNested,
@@ -40,57 +39,67 @@ export class EquippedBadgesDto {
 export class CreatePlayerInventoryDto {
   @IsNotEmpty()
   @IsString()
-  user_id: string;
+  userId: string;
 
   @IsOptional()
   @ValidateNested()
   @Type(() => PlayerAssetDto)
-  equipped_avatarFrame?: PlayerAssetDto;
+  eqpAvatarFrame?: PlayerAssetDto;
 
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  owned_avatarFrame?: PlayerAssetDto[];
+  ownAvatarFrames?: PlayerAssetDto[];
 
   @IsOptional()
   @ValidateNested()
   @Type(() => PlayerAssetDto)
-  equipped_character?: PlayerAssetDto;
+  eqpCharacter?: PlayerAssetDto;
 
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  owned_character?: PlayerAssetDto[];
+  ownCharacters?: PlayerAssetDto[];
 
   @IsOptional()
   @ValidateNested()
   @Type(() => PlayerAssetDto)
-  equipped_nameFrame?: PlayerAssetDto;
+  eqpNameFrame?: PlayerAssetDto;
 
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  owned_nameFrame?: PlayerAssetDto[];
+  ownNameFrames?: PlayerAssetDto[];
 
   @IsOptional()
   @ValidateNested()
   @Type(() => PlayerAssetDto)
-  equipped_title?: PlayerAssetDto;
+  eqpTitle?: PlayerAssetDto;
 
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  owned_titles?: PlayerAssetDto[];
+  ownTitles?: PlayerAssetDto[];
 
   @IsOptional()
   @ValidateNested()
   @Type(() => EquippedBadgesDto)
-  equipped_badges?: EquippedBadgesDto;
+  eqpBadges?: EquippedBadgesDto;
 
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  owned_badges?: PlayerAssetDto[];
+  ownBadges?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  eqpCar?: PlayerAssetDto;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownCars?: PlayerAssetDto[];
 }
 
 export class UpdatePlayerInventoryDto extends PartialType(

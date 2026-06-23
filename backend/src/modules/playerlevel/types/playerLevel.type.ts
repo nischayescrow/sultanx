@@ -1,8 +1,7 @@
 import { Types } from 'mongoose';
 import { PlayerLevelStatus } from '../schemas/playerLevel.schema';
-import { ItemType } from '@/modules/assetData/schemas/item.schema';
-import { RewardCurrType } from '@/modules/gameData/schemas/gameData.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 
 export interface PlayerLevelDocType {
   id: string;
@@ -33,7 +32,7 @@ export interface PlayerLevelFullDocType {
 export interface AllPlayerLevelDoc {
   levelName: string;
   requiredXp: number;
-  reward_type: ItemType | RewardCurrType;
+  reward_type: AssetType;
   reward_name?: string;
   reward_image_no?: number;
   quantity?: number;

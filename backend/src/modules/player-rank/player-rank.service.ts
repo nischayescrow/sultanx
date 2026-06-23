@@ -5,7 +5,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { RewardService } from '../gameData/gameData.service';
 import { PlayerRankRepository } from './repository/player-rank.repository';
 import {
   PlayerRankConfigType,
@@ -18,6 +17,7 @@ import { PlayerRank } from '../user/schemas/user.schema';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { GameDataService } from '../gameData/gameData.service';
 
 export const PlayerRankConfig: PlayerRankConfigType[] = [
   { rank: PlayerRank.SALIK, min: 0, max: 1499 },
@@ -32,7 +32,7 @@ export const PlayerRankConfig: PlayerRankConfigType[] = [
 export class PlayerRankService {
   constructor(
     private readonly playerRankRepo: PlayerRankRepository,
-    private readonly rewardService: RewardService,
+    private readonly gameDataService: GameDataService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     @Inject(forwardRef(() => MatchPlayerDataService))

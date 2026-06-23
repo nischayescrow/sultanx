@@ -15,7 +15,6 @@ import { AssetDataModule } from '../assetData/assetData.module';
     ]),
     AssetDataModule,
     forwardRef(() => RedisModule),
-    LocalizationModule,
   ],
   controllers: [GameDataController],
   providers: [GameDataService, GameDataRepository],

@@ -17,7 +17,7 @@ export class AchievementService {
       const isObjectId = isObjectIdOrHexString(id);
 
       if (!isObjectId) {
-        throw new BadRequestException('Invalid Achievement document id!');
+        throw new BadRequestException('Invalid Achievement id!');
       }
 
       //Get data from redis if exist

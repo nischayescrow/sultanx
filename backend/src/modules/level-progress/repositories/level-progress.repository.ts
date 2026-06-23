@@ -4,7 +4,7 @@ import {
   InternalServerErrorException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import {
   LevelProgress,
   LevelProgressDocument,
@@ -26,9 +26,9 @@ export class LevelProgressRepository {
     return await levelDoc.save();
   }
 
-  async findByUserId(user_id: string): Promise<LevelProgressDocument[]> {
+  async findByUserId(userId: string): Promise<LevelProgressDocument[]> {
     const findDocs = await this.levelProgressModel
-      .find({ user_id })
+      .find({ userId })
       .sort({ changed_at: -1 });
 
     return findDocs;

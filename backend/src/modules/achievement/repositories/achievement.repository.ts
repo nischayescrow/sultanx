@@ -24,7 +24,7 @@ export class AchievementRepository {
   }
 
   async findByGameMode(id: string): Promise<AchievementDocument[]> {
-    const findDos = await this.achievementModel.find({ game_mode: id });
+    const findDos = await this.achievementModel.find({ gameMode: id });
 
     return findDos;
   }

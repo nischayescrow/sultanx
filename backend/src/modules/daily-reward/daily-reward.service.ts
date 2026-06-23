@@ -23,7 +23,7 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { UpdateDailyRewardDto } from './dto/create-dailyReward.dto';
-import { RewardService } from '../gameData/gameData.service';
+import { GameDataService } from '../gameData/gameData.service';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 @Injectable()
@@ -32,7 +32,7 @@ export class DailyRewardService {
     private readonly dailyRewardRepo: DailyRewardRepository,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
-    private readonly rewardService: RewardService,
+    private readonly gameDataService: GameDataService,
   ) {}
 
   // <====================== Daily rewards ======================>
@@ -166,28 +166,28 @@ export class DailyRewardService {
         rewards.map(async (rwd) => {
           let rewardDoc: RewardDayResDoc = {
             date: rwd.date,
-            reward_ids: rwd.reward_ids.map((rid) => String(rid)),
+            reward_ids: rwd.rewardIds.map((rid) => String(rid)),
             reward_title_text: await this.localService.translate(
-              rwd.reward_title_text,
+              rwd.rewardTitleText,
               lang,
             ),
             reward_amt_text: await this.localService.translate(
-              rwd.reward_amt_text,
+              rwd.rewardAmtText,
               lang,
             ),
           };
 
-          if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
+          if (rwd.bumperReward && rwd.bumperReward.bumperRewardIds) {
             rewardDoc.bumper_reward = {
-              bumper_reward_ids: rwd.bumper_reward.bumper_reward_ids.map(
-                (bRid) => String(bRid),
+              bumper_reward_ids: rwd.bumperReward.bumperRewardIds.map((bRid) =>
+                String(bRid),
               ) as string[],
               bmp_title_text: await this.localService.translate(
-                rwd.bumper_reward.bmp_title_text,
+                rwd.bumperReward.bmpTitleText,
                 lang,
               ),
               bmp_amt_text: await this.localService.translate(
-                rwd.bumper_reward.bmp_amt_text,
+                rwd.bumperReward.bmpTitleText,
                 lang,
               ),
             };
@@ -315,23 +315,22 @@ export class DailyRewardService {
           updateDailyRewardDto.rewards.map(async (rwd, inx) => {
             const rewardDay: RewardDayPayloadType = {
               date: GetUTCDate(rwd.date),
-              reward_ids: findDoc.rewards[inx].reward_ids.map((rid) =>
+              reward_ids: findDoc.rewards[inx].rewardIds.map((rid) =>
                 String(rid),
               ),
-              reward_title_text: findDoc.rewards[inx].reward_title_text,
-              reward_amt_text: findDoc.rewards[inx].reward_amt_text,
+              reward_title_text: findDoc.rewards[inx].rewardTitleText,
+              reward_amt_text: findDoc.rewards[inx].rewardAmtText,
             };
 
             if (
-              findDoc.rewards[inx].bumper_reward &&
-              findDoc.rewards[inx].bumper_reward.bumper_reward_ids
+              findDoc.rewards[inx].bumperReward &&
+              findDoc.rewards[inx].bumperReward.bumperRewardIds
             ) {
               rewardDay.bumper_reward = {
-                bmp_amt_text: findDoc.rewards[inx].bumper_reward.bmp_amt_text,
-                bmp_title_text:
-                  findDoc.rewards[inx].bumper_reward.bmp_title_text,
+                bmp_amt_text: findDoc.rewards[inx].bumperReward.bmpAmtText,
+                bmp_title_text: findDoc.rewards[inx].bumperReward.bmpTitleText,
                 bumper_reward_ids:
-                  findDoc.rewards[inx].bumper_reward.bumper_reward_ids,
+                  findDoc.rewards[inx].bumperReward.bumperRewardIds,
               };
             }
 

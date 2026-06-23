@@ -29,19 +29,19 @@ export class DeleteAccReqRepository {
     return delReq;
   }
 
-  async findByUserId(user_id: string): Promise<DeleteAccReqDocument[]> {
+  async findByUserId(userId: string): Promise<DeleteAccReqDocument[]> {
     const delReqs = await this.deleteAccReqModel.find({
-      user_id,
+      userId,
     });
 
     return delReqs;
   }
 
   async findPendingByUserId(
-    user_id: string,
+    userId: string,
   ): Promise<DeleteAccReqDocument | null> {
     const delReq = await this.deleteAccReqModel.findOne({
-      user_id,
+      userId,
       status: DeleteAccReqStatus.PENDING,
     });
 

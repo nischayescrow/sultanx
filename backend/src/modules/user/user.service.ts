@@ -31,15 +31,13 @@ import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
-import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
 import { FeedbackService } from '../feedback/feedback.service';
 import { GameOpenService } from '../game-open/game-open.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { RankProgressService } from '../rank-progress/rank-progress.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
-import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { RedisService } from '../redis/redis.service';
-import { GameLangauges } from '@/constants/Constants';
 import { LocalizationService } from '../localization/localization.service';
 
 @Injectable()
@@ -76,8 +74,8 @@ export class UserService {
     private readonly rankProgressService: RankProgressService,
     @Inject(forwardRef(() => RecentPlayerService))
     private readonly recentPlayerService: RecentPlayerService,
-    @Inject(forwardRef(() => RewardTransactionService))
-    private readonly rewardTransactionService: RewardTransactionService,
+    @Inject(forwardRef(() => GameDataTrxnService))
+    private readonly gameDataTrxnService: GameDataTrxnService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
   ) {}
@@ -432,7 +430,6 @@ export class UserService {
         updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
       }
 
-      // console.log('updateUserDto: ', updateUserDto);
       let updated: UserDocument | UserDocType | null =
         await this.userRepo.update(id, updateUserDto);
 
@@ -513,7 +510,7 @@ export class UserService {
 
       //created delete account request
       await this.delAccReqService.create({
-        user_id: findUser.data.id,
+        userId: findUser.data.id,
         requestedAt: new Date(Date.now()),
         // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         deleteAt: new Date(Date.now() + 2 * 60 * 1000),
@@ -580,7 +577,7 @@ export class UserService {
       console.log('reward-progress DELETED');
 
       // reward-transaction
-      await this.rewardTransactionService.deleteByUserId(findUser.id);
+      await this.gameDataTrxnService.deleteByUserId(findUser.id);
       console.log('reward-transaction DELETED');
 
       // player-inventory

@@ -1,0 +1,181 @@
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import { isObjectIdOrHexString } from 'mongoose';
+import { removeUndefined } from '@/utils/helperFunctions';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import {
+  ItemTypeAssetField,
+  TrxnType,
+} from '../player-inventory/schema/player-inventory.schema';
+import { RedisService } from '../redis/redis.service';
+import { GameDataTrxnRepository } from './repositories/game-data-transaction.repository';
+import { GameDataTrxnDocType } from './types/game-data-transaction.type';
+import {
+  CreateGameDataTrxnDto,
+  UpdateGameDataTrxnDto,
+} from './dto/game-data-transaction.dto';
+
+@Injectable()
+export class GameDataTrxnService {
+  constructor(
+    private readonly gameDataTrxnRepo: GameDataTrxnRepository,
+    @Inject(forwardRef(() => PlayerInventoryService))
+    private readonly playerInvService: PlayerInventoryService,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
+  ) {}
+
+  async findById(id: string) {
+    try {
+      const isObjectId = isObjectIdOrHexString(id);
+
+      if (!isObjectId) {
+        throw new BadRequestException('Invalid game data trxn id!');
+      }
+
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redisService.get(
+        `gameDataTrxn:${id}`,
+      );
+
+      if (getDataFromRedis) {
+        const data: GameDataTrxnDocType = JSON.parse(getDataFromRedis);
+
+        return data;
+      }
+
+      const findDoc: GameDataTrxnDocType =
+        await this.gameDataTrxnRepo.findById(id);
+
+      //Store data in redis for 4 hr
+      await this.redisService.set(`gameDataTrxn:${id}`, findDoc);
+
+      return findDoc;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async create(createGameDataTrxnDto: CreateGameDataTrxnDto) {
+    try {
+      const created = await this.gameDataTrxnRepo.create(createGameDataTrxnDto);
+
+      // console.log('createdDeafultTrxn: ', created);
+
+      //assign reward item into player inventory:
+      if (
+        created.assetType &&
+        Object.hasOwn(ItemTypeAssetField, created.assetType)
+      ) {
+        const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+          String(createGameDataTrxnDto.userId),
+        );
+
+        // console.log("reward-trxn0-create:findInvetory: ", findInvetory._id)
+
+        const updateInvRes = await this.playerInvService.updateById(
+          String(findInvetory._id),
+          {
+            [ItemTypeAssetField[created.assetType]]: [
+              ...findInvetory[ItemTypeAssetField[created.assetType]],
+              {
+                trxn_id: created.id,
+                trxn_type: TrxnType.REWARD,
+              },
+            ],
+          },
+        );
+
+        // console.log("updateInvRes: ", updateInvRes)
+      }
+
+      return created;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateById(id: string, updateGameDataTrxnDto: UpdateGameDataTrxnDto) {
+    try {
+      await this.findById(id);
+
+      updateGameDataTrxnDto = removeUndefined(updateGameDataTrxnDto);
+
+      const updated = await this.gameDataTrxnRepo.update(
+        id,
+        updateGameDataTrxnDto,
+      );
+
+      const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+        String(updated.userId),
+      );
+
+      //remove data from redis
+      await this.redisService.del(`gameDataTrxn:${id}`);
+      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
+      await this.redisService.del(
+        `playerInventoryData:user:full:${updated.userId}`,
+      );
+      await this.redisService.del(`playerInventoryData:user:${updated.userId}`);
+
+      return updated;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteById(id: string) {
+    try {
+      const findTrnx = await this.findById(id);
+
+      const deleted = await this.gameDataTrxnRepo.delete(id);
+
+      const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+        String(findTrnx.userId),
+      );
+
+      //remove data from redis
+      await this.redisService.del(`gameDataTrxn:${id}`);
+      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
+      await this.redisService.del(
+        `playerInventoryData:user:full:${findTrnx.userId}`,
+      );
+      await this.redisService.del(
+        `playerInventoryData:user:${findTrnx.userId}`,
+      );
+
+      return deleted;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(userId: string) {
+    try {
+      const findTrxns = await this.gameDataTrxnRepo.findByUserId(userId);
+
+      if (!findTrxns || findTrxns.length < 1) {
+        return;
+      }
+
+      await Promise.all(
+        findTrxns.map(async (trxn) => {
+          await this.deleteById(trxn.id);
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+}

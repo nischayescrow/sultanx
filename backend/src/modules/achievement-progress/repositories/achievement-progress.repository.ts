@@ -26,9 +26,8 @@ export class AchmtProgressRepository {
     return await doc.save();
   }
 
-  async findByUserId(user_id: string): Promise<AchmtProgressDoc[]> {
-    // console.log('findByUserId', user_id);
-    const findDocs = await this.achievementProgressModel.find({ user_id });
+  async findByUserId(userId: string): Promise<AchmtProgressDoc[]> {
+    const findDocs = await this.achievementProgressModel.find({ userId });
 
     return findDocs;
   }
@@ -49,7 +48,7 @@ export class AchmtProgressRepository {
   async findByAchmId(id: string): Promise<AchmtProgressDoc> {
     // console.log('findByAchmId', id);
     const findDoc = await this.achievementProgressModel.findOne({
-      achievement_id: id,
+      achievementId: id,
     });
 
     if (!findDoc) {

@@ -23,7 +23,6 @@ export class GameDataService {
     private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
-    private readonly localService: LocalizationService,
   ) {}
 
   async findById(id: string, lang: Language) {
@@ -52,7 +51,7 @@ export class GameDataService {
 
       const data: GameDataDocType = {
         id: findDoc.id,
-        systemType: findDoc.systemType,
+        source: findDoc.source,
         assetRefId: findDoc.assetRefId,
         quantity: findDoc.quantity,
         isConsumable: findDoc.isConsumable,
@@ -77,7 +76,7 @@ export class GameDataService {
     }
   }
 
-  async getRewardAndItem(
+  async getGameAndAssetData(
     reward_id: string,
     lang: Language,
   ): Promise<GetRewardItemResType> {
@@ -99,7 +98,7 @@ export class GameDataService {
     }
   }
 
-  async getRewardAndItemFullDoc(
+  async getGameAndAssetFullDoc(
     reward_id: string,
   ): Promise<GetRewardItemFullDocType> {
     try {

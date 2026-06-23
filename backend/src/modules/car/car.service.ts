@@ -1,13 +1,6 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { CreateCarDto } from './dto/create-car.dto';
-import { UpdateCarDto } from './dto/update-car.dto';
-import { CarRepository } from './car.repository';
-import { CarDocument, CarStatus } from './schemas/car.schema';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { CarRepository } from './repository/car.repository';
+import { CarDocument } from './schemas/car.schema';
 import { RedisService } from '../redis/redis.service';
 
 @Injectable()
@@ -42,15 +35,11 @@ export class CarService {
       const data: Partial<CarDocument> & { id: string } = {
         id: findCar.id,
         name: findCar.name,
-        top_speed: findCar.top_speed,
-        engine: findCar.engine,
+        topSpeed: findCar.topSpeed,
         breaking: findCar.breaking,
         fuel: findCar.fuel,
         locked: findCar.locked,
-        unlocked_at_level: findCar.unlocked_at_level,
-        price_in_key: findCar.price_in_key,
-        price_in_coin: findCar.price_in_coin,
-        offer_percentage: findCar.offer_percentage,
+        unlockedAtLevel: findCar.unlockedAtLevel,
         status: findCar.status,
       };
 
@@ -77,15 +66,11 @@ export class CarService {
           return {
             id: c.id,
             name: c.name,
-            top_speed: c.top_speed,
-            engine: c.engine,
+            topSpeed: c.topSpeed,
             breaking: c.breaking,
             fuel: c.fuel,
             locked: c.locked,
-            unlocked_at_level: c.unlocked_at_level,
-            price_in_key: c.price_in_key,
-            price_in_coin: c.price_in_coin,
-            offer_percentage: c.offer_percentage,
+            unlockedAtLevel: c.unlockedAtLevel,
             status: c.status,
           };
         });
@@ -119,15 +104,11 @@ export class CarService {
           return {
             id: c.id,
             name: c.name,
-            top_speed: c.top_speed,
-            engine: c.engine,
+            topSpeed: c.topSpeed,
             breaking: c.breaking,
             fuel: c.fuel,
             locked: c.locked,
-            unlocked_at_level: c.unlocked_at_level,
-            price_in_key: c.price_in_key,
-            price_in_coin: c.price_in_coin,
-            offer_percentage: c.offer_percentage,
+            unlockedAtLevel: c.unlockedAtLevel,
             status: c.status,
           };
         });

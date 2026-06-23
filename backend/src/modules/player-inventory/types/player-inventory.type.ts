@@ -1,4 +1,3 @@
-import { ItemType } from '@/modules/assetData/schemas/item.schema';
 import {
   EquippedBadges,
   PlayerAsset,
@@ -6,8 +5,6 @@ import {
   TrxnType,
 } from '../schema/player-inventory.schema';
 import { Types } from 'mongoose';
-import { PlayerRank } from '@/modules/user/schemas/user.schema';
-import { RewardCurrType } from '@/modules/gameData/schemas/gameData.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
 export interface EquippedBadgesType {
@@ -24,39 +21,41 @@ export interface EquippedBadgesResType {
 
 export interface PlayerInventoryDocType {
   id: string;
-  user_id: string;
-  equipped_avatarFrame: PlayerAsset | null;
-  owned_avatarFrame: PlayerAsset[];
-  equipped_character: PlayerAsset | null;
-  owned_character: PlayerAsset[];
-  equipped_nameFrame: PlayerAsset | null;
-  owned_nameFrame: PlayerAsset[];
-  equipped_title: PlayerAsset | null;
-  owned_titles: PlayerAsset[];
-  equipped_badges: EquippedBadges | null;
-  owned_badges: PlayerAsset[];
+  userId: string;
+  eqpAvatarFrame: PlayerAsset | null;
+  ownAvatarFrames: PlayerAsset[];
+  eqpCharacter: PlayerAsset | null;
+  ownCharacters: PlayerAsset[];
+  eqpNameFrame: PlayerAsset | null;
+  ownNameFrames: PlayerAsset[];
+  eqpTitle: PlayerAsset | null;
+  ownTitles: PlayerAsset[];
+  eqpBadges: EquippedBadges | null;
+  ownBadges: PlayerAsset[];
+  eqpCar: PlayerAsset | null;
+  ownCars: PlayerAsset[];
   createdAt?: Date;
   updatedAt?: Date;
 }
 
 export type PlayerAssets = Omit<
   PlayerInventoryDocType,
-  'id' | 'user_id' | 'createAt' | 'updatedAt'
+  'id' | 'userId' | 'createAt' | 'updatedAt'
 >;
 
 export type PlayerEquippedAssets = {
-  equipped_avatarFrame: PlayerAsset | null;
-  equipped_character: PlayerAsset | null;
-  equipped_nameFrame: PlayerAsset | null;
-  equipped_title: PlayerAsset | null;
-  equipped_badges: EquippedBadges | null;
+  eqpAvatarFrame: PlayerAsset | null;
+  eqpCharacter: PlayerAsset | null;
+  eqpNameFrame: PlayerAsset | null;
+  eqpTitle: PlayerAsset | null;
+  eqpBadges: EquippedBadges | null;
 };
 
 export interface PlayerAssetResType {
   trxn_id: Types.ObjectId;
   trxn_type: TrxnType;
-  asset_no: number;
-  asset_name: LocalizedTextType;
+  assetId: number;
+  assetName: LocalizedTextType;
 }
 
 export interface PlayerInvetoryByUser {
@@ -70,6 +69,8 @@ export interface PlayerInvetoryByUser {
   owned_titles: Record<number, string>[] | [];
   equipped_badges: EquippedBadgesResType | null;
   owned_badges: Record<number, string>[] | [];
+  equipped_car: number | null;
+  owned_cars: number[] | [];
 }
 
 export interface PlayerEquipeInvetory {

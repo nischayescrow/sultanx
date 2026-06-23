@@ -23,7 +23,7 @@ export class PlayerRankRepository {
       _id: id,
     };
 
-    return await this.plRankModel.findOne(findQuery);
+    return await this.plRankModel.findOne(findQuery).lean();
   }
 
   async findByRankNo(no: number): Promise<PlayerRankDocument | null> {

@@ -58,17 +58,22 @@ export class AssetData {
   @Prop({ type: LocalizedText, required: true })
   assetName: LocalizedText;
 
-  @Prop({ type: String, enum: AssetType, required: true })
+  @Prop({ type: String, enum: AssetType, required: true, index: true })
   assetType: AssetType;
 
-  @Prop({ type: Number, required: true })
+  @Prop({ type: Number, required: true, index: true })
   assetId: number;
 
   @Prop({ type: LocalizedText, default: null })
   description: LocalizedText;
 
-  @Prop({ type: String, enum: AssetRarity, required: true })
-  rarity: AssetRarity;
+  @Prop({
+    type: String,
+    enum: AssetRarity,
+    required: false,
+    default: undefined,
+  })
+  rarity?: AssetRarity;
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;

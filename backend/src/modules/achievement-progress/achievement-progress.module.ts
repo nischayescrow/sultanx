@@ -12,11 +12,11 @@ import { UserModule } from '../user/user.module';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { MatchHistoryModule } from '../match-history/match-history.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
-import { RewardModule } from '../gameData/gameData.module';
-import { ItemModule } from '../assetData/item.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
+import { AssetDataModule } from '../assetData/assetData.module';
+import { GameDataModule } from '../gameData/gameData.module';
 
 @Module({
   imports: [
@@ -28,8 +28,8 @@ import { RedisModule } from '../redis/redis.module';
     GamemodeModule,
     forwardRef(() => MatchHistoryModule),
     forwardRef(() => MatchPlayerDataModule),
-    RewardModule,
-    ItemModule,
+    GameDataModule,
+    AssetDataModule,
     GameSettingModule,
     LocalizationModule,
     RedisModule,

@@ -45,4 +45,8 @@ export class UpdatePlayerInvByUserDto {
   @ValidateNested()
   @Type(() => EquippedBadgesDto)
   equipped_badges?: EquippedBadgesDto;
+
+  @IsOptional()
+  @IsNumber()
+  eqpCar?: number;
 }

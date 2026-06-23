@@ -5,14 +5,14 @@ import {
   CreateRankProgressDto,
   UpdateRankProgressDto,
 } from './dto/create-rank-progress.dto';
-import { RewardTransactionService } from '../reward-transaction/reward-transaction.service';
 import { RankProgressDocType } from './types/rank-progress.type';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 
 @Injectable()
 export class RankProgressService {
   constructor(
     private readonly rankProgressRepo: RankProgressRepository,
-    private readonly rewardTrnxService: RewardTransactionService,
+    private readonly gameDataTrxnService: GameDataTrxnService,
   ) {}
 
   async findById(id: string) {
@@ -63,7 +63,7 @@ export class RankProgressService {
 
   async create(createRankProgressDto: CreateRankProgressDto) {
     try {
-      const findRewardTrnx = await this.rewardTrnxService.findById(
+      const findRewardTrnx = await this.gameDataTrxnService.findById(
         String(createRankProgressDto.reward_trnx_id),
       );
 

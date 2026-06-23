@@ -8,8 +8,8 @@ import {
 } from './schema/player-inventory.schema';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { UserModule } from '../user/user.module';
-import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
-import { RewardModule } from '../gameData/gameData.module';
+import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
+import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
@@ -20,8 +20,8 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
       { name: PlayerInventory.name, schema: PlayerInventorySchema },
     ]),
     forwardRef(() => UserModule),
-    RewardTransactionModule,
-    RewardModule,
+    GameDataTrxnModule,
+    GameDataModule,
     forwardRef(() => RedisModule),
     forwardRef(() => LocalizationModule),
     forwardRef(() => GameSettingModule),

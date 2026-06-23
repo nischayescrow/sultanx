@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   forwardRef,
   Inject,
   Injectable,
@@ -12,16 +11,12 @@ import {
   PlayerLevelFullDocType,
 } from './types/playerLevel.type';
 import { UserService } from '../user/user.service';
-import { RewardService } from '../gameData/gameData.service';
-import {
-  RewardCurrType,
-  RewardType,
-} from '../gameData/schemas/gameData.schema';
-import { ItemType } from '../assetData/schemas/item.schema';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { GameDataService } from '../gameData/gameData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 
 @Injectable()
 export class PlayerlevelService {
@@ -29,7 +24,7 @@ export class PlayerlevelService {
     private readonly playerLevelRepo: PlayerLevelRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
-    private readonly rewardService: RewardService,
+    private readonly gameDataService: GameDataService,
     private readonly gameSettService: GameSettingService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
@@ -156,11 +151,11 @@ export class PlayerlevelService {
 
       if (findPlayerLevels && findPlayerLevels.length > 0) {
         for (let lvl of findPlayerLevels) {
-          const findReward = await this.rewardService.getRewardAndItem(
+          const findData = await this.gameDataService.getGameAndAssetData(
             String(lvl.reward_id),
             userLang,
           );
-          const isItem = findReward.reward.reward_type === RewardType.ITEM;
+
           NEXT_TARGET += Math.round(
             BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1),
           );
@@ -173,14 +168,10 @@ export class PlayerlevelService {
               userLang,
             ),
             requiredXp: NEXT_TARGET,
-            reward_type: isItem
-              ? (findReward.item?.type as ItemType)
-              : (findReward.reward.currency_type as RewardCurrType),
-            reward_name: isItem
-              ? findReward.item?.name
-              : findReward.reward.currency_name,
-            reward_image_no: findReward.reward.image_no,
-            quantity: findReward.reward.quantity,
+            reward_type: findData.assetData.assetType,
+            reward_name: findData.assetData.assetName,
+            reward_image_no: findData.assetData.assetId,
+            quantity: findData.gameData.quantity,
           });
         }
 
@@ -213,7 +204,7 @@ export class PlayerlevelService {
       return {
         levelName: '',
         requiredXp: 0,
-        reward_type: ItemType.NAME_FRAME,
+        reward_type: AssetType.NAME_FRAME,
         reward_name: '',
         reward_image_no: 0,
         quantity: 0,

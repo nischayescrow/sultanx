@@ -1,11 +1,7 @@
-import {
-  RewardCurrType,
-  RewardType,
-} from '@/modules/gameData/schemas/gameData.schema';
 import { RewardDay } from '../schemas/daily-reward.schema';
-import { ItemType } from '@/modules/assetData/schemas/item.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import { Types } from 'mongoose';
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 
 export type RewardDoc = {
   id: string;
@@ -67,8 +63,8 @@ export type RewardProgressDoc = {
 };
 
 export interface DailyRewardsInfoType {
-  reward_type: ItemType | RewardCurrType;
-  image_no: number;
+  assetType: AssetType;
+  assetId: number;
 }
 
 export interface UserDailyRewardsType {

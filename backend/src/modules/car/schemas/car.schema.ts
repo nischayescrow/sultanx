@@ -21,10 +21,7 @@ export class Car {
   name: string;
 
   @Prop({ type: Number, required: true })
-  top_speed: number;
-
-  @Prop({ type: Number, required: true })
-  engine: number;
+  topSpeed: number;
 
   @Prop({ type: Number, required: true })
   breaking: number;
@@ -40,16 +37,7 @@ export class Car {
   locked: number;
 
   @Prop({ type: Number, required: true })
-  unlocked_at_level: number;
-
-  @Prop({ type: Number, required: true })
-  price_in_key: number;
-
-  @Prop({ type: Number, required: true })
-  price_in_coin: number;
-
-  @Prop({ type: Number, required: true })
-  offer_percentage: number;
+  unlockedAtLevel: number;
 
   @Prop({
     type: Number,

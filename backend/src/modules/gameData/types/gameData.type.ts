@@ -1,6 +1,10 @@
 import { Types } from 'mongoose';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
-import { CurrencyType, SystemType } from '../schemas/gameData.schema';
+import {
+  CurrencyType,
+  GameDataDocument,
+  GameDataSource,
+} from '../schemas/gameData.schema';
 import {
   AssetDataDoc,
   AssetDataResDoc,
@@ -8,7 +12,7 @@ import {
 
 export interface GameDataDocType {
   id: string;
-  systemType: SystemType;
+  source: GameDataSource;
   assetRefId?: Types.ObjectId;
   currencyType?: CurrencyType;
   quantity: number;
@@ -26,6 +30,6 @@ export interface GetRewardItemResType {
 }
 
 export interface GetRewardItemFullDocType {
-  gameData: GameDataDocType;
+  gameData: GameDataDocument;
   assetData: AssetDataDoc;
 }

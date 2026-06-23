@@ -1,15 +1,15 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-export enum SystemType {
+export enum GameDataSource {
   DEFAULT_SYSTEM = 0,
-  REWARD_SYSTEM = 1,
-  STORE_SYSTEM = 2,
+  STORE_SYSTEM = 1,
+  REWARD_SYSTEM = 2,
 }
 
 export enum CurrencyType {
-  COIN = 'coin',
-  TICKET = 'ticket',
+  COIN = 0,
+  TICKET = 1,
 }
 
 @Schema({
@@ -17,8 +17,8 @@ export enum CurrencyType {
   timestamps: true,
 })
 export class GameData {
-  @Prop({ type: Number, enum: SystemType, required: true, index: true })
-  systemType: SystemType;
+  @Prop({ type: Number, enum: GameDataSource, required: true, index: true })
+  source: GameDataSource;
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'AssetData', required: true })
   assetRefId: Types.ObjectId;
@@ -52,3 +52,14 @@ export class GameData {
 
 export type GameDataDocument = HydratedDocument<GameData>;
 export const GameDataSchema = SchemaFactory.createForClass(GameData);
+
+// @Prop({ type: Number, required: false, default: undefined })
+// price: number;
+
+// @Prop({
+//   type: Number,
+//   enum: CurrencyType,
+//   required: false,
+//   default: undefined,
+// })
+// priceCurrency?: CurrencyType;

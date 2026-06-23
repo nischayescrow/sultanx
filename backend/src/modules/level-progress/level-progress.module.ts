@@ -7,21 +7,20 @@ import {
   LevelProgressSchema,
 } from './schemas/level-progress.schema';
 import { LevelProgressRepository } from './repositories/level-progress.repository';
-import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 import { UserModule } from '../user/user.module';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
-import { RewardModule } from '../gameData/gameData.module';
+import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
+import { GameDataModule } from '../gameData/gameData.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: LevelProgress.name, schema: LevelProgressSchema },
     ]),
-    RewardTransactionModule,
     forwardRef(() => UserModule),
     PlayerlevelModule,
-    RewardModule,
-    RewardTransactionModule,
+    GameDataModule,
+    GameDataTrxnModule,
   ],
   controllers: [LevelProgressController],
   providers: [LevelProgressService, LevelProgressRepository],

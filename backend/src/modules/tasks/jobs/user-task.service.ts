@@ -32,7 +32,7 @@ export class UserTaskService {
           status: DeleteAccReqStatus.DELETING,
         });
 
-        await this.userService.deleteUserAllData(String(req.user_id));
+        await this.userService.deleteUserAllData(String(req.userId));
 
         await this.delAccService.updateById(req.id, {
           status: DeleteAccReqStatus.COMPLETED,
