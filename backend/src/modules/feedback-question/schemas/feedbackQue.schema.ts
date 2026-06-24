@@ -21,7 +21,7 @@ export class FeedbackQuestion {
     enum: FeedabackQuestionTypes,
     default: FeedabackQuestionTypes.STRING,
   })
-  question_type: number;
+  questionType: number;
 
   @Prop({ type: SchemaTypes.Mixed, required: false })
   options: Record<number, LocalizedText>;

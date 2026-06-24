@@ -6,12 +6,16 @@ import {
 } from './dto/create-reward-progress.dto';
 import { RewardProgressDoc } from './types/daily-reward.type';
 import { DailyRewardService } from './daily-reward.service';
-import { RewardProgressDocument } from './schemas/reward-progress.schema';
+import {
+  RewardProgress,
+  RewardProgressDocument,
+} from './schemas/reward-progress.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class RewardProgressService {
@@ -22,40 +26,32 @@ export class RewardProgressService {
   ) {}
 
   // <====================== Rewards progress ======================>
-  async findById(id: string) {
+  async findById(id: string, projection?: MongoProjection) {
     try {
-      let findDoc: RewardProgressDocument | null = null;
+      let findDoc: MongoEntity<RewardProgress> | null = null;
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `dailyRewardProgressData:${id}`,
       );
 
-      if (getDataFromRedis) {
+      if (getDataFromRedis && !projection) {
         findDoc = JSON.parse(getDataFromRedis);
       } else {
         findDoc = await this.rewardProgressRepo.findById(id);
 
-        //Store data in redis for 4 hr
-        await this.redisService.set(`dailyRewardProgressData:${id}`, findDoc);
+        if (!projection) {
+          //Store data in redis for 4 hr
+          await this.redisService.set(`dailyRewardProgressData:${id}`, findDoc);
+        }
       }
 
       if (!findDoc) {
         throw new NotFoundException('Reward progress document do not found!');
       }
 
-      const data: RewardProgressDoc = {
-        id: findDoc.id ?? findDoc._id,
-        user_id: String(findDoc.user_id),
-        cycle_id: String(findDoc.cycle_id),
-        claimState: findDoc.claimState,
-        currentDay: findDoc.currentDay,
-        lastClaimedAt: findDoc.lastClaimedAt,
-        claimedToday: findDoc.claimedToday,
-      };
-
       return {
-        data,
+        data: findDoc,
       };
     } catch (error) {
       console.log(error);
@@ -63,49 +59,35 @@ export class RewardProgressService {
     }
   }
 
-  async findByUserId(user_id: string, timestamps: boolean = false) {
+  async findByUserId(user_id: string, projection?: MongoProjection) {
     try {
-      let findDoc: RewardProgressDocument | null = null;
+      let findDoc: MongoEntity<RewardProgress> | null = null;
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `dailyRewardProgressData:user:${user_id}`,
       );
 
-      if (getDataFromRedis) {
+      if (getDataFromRedis && !projection) {
         findDoc = JSON.parse(getDataFromRedis);
       } else {
         findDoc = await this.rewardProgressRepo.findByUserId(user_id);
 
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `dailyRewardProgressData:user:${user_id}`,
-          findDoc,
-        );
+        if (!projection) {
+          //Store data in redis for 4 hr
+          await this.redisService.set(
+            `dailyRewardProgressData:user:${user_id}`,
+            findDoc,
+          );
+        }
       }
 
       if (!findDoc) {
         throw new NotFoundException('Reward progress document do not found!');
       }
 
-      const data: RewardProgressDoc = {
-        id: findDoc.id ?? findDoc._id,
-        user_id: String(findDoc.user_id),
-        cycle_id: String(findDoc.cycle_id),
-        claimState: findDoc.claimState,
-        currentDay: findDoc.currentDay,
-        lastClaimedAt: findDoc.lastClaimedAt,
-        claimedToday: findDoc.claimedToday,
-      };
-
       return {
-        data: timestamps
-          ? {
-              ...data,
-              createdAt: findDoc.createdAt,
-              updatedAt: findDoc.updatedAt,
-            }
-          : data,
+        data: findDoc,
       };
     } catch (error) {
       console.log(error);
@@ -121,8 +103,8 @@ export class RewardProgressService {
         Language.ENGLISH,
       );
 
-      if (!createRewardProgressDto.cycle_id) {
-        createRewardProgressDto.cycle_id = activeCycle.data.id;
+      if (!createRewardProgressDto.cycleId) {
+        createRewardProgressDto.cycleId = activeCycle.data._id;
       }
 
       activeCycle.data.rewards.some((rwd, inx) => {
@@ -169,10 +151,10 @@ export class RewardProgressService {
       // Remove data from redis
       await this.redisService.del(`dailyRewardProgressData:${id}`);
       await this.redisService.del(
-        `dailyRewardProgressData:user:${findDoc.data.user_id}`,
+        `dailyRewardProgressData:user:${findDoc.data.userId}`,
       );
       await this.redisService.delPattern(
-        `getDailyReward:user:${findDoc.data.user_id}:*`,
+        `getDailyReward:user:${findDoc.data.userId}:*`,
       );
 
       return updated;
@@ -195,10 +177,10 @@ export class RewardProgressService {
       // Remove data from redis
       await this.redisService.del(`dailyRewardProgressData:${id}`);
       await this.redisService.del(
-        `dailyRewardProgressData:user:${findDoc.data.user_id}`,
+        `dailyRewardProgressData:user:${findDoc.data.userId}`,
       );
       await this.redisService.delPattern(
-        `getDailyReward:user:${findDoc.data.user_id}:*`,
+        `getDailyReward:user:${findDoc.data.userId}:*`,
       );
 
       return {
@@ -218,7 +200,7 @@ export class RewardProgressService {
         return;
       }
 
-      await this.deleteById(findDoc.id);
+      await this.deleteById(String(findDoc._id));
 
       return { status: true };
     } catch (error) {
@@ -272,7 +254,7 @@ export class RewardProgressService {
 
       if (Today_Start.getTime() > activeCycEndDate.getTime()) {
         const currentFullCycle = await this.dailyRewardService.findByIdFullDoc(
-          activeRewardCycle.data.id,
+          activeRewardCycle.data._id,
         );
 
         const nextRewardCycles = await this.dailyRewardService.getNextCycle();
@@ -302,7 +284,7 @@ export class RewardProgressService {
 
           console.log('NewRewards: ', NewRewards);
 
-          await this.dailyRewardService.updateById(activeRewardCycle.data.id, {
+          await this.dailyRewardService.updateById(activeRewardCycle.data._id, {
             isActive: true,
             startDate: new Date(),
             endDate: NextEndDate,
@@ -336,7 +318,7 @@ export class RewardProgressService {
 
           // Reset daily reward
           let updatedData = {
-            cycle_id: activeRewardCycle.data.id,
+            cycle_id: activeRewardCycle.data._id,
             currentDay: 1,
             claimState: {
               day1: false,
@@ -346,7 +328,7 @@ export class RewardProgressService {
               day5: false,
               day6: false,
               day7: false,
-              bumper_reward_claimed: false,
+              bumperRewardClaimed: false,
             },
             claimedToday: false,
           };
@@ -355,8 +337,8 @@ export class RewardProgressService {
           if (!isMoreThen7Days) {
             updatedData.cycle_id =
               doc.currentDay >= 7
-                ? activeRewardCycle.data.id
-                : String(doc.cycle_id);
+                ? activeRewardCycle.data._id
+                : String(doc.cycleId);
             updatedData.currentDay =
               doc.currentDay < 7 ? doc.currentDay + 1 : 1;
             updatedData.claimState =

@@ -1,10 +1,11 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import {
   FeedbackQuestion,
   FeedbackQuestionDocument,
 } from '../schemas/feedbackQue.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class FeedbackQuetionRepository {
@@ -12,43 +13,52 @@ export class FeedbackQuetionRepository {
     @InjectModel(FeedbackQuestion.name)
     private feedbackQuestionModel: Model<FeedbackQuestionDocument>,
   ) {}
-  async findById(id: string): Promise<FeedbackQuestionDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<FeedbackQuestion>> {
+    const query = this.feedbackQuestionModel.findOne({ _id: id });
 
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid question id!');
+    if (projection) {
+      query.select(projection);
     }
 
-    // console.log('findById: ', id);
+    const findDoc = await query.lean();
 
-    const findQuery = {
-      _id: id,
-    };
+    if (!findDoc) {
+      throw new NotFoundException('Question do not fonud!');
+    }
 
-    return await this.feedbackQuestionModel.findOne(findQuery);
+    return findDoc;
   }
 
   async findAll(
     limit: number = 10,
     page: number = 0,
     all: boolean = false,
+    projection?: MongoProjection,
   ): Promise<{
-    data: FeedbackQuestionDocument[];
+    data: MongoEntity<FeedbackQuestion>[];
     total: number;
   }> {
     const skip = page * limit;
+    const totalQuestions = await this.feedbackQuestionModel.countDocuments({});
 
-    const questions = all
-      ? await this.feedbackQuestionModel.find({ isActive: true })
-      : await this.feedbackQuestionModel
+    const query = all
+      ? this.feedbackQuestionModel.find({ isActive: true })
+      : this.feedbackQuestionModel
           .find({ isActive: true })
           .limit(limit)
           .skip(skip);
 
-    const totalQuestions = await this.feedbackQuestionModel.countDocuments({});
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
 
     return {
-      data: questions,
+      data: findDocs,
       total: totalQuestions,
     };
   }

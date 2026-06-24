@@ -6,7 +6,6 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { AchmtProgressRepository } from './repositories/achievement-progress.repository';
-import { isObjectIdOrHexString } from 'mongoose';
 import {
   CreateAchmtProgressDto,
   UpdateAchmtProgressDto,
@@ -21,16 +20,20 @@ import {
   UserAchivementsType,
   UserFullAchivementsType,
 } from './types/achievement-progress.type';
-import { AchmtProgressDoc } from './schemas/achievement-progress.schema';
+import { AchievementProgress } from './schemas/achievement-progress.schema';
 import { MatchPlayerDataDocument } from '../match-player-data/schemas/match-players-data.schema';
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
-import { AchievementDocument } from '../achievement/schemas/achievement.schema';
+import {
+  Achievement,
+  AchievementDocument,
+} from '../achievement/schemas/achievement.schema';
 import { RedisService } from '../redis/redis.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataService } from '../gameData/gameData.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class AchievementProgressService {
@@ -50,30 +53,30 @@ export class AchievementProgressService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<AchievementProgress> }> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
-
-      if (!isObjectId) {
-        throw new BadRequestException(
-          'Invalid Achievement progress document id!',
+      if (!projection) {
+        //Get data from redis if exists
+        const getDataFromRedis = await this.redisService.get(
+          `achievement-progress:${id}`,
         );
+
+        if (getDataFromRedis) {
+          const data: MongoEntity<AchievementProgress> =
+            JSON.parse(getDataFromRedis);
+          return { data };
+        }
       }
 
-      //Get data from redis if exists
-      const getDataFromRedis = await this.redisService.get(
-        `achievement-progress:${id}`,
-      );
+      const findDoc = await this.achmtProgressRepo.findById(id, projection);
 
-      if (getDataFromRedis) {
-        const data: AchmtProgressDoc = JSON.parse(getDataFromRedis);
-        return { data };
+      if (!projection) {
+        // Store data in redis for 4 hr
+        await this.redisService.set(`achievement-progress:${id}`, findDoc);
       }
-
-      const findDoc = await this.achmtProgressRepo.findById(id);
-
-      // Store data in redis for 4 hr
-      await this.redisService.set(`achievement-progress:${id}`, findDoc);
 
       return { data: findDoc };
     } catch (error) {
@@ -82,17 +85,12 @@ export class AchievementProgressService {
     }
   }
 
-  async findByAchmId(id: string) {
+  async findByAchmId(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AchievementProgress>> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid Achievement document id!');
-      }
-
-      // console.log('findByAchmId', id);
-
-      const findDoc = await this.achmtProgressRepo.findByAchmId(id);
+      const findDoc = await this.achmtProgressRepo.findByAchmId(id, projection);
 
       return findDoc;
     } catch (error) {
@@ -128,8 +126,7 @@ export class AchievementProgressService {
       let findDoc = await this.achmtProgressRepo.findByUserId(userId);
 
       if (achievementId && achievementId.length > 1) {
-        await this.achmtService.findById(achievementId);
-
+        // await this.achmtService.findById(achievementId);
         findDoc = findDoc.filter(
           (achv) => String(achv.achievementId) === achievementId,
         );
@@ -234,28 +231,37 @@ export class AchievementProgressService {
   async findByUserId(
     userId: string,
     achievementId?: string,
-  ): Promise<{ data: AchievementDocType[] }> {
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<AchievementProgress>[] }> {
     try {
-      const getDataFromRedis = await this.redisService.get(
-        `achievement-progress:userId:${userId}`,
-      );
+      if (!projection) {
+        const getDataFromRedis = await this.redisService.get(
+          `achievement-progress:userId:${userId}`,
+        );
 
-      if (getDataFromRedis) {
-        const data: AchievementDocType[] = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          const data: MongoEntity<AchievementProgress>[] =
+            JSON.parse(getDataFromRedis);
 
-        return { data };
+          return { data };
+        }
       }
 
-      let findDoc = await this.achmtProgressRepo.findByUserId(userId);
-
-      // Store data in redis for 4 hr
-      await this.redisService.set(
-        `achievement-progress:userId:${userId}`,
-        findDoc,
+      let findDoc = await this.achmtProgressRepo.findByUserId(
+        userId,
+        projection,
       );
 
+      if (!projection) {
+        // Store data in redis for 4 hr
+        await this.redisService.set(
+          `achievement-progress:userId:${userId}`,
+          findDoc,
+        );
+      }
+
       if (achievementId) {
-        await this.achmtService.findById(achievementId);
+        // await this.achmtService.findById(achievementId);
 
         findDoc = findDoc.filter(
           (achv) => String(achv.achievementId) === achievementId,
@@ -300,6 +306,7 @@ export class AchievementProgressService {
       const findAchmtProgress = await this.findById(id);
       const findAchmt = await this.achmtService.findById(
         String(findAchmtProgress.data.achievementId),
+        { requiredAmount: 1 },
       );
 
       const userLang = await this.gameSettService.getUserLang(
@@ -377,12 +384,14 @@ export class AchievementProgressService {
 
   async deleteByUserId(user_id: string): Promise<{ status: boolean }> {
     try {
-      const getAchmProgress =
-        await this.achmtProgressRepo.findByUserId(user_id);
+      const getAchmProgress = await this.achmtProgressRepo.findByUserId(
+        user_id,
+        { _id: 1 },
+      );
 
       await Promise.all(
         getAchmProgress.map(async (achm) => {
-          await this.deleteById(achm.id);
+          await this.deleteById(String(achm._id));
         }),
       );
 
@@ -400,7 +409,10 @@ export class AchievementProgressService {
       return;
     }
 
-    const findAchmt = await this.achmtService.findAll();
+    const findAchmt = await this.achmtService.findAll({
+      userId: 1,
+      achievementId: 1,
+    });
 
     await Promise.all(
       findUsers.data.map(async (usr) => {
@@ -422,7 +434,7 @@ export class AchievementProgressService {
     let userAchieved: CompletedAchmDoc[] = [];
 
     const addIntoAchieved = async (
-      ach: AchievementDocument,
+      ach: MongoEntity<Achievement>,
       lang: Language = Language.ENGLISH,
     ) => {
       const getData = await this.gameDataService.getGameAndAssetData(

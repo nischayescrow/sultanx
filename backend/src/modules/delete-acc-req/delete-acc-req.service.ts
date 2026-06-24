@@ -3,10 +3,8 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { isObjectIdOrHexString } from 'mongoose';
 import { DeleteAccReqRepository } from './repository/delete-acc-req.repository';
 import {
   CreateDeleteAccReqDto,
@@ -16,9 +14,10 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
 import { TasksService } from '../tasks/tasks.service';
 import {
+  DeleteAccReq,
   DeleteAccReqDocument,
-  DeleteAccReqStatus,
 } from './schema/delete-acc-req.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class DeleteAccReqService {
@@ -29,15 +28,12 @@ export class DeleteAccReqService {
     private readonly tasksService: TasksService,
   ) {}
 
-  async findById(id: string): Promise<DeleteAccReqDocument> {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq>> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid delete request document id!');
-      }
-
-      const findDoc = await this.delAccReqRepo.findById(id);
+      const findDoc = await this.delAccReqRepo.findById(id, projection);
 
       if (!findDoc) {
         throw new NotFoundException('Request do not found!');
@@ -50,21 +46,15 @@ export class DeleteAccReqService {
     }
   }
 
-  async findAllByUserId(user_id: string): Promise<DeleteAccReqDocument[]> {
+  async findAllByUserId(
+    user_id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq>[]> {
     try {
-      const isObjectId = isObjectIdOrHexString(user_id);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid User id!');
-      }
-
-      const findUser = await this.userService.findById(user_id);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      const findDoc = await this.delAccReqRepo.findByUserId(user_id);
+      const findDoc = await this.delAccReqRepo.findByUserId(
+        user_id,
+        projection,
+      );
 
       console.log('findDoc: ', findDoc);
 
@@ -77,21 +67,13 @@ export class DeleteAccReqService {
 
   async findPendingByUserId(
     userId: string,
-  ): Promise<DeleteAccReqDocument | null> {
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq>> {
     try {
-      const isObjectId = isObjectIdOrHexString(userId);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid User id!');
-      }
-
-      const findUser = await this.userService.findById(userId);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      const findDoc = await this.delAccReqRepo.findPendingByUserId(userId);
+      const findDoc = await this.delAccReqRepo.findPendingByUserId(
+        userId,
+        projection,
+      );
 
       return findDoc;
     } catch (error) {
@@ -100,9 +82,11 @@ export class DeleteAccReqService {
     }
   }
 
-  async findAllPendingReq(): Promise<DeleteAccReqDocument[]> {
+  async findAllPendingReq(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq>[]> {
     try {
-      const findDoc = await this.delAccReqRepo.findAllPendingReq();
+      const findDoc = await this.delAccReqRepo.findAllPendingReq(projection);
 
       return findDoc;
     } catch (error) {

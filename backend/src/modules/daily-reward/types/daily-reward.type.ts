@@ -4,7 +4,7 @@ import { Types } from 'mongoose';
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 
 export type RewardDoc = {
-  id: string;
+  _id: string;
   isActive: boolean;
   startDate: Date;
   endDate: Date;
@@ -29,7 +29,7 @@ export interface RewardDayResDoc {
 }
 
 export type RewardResDoc = {
-  id: string;
+  _id: string;
   isActive: boolean;
   startDate: Date;
   endDate: Date;

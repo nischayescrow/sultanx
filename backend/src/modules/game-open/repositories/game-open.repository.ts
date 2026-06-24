@@ -1,9 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { GameOpenLog, GameOpenLogDocument } from '../schemas/game-open.schema';
-import { CreateGameOpenLogDto } from '../dto/create-game-open.dto';
-import { UpdateGameOpenLogDto } from '../dto/update-game-open.dto';
+import {
+  CreateGameOpenLogDto,
+  UpdateGameOpenLogDto,
+} from '../dto/create-game-open.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class GameOpenLogRepository {
@@ -18,17 +21,18 @@ export class GameOpenLogRepository {
   }
 
   async findByUserId(
-    user_id: string,
+    userId: string,
     min?: Date,
     max?: Date,
-  ): Promise<GameOpenLogDocument[]> {
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameOpenLog>[]> {
     const findQuery: {
-      user_id: string;
+      userId: string;
       lastOpenedAt?: {
         $gte?: Date;
         $lte?: Date;
       };
-    } = { user_id };
+    } = { userId };
 
     if (min && max) {
       findQuery.lastOpenedAt = {
@@ -45,21 +49,50 @@ export class GameOpenLogRepository {
       };
     }
 
-    // console.log(findQuery);
+    const query = this.gameOpenLogModel.find(findQuery);
 
-    const findLogs = await this.gameOpenLogModel.find(findQuery);
+    if (projection) {
+      query.select(projection);
+    }
 
-    return findLogs;
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
-  async findById(id: string): Promise<GameOpenLogDocument | null> {
-    return await this.gameOpenLogModel.findOne({
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameOpenLog>> {
+    const query = this.gameOpenLogModel.findOne({
       _id: id,
     });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new BadRequestException('Game open log do not found!');
+    }
+
+    return findDoc;
   }
 
-  async findAll(): Promise<GameOpenLogDocument[]> {
-    return await this.gameOpenLogModel.find({});
+  async findAll(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameOpenLog>[]> {
+    const query = this.gameOpenLogModel.find({});
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
   async update(

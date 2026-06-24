@@ -1,9 +1,14 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import { Feedback, FeedbackDocument } from '../schemas/feedback.schema';
 import { UpdateFeedbackDto } from '../dto/create-feedback.dto';
 import { toDotNotation } from '@/utils/helperFunctions';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class FeedbackRepository {
@@ -17,22 +22,44 @@ export class FeedbackRepository {
     return await feedback.save();
   }
 
-  async findById(id: string): Promise<FeedbackDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Feedback>> {
+    const query = this.feedbackModel.findOne({ _id: id });
 
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid feedback id!');
+    if (projection) {
+      query.select(projection);
     }
 
-    // console.log('findById: ', id);
+    const findDoc = await query.lean();
 
-    return await this.feedbackModel.findOne({ _id: id });
+    if (!findDoc) {
+      throw new NotFoundException('Feedback do not fonud!');
+    }
+
+    return findDoc;
   }
 
-  async findByUserId(id: string): Promise<FeedbackDocument[]> {
-    return await this.feedbackModel
-      .find({ user_id: id })
+  async findByUserId(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Feedback>[]> {
+    const query = this.feedbackModel
+      .find({ userId: id })
       .sort({ updatedAt: -1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Feedback do not fonud!');
+    }
+
+    return findDoc;
   }
 
   async update(

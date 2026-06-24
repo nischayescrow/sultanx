@@ -1,9 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { AchievementRepository } from './repositories/achievement.repository';
 import { isObjectIdOrHexString } from 'mongoose';
-import { AchievementDocument } from './schemas/achievement.schema';
+import { Achievement, AchievementDocument } from './schemas/achievement.schema';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class AchievementService {
@@ -12,30 +14,33 @@ export class AchievementService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Achievement> }> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `achievement:${id}`,
+        );
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid Achievement id!');
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<Achievement> = JSON.parse(getDataFromRedis);
+
+          return {
+            data,
+          };
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(`achievement:${id}`);
+      const findDoc = await this.achievementRepo.findById(id, projection);
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: AchievementDocument = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`achievement:${id}`, findDoc);
       }
-
-      const findDoc = await this.achievementRepo.findById(id);
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`achievement:${findDoc.id}`, findDoc);
 
       return { data: findDoc };
     } catch (error) {
@@ -44,24 +49,30 @@ export class AchievementService {
     }
   }
 
-  async findAll(): Promise<{ data: AchievementDocument[] }> {
+  async findAll(
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Achievement>[] }> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(`achievement:all`);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(`achievement:all`);
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: AchievementDocument[] = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<Achievement>[] = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+          return {
+            data,
+          };
+        }
       }
 
-      const findDoc = await this.achievementRepo.findAll();
+      const findDoc = await this.achievementRepo.findAll(projection);
 
-      //Store data in redis for 4 hr
-      await this.redisService.set(`achievement:all`, findDoc);
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`achievement:all`, findDoc);
+      }
 
       return { data: findDoc };
     } catch (error) {
@@ -70,26 +81,37 @@ export class AchievementService {
     }
   }
 
-  async findByGameMode(id: string) {
+  async findByGameMode(
+    id: string,
+    lang: Language = Language.ENGLISH,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Achievement>[] }> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `achievement:gamemode:${id}`,
-      );
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `achievement:gamemode:${id}:lang:${lang}`,
+        );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: AchievementDocument = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<Achievement>[] = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+          return {
+            data,
+          };
+        }
       }
 
       const findDoc = await this.achievementRepo.findByGameMode(id);
 
-      //Store data in redis for 4 hr
-      await this.redisService.set(`achievement:gamemode:${id}`, findDoc);
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `achievement:gamemode:${id}:lang:${lang}`,
+          findDoc,
+        );
+      }
 
       return { data: findDoc };
     } catch (error) {

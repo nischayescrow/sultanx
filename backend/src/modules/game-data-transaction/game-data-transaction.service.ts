@@ -18,6 +18,8 @@ import {
   CreateGameDataTrxnDto,
   UpdateGameDataTrxnDto,
 } from './dto/game-data-transaction.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { GameDataTrxn } from './schemas/game-data-transaction.schema';
 
 @Injectable()
 export class GameDataTrxnService {
@@ -29,30 +31,30 @@ export class GameDataTrxnService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameDataTrxn>> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `gameDataTrxn:${id}`,
+        );
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid game data trxn id!');
+        if (getDataFromRedis) {
+          const data: MongoEntity<GameDataTrxn> = JSON.parse(getDataFromRedis);
+
+          return data;
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `gameDataTrxn:${id}`,
-      );
+      const findDoc = await this.gameDataTrxnRepo.findById(id, projection);
 
-      if (getDataFromRedis) {
-        const data: GameDataTrxnDocType = JSON.parse(getDataFromRedis);
-
-        return data;
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameDataTrxn:${id}`, findDoc);
       }
-
-      const findDoc: GameDataTrxnDocType =
-        await this.gameDataTrxnRepo.findById(id);
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`gameDataTrxn:${id}`, findDoc);
 
       return findDoc;
     } catch (error) {
@@ -103,7 +105,7 @@ export class GameDataTrxnService {
 
   async updateById(id: string, updateGameDataTrxnDto: UpdateGameDataTrxnDto) {
     try {
-      await this.findById(id);
+      // await this.findById(id);
 
       updateGameDataTrxnDto = removeUndefined(updateGameDataTrxnDto);
 
@@ -133,7 +135,7 @@ export class GameDataTrxnService {
 
   async deleteById(id: string) {
     try {
-      const findTrnx = await this.findById(id);
+      const findTrnx = await this.findById(id, { userId: 1 });
 
       const deleted = await this.gameDataTrxnRepo.delete(id);
 
@@ -160,15 +162,17 @@ export class GameDataTrxnService {
 
   async deleteByUserId(userId: string) {
     try {
-      const findTrxns = await this.gameDataTrxnRepo.findByUserId(userId);
+      const findTrxns = await this.gameDataTrxnRepo.findByUserId(userId, {
+        _id: 1,
+      });
 
       if (!findTrxns || findTrxns.length < 1) {
-        return;
+        return { status: true };
       }
 
       await Promise.all(
         findTrxns.map(async (trxn) => {
-          await this.deleteById(trxn.id);
+          await this.deleteById(String(trxn._id));
         }),
       );
 

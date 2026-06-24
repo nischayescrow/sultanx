@@ -97,24 +97,4 @@ export class GameDataService {
       throw error;
     }
   }
-
-  async getGameAndAssetFullDoc(
-    reward_id: string,
-  ): Promise<GetRewardItemFullDocType> {
-    try {
-      const findGameData = await this.gameDataRepo.findById(reward_id);
-
-      const findAssetData = await this.assetDataService.findByIdFullDoc(
-        String(findGameData.assetRefId),
-      );
-
-      return {
-        gameData: findGameData,
-        assetData: findAssetData,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
 }

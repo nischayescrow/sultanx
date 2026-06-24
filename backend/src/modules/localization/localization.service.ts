@@ -22,3 +22,19 @@ export class LocalizationService {
     });
   }
 }
+
+export function localizeFields<T>(
+  doc: any,
+  fields: string[],
+  lang: keyof LocalizedText,
+): T {
+  const result = { ...doc };
+
+  for (const field of fields) {
+    if (result[field]) {
+      result[field] = result[field][lang] ?? result[field].en;
+    }
+  }
+
+  return result;
+}

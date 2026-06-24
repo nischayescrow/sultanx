@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model } from 'mongoose';
 import { Car, CarDocument, CarStatus } from '../schemas/car.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class CarRepository {
@@ -13,13 +14,8 @@ export class CarRepository {
   async findById(
     id: string,
     all: boolean = false,
-  ): Promise<CarDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid car id!');
-    }
-
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Car>> {
     const findQuery = all
       ? {
           _id: id,
@@ -29,37 +25,70 @@ export class CarRepository {
           status: CarStatus.ACTIVE,
         };
 
-    return await this.carModel.findOne(findQuery);
+    const query = this.carModel.findOne(findQuery);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new BadRequestException('Car do not found!');
+    }
+
+    return findDoc;
   }
 
   async findByName(
     name: string,
     all: boolean = false,
-  ): Promise<CarDocument | null> {
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Car>> {
     const findQuery = all
       ? {
-          name: name,
+          'name.en': name,
         }
       : {
-          name: name,
+          'name.en': name,
           status: CarStatus.ACTIVE,
         };
 
-    return await this.carModel.findOne(findQuery);
+    const query = this.carModel.findOne(findQuery);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new BadRequestException('Car do not found!');
+    }
+
+    return findDoc;
   }
 
   async search(
     text: string,
     limit: number = 10,
     page: number = 1,
-  ): Promise<{ data: CarDocument[]; total: number }> {
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Car>[]; total: number }> {
     const skip = (page - 1) * limit;
     const findQuery = {
-      $or: [{ name: { $regex: text, $options: 'i' } }],
+      $or: [{ 'name.en': { $regex: text, $options: 'i' } }],
     };
 
-    const cars = await this.carModel.find(findQuery).limit(limit).skip(skip);
     const totalCars = await this.carModel.countDocuments(findQuery);
+
+    const query = this.carModel.find(findQuery).limit(limit).skip(skip);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const cars = await query.lean();
 
     return {
       data: cars,
@@ -70,14 +99,22 @@ export class CarRepository {
   async findAll(
     limit: number = 10,
     page: number = 1,
+    projection?: MongoProjection,
   ): Promise<{
-    data: CarDocument[];
+    data: MongoEntity<Car>[];
     total: number;
   }> {
     const skip = (page - 1) * limit;
 
-    const cars = await this.carModel.find({}).limit(limit).skip(skip);
     const totalCars = await this.carModel.countDocuments({});
+
+    const query = this.carModel.find({}).limit(limit).skip(skip);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const cars = await query.lean();
 
     return {
       data: cars,

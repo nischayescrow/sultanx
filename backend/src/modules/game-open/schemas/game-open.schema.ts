@@ -7,7 +7,7 @@ import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 })
 export class GameOpenLog {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', require: true })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({ type: Date, required: true, unique: true })
   lastOpenedAt: Date;

@@ -45,10 +45,7 @@ export class UserDailyRewardService {
     const Today_Start = new Date(Date.now());
     Today_Start.setHours(0, 0, 0, 0);
 
-    const userProgress = await this.rewardProgressService.findByUserId(
-      user_id,
-      true,
-    );
+    const userProgress = await this.rewardProgressService.findByUserId(user_id);
 
     return {
       data: userProgress.data,
@@ -154,7 +151,7 @@ export class UserDailyRewardService {
           reward_title_text: bumperReward.bmp_title_text,
           rewards: bumperRewardsInfo,
           reward_amt_text: bumperReward.bmp_amt_text,
-          isClaimed: dailyProgress.data.claimState.bumper_reward_claimed,
+          isClaimed: dailyProgress.data.claimState.bumperRewardClaimed,
         };
       }
 
@@ -186,7 +183,7 @@ export class UserDailyRewardService {
 
     //Check if user already claimed the reward or not!!
     if (isBumper) {
-      if (userProgress.data.claimState.bumper_reward_claimed) {
+      if (userProgress.data.claimState.bumperRewardClaimed) {
         throw new BadRequestException('User already claimed reward!');
       }
 
@@ -233,7 +230,7 @@ export class UserDailyRewardService {
     //Fetching rewards data
     const docData = await Promise.all(
       getRewardIds.map(async (rwdId) => {
-        return await this.gameDataService.getGameAndAssetFullDoc(rwdId);
+        return await this.gameDataService.getGameAndAssetData(rwdId);
       }),
     );
 
@@ -270,17 +267,20 @@ export class UserDailyRewardService {
 
         // update user reward progress
         if (isBumper) {
-          userProgress.data.claimState.bumper_reward_claimed = true;
+          userProgress.data.claimState.bumperRewardClaimed = true;
         } else {
           userProgress.data.claimState[`day${userProgress.data.currentDay}`] =
             true;
         }
 
-        await this.rewardProgressService.updateById(userProgress.data.id, {
-          lastClaimedAt: new Date(Date.now()),
-          claimedToday: true,
-          claimState: userProgress.data.claimState,
-        });
+        await this.rewardProgressService.updateById(
+          String(userProgress.data._id),
+          {
+            lastClaimedAt: new Date(Date.now()),
+            claimedToday: true,
+            claimState: userProgress.data.claimState,
+          },
+        );
 
         // update user profile
         const getUser = await this.userService.findById(user_id);
@@ -322,7 +322,7 @@ export class UserDailyRewardService {
 
     await Promise.all(
       findUsers.data.map(async (usr) => {
-        await this.rewardProgressService.create({ user_id: usr.id });
+        await this.rewardProgressService.create({ userId: usr.id });
       }),
     );
 

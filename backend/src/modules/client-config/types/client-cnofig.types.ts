@@ -8,7 +8,7 @@ export interface ClientConfigDataType {
 }
 
 export interface ClientConfigResType {
-  id: string;
+  _id: string;
   clientBuildVersion: number;
   updateRequired: number;
   underMaintenance: {

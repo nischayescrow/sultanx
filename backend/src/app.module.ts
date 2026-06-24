@@ -29,7 +29,6 @@ import { RecentPlayerModule } from './modules/recent-player/recent-player.module
 import { PlayerlevelModule } from './modules/playerlevel/playerlevel.module';
 import { CarModule } from './modules/car/car.module';
 import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
-import { CarInventoryModule } from './modules/car-config/car-inventory.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FirebaseModule } from './modules/firebase/firebase.module';
@@ -46,6 +45,7 @@ import path from 'path';
 import { AssetDataModule } from './modules/assetData/assetData.module';
 import { GameDataModule } from './modules/gameData/gameData.module';
 import { GameDataTrxnModule } from './modules/game-data-transaction/game-data-transaction.module';
+import { CarConfigModule } from './modules/car-config/car-config.module';
 
 @Module({
   imports: [
@@ -92,7 +92,7 @@ import { GameDataTrxnModule } from './modules/game-data-transaction/game-data-tr
     CarModule,
     PlayerlevelModule,
     PlayerInventoryModule,
-    CarInventoryModule,
+    CarConfigModule,
     TasksModule,
     DailyRewardModule,
     FirebaseModule,

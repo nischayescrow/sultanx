@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import {
@@ -6,6 +6,7 @@ import {
   UpdateCarConfigDto,
 } from '../dto/create-car-config.dto';
 import { CarConfig, CarConfigDocument } from '../schema/car-config.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class CarConfigRepository {
@@ -19,22 +20,54 @@ export class CarConfigRepository {
     return await carInvetory.save();
   }
 
-  async findById(id: string): Promise<CarConfigDocument | null> {
-    const findInvetory = await this.carInvetoryModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<CarConfig>> {
+    const query = this.carInvetoryModel.findOne({ _id: id });
 
-    return findInvetory;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findConfig = await query.lean();
+
+    if (!findConfig) {
+      throw new NotFoundException('Car config do not found!');
+    }
+
+    return findConfig;
   }
 
-  async findByUserId(userId: string): Promise<CarConfigDocument[]> {
-    const findInvetory = await this.carInvetoryModel.find({
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<CarConfig>[]> {
+    const query = this.carInvetoryModel.find({
       userId,
     });
 
-    return findInvetory;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findConfigs = await query.lean();
+
+    return findConfigs;
   }
 
-  async findAll(): Promise<CarConfigDocument[]> {
-    return await this.carInvetoryModel.find({});
+  async findAll(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<CarConfig>[]> {
+    const query = this.carInvetoryModel.find({});
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findConfigs = await query.lean();
+
+    return findConfigs;
   }
 
   async update(

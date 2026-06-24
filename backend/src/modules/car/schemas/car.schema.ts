@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
@@ -17,8 +18,8 @@ export enum CarStatus {
   timestamps: true,
 })
 export class Car {
-  @Prop({ type: String, required: true, unique: true, trim: true })
-  name: string;
+  @Prop({ type: LocalizedText, required: true })
+  name: LocalizedText;
 
   @Prop({ type: Number, required: true })
   topSpeed: number;

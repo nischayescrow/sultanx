@@ -10,11 +10,14 @@ import { isObjectIdOrHexString } from 'mongoose';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import { UserService } from '../user/user.service';
 import {
+  FriendReq,
   FriendReqDocument,
   FriendReqStatus,
 } from './schemas/friend-req.schema';
-import { CreateFriendReqDto } from './dto/create-friend-req.dto';
-import { UpdateFriendReqDto } from './dto/update-friend-req.dto';
+import {
+  CreateFriendReqDto,
+  UpdateFriendReqDto,
+} from './dto/create-friend-req.dto';
 import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
@@ -25,6 +28,7 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class FriendReqService {
@@ -47,11 +51,11 @@ export class FriendReqService {
   async create(createFriendReqDto: CreateFriendReqDto) {
     try {
       const sender = await this.userService.findById(
-        createFriendReqDto.sender_id,
+        createFriendReqDto.senderId,
       );
 
       const receiver = await this.userService.findById(
-        createFriendReqDto.receiver_id,
+        createFriendReqDto.receiverId,
       );
 
       if (!sender) {
@@ -63,8 +67,8 @@ export class FriendReqService {
       }
 
       await this.friendReqRepo.create({
-        sender_id: createFriendReqDto.sender_id,
-        receiver_id: createFriendReqDto.receiver_id,
+        senderId: createFriendReqDto.senderId,
+        receiverId: createFriendReqDto.receiverId,
       });
 
       return {
@@ -76,78 +80,75 @@ export class FriendReqService {
     }
   }
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<FriendReq> }> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `friendReqData:${id}`,
+        );
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid request id!');
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<FriendReq> = JSON.parse(getDataFromRedis);
+
+          return {
+            data,
+          };
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `friendReqData:${id}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: RecentPlayerFindDoc = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
-      }
-
-      const findReq = await this.friendReqRepo.findById(id);
+      const findReq = await this.friendReqRepo.findById(id, projection);
 
       if (!findReq) {
         throw new BadRequestException('Request do not found!');
       }
 
-      const data: RecentPlayerFindDoc = {
-        id: findReq.id,
-        sender_id: String(findReq.sender_id),
-        receiver_id: String(findReq.receiver_id),
-        status: findReq.status,
-        createdAt: findReq.createdAt as Date,
-        updatedAt: findReq.updatedAt as Date,
-      };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`friendReqData:${id}`, findReq);
+      }
 
-      //Store data in redis for 4 hr
-      await this.redisService.set(`friendReqData:${id}`, data);
-
-      return { data };
+      return { data: findReq };
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findByUserId(user_id: string): Promise<{ data: FriendReqDocType[] }> {
+  async findByUserId(
+    user_id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<FriendReq>[] }> {
     try {
-      const isObjectId = isObjectIdOrHexString(user_id);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `friendReqData:user:${user_id}`,
+        );
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid request user id!');
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<FriendReq>[] = JSON.parse(getDataFromRedis);
+
+          return {
+            data,
+          };
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `friendReqData:user:${user_id}`,
+      const findReq = await this.friendReqRepo.findByUserId(
+        user_id,
+        projection,
       );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: FriendReqDocType[] = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`friendReqData:user:${user_id}`, findReq);
       }
-
-      const findReq = await this.friendReqRepo.findByUserId(user_id);
-
-      await this.redisService.set(`friendReqData:user:${user_id}`, findReq);
 
       return { data: findReq };
     } catch (error) {
@@ -171,10 +172,10 @@ export class FriendReqService {
       //remove data from redis
       await this.redisService.del(`friendReqData:${id}`);
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.receiver_id}`,
+        `friendReqData:user:${findReq.data.receiverId}`,
       );
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.sender_id}`,
+        `friendReqData:user:${findReq.data.senderId}`,
       );
 
       return {
@@ -191,15 +192,15 @@ export class FriendReqService {
       // console.log('UpdateId: ', id);
       const findReq = await this.findById(id);
 
-      await this.friendReqRepo.delete(findReq.data.id);
+      await this.friendReqRepo.delete(String(findReq.data._id));
 
       //remove data from redis
       await this.redisService.del(`friendReqData:${id}`);
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.receiver_id}`,
+        `friendReqData:user:${String(findReq.data.receiverId)}`,
       );
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.sender_id}`,
+        `friendReqData:user:${String(findReq.data.senderId)}`,
       );
 
       return {
@@ -214,7 +215,9 @@ export class FriendReqService {
   async deleteByUserId(user_id: string) {
     try {
       // console.log('UpdateId: ', id);
-      const findReq = await this.friendReqRepo.findByUserId(user_id);
+      const findReq = await this.friendReqRepo.findByUserId(user_id, {
+        _id: 1,
+      });
 
       if (!findReq || findReq.length < 1) {
         return;
@@ -222,7 +225,7 @@ export class FriendReqService {
 
       await Promise.all(
         findReq.map(async (frn) => {
-          await this.friendReqRepo.delete(frn.id);
+          await this.friendReqRepo.delete(String(frn._id));
         }),
       );
 
@@ -297,7 +300,7 @@ export class FriendReqService {
 
     const data = await Promise.all(
       requests.map(async (rq) => {
-        const findUser = await this.userService.findById(rq.receiver);
+        const findUser = await this.userService.findById(String(rq.receiverId));
 
         if (!findUser || !findUser.data) {
           throw new NotFoundException('User do not found!');
@@ -308,7 +311,7 @@ export class FriendReqService {
         );
 
         return {
-          id: rq.id,
+          id: rq._id,
           receiver: {
             id: findUser.data.id,
             first_name: findUser.data.first_name,
@@ -351,7 +354,7 @@ export class FriendReqService {
     };
     const data = await Promise.all(
       requests.map(async (rq) => {
-        const findUser = await this.userService.findById(rq.sender);
+        const findUser = await this.userService.findById(String(rq.senderId));
 
         if (!findUser || !findUser.data) {
           throw new NotFoundException('User do not found!');
@@ -362,7 +365,7 @@ export class FriendReqService {
         );
 
         return {
-          id: rq.id,
+          id: rq._id,
           sender: {
             id: findUser.data.id,
             first_name: findUser.data.first_name,
@@ -478,13 +481,15 @@ export class FriendReqService {
 
       const getUserSentReqs = await this.friendReqRepo.getUserSentReqs(
         sender.data.id,
+        { receiverId: 1, senderId: 1 },
       );
 
       const getUserReceivedReqs = await this.friendReqRepo.getUserReceivedReqs(
         sender.data.id,
+        { receiverId: 1, senderId: 1 },
       );
 
-      const userAllPendingReqs: any = [
+      const userAllPendingReqs: MongoEntity<FriendReq>[] = [
         ...getUserSentReqs,
         ...getUserReceivedReqs,
       ];
@@ -494,9 +499,9 @@ export class FriendReqService {
       // if there is already pending request
       if (userAllPendingReqs && userAllPendingReqs.length > 0) {
         const exist = userAllPendingReqs.filter(
-          (r: any) =>
-            ((r?.receiver && r.receiver === receiver.data?.id) ||
-              (r?.sender && r?.sender === receiver.data?.id)) &&
+          (r) =>
+            (String(r.receiverId) === receiver.data?.id ||
+              String(r.senderId) === receiver.data?.id) &&
             r.status === FriendReqStatus.PENDING,
         );
 
@@ -519,8 +524,8 @@ export class FriendReqService {
       // console.log('findReceiverSocket: ', findReceiverSocket);
 
       const friendRequest = await this.friendReqRepo.create({
-        sender_id: payload.sender_id,
-        receiver_id: payload.receiver_id,
+        senderId: payload.sender_id,
+        receiverId: payload.receiver_id,
       });
 
       // console.log('friendRequest: ', friendRequest);
@@ -592,14 +597,14 @@ export class FriendReqService {
       }
 
       const findSenderSocket = await this.redisService.hget(
-        `sessions:${findReqest.sender_id}`,
+        `sessions:${findReqest.senderId}`,
         'socket_id',
       );
 
       // console.log('findSenderSocket: ', findSenderSocket);
 
       const sender = await this.userService.findById(
-        String(findReqest.sender_id),
+        String(findReqest.senderId),
         false,
       );
 
@@ -611,7 +616,7 @@ export class FriendReqService {
       }
 
       const receiver = await this.userService.findById(
-        String(findReqest.receiver_id),
+        String(findReqest.receiverId),
         false,
       );
 
@@ -681,14 +686,14 @@ export class FriendReqService {
       }
 
       const findSenderSocket = await this.redisService.hget(
-        `sessions:${findReqest.sender_id}`,
+        `sessions:${findReqest.senderId}`,
         'socket_id',
       );
 
       // console.log('findSenderSocket: ', findSenderSocket);
 
       const sender = await this.userService.findById(
-        String(findReqest.sender_id),
+        String(findReqest.senderId),
         false,
       );
 
@@ -703,7 +708,7 @@ export class FriendReqService {
       }
 
       const receiver = await this.userService.findById(
-        String(findReqest.receiver_id),
+        String(findReqest.receiverId),
         false,
       );
 

@@ -4,6 +4,8 @@ import { FeedbackQueDoc, FeedbackQueResDoc } from './types/feedbackQue.type';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { FeedbackQuestion } from './schemas/feedbackQue.schema';
 
 @Injectable()
 export class FeedbackQuestionService {
@@ -14,21 +16,27 @@ export class FeedbackQuestionService {
     private readonly localeService: LocalizationService,
   ) {}
 
-  async findById(id: string) {
+  async findById(id: string, projection?: MongoProjection) {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `feedbackQueData:${id}`,
-      );
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `feedbackQueData:${id}`,
+        );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: FeedbackQueDoc = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<FeedbackQuestion> =
+            JSON.parse(getDataFromRedis);
 
-        return { data };
+          return { data };
+        }
       }
 
-      const findQuestion = await this.feedbackQuestionRepo.findById(id);
+      const findQuestion = await this.feedbackQuestionRepo.findById(
+        id,
+        projection,
+      );
 
       // console.log('findById', findConfig);
 
@@ -36,21 +44,13 @@ export class FeedbackQuestionService {
         throw new NotFoundException('Feedback Question do not found!');
       }
 
-      const data: FeedbackQueDoc = {
-        id: findQuestion.id,
-        question: findQuestion.question,
-        question_type: findQuestion.question_type,
-        options: findQuestion.options,
-        isActive: findQuestion.isActive,
-        createdAt: findQuestion.createdAt,
-        updatedAt: findQuestion.updatedAt,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`feedbackQueData:${id}`, data);
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`feedbackQueData:${id}`, findQuestion);
+      }
 
       return {
-        data,
+        data: findQuestion,
       };
     } catch (error) {
       console.log(error);
@@ -135,12 +135,12 @@ export class FeedbackQuestionService {
             }
 
             const queData = {
-              id: que.id ?? que._id,
+              id: String(que._id),
               question: await this.localeService.translate(
                 que.question,
                 userLang,
               ),
-              question_type: que.question_type,
+              question_type: que.questionType,
             };
 
             return que.options

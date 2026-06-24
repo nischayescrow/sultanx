@@ -13,10 +13,10 @@ export enum FriendReqStatus {
 })
 export class FriendReq {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
-  sender_id: Types.ObjectId;
+  senderId: Types.ObjectId;
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
-  receiver_id: Types.ObjectId;
+  receiverId: Types.ObjectId;
 
   @Prop({
     type: Number,

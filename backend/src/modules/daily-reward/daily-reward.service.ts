@@ -7,6 +7,7 @@ import {
 import { DailyRewardRepository } from './repository/daily-reward.repository';
 import {
   BumperReward,
+  DailyReward,
   DailyRewardDocument,
   RewardDay,
 } from './schemas/daily-reward.schema';
@@ -25,6 +26,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { UpdateDailyRewardDto } from './dto/create-dailyReward.dto';
 import { GameDataService } from '../gameData/gameData.service';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class DailyRewardService {
@@ -36,28 +38,28 @@ export class DailyRewardService {
   ) {}
 
   // <====================== Daily rewards ======================>
-  async findById(id: string) {
+  async findById(id: string, projection?: MongoProjection) {
     try {
       const TODAY = new Date();
       TODAY.setUTCHours(0, 0, 0, 0);
 
-      let findDoc: DailyRewardDocument | null = null;
+      let findDoc: MongoEntity<DailyReward> | null = null;
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `dailyRewardData:${id}`,
       );
 
-      if (getDataFromRedis) {
+      if (getDataFromRedis && !projection) {
         findDoc = JSON.parse(getDataFromRedis);
       } else {
-        findDoc = await this.dailyRewardRepo.findById(id);
+        findDoc = await this.dailyRewardRepo.findById(id, projection);
 
-        //Store data in redis for 4 hr
-        await this.redisService.set(`dailyRewardData:${id}`, findDoc);
+        if (!projection) {
+          //Store data in redis for 4 hr
+          await this.redisService.set(`dailyRewardData:${id}`, findDoc);
+        }
       }
-
-      // console.log('findById', findDoc);
 
       if (!findDoc) {
         throw new NotFoundException('Daily rewards do not found!');
@@ -76,7 +78,7 @@ export class DailyRewardService {
       }
 
       const data: RewardDoc = {
-        id: findDoc.id,
+        _id: String(findDoc._id),
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,
@@ -95,16 +97,16 @@ export class DailyRewardService {
     }
   }
 
-  async findByIdFullDoc(id: string) {
+  async findByIdFullDoc(id: string, projection?: MongoProjection) {
     try {
-      const findDoc = await this.dailyRewardRepo.findById(id);
+      const findDoc = await this.dailyRewardRepo.findById(id, projection);
 
       if (!findDoc) {
         throw new NotFoundException('Daily reward cycle do not found!');
       }
 
       const data: RewardDoc = {
-        id: findDoc.id,
+        _id: String(findDoc._id),
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,
@@ -121,25 +123,27 @@ export class DailyRewardService {
     }
   }
 
-  async getActiveCycle(lang: Language) {
+  async getActiveCycle(lang: Language, projection?: MongoProjection) {
     try {
       const TODAY = new Date();
       TODAY.setUTCHours(0, 0, 0, 0);
 
-      let findDoc: DailyRewardDocument | null = null;
+      let findDoc: MongoEntity<DailyReward> | null = null;
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `dailyRewardData:currentCycle`,
       );
 
-      if (getDataFromRedis) {
+      if (getDataFromRedis && !projection) {
         findDoc = JSON.parse(getDataFromRedis);
       } else {
         findDoc = await this.dailyRewardRepo.getActiveOne();
 
-        //Store data in redis for 4 hr
-        await this.redisService.set(`dailyRewardData:currentCycle`, findDoc);
+        if (!projection) {
+          //Store data in redis for 4 hr
+          await this.redisService.set(`dailyRewardData:currentCycle`, findDoc);
+        }
       }
 
       // console.log('getActiveCycle-findById', findDoc);
@@ -200,7 +204,7 @@ export class DailyRewardService {
       // console.log('RewardDayDocs: ', RewardDayDocs);
 
       const data: RewardResDoc = {
-        id: findDoc.id ?? findDoc._id,
+        _id: String(findDoc._id),
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,

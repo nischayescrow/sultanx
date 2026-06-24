@@ -278,6 +278,7 @@ export class PlayerInventoryService {
             if (playerAssets.eqpBadges) {
               const equippedBadges: EquippedBadgesResType = {};
 
+              //Temporarily used any here, find way to do it without it!!!
               const cleanObject = (playerAssets.eqpBadges as any).toObject();
 
               Object.entries(cleanObject).map(async ([key, val]) => {

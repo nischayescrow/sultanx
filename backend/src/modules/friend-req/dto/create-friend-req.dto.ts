@@ -1,11 +1,19 @@
-import { IsNotEmpty, IsString } from 'class-validator';
+import { PartialType } from '@nestjs/mapped-types';
+import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { FriendReqStatus } from '../schemas/friend-req.schema';
 
 export class CreateFriendReqDto {
   @IsNotEmpty()
   @IsString()
-  sender_id: string;
+  senderId: string;
 
   @IsNotEmpty()
   @IsString()
-  receiver_id: string;
+  receiverId: string;
+
+  @IsOptional()
+  @IsEnum(FriendReqStatus)
+  status?: number;
 }
+
+export class UpdateFriendReqDto extends PartialType(CreateFriendReqDto) {}

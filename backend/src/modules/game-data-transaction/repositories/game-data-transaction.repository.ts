@@ -13,6 +13,7 @@ import {
   CreateGameDataTrxnDto,
   UpdateGameDataTrxnDto,
 } from '../dto/game-data-transaction.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class GameDataTrxnRepository {
@@ -26,8 +27,17 @@ export class GameDataTrxnRepository {
     return await doc.save();
   }
 
-  async findById(id: string): Promise<GameDataTrxnDocument> {
-    const findDoc = await this.gameDataTrxnModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameDataTrxn>> {
+    const query = this.gameDataTrxnModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     if (!findDoc) {
       throw new BadRequestException('Game Data transaction do not found!');
@@ -37,30 +47,41 @@ export class GameDataTrxnRepository {
   }
 
   async findByUserId(
-    user_id: string,
-    cycle_id?: string,
-  ): Promise<GameDataTrxnDocument[]> {
-    const query = !cycle_id ? { user_id } : { user_id, cycle_id };
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameDataTrxn>[]> {
+    const query = this.gameDataTrxnModel.find({ userId });
 
-    const findDocs = await this.gameDataTrxnModel.find(query);
+    if (projection) {
+      query.select(projection);
+    }
 
-    return findDocs;
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
   async findAll(
     limit: number = 10,
     page: number = 0,
+    projection?: MongoProjection,
   ): Promise<{
-    data: GameDataTrxnDocument[];
+    data: MongoEntity<GameDataTrxn>[];
     total: number;
   }> {
     const skip = page * limit;
     const total = await this.gameDataTrxnModel.countDocuments({});
 
-    const data = await this.gameDataTrxnModel.find({}).limit(limit).skip(skip);
+    const query = this.gameDataTrxnModel.find({}).limit(limit).skip(skip);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     return {
-      data,
+      data: findDoc,
       total: total,
     };
   }

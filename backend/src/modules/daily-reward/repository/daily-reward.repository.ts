@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
@@ -8,6 +12,7 @@ import {
 } from '../schemas/daily-reward.schema';
 import { CreateDailyRewardPayloadDto } from '../types/daily-reward.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class DailyRewardRepository {
@@ -15,29 +20,52 @@ export class DailyRewardRepository {
     @InjectModel(DailyReward.name)
     private dailyRewardModel: Model<DailyRewardDocument>,
   ) {}
-  async findById(id: string): Promise<DailyRewardDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid reward cycle id!');
-    }
-
-    const findDoc = await this.dailyRewardModel.findOne({
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DailyReward>> {
+    const query = this.dailyRewardModel.findOne({
       _id: id,
     });
 
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Daily reward do not found!');
+    }
+
     return findDoc;
   }
 
-  async getActiveOne(): Promise<DailyRewardDocument | null> {
-    const findDoc = await this.dailyRewardModel.findOne({
+  async getActiveOne(
+    projection?: MongoProjection,
+  ): Promise<DailyRewardDocument | null> {
+    const query = this.dailyRewardModel.findOne({
       isActive: true,
     });
 
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Daily reward do not found!');
+    }
+
     return findDoc;
   }
 
-  async findByDay(cycle_id: string, day: number): Promise<RewardDay | null> {
+  async findByDay(
+    cycle_id: string,
+    day: number,
+    projection?: MongoProjection,
+  ): Promise<RewardDay | null> {
     const findDoc = await this.findById(cycle_id);
 
     if (!findDoc) {
@@ -49,19 +77,19 @@ export class DailyRewardRepository {
     return doc;
   }
 
-  async findByDisplayName(name: string): Promise<DailyRewardDocument | null> {
-    const findDoc = await this.dailyRewardModel.findOne({ displayName: name });
-
-    if (!findDoc) {
-      return null;
-    }
-
-    return findDoc;
-  }
-
-  async findAll(): Promise<DailyRewardDocument[]> {
+  async findAll(projection?: MongoProjection): Promise<DailyRewardDocument[]> {
     try {
-      const findDocs = await this.dailyRewardModel.find({});
+      const query = this.dailyRewardModel.find({});
+
+      if (projection) {
+        query.select(projection);
+      }
+
+      const findDocs = await query.lean();
+
+      if (!findDocs) {
+        throw new NotFoundException('Daily reward do not found!');
+      }
 
       return findDocs;
     } catch (error) {

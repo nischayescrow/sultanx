@@ -49,7 +49,7 @@ export class UserClaimState {
     type: Boolean,
     default: false,
   })
-  bumper_reward_claimed: boolean;
+  bumperRewardClaimed: boolean;
 }
 
 @Schema({
@@ -63,14 +63,14 @@ export class RewardProgress {
     require: true,
     unique: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'DailyReward',
     require: true,
   })
-  cycle_id: Types.ObjectId;
+  cycleId: Types.ObjectId;
 
   @Prop({
     type: UserClaimState,
@@ -82,7 +82,7 @@ export class RewardProgress {
       day5: false,
       day6: false,
       day7: false,
-      bumper_reward_claimed: false,
+      bumperRewardClaimed: false,
     },
   })
   claimState: UserClaimState;

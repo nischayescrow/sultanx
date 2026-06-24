@@ -20,17 +20,17 @@ export class BumperRewardDto {
   @IsNotEmpty()
   @ValidateNested()
   @Type(() => LocalizedText)
-  bmp_title_text: LocalizedText;
+  bmpTitleText: LocalizedText;
 
   @IsNotEmpty()
   @ValidateNested()
   @Type(() => LocalizedText)
-  bmp_amt_text: LocalizedText;
+  bmpAmtText: LocalizedText;
 
   @IsNotEmpty()
   @IsArray()
   @ArrayMinSize(1)
-  bumper_reward_ids?: Types.ObjectId[];
+  bumperRewardIds?: Types.ObjectId[];
 }
 
 export class RewardDayDto {
@@ -42,7 +42,7 @@ export class RewardDayDto {
   @IsOptional()
   @ValidateNested()
   @Type(() => BumperRewardDto)
-  bumper_reward?: BumperRewardDto;
+  bumperReward?: BumperRewardDto;
 }
 
 export class CreateDailyRewardDto {

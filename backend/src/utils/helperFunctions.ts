@@ -72,3 +72,32 @@ export function GetUTCDate(dt: Date): Date {
 
   return new Date(Date.UTC(year, month, monthDate));
 }
+
+export function BuildSelectStr(
+  fields: string | undefined,
+  allowedFields: string[],
+): string | undefined {
+  if (!fields) return undefined;
+
+  return fields
+    .split(',')
+    .map((f) => f.trim())
+    .filter((f) => allowedFields.includes(f))
+    .join(' ');
+}
+
+export function BuildProjArr(
+  fields: string | undefined,
+  allowedFields: string[],
+): Record<string, string> {
+  if (!fields) return {};
+
+  return fields
+    .split(',')
+    .map((f) => f.trim())
+    .filter((f) => allowedFields.includes(f))
+    .reduce((acc, f) => {
+      acc[f] = 1;
+      return acc;
+    }, {});
+}

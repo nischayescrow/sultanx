@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 
 export interface AchmDocType {
-  id: string;
+  _id: string;
   name: string;
   game_mode: Types.ObjectId | string;
   requiredTask: string;

@@ -2,6 +2,10 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { CarRepository } from './repository/car.repository';
 import { CarDocument } from './schemas/car.schema';
 import { RedisService } from '../redis/redis.service';
+import { MongoProjection } from '@/types/common.type';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { localizeFields } from '../localization/localization.service';
+import { CarResDocType, CarResponseDocType } from './types/car.type';
 
 @Injectable()
 export class CarService {
@@ -10,18 +14,25 @@ export class CarService {
     private readonly carRepo: CarRepository,
   ) {}
 
-  async findById(id: string, all: boolean = false) {
+  async findById(
+    id: string,
+    all: boolean = false,
+    lang: Language = Language.ENGLISH,
+    projection?: MongoProjection,
+  ) {
     try {
-      //Get user from redis if exist
-      const getDataFromRedis = await this.redisService.get(`carData:${id}`);
+      if (!projection) {
+        //Get user from redis if exist
+        const getDataFromRedis = await this.redisService.get(`carData:${id}`);
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+          return {
+            data: localizeFields<CarResDocType>(data, ['name'], lang),
+          };
+        }
       }
 
       const findCar = await this.carRepo.findById(id, all);
@@ -32,22 +43,13 @@ export class CarService {
         throw new NotFoundException('Car do not found!');
       }
 
-      const data: Partial<CarDocument> & { id: string } = {
-        id: findCar.id,
-        name: findCar.name,
-        topSpeed: findCar.topSpeed,
-        breaking: findCar.breaking,
-        fuel: findCar.fuel,
-        locked: findCar.locked,
-        unlockedAtLevel: findCar.unlockedAtLevel,
-        status: findCar.status,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`carData:${findCar.id}`, data);
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`carData:${findCar._id}`, findCar);
+      }
 
       return {
-        data,
+        data: localizeFields<CarResDocType>(findCar, ['name'], lang),
       };
     } catch (error) {
       console.log(error);
@@ -55,7 +57,12 @@ export class CarService {
     }
   }
 
-  async search(text: string, limit: number = 10, page: number = 1) {
+  async search(
+    text: string,
+    limit: number = 10,
+    page: number = 1,
+    lang: Language = Language.ENGLISH,
+  ) {
     try {
       const findCar = await this.carRepo.search(text, limit, page);
 
@@ -63,8 +70,8 @@ export class CarService {
 
       if (findCar && findCar.data && findCar.data.length > 0) {
         const data = findCar.data.map((c) => {
-          return {
-            id: c.id,
+          const response = {
+            id: c._id,
             name: c.name,
             topSpeed: c.topSpeed,
             breaking: c.breaking,
@@ -73,6 +80,8 @@ export class CarService {
             unlockedAtLevel: c.unlockedAtLevel,
             status: c.status,
           };
+
+          return localizeFields<CarResponseDocType>(response, ['name'], lang);
         });
 
         return {
@@ -95,14 +104,18 @@ export class CarService {
     }
   }
 
-  async findAll(limit: number = 10, page: number = 1) {
+  async findAll(
+    limit: number = 10,
+    page: number = 1,
+    lang: Language = Language.ENGLISH,
+  ) {
     try {
       const findCar = await this.carRepo.findAll(limit, page);
 
       if (findCar && findCar.data && findCar.data.length > 0) {
         const data = findCar.data.map((c) => {
-          return {
-            id: c.id,
+          const response = {
+            id: c._id,
             name: c.name,
             topSpeed: c.topSpeed,
             breaking: c.breaking,
@@ -111,6 +124,8 @@ export class CarService {
             unlockedAtLevel: c.unlockedAtLevel,
             status: c.status,
           };
+
+          return localizeFields<CarResponseDocType>(response, ['name'], lang);
         });
 
         return {

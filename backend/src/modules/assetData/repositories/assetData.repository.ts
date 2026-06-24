@@ -2,6 +2,9 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AssetData, AssetDataDocument } from '../schemas/assetData.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { localizeFields } from '@/modules/localization/localization.service';
+import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class AssetDataRepository {
@@ -10,31 +13,22 @@ export class AssetDataRepository {
     private assetDataModel: Model<AssetDataDocument>,
   ) {}
 
-  async findById(id: string): Promise<AssetDataDocument> {
-    const findDoc = await this.assetDataModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>> {
+    const query = this.assetDataModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Asset do not found!');
+      throw new BadRequestException('Asset data do not found!');
     }
 
     return findDoc;
-  }
-
-  async findAll(
-    limit: number = 10,
-    page: number = 0,
-  ): Promise<{
-    data: AssetDataDocument[];
-    total: number;
-  }> {
-    const skip = page * limit;
-    const total = await this.assetDataModel.countDocuments({});
-
-    const data = await this.assetDataModel.find({}).limit(limit).skip(skip);
-
-    return {
-      data,
-      total: total,
-    };
   }
 }

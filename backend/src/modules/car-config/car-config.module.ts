@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
-import { CarInventoryService } from './car-config.service';
-import { CarInventoryController } from './car-config.controller';
+import { CarConfigService } from './car-config.service';
+import { CarConfigController } from './car-config.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CarConfig, CarConfigSchema } from './schema/car-config.schema';
 import { CarConfigRepository } from './repository/car-config.repository';
@@ -16,8 +16,8 @@ import { RedisModule } from '../redis/redis.module';
     ]),
     RedisModule,
   ],
-  controllers: [CarInventoryController],
-  providers: [CarInventoryService, CarConfigRepository],
-  exports: [CarInventoryService],
+  controllers: [CarConfigController],
+  providers: [CarConfigService, CarConfigRepository],
+  exports: [CarConfigService],
 })
-export class CarInventoryModule {}
+export class CarConfigModule {}

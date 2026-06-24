@@ -13,7 +13,6 @@ import { AssetDataService } from './assetData.service';
       { name: AssetData.name, schema: AssetDataSchema },
     ]),
     forwardRef(() => RedisModule),
-    LocalizationModule,
   ],
   controllers: [AssetDataController],
   providers: [AssetDataService, AssetDataRepository],

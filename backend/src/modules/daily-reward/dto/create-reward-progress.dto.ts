@@ -43,17 +43,17 @@ export class UserClaimStateDto {
 
   @IsOptional()
   @IsBoolean()
-  bumper_reward_claimed?: boolean;
+  bumperRewardClaimed?: boolean;
 }
 
 export class CreateRewardProgressDto {
   @IsNotEmpty()
   @IsString()
-  user_id: string;
+  userId: string;
 
   @IsOptional()
   @IsString()
-  cycle_id?: string;
+  cycleId?: string;
 
   @IsOptional()
   @ValidateNested()

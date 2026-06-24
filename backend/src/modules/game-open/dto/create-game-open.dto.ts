@@ -1,13 +1,16 @@
 import { IsDate, IsNotEmpty, IsString } from 'class-validator';
 import { Type } from 'class-transformer';
+import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateGameOpenLogDto {
   @IsNotEmpty()
   @IsString()
-  user_id: string;
+  userId: string;
 
   @IsNotEmpty()
   @Type(() => Date)
   @IsDate()
   lastOpenedAt: Date;
 }
+
+export class UpdateGameOpenLogDto extends PartialType(CreateGameOpenLogDto) {}
