@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { GameData, GameDataDocument } from '../schemas/gameData.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class GameDataRepository {
@@ -9,8 +10,17 @@ export class GameDataRepository {
     @InjectModel(GameData.name)
     private gameDataModel: Model<GameDataDocument>,
   ) {}
-  async findById(id: string): Promise<GameDataDocument> {
-    const findDoc = await this.gameDataModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameData>> {
+    const query = this.gameDataModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     if (!findDoc) {
       throw new BadRequestException('Game data do not found!');
@@ -22,17 +32,24 @@ export class GameDataRepository {
   async findAll(
     limit: number = 10,
     page: number = 0,
+    projection?: MongoProjection,
   ): Promise<{
-    data: GameDataDocument[];
+    data: MongoEntity<GameData>[];
     total: number;
   }> {
     const skip = page * limit;
     const total = await this.gameDataModel.countDocuments({});
 
-    const data = await this.gameDataModel.find({}).limit(limit).skip(skip);
+    const query = this.gameDataModel.find({}).limit(limit).skip(skip);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     return {
-      data,
+      data: findDoc,
       total: total,
     };
   }

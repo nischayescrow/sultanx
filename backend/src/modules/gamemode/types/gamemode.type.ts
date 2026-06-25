@@ -1,4 +1,6 @@
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
+import { MongoEntity } from '@/types/common.type';
+import { GameMode } from '../schemas/gameMode.schema';
 
 export interface GameModeDoc {
   id: string;

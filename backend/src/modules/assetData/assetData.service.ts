@@ -4,7 +4,8 @@ import { RedisService } from '../redis/redis.service';
 import { localizeFields } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { AssetDataRepository } from './repositories/assetData.repository';
-import { MongoProjection } from '@/types/common.type';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { AssetData } from './schemas/assetData.schema';
 
 @Injectable()
 export class AssetDataService {
@@ -52,6 +53,37 @@ export class AssetDataService {
       return {
         data,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByIdFullDoc(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>> {
+    try {
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(`assetData:${id}`);
+
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<AssetData> = JSON.parse(getDataFromRedis);
+
+          return data;
+        }
+      }
+
+      const findDoc = await this.assetDataRepo.findById(id, projection);
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`assetData:${id}`, findDoc);
+      }
+
+      return findDoc;
     } catch (error) {
       console.log(error);
       throw error;

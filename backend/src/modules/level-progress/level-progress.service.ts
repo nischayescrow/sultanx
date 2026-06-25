@@ -23,6 +23,9 @@ import { GameDataTrxnService } from '../game-data-transaction/game-data-transact
 import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { LevelProgress } from './schemas/level-progress.schema';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class LevelProgressService {
@@ -35,69 +38,78 @@ export class LevelProgressService {
     private readonly gameDataTrxnService: GameDataTrxnService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<LevelProgress>> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      const findDoc = await this.levelProgressRepo.findById(id, projection);
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid document id!');
-      }
-
-      const findDoc = await this.levelProgressRepo.findById(id);
-
-      const data: LevelProgressDoc = {
-        id: findDoc.id,
-        user_id: findDoc.userId,
-        prev_level: findDoc.prevLevel,
-        current_level: findDoc.currentLevel,
-        changed_at: findDoc.changedAt,
-        gameData_trnx_id: findDoc.gameDataTrnxId,
-      };
-
-      return { data };
+      return findDoc;
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findByUserId(user_id: string) {
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<LevelProgress>[]> {
     try {
-      const findDocs = await this.levelProgressRepo.findByUserId(user_id);
-
-      const data: LevelProgressDoc[] = findDocs.map((doc) => ({
-        id: doc.id,
-        user_id: doc.userId,
-        prev_level: doc.prevLevel,
-        current_level: doc.currentLevel,
-        changed_at: doc.changedAt,
-        gameData_trnx_id: doc.gameDataTrnxId,
-      }));
-
-      return { data };
+      const findDocs = await this.levelProgressRepo.findByUserId(
+        userId,
+        projection,
+      );
+      return findDocs;
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async getUserLevelPopUp(user_id: string) {
+  async getUserLevelPopUp(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: Partial<LevelProgressPopUp> | [] }> {
     try {
-      const findDocs = await this.levelProgressRepo.findByUserId(user_id);
-
-      const findData = await this.gameDataService.getGameAndAssetData(
-        String(findDocs[0].gameDataTrnxId),
-        Language.ENGLISH,
+      const findDocs = await this.levelProgressRepo.getUserLevelPopup(
+        userId,
+        removeUndefined({
+          currentLevel:
+            projection && Object.hasOwn(projection, 'current_level') ? 1 : 0,
+        }),
       );
 
-      const data: LevelProgressPopUp = {
-        current_level: findDocs[0].currentLevel,
+      if (!findDocs) {
+        return { data: [] };
+      }
+
+      const findData = await this.gameDataService.getGameAndAssetData(
+        String(findDocs.gameDataTrnxId),
+        Language.ENGLISH,
+        removeUndefined({
+          quantity:
+            projection && Object.hasOwn(projection, 'amt_text') ? 1 : undefined,
+        }),
+        removeUndefined({
+          assetType:
+            projection && Object.hasOwn(projection, 'assetType')
+              ? 1
+              : undefined,
+          assetId:
+            projection && Object.hasOwn(projection, 'assetId') ? 1 : undefined,
+        }),
+      );
+
+      const data: Partial<LevelProgressPopUp> = {
+        current_level: findDocs.currentLevel,
         assetType: findData.assetData.assetType,
         assetId: findData.assetData.assetId,
         amt_text: `+${findData.gameData.quantity}`,
       };
 
-      return { data };
+      return { data: removeUndefined<Partial<LevelProgressPopUp>>(data) };
     } catch (error) {
       console.log(error);
       throw error;
@@ -106,10 +118,6 @@ export class LevelProgressService {
 
   async create(createLevelProgressDto: CreateLevelProgressDto) {
     try {
-      const findRewardTrnx = await this.gameDataTrxnService.findById(
-        createLevelProgressDto.gameDataTrnxId,
-      );
-
       const created = await this.levelProgressRepo.create(
         createLevelProgressDto,
       );
@@ -123,8 +131,6 @@ export class LevelProgressService {
 
   async updateById(id: string, updateLevelProgressDto: UpdateLevelProgressDto) {
     try {
-      await this.findById(id);
-
       const updated = await this.levelProgressRepo.update(
         id,
         updateLevelProgressDto,
@@ -139,8 +145,6 @@ export class LevelProgressService {
 
   async deleteById(id: string) {
     try {
-      await this.findById(id);
-
       const deleted = await this.levelProgressRepo.delete(id);
 
       return deleted;
@@ -152,15 +156,17 @@ export class LevelProgressService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const docs = await this.levelProgressRepo.findByUserId(user_id);
+      const docs = await this.levelProgressRepo.findByUserId(user_id, {
+        _id: 1,
+      });
 
       if (!docs || docs.length < 1) {
-        return;
+        return { status: true };
       }
 
       await Promise.all(
         docs.map(async (doc) => {
-          await this.deleteById(doc.id);
+          await this.deleteById(String(doc._id));
         }),
       );
 

@@ -2,13 +2,13 @@ import { Types } from 'mongoose';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import {
   CurrencyType,
+  GameData,
   GameDataDocument,
   GameDataSource,
 } from '../schemas/gameData.schema';
-import {
-  AssetDataDoc,
-  AssetDataResDoc,
-} from '@/modules/assetData/types/assetData.type';
+import { AssetDataResDoc } from '@/modules/assetData/types/assetData.type';
+import { AssetData } from '@/modules/assetData/schemas/assetData.schema';
+import { MongoEntity } from '@/types/common.type';
 
 export interface GameDataDocType {
   id: string;
@@ -24,12 +24,12 @@ export interface GameDataDocType {
   updatedAt?: Date;
 }
 
-export interface GetRewardItemResType {
-  gameData: GameDataDocType;
+export interface GetGameAssetDataType {
+  gameData: MongoEntity<GameData>;
   assetData: AssetDataResDoc;
 }
 
-export interface GetRewardItemFullDocType {
-  gameData: GameDataDocument;
-  assetData: AssetDataDoc;
+export interface GetGameAssetFullDataType {
+  gameData: MongoEntity<GameData>;
+  assetData: MongoEntity<AssetData>;
 }

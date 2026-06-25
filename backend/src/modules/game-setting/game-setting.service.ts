@@ -2,6 +2,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { GameSettingRepository } from './repositories/game-setting.repository';
@@ -9,12 +10,14 @@ import { CreateGameSettingDto } from './dto/create-game-setting.dto';
 import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
 import {
   DefaultGameSetting,
-  GameSettingDocument,
+  GameSetting,
   Language,
 } from './schemas/game-setting.schema';
 import { UserService } from '../user/user.service';
-import { GameModeDocType } from './types/gamemode.type';
+import { GameSettDocType } from './types/gameSetting.type';
 import { RedisService } from '../redis/redis.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class GameSettingService {
@@ -26,42 +29,33 @@ export class GameSettingService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<GameSetting> }> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `gameSettingData:${id}`,
-      );
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `gameSettingData:${id}`,
+        );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          const data: MongoEntity<GameSetting> = JSON.parse(getDataFromRedis);
 
-        return { data };
+          return { data };
+        }
       }
 
-      const findSetting = await this.gameSettingRepo.findById(id);
+      const findSetting = await this.gameSettingRepo.findById(id, projection);
 
-      // console.log('findById', findSetting);
-
-      if (!findSetting) {
-        throw new NotFoundException('Game Setting do not found!');
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameSettingData:${id}`, findSetting);
       }
-
-      const data: Partial<GameSettingDocument> & { id: string } = {
-        id: findSetting.id,
-        user_id: findSetting.user_id,
-        gameplay: findSetting.gameplay,
-        controls: findSetting.controls,
-        graphics: findSetting.graphics,
-        sound: findSetting.sound,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`gameSettingData:${id}`, data);
 
       return {
-        data,
+        data: findSetting,
       };
     } catch (error) {
       console.log(error);
@@ -69,40 +63,46 @@ export class GameSettingService {
     }
   }
 
-  async findByUserId(user_id: string): Promise<{ data: GameModeDocType }> {
+  async findByUserId(
+    user_id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: Partial<GameSettDocType> }> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `gameSettingData:user:${user_id}`,
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `gameSettingData:user:${user_id}`,
+        );
+
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: GameSettDocType = JSON.parse(getDataFromRedis);
+
+          return { data };
+        }
+      }
+
+      const findSetting = await this.gameSettingRepo.findByUserId(
+        user_id,
+        projection,
       );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: GameModeDocType = JSON.parse(getDataFromRedis);
-
-        return { data };
-      }
-
-      const findSetting = await this.gameSettingRepo.findByUserId(user_id);
-
-      // console.log('GameSettingService-findByUserId', findSetting);
-
-      if (!findSetting) {
-        throw new NotFoundException('Game Setting do not found!');
-      }
-
-      const data: GameModeDocType = {
-        id: findSetting.id,
-        user_id: findSetting.user_id,
+      let data: Partial<GameSettDocType> = {
+        id: String(findSetting._id),
+        user_id: findSetting.userId,
         gameplay: findSetting.gameplay,
         controls: findSetting.controls,
         graphics: findSetting.graphics,
         sound: findSetting.sound,
       };
 
-      //Store data in redis for 4 hr
-      await this.redisService.set(`gameSettingData:user:${user_id}`, data);
-      await this.redisService.set(`gameSettingData:${findSetting.id}`, data);
+      data = removeUndefined<Partial<GameSettDocType>>(data);
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameSettingData:user:${user_id}`, data);
+        await this.redisService.set(`gameSettingData:${findSetting._id}`, data);
+      }
 
       return {
         data,
@@ -124,17 +124,9 @@ export class GameSettingService {
 
       if (getDataFromRedis) {
         console.log('From redis - Game setting findById');
-        const data: GameModeDocType = JSON.parse(getDataFromRedis);
+        const data: GameSettDocType = JSON.parse(getDataFromRedis);
 
         return data.gameplay.language;
-      }
-
-      const findSetting = await this.findByUserId(user_id);
-
-      // console.log('getUserLang-findSetting: ', findSetting);
-
-      if (!findSetting) {
-        return Language.ENGLISH;
       }
 
       const findLang = await this.gameSettingRepo.getUserLang(user_id);
@@ -167,28 +159,22 @@ export class GameSettingService {
 
   async updateById(id: string, updateGameSettingDto: UpdateGameSettingDto) {
     try {
-      // console.log('updateGameSettingDto: ', updateGameSettingDto);
-
-      const findSetting = await this.findById(id);
-
-      if (!findSetting || !findSetting.data) {
-        throw new NotFoundException('Game Setting do not found!');
-      }
-
       const updated = await this.gameSettingRepo.update(
         id,
         updateGameSettingDto,
       );
 
-      // console.log('updatedSettings: ', updated);
+      if (!updated) {
+        throw new InternalServerErrorException(
+          'Error occurs while updating game settings!',
+        );
+      }
 
       //remove data from redis
-      await this.redisService.del(`gameSettfromgData:${findSetting.data.id}`);
+      await this.redisService.del(`gameSettfromgData:${updated._id}`);
 
       //remove data in redis
-      await this.redisService.del(
-        `gameSettingData:user:${findSetting.data.user_id}`,
-      );
+      await this.redisService.del(`gameSettingData:user:${updated.userId}`);
 
       return {
         status: true,
@@ -202,23 +188,19 @@ export class GameSettingService {
 
   async deleteById(id: string) {
     try {
-      const findSetting = await this.findById(id);
+      const deleted = await this.gameSettingRepo.delete(id);
 
-      if (!findSetting) {
-        throw new NotFoundException('Game Setting do not found!');
+      if (!deleted) {
+        throw new InternalServerErrorException(
+          'Error occurs while deleting game settings!',
+        );
       }
 
-      // console.log('UpdateId: ', id);
-
-      await this.gameSettingRepo.delete(id);
-
       //remove data from redis
-      await this.redisService.del(`gameSettfromgData:${findSetting.data.id}`);
+      await this.redisService.del(`gameSettfromgData:${deleted._id}`);
 
       //remove data in redis
-      await this.redisService.del(
-        `gameSettingData:user:${findSetting.data.user_id}`,
-      );
+      await this.redisService.del(`gameSettingData:user:${deleted.userId}`);
 
       return {
         message: 'Game Setting deleted successfully',
@@ -231,13 +213,15 @@ export class GameSettingService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findSetting = await this.gameSettingRepo.findByUserId(user_id);
+      const findSetting = await this.gameSettingRepo.findByUserId(user_id, {
+        _id: 1,
+      });
 
       if (!findSetting) {
-        return;
+        return { status: true };
       }
 
-      await this.deleteById(findSetting.id);
+      await this.deleteById(String(findSetting._id));
 
       return { status: true };
     } catch (error) {
@@ -250,7 +234,7 @@ export class GameSettingService {
     const findUsers = await this.userService.findAll();
 
     if (!findUsers || !findUsers.data) {
-      return;
+      return { ok: true };
     }
 
     await Promise.all(

@@ -7,10 +7,7 @@ import {
 import { isObjectIdOrHexString } from 'mongoose';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
-import {
-  ItemTypeAssetField,
-  TrxnType,
-} from '../player-inventory/schema/player-inventory.schema';
+import { OwnAssetFieldName } from '../player-inventory/schema/player-inventory.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameDataTrxnRepository } from './repositories/game-data-transaction.repository';
 import { GameDataTrxnDocType } from './types/game-data-transaction.type';
@@ -19,7 +16,10 @@ import {
   UpdateGameDataTrxnDto,
 } from './dto/game-data-transaction.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { GameDataTrxn } from './schemas/game-data-transaction.schema';
+import {
+  GameDataTrxn,
+  GameDataTrxnType,
+} from './schemas/game-data-transaction.schema';
 
 @Injectable()
 export class GameDataTrxnService {
@@ -71,8 +71,8 @@ export class GameDataTrxnService {
 
       //assign reward item into player inventory:
       if (
-        created.assetType &&
-        Object.hasOwn(ItemTypeAssetField, created.assetType)
+        created.transactionType === GameDataTrxnType.CREDIT &&
+        Object.hasOwn(OwnAssetFieldName, created.assetType)
       ) {
         const findInvetory = await this.playerInvService.findByUserIdFullDoc(
           String(createGameDataTrxnDto.userId),
@@ -80,20 +80,16 @@ export class GameDataTrxnService {
 
         // console.log("reward-trxn0-create:findInvetory: ", findInvetory._id)
 
-        const updateInvRes = await this.playerInvService.updateById(
-          String(findInvetory._id),
-          {
-            [ItemTypeAssetField[created.assetType]]: [
-              ...findInvetory[ItemTypeAssetField[created.assetType]],
-              {
-                trxn_id: created.id,
-                trxn_type: TrxnType.REWARD,
-              },
-            ],
-          },
-        );
-
-        // console.log("updateInvRes: ", updateInvRes)
+        await this.playerInvService.updateById(String(findInvetory._id), {
+          [OwnAssetFieldName[created.assetType]]: [
+            ...findInvetory[OwnAssetFieldName[created.assetType]],
+            {
+              assetId: created.assetId,
+              assetType: created.assetType,
+              assetName: created.assetName,
+            },
+          ],
+        });
       }
 
       return created;
@@ -107,7 +103,9 @@ export class GameDataTrxnService {
     try {
       // await this.findById(id);
 
-      updateGameDataTrxnDto = removeUndefined(updateGameDataTrxnDto);
+      updateGameDataTrxnDto = removeUndefined<UpdateGameDataTrxnDto>(
+        updateGameDataTrxnDto,
+      );
 
       const updated = await this.gameDataTrxnRepo.update(
         id,

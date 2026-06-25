@@ -49,7 +49,7 @@ export class FeedbackService {
           const findQuestion = await this.feedbackQuestionService.findById(q);
 
           if (
-            findQuestion.data.question_type !== FeedabackQuestionTypes.STRING
+            findQuestion.data.questionType !== FeedabackQuestionTypes.STRING
           ) {
             let answers: string[] = [];
             findFeedback.questions[q].split(',').map((opt) => {
@@ -89,7 +89,7 @@ export class FeedbackService {
       await this.redisService.set(`userFeedbackData:${id}`, data);
 
       return {
-        data: removeUndefined(data),
+        data: removeUndefined<FeedbackDocType>(data),
       };
     } catch (error) {
       console.log(error);
@@ -135,7 +135,7 @@ export class FeedbackService {
                   await this.feedbackQuestionService.findById(q);
 
                 if (
-                  findQuestion.data.question_type !==
+                  findQuestion.data.questionType !==
                   FeedabackQuestionTypes.STRING
                 ) {
                   let answers: string[] = [];

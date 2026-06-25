@@ -5,22 +5,18 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { CreateLeaderboardDto } from './dto/create-leaderboard.dto';
-import { UpdateLeaderboardDto } from './dto/update-leaderboard.dto';
+import {
+  CreateLeaderboardDto,
+  UpdateLeaderboardDto,
+} from './dto/create-leaderboard.dto';
 import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { UserService } from '../user/user.service';
-import {
-  LeaderboardDocument,
-  LeaderboardPeriod,
-} from './schemas/leaderboard.schema';
-import { isObjectIdOrHexString } from 'mongoose';
-import {
-  GlobalLeaderboardDoc,
-  LeaderBaordResDoc,
-  UpdateUserLeaderboardData,
-} from './types/leaderboard.type';
+import { Leaderboard, LeaderboardPeriod } from './schemas/leaderboard.schema';
+import { LeaderBaordResDoc } from './types/leaderboard.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class LeaderboardService {
@@ -32,38 +28,17 @@ export class LeaderboardService {
     private readonly gameSettService: GameSettingService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Leaderboard>> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      const findLeaderboard = await this.leaderboardRepo.findById(
+        id,
+        projection,
+      );
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid id!');
-      }
-
-      const findLeaderboard = await this.leaderboardRepo.findById(id);
-
-      // console.log('findById', findLeaderboard);
-
-      if (!findLeaderboard) {
-        throw new NotFoundException('Leaderboard do not found!');
-      }
-
-      const data: LeaderBaordResDoc = {
-        id: findLeaderboard.id,
-        user_id: findLeaderboard.user_id,
-        game_mode: findLeaderboard.game_mode,
-        totalDriftScore: findLeaderboard.totalDriftScore,
-        totalXp: findLeaderboard.totalXp,
-        matchesPlayed: findLeaderboard.matchesPlayed,
-        wins: findLeaderboard.wins,
-        leaderboardScore: findLeaderboard.leaderboardScore,
-        createdAt: findLeaderboard.createdAt,
-        updatedAt: findLeaderboard.updatedAt,
-      };
-
-      return {
-        data,
-      };
+      return findLeaderboard;
     } catch (error) {
       console.log(error);
       throw error;
@@ -71,55 +46,20 @@ export class LeaderboardService {
   }
 
   async findByUserId(
-    user_id: string,
+    userId: string,
     prediod: LeaderboardPeriod,
-    game_mode: string | null = null,
-  ) {
+    gameMode: string | null = null,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Leaderboard>> {
     try {
-      if (!isObjectIdOrHexString(user_id)) {
-        throw new BadRequestException('Invalid user id!');
-      }
-
-      if (game_mode && !isObjectIdOrHexString(game_mode)) {
-        throw new BadRequestException('Invalid user game mode!');
-      }
-
-      const findUser = await this.userService.findById(user_id, true);
-
-      // console.log('findByUserId-findUser: ', findUser);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
       const findLeaderboard = await this.leaderboardRepo.findByUserId(
-        findUser.data.id,
+        userId,
         prediod,
-        game_mode,
+        gameMode,
+        projection,
       );
 
-      // console.log('findById', findLeaderboard);
-
-      if (!findLeaderboard) {
-        throw new NotFoundException('Leaderboard do not found!');
-      }
-
-      const data: LeaderBaordResDoc = {
-        id: findLeaderboard.id,
-        user_id: findLeaderboard.user_id,
-        game_mode: findLeaderboard.game_mode,
-        totalDriftScore: findLeaderboard.totalDriftScore,
-        totalXp: findLeaderboard.totalXp,
-        matchesPlayed: findLeaderboard.matchesPlayed,
-        wins: findLeaderboard.wins,
-        leaderboardScore: findLeaderboard.leaderboardScore,
-        createdAt: findLeaderboard.createdAt,
-        updatedAt: findLeaderboard.updatedAt,
-      };
-
-      return {
-        data,
-      };
+      return findLeaderboard;
     } catch (error) {
       console.log(error);
       throw error;
@@ -128,27 +68,10 @@ export class LeaderboardService {
 
   async create(createLeaderboardDto: CreateLeaderboardDto) {
     try {
-      const isObjectId = isObjectIdOrHexString(createLeaderboardDto.user_id);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid user user_id!');
-      }
-
-      const findUser = await this.userService.findById(
-        createLeaderboardDto.user_id,
-        true,
-      );
-
-      // console.log('findByUserId-findUser: ', findUser);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
       const findLeaderboard = await this.leaderboardRepo.findByUserId(
-        createLeaderboardDto.user_id,
+        createLeaderboardDto.userId,
         createLeaderboardDto.period,
-        createLeaderboardDto.game_mode,
+        createLeaderboardDto.gameMode,
       );
 
       // console.log('findLeaderboard: ', findLeaderboard);
@@ -168,13 +91,16 @@ export class LeaderboardService {
     }
   }
 
-  async createUserLeaderBoards(user_id: string) {
+  async createUserLeaderBoards(userId: string) {
     const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
-    await this.userService.findById(user_id, true);
 
-    // console.log('findUser: ', findUser);
-
-    const gameModes = await this.gameModeService.findAll(10, 1, true, user_id);
+    const gameModes = await this.gameModeService.findAll(
+      undefined,
+      undefined,
+      true,
+      userId,
+      { _id: 1 },
+    );
 
     const gameModeIds =
       gameModes && gameModes.data.length > 0
@@ -190,8 +116,8 @@ export class LeaderboardService {
         await Promise.all(
           PERIODS.map(async (prd) => {
             await this.create({
-              user_id,
-              game_mode: md === 'global' ? undefined : md,
+              userId,
+              gameMode: md === 'global' ? undefined : md,
               period: prd,
             });
           }),
@@ -202,7 +128,8 @@ export class LeaderboardService {
 
   async updateById(id: string, updateLeaderboardDto: UpdateLeaderboardDto) {
     try {
-      const findDoc = await this.findById(id);
+      updateLeaderboardDto =
+        removeUndefined<UpdateLeaderboardDto>(updateLeaderboardDto);
 
       await this.leaderboardRepo.update(id, updateLeaderboardDto);
 
@@ -216,51 +143,50 @@ export class LeaderboardService {
     }
   }
 
-  async updateUserLeaderBoards(data: UpdateUserLeaderboardData) {
+  async updateUserLeaderBoards(
+    userId: string,
+    data: Omit<UpdateLeaderboardDto, 'userId'>,
+  ) {
     const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
-
-    const findUser = await this.userService.findById(data.user_id, true);
-
-    if (!findUser || !findUser.data) {
-      throw new BadRequestException('User do not found!');
-    }
 
     // console.log('findUser: ', findUser);
 
-    const gameMode = await this.gameModeService.findById(data.game_mode);
+    const gameMode = await this.gameModeService.findById(
+      String(data.gameMode),
+      undefined,
+      { _id: 1 },
+    );
 
-    const userGlobalLeaderBoars: LeaderBaordResDoc[] = await Promise.all(
+    const userGlobalLeaderBoars: MongoEntity<Leaderboard>[] = await Promise.all(
       PERIODS.map(async (prd) => {
-        const leaderBoard = await this.findByUserId(
-          findUser.data?.id as string,
-          prd,
-        );
-        return leaderBoard.data;
+        const leaderBoard = await this.findByUserId(userId, prd);
+        return leaderBoard;
       }),
     );
 
-    const userModeLeaderBoars: LeaderBaordResDoc[] = await Promise.all(
+    const userModeLeaderBoars: MongoEntity<Leaderboard>[] = await Promise.all(
       PERIODS.map(async (prd) => {
         const leaderBoard = await this.findByUserId(
-          findUser.data?.id as string,
+          userId,
           prd,
-          gameMode.data.id,
+          String(gameMode.data._id),
         );
 
-        return leaderBoard.data;
+        return leaderBoard;
       }),
     );
 
-    const totalBoards: LeaderBaordResDoc[] = [
+    const totalBoards: MongoEntity<Leaderboard>[] = [
       ...userGlobalLeaderBoars,
       ...userModeLeaderBoars,
     ];
 
     await Promise.all(
       totalBoards.map(async (brd) => {
-        await this.updateById(brd.id, {
-          totalDriftScore: (brd.totalDriftScore ?? 0) + data.driftScore,
-          totalXp: (brd.totalXp ?? 0) + data.xp,
+        await this.updateById(String(brd._id), {
+          totalDriftScore:
+            (brd.totalDriftScore ?? 0) + (data.totalDriftScore ?? 0),
+          totalXp: (brd.totalXp ?? 0) + (data.totalXp ?? 0),
         });
       }),
     );
@@ -268,7 +194,7 @@ export class LeaderboardService {
 
   async deleteById(id: string) {
     try {
-      await this.findById(id);
+      // await this.findById(id);
 
       await this.leaderboardRepo.delete(id);
 
@@ -283,16 +209,18 @@ export class LeaderboardService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findUserAllDocs =
-        await this.leaderboardRepo.findByUserIdAll(user_id);
+      const findUserAllDocs = await this.leaderboardRepo.findByUserIdAll(
+        user_id,
+        { _id: 1 },
+      );
 
       if (!findUserAllDocs || findUserAllDocs.length < 1) {
-        return;
+        return { status: true };
       }
 
       await Promise.all(
         findUserAllDocs.map(async (brd) => {
-          await this.deleteById(brd.id);
+          await this.deleteById(String(brd._id));
         }),
       );
 
@@ -309,12 +237,14 @@ export class LeaderboardService {
     limit: number,
     page: number,
     user_id: string,
+    projection?: MongoProjection,
   ) {
     const leaderBoard = await this.leaderboardRepo.getLeaderboard(
       mode ?? null,
       period,
       limit,
       page,
+      projection,
     );
 
     if (!leaderBoard || leaderBoard.data.length <= 0) {
@@ -322,26 +252,24 @@ export class LeaderboardService {
     }
 
     if (leaderBoard && leaderBoard.data.length > 0) {
-      const result = await Promise.all(
-        leaderBoard.data.map(async (doc: LeaderboardDocument, inx: number) => {
+      const result: (Partial<LeaderBaordResDoc> | null)[] = await Promise.all(
+        leaderBoard.data.map(async (doc, inx: number) => {
           const findUser = await this.userService.findById(
-            String(doc.user_id),
+            String(doc.userId),
             true,
           );
 
           if (!findUser || !findUser.data) {
-            // console.log('User do not found!: ', String(doc.user_id));
-            // throw new BadRequestException('User do not found!');
             return null;
           }
 
-          return {
-            id: doc.id,
+          const response: Partial<LeaderBaordResDoc> = {
+            id: String(doc._id),
             rank: (page - 1) * limit + inx + 1,
-            user_id: doc.user_id,
+            user_id: String(doc.userId),
             first_name: findUser.data.first_name,
             last_name: findUser.data.last_name,
-            auth_id: findUser.data.auth_id,
+            auth_id: String(findUser.data.auth_id),
             picture: findUser.data.picture,
             avatar_id: findUser.data.avatar_id,
             totalDriftScore: doc.totalDriftScore,
@@ -350,10 +278,14 @@ export class LeaderboardService {
             wins: doc.wins,
             leaderboardScore: doc.leaderboardScore,
           };
+
+          return removeUndefined<Partial<LeaderBaordResDoc>>(response);
         }),
       );
 
-      const data: GlobalLeaderboardDoc[] = result.filter((rs) => rs !== null);
+      const data: Partial<LeaderBaordResDoc>[] = result.filter(
+        (rs) => rs !== null,
+      );
 
       // Get user own rank info
       const user = await this.leaderboardRepo.getUserRank(

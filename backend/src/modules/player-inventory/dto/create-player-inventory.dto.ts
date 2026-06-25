@@ -2,21 +2,28 @@ import { PartialType } from '@nestjs/mapped-types';
 import {
   IsEnum,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
-import { TrxnType } from '../schema/player-inventory.schema';
 import { Type } from 'class-transformer';
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
 
 export class PlayerAssetDto {
   @IsNotEmpty()
-  @IsString()
-  trxn_id: string;
+  @IsEnum(AssetType)
+  assetType: AssetType;
 
   @IsNotEmpty()
-  @IsEnum(TrxnType)
-  trxn_type: TrxnType;
+  @IsNumber()
+  assetId: number;
+
+  @IsNotEmpty()
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  assetName: CreateLocalizedTextDto;
 }
 
 export class EquippedBadgesDto {

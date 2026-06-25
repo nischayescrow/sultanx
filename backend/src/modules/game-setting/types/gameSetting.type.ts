@@ -6,7 +6,7 @@ import {
   Sound,
 } from '../schemas/game-setting.schema';
 
-export interface GameModeDocType {
+export interface GameSettDocType {
   id: string;
   user_id: string | Types.ObjectId;
   gameplay: GamePlay;

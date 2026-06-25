@@ -17,6 +17,8 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataService } from '../gameData/gameData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { PlayerLevel } from './schemas/playerLevel.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class PlayerlevelService {
@@ -30,18 +32,24 @@ export class PlayerlevelService {
     private readonly localService: LocalizationService,
   ) {}
 
-  async findById(id: string, all: boolean = false) {
+  async findById(
+    id: string,
+    all: boolean = false,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerLevel>> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `playerLevelData:${id}`,
-      );
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `playerLevelData:${id}`,
+        );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: PlayerLevelFullDocType = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: PlayerLevelFullDocType = JSON.parse(getDataFromRedis);
 
-        return { data };
+          return data;
+        }
       }
 
       const findPlayerLevel = await this.playerLevelRepo.findById(id, all);

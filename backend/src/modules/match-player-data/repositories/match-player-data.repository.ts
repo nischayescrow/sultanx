@@ -1,22 +1,18 @@
 import {
-  BadRequestException,
-  forwardRef,
-  Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { UserService } from '@/modules/user/user.service';
+import { Model, Types } from 'mongoose';
 import {
   MatchPlayerData,
   MatchPlayerDataDocument,
   RoomType,
 } from '../schemas/match-players-data.schema';
-import {
-  CreateMatchPlayerDataDto,
-  UpdateMatchPlayerDataDto,
-} from '../dto/create-match-player-data.dto';
+import { UpdateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
+import { MatchDataPayloadType } from '../types/match-player-data.types';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class MatchPlayerDataRepository {
@@ -26,16 +22,29 @@ export class MatchPlayerDataRepository {
   ) {}
 
   async create(
-    data: CreateMatchPlayerDataDto & { user_id: string },
+    data: Partial<MatchDataPayloadType>,
   ): Promise<MatchPlayerDataDocument> {
     const matchPlayer = new this.matchPlayerDataModel(data);
     return await matchPlayer.save();
   }
 
-  async findById(id: string): Promise<MatchPlayerDataDocument | null> {
-    const findPlayer = await this.matchPlayerDataModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>> {
+    const query = this.matchPlayerDataModel.findOne({ _id: id });
 
-    return findPlayer;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Match data do not found!');
+    }
+
+    return findDoc;
   }
 
   async findByUserId(
@@ -45,20 +54,24 @@ export class MatchPlayerDataRepository {
     limit: number = 50,
     page: number = 1,
     all: boolean = false,
-  ): Promise<{ total: number; data: MatchPlayerDataDocument[] }> {
+    projection?: MongoProjection,
+  ): Promise<{ total: number; data: MongoEntity<MatchPlayerData>[] }> {
     if (all) {
       const totalMatches = await this.matchPlayerDataModel.countDocuments({});
 
-      const findPlayer = await this.matchPlayerDataModel
-        .find({})
-        .sort({ createdAt: -1 });
+      const query = this.matchPlayerDataModel.find({}).sort({ createdAt: -1 });
+
+      if (projection) {
+        query.select(projection);
+      }
+
+      const findDoc = await query.lean();
 
       return {
         total: totalMatches,
-        data: findPlayer,
+        data: findDoc,
       };
     } else {
-      console.log('data: ', user_id, room_type, game_mode_id);
       const skip = (page - 1) * limit;
 
       const results = await this.matchPlayerDataModel.aggregate([
@@ -75,9 +88,9 @@ export class MatchPlayerDataRepository {
         },
         {
           $match: {
-            user_id: new Types.ObjectId(user_id),
-            room_type: Number(room_type),
-            'mt.game_mode': new Types.ObjectId(game_mode_id),
+            userId: new Types.ObjectId(user_id),
+            roomType: Number(room_type),
+            'mt.gameMode': new Types.ObjectId(game_mode_id),
           },
         },
         {
@@ -100,17 +113,66 @@ export class MatchPlayerDataRepository {
     }
   }
 
-  async findByUserIdAll(user_id: string): Promise<MatchPlayerDataDocument[]> {
+  async findByUserIdAll(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
     try {
-      const findQuery = {
-        user_id,
-      };
-
-      const findMatchs = await this.matchPlayerDataModel
-        .find(findQuery)
+      const query = this.matchPlayerDataModel
+        .find({ userId })
         .sort({ createdAt: -1 });
 
-      return findMatchs;
+      if (projection) {
+        query.select(projection);
+      }
+
+      const findDoc = await query.lean();
+
+      return findDoc;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByUserIdAndModeId(
+    userId: string,
+    gameMode: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
+    try {
+      const result = await this.matchPlayerDataModel.aggregate([
+        {
+          $match: {
+            userId: new Types.ObjectId(userId),
+          },
+        },
+        {
+          $lookup: {
+            from: 'match-history',
+            localField: 'matchId',
+            foreignField: '_id',
+            as: 'mt',
+          },
+        },
+        {
+          $unwind: '$mt',
+        },
+        { $match: { 'mt.gameMode': new Types.ObjectId(gameMode) } },
+        {
+          $sort: { createdAt: -1 },
+        },
+        {
+          $project: !projection
+            ? { mt: 0 }
+            : {
+                mt: 0,
+                ...projection,
+              },
+        },
+      ]);
+
+      return result;
     } catch (error) {
       console.log(error);
       throw error;
@@ -118,39 +180,63 @@ export class MatchPlayerDataRepository {
   }
 
   async findByUserIdAndMatchId(
-    user_id: string,
-    match_id: string,
-  ): Promise<MatchPlayerDataDocument | null> {
-    const findPlayerData = await this.matchPlayerDataModel.findOne({
-      user_id,
-      match_id,
+    userId: string,
+    matchId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>> {
+    const query = this.matchPlayerDataModel.findOne({
+      userId,
+      matchId,
     });
 
-    return findPlayerData;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Match data do not found!');
+    }
+
+    return findDoc;
   }
 
-  async findByMatchId(id: string): Promise<MatchPlayerDataDocument[] | null> {
-    const findPlayer = await this.matchPlayerDataModel.find({
-      match_id: id,
+  async findByMatchId(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
+    const query = this.matchPlayerDataModel.find({
+      matchId: id,
     });
 
-    return findPlayer;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
+
+    return findDocs;
   }
 
-  async findAll(): Promise<MatchPlayerDataDocument[]> {
-    return await this.matchPlayerDataModel.find({});
+  async findAll(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
+    const query = this.matchPlayerDataModel.find({});
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
+
+    return findDocs;
   }
 
   async update(
     id: string,
     data: Partial<UpdateMatchPlayerDataDto>,
-  ): Promise<MatchPlayerDataDocument | null> {
-    const findPlayer = await this.findById(id);
-
-    if (!findPlayer) {
-      throw new NotFoundException('User do not found!');
-    }
-
+  ): Promise<MatchPlayerDataDocument> {
     const updatedPlayer = await this.matchPlayerDataModel.findByIdAndUpdate(
       id,
       data,
@@ -159,12 +245,24 @@ export class MatchPlayerDataRepository {
       },
     );
 
-    // console.log('updatedPlayer: ', updatedPlayer);
+    if (!updatedPlayer) {
+      throw new InternalServerErrorException(
+        'Error occured while updating Match data ',
+      );
+    }
 
     return updatedPlayer;
   }
 
-  async delete(id: string): Promise<MatchPlayerDataDocument | null> {
-    return await this.matchPlayerDataModel.findByIdAndDelete(id);
+  async delete(id: string): Promise<MatchPlayerDataDocument> {
+    const deleted = await this.matchPlayerDataModel.findByIdAndDelete(id);
+
+    if (!deleted) {
+      throw new InternalServerErrorException(
+        'Error occured while updating Match data ',
+      );
+    }
+
+    return deleted;
   }
 }

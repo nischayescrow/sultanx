@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model } from 'mongoose';
 import {
@@ -6,6 +10,7 @@ import {
   PlayerLevelDocument,
   PlayerLevelStatus,
 } from '../schemas/playerLevel.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class PlayerLevelRepository {
@@ -16,15 +21,8 @@ export class PlayerLevelRepository {
   async findById(
     id: string,
     all: boolean = false,
-  ): Promise<PlayerLevelDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid Player level user id!');
-    }
-
-    // console.log('findById: ', id);
-
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerLevel>> {
     const findQuery = all
       ? {
           _id: id,
@@ -34,30 +32,61 @@ export class PlayerLevelRepository {
           status: PlayerLevelStatus.ACTIVE,
         };
 
-    return await this.plLevelModel.findOne(findQuery);
+    const query = this.plLevelModel.findOne(findQuery);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Level do not found!');
+    }
+
+    return findDoc;
   }
 
   async findByLevelNo(
-    no: number,
+    level: number,
     all: boolean = false,
-  ): Promise<PlayerLevelDocument | null> {
-    // console.log('findById: ', id);
-
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerLevel>> {
     const findQuery = all
       ? {
-          level: no,
+          level,
         }
       : {
-          level: no,
+          level,
           status: PlayerLevelStatus.ACTIVE,
         };
 
-    return await this.plLevelModel.findOne(findQuery);
+    const query = this.plLevelModel.findOne(findQuery);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Level do not found!');
+    }
+
+    return findDoc;
   }
 
-  async findAll(): Promise<PlayerLevelDocument[]> {
-    const playerLevels = await this.plLevelModel.find({}).sort({ level: 1 });
+  async findAll(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerLevel>[]> {
+    const query = this.plLevelModel.find({}).sort({ level: 1 });
 
-    return playerLevels;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 }

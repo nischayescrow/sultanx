@@ -22,23 +22,23 @@ export class MatchHistory extends Document {
     type: String,
     required: true,
   })
-  room_id: string;
+  roomId: string;
 
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameMode',
     required: true,
   })
-  game_mode: Types.ObjectId;
+  gameMode: Types.ObjectId;
 
   @Prop({ type: Number, enum: MatchStatus, default: MatchStatus.OPEN })
   status: MatchStatus;
 
   @Prop({ type: Date })
-  started_at: Date;
+  startedAt: Date;
 
   @Prop({ type: Date, default: null, nullable: true })
-  ended_at: Date;
+  endedAt: Date;
 
   createdAt?: Date;
   updatedAt?: Date;

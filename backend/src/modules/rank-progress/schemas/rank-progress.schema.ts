@@ -1,14 +1,6 @@
+import { PlayerRankName } from '@/modules/user/schemas/user.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
-
-export enum PlayerRank {
-  SALIK = 0,
-  SAQR = 1,
-  FURSAN = 2,
-  AMEER = 3,
-  MALIK = 4,
-  SULTAN_X = 5,
-}
 
 @Schema({
   collection: 'rank-progress',
@@ -17,11 +9,11 @@ export class RankProgress {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   user_id: Types.ObjectId;
 
-  @Prop({ type: Number, enum: PlayerRank, default: PlayerRank.SALIK })
-  prev_rank: number;
+  @Prop({ type: Number, enum: PlayerRankName, default: PlayerRankName.SALIK })
+  prev_rank: PlayerRankName;
 
-  @Prop({ type: Number, enum: PlayerRank, default: PlayerRank.SALIK })
-  current_rank: number;
+  @Prop({ type: Number, enum: PlayerRankName, default: PlayerRankName.SALIK })
+  current_rank: PlayerRankName;
 
   @Prop({ type: Date, required: true })
   changed_at: Date;

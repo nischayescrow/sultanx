@@ -22,11 +22,11 @@ export class PlayerInventoryController {
     private readonly playerInventoryService: PlayerInventoryService,
   ) {}
 
-  // @Get('find/:id')
-  // @HttpCode(HttpStatus.OK)
-  // findById(@Param('id') id: string) {
-  //   return this.playerInventoryService.findById(id);
-  // }
+  @Get('find/:id')
+  @HttpCode(HttpStatus.OK)
+  findById(@Param('id') id: string) {
+    return this.playerInventoryService.findById(id);
+  }
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
@@ -61,11 +61,11 @@ export class PlayerInventoryController {
     return this.playerInventoryService.create(req.user.id);
   }
 
-  // @Delete('delete/:id')
-  // @HttpCode(HttpStatus.OK)
-  // deleteById(@Param('id') id: string) {
-  //   return this.playerInventoryService.deleteById(id.trim());
-  // }
+  @Delete('delete/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteById(@Param('id') id: string) {
+    return this.playerInventoryService.deleteById(id.trim());
+  }
 
   @Get('seed')
   @HttpCode(HttpStatus.OK)

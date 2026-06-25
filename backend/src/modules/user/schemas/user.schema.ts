@@ -21,7 +21,7 @@ export enum AuthType {
   GUEST = 3,
 }
 
-export enum PlayerRank {
+export enum PlayerRankName {
   SALIK = 6,
   SAQR = 5,
   FURSAN = 4,
@@ -84,8 +84,8 @@ export class User {
   @Prop({ type: Number, default: 0 })
   totalDriftScore: number;
 
-  @Prop({ type: Number, enum: PlayerRank, default: PlayerRank.SALIK })
-  rank: PlayerRank;
+  @Prop({ type: Number, enum: PlayerRankName, default: PlayerRankName.SALIK })
+  rank: PlayerRankName;
 
   @Prop({ type: Number, default: 1, max: 50 })
   level: number;

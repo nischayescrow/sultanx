@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import {
@@ -9,6 +9,7 @@ import {
   PlayerInventory,
   PlayerInventoryDocument,
 } from '../schema/player-inventory.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class PlayerInventoryRepository {
@@ -24,45 +25,76 @@ export class PlayerInventoryRepository {
     return await playerInventory.save();
   }
 
-  async findById(id: string): Promise<PlayerInventoryDocument | null> {
-    const findInventory = await this.playerInventoryModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerInventory>> {
+    const query = this.playerInventoryModel.findOne({ _id: id });
 
-    return findInventory;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Player inventory do not found!');
+    }
+
+    return findDoc;
   }
 
-  async findByUserId(user_id: string): Promise<PlayerInventoryDocument | null> {
-    const findInventory = await this.playerInventoryModel.findOne({
-      user_id,
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerInventory>> {
+    const query = this.playerInventoryModel.findOne({
+      userId,
     });
 
-    return findInventory;
-  }
+    if (projection) {
+      query.select(projection);
+    }
 
-  async findAll(): Promise<PlayerInventoryDocument[]> {
-    return await this.playerInventoryModel.find({});
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Player inventory do not found!');
+    }
+
+    return findDoc;
   }
 
   async update(
     id: string,
     data: UpdatePlayerInventoryDto,
   ): Promise<PlayerInventoryDocument | null> {
-    const findInventory = await this.findById(id);
+    const updated = await this.playerInventoryModel.findByIdAndUpdate(
+      id,
+      data,
+      {
+        returnDocument: 'after',
+      },
+    );
 
-    if (!findInventory) {
-      return null;
+    if (!updated) {
+      throw new NotFoundException(
+        'Error occured while updating Player inventory!',
+      );
     }
 
-    const updatedMatchHistory =
-      await this.playerInventoryModel.findByIdAndUpdate(id, data, {
-        returnDocument: 'after',
-      });
-
-    // console.log('updatedMatchHistory: ', updatedMatchHistory);
-
-    return updatedMatchHistory;
+    return updated;
   }
 
   async delete(id: string): Promise<PlayerInventoryDocument | null> {
-    return await this.playerInventoryModel.findByIdAndDelete(id);
+    const deleted = await this.playerInventoryModel.findByIdAndDelete(id);
+
+    if (!deleted) {
+      throw new NotFoundException(
+        'Error occured while deleting Player inventory!',
+      );
+    }
+
+    return deleted;
   }
 }

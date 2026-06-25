@@ -1,14 +1,5 @@
 import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize,
-  ArrayMinSize,
-  IsArray,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
+import { IsNumber, IsOptional, ValidateNested } from 'class-validator';
 
 export class EquippedBadgesDto {
   @IsOptional()
@@ -48,5 +39,5 @@ export class UpdatePlayerInvByUserDto {
 
   @IsOptional()
   @IsNumber()
-  eqpCar?: number;
+  equipped_car?: number;
 }

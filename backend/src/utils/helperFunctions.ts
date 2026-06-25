@@ -55,15 +55,13 @@ export function ConvertSeconds(s: number) {
   return `${hours}:${minutes}:${seconds}`;
 }
 
-export const removeUndefined = (data: Record<string, any>) => {
-  Object.keys(data).forEach((key) => {
-    if (data[key] === undefined) {
-      delete data[key];
-    }
-  });
-
-  return data;
-};
+export function removeUndefined<T extends Record<string, any>>(
+  data: T,
+): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
 
 export function GetUTCDate(dt: Date): Date {
   const monthDate = dt.getDate();

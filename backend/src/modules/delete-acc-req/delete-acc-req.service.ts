@@ -125,7 +125,9 @@ export class DeleteAccReqService {
     try {
       await this.findById(id);
 
-      updateDeleteAccReqDto = removeUndefined(updateDeleteAccReqDto);
+      updateDeleteAccReqDto = removeUndefined<UpdateDeleteAccReqDto>(
+        updateDeleteAccReqDto,
+      );
 
       const updated = await this.delAccReqRepo.update(
         id,

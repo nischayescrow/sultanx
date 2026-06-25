@@ -43,7 +43,7 @@ export class GameOpenService {
         }
       }
 
-      const findLog = await this.gameOpenLogRepo.findById(id);
+      const findLog = await this.gameOpenLogRepo.findById(id, projection);
 
       if (!projection) {
         //Store data in redis for 4 hr
@@ -167,7 +167,7 @@ export class GameOpenService {
       );
 
       if (!docs || docs.length < 1) {
-        return;
+        return { status: true };
       }
 
       await Promise.all(

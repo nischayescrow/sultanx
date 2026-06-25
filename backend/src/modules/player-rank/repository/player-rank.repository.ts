@@ -1,7 +1,12 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import { PlayerRank, PlayerRankDocument } from '../schemas/player-rank.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class PlayerRankRepository {
@@ -10,29 +15,41 @@ export class PlayerRankRepository {
     private plRankModel: Model<PlayerRankDocument>,
   ) {}
 
-  async findById(id: string): Promise<PlayerRankDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerRank>> {
+    const query = this.plRankModel.findOne({ _id: id });
 
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid Rank document id!');
+    if (projection) {
+      query.select(projection);
     }
 
-    // console.log('findById: ', id);
+    const findDoc = await query.lean();
 
-    const findQuery = {
-      _id: id,
-    };
+    if (!findDoc) {
+      throw new NotFoundException('Rank do not found!');
+    }
 
-    return await this.plRankModel.findOne(findQuery).lean();
+    return findDoc;
   }
 
-  async findByRankNo(no: number): Promise<PlayerRankDocument | null> {
-    // console.log('findById: ', id);
+  async findByRankNo(
+    rank: number,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerRank>> {
+    const query = this.plRankModel.findOne({ rank });
 
-    const findQuery = {
-      rank: no,
-    };
+    if (projection) {
+      query.select(projection);
+    }
 
-    return await this.plRankModel.findOne(findQuery);
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Rank do not found!');
+    }
+
+    return findDoc;
   }
 }

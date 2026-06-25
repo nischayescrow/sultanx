@@ -1,41 +1,47 @@
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
+import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-export enum TrxnType {
-  REWARD = 'reward',
-  PURCHASE = 'purchased',
-}
-
 export const OwnedAssetField: Record<string, string> = {
-  equipped_avatarFrame: 'owned_avatarFrame',
-  equipped_character: 'owned_character',
-  equipped_nameFrame: 'owned_nameFrame',
-  equipped_title: 'owned_titles',
-  equipped_badges: 'owned_badges',
+  equipped_avatarFrame: 'ownAvatarFrames',
+  equipped_character: 'ownCharacters',
+  equipped_nameFrame: 'ownNameFrames',
+  equipped_title: 'ownTitles',
+  equipped_badges: 'ownBadges',
+  equipped_car: 'ownCars',
 };
 
-export const ItemTypeAssetField: Record<string, string> = {
-  photo_frame: 'owned_avatarFrame',
-  character: 'owned_character',
-  name_frame: 'owned_nameFrame',
-  player_title: 'owned_titles',
-  badge: 'owned_badges',
+export const OwnAssetFieldName: Record<string, string> = {
+  photo_frame: 'ownAvatarFrames',
+  character: 'ownCharacters',
+  name_frame: 'ownNameFrames',
+  player_title: 'ownTitles',
+  badge: 'ownBadges',
+  car_model: 'ownCars',
 };
 
 @Schema({ _id: false, timestamps: false })
 export class PlayerAsset {
   @Prop({
-    type: SchemaTypes.ObjectId,
+    type: String,
+    enum: AssetType,
     required: true,
   })
-  trxn_id: Types.ObjectId;
+  assetType: AssetType;
 
   @Prop({
-    type: String,
-    enum: TrxnType,
+    type: Number,
     required: true,
   })
-  trxn_type: TrxnType;
+  assetId: number;
+
+  @Prop({
+    type: LocalizedText,
+    required: true,
+  })
+  assetName: LocalizedText;
 }
 
 @Schema({ _id: false, timestamps: false })

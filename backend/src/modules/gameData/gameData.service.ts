@@ -1,20 +1,14 @@
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
-import { isObjectIdOrHexString } from 'mongoose';
-import {
-  GameDataDocType,
-  GetRewardItemFullDocType,
-  GetRewardItemResType,
+  GetGameAssetDataType,
+  GetGameAssetFullDataType,
 } from './types/gameData.type';
 import { RedisService } from '../redis/redis.service';
-import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataRepository } from './repositories/gameData.repository';
 import { AssetDataService } from '../assetData/assetData.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { GameData } from './schemas/gameData.schema';
 
 @Injectable()
 export class GameDataService {
@@ -25,51 +19,33 @@ export class GameDataService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string, lang: Language) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<GameData> }> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(`gameData:${id}`);
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid game data id!');
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<GameData> = JSON.parse(getDataFromRedis);
+
+          return {
+            data,
+          };
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `gameData:${id}:lang:${lang}`,
-      );
+      const findDoc = await this.gameDataRepo.findById(id, projection);
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: GameDataDocType = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameData:${id}`, findDoc);
       }
 
-      const findDoc = await this.gameDataRepo.findById(id);
-
-      const data: GameDataDocType = {
-        id: findDoc.id,
-        source: findDoc.source,
-        assetRefId: findDoc.assetRefId,
-        quantity: findDoc.quantity,
-        isConsumable: findDoc.isConsumable,
-        isTradable: findDoc.isTradable,
-        expiresAt: findDoc.expiresAt,
-        isActive: findDoc.isActive,
-        createdAt: findDoc.createdAt,
-        updatedAt: findDoc.updatedAt,
-      };
-
-      if (findDoc.currencyType !== undefined) {
-        data.currencyType = findDoc.currencyType;
-      }
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`gameData:${id}:lang:${lang}`, data);
-
-      return { data };
+      return { data: findDoc };
     } catch (error) {
       console.log(error);
       throw error;
@@ -79,18 +55,44 @@ export class GameDataService {
   async getGameAndAssetData(
     reward_id: string,
     lang: Language,
-  ): Promise<GetRewardItemResType> {
+    gameDataProj?: MongoProjection,
+    assetDataProj?: MongoProjection,
+  ): Promise<GetGameAssetDataType> {
     try {
-      const findGameData = await this.findById(reward_id, lang);
+      const findGameData = await this.findById(reward_id, gameDataProj);
 
       const findAssetData = await this.assetDataService.findById(
         String(findGameData.data.assetRefId),
         lang,
+        assetDataProj,
       );
 
       return {
         gameData: findGameData.data,
         assetData: findAssetData.data,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getGameAndAssetFullDoc(
+    reward_id: string,
+    gameDataProj?: MongoProjection,
+    assetDataProj?: MongoProjection,
+  ): Promise<GetGameAssetFullDataType> {
+    try {
+      const findGameData = await this.findById(reward_id, gameDataProj);
+
+      const findAssetData = await this.assetDataService.findByIdFullDoc(
+        String(findGameData.data.assetRefId),
+        assetDataProj,
+      );
+
+      return {
+        gameData: findGameData.data,
+        assetData: findAssetData,
       };
     } catch (error) {
       console.log(error);

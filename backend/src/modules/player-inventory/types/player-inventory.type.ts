@@ -2,7 +2,6 @@ import {
   EquippedBadges,
   PlayerAsset,
   PlayerInventoryDocument,
-  TrxnType,
 } from '../schema/player-inventory.schema';
 import { Types } from 'mongoose';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
@@ -50,13 +49,6 @@ export type PlayerEquippedAssets = {
   eqpTitle: PlayerAsset | null;
   eqpBadges: EquippedBadges | null;
 };
-
-export interface PlayerAssetResType {
-  trxn_id: Types.ObjectId;
-  trxn_type: TrxnType;
-  assetId: number;
-  assetName: LocalizedTextType;
-}
 
 export interface PlayerInvetoryByUser {
   equipped_avatarFrame: number | null;

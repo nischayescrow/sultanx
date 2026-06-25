@@ -35,14 +35,14 @@ export class Leaderboard {
     ref: 'User',
     require: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameMode',
     default: null,
   })
-  game_mode: Types.ObjectId | null;
+  gameMode: Types.ObjectId | null;
 
   @Prop({
     type: Number,
