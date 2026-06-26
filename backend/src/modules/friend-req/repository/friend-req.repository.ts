@@ -71,8 +71,11 @@ export class FriendReqRepository {
     return findDoc;
   }
 
-  async getAllFriend(userId: string): Promise<string[]> {
-    const friends = await this.friendReqModel.find({
+  async getAllFriend(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<string[]> {
+    const query = this.friendReqModel.find({
       $or: [
         {
           senderId: userId,
@@ -84,7 +87,13 @@ export class FriendReqRepository {
       status: FriendReqStatus.ACCEPTED,
     });
 
-    const data: string[] = friends.map((frn) => {
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
+
+    const data: string[] = findDocs.map((frn) => {
       if (String(frn.senderId) === userId) {
         return String(frn.receiverId);
       } else {

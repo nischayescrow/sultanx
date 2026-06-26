@@ -21,7 +21,7 @@ export enum AuthType {
   GUEST = 3,
 }
 
-export enum PlayerRankName {
+export enum PlayerRankNo {
   SALIK = 6,
   SAQR = 5,
   FURSAN = 4,
@@ -35,10 +35,10 @@ export enum PlayerRankName {
 })
 export class User {
   @Prop({ type: Number, enum: AuthType, default: null })
-  auth_type: number;
+  authType: AuthType;
 
   @Prop({ type: String, required: true, unique: true, index: true, trim: true })
-  auth_id: string;
+  authId: string;
 
   @Prop({ type: String, trim: true, default: null })
   password: string;
@@ -47,22 +47,22 @@ export class User {
   fcmToken: string;
 
   @Prop({ type: Boolean, default: false })
-  auth_id_verified: boolean;
+  authIdVerified: boolean;
 
   @Prop({ type: String, default: null, index: true, trim: true })
-  first_name: string;
+  firstName: string;
 
   @Prop({ type: String, default: null, trim: true })
-  last_name: string;
+  lastName: string;
 
   @Prop({ type: String, default: null })
   picture: string;
 
   @Prop({ type: Number, default: 0 })
-  avatar_id: number;
+  avatarId: number;
 
   @Prop({ type: Number, enum: UserLiveStatus, default: UserLiveStatus.OFFLINE })
-  live_status: number;
+  liveStatus: UserLiveStatus;
 
   @Prop({
     type: Number,
@@ -70,7 +70,7 @@ export class User {
     index: true,
     default: UserAccStatus.BLOCKED,
   })
-  acc_status: number;
+  accStatus: UserAccStatus;
 
   @Prop({ type: Number, default: 0 })
   totalCoins: number;
@@ -84,17 +84,17 @@ export class User {
   @Prop({ type: Number, default: 0 })
   totalDriftScore: number;
 
-  @Prop({ type: Number, enum: PlayerRankName, default: PlayerRankName.SALIK })
-  rank: PlayerRankName;
+  @Prop({ type: Number, enum: PlayerRankNo, default: PlayerRankNo.SALIK })
+  rank: PlayerRankNo;
 
   @Prop({ type: Number, default: 1, max: 50 })
   level: number;
 
   @Prop({ type: Number, default: process.env.LEVEL_BASE_XP! ?? 300 })
-  level_target: number;
+  levelTarget: number;
 
   @Prop({ type: Number, default: 0 })
-  tutorial_progress: number;
+  tutorialProgress: number;
 
   createdAt?: Date;
   updatedAt?: Date;

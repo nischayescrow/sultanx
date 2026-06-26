@@ -92,11 +92,11 @@ export class RecentPlayerService {
       const userLang = await this.gameSettingService.getUserLang(user_id);
 
       const NoTitleRes: Record<number, string> = {
-        20: await this.localService.translateByI18('common.NO_TITLE', userLang),
+        20: this.localService.translateByI18('common.NO_TITLE', userLang),
       };
 
       const NoBadgeRes: Record<number, string> = {
-        20: await this.localService.translateByI18('common.NO_BADGE', userLang),
+        20: this.localService.translateByI18('common.NO_BADGE', userLang),
       };
 
       if (!findPlayers || findPlayers.length < 1) {
@@ -115,18 +115,14 @@ export class RecentPlayerService {
             recentPlayerId = String(pl.userId);
           }
 
-          const findUser = await this.userService.findById(
+          const findUser = await this.userService.findByIdFullDoc(
             String(recentPlayerId),
             true,
             userLang,
           );
 
-          if (!findUser || !findUser.data) {
-            throw new NotFoundException('User do not found!');
-          }
-
           const userInventory = await this.playerInvService.findByUserId(
-            findUser.data.id,
+            String(findUser._id),
             userLang,
             {
               eqpAvatarFrame: 1,
@@ -137,9 +133,9 @@ export class RecentPlayerService {
           );
 
           return {
-            id: findUser.data.id,
-            first_name: findUser.data.first_name,
-            last_name: findUser.data.last_name,
+            id: String(findUser._id),
+            first_name: findUser.firstName,
+            last_name: findUser.lastName,
             equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
             equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
             equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
@@ -148,12 +144,12 @@ export class RecentPlayerService {
               2: userInventory.data?.equipped_badges?.[2] ?? NoBadgeRes,
               3: userInventory.data?.equipped_badges?.[3] ?? NoBadgeRes,
             },
-            rank_text: findUser.data.rank_text,
-            rank_id: findUser.data.rank_id,
-            level: findUser.data.level,
-            picture: findUser.data.picture,
-            avatar_id: findUser.data.avatar_id,
-            live_status: findUser.data.live_status,
+            rank_text: findUser.rankText,
+            rank_id: findUser.rank,
+            level: findUser.level,
+            picture: findUser.picture,
+            avatar_id: findUser.avatarId,
+            live_status: findUser.liveStatus,
           };
         }),
       );
@@ -249,37 +245,32 @@ export class RecentPlayerService {
     }
   }
 
-  // optimization required here!!! look at getAllFriend()
   async create(userId: string, createRecentPlayerDto: CreateRecentPlayerDto) {
     try {
       const MAX_RECENT_PLAYERS_ALLOWED: number = 50;
 
       if (userId === createRecentPlayerDto.recentPlayerId) {
-        return {
-          status: false,
-          message: 'Player itself',
-        };
+        console.log('Player itself');
+        return;
       }
 
       // check if recent player is friend or not
-      const getUserFriends = await this.friendReqService.getAllFriend(userId);
+      const getUserFriends =
+        await this.friendReqService.getAllFriendIds(userId);
 
-      const isFriend = getUserFriends.data.filter(
-        (frn) => frn.friend_id === createRecentPlayerDto.recentPlayerId,
+      const isFriend = getUserFriends.filter(
+        (frn) => frn === createRecentPlayerDto.recentPlayerId,
       );
 
       if (isFriend && isFriend.length > 0) {
-        return {
-          status: false,
-          message: 'Recent Player is friend',
-        };
+        console.log('Recent Player is friend');
+        return;
       }
 
-      // const currRecentPlayers =
-      //   await this.recentPlayerRepo.findAllRecentPlayers(userId);
-      const currRecentPlayers = await this.getCurrRecentPlayers(userId);
-
-      // console.log('currRecentPlayers: ', currRecentPlayers);
+      const currRecentPlayers = await this.getCurrRecentPlayers(userId, {
+        recentPlayerId: 1,
+        userId: 1,
+      });
 
       const isExit = currRecentPlayers.filter(
         (pl) =>
@@ -290,10 +281,8 @@ export class RecentPlayerService {
       // console.log('isExit: ', isExit);
 
       if (isExit && isExit.length > 0) {
-        return {
-          status: false,
-          message: 'Recent Player already exist',
-        };
+        console.log('Recent Player already exist');
+        return;
       }
 
       if (currRecentPlayers.length === MAX_RECENT_PLAYERS_ALLOWED) {
@@ -307,7 +296,10 @@ export class RecentPlayerService {
           lastPlayerId = String(lastDoc.recentPlayerId);
         }
 
-        const lastPlayerRecPlys = await this.getCurrRecentPlayers(lastPlayerId);
+        const lastPlayerRecPlys = await this.getCurrRecentPlayers(
+          lastPlayerId,
+          { _id: 1 },
+        );
 
         if (lastPlayerRecPlys.length === MAX_RECENT_PLAYERS_ALLOWED) {
           await this.deleteById(String(lastDoc._id));
@@ -376,17 +368,17 @@ export class RecentPlayerService {
   }
 
   async seed(user_id: string) {
-    const fiftyUsers = await this.userService.findAll();
+    const fiftyUsers = await this.userService.findAll({ _id: 1 });
 
-    if (fiftyUsers && fiftyUsers.data && fiftyUsers.data.length > 0) {
-      const filteredUsers = fiftyUsers.data.filter(
-        (user) => user.id !== user_id,
+    if (fiftyUsers && fiftyUsers.length > 0) {
+      const filteredUsers = fiftyUsers.filter(
+        (user) => String(user._id) !== user_id,
       );
 
       await Promise.all(
         filteredUsers.map(async (usr) => {
           await this.create(user_id, {
-            recentPlayerId: usr.id,
+            recentPlayerId: String(usr._id),
             recentActivity: RecentActivityType.MATCH,
           });
         }),

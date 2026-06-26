@@ -14,8 +14,10 @@ import {
   Query,
 } from '@nestjs/common';
 import { RecentPlayerService } from './recent-player.service';
-import { CreateRecentPlayerDto } from './dto/create-recent-player.dto';
-import { UpdateRecentPlayerDto } from './dto/update-recent-player.dto';
+import {
+  CreateRecentPlayerDto,
+  UpdateRecentPlayerDto,
+} from './dto/create-recent-player.dto';
 import type { Request } from 'express';
 
 @Controller('recent-player')

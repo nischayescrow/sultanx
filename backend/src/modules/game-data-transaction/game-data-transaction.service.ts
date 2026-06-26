@@ -74,7 +74,7 @@ export class GameDataTrxnService {
         created.transactionType === GameDataTrxnType.CREDIT &&
         Object.hasOwn(OwnAssetFieldName, created.assetType)
       ) {
-        const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+        const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
           String(createGameDataTrxnDto.userId),
         );
 
@@ -112,8 +112,9 @@ export class GameDataTrxnService {
         updateGameDataTrxnDto,
       );
 
-      const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+      const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
         String(updated.userId),
+        { _id: 1 },
       );
 
       //remove data from redis
@@ -137,8 +138,9 @@ export class GameDataTrxnService {
 
       const deleted = await this.gameDataTrxnRepo.delete(id);
 
-      const findInvetory = await this.playerInvService.findByUserIdFullDoc(
+      const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
         String(findTrnx.userId),
+        { _id: 1 },
       );
 
       //remove data from redis

@@ -4,7 +4,7 @@ import {
   RecentPlayerDocument,
 } from '../schemas/recent-player.schema';
 import {
-  PlayerRankName,
+  PlayerRankNo,
   UserLiveStatus,
 } from '@/modules/user/schemas/user.schema';
 
@@ -28,7 +28,7 @@ export interface RecentPlayerResType {
   equipped_title: Record<number, string>;
   equipped_badges: EquippedBadgesResType;
   rank_text: string;
-  rank_id: PlayerRankName;
+  rank_id: PlayerRankNo;
   level: number;
   picture: string | null;
   avatar_id: number;

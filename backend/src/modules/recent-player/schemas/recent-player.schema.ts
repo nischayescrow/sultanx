@@ -47,3 +47,5 @@ export class RecentPlayer {
 export type RecentPlayerDocument = HydratedDocument<RecentPlayer>;
 
 export const RecentPlayerSchema = SchemaFactory.createForClass(RecentPlayer);
+
+RecentPlayerSchema.index({ userId: 1, recentPlayerId: 1, createdAt: -1 });

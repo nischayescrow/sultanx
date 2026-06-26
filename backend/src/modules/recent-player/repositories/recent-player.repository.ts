@@ -53,7 +53,8 @@ export class RecentPlayerRepository {
       .find({
         $or: [{ userId }, { recentPlayerId: userId }],
       })
-      .sort({ createdAt: -1 });
+      .sort({ createdAt: -1 })
+      .limit(50);
 
     if (projection) {
       query.select(projection);

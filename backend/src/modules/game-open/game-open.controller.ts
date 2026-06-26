@@ -11,8 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import { GameOpenService } from './game-open.service';
-import { UpdateGameOpenLogDto } from './dto/update-game-open.dto';
-import { CreateGameOpenLogDto } from './dto/create-game-open.dto';
+import { CreateGameOpenLogDto, UpdateGameOpenLogDto } from './dto/create-game-open.dto';
 import { Types } from 'mongoose';
 
 @Controller('game-open')

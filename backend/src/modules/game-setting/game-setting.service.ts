@@ -231,15 +231,15 @@ export class GameSettingService {
   }
 
   async seedSettings() {
-    const findUsers = await this.userService.findAll();
+    const findUsers = await this.userService.findAll({ _id: 1 });
 
-    if (!findUsers || !findUsers.data) {
+    if (!findUsers) {
       return { ok: true };
     }
 
     await Promise.all(
-      findUsers.data.map(async (usr) => {
-        await this.create(usr.id, DefaultGameSetting);
+      findUsers.map(async (usr) => {
+        await this.create(String(usr._id), DefaultGameSetting);
       }),
     );
 

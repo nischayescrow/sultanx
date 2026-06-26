@@ -17,8 +17,10 @@ import {
 import { FriendReqService } from './friend-req.service';
 import { UserService } from '../user/user.service';
 import type { Request } from 'express';
-import { CreateFriendReqDto } from './dto/create-friend-req.dto';
-import { UpdateFriendReqDto } from './dto/update-friend-req.dto';
+import {
+  CreateFriendReqDto,
+  UpdateFriendReqDto,
+} from './dto/create-friend-req.dto';
 
 @Controller('friend-req')
 export class FriendReqController {

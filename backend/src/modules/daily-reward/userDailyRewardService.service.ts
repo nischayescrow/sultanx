@@ -230,7 +230,7 @@ export class UserDailyRewardService {
     //Fetching rewards data
     const docData = await Promise.all(
       getRewardIds.map(async (rwdId) => {
-        return await this.gameDataService.getGameAndAssetData(rwdId);
+        return await this.gameDataService.getGameAndAssetFullDoc(rwdId);
       }),
     );
 
@@ -283,11 +283,7 @@ export class UserDailyRewardService {
         );
 
         // update user profile
-        const getUser = await this.userService.findById(user_id);
-
-        if (!getUser || !getUser.data) {
-          throw new BadRequestException('User do not found!');
-        }
+        const getUser = await this.userService.findByIdFullDoc(user_id);
 
         //give currency to user
         if (
@@ -296,11 +292,11 @@ export class UserDailyRewardService {
           rwd.gameData.currencyType === CurrencyType.COIN
         ) {
           await this.userService.updateById(user_id, {
-            totalCoins: (getUser.data.totalCoins ?? 0) + rwd.gameData.quantity,
+            totalCoins: (getUser.totalCoins ?? 0) + rwd.gameData.quantity,
           });
         } else if (rwd.assetData.assetType === AssetType.XP) {
           await this.userService.updateById(user_id, {
-            totalXp: (getUser.data.totalXp ?? 0) + rwd.gameData.quantity,
+            totalXp: (getUser.totalXp ?? 0) + rwd.gameData.quantity,
           });
         }
 
@@ -314,15 +310,15 @@ export class UserDailyRewardService {
   }
 
   async seedReward() {
-    const findUsers = await this.userService.findAll();
+    const findUsers = await this.userService.findAll({ _id: 1 });
 
-    if (!findUsers || !findUsers.data) {
-      return;
+    if (!findUsers) {
+      return { ok: true };
     }
 
     await Promise.all(
-      findUsers.data.map(async (usr) => {
-        await this.rewardProgressService.create({ userId: usr.id });
+      findUsers.map(async (usr) => {
+        await this.rewardProgressService.create({ userId: String(usr._id) });
       }),
     );
 

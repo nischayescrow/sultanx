@@ -61,8 +61,8 @@ export class MatchPlayerDataController {
 
   @Get('match/:id')
   @HttpCode(HttpStatus.OK)
-  findByMatchId(@Param('id') id: string, @Query('user_id') user_id?: string) {
-    return this.matchPlayerDataService.findByMatchId(id.trim(), user_id);
+  findByMatchId(@Param('id') id: string) {
+    return this.matchPlayerDataService.findByMatchId(id.trim());
   }
 
   @Post('create')

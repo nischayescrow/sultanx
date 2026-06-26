@@ -177,32 +177,28 @@ export class LevelProgressService {
     }
   }
 
-  async updatePlayerLevel(userId: string): Promise<void> {
-    const findUser = await this.userService.findById(userId);
+  async updatePlayerLevel(userId: string) {
+    const findUser = await this.userService.findByIdFullDoc(userId);
     const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
     const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
 
-    if (!findUser || !findUser.data) {
-      throw new NotFoundException('User do not found!');
-    }
-
     if (
-      findUser.data.totalXp === undefined ||
-      findUser.data.level_target === undefined ||
-      findUser.data.totalXp < findUser.data.level_target
+      findUser.totalXp === undefined ||
+      findUser.levelTarget === undefined ||
+      findUser.totalXp < findUser.levelTarget
     ) {
       return;
     }
 
     const findPlayerLevel = await this.pLevelService.findByLevelNo(
-      findUser.data.level as number,
+      findUser.level,
       Language.ENGLISH,
     );
 
     // console.log('findPlayerLevel: ', findPlayerLevel);
 
     const getData = await this.gameDataService.getGameAndAssetFullDoc(
-      String(findPlayerLevel.data.reward_id),
+      String(findPlayerLevel.rewardId),
     );
 
     // console.log('getReward: ', getReward);
@@ -236,9 +232,9 @@ export class LevelProgressService {
     const rewardTrxn = await this.gameDataTrxnService.create(payload);
 
     const createdLevelUpTrxn = await this.create({
-      userId: findUser.data.id,
-      prevLevel: findUser.data.level,
-      currentLevel: findUser.data.level + 1,
+      userId: String(findUser._id),
+      prevLevel: findUser.level,
+      currentLevel: findUser.level + 1,
       changedAt: new Date(Date.now()),
       gameDataTrnxId: rewardTrxn.id,
     });
@@ -247,12 +243,12 @@ export class LevelProgressService {
 
     // XP_required(level) = BaseXP × Multiplier ^ (level − 1)
     const NEXT_TARGET =
-      findUser.data.level_target +
-      Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.data.level));
+      findUser.levelTarget +
+      Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.level));
 
-    await this.userService.updateById(findUser.data.id, {
-      level: findUser.data.level + 1,
-      level_target: NEXT_TARGET,
+    return await this.userService.updateById(String(findUser._id), {
+      level: findUser.level + 1,
+      levelTarget: NEXT_TARGET,
     });
   }
 }

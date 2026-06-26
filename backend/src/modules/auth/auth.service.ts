@@ -26,7 +26,7 @@ import {
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
-import { UserDocType } from '../user/types/user.type';
+import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { GuestLoginDto } from './dto/guestLogin.dto';
@@ -123,20 +123,22 @@ export class AuthService {
         return null;
       }
 
-      const findUser = await this.userService.findById(
-        findSession.user_id,
-        false,
-      );
+      let findUser: FindByIdFullUserType = {} as FindByIdFullUserType;
 
-      // console.log('verifySession-findUser: ', findUser);
-
-      if (!findUser || !findUser.data) {
-        return null;
+      try {
+        findUser = await this.userService.findByIdFullDoc(
+          findSession.user_id,
+          false,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          return null;
+        }
       }
 
       return {
         session: findSession,
-        user: findUser.data,
+        user: findUser,
       };
     } catch (error) {
       console.log(error);
@@ -200,7 +202,7 @@ export class AuthService {
       }
 
       //once user login after requested to delete account, request will be cancelled.
-      await this.deleteAccReqService.updateById(findReq.id, {
+      await this.deleteAccReqService.updateById(String(findReq._id), {
         status: DeleteAccReqStatus.CANCELLED,
         cancelledAt: new Date(Date.now()),
       });
@@ -215,11 +217,11 @@ export class AuthService {
     try {
       // Create user
       const createUserRes = await this.userService.create({
-        auth_type: AuthType.EMAIL,
-        auth_id: createUserDto.email,
+        authType: AuthType.EMAIL,
+        authId: createUserDto.email,
         password: createUserDto.password,
-        first_name: createUserDto.first_name,
-        last_name: createUserDto.last_name,
+        firstName: createUserDto.first_name,
+        lastName: createUserDto.last_name,
       });
 
       // console.log('createUserRes: ', createUserRes);
@@ -245,10 +247,10 @@ export class AuthService {
 
       // Create user
       await this.userService.create({
-        auth_type: AuthType.GOOGLE,
-        auth_id: userData.id,
-        first_name: userData.first_name,
-        last_name: userData.last_name,
+        authType: AuthType.GOOGLE,
+        authId: userData.id,
+        firstName: userData.first_name,
+        lastName: userData.last_name,
         picture: userData.picture,
       });
 
@@ -281,39 +283,39 @@ export class AuthService {
 
       // console.log('findUser: ', findUser);
 
-      if (!findUser || !findUser.data) {
+      if (!findUser) {
         throw new BadRequestException('User is not registered!');
       }
 
-      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
+      if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active!');
       }
 
       //check it user has account deletion request
-      await this.getUserAccDelReq(findUser.data.id);
+      await this.getUserAccDelReq(String(findUser._id));
 
       const { access_token, refresh_token } = await this.createSession(
-        findUser.data.id,
+        String(findUser._id),
       );
 
       let data: UserDocType = {
-        id: findUser.data.id,
-        first_name: findUser.data.first_name,
-        last_name: findUser.data.last_name,
-        picture: findUser.data.picture,
-        avatar_id: findUser.data.avatar_id,
-        totalCoins: findUser.data.totalCoins,
-        totalTickets: findUser.data.totalTickets,
-        totalXp: findUser.data.totalXp,
-        totalDriftScore: findUser.data.totalDriftScore,
-        rank_text: findUser.data.rank_text,
-        rank_id: findUser.data.rank_id,
-        level: findUser.data.level,
-        level_target: findUser.data.level_target,
-        currentBase_XP: findUser.data.currentBase_XP,
-        xpFillImage_Percentage: findUser.data.xpFillImage_Percentage,
-        tutorial_progress: findUser.data.tutorial_progress,
-        live_status: findUser.data.live_status,
+        id: String(findUser._id),
+        first_name: findUser.firstName,
+        last_name: findUser.lastName,
+        picture: findUser.picture,
+        avatar_id: findUser.avatarId,
+        totalCoins: findUser.totalCoins,
+        totalTickets: findUser.totalTickets,
+        totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
+        rank_text: findUser.rankText,
+        rank_id: findUser.rank,
+        level: findUser.level,
+        level_target: findUser.levelTarget,
+        currentBase_XP: findUser.currentBaseXP,
+        xpFillImage_Percentage: findUser.xpFillImagePercentage,
+        tutorial_progress: findUser.tutorialProgress,
+        live_status: findUser.liveStatus,
       };
 
       return {
@@ -334,25 +336,22 @@ export class AuthService {
       let findUser = await this.userService.findByAuthId(
         emailLoginDto.email,
         false,
-        true,
       );
 
-      // console.log('findUser: ', findUser);
-
-      if (!findUser || !findUser.data) {
+      if (!findUser) {
         throw new NotFoundException('User is not registered!');
       }
 
       // console.log('findUser.data: ', findUser.data);
 
-      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
+      if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
       }
 
       //check it user has account deletion request
-      await this.getUserAccDelReq(findUser.data.id);
+      await this.getUserAccDelReq(String(findUser._id));
 
-      if (!findUser.data.password) {
+      if (!findUser.password) {
         throw new BadRequestException(
           'You have not set any password, try login with other options!',
         );
@@ -361,7 +360,7 @@ export class AuthService {
       // check password here
       const isMatch = await bcrypt.compare(
         emailLoginDto.password,
-        findUser.data.password,
+        findUser.password,
       );
 
       // console.log('isMatch: ', isMatch);
@@ -371,27 +370,27 @@ export class AuthService {
       }
 
       const { access_token, refresh_token } = await this.createSession(
-        findUser.data.id,
+        String(findUser._id),
       );
 
       let data: UserDocType = {
-        id: findUser.data.id,
-        first_name: findUser.data.first_name,
-        last_name: findUser.data.last_name,
-        picture: findUser.data.picture,
-        avatar_id: findUser.data.avatar_id,
-        totalCoins: findUser.data.totalCoins,
-        totalTickets: findUser.data.totalTickets,
-        totalXp: findUser.data.totalXp,
-        totalDriftScore: findUser.data.totalDriftScore,
-        rank_text: findUser.data.rank_text,
-        rank_id: findUser.data.rank_id,
-        level: findUser.data.level,
-        level_target: findUser.data.level_target,
-        currentBase_XP: findUser.data.currentBase_XP,
-        xpFillImage_Percentage: findUser.data.xpFillImage_Percentage,
-        tutorial_progress: findUser.data.tutorial_progress,
-        live_status: findUser.data.live_status,
+        id: String(findUser._id),
+        first_name: findUser.firstName,
+        last_name: findUser.lastName,
+        picture: findUser.picture,
+        avatar_id: findUser.avatarId,
+        totalCoins: findUser.totalCoins,
+        totalTickets: findUser.totalTickets,
+        totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
+        rank_text: findUser.rankText,
+        rank_id: findUser.rank,
+        level: findUser.level,
+        level_target: findUser.levelTarget,
+        currentBase_XP: findUser.currentBaseXP,
+        xpFillImage_Percentage: findUser.xpFillImagePercentage,
+        tutorial_progress: findUser.tutorialProgress,
+        live_status: findUser.liveStatus,
       };
 
       // console.log('data: ', data);
@@ -450,51 +449,51 @@ export class AuthService {
         true,
       );
 
-      if (!findUser || !findUser.data) {
+      if (!findUser) {
         // Create user
         await this.userService.create({
-          auth_type: AuthType.FACEBOOK,
-          auth_id: userFbProfile.id,
+          authType: AuthType.FACEBOOK,
+          authId: userFbProfile.id,
         });
 
         findUser = await this.userService.findByAuthId(userFbProfile.id, true);
 
-        if (!findUser || !findUser.data) {
+        if (!findUser) {
           throw new InternalServerErrorException(
             'Error occured while creating User!',
           );
         }
       }
 
-      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
+      if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
       }
 
       //check it user has account deletion request
-      await this.getUserAccDelReq(findUser.data.id);
+      await this.getUserAccDelReq(String(findUser._id));
 
       const { access_token, refresh_token } = await this.createSession(
-        findUser.data.id,
+        String(findUser._id),
       );
 
       let data: UserDocType = {
-        id: findUser.data.id,
-        first_name: findUser.data.first_name,
-        last_name: findUser.data.last_name,
-        picture: findUser.data.picture,
-        avatar_id: findUser.data.avatar_id,
-        totalCoins: findUser.data.totalCoins,
-        totalTickets: findUser.data.totalTickets,
-        totalXp: findUser.data.totalXp,
-        totalDriftScore: findUser.data.totalDriftScore,
-        rank_text: findUser.data.rank_text,
-        rank_id: findUser.data.rank_id,
-        level: findUser.data.level,
-        level_target: findUser.data.level_target,
-        currentBase_XP: findUser.data.currentBase_XP,
-        xpFillImage_Percentage: findUser.data.xpFillImage_Percentage,
-        tutorial_progress: findUser.data.tutorial_progress,
-        live_status: findUser.data.live_status,
+        id: String(findUser._id),
+        first_name: findUser.firstName,
+        last_name: findUser.lastName,
+        picture: findUser.picture,
+        avatar_id: findUser.avatarId,
+        totalCoins: findUser.totalCoins,
+        totalTickets: findUser.totalTickets,
+        totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
+        rank_text: findUser.rankText,
+        rank_id: findUser.rank,
+        level: findUser.level,
+        level_target: findUser.levelTarget,
+        currentBase_XP: findUser.currentBaseXP,
+        xpFillImage_Percentage: findUser.xpFillImagePercentage,
+        tutorial_progress: findUser.tutorialProgress,
+        live_status: findUser.liveStatus,
       };
 
       return {
@@ -514,7 +513,7 @@ export class AuthService {
       await this.redisService.del(`sessions:${user_id}`);
 
       await this.userService.updateById(user_id, {
-        live_status: UserLiveStatus.OFFLINE,
+        liveStatus: UserLiveStatus.OFFLINE,
       });
 
       return {
@@ -560,7 +559,7 @@ export class AuthService {
       }
 
       //check it user has account deletion request
-      await this.getUserAccDelReq(userData.user.id);
+      await this.getUserAccDelReq(String(userData.user._id));
 
       const new_access_token = await this.tokenService.signAccessToken({
         session_id: tokenDecoded.session_id,
@@ -579,28 +578,36 @@ export class AuthService {
         hashedToken: refresh_token_hashed,
       });
 
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        userData.user.level - 1,
+      );
+
+      const xpFillImage_Percentage =
+        (userData.user.totalXp - currLevel.requiredXp) /
+        (userData.user.levelTarget - currLevel.requiredXp);
+
       let data: UserDocType = {
-        id: userData.user.id,
-        first_name: userData.user.first_name,
-        last_name: userData.user.last_name,
+        id: String(userData.user._id),
+        first_name: userData.user.firstName,
+        last_name: userData.user.lastName,
         picture: userData.user.picture,
-        avatar_id: userData.user.avatar_id,
+        avatar_id: userData.user.avatarId,
         totalCoins: userData.user.totalCoins,
         totalTickets: userData.user.totalTickets,
         totalXp: userData.user.totalXp,
         totalDriftScore: userData.user.totalDriftScore,
-        rank_text: userData.user.rank_text,
-        rank_id: userData.user.rank_id,
+        rank_text: userData.user.rankText,
+        rank_id: userData.user.rank,
         level: userData.user.level,
-        level_target: userData.user.level_target,
-        currentBase_XP: userData.user.currentBase_XP,
-        xpFillImage_Percentage: userData.user.xpFillImage_Percentage,
-        tutorial_progress: userData.user.tutorial_progress,
-        live_status: userData.user.live_status,
+        level_target: userData.user.levelTarget,
+        currentBase_XP: currLevel.requiredXp,
+        xpFillImage_Percentage: xpFillImage_Percentage,
+        tutorial_progress: userData.user.tutorialProgress,
+        live_status: userData.user.liveStatus,
       };
 
       //check it user has account deletion request
-      await this.getUserAccDelReq(userData.user.id);
+      await this.getUserAccDelReq(String(userData.user._id));
 
       return {
         message: 'You have logged in successfully',
@@ -614,86 +621,102 @@ export class AuthService {
     }
   }
 
+  async createAndLoginAsGuest(authId: string): Promise<LoginUserRes> {
+    try {
+      // Create user
+      const createGuestUser = await this.userService.create({
+        authType: AuthType.GUEST,
+        authId: authId,
+        firstName: `Guest_${Math.floor(Math.random() * 10000)}`,
+      });
+
+      const playerRankData = await this.playerRankService.findByRank(
+        createGuestUser.rank,
+        Language.ENGLISH,
+      );
+
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        createGuestUser.level - 1,
+      );
+
+      const xpFillImage_Percentage =
+        (createGuestUser.totalXp - currLevel.requiredXp) /
+        (createGuestUser.levelTarget - currLevel.requiredXp);
+
+      const { access_token, refresh_token } = await this.createSession(
+        createGuestUser.id,
+      );
+
+      let data: UserDocType = {
+        id: createGuestUser.id,
+        first_name: createGuestUser.firstName,
+        last_name: createGuestUser.lastName,
+        picture: createGuestUser.picture,
+        avatar_id: createGuestUser.avatarId,
+        totalCoins: createGuestUser.totalCoins,
+        totalTickets: createGuestUser.totalTickets,
+        totalXp: createGuestUser.totalXp,
+        totalDriftScore: createGuestUser.totalDriftScore,
+        rank_text: playerRankData.displayName as string,
+        rank_id: createGuestUser.rank,
+        level: createGuestUser.level,
+        level_target: createGuestUser.levelTarget,
+        currentBase_XP: currLevel.requiredXp,
+        xpFillImage_Percentage,
+        acc_status: createGuestUser.accStatus,
+        live_status: createGuestUser.liveStatus,
+        tutorial_progress: createGuestUser.tutorialProgress,
+      };
+
+      return {
+        message: 'You have logged in successfully',
+        data,
+        access_token,
+        refresh_token,
+      };
+    } catch (error) {
+      console.log('error: ', error);
+      throw error;
+    }
+  }
+
   async loginAsGuest(guestLoginDto: GuestLoginDto): Promise<LoginUserRes> {
     try {
       let findUser = await this.userService.findByAuthId(guestLoginDto.auth_id);
 
-      if (!findUser || !findUser.data) {
-        // Create user
-        const createGuestUser = await this.userService.create({
-          auth_type: AuthType.GUEST,
-          auth_id: guestLoginDto.auth_id,
-          first_name: `Guest_${Math.floor(Math.random() * 10000)}`,
-        });
-
-        const playerRankData = await this.playerRankService.findByRank(
-          createGuestUser.rank,
-          Language.ENGLISH,
-        );
-
-        const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-          createGuestUser.level - 1,
-        );
-
-        const xpFillImage_Percentage =
-          (createGuestUser.totalXp - currLevel.requiredXp) /
-          (createGuestUser.level_target - currLevel.requiredXp);
-
-        findUser = {
-          data: {
-            id: createGuestUser.id,
-            first_name: createGuestUser.first_name,
-            last_name: createGuestUser.last_name,
-            picture: createGuestUser.picture,
-            avatar_id: createGuestUser.avatar_id,
-            totalCoins: createGuestUser.totalCoins,
-            totalTickets: createGuestUser.totalTickets,
-            totalXp: createGuestUser.totalXp,
-            totalDriftScore: createGuestUser.totalDriftScore,
-            rank_text: playerRankData.data.displayName,
-            rank_id: createGuestUser.rank,
-            level: createGuestUser.level,
-            level_target: createGuestUser.level_target,
-            currentBase_XP: currLevel.requiredXp,
-            xpFillImage_Percentage,
-            acc_status: createGuestUser.acc_status,
-            live_status: createGuestUser.live_status,
-            tutorial_progress: createGuestUser.tutorial_progress,
-          },
-        };
+      if (!findUser) {
+        return await this.createAndLoginAsGuest(guestLoginDto.auth_id);
       }
 
-      // console.log('findUser.data: ', findUser.data);
-
-      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
+      if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
       }
 
       //check it user has account deletion request
-      await this.getUserAccDelReq(findUser.data.id);
+      await this.getUserAccDelReq(String(findUser._id));
 
       const { access_token, refresh_token } = await this.createSession(
-        findUser.data.id,
+        String(findUser._id),
       );
 
       let data: UserDocType = {
-        id: findUser.data.id,
-        first_name: findUser.data.first_name,
-        last_name: findUser.data.last_name,
-        picture: findUser.data.picture,
-        avatar_id: findUser.data.avatar_id,
-        totalCoins: findUser.data.totalCoins,
-        totalTickets: findUser.data.totalTickets,
-        totalXp: findUser.data.totalXp,
-        totalDriftScore: findUser.data.totalDriftScore,
-        rank_text: findUser.data.rank_text,
-        rank_id: findUser.data.rank_id,
-        level: findUser.data.level,
-        level_target: findUser.data.level_target,
-        currentBase_XP: findUser.data.currentBase_XP,
-        xpFillImage_Percentage: findUser.data.xpFillImage_Percentage,
-        tutorial_progress: findUser.data.tutorial_progress,
-        live_status: findUser.data.live_status,
+        id: String(findUser._id),
+        first_name: findUser.firstName,
+        last_name: findUser.lastName,
+        picture: findUser.picture,
+        avatar_id: findUser.avatarId,
+        totalCoins: findUser.totalCoins,
+        totalTickets: findUser.totalTickets,
+        totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
+        rank_text: findUser.rankText,
+        rank_id: findUser.rank,
+        level: findUser.level,
+        level_target: findUser.levelTarget,
+        currentBase_XP: findUser.currentBaseXP,
+        xpFillImage_Percentage: findUser.xpFillImagePercentage,
+        tutorial_progress: findUser.tutorialProgress,
+        live_status: findUser.liveStatus,
       };
 
       return {

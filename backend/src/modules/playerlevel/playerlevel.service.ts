@@ -236,18 +236,18 @@ export class PlayerlevelService {
   }
 
   async seedUserLevel() {
-    const findUsers = await this.userService.findAll();
+    const findUsers = await this.userService.findAll({ _id: 1 });
 
-    if (!findUsers || !findUsers.data) {
-      return;
+    if (!findUsers) {
+      return { ok: true };
     }
 
     await Promise.all(
-      findUsers.data.map(async (usr) => {
+      findUsers.map(async (usr) => {
         const userLevel = await this.findPlayerLevel(usr.totalXp);
-        await this.userService.updateById(usr.id, {
+        await this.userService.updateById(String(usr._id), {
           level: userLevel.level,
-          level_target: userLevel.data.requiredXp,
+          levelTarget: userLevel.data.requiredXp,
         });
       }),
     );

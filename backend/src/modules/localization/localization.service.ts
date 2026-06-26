@@ -7,19 +7,19 @@ import { I18nService } from 'nestjs-i18n';
 export class LocalizationService {
   constructor(private readonly i18n: I18nService) {}
 
-  translate(field: LocalizedText, lang: Language): string | undefined {
-    if (!field) return;
+  translate(field: LocalizedText, lang: Language): string {
+    if (!field) return '';
     else {
       return field[lang] ?? field[process.env.DEFAULT_LANGUAGE!];
     }
   }
 
-  async translateByI18(
+  translateByI18(
     key: string,
     lang: Language,
     args?: Record<string, any>,
-  ): Promise<string> {
-    const translated: string = await this.i18n.translate(key, {
+  ): string {
+    const translated: string = this.i18n.translate(key, {
       lang,
       args,
     });

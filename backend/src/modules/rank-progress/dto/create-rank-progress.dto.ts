@@ -8,7 +8,7 @@ import {
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import { Types } from 'mongoose';
-import { PlayerRankName } from '@/modules/user/schemas/user.schema';
+import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 
 export class CreateRankProgressDto {
   @IsNotEmpty()
@@ -16,12 +16,12 @@ export class CreateRankProgressDto {
   userId: string;
 
   @IsNotEmpty()
-  @IsEnum(PlayerRankName)
-  prevRank: PlayerRankName;
+  @IsEnum(PlayerRankNo)
+  prevRank: PlayerRankNo;
 
   @IsNotEmpty()
-  @IsEnum(PlayerRankName)
-  currentRank: PlayerRankName;
+  @IsEnum(PlayerRankNo)
+  currentRank: PlayerRankNo;
 
   @IsNotEmpty()
   @IsString()

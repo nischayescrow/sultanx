@@ -12,7 +12,7 @@ import {
 } from './types/player-rank.type';
 import { UserService } from '../user/user.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
-import { PlayerRankName } from '../user/schemas/user.schema';
+import { PlayerRankNo } from '../user/schemas/user.schema';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -22,12 +22,12 @@ import { PlayerRank } from './schemas/player-rank.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 
 export const PlayerRankConfig: PlayerRankConfigType[] = [
-  { rank: PlayerRankName.SALIK, min: 0, max: 1499 },
-  { rank: PlayerRankName.SAQR, min: 1500, max: 3199 },
-  { rank: PlayerRankName.FURSAN, min: 3200, max: 5199 },
-  { rank: PlayerRankName.AMEER, min: 5200, max: 7199 },
-  { rank: PlayerRankName.MALIK, min: 7200, max: 8499 },
-  { rank: PlayerRankName.SULTAN_X, min: 8500, max: 9000 },
+  { rank: PlayerRankNo.SALIK, min: 0, max: 1499 },
+  { rank: PlayerRankNo.SAQR, min: 1500, max: 3199 },
+  { rank: PlayerRankNo.FURSAN, min: 3200, max: 5199 },
+  { rank: PlayerRankNo.AMEER, min: 5200, max: 7199 },
+  { rank: PlayerRankNo.MALIK, min: 7200, max: 8499 },
+  { rank: PlayerRankNo.SULTAN_X, min: 8500, max: 9000 },
 ];
 
 @Injectable()

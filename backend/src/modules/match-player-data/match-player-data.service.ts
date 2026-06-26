@@ -355,14 +355,10 @@ export class MatchPlayerDataService {
 
       //<========== Update user live_status ==========>
       await this.userService.updateById(userId, {
-        live_status: UserLiveStatus.ONLINE,
+        liveStatus: UserLiveStatus.ONLINE,
       });
 
-      const findUser = await this.userService.findById(userId, true);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
+      const findUser = await this.userService.findByIdFullDoc(userId, true);
 
       if (!updateMatchHistoryDto.match_id) {
         throw new BadRequestException('Match id required!');
@@ -389,13 +385,11 @@ export class MatchPlayerDataService {
         //<==================== Update user profile ====================>
         // console.log('Updating the user profile...');
         await this.userService.updateById(userId, {
-          totalXp:
-            (findUser.data.totalXp ?? 0) + (updateMatchHistoryDto.xp ?? 0),
+          totalXp: (findUser.totalXp ?? 0) + (updateMatchHistoryDto.xp ?? 0),
           totalCoins:
-            (findUser.data.totalCoins ?? 0) +
-            (updateMatchHistoryDto.coins ?? 0),
+            (findUser.totalCoins ?? 0) + (updateMatchHistoryDto.coins ?? 0),
           totalDriftScore:
-            (findUser.data.totalDriftScore ?? 0) +
+            (findUser.totalDriftScore ?? 0) +
             (updateMatchHistoryDto.drift_score ?? 0),
         });
 
@@ -423,9 +417,9 @@ export class MatchPlayerDataService {
           await Promise.all(
             otherPlayers.map(async (pl) => {
               await this.recentPlayerService.create(userId, {
-                recent_player_id: String(pl.userId),
-                recent_activity: RecentActivityType.MATCH,
-                meta_data: {
+                recentPlayerId: String(pl.userId),
+                recentActivity: RecentActivityType.MATCH,
+                metaData: {
                   match_id: findMatch._id,
                 },
               });

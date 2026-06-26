@@ -8,7 +8,10 @@ import {
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { Types } from 'mongoose';
-import { PlayerInvetoryByUser } from './types/player-inventory.type';
+import {
+  PlayerInventoryDocType,
+  PlayerInvetoryByUser,
+} from './types/player-inventory.type';
 import { removeUndefined, toDotNotation } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
 import {
@@ -21,7 +24,10 @@ import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto co
 import { GameDataService } from '../gameData/gameData.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
-import { LocalizationService } from '../localization/localization.service';
+import {
+  LocalizationService,
+  localizeFields,
+} from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
@@ -34,11 +40,14 @@ export class PlayerInventoryService {
     private readonly playerInvetoryRepo: PlayerInventoryRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    @Inject(forwardRef(() => GameDataTrxnService))
     private readonly gameDataTrxnService: GameDataTrxnService,
+    @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
   ) {}
 
@@ -82,17 +91,175 @@ export class PlayerInventoryService {
 
   async findByUserIdFullDoc(
     id: string,
+    lang: Language = Language.ENGLISH,
+    projection?: MongoProjection,
+  ): Promise<Partial<PlayerInventoryDocType>> {
+    try {
+      const userLang =
+        lang !== undefined
+          ? lang
+          : await this.gameSettingService.getUserLang(id);
+
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `playerInventoryData:user:full:${id}:lang:${lang}`,
+        );
+
+        if (getDataFromRedis) {
+          const data: Partial<PlayerInventoryDocType> =
+            JSON.parse(getDataFromRedis);
+
+          return data;
+        }
+      }
+
+      const findInvetory = await this.playerInvetoryRepo.findByUserId(
+        id,
+        projection,
+      );
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `playerInventoryData:user:full:${id}:lang:${lang}`,
+          findInvetory,
+        );
+      }
+
+      let data: Partial<PlayerInventoryDocType> = {
+        eqpAvatarFrame:
+          findInvetory.eqpAvatarFrame !== undefined
+            ? {
+                ...findInvetory.eqpAvatarFrame,
+                assetName: this.localService.translate(
+                  findInvetory.eqpAvatarFrame.assetName,
+                  userLang,
+                ),
+              }
+            : undefined,
+        ownAvatarFrames:
+          findInvetory.ownAvatarFrames !== undefined
+            ? findInvetory.ownAvatarFrames.map((ast) => ({
+                ...ast,
+                assetName: this.localService.translate(ast.assetName, userLang),
+              }))
+            : undefined,
+        eqpCharacter:
+          findInvetory.eqpCharacter !== undefined
+            ? {
+                ...findInvetory.eqpCharacter,
+                assetName: this.localService.translate(
+                  findInvetory.eqpCharacter.assetName,
+                  userLang,
+                ),
+              }
+            : undefined,
+        ownCharacters:
+          findInvetory.ownCharacters !== undefined
+            ? findInvetory.ownCharacters.map((ast) => ({
+                ...ast,
+                assetName: this.localService.translate(ast.assetName, userLang),
+              }))
+            : undefined,
+        eqpNameFrame:
+          findInvetory.eqpNameFrame !== undefined
+            ? {
+                ...findInvetory.eqpNameFrame,
+                assetName: this.localService.translate(
+                  findInvetory.eqpNameFrame.assetName,
+                  userLang,
+                ),
+              }
+            : undefined,
+        ownNameFrames:
+          findInvetory.ownNameFrames !== undefined
+            ? findInvetory.ownNameFrames.map((ast) => ({
+                ...ast,
+                assetName: this.localService.translate(ast.assetName, userLang),
+              }))
+            : undefined,
+        eqpTitle:
+          findInvetory.eqpTitle !== undefined
+            ? {
+                ...findInvetory.eqpTitle,
+                assetName: this.localService.translate(
+                  findInvetory.eqpTitle.assetName,
+                  userLang,
+                ),
+              }
+            : undefined,
+        ownTitles:
+          findInvetory.ownTitles !== undefined
+            ? findInvetory.ownTitles.map((ast) => ({
+                ...ast,
+                assetName: this.localService.translate(ast.assetName, userLang),
+              }))
+            : undefined,
+        eqpBadges:
+          findInvetory?.eqpBadges !== undefined
+            ? Object.fromEntries(
+                Object.entries(findInvetory.eqpBadges).map(
+                  ([key, val]: [key: string, val: PlayerAsset]) => [
+                    key,
+                    {
+                      ...val,
+                      assetName: this.localService.translate(
+                        val.assetName,
+                        userLang,
+                      ),
+                    },
+                  ],
+                ),
+              )
+            : undefined,
+        ownBadges:
+          findInvetory.ownBadges !== undefined
+            ? findInvetory.ownBadges.map((ast) => ({
+                ...ast,
+                assetName: this.localService.translate(ast.assetName, userLang),
+              }))
+            : undefined,
+        eqpCar:
+          findInvetory.eqpCar !== undefined
+            ? {
+                ...findInvetory.eqpCar,
+                assetName: this.localService.translate(
+                  findInvetory.eqpCar.assetName,
+                  userLang,
+                ),
+              }
+            : undefined,
+        ownCars:
+          findInvetory.ownCars !== undefined
+            ? findInvetory.ownCars.map((ast) => ({
+                ...ast,
+                assetName: this.localService.translate(ast.assetName, userLang),
+              }))
+            : undefined,
+      };
+
+      data = removeUndefined(data);
+
+      return data;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByUserIdMongoDoc(
+    id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerInventory>> {
     try {
       if (!projection) {
         //Get data from redis if exist
         const getDataFromRedis = await this.redisService.get(
-          `playerInventoryData:user:full:${id}`,
+          `playerInventoryData:user:mongo:${id}`,
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data: MongoEntity<PlayerInventory> =
             JSON.parse(getDataFromRedis);
 
@@ -108,7 +275,7 @@ export class PlayerInventoryService {
       if (!projection) {
         //Store data in redis for 4 hr
         await this.redisService.set(
-          `playerInventoryData:user:full:${id}`,
+          `playerInventoryData:user:mongo:${id}`,
           findInvetory,
         );
       }
@@ -436,14 +603,14 @@ export class PlayerInventoryService {
         }
       }
 
-      findInvetory = await this.findByUserIdFullDoc(userId);
+      const updatedInv = await this.findByUserIdMongoDoc(userId);
 
       // console.log('findInvetory: ', findInvetory);
 
       const playload: UpdatePlayerInventoryDto = {
-        eqpAvatarFrame: findInvetory.ownAvatarFrames[0],
-        eqpCharacter: findInvetory.ownCharacters[0],
-        eqpNameFrame: findInvetory.ownNameFrames[0],
+        eqpAvatarFrame: updatedInv?.ownAvatarFrames?.[0],
+        eqpCharacter: updatedInv?.ownCharacters?.[0],
+        eqpNameFrame: updatedInv?.ownNameFrames?.[0],
       };
 
       //Equipe default assetes
@@ -459,15 +626,15 @@ export class PlayerInventoryService {
   }
 
   async seed() {
-    const findUsers = await this.userService.findAll();
+    const findUsers = await this.userService.findAll({ _id: 1 });
 
-    if (!findUsers || !findUsers.data) {
-      return;
+    if (!findUsers) {
+      return { ok: true };
     }
 
     await Promise.all(
-      findUsers.data.map(async (usr) => {
-        await this.create(usr.id);
+      findUsers.map(async (usr) => {
+        await this.create(String(usr._id));
       }),
     );
 
@@ -475,17 +642,17 @@ export class PlayerInventoryService {
   }
 
   async seedEquippedItems() {
-    const findUsers = await this.userService.findAll();
+    const findUsers = await this.userService.findAll({ _id: 1 });
 
-    if (!findUsers || !findUsers.data) {
+    if (!findUsers) {
       return;
     }
 
     let i: number = 0;
 
     await Promise.all(
-      findUsers.data.map(async (usr) => {
-        await this.updateByUserId(usr.id, {
+      findUsers.map(async (usr) => {
+        await this.updateByUserId(String(usr._id), {
           equipped_avatarFrame: Math.floor(Math.random() * 10),
           equipped_character: Math.floor(Math.random() * 5),
           equipped_nameFrame: Math.floor(Math.random() * 10),

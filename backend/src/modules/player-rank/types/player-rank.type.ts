@@ -1,12 +1,12 @@
 import { PlayerRankDocument } from '../schemas/player-rank.schema';
-import { PlayerRankName } from '@/modules/user/schemas/user.schema';
+import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 
 export type PlayerRankDocType = Omit<PlayerRankDocument, 'displayName'> & {
   displayName: string;
 };
 
 export interface PlayerRankConfigType {
-  rank: PlayerRankName;
+  rank: PlayerRankNo;
   min: number;
   max: number;
 }

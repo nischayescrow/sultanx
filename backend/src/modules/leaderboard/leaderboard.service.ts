@@ -254,12 +254,12 @@ export class LeaderboardService {
     if (leaderBoard && leaderBoard.data.length > 0) {
       const result: (Partial<LeaderBaordResDoc> | null)[] = await Promise.all(
         leaderBoard.data.map(async (doc, inx: number) => {
-          const findUser = await this.userService.findById(
+          const findUser = await this.userService.findByIdFullDoc(
             String(doc.userId),
             true,
           );
 
-          if (!findUser || !findUser.data) {
+          if (!findUser) {
             return null;
           }
 
@@ -267,11 +267,11 @@ export class LeaderboardService {
             id: String(doc._id),
             rank: (page - 1) * limit + inx + 1,
             user_id: String(doc.userId),
-            first_name: findUser.data.first_name,
-            last_name: findUser.data.last_name,
-            auth_id: String(findUser.data.auth_id),
-            picture: findUser.data.picture,
-            avatar_id: findUser.data.avatar_id,
+            first_name: findUser.firstName,
+            last_name: findUser.lastName,
+            auth_id: String(findUser.authId),
+            picture: findUser.picture,
+            avatar_id: findUser.avatarId,
             totalDriftScore: doc.totalDriftScore,
             totalXp: doc.totalXp,
             matchesPlayed: doc.matchesPlayed,
@@ -316,12 +316,12 @@ export class LeaderboardService {
   }
 
   async seedLeaderboard() {
-    const findUsers = await this.userService.findAll();
+    const findUsers = await this.userService.findAll({ _id: 1 });
 
-    if (findUsers.data && findUsers.data.length > 0) {
+    if (findUsers && findUsers.length > 0) {
       await Promise.all(
-        findUsers.data.map(async (usr) => {
-          await this.createUserLeaderBoards(usr.id);
+        findUsers.map(async (usr) => {
+          await this.createUserLeaderBoards(String(usr._id));
         }),
       );
     }

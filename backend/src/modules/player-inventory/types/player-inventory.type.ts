@@ -1,10 +1,11 @@
-import {
-  EquippedBadges,
-  PlayerAsset,
-  PlayerInventoryDocument,
-} from '../schema/player-inventory.schema';
-import { Types } from 'mongoose';
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import { EquippedBadges, PlayerAsset } from '../schema/player-inventory.schema';
+
+export interface PlayerAssetLocalized {
+  assetType: AssetType;
+  assetId: number;
+  assetName: string;
+}
 
 export interface EquippedBadgesType {
   1?: PlayerAsset;
@@ -26,20 +27,20 @@ export type EquippedBadgesResType = Record<
 export interface PlayerInventoryDocType {
   id: string;
   userId: string;
-  eqpAvatarFrame: PlayerAsset | null;
-  ownAvatarFrames: PlayerAsset[];
-  eqpCharacter: PlayerAsset | null;
-  ownCharacters: PlayerAsset[];
-  eqpNameFrame: PlayerAsset | null;
-  ownNameFrames: PlayerAsset[];
-  eqpTitle: PlayerAsset | null;
-  ownTitles: PlayerAsset[];
-  eqpBadges: EquippedBadges | null;
-  ownBadges: PlayerAsset[];
-  eqpCar: PlayerAsset | null;
-  ownCars: PlayerAsset[];
-  createdAt?: Date;
-  updatedAt?: Date;
+  eqpAvatarFrame: PlayerAssetLocalized | null;
+  ownAvatarFrames: PlayerAssetLocalized[];
+  eqpCharacter: PlayerAssetLocalized | null;
+  ownCharacters: PlayerAssetLocalized[];
+  eqpNameFrame: PlayerAssetLocalized | null;
+  ownNameFrames: PlayerAssetLocalized[];
+  eqpTitle: PlayerAssetLocalized | null;
+  ownTitles: PlayerAssetLocalized[];
+  eqpBadges: Record<string, Record<string, any> | null>;
+  ownBadges: PlayerAssetLocalized[];
+  eqpCar: PlayerAssetLocalized | null;
+  ownCars: PlayerAssetLocalized[];
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export type PlayerAssets = Omit<
@@ -70,15 +71,4 @@ export interface PlayerInvetoryByUser {
   owned_cars: number[] | [];
 }
 
-export interface PlayerEquipeInvetory {
-  equipped_avatarFrame: number | null;
-  equipped_character: number | null;
-  equipped_nameFrame: number | null;
-  equipped_title: Record<number, string> | null;
-  equipped_badges: EquippedBadgesResType | null;
-}
-
-export type PlayerInventoryFullDoc = Omit<
-  PlayerInventoryDocument,
-  'id' | '__v'
->;
+export interface PlayerInventoryFullDoc {}

@@ -104,7 +104,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      client.data.user = userData.user.id;
+      client.data.user = String(userData.user._id);
 
       // Only one socket connection per user allows if user connect with another socket/session we will end old one and start new one
       const oldUserSocket = await this.redisService.hget(
@@ -129,18 +129,18 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       // update user live_status
       await this.userService.updateById(client.data.user, {
-        live_status: UserLiveStatus.ONLINE,
+        liveStatus: UserLiveStatus.ONLINE,
       });
 
       //Add socket id into Map
       this.connectedSockets.set(client.id, client);
-      this.socketToUser.set(client.id, userData.user.id);
+      this.socketToUser.set(client.id, String(userData.user._id));
 
       if (this.server) {
         await this.userService.broadcastUserStatus(
           this.server,
           client.data.user,
-          userData.user.first_name,
+          userData.user.firstName,
         );
       } else {
         throw new InternalServerErrorException('Socket Server is not live!');
@@ -169,7 +169,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (user_id) {
         // update user live_status
         await this.userService.updateById(user_id, {
-          live_status: UserLiveStatus.OFFLINE,
+          liveStatus: UserLiveStatus.OFFLINE,
         });
 
         //Clear Redis:userData
@@ -292,7 +292,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
             if (!isConnected) {
               // update user live_status
               await this.userService.updateById(usr, {
-                live_status: UserLiveStatus.OFFLINE,
+                liveStatus: UserLiveStatus.OFFLINE,
               });
 
               //Clear Redis:userData

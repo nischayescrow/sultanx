@@ -188,7 +188,7 @@ export class MatchHistoryService {
 
       // update user live_status
       await this.userService.updateById(user_id, {
-        live_status: UserLiveStatus.IN_GAME,
+        liveStatus: UserLiveStatus.IN_GAME,
       });
 
       return {

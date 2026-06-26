@@ -1,4 +1,4 @@
-import { PlayerRankName } from '@/modules/user/schemas/user.schema';
+import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -9,11 +9,11 @@ export class RankProgress {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   userId: Types.ObjectId;
 
-  @Prop({ type: Number, enum: PlayerRankName, default: PlayerRankName.SALIK })
-  prevRank: PlayerRankName;
+  @Prop({ type: Number, enum: PlayerRankNo, default: PlayerRankNo.SALIK })
+  prevRank: PlayerRankNo;
 
-  @Prop({ type: Number, enum: PlayerRankName, default: PlayerRankName.SALIK })
-  currentRank: PlayerRankName;
+  @Prop({ type: Number, enum: PlayerRankNo, default: PlayerRankNo.SALIK })
+  currentRank: PlayerRankNo;
 
   @Prop({ type: Date, required: true })
   changedAt: Date;
