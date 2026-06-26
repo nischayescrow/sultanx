@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { GameData, GameDataDocument } from '../schemas/gameData.schema';
@@ -23,7 +23,7 @@ export class GameDataRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Game data do not found!');
+      throw new NotFoundException('Game data do not found!');
     }
 
     return findDoc;

@@ -81,7 +81,7 @@ export class FriendReqService {
       const findReq = await this.friendReqRepo.findById(id, projection);
 
       if (!findReq) {
-        throw new BadRequestException('Request do not found!');
+        throw new NotFoundException('Request do not found!');
       }
 
       if (!projection) {

@@ -54,7 +54,7 @@ export class LeaderboardRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Leaderboard do not found!');
+      throw new NotFoundException('Leaderboard do not found!');
     }
 
     return findDoc;
@@ -88,7 +88,7 @@ export class LeaderboardRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Leaderboard do not found!');
+      throw new NotFoundException('Leaderboard do not found!');
     }
 
     return findDoc;

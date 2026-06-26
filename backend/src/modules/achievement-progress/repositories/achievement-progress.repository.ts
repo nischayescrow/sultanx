@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -55,7 +56,7 @@ export class AchmtProgressRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException(
+      throw new NotFoundException(
         'Achievement progress document do not found!',
       );
     }
@@ -78,7 +79,7 @@ export class AchmtProgressRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException(
+      throw new NotFoundException(
         'Achievement progress document do not found!',
       );
     }

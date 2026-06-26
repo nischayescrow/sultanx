@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { AssetData, AssetDataDocument } from '../schemas/assetData.schema';
@@ -26,7 +26,7 @@ export class AssetDataRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Asset data do not found!');
+      throw new NotFoundException('Asset data do not found!');
     }
 
     return findDoc;

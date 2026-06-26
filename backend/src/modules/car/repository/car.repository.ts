@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model } from 'mongoose';
 import { Car, CarDocument, CarStatus } from '../schemas/car.schema';
@@ -34,7 +34,7 @@ export class CarRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Car do not found!');
+      throw new NotFoundException('Car do not found!');
     }
 
     return findDoc;
@@ -63,7 +63,7 @@ export class CarRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Car do not found!');
+      throw new NotFoundException('Car do not found!');
     }
 
     return findDoc;

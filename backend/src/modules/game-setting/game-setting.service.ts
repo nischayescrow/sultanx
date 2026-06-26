@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   forwardRef,
   Inject,
   Injectable,
@@ -140,10 +141,18 @@ export class GameSettingService {
 
   async create(id: string, createGameSettingDto: CreateGameSettingDto) {
     try {
-      const findSetting = await this.gameSettingRepo.findByUserId(id);
+      try {
+        const findSetting = await this.gameSettingRepo.findByUserId(id);
 
-      if (findSetting) {
-        throw new NotFoundException('Game Setting already exist!');
+        if (findSetting) {
+          throw new BadRequestException(
+            'User already have Game settings document!',
+          );
+        }
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        }
       }
 
       await this.gameSettingRepo.create(id, createGameSettingDto);

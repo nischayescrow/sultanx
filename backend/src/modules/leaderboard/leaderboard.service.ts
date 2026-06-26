@@ -68,16 +68,20 @@ export class LeaderboardService {
 
   async create(createLeaderboardDto: CreateLeaderboardDto) {
     try {
-      const findLeaderboard = await this.leaderboardRepo.findByUserId(
-        createLeaderboardDto.userId,
-        createLeaderboardDto.period,
-        createLeaderboardDto.gameMode,
-      );
+      try {
+        const findLeaderboard = await this.leaderboardRepo.findByUserId(
+          createLeaderboardDto.userId,
+          createLeaderboardDto.period,
+          createLeaderboardDto.gameMode,
+        );
 
-      // console.log('findLeaderboard: ', findLeaderboard);
-
-      if (findLeaderboard) {
-        throw new BadRequestException('User already have Leaderboard!');
+        if (findLeaderboard) {
+          throw new BadRequestException('User already have Leaderboard!');
+        }
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        }
       }
 
       await this.leaderboardRepo.create(createLeaderboardDto);

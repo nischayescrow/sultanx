@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
@@ -54,7 +58,7 @@ export class GameSettingRepository {
       const findDoc = await query.lean();
 
       if (!findDoc) {
-        throw new BadRequestException('Game setting do not found!');
+        throw new NotFoundException('Game setting do not found!');
       }
 
       return findDoc;
@@ -100,7 +104,7 @@ export class GameSettingRepository {
       const findDoc = await query.lean();
 
       if (!findDoc) {
-        throw new BadRequestException('Game setting do not found!');
+        throw new NotFoundException('Game setting do not found!');
       }
 
       return findDoc;

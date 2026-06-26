@@ -99,14 +99,20 @@ export class DeleteAccReqService {
     createDeleteAccReqDto: CreateDeleteAccReqDto,
   ): Promise<DeleteAccReqDocument> {
     try {
-      const findReq = await this.findPendingByUserId(
-        createDeleteAccReqDto.userId,
-      );
-
-      if (findReq) {
-        throw new BadRequestException(
-          'User already have pending request for account deletion!',
+      try {
+        const findReq = await this.findPendingByUserId(
+          createDeleteAccReqDto.userId,
         );
+
+        if (findReq) {
+          throw new BadRequestException(
+            'User already have pending request for account deletion!',
+          );
+        }
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        }
       }
 
       const created = await this.delAccReqRepo.create(createDeleteAccReqDto);
