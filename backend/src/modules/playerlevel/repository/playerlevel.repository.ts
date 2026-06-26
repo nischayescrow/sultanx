@@ -1,14 +1,9 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { Model } from 'mongoose';
 import {
   PlayerLevel,
   PlayerLevelDocument,
-  PlayerLevelStatus,
 } from '../schemas/playerLevel.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
@@ -20,19 +15,11 @@ export class PlayerLevelRepository {
   ) {}
   async findById(
     id: string,
-    all: boolean = false,
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerLevel>> {
-    const findQuery = all
-      ? {
-          _id: id,
-        }
-      : {
-          _id: id,
-          status: PlayerLevelStatus.ACTIVE,
-        };
-
-    const query = this.plLevelModel.findOne(findQuery);
+    const query = this.plLevelModel.findOne({
+      _id: id,
+    });
 
     if (projection) {
       query.select(projection);
@@ -49,19 +36,11 @@ export class PlayerLevelRepository {
 
   async findByLevelNo(
     level: number,
-    all: boolean = false,
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerLevel>> {
-    const findQuery = all
-      ? {
-          level,
-        }
-      : {
-          level,
-          status: PlayerLevelStatus.ACTIVE,
-        };
-
-    const query = this.plLevelModel.findOne(findQuery);
+    const query = this.plLevelModel.findOne({
+      level,
+    });
 
     if (projection) {
       query.select(projection);

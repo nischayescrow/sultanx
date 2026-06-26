@@ -8,11 +8,13 @@ import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import {
   AllPlayerLevelDoc,
   PlayerLevelDocType,
-  PlayerLevelFullDocType,
 } from './types/playerLevel.type';
 import { UserService } from '../user/user.service';
 import { RedisService } from '../redis/redis.service';
-import { LocalizationService } from '../localization/localization.service';
+import {
+  LocalizationService,
+  localizeFields,
+} from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataService } from '../gameData/gameData.service';
@@ -34,7 +36,6 @@ export class PlayerlevelService {
 
   async findById(
     id: string,
-    all: boolean = false,
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerLevel>> {
     try {
@@ -46,35 +47,23 @@ export class PlayerlevelService {
 
         if (getDataFromRedis) {
           // console.log('From redis');
-          const data: PlayerLevelFullDocType = JSON.parse(getDataFromRedis);
+          const data: MongoEntity<PlayerLevel> = JSON.parse(getDataFromRedis);
 
           return data;
         }
       }
 
-      const findPlayerLevel = await this.playerLevelRepo.findById(id, all);
+      const findPlayerLevel = await this.playerLevelRepo.findById(
+        id,
+        projection,
+      );
 
-      // console.log('findById', findConfig);
-
-      if (!findPlayerLevel) {
-        throw new NotFoundException('Player level do not found!');
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`playerLevelData:${id}`, findPlayerLevel);
       }
 
-      const data: PlayerLevelFullDocType = {
-        id: findPlayerLevel.id,
-        level: findPlayerLevel.level,
-        displayName: findPlayerLevel.displayName,
-        xpToLevel: findPlayerLevel.xpToLevel,
-        reward_id: findPlayerLevel.reward_id,
-        status: findPlayerLevel.status,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`playerLevelData:${id}`, data);
-
-      return {
-        data,
-      };
+      return findPlayerLevel;
     } catch (error) {
       console.log(error);
       throw error;
@@ -82,49 +71,47 @@ export class PlayerlevelService {
   }
 
   //Give player level info. from mongodb
-  async findByLevelNo(level: number, lang: Language) {
+  async findByLevelNo(
+    level: number,
+    lang: Language,
+    projection?: MongoProjection,
+  ): Promise<Partial<PlayerLevelDocType>> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `playerLevelData:level:${level}:lang:${lang}`,
-      );
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `playerLevelData:level:${level}:lang:${lang}`,
+        );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: PlayerLevelDocType = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: Partial<PlayerLevelDocType> =
+            JSON.parse(getDataFromRedis);
 
-        return { data };
+          return data;
+        }
       }
 
-      const findPlayerLevel = await this.playerLevelRepo.findByLevelNo(level);
-
-      // console.log('findById', findConfig);
-
-      if (!findPlayerLevel) {
-        throw new NotFoundException('Player level do not found!');
-      }
-
-      const data: PlayerLevelDocType = {
-        id: findPlayerLevel.id,
-        level: findPlayerLevel.level,
-        displayName: await this.localService.translate(
-          findPlayerLevel.displayName,
-          lang,
-        ),
-        xpToLevel: findPlayerLevel.xpToLevel,
-        reward_id: findPlayerLevel.reward_id,
-        status: findPlayerLevel.status,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(
-        `playerLevelData:level:${level}:lang:${lang}`,
-        data,
+      const findPlayerLevel = await this.playerLevelRepo.findByLevelNo(
+        level,
+        projection,
       );
 
-      return {
-        data,
-      };
+      const data: Partial<PlayerLevelDocType> = localizeFields(
+        findPlayerLevel,
+        ['displayName'],
+        lang,
+      );
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `playerLevelData:level:${level}:lang:${lang}`,
+          data,
+        );
+      }
+
+      return data;
     } catch (error) {
       console.log(error);
       throw error;
@@ -150,7 +137,11 @@ export class PlayerlevelService {
         return { data };
       }
 
-      const findPlayerLevels = await this.playerLevelRepo.findAll();
+      const findPlayerLevels = await this.playerLevelRepo.findAll({
+        level: 1,
+        displayName: 1,
+        rewardId: 1,
+      });
       const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
       let NEXT_TARGET = 0;
       const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
@@ -160,7 +151,7 @@ export class PlayerlevelService {
       if (findPlayerLevels && findPlayerLevels.length > 0) {
         for (let lvl of findPlayerLevels) {
           const findData = await this.gameDataService.getGameAndAssetData(
-            String(lvl.reward_id),
+            String(lvl.rewardId),
             userLang,
           );
 
@@ -171,10 +162,10 @@ export class PlayerlevelService {
           // console.log('Level: ', lvl.level, ' : ', NEXT_TARGET);
 
           data.push({
-            levelName: await this.localService.translate(
+            levelName: this.localService.translate(
               lvl.displayName,
               userLang,
-            ),
+            ) as string,
             requiredXp: NEXT_TARGET,
             reward_type: findData.assetData.assetType,
             reward_name: findData.assetData.assetName,

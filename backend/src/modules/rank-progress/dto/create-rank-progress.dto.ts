@@ -6,31 +6,31 @@ import {
   IsString,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
-import { PlayerRank } from '../schemas/rank-progress.schema';
 import { Type } from 'class-transformer';
 import { Types } from 'mongoose';
+import { PlayerRankName } from '@/modules/user/schemas/user.schema';
 
 export class CreateRankProgressDto {
   @IsNotEmpty()
   @IsString()
-  user_id: string;
+  userId: string;
 
   @IsNotEmpty()
-  @IsEnum(PlayerRank)
-  prev_rank: PlayerRank;
+  @IsEnum(PlayerRankName)
+  prevRank: PlayerRankName;
 
   @IsNotEmpty()
-  @IsEnum(PlayerRank)
-  current_rank: PlayerRank;
+  @IsEnum(PlayerRankName)
+  currentRank: PlayerRankName;
 
   @IsNotEmpty()
   @IsString()
-  reward_trnx_id: Types.ObjectId;
+  gameDataTrnxId: Types.ObjectId;
 
   @IsNotEmpty()
   @Type(() => Date)
   @IsDate()
-  changed_at: Date;
+  changedAt: Date;
 }
 
 export class UpdateRankProgressDto extends PartialType(CreateRankProgressDto) {}

@@ -8,26 +8,12 @@ export interface PlayerLevelDocType {
   level: number;
   displayName: string;
   xpToLevel: number;
-  reward_id: Types.ObjectId;
-  reward_name?: string;
-  quantity?: number;
-  status?: PlayerLevelStatus;
-  createdAt?: Date;
-  updatedAt?: Date;
+  rewardId: Types.ObjectId;
+  status: PlayerLevelStatus;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-export interface PlayerLevelFullDocType {
-  id: string;
-  level: number;
-  displayName: LocalizedTextType;
-  xpToLevel: number;
-  reward_id: Types.ObjectId;
-  reward_name?: string;
-  quantity?: number;
-  status: PlayerLevelStatus;
-  createdAt?: Date;
-  updatedAt?: Date;
-}
 
 export interface AllPlayerLevelDoc {
   levelName: string;

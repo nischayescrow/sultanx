@@ -1,19 +1,16 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import {
   RecentPlayer,
   RecentPlayerDocument,
 } from '../schemas/recent-player.schema';
-import { CreateRecentPlayerDto } from '../dto/create-recent-player.dto';
-import { UpdateRecentPlayerDto } from '../dto/update-recent-player.dto';
+import {
+  CreateRecentPlayerDto,
+  UpdateRecentPlayerDto,
+} from '../dto/create-recent-player.dto';
 import { toDotNotation } from '@/utils/helperFunctions';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class RecentPlayerRepository {
@@ -23,56 +20,79 @@ export class RecentPlayerRepository {
   ) {}
 
   async create(
-    data: CreateRecentPlayerDto & { user_id: string },
+    data: CreateRecentPlayerDto & { userId: string },
   ): Promise<RecentPlayerDocument> {
     const recentPlayer = new this.recentPlayerModel(data);
     return await recentPlayer.save();
   }
 
-  async findById(id: string): Promise<RecentPlayerDocument | null> {
-    const findPlayer = await this.recentPlayerModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RecentPlayer>> {
+    const query = this.recentPlayerModel.findOne({ _id: id });
 
-    return findPlayer;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Recent player do not found!');
+    }
+
+    return findDoc;
   }
 
   async findAllRecentPlayers(
-    user_id: string,
-  ): Promise<{ data: RecentPlayerDocument[] }> {
-    const findPlayers = await this.recentPlayerModel
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RecentPlayer>[]> {
+    const query = this.recentPlayerModel
       .find({
-        $or: [{ user_id }, { recent_player_id: user_id }],
+        $or: [{ userId }, { recentPlayerId: userId }],
       })
       .sort({ createdAt: -1 });
 
-    return {
-      data: findPlayers,
-    };
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
   async findByRecentPlayerId(
-    user_id: string,
-    recent_player_id: string,
-  ): Promise<RecentPlayerDocument | null> {
-    const findPlayer = await this.recentPlayerModel.findOne({
+    userId: string,
+    recentPlayerId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RecentPlayer>> {
+    const query = this.recentPlayerModel.findOne({
       $or: [
-        { user_id, recent_player_id },
-        { user_id: recent_player_id, recent_player_id: user_id },
+        { userId, recentPlayerId },
+        { userId: recentPlayerId, recentPlayerId: userId },
       ],
     });
 
-    return findPlayer;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Recent player do not found!');
+    }
+
+    return findDoc;
   }
 
   async update(
     id: string,
     data: UpdateRecentPlayerDto,
   ): Promise<RecentPlayerDocument | null> {
-    const findPlayer = await this.findById(id);
-
-    if (!findPlayer) {
-      throw new NotFoundException('User do not found!');
-    }
-
     const dotUpdate = toDotNotation(data);
 
     const updatedPlayer = await this.recentPlayerModel.findByIdAndUpdate(
@@ -82,8 +102,6 @@ export class RecentPlayerRepository {
         returnDocument: 'after',
       },
     );
-
-    // console.log('updatedPlayer: ', updatedPlayer);
 
     return updatedPlayer;
   }

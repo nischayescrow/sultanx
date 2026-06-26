@@ -256,8 +256,15 @@ export class FriendReqService {
           throw new NotFoundException('User do not found!');
         }
 
-        const userInventory = await this.playerInvService.findByUserIdEquipe(
+        const userInventory = await this.playerInvService.findByUserId(
           findUser.data.id,
+          userLang,
+          {
+            eqpAvatarFrame: 1,
+            eqpNameFrame: 1,
+            eqpTitle: 1,
+            eqpBadges: 1,
+          },
         );
 
         return {
@@ -285,6 +292,12 @@ export class FriendReqService {
     return { data };
   }
 
+  async getAllFriendList(user_id: string) {
+    const friends = await this.friendReqRepo.getAllFriend(user_id);
+
+    return friends;
+  }
+
   async getUserSentReqs(user_id: string) {
     const requests = await this.friendReqRepo.getUserSentReqs(user_id);
 
@@ -306,8 +319,15 @@ export class FriendReqService {
           throw new NotFoundException('User do not found!');
         }
 
-        const userInventory = await this.playerInvService.findByUserIdEquipe(
+        const userInventory = await this.playerInvService.findByUserId(
           findUser.data.id,
+          userLang,
+          {
+            eqpAvatarFrame: 1,
+            eqpNameFrame: 1,
+            eqpTitle: 1,
+            eqpBadges: 1,
+          },
         );
 
         return {
@@ -360,8 +380,15 @@ export class FriendReqService {
           throw new NotFoundException('User do not found!');
         }
 
-        const userInventory = await this.playerInvService.findByUserIdEquipe(
+        const userInventory = await this.playerInvService.findByUserId(
           findUser.data.id,
+          userLang,
+          {
+            eqpAvatarFrame: 1,
+            eqpNameFrame: 1,
+            eqpTitle: 1,
+            eqpBadges: 1,
+          },
         );
 
         return {

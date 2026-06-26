@@ -17,14 +17,14 @@ export class RecentPlayer {
     ref: 'User',
     required: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'User',
     required: true,
   })
-  recent_player_id: Types.ObjectId;
+  recentPlayerId: Types.ObjectId;
 
   @Prop({
     type: Number,
@@ -32,13 +32,13 @@ export class RecentPlayer {
     enum: RecentActivityType,
     default: RecentActivityType.NONE,
   })
-  recent_activity: number;
+  recentActivity: number;
 
   @Prop({
     type: SchemaTypes.Mixed,
     required: false,
   })
-  meta_data?: Record<string, any>;
+  metaData?: Record<string, any>;
 
   createdAt?: Date;
   updatedAt?: Date;

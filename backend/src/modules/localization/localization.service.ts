@@ -18,11 +18,13 @@ export class LocalizationService {
     key: string,
     lang: Language,
     args?: Record<string, any>,
-  ) {
-    return await this.i18n.translate(key, {
+  ): Promise<string> {
+    const translated: string = await this.i18n.translate(key, {
       lang,
       args,
     });
+
+    return translated ?? '';
   }
 }
 

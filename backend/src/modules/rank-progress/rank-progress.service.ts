@@ -1,12 +1,12 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { RankProgressRepository } from './repositories/rank-progress.repository';
-import { isObjectIdOrHexString } from 'mongoose';
 import {
   CreateRankProgressDto,
   UpdateRankProgressDto,
 } from './dto/create-rank-progress.dto';
-import { RankProgressDocType } from './types/rank-progress.type';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { RankProgress } from './schemas/rank-progress.schema';
 
 @Injectable()
 export class RankProgressService {
@@ -15,46 +15,31 @@ export class RankProgressService {
     private readonly gameDataTrxnService: GameDataTrxnService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RankProgress>> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      const findRankDoc = await this.rankProgressRepo.findById(id, projection);
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid Rank progress document id!');
-      }
-
-      const findRankDoc = await this.rankProgressRepo.findById(id);
-
-      const data: RankProgressDocType = {
-        id: findRankDoc.id,
-        user_id: findRankDoc.user_id,
-        prev_rank: findRankDoc.prev_rank,
-        current_rank: findRankDoc.current_rank,
-        changed_at: findRankDoc.changed_at,
-        reward_trnx_id: findRankDoc.reward_trnx_id,
-      };
-
-      return { data };
+      return findRankDoc;
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findByUserId(user_id: string) {
+  async findByUserId(
+    user_id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RankProgress>[]> {
     try {
-      const findRankDocs = await this.rankProgressRepo.findByUserId(user_id);
+      const findRankDocs = await this.rankProgressRepo.findByUserId(
+        user_id,
+        projection,
+      );
 
-      const data: RankProgressDocType[] = findRankDocs.map((doc) => ({
-        id: doc.id,
-        user_id: doc.user_id,
-        prev_rank: doc.prev_rank,
-        current_rank: doc.current_rank,
-        changed_at: doc.changed_at,
-        reward_trnx_id: doc.reward_trnx_id,
-      }));
-
-      return { data };
+      return findRankDocs;
     } catch (error) {
       console.log(error);
       throw error;
@@ -63,8 +48,8 @@ export class RankProgressService {
 
   async create(createRankProgressDto: CreateRankProgressDto) {
     try {
-      const findRewardTrnx = await this.gameDataTrxnService.findById(
-        String(createRankProgressDto.reward_trnx_id),
+      await this.gameDataTrxnService.findById(
+        String(createRankProgressDto.gameDataTrnxId),
       );
 
       const created = await this.rankProgressRepo.create(createRankProgressDto);
@@ -78,8 +63,6 @@ export class RankProgressService {
 
   async updateById(id: string, updateRankProgressDto: UpdateRankProgressDto) {
     try {
-      await this.findById(id);
-
       const updated = await this.rankProgressRepo.update(
         id,
         updateRankProgressDto,
@@ -94,8 +77,6 @@ export class RankProgressService {
 
   async deleteById(id: string) {
     try {
-      await this.findById(id);
-
       const deleted = await this.rankProgressRepo.delete(id);
 
       return deleted;
@@ -107,15 +88,17 @@ export class RankProgressService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const docs = await this.rankProgressRepo.findByUserId(user_id);
+      const docs = await this.rankProgressRepo.findByUserId(user_id, {
+        _id: 1,
+      });
 
       if (!docs || docs.length < 1) {
-        return;
+        return { status: true };
       }
 
       await Promise.all(
         docs.map(async (doc) => {
-          await this.deleteById(doc.id);
+          await this.deleteById(String(doc._id));
         }),
       );
 

@@ -7,19 +7,19 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 })
 export class RankProgress {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({ type: Number, enum: PlayerRankName, default: PlayerRankName.SALIK })
-  prev_rank: PlayerRankName;
+  prevRank: PlayerRankName;
 
   @Prop({ type: Number, enum: PlayerRankName, default: PlayerRankName.SALIK })
-  current_rank: PlayerRankName;
+  currentRank: PlayerRankName;
 
   @Prop({ type: Date, required: true })
-  changed_at: Date;
+  changedAt: Date;
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'RewardTrnx', required: true })
-  reward_trnx_id: Types.ObjectId;
+  gameDataTrnxId: Types.ObjectId;
 }
 
 export type RankProgressDocument = HydratedDocument<RankProgress>;

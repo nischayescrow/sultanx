@@ -1,5 +1,5 @@
 import {
-  PlayerRank,
+  PlayerRankName,
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
@@ -11,14 +11,14 @@ export interface UserDocType {
   auth_id?: string;
   auth_id_verified?: boolean;
   password?: string;
-  picture: string;
+  picture: string | null;
   avatar_id: number;
   totalCoins: number;
   totalTickets: number;
   totalXp: number;
   totalDriftScore: number;
   rank_text: string;
-  rank_id: PlayerRank;
+  rank_id: PlayerRankName;
   level: number;
   level_target?: number;
   currentBase_XP?: number;
@@ -40,5 +40,5 @@ export interface SearchUserDocType {
   equipped_nameFrame: number;
   level: number;
   rank_text: string;
-  rank_id: PlayerRank;
+  rank_id: PlayerRankName;
 }
