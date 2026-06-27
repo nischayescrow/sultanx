@@ -27,15 +27,15 @@ export class UserRepository {
   }
 
   async findByAuthId(
-    auth_id: string,
+    authId: string,
     all: boolean = false,
     projection?: MongoProjection,
   ): Promise<MongoEntity<User> | null> {
     const findQuery = all
       ? {
-          auth_id,
+          authId,
         }
-      : { auth_id, acc_status: UserAccStatus.ACTIVE };
+      : { authId, accStatus: UserAccStatus.ACTIVE };
 
     const query = this.userModel.findOne(findQuery);
 
@@ -62,7 +62,7 @@ export class UserRepository {
           _id: id,
         }
       : {
-          $and: [{ _id: id }, { acc_status: UserAccStatus.ACTIVE }],
+          $and: [{ _id: id }, { accStatus: UserAccStatus.ACTIVE }],
         };
 
     const query = this.userModel.findOne(findQuery);
@@ -124,7 +124,7 @@ export class UserRepository {
             $eq: new Types.ObjectId(searchText),
           },
         },
-        { acc_status: UserAccStatus.ACTIVE },
+        { accStatus: UserAccStatus.ACTIVE },
       ];
 
       const totalUsers = await this.userModel.countDocuments({
@@ -190,7 +190,7 @@ export class UserRepository {
           $match: {
             score: { $gt: 0 },
             _id: { $ne: new Types.ObjectId(user_id), $nin: ignoreUsers },
-            acc_status: UserAccStatus.ACTIVE,
+            accStatus: UserAccStatus.ACTIVE,
           },
         },
         {

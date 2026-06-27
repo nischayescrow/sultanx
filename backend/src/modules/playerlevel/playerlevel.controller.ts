@@ -21,7 +21,7 @@ export class PlayerlevelController {
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   findAllLevel(@Req() req: Request) {
-    return this.playerlevelService.findAllFromRedis(req.user.id);
+    return this.playerlevelService.findAllFromRedis(req.user);
   }
 
   @Get('find/:id')

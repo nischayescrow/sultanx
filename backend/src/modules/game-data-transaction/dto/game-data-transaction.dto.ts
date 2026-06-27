@@ -13,13 +13,11 @@ import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import { GameDataTrxnType } from '../schemas/game-data-transaction.schema';
 import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
-import {
-  CurrencyType,
-  GameDataSource,
-} from '@/modules/gameData/schemas/gameData.schema';
+import { GameDataSource } from '@/modules/gameData/schemas/gameData.schema';
 import {
   AssetRarity,
   AssetType,
+  CurrencyType,
 } from '@/modules/assetData/schemas/assetData.schema';
 
 export class CreateGameDataTrxnDto {

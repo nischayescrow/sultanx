@@ -54,15 +54,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //<=================== Socket Connection methods ===================>
   async handleConnection(client: Socket) {
     try {
-      console.log(
-        'Connecting to user.....',
-        new Date(Date.now()).toLocaleString(),
-      );
+      console.log('Connecting to user.....');
       //<================ User Authentication ================>
       const token =
         client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-      console.log('socket-handshak: ', client.handshake?.headers?.auth);
+      // console.log('socket-handshak: ', client.handshake?.headers?.auth);
 
       if (!token) {
         client.emit('message', {
@@ -88,14 +85,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      const userData = await this.authService.verifySession(
+      const isValidSession = await this.authService.verifySession(
         tokenDecoded.session_id,
         tokenDecoded.user_id,
       );
 
-      console.log('handleConnection-userData: ', userData);
-
-      if (!userData) {
+      if (!isValidSession) {
         client.emit('message', {
           status: 401,
           message: 'No active session, please login again!',
@@ -104,7 +99,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      client.data.user = String(userData.user._id);
+      client.data.user = tokenDecoded.user_id;
 
       // Only one socket connection per user allows if user connect with another socket/session we will end old one and start new one
       const oldUserSocket = await this.redisService.hget(
@@ -134,13 +129,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       //Add socket id into Map
       this.connectedSockets.set(client.id, client);
-      this.socketToUser.set(client.id, String(userData.user._id));
+      this.socketToUser.set(client.id, String(tokenDecoded.user_id));
 
       if (this.server) {
         await this.userService.broadcastUserStatus(
           this.server,
           client.data.user,
-          userData.user.firstName,
         );
       } else {
         throw new InternalServerErrorException('Socket Server is not live!');

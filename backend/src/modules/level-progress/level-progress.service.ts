@@ -220,8 +220,8 @@ export class LevelProgressService {
       expiresAt: getData.gameData.expiresAt,
     };
 
-    if (getData.gameData.currencyType !== undefined) {
-      payload.currencyType = getData.gameData.currencyType;
+    if (getData.assetData.currencyType !== undefined) {
+      payload.currencyType = getData.assetData.currencyType;
     }
 
     if (getData.assetData.rarity !== undefined) {

@@ -53,7 +53,7 @@ export class UserClaimState {
 }
 
 @Schema({
-  collection: 'reward-progress',
+  collection: 'daily-reward-progress',
   timestamps: true,
 })
 export class RewardProgress {

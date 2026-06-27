@@ -128,115 +128,115 @@ export class PlayerInventoryService {
       }
 
       let data: Partial<PlayerInventoryDocType> = {
-        eqpAvatarFrame:
-          findInvetory.eqpAvatarFrame !== undefined
-            ? {
-                ...findInvetory.eqpAvatarFrame,
-                assetName: this.localService.translate(
-                  findInvetory.eqpAvatarFrame.assetName,
-                  userLang,
-                ),
-              }
+        eqpAvatarFrame: findInvetory.eqpAvatarFrame
+          ? {
+              ...findInvetory.eqpAvatarFrame,
+              assetName: this.localService.translate(
+                findInvetory.eqpAvatarFrame.assetName,
+                userLang,
+              ),
+            }
+          : findInvetory.eqpAvatarFrame === null
+            ? null
             : undefined,
-        ownAvatarFrames:
-          findInvetory.ownAvatarFrames !== undefined
-            ? findInvetory.ownAvatarFrames.map((ast) => ({
-                ...ast,
-                assetName: this.localService.translate(ast.assetName, userLang),
-              }))
+        ownAvatarFrames: findInvetory.ownAvatarFrames
+          ? findInvetory.ownAvatarFrames.map((ast) => ({
+              ...ast,
+              assetName: this.localService.translate(ast.assetName, userLang),
+            }))
+          : undefined,
+        eqpCharacter: findInvetory.eqpCharacter
+          ? {
+              ...findInvetory.eqpCharacter,
+              assetName: this.localService.translate(
+                findInvetory.eqpCharacter.assetName,
+                userLang,
+              ),
+            }
+          : findInvetory.eqpCharacter === null
+            ? null
             : undefined,
-        eqpCharacter:
-          findInvetory.eqpCharacter !== undefined
-            ? {
-                ...findInvetory.eqpCharacter,
-                assetName: this.localService.translate(
-                  findInvetory.eqpCharacter.assetName,
-                  userLang,
-                ),
-              }
+        ownCharacters: findInvetory.ownCharacters
+          ? findInvetory.ownCharacters.map((ast) => ({
+              ...ast,
+              assetName: this.localService.translate(ast.assetName, userLang),
+            }))
+          : undefined,
+        eqpNameFrame: findInvetory.eqpNameFrame
+          ? {
+              ...findInvetory.eqpNameFrame,
+              assetName: this.localService.translate(
+                findInvetory.eqpNameFrame.assetName,
+                userLang,
+              ),
+            }
+          : findInvetory.eqpNameFrame === null
+            ? null
             : undefined,
-        ownCharacters:
-          findInvetory.ownCharacters !== undefined
-            ? findInvetory.ownCharacters.map((ast) => ({
-                ...ast,
-                assetName: this.localService.translate(ast.assetName, userLang),
-              }))
+        ownNameFrames: findInvetory.ownNameFrames
+          ? findInvetory.ownNameFrames.map((ast) => ({
+              ...ast,
+              assetName: this.localService.translate(ast.assetName, userLang),
+            }))
+          : undefined,
+        eqpTitle: findInvetory.eqpTitle
+          ? {
+              ...findInvetory.eqpTitle,
+              assetName: this.localService.translate(
+                findInvetory.eqpTitle.assetName,
+                userLang,
+              ),
+            }
+          : findInvetory.eqpTitle === null
+            ? null
             : undefined,
-        eqpNameFrame:
-          findInvetory.eqpNameFrame !== undefined
-            ? {
-                ...findInvetory.eqpNameFrame,
-                assetName: this.localService.translate(
-                  findInvetory.eqpNameFrame.assetName,
-                  userLang,
-                ),
-              }
+        ownTitles: findInvetory.ownTitles
+          ? findInvetory.ownTitles.map((ast) => ({
+              ...ast,
+              assetName: this.localService.translate(ast.assetName, userLang),
+            }))
+          : undefined,
+        eqpBadges: findInvetory?.eqpBadges
+          ? Object.fromEntries(
+              Object.entries(findInvetory.eqpBadges).map(
+                ([key, val]: [key: string, val: PlayerAsset]) => [
+                  key,
+                  val
+                    ? {
+                        ...val,
+                        assetName: this.localService.translate(
+                          val.assetName,
+                          userLang,
+                        ),
+                      }
+                    : null,
+                ],
+              ),
+            )
+          : undefined,
+        ownBadges: findInvetory.ownBadges
+          ? findInvetory.ownBadges.map((ast) => ({
+              ...ast,
+              assetName: this.localService.translate(ast.assetName, userLang),
+            }))
+          : undefined,
+        eqpCar: findInvetory.eqpCar
+          ? {
+              ...findInvetory.eqpCar,
+              assetName: this.localService.translate(
+                findInvetory.eqpCar.assetName,
+                userLang,
+              ),
+            }
+          : findInvetory.eqpCar === null
+            ? null
             : undefined,
-        ownNameFrames:
-          findInvetory.ownNameFrames !== undefined
-            ? findInvetory.ownNameFrames.map((ast) => ({
-                ...ast,
-                assetName: this.localService.translate(ast.assetName, userLang),
-              }))
-            : undefined,
-        eqpTitle:
-          findInvetory.eqpTitle !== undefined
-            ? {
-                ...findInvetory.eqpTitle,
-                assetName: this.localService.translate(
-                  findInvetory.eqpTitle.assetName,
-                  userLang,
-                ),
-              }
-            : undefined,
-        ownTitles:
-          findInvetory.ownTitles !== undefined
-            ? findInvetory.ownTitles.map((ast) => ({
-                ...ast,
-                assetName: this.localService.translate(ast.assetName, userLang),
-              }))
-            : undefined,
-        eqpBadges:
-          findInvetory?.eqpBadges !== undefined
-            ? Object.fromEntries(
-                Object.entries(findInvetory.eqpBadges).map(
-                  ([key, val]: [key: string, val: PlayerAsset]) => [
-                    key,
-                    {
-                      ...val,
-                      assetName: this.localService.translate(
-                        val.assetName,
-                        userLang,
-                      ),
-                    },
-                  ],
-                ),
-              )
-            : undefined,
-        ownBadges:
-          findInvetory.ownBadges !== undefined
-            ? findInvetory.ownBadges.map((ast) => ({
-                ...ast,
-                assetName: this.localService.translate(ast.assetName, userLang),
-              }))
-            : undefined,
-        eqpCar:
-          findInvetory.eqpCar !== undefined
-            ? {
-                ...findInvetory.eqpCar,
-                assetName: this.localService.translate(
-                  findInvetory.eqpCar.assetName,
-                  userLang,
-                ),
-              }
-            : undefined,
-        ownCars:
-          findInvetory.ownCars !== undefined
-            ? findInvetory.ownCars.map((ast) => ({
-                ...ast,
-                assetName: this.localService.translate(ast.assetName, userLang),
-              }))
-            : undefined,
+        ownCars: findInvetory.ownCars
+          ? findInvetory.ownCars.map((ast) => ({
+              ...ast,
+              assetName: this.localService.translate(ast.assetName, userLang),
+            }))
+          : undefined,
       };
 
       data = removeUndefined(data);
@@ -331,13 +331,15 @@ export class PlayerInventoryService {
         equipped_title:
           findInvetory?.eqpTitle === undefined
             ? undefined
-            : {
-                [findInvetory?.eqpTitle?.assetId]:
-                  this.localService.translate(
-                    findInvetory?.eqpTitle?.assetName,
-                    userLang,
-                  ) ?? 'NULL',
-              },
+            : findInvetory?.eqpTitle === null
+              ? null
+              : {
+                  [findInvetory?.eqpTitle?.assetId]:
+                    this.localService.translate(
+                      findInvetory?.eqpTitle?.assetName,
+                      userLang,
+                    ) ?? 'NULL',
+                },
         owned_titles: findInvetory?.ownTitles?.map((ast) => ({
           [ast.assetId]:
             this.localService.translate(ast.assetName, userLang) ?? 'NULL',
@@ -396,8 +398,6 @@ export class PlayerInventoryService {
     try {
       updatePlayerInventoryDto = removeUndefined(updatePlayerInventoryDto);
 
-      updatePlayerInventoryDto = toDotNotation(updatePlayerInventoryDto);
-
       const findInvetory = await this.findById(id);
 
       if (
@@ -418,9 +418,14 @@ export class PlayerInventoryService {
       //clear data in redis
       await this.redisService.del(`playerInventoryData:${id}`);
       await this.redisService.del(
-        `playerInventoryData:user:full:${findInvetory.userId}`,
+        `playerInventoryData:user:mongo:${findInvetory.userId}`,
       );
-      await this.redisService.delPattern(`playerInventoryData:user:${id}:*`);
+      await this.redisService.delPattern(
+        `playerInventoryData:user:full:${findInvetory.userId}:*`,
+      );
+      await this.redisService.delPattern(
+        `playerInventoryData:user:${findInvetory.userId}:*`,
+      );
 
       return {
         message: 'Inventory updated successfully',
@@ -473,15 +478,6 @@ export class PlayerInventoryService {
       await this.playerInvetoryRepo.update(
         String(findInvetory._id),
         updatePlayerInventoryDto,
-      );
-
-      //clear data in redis
-      await this.redisService.del(
-        `playerInventoryData:${String(findInvetory._id)}`,
-      );
-      await this.redisService.del(`playerInventoryData:user:full:${user_id}`);
-      await this.redisService.delPattern(
-        `playerInventoryData:user:${user_id}:*`,
       );
 
       return {
@@ -591,8 +587,8 @@ export class PlayerInventoryService {
             expiresAt: findData.gameData.expiresAt,
           };
 
-          if (findData.gameData.currencyType !== undefined) {
-            trxnPayload.currencyType = findData.gameData.currencyType;
+          if (findData.assetData.currencyType !== undefined) {
+            trxnPayload.currencyType = findData.assetData.currencyType;
           }
 
           if (findData.assetData.rarity !== undefined) {
@@ -611,6 +607,7 @@ export class PlayerInventoryService {
         eqpAvatarFrame: updatedInv?.ownAvatarFrames?.[0],
         eqpCharacter: updatedInv?.ownCharacters?.[0],
         eqpNameFrame: updatedInv?.ownNameFrames?.[0],
+        eqpCar: updatedInv?.ownCars?.[0],
       };
 
       //Equipe default assetes

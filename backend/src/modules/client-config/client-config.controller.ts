@@ -16,6 +16,6 @@ export class ClientConfigController {
   @Get('get/version/:version')
   @HttpCode(HttpStatus.OK)
   async findByVersion(@Param('version') version: number, @Req() req: Request) {
-    return await this.clientConfigService.findByVersion(version, req.user.id);
+    return await this.clientConfigService.findByVersion(version, req.user);
   }
 }

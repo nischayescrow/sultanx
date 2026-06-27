@@ -64,10 +64,10 @@ export class FriendReqController {
   @Get('friends/status')
   @HttpCode(HttpStatus.OK)
   async getFriendsLiveStatus(@Req() req: Request) {
-    if (!req.user || !req.user.id) {
+    if (!req.user || !req.user) {
       throw new UnauthorizedException();
     }
-    return await this.friendReqService.getAllFriend(req.user.id);
+    return await this.friendReqService.getAllFriend(req.user);
   }
 
   // Friend request
@@ -77,16 +77,16 @@ export class FriendReqController {
     @Req() req: Request,
     @Query('type') reqType: 'sent' | 'received',
   ) {
-    if (!req.user || !req.user.id) {
+    if (!req.user || !req.user) {
       throw new UnauthorizedException();
     }
 
     if (reqType === 'sent') {
-      return await this.friendReqService.getUserSentReqs(req.user.id);
+      return await this.friendReqService.getUserSentReqs(req.user);
     }
 
     if (reqType === 'received') {
-      return await this.friendReqService.getUserReceivedReqs(req.user.id);
+      return await this.friendReqService.getUserReceivedReqs(req.user);
     }
 
     throw new BadRequestException('Invalid request type!');
@@ -99,10 +99,10 @@ export class FriendReqController {
     @Req() req: Request,
     @Param('friend_id') friend_id: string,
   ) {
-    if (!req.user || !req.user.id) {
+    if (!req.user || !req.user) {
       throw new UnauthorizedException();
     }
 
-    return await this.friendReqService.removeFriend(req.user.id, friend_id);
+    return await this.friendReqService.removeFriend(req.user, friend_id);
   }
 }

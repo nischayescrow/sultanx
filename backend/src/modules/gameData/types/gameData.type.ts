@@ -1,13 +1,10 @@
 import { Types } from 'mongoose';
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
-import {
-  CurrencyType,
-  GameData,
-  GameDataDocument,
-  GameDataSource,
-} from '../schemas/gameData.schema';
+import { GameData, GameDataSource } from '../schemas/gameData.schema';
 import { AssetDataResDoc } from '@/modules/assetData/types/assetData.type';
-import { AssetData } from '@/modules/assetData/schemas/assetData.schema';
+import {
+  AssetData,
+  CurrencyType,
+} from '@/modules/assetData/schemas/assetData.schema';
 import { MongoEntity } from '@/types/common.type';
 
 export interface GameDataDocType {

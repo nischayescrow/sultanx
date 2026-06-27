@@ -88,119 +88,6 @@ export class UserService {
     private readonly localService: LocalizationService,
   ) {}
 
-  async findById(
-    id: string,
-    all: boolean = false,
-    lang?: Language,
-    projection?: MongoProjection,
-  ): Promise<{ data: Partial<UserDocType> } | null> {
-    try {
-      const userLang =
-        lang !== undefined
-          ? lang
-          : await this.gameSettingService.getUserLang(id);
-
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `userData:${id}:lang:${userLang}`,
-        );
-
-        if (getDataFromRedis) {
-          // console.log('From redis- User findById');
-          const data: Partial<UserDocType> = JSON.parse(getDataFromRedis);
-
-          return {
-            data: {
-              id: data.id,
-              first_name: data.first_name,
-              last_name: data.last_name,
-              picture: data.picture,
-              avatar_id: data.avatar_id,
-              totalCoins: data.totalCoins,
-              totalTickets: data.totalTickets,
-              totalXp: data.totalXp,
-              totalDriftScore: data.totalDriftScore,
-              rank_text: data.rank_text,
-              rank_id: data.rank_id,
-              level: data.level,
-              level_target: data.level_target,
-              currentBase_XP: data.currentBase_XP,
-              xpFillImage_Percentage: data.xpFillImage_Percentage,
-              tutorial_progress: data.tutorial_progress,
-              live_status: data.live_status,
-            },
-          };
-        }
-      }
-
-      const findUser = await this.userRepo.findById(id, all, projection);
-
-      if (!findUser) {
-        return null;
-      }
-
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        findUser.level - 1,
-      );
-
-      const xpFillImage_Percentage =
-        (findUser.totalXp - currLevel.requiredXp) /
-        (findUser.levelTarget - currLevel.requiredXp);
-
-      // console.log('xpFillImage_Percentage: ', xpFillImage_Percentage);
-
-      const playerRankData =
-        findUser.rank !== undefined
-          ? await this.playerRankService.findByRank(findUser.rank, userLang, {
-              displayName: 1,
-            })
-          : undefined;
-
-      // console.log('playerRankData: ', playerRankData);
-
-      let data: Partial<UserDocType> = {
-        id: String(findUser._id),
-        first_name: findUser.firstName,
-        last_name: findUser.lastName,
-        picture: findUser.picture,
-        avatar_id: findUser.avatarId,
-        totalCoins: findUser.totalCoins,
-        totalTickets: findUser.totalTickets,
-        totalXp: findUser.totalXp,
-        totalDriftScore: findUser.totalDriftScore,
-        rank_text: playerRankData
-          ? (playerRankData.displayName as string)
-          : undefined,
-        rank_id: findUser.rank,
-        level: findUser.level,
-        level_target: findUser.levelTarget,
-        currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
-        tutorial_progress: findUser.tutorialProgress,
-        live_status: findUser.liveStatus,
-      };
-
-      data = removeUndefined(data);
-
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(`userData:${id}:lang:${userLang}`, {
-          ...data,
-          auth_type: findUser.authType,
-          auth_id: findUser.authId,
-          auth_id_verified: findUser.authIdVerified,
-          acc_status: findUser.accStatus,
-        });
-      }
-
-      return { data };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async findByIdFullDoc(
     id: string,
     all: boolean = false,
@@ -208,6 +95,8 @@ export class UserService {
     projection?: MongoProjection,
   ): Promise<FindByIdFullUserType> {
     try {
+      const startTime = Date.now();
+
       const userLang =
         lang !== undefined
           ? lang
@@ -220,7 +109,6 @@ export class UserService {
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis- User findById');
           const data: MongoEntity<User> & { rankText: string } =
             JSON.parse(getDataFromRedis);
 
@@ -251,6 +139,99 @@ export class UserService {
       }
 
       return { ...findUser, rankText: playerRankData.displayName as string };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findById(
+    id: string,
+    all: boolean = false,
+    lang?: Language,
+    projection?: MongoProjection,
+  ): Promise<{ data: Partial<UserDocType> } | null> {
+    try {
+      let data: Partial<UserDocType> = {};
+
+      const userLang =
+        lang !== undefined
+          ? lang
+          : await this.gameSettingService.getUserLang(id);
+
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `userData:${id}:user:lang:${userLang}`,
+        );
+
+        if (getDataFromRedis) {
+          const cached: Partial<UserDocType> = JSON.parse(getDataFromRedis);
+
+          return { data: cached };
+        }
+      }
+
+      const findUser = await this.findByIdFullDoc(
+        id,
+        all,
+        userLang,
+        projection,
+      );
+
+      if (!findUser) {
+        return null;
+      }
+
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        findUser.level - 1,
+      );
+
+      const xpFillImage_Percentage =
+        (findUser.totalXp - currLevel.requiredXp) /
+        (findUser.levelTarget - currLevel.requiredXp);
+
+      const playerRankData = await this.playerRankService.findByRank(
+        findUser.rank,
+        userLang,
+        {
+          displayName: 1,
+        },
+      );
+
+      data = {
+        id: String(findUser._id),
+        first_name: findUser.firstName,
+        last_name: findUser.lastName,
+        picture: findUser.picture,
+        avatar_id: findUser.avatarId,
+        totalCoins: findUser.totalCoins,
+        totalTickets: findUser.totalTickets,
+        totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
+        rank_text: playerRankData
+          ? (playerRankData.displayName as string)
+          : undefined,
+        rank_id: findUser.rank,
+        level: findUser.level,
+        level_target: findUser.levelTarget,
+        currentBase_XP: currLevel.requiredXp,
+        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
+        tutorial_progress: findUser.tutorialProgress,
+        live_status: findUser.liveStatus,
+      };
+
+      data = removeUndefined(data);
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `userData:${id}:user:lang:${userLang}`,
+          data,
+        );
+      }
+
+      return { data };
     } catch (error) {
       console.log(error);
       throw error;
@@ -408,14 +389,6 @@ export class UserService {
 
       const userLang = await this.gameSettingService.getUserLang(user_id);
 
-      const NoTitleRes = {
-        20: await this.localService.translateByI18('common.NO_TITLE', userLang),
-      };
-
-      const NoBadgeRes = {
-        20: await this.localService.translateByI18('common.NO_BADGE', userLang),
-      };
-
       const findUsers = await this.userRepo.search(user_id, text, limit, page, {
         _id: 1,
         firstName: 1,
@@ -427,44 +400,11 @@ export class UserService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data: SearchUserDocType[] = await Promise.all(
-        findUsers.data.map(async (usr) => {
-          const userInventory = await this.playerInvService.findByUserId(
-            String(usr._id),
-            userLang,
-            {
-              eqpAvatarFrame: 1,
-              eqpNameFrame: 1,
-              eqpTitle: 1,
-              eqpBadges: 1,
-            },
-          );
-
-          const playerRankData = await this.playerRankService.findByRank(
-            usr.rank,
-            userLang,
-            { displayName: 1 },
-          );
-
-          return {
-            id: String(usr._id),
-            first_name: usr.firstName,
-            avatar_id: usr.avatarId,
-            picture: usr.picture,
-            equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
-            equipped_badges: {
-              1: userInventory.data?.equipped_badges?.[1] ?? NoBadgeRes,
-              2: userInventory.data?.equipped_badges?.[2] ?? NoBadgeRes,
-              3: userInventory.data?.equipped_badges?.[3] ?? NoBadgeRes,
-            },
-            rank_text: playerRankData.displayName as string,
-            rank_id: usr.rank,
-            level: usr.level,
-            live_status: usr.liveStatus,
-          };
-        }),
+      const data: UserWithEqpInvDocType[] = await Promise.all(
+        findUsers.data.map(
+          async (usr) =>
+            await this.getUserWithEqpInventory(String(usr._id), userLang),
+        ),
       );
 
       return {
@@ -709,11 +649,15 @@ export class UserService {
     };
   }
 
-  async broadcastUserStatus(
-    server: Server,
-    user_id: string,
-    user_first_name: string,
-  ) {
+  async broadcastUserStatus(server: Server, user_id: string) {
+    const findUser = await this.userRepo.findById(user_id, false, {
+      firstName: 1,
+    });
+
+    if (!findUser) {
+      return;
+    }
+
     const getAllFriends = await this.friendReqService.getAllFriendIds(user_id);
 
     if (getAllFriends && getAllFriends.length > 0) {
@@ -728,12 +672,10 @@ export class UserService {
               'socket_id',
             );
 
-            // console.log('Friend-Socket: ', socket);
-
             if (socket) {
-              server
-                .to(socket)
-                .emit('message', { message: `${user_first_name} is Online.` });
+              server.to(socket).emit('message', {
+                message: `${findUser.firstName} is Online.`,
+              });
             }
           }
         }),

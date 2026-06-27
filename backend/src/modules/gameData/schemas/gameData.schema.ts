@@ -7,11 +7,6 @@ export enum GameDataSource {
   REWARD_SYSTEM = 2,
 }
 
-export enum CurrencyType {
-  COIN = 0,
-  TICKET = 1,
-}
-
 @Schema({
   collection: 'gameData',
   timestamps: true,
@@ -22,14 +17,6 @@ export class GameData {
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'AssetData', required: true })
   assetRefId: Types.ObjectId;
-
-  @Prop({
-    type: Number,
-    enum: CurrencyType,
-    required: false,
-    default: undefined,
-  })
-  currencyType?: CurrencyType;
 
   @Prop({ type: Number, required: true })
   quantity: number;

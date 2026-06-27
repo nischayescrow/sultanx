@@ -125,9 +125,9 @@ export class GamemodeService {
           findGameModes.data.map(async (md) => {
             const response: Partial<GameModeResDoc> = {
               id: String(md._id),
-              name: await this.localService.translate(md.name, userLang),
+              name: this.localService.translate(md.name, userLang),
               identity: md.identity,
-              purpose: await this.localService.translate(md.purpose, userLang),
+              purpose: this.localService.translate(md.purpose, userLang),
               map: md.map,
               players: md.players,
             };

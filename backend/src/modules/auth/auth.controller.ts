@@ -138,6 +138,6 @@ export class AuthController {
   @Get('logout')
   @HttpCode(HttpStatus.OK)
   async logoutUser(@Req() req: Request) {
-    return await this.authService.logout(req.user.id);
+    return await this.authService.logout(req.user);
   }
 }

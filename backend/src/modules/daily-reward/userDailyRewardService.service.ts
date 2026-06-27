@@ -20,11 +20,8 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
-import { AssetType } from '../assetData/schemas/assetData.schema';
-import {
-  CurrencyType,
-  GameDataSource,
-} from '../gameData/schemas/gameData.schema';
+import { AssetType, CurrencyType } from '../assetData/schemas/assetData.schema';
+import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
 
 @Injectable()
@@ -255,8 +252,8 @@ export class UserDailyRewardService {
           expiresAt: rwd.gameData.expiresAt,
         };
 
-        if (rwd.gameData.currencyType !== undefined) {
-          payload.currencyType = rwd.gameData.currencyType;
+        if (rwd.assetData.currencyType !== undefined) {
+          payload.currencyType = rwd.assetData.currencyType;
         }
 
         if (rwd.assetData.rarity !== undefined) {
@@ -288,8 +285,8 @@ export class UserDailyRewardService {
         //give currency to user
         if (
           rwd.assetData.assetType === AssetType.CURRENCY &&
-          rwd.gameData.currencyType !== undefined &&
-          rwd.gameData.currencyType === CurrencyType.COIN
+          rwd.assetData.currencyType !== undefined &&
+          rwd.assetData.currencyType === CurrencyType.COIN
         ) {
           await this.userService.updateById(user_id, {
             totalCoins: (getUser.totalCoins ?? 0) + rwd.gameData.quantity,

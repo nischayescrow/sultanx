@@ -22,40 +22,33 @@ export class GameSettingRepository {
     private gameSettingModel: Model<GameSettingDocument>,
   ) {}
 
-  private DEFAULT_FIELDS = {
-    _id: 1,
-    user_id: 1,
-    gameplay: 1,
-    controls: 1,
-    graphics: 1,
-    sound: 1,
-  };
-
   async create(
     id: string,
     data: CreateGameSettingDto,
   ): Promise<GameSettingDocument> {
-    const finalData = { ...data, user_id: id };
+    const finalData = { ...data, userId: id };
     const config = new this.gameSettingModel(finalData);
     return await config.save();
   }
 
   async findByUserId(
-    userId: Types.ObjectId | string,
+    userId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<GameSetting>> {
     try {
+      console.log('findByUserId: ', userId);
+
       const query = this.gameSettingModel.findOne({
         userId,
       });
 
       if (projection) {
         query.select(projection);
-      } else {
-        query.select(this.DEFAULT_FIELDS);
       }
 
       const findDoc = await query.lean();
+
+      console.log('GameSett-findDoc:', findDoc);
 
       if (!findDoc) {
         throw new NotFoundException('Game setting do not found!');
@@ -68,7 +61,7 @@ export class GameSettingRepository {
     }
   }
 
-  async getUserLang(userId: Types.ObjectId | string): Promise<Language> {
+  async getUserLang(userId: string): Promise<Language> {
     try {
       const findLangauge = await this.gameSettingModel
         .findOne({
@@ -97,8 +90,6 @@ export class GameSettingRepository {
 
       if (projection) {
         query.select(projection);
-      } else {
-        query.select(this.DEFAULT_FIELDS);
       }
 
       const findDoc = await query.lean();
@@ -122,8 +113,6 @@ export class GameSettingRepository {
 
       if (projection) {
         query.select(projection);
-      } else {
-        query.select(this.DEFAULT_FIELDS);
       }
 
       const findDoc = await query.lean();

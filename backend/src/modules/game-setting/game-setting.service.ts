@@ -76,10 +76,18 @@ export class GameSettingService {
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: GameSettDocType = JSON.parse(getDataFromRedis);
+          const cached = JSON.parse(getDataFromRedis);
 
-          return { data };
+          return {
+            data: {
+              id: String(cached._id),
+              user_id: cached.userId,
+              gameplay: cached.gameplay,
+              controls: cached.controls,
+              graphics: cached.graphics,
+              sound: cached.sound,
+            },
+          };
         }
       }
 
@@ -87,6 +95,18 @@ export class GameSettingService {
         user_id,
         projection,
       );
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `gameSettingData:user:${user_id}`,
+          findSetting,
+        );
+        await this.redisService.set(
+          `gameSettingData:${findSetting._id}`,
+          findSetting,
+        );
+      }
 
       let data: Partial<GameSettDocType> = {
         id: String(findSetting._id),
@@ -99,12 +119,6 @@ export class GameSettingService {
 
       data = removeUndefined<Partial<GameSettDocType>>(data);
 
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(`gameSettingData:user:${user_id}`, data);
-        await this.redisService.set(`gameSettingData:${findSetting._id}`, data);
-      }
-
       return {
         data,
       };
@@ -116,21 +130,20 @@ export class GameSettingService {
 
   async getUserLang(user_id: string): Promise<Language> {
     try {
-      // console.log('getUserLang-user_id: ', user_id);
-
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
-        `gameSettingData:user:${user_id}`,
+        `userLang:user:${user_id}`,
       );
 
       if (getDataFromRedis) {
-        console.log('From redis - Game setting findById');
-        const data: GameSettDocType = JSON.parse(getDataFromRedis);
+        const data: Language = JSON.parse(getDataFromRedis);
 
-        return data.gameplay.language;
+        return data;
       }
 
       const findLang = await this.gameSettingRepo.getUserLang(user_id);
+
+      await this.redisService.set(`userLang:user:${user_id}`, findLang);
 
       return findLang ?? Language.ENGLISH;
     } catch (error) {
@@ -181,9 +194,8 @@ export class GameSettingService {
 
       //remove data from redis
       await this.redisService.del(`gameSettfromgData:${updated._id}`);
-
-      //remove data in redis
       await this.redisService.del(`gameSettingData:user:${updated.userId}`);
+      await this.redisService.del(`userLang:user:${updated.userId}`);
 
       return {
         status: true,
@@ -207,9 +219,8 @@ export class GameSettingService {
 
       //remove data from redis
       await this.redisService.del(`gameSettfromgData:${deleted._id}`);
-
-      //remove data in redis
       await this.redisService.del(`gameSettingData:user:${deleted.userId}`);
+      await this.redisService.del(`userLang:user:${deleted.userId}`);
 
       return {
         message: 'Game Setting deleted successfully',

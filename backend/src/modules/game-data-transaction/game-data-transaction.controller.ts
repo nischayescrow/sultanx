@@ -33,8 +33,8 @@ export class GameDataTrxnController {
     @Body() createGameDataTrxnDto: CreateGameDataTrxnDto,
     @Req() req: Request,
   ) {
-    if (req.user.id) {
-      createGameDataTrxnDto.userId = req.user.id;
+    if (req.user) {
+      createGameDataTrxnDto.userId = req.user;
     }
 
     return this.gameDataTrxnService.create(createGameDataTrxnDto);

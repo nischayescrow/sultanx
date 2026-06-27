@@ -22,7 +22,7 @@ export class FeedbackQuestionController {
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   findAllGameMode(@Req() req: Request) {
-    return this.feedbackQuestionService.findAll(req.user.id);
+    return this.feedbackQuestionService.findAll(req.user);
   }
 
   @Get('find/:id')

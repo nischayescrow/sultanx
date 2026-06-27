@@ -43,7 +43,7 @@ export class GameSettingController {
       throw new UnauthorizedException();
     }
 
-    return this.gameSettingService.create(req.user.id, createGameSettingDto);
+    return this.gameSettingService.create(req.user, createGameSettingDto);
   }
 
   @Patch('update/:id')

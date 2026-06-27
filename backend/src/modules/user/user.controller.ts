@@ -11,7 +11,6 @@ import {
   HttpCode,
   HttpStatus,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
@@ -45,7 +44,7 @@ export class UserController {
     @Query('page') page: number,
     @Req() req: Request,
   ) {
-    return this.userService.search(req.user.id, text, limit, page);
+    return this.userService.search(req.user, text, limit, page);
   }
 
   @Post('create')
@@ -63,7 +62,7 @@ export class UserController {
   @Delete('delete/me')
   @HttpCode(HttpStatus.OK)
   deleteById(@Req() req: Request) {
-    return this.userService.deleteById(req.user.id);
+    return this.userService.deleteById(req.user);
   }
 
   @Delete('seed/delete/:id')

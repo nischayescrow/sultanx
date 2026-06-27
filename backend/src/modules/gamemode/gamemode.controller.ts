@@ -21,6 +21,6 @@ export class GamemodeController {
     @Query('page') page: number,
     @Req() req: Request,
   ) {
-    return await this.gamemodeService.findAll(limit, page, false, req.user.id);
+    return await this.gamemodeService.findAll(limit, page, false, req.user);
   }
 }

@@ -171,11 +171,11 @@ export class DailyRewardService {
           let rewardDoc: RewardDayResDoc = {
             date: rwd.date,
             reward_ids: rwd.rewardIds.map((rid) => String(rid)),
-            reward_title_text: await this.localService.translate(
+            reward_title_text: this.localService.translate(
               rwd.rewardTitleText,
               lang,
             ),
-            reward_amt_text: await this.localService.translate(
+            reward_amt_text: this.localService.translate(
               rwd.rewardAmtText,
               lang,
             ),
@@ -186,11 +186,11 @@ export class DailyRewardService {
               bumper_reward_ids: rwd.bumperReward.bumperRewardIds.map((bRid) =>
                 String(bRid),
               ) as string[],
-              bmp_title_text: await this.localService.translate(
+              bmp_title_text: this.localService.translate(
                 rwd.bumperReward.bmpTitleText,
                 lang,
               ),
-              bmp_amt_text: await this.localService.translate(
+              bmp_amt_text: this.localService.translate(
                 rwd.bumperReward.bmpTitleText,
                 lang,
               ),

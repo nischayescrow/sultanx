@@ -35,8 +35,8 @@ export interface SessionHash {
 }
 
 export interface verifySessionRes {
-  session: SessionHash;
-  user: FindByIdFullUserType;
+  session: string;
+  user: string;
 }
 
 export interface NewSessionResType {

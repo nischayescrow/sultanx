@@ -67,7 +67,7 @@ export class DeleteAccReqRepository {
   async findPendingByUserId(
     userId: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<DeleteAccReq>> {
+  ): Promise<MongoEntity<DeleteAccReq> | null> {
     const query = this.deleteAccReqModel.findOne({
       userId,
       status: DeleteAccReqStatus.PENDING,
@@ -80,7 +80,7 @@ export class DeleteAccReqRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new NotFoundException('Delete request do not fonud!');
+      return null;
     }
 
     return findDoc;

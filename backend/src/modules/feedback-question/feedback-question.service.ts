@@ -70,43 +70,16 @@ export class FeedbackQuestionService {
       if (getDataFromRedis) {
         let cached: FeedbackQueDoc[] = JSON.parse(getDataFromRedis);
 
-        const data: FeedbackQueResDoc[] = await Promise.all(
-          cached.map(async (que) => {
-            let Options: Record<number, string> = {};
-
-            if (que.options) {
-              Object.entries(que.options).map(async ([key, value]) => {
-                Options[parseInt(key)] = await this.localeService.translate(
-                  value,
-                  userLang,
-                );
-              });
-            }
-
-            const queData = {
-              id: que.id ?? que._id,
-              question: await this.localeService.translate(
-                que.question,
-                userLang,
-              ),
-              question_type: que.question_type,
-            };
-
-            return que.options
-              ? {
-                  ...queData,
-                  options: Options,
-                }
-              : queData;
-          }),
-        );
-
         return {
-          data,
+          data: cached,
         };
       }
 
-      const findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
+      const findQuestion = await this.feedbackQuestionRepo.findAll(
+        undefined,
+        undefined,
+        true,
+      );
 
       // console.log('findQuestion', findQuestion);
 
@@ -115,19 +88,13 @@ export class FeedbackQuestionService {
           data: [],
         };
       } else {
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `feedbackQueData:all:lang:${userLang}`,
-          findQuestion.data,
-        );
-
         const data: FeedbackQueResDoc[] = await Promise.all(
           findQuestion.data.map(async (que) => {
             let Options: Record<number, string> = {};
 
             if (que.options) {
               Object.entries(que.options).map(async ([key, value]) => {
-                Options[parseInt(key)] = await this.localeService.translate(
+                Options[parseInt(key)] = this.localeService.translate(
                   value,
                   userLang,
                 );
@@ -136,10 +103,7 @@ export class FeedbackQuestionService {
 
             const queData = {
               id: String(que._id),
-              question: await this.localeService.translate(
-                que.question,
-                userLang,
-              ),
+              question: this.localeService.translate(que.question, userLang),
               question_type: que.questionType,
             };
 
@@ -150,6 +114,12 @@ export class FeedbackQuestionService {
                 }
               : queData;
           }),
+        );
+
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `feedbackQueData:all:lang:${userLang}`,
+          data,
         );
 
         return {

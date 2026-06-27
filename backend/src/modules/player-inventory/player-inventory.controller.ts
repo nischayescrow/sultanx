@@ -31,7 +31,7 @@ export class PlayerInventoryController {
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Req() req: Request) {
-    return this.playerInventoryService.findByUserId(req.user.id);
+    return this.playerInventoryService.findByUserId(req.user);
   }
 
   @Patch('update/:id')
@@ -50,7 +50,7 @@ export class PlayerInventoryController {
     @Body() updatePlayerInvByUserDto: UpdatePlayerInvByUserDto,
   ) {
     return this.playerInventoryService.updateByUserId(
-      req.user.id,
+      req.user,
       updatePlayerInvByUserDto,
     );
   }
@@ -58,7 +58,7 @@ export class PlayerInventoryController {
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   create(@Req() req: Request) {
-    return this.playerInventoryService.create(req.user.id);
+    return this.playerInventoryService.create(req.user);
   }
 
   @Delete('delete/:id')

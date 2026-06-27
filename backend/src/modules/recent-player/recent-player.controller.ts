@@ -37,10 +37,10 @@ export class RecentPlayerController {
   @Get('list')
   @HttpCode(HttpStatus.OK)
   async getRecentPlayers(@Req() req: Request) {
-    if (!req.user || !req.user.id) {
+    if (!req.user || !req.user) {
       throw new UnauthorizedException();
     }
-    return await this.recentPlayerService.findAllRecentPlayers(req.user.id);
+    return await this.recentPlayerService.findAllRecentPlayers(req.user);
   }
 
   @Post('create')
@@ -53,7 +53,7 @@ export class RecentPlayerController {
       throw new UnauthorizedException();
     }
 
-    return this.recentPlayerService.create(req.user.id, createRecentPlayerDto);
+    return this.recentPlayerService.create(req.user, createRecentPlayerDto);
   }
 
   @Patch('update/:id')
@@ -78,6 +78,6 @@ export class RecentPlayerController {
       throw new UnauthorizedException();
     }
 
-    return this.recentPlayerService.seed(req.user.id);
+    return this.recentPlayerService.seed(req.user);
   }
 }

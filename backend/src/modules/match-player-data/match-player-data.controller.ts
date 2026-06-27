@@ -51,7 +51,7 @@ export class MatchPlayerDataController {
     }
 
     return this.matchPlayerDataService.findByUserId(
-      req.user.id,
+      req.user,
       room_type,
       game_mode,
       limit,
@@ -76,7 +76,7 @@ export class MatchPlayerDataController {
     }
 
     return this.matchPlayerDataService.create(
-      req.user.id,
+      req.user,
       createMatchPlayerDataDto,
     );
   }
@@ -92,7 +92,7 @@ export class MatchPlayerDataController {
     }
 
     return this.matchPlayerDataService.updateByUserIdAndMatchId(
-      req.user.id,
+      req.user,
       updateMatchPlayerDataDto,
     );
   }

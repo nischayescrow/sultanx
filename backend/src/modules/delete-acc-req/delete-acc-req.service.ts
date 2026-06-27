@@ -68,7 +68,7 @@ export class DeleteAccReqService {
   async findPendingByUserId(
     userId: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<DeleteAccReq>> {
+  ): Promise<MongoEntity<DeleteAccReq> | null> {
     try {
       const findDoc = await this.delAccReqRepo.findPendingByUserId(
         userId,

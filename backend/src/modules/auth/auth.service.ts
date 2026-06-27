@@ -102,44 +102,21 @@ export class AuthService {
     }
   }
 
-  async verifySession(
-    session_id: string,
-    user_id: string,
-  ): Promise<verifySessionRes | null> {
+  async verifySession(session_id: string, user_id: string): Promise<boolean> {
     try {
-      // console.log('verifySession: ', session_id);
-
       const findSession = (await this.redisService.hgetall(
         `sessions:${user_id}`,
       )) as unknown as SessionHash;
-
-      // console.log('verifySession-findSession: ', findSession);
 
       if (
         !findSession ||
         findSession.session_id !== session_id ||
         Number(findSession.status) !== SessionStatus.ACTIVE
       ) {
-        return null;
+        return false;
       }
 
-      let findUser: FindByIdFullUserType = {} as FindByIdFullUserType;
-
-      try {
-        findUser = await this.userService.findByIdFullDoc(
-          findSession.user_id,
-          false,
-        );
-      } catch (error) {
-        if (error instanceof NotFoundException) {
-          return null;
-        }
-      }
-
-      return {
-        session: findSession,
-        user: findUser,
-      };
+      return true;
     } catch (error) {
       console.log(error);
       throw error;
@@ -536,30 +513,36 @@ export class AuthService {
 
       // console.log('refresh_tokenDecoded: ', tokenDecoded);
 
-      const userData = await this.verifySession(
+      const isValidSession = await this.verifySession(
         tokenDecoded.session_id,
         tokenDecoded.user_id,
       );
 
-      // console.log('userData: ', userData);
-
-      if (!userData) {
+      if (!isValidSession) {
         throw new UnauthorizedException(
           'No active session, please login again!',
         );
       }
 
+      const findSession = (await this.redisService.hgetall(
+        `sessions:${tokenDecoded.session_id}`,
+      )) as unknown as SessionHash;
+
       const isMatch = await bcrypt.compare(
         refresh_token,
-        userData.session.hashedToken,
+        findSession.hashedToken,
       );
 
       if (!isMatch) {
         throw new UnauthorizedException();
       }
 
+      const findUser = await this.userService.findByIdFullDoc(
+        findSession.user_id,
+      );
+
       //check it user has account deletion request
-      await this.getUserAccDelReq(String(userData.user._id));
+      await this.getUserAccDelReq(String(findUser._id));
 
       const new_access_token = await this.tokenService.signAccessToken({
         session_id: tokenDecoded.session_id,
@@ -579,35 +562,32 @@ export class AuthService {
       });
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        userData.user.level - 1,
+        findUser.level - 1,
       );
 
       const xpFillImage_Percentage =
-        (userData.user.totalXp - currLevel.requiredXp) /
-        (userData.user.levelTarget - currLevel.requiredXp);
+        (findUser.totalXp - currLevel.requiredXp) /
+        (findUser.levelTarget - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: String(userData.user._id),
-        first_name: userData.user.firstName,
-        last_name: userData.user.lastName,
-        picture: userData.user.picture,
-        avatar_id: userData.user.avatarId,
-        totalCoins: userData.user.totalCoins,
-        totalTickets: userData.user.totalTickets,
-        totalXp: userData.user.totalXp,
-        totalDriftScore: userData.user.totalDriftScore,
-        rank_text: userData.user.rankText,
-        rank_id: userData.user.rank,
-        level: userData.user.level,
-        level_target: userData.user.levelTarget,
+        id: String(findUser._id),
+        first_name: findUser.firstName,
+        last_name: findUser.lastName,
+        picture: findUser.picture,
+        avatar_id: findUser.avatarId,
+        totalCoins: findUser.totalCoins,
+        totalTickets: findUser.totalTickets,
+        totalXp: findUser.totalXp,
+        totalDriftScore: findUser.totalDriftScore,
+        rank_text: findUser.rankText,
+        rank_id: findUser.rank,
+        level: findUser.level,
+        level_target: findUser.levelTarget,
         currentBase_XP: currLevel.requiredXp,
         xpFillImage_Percentage: xpFillImage_Percentage,
-        tutorial_progress: userData.user.tutorialProgress,
-        live_status: userData.user.liveStatus,
+        tutorial_progress: findUser.tutorialProgress,
+        live_status: findUser.liveStatus,
       };
-
-      //check it user has account deletion request
-      await this.getUserAccDelReq(String(userData.user._id));
 
       return {
         message: 'You have logged in successfully',

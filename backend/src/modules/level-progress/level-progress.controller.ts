@@ -30,7 +30,7 @@ export class LevelProgressController {
   @Get('user/popup')
   @HttpCode(HttpStatus.OK)
   recentPopUp(@Req() req: Request) {
-    return this.levelProgressService.getUserLevelPopUp(req.user.id);
+    return this.levelProgressService.getUserLevelPopUp(req.user);
   }
 
   @Post('create')

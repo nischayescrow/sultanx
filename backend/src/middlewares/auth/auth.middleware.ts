@@ -20,7 +20,7 @@ export class AuthMiddleware implements NestMiddleware {
       const token = authorization?.split(' ')[1];
 
       console.log('Middleware-path: ', req.originalUrl);
-      console.log('authorization: ', authorization, token);
+      console.log('authorization: ', authorization);
 
       if (
         !authorization ||
@@ -36,25 +36,21 @@ export class AuthMiddleware implements NestMiddleware {
         throw new UnauthorizedException();
       }
 
-      console.log('access_tokenDecoded: ', tokenDecoded);
+      // console.log('access_tokenDecoded: ', tokenDecoded);
 
-      const userData = await this.authService.verifySession(
+      const isValidSession = await this.authService.verifySession(
         tokenDecoded.session_id,
         tokenDecoded.user_id,
       );
 
-      // console.log('AuthMiddleware-userData: ', userData);
-
-      if (!userData) {
+      if (!isValidSession) {
         throw new UnauthorizedException(
           'No active session, please login again!',
         );
       }
 
-      // console.log('Authenticated:userData: ', userData);
-
-      req.user = userData.user;
-      req.session = userData.session;
+      req.user = tokenDecoded.user_id;
+      req.session = tokenDecoded.session_id;
 
       next();
     } catch (error) {

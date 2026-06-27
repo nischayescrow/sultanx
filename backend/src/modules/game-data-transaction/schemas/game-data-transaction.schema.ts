@@ -1,11 +1,9 @@
 import {
   AssetRarity,
   AssetType,
-} from '@/modules/assetData/schemas/assetData.schema';
-import {
   CurrencyType,
-  GameDataSource,
-} from '@/modules/gameData/schemas/gameData.schema';
+} from '@/modules/assetData/schemas/assetData.schema';
+import { GameDataSource } from '@/modules/gameData/schemas/gameData.schema';
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';

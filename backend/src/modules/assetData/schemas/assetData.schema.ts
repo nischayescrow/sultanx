@@ -42,6 +42,11 @@ export enum AssetType {
   'XP' = 'xp',
 }
 
+export enum CurrencyType {
+  COIN = 0,
+  TICKET = 1,
+}
+
 export enum AssetRarity {
   COMMON = 'common',
   RARE = 'rare',
@@ -60,6 +65,14 @@ export class AssetData {
 
   @Prop({ type: String, enum: AssetType, required: true, index: true })
   assetType: AssetType;
+
+  @Prop({
+    type: Number,
+    enum: CurrencyType,
+    required: false,
+    default: undefined,
+  })
+  currencyType?: CurrencyType;
 
   @Prop({ type: Number, required: true, index: true })
   assetId: number;

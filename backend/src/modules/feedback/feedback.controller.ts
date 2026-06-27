@@ -42,7 +42,7 @@ export class FeedbackController {
       throw new UnauthorizedException();
     }
 
-    return this.feedbackService.create(req.user.id, createFeedbackDto);
+    return this.feedbackService.create(req.user, createFeedbackDto);
   }
 
   @Patch('update/:id')
