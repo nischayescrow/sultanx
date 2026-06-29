@@ -33,19 +33,6 @@ export class GameSettingController {
     return this.gameSettingService.findByUserId(id.trim());
   }
 
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(
-    @Body() createGameSettingDto: CreateGameSettingDto,
-    @Req() req: Request,
-  ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-
-    return this.gameSettingService.create(req.user, createGameSettingDto);
-  }
-
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
@@ -53,12 +40,6 @@ export class GameSettingController {
     @Body() updateGameSettingDto: UpdateGameSettingDto,
   ) {
     return this.gameSettingService.updateById(id.trim(), updateGameSettingDto);
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.gameSettingService.deleteById(id.trim());
   }
 
   @Get('seed')

@@ -137,8 +137,6 @@ export class GameSettingRepository {
         { returnDocument: 'after' },
       );
 
-      console.log('updatedGameSettings: ', updatedGameSettings);
-
       return updatedGameSettings;
     } catch (error) {
       console.log(error);
