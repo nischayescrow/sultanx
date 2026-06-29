@@ -27,12 +27,6 @@ export class SocketService {
     payload: { version: number },
   ) {
     try {
-      console.log(
-        'checkUnderMaintainanceStatus: ',
-        payload.version,
-        client.data.user,
-      );
-
       const findMaintainanceStatus =
         await this.clientConfigService.findByVersion(
           payload.version,
@@ -62,11 +56,11 @@ export class SocketService {
       'socketStatus',
     );
 
-    if (userSocketId && userSocketStatus === SocketStatus.CONNECTED) {
-      if (!this.socketGateway.server) {
-        throw new InternalServerErrorException('Socket server do not found!');
-      }
-
+    if (
+      userSocketId &&
+      userSocketStatus === SocketStatus.CONNECTED &&
+      this.socketGateway.server
+    ) {
       this.socketGateway.server
         .to(userSocketId)
         .emit('friend:list:update', { friendListUpdated: true });

@@ -95,8 +95,6 @@ export class UserService {
     projection?: MongoProjection,
   ): Promise<FindByIdFullUserType> {
     try {
-      const startTime = Date.now();
-
       const userLang =
         lang !== undefined
           ? lang
@@ -122,13 +120,11 @@ export class UserService {
         throw new NotFoundException('User do not found!');
       }
 
-      const playerRankData = await this.playerRankService.findByRank(
-        findUser.rank,
-        userLang,
-        {
-          displayName: 1,
-        },
-      );
+      const playerRankData = findUser?.rank
+        ? await this.playerRankService.findByRank(findUser.rank, userLang, {
+            displayName: 1,
+          })
+        : undefined;
 
       if (!projection) {
         //Store data in redis for 4 hr
@@ -138,7 +134,12 @@ export class UserService {
         );
       }
 
-      return { ...findUser, rankText: playerRankData.displayName as string };
+      const data = {
+        ...findUser,
+        rankText: playerRankData?.displayName ? playerRankData.displayName : '',
+      };
+
+      return data;
     } catch (error) {
       console.log(error);
       throw error;

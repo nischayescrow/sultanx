@@ -62,4 +62,6 @@ export interface UserWithEqpInvDocType {
   live_status: UserLiveStatus;
 }
 
-export type FindByIdFullUserType = MongoEntity<User> & { rankText: string };
+export type FindByIdFullUserType = MongoEntity<User> & {
+  rankText: string;
+};

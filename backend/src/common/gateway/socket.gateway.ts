@@ -136,8 +136,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
           this.server,
           client.data.user,
         );
-      } else {
-        throw new InternalServerErrorException('Socket Server is not live!');
       }
 
       console.log(
@@ -191,13 +189,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //<=================== Undermaintenance Events ===================>
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: { version: number }) {
-    console.log(
-      'undermaintainance:get-status: called',
-      client.data,
-      'time: ',
-      new Date(Date.now()).toLocaleString(),
-    );
-
     if (!client.data.user) {
       return { ok: true };
     }
