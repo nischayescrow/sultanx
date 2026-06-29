@@ -158,9 +158,10 @@ export class AuthService {
       7 * 24 * 60 * 60 * 1000,
     );
 
+    //Update user game log
     await this.gameOpenService.create({
       user_id,
-      lastOpenedAt: new Date(),
+      lastOpenedAt: new Date(Date.now()),
     });
 
     return {
@@ -593,6 +594,12 @@ export class AuthService {
         tutorial_progress: findUser.tutorialProgress,
         live_status: findUser.liveStatus,
       };
+
+      //Update user game log
+      await this.gameOpenService.create({
+        user_id: String(findUser._id),
+        lastOpenedAt: new Date(Date.now()),
+      });
 
       return {
         message: 'You have logged in successfully',
