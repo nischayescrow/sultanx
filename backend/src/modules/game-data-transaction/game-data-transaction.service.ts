@@ -121,9 +121,14 @@ export class GameDataTrxnService {
       await this.redisService.del(`gameDataTrxn:${id}`);
       await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
       await this.redisService.del(
-        `playerInventoryData:user:full:${updated.userId}`,
+        `playerInventoryData:user:mongo:${updated.userId}`,
       );
-      await this.redisService.del(`playerInventoryData:user:${updated.userId}`);
+      await this.redisService.delPattern(
+        `playerInventoryData:user:full:${updated.userId}:*`,
+      );
+      await this.redisService.del(
+        `playerInventoryData:user:${updated.userId}:*`,
+      );
 
       return updated;
     } catch (error) {
@@ -147,10 +152,13 @@ export class GameDataTrxnService {
       await this.redisService.del(`gameDataTrxn:${id}`);
       await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
       await this.redisService.del(
-        `playerInventoryData:user:full:${findTrnx.userId}`,
+        `playerInventoryData:user:mongo:${findTrnx.userId}`,
+      );
+      await this.redisService.delPattern(
+        `playerInventoryData:user:full:${findTrnx.userId}:*`,
       );
       await this.redisService.del(
-        `playerInventoryData:user:${findTrnx.userId}`,
+        `playerInventoryData:user:${findTrnx.userId}:*`,
       );
 
       return deleted;

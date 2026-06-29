@@ -91,7 +91,7 @@ export class GameOpenService {
       Today_End.setUTCHours(23, 59, 59, 999);
 
       const findConfig = await this.gameOpenLogRepo.findByUserId(
-        createGameOpenLogDto.userId,
+        createGameOpenLogDto.user_id,
         Today_Start,
         Today_End,
       );
@@ -100,16 +100,22 @@ export class GameOpenService {
 
       if (findConfig && findConfig.length > 0) {
         // update existing log
+        let updatedTime = new Date(createGameOpenLogDto.lastOpenedAt);
+        updatedTime.setUTCHours(0, 0, 0, 0);
+
         const updated = await this.updateById(String(findConfig[0]._id), {
-          lastOpenedAt: createGameOpenLogDto.lastOpenedAt,
+          lastOpenedAt: updatedTime,
         });
 
         // console.log('updated: ', updated);
       } else {
         // User first time opened the game today
+        let updatedTime = new Date(createGameOpenLogDto.lastOpenedAt);
+        updatedTime.setUTCHours(0, 0, 0, 0);
+
         await this.gameOpenLogRepo.create({
-          userId: createGameOpenLogDto.userId,
-          lastOpenedAt: createGameOpenLogDto.lastOpenedAt,
+          userId: createGameOpenLogDto.user_id,
+          lastOpenedAt: updatedTime,
         });
       }
 

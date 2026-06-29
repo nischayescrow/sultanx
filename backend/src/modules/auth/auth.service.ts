@@ -34,6 +34,7 @@ import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.sche
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
+import { GameOpenService } from '../game-open/game-open.service';
 
 @Injectable()
 export class AuthService {
@@ -45,6 +46,7 @@ export class AuthService {
     private readonly deleteAccReqService: DeleteAccReqService,
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
+    private readonly gameOpenService: GameOpenService,
   ) {}
 
   // auth helper functions
@@ -155,6 +157,11 @@ export class AuthService {
       `sessions:${user_id}`,
       7 * 24 * 60 * 60 * 1000,
     );
+
+    await this.gameOpenService.create({
+      user_id,
+      lastOpenedAt: new Date(),
+    });
 
     return {
       session_id: createdSession,

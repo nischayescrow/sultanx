@@ -5,7 +5,7 @@ import { PartialType } from '@nestjs/mapped-types';
 export class CreateGameOpenLogDto {
   @IsNotEmpty()
   @IsString()
-  userId: string;
+  user_id: string;
 
   @IsNotEmpty()
   @Type(() => Date)

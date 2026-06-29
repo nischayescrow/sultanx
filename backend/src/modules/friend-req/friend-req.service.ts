@@ -294,6 +294,13 @@ export class FriendReqService {
     payload: { sender_id: string; receiver_id: string },
   ) {
     try {
+      if (payload.sender_id !== client.data.user) {
+        client.emit('message', {
+          status: 400,
+          message: 'User himself only send request!',
+        });
+        return;
+      }
       if (payload.sender_id === payload.receiver_id) {
         client.emit('message', {
           status: 400,
@@ -372,12 +379,12 @@ export class FriendReqService {
 
       const getUserSentReqs = await this.friendReqRepo.getUserSentReqs(
         String(sender._id),
-        { receiverId: 1, senderId: 1 },
+        { receiverId: 1, senderId: 1, status: 1 },
       );
 
       const getUserReceivedReqs = await this.friendReqRepo.getUserReceivedReqs(
         String(sender._id),
-        { receiverId: 1, senderId: 1 },
+        { receiverId: 1, senderId: 1, status: 1 },
       );
 
       const userAllPendingReqs: MongoEntity<FriendReq>[] = [
@@ -385,14 +392,14 @@ export class FriendReqService {
         ...getUserReceivedReqs,
       ];
 
-      // console.log('getUserSentReqs: ', getUserSentReqs);
+      // console.log('userAllPendingReqs: ', userAllPendingReqs);
 
       // if there is already pending request
       if (userAllPendingReqs && userAllPendingReqs.length > 0) {
         const exist = userAllPendingReqs.filter(
           (r) =>
-            (String(r.receiverId) === String(receiver._id) ||
-              String(r.senderId) === String(receiver._id)) &&
+            (String(r.receiverId) === String(sender._id) ||
+              String(r.senderId) === String(sender._id)) &&
             r.status === FriendReqStatus.PENDING,
         );
 
@@ -436,7 +443,7 @@ export class FriendReqService {
               picture: sender.picture,
             },
           },
-          message: `You have received a friend request from ${sender.firstName + sender.lastName ? ' ' + sender.lastName : ''}.`,
+          message: `You have received a friend request from ${sender.firstName + (sender.lastName ? ' ' + sender.lastName : '')}.`,
         });
 
         await this.friendReqRepo.update(String(friendRequest.id), {
@@ -529,7 +536,7 @@ export class FriendReqService {
       if (sender.liveStatus !== UserLiveStatus.OFFLINE) {
         server.to(String(findSenderSocket)).emit('message', {
           status: 200,
-          message: `${this.localService.translateByI18('YourFriendReqAccepted', senderLang)} ${receiver.firstName + receiver.lastName ? ' ' + receiver.lastName : ''}`,
+          message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
         });
       }
 
@@ -551,7 +558,6 @@ export class FriendReqService {
           String(fetchRecentPlayer._id),
         );
       }
-      // console.log('result: ', result);
     } catch (error: any) {
       console.log(error);
 
@@ -626,10 +632,10 @@ export class FriendReqService {
       // console.log('sender.data.live_status: ', sender.data.live_status);
 
       if (sender.liveStatus !== UserLiveStatus.OFFLINE) {
-        console.log('message(Friend request rejected by....) fired!!');
+        // console.log('message(Friend request rejected by....) fired!!');
         server.to(String(findSenderSocket)).emit('message', {
           status: 201,
-          message: `${this.localService.translateByI18('YourFriendReqAccepted', senderLang)} ${receiver.firstName + receiver.lastName ? ' ' + receiver?.lastName : ''}`,
+          message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
         });
       }
 
@@ -650,7 +656,6 @@ export class FriendReqService {
     try {
       const getFriends = await this.getAllFriend(client.data.user);
 
-      console.log('friend:list:update fired!!');
       client.emit('friend:list:update', {
         friendListUpdated: true,
         data: getFriends.data,

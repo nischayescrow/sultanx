@@ -41,7 +41,7 @@ export class ClientConfigService {
       if (!projection) {
         //Get user from redis if exist
         const getDataFromRedis = await this.redisService.get(
-          `masterClientConfig:${version}:lang:${userLang}`,
+          `masterClientConfig:${version}`,
         );
 
         if (getDataFromRedis) {
@@ -49,11 +49,16 @@ export class ClientConfigService {
           const data: MongoEntity<ClientConfig> = JSON.parse(getDataFromRedis);
 
           return {
-            data: localizeFields<ClientConfigResType>(
-              data,
-              ['underMaintenance.message'],
-              userLang,
-            ),
+            data: {
+              ...data,
+              underMaintenance: {
+                ...data.underMaintenance,
+                message: this.localService.translate(
+                  data.underMaintenance.message,
+                  userLang,
+                ),
+              },
+            },
           };
         }
       }
@@ -66,17 +71,22 @@ export class ClientConfigService {
       if (!projection) {
         //Store user data in redis for 4 hr
         await this.redisService.set(
-          `masterClientConfig:${version}:lang:${userLang}`,
+          `masterClientConfig:${version}`,
           findConfig,
         );
       }
 
       return {
-        data: localizeFields<ClientConfigResType>(
-          findConfig,
-          ['underMaintenance.message'],
-          userLang,
-        ),
+        data: {
+          ...findConfig,
+          underMaintenance: {
+            ...findConfig.underMaintenance,
+            message: this.localService.translate(
+              findConfig.underMaintenance.message,
+              userLang,
+            ),
+          },
+        },
       };
     } catch (error) {
       console.log(error);

@@ -27,10 +27,10 @@ export class CarConfig {
   acquiredAt: Date;
 
   @Prop({
-    type: SchemaTypes.ObjectId,
+    type: [SchemaTypes.ObjectId],
     default: null,
   })
-  decal: Types.ObjectId;
+  decal: Types.ObjectId[];
 
   @Prop({
     type: SchemaTypes.ObjectId,

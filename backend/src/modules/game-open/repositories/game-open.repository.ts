@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { GameOpenLog, GameOpenLogDocument } from '../schemas/game-open.schema';
@@ -15,7 +19,10 @@ export class GameOpenLogRepository {
     private gameOpenLogModel: Model<GameOpenLogDocument>,
   ) {}
 
-  async create(data: CreateGameOpenLogDto): Promise<GameOpenLogDocument> {
+  async create(data: {
+    userId: string;
+    lastOpenedAt: Date;
+  }): Promise<GameOpenLogDocument> {
     const config = new this.gameOpenLogModel(data);
     return await config.save();
   }

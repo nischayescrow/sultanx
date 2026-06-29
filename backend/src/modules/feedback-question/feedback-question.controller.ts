@@ -24,10 +24,4 @@ export class FeedbackQuestionController {
   findAllGameMode(@Req() req: Request) {
     return this.feedbackQuestionService.findAll(req.user);
   }
-
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findOneGameMode(@Param('id') id: string) {
-    return this.feedbackQuestionService.findById(id);
-  }
 }

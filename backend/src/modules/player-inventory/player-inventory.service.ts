@@ -119,14 +119,6 @@ export class PlayerInventoryService {
         projection,
       );
 
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `playerInventoryData:user:full:${id}:lang:${lang}`,
-          findInvetory,
-        );
-      }
-
       let data: Partial<PlayerInventoryDocType> = {
         eqpAvatarFrame: findInvetory.eqpAvatarFrame
           ? {
@@ -238,6 +230,14 @@ export class PlayerInventoryService {
             }))
           : undefined,
       };
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `playerInventoryData:user:full:${id}:lang:${lang}`,
+          data,
+        );
+      }
 
       data = removeUndefined(data);
 

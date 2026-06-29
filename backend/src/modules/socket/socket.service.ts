@@ -34,7 +34,18 @@ export class SocketService {
         );
 
       if (client)
-        client.emit('undermaintainance:status', findMaintainanceStatus);
+        client.emit('undermaintainance:status', {
+          id: String(findMaintainanceStatus.data._id),
+          clientBuildVersion: findMaintainanceStatus.data.clientBuildVersion,
+          updateRequired: findMaintainanceStatus.data.updateRequired,
+          underMaintenance: {
+            currentStatus:
+              findMaintainanceStatus.data.underMaintenance.currentStatus,
+            message: findMaintainanceStatus.data.underMaintenance.message,
+            upcomingStatus:
+              findMaintainanceStatus.data.underMaintenance.currentStatus,
+          },
+        });
     } catch (error: any) {
       console.log(error);
 

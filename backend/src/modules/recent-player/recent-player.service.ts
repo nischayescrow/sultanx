@@ -330,7 +330,7 @@ export class RecentPlayerService {
     user_id: string,
     recent_player_id: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<RecentPlayer>> {
+  ): Promise<MongoEntity<RecentPlayer> | undefined> {
     try {
       const findPlayer = await this.recentPlayerRepo.findByRecentPlayerId(
         user_id,
@@ -341,7 +341,10 @@ export class RecentPlayerService {
       return findPlayer;
     } catch (error) {
       console.log(error);
-      throw error;
+      if (!(error instanceof NotFoundException)) {
+        throw error;
+      }
+      return;
     }
   }
 
