@@ -341,7 +341,7 @@ export class PlayerInventoryService {
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
-        `playerInventoryData:user:${id}:lang:${userLang}`,
+        `playerInventoryData:equipped:user:${id}:lang:${userLang}`,
       );
 
       if (getDataFromRedis) {
@@ -442,7 +442,7 @@ export class PlayerInventoryService {
 
       //Store data in redis for 4 hr
       await this.redisService.set(
-        `playerInventoryData:user:${id}:lang:${userLang}`,
+        `playerInventoryData:equipped:user:${id}:lang:${userLang}`,
         data,
       );
 
@@ -567,6 +567,9 @@ export class PlayerInventoryService {
         `playerInventoryData:user:full:${findInvetory.data.user_id}`,
       );
       await this.redisService.delPattern(`playerInventoryData:user:${id}:*`);
+      await this.redisService.delPattern(
+        `playerInventoryData:equipped:user:${id}:lang:*`,
+      );
 
       return {
         message: 'Inventory updated successfully',
@@ -651,6 +654,9 @@ export class PlayerInventoryService {
       await this.redisService.delPattern(
         `playerInventoryData:user:${user_id}:*`,
       );
+      await this.redisService.delPattern(
+        `playerInventoryData:equipped:user:${user_id}:lang:*`,
+      );
 
       return {
         message: 'Inventory updated successfully',
@@ -676,6 +682,9 @@ export class PlayerInventoryService {
       );
       await this.redisService.delPattern(
         `playerInventoryData:user:${findInvetory.data.user_id}:*`,
+      );
+      await this.redisService.delPattern(
+        `playerInventoryData:equipped:user:${findInvetory.data.user_id}:lang:*`,
       );
 
       return {
