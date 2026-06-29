@@ -7,22 +7,6 @@ export enum TrxnType {
   PURCHASE = 'purchased',
 }
 
-// @Schema({ _id: false, timestamps: false })
-// export class PlayerCar {
-//   @Prop({
-//     type: SchemaTypes.ObjectId,
-//     ref: 'Car',
-//     required: true,
-//   })
-//   car_id: Types.ObjectId;
-
-//   @Prop({
-//     type: Number,
-//     required: true,
-//   })
-//   image_no: number;
-// }
-
 export const OwnedAssetField: Record<string, string> = {
   equipped_avatarFrame: 'owned_avatarFrame',
   equipped_character: 'owned_character',
@@ -123,17 +107,3 @@ export type PlayerInventoryDocument = HydratedDocument<PlayerInventory>;
 
 export const PlayerInventorySchema =
   SchemaFactory.createForClass(PlayerInventory);
-
-// @Prop({
-//   type: SchemaTypes.ObjectId,
-//   ref: 'Car',
-//   required: true,
-// })
-// equipped_car: Types.ObjectId;
-
-// @Prop({
-//   type: [PlayerCar],
-//   ref: 'Car',
-//   required: true,
-// })
-// owned_cars: PlayerCar;
