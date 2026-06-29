@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { RewardProgressService } from '@/modules/daily-reward/reward-progress.service';
 
 @Injectable()

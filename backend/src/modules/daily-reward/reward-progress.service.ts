@@ -234,13 +234,13 @@ export class RewardProgressService {
 
       const RIYADH_TZ: string = 'Asia/Riyadh';
 
-      const Today_Start = dayjs(new Date(Date.now()))
-        .tz(RIYADH_TZ)
-        .startOf('day')
-        .utc()
-        .toDate();
+      const Today_Start = dayjs().tz(RIYADH_TZ).utc().toDate();
 
-      console.log('Time right now in Riyadh: ', Today_Start);
+      console.log(
+        'Time right now in Riyadh: ',
+        Today_Start,
+        new Date(Date.now()).toLocaleString(),
+      );
 
       const activeRewardCycle = await this.dailyRewardService.getActiveCycle(
         Language.ENGLISH,
