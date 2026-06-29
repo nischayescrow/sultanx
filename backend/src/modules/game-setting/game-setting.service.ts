@@ -2,6 +2,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { GameSettingRepository } from './repositories/game-setting.repository';
@@ -167,28 +168,20 @@ export class GameSettingService {
 
   async updateById(id: string, updateGameSettingDto: UpdateGameSettingDto) {
     try {
-      // console.log('updateGameSettingDto: ', updateGameSettingDto);
-
-      const findSetting = await this.findById(id);
-
-      if (!findSetting || !findSetting.data) {
-        throw new NotFoundException('Game Setting do not found!');
-      }
-
       const updated = await this.gameSettingRepo.update(
         id,
         updateGameSettingDto,
       );
 
-      // console.log('updatedSettings: ', updated);
+      if (!updated) {
+        throw new InternalServerErrorException(
+          'Error occured while updating Game settting!',
+        );
+      }
 
       //remove data from redis
-      await this.redisService.del(`gameSettfromgData:${findSetting.data.id}`);
-
-      //remove data in redis
-      await this.redisService.del(
-        `gameSettingData:user:${findSetting.data.user_id}`,
-      );
+      await this.redisService.del(`gameSettfromgData:${id}`);
+      await this.redisService.del(`gameSettingData:user:${updated.user_id}`);
 
       return {
         status: true,
@@ -234,7 +227,7 @@ export class GameSettingService {
       const findSetting = await this.gameSettingRepo.findByUserId(user_id);
 
       if (!findSetting) {
-        return;
+        return { status: true };
       }
 
       await this.deleteById(findSetting.id);

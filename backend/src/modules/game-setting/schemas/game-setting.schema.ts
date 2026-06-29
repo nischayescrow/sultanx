@@ -51,14 +51,14 @@ export enum TextureResolution {
   LOW = 0,
   MEDIUM = 1,
   HIGH = 2,
+  ULTRA = 3,
 }
 
 export enum ShadowResolution {
-  OFF = 0,
-  LOW = 1,
-  MEDIUM = 2,
-  HIGH = 3,
-  ULTRA = 4,
+  LOW = 0,
+  MEDIUM = 1,
+  HIGH = 2,
+  ULTRA = 3,
 }
 
 @Schema({
