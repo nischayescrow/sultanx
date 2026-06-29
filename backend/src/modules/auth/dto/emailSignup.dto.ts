@@ -12,13 +12,13 @@ export class EmailSignupDto {
   @IsEmail()
   email: string;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsEnum(AuthType)
-  authType: AuthType;
+  authType?: AuthType;
 
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  authId: string;
+  authId?: string;
 
   @IsNotEmpty()
   @IsString()

@@ -16,7 +16,6 @@ import {
   NewSessionResType,
   SessionHash,
   SessionStatus,
-  verifySessionRes,
 } from './types/auth.type';
 import {
   AuthType,
@@ -26,7 +25,7 @@ import {
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
-import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
+import { UserDocType } from '../user/types/user.type';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { GuestLoginDto } from './dto/guestLogin.dto';
@@ -141,7 +140,6 @@ export class AuthService {
     );
 
     const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
-    // console.log('refresh_token_hashed: ', refresh_token_hashed);
 
     //Store session data in redis
     await this.redisService.hset(`sessions:${user_id}`, {
@@ -525,7 +523,7 @@ export class AuthService {
       }
 
       const findSession = (await this.redisService.hgetall(
-        `sessions:${tokenDecoded.session_id}`,
+        `sessions:${tokenDecoded.user_id}`,
       )) as unknown as SessionHash;
 
       const isMatch = await bcrypt.compare(
