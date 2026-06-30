@@ -1,12 +1,13 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { DeleteResult, Model } from 'mongoose';
 import {
   CreateCarConfigDto,
   UpdateCarConfigDto,
 } from '../dto/create-car-config.dto';
 import { CarConfig, CarConfigDocument } from '../schema/car-config.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { toDotNotation } from '@/utils/helperFunctions';
 
 @Injectable()
 export class CarConfigRepository {
@@ -56,44 +57,36 @@ export class CarConfigRepository {
     return findConfigs;
   }
 
-  async findAll(
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<CarConfig>[]> {
-    const query = this.carInvetoryModel.find({});
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const findConfigs = await query.lean();
-
-    return findConfigs;
-  }
-
-  async update(
+  async updateById(
     id: string,
     data: Partial<UpdateCarConfigDto>,
-  ): Promise<CarConfigDocument | null> {
-    const findInvetory = await this.findById(id);
+  ): Promise<CarConfigDocument> {
+    data = toDotNotation(data);
 
-    if (!findInvetory) {
-      return null;
+    const updated = await this.carInvetoryModel.findByIdAndUpdate(id, data, {
+      returnDocument: 'after',
+    });
+
+    if (!updated) {
+      throw new NotFoundException('Error occured while updating car config!');
     }
 
-    const updatedMatchHistory = await this.carInvetoryModel.findByIdAndUpdate(
-      id,
-      data,
-      {
-        returnDocument: 'after',
-      },
-    );
-
-    // console.log('updatedMatchHistory: ', updatedMatchHistory);
-
-    return updatedMatchHistory;
+    return updated;
   }
 
-  async delete(id: string): Promise<CarConfigDocument | null> {
-    return await this.carInvetoryModel.findByIdAndDelete(id);
+  async deleteById(id: string): Promise<CarConfigDocument> {
+    const deleted = await this.carInvetoryModel.findByIdAndDelete(id, {
+      returnDocument: 'after',
+    });
+
+    if (!deleted) {
+      throw new NotFoundException('Error occured while deleting car config!');
+    }
+
+    return deleted;
+  }
+
+  async deleteByUserId(userId: string): Promise<void> {
+    await this.carInvetoryModel.deleteMany({ userId });
   }
 }

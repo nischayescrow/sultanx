@@ -18,27 +18,13 @@ export class CarController {
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllCar(@Query('limit') limit: number, @Query('page') page: number) {
-    return this.carService.findAll(limit, page);
+  findAllCar() {
+    return this.carService.findAll();
   }
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findOneCar(@Param('id') id: string, @Query('all') all: boolean) {
-    return this.carService.findById(id, all);
-  }
-
-  @Get('search')
-  @HttpCode(HttpStatus.OK)
-  searchCar(
-    @Query('text') text: string,
-    @Query('limit') limit: number,
-    @Query('page') page: number,
-  ) {
-    if (!text || text.length < 1) {
-      return this.carService.findAll(limit, page);
-    }
-
-    return this.carService.search(text, limit, page);
+  findOneCar(@Param('id') id: string) {
+    return this.carService.findById(id);
   }
 }

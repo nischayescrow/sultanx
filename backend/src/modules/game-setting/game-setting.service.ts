@@ -251,18 +251,34 @@ export class GameSettingService {
   }
 
   async seedSettings() {
-    const findUsers = await this.userService.findAll({ _id: 1 });
+    try {
+      const findUsers = await this.userService.findAll({ _id: 1 });
 
-    if (!findUsers) {
+      if (!findUsers) {
+        return { ok: true };
+      }
+
+      await Promise.all(
+        findUsers.map(async (usr) => {
+          try {
+            await this.create(String(usr._id), DefaultGameSetting);
+          } catch (error) {
+            if (
+              !(
+                error instanceof BadRequestException ||
+                error instanceof NotFoundException
+              )
+            ) {
+              throw error;
+            }
+          }
+        }),
+      );
+
       return { ok: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
-
-    await Promise.all(
-      findUsers.map(async (usr) => {
-        await this.create(String(usr._id), DefaultGameSetting);
-      }),
-    );
-
-    return { ok: true };
   }
 }

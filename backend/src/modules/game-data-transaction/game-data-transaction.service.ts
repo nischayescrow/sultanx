@@ -4,13 +4,14 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { isObjectIdOrHexString } from 'mongoose';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
-import { OwnAssetFieldName } from '../player-inventory/schema/player-inventory.schema';
+import {
+  OwnAssetFieldName,
+  PlayerAsset,
+} from '../player-inventory/schema/player-inventory.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameDataTrxnRepository } from './repositories/game-data-transaction.repository';
-import { GameDataTrxnDocType } from './types/game-data-transaction.type';
 import {
   CreateGameDataTrxnDto,
   UpdateGameDataTrxnDto,
@@ -20,6 +21,8 @@ import {
   GameDataTrxn,
   GameDataTrxnType,
 } from './schemas/game-data-transaction.schema';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { CarConfigService } from '../car-config/car-config.service';
 
 @Injectable()
 export class GameDataTrxnService {
@@ -29,6 +32,8 @@ export class GameDataTrxnService {
     private readonly playerInvService: PlayerInventoryService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => CarConfigService))
+    private readonly carConfigService: CarConfigService,
   ) {}
 
   async findById(
@@ -65,21 +70,27 @@ export class GameDataTrxnService {
 
   async create(createGameDataTrxnDto: CreateGameDataTrxnDto) {
     try {
-      const created = await this.gameDataTrxnRepo.create(createGameDataTrxnDto);
+      const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
+        String(createGameDataTrxnDto.userId),
+      );
 
-      // console.log('createdDeafultTrxn: ', created);
+      if (
+        findInvetory[OwnAssetFieldName[createGameDataTrxnDto.assetType]].some(
+          (ast: PlayerAsset) =>
+            ast.assetType === createGameDataTrxnDto.assetType &&
+            ast.assetId === createGameDataTrxnDto.assetId,
+        )
+      ) {
+        throw new BadRequestException('User already own Asset!!');
+      }
+
+      const created = await this.gameDataTrxnRepo.create(createGameDataTrxnDto);
 
       //assign reward item into player inventory:
       if (
         created.transactionType === GameDataTrxnType.CREDIT &&
         Object.hasOwn(OwnAssetFieldName, created.assetType)
       ) {
-        const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
-          String(createGameDataTrxnDto.userId),
-        );
-
-        // console.log("reward-trxn0-create:findInvetory: ", findInvetory._id)
-
         await this.playerInvService.updateById(String(findInvetory._id), {
           [OwnAssetFieldName[created.assetType]]: [
             ...findInvetory[OwnAssetFieldName[created.assetType]],
@@ -90,6 +101,13 @@ export class GameDataTrxnService {
             },
           ],
         });
+
+        if (createGameDataTrxnDto.assetType === AssetType.CAR_MODEL) {
+          await this.carConfigService.create({
+            userId: String(created.userId),
+            assetId: created.assetId,
+          });
+        }
       }
 
       return created;

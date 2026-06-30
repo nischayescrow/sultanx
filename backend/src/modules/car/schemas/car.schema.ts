@@ -2,11 +2,6 @@ import { LocalizedText } from '@/modules/localization/schema/localizedText.schem
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
-export enum CarLockedStatus {
-  LOCKED = 0,
-  UNLOCKED = 1,
-}
-
 export enum CarStatus {
   NOTCTIVE = 0,
   ACTIVE = 1,
@@ -30,15 +25,11 @@ export class Car {
   @Prop({ type: Number, required: true })
   fuel: number;
 
-  @Prop({
-    type: Number,
-    enum: CarLockedStatus,
-    default: CarLockedStatus.LOCKED,
-  })
-  locked: number;
-
   @Prop({ type: Number, required: true })
   unlockedAtLevel: number;
+
+  @Prop({ required: true, unique: true })
+  assetId: number;
 
   @Prop({
     type: Number,

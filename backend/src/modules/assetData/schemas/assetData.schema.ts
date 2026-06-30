@@ -1,6 +1,6 @@
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum AssetType {
   // player identity
@@ -21,6 +21,7 @@ export enum AssetType {
   'CAR_MODEL' = 'car_model',
   'CAR_SKIN' = 'car_skin',
   'DECAL' = 'decal',
+  'RIM' = 'rim',
   'DRIFT_TRAIL' = 'drift_trail',
   'ENGINE_SOUND_PACK' = 'engine_sound_pack',
   'HORN_SOUND' = 'horn_sound',
@@ -97,3 +98,5 @@ export class AssetData {
 
 export type AssetDataDocument = HydratedDocument<AssetData>;
 export const AssetDataSchema = SchemaFactory.createForClass(AssetData);
+
+AssetDataSchema.index({ assetType: 1, assetId: 1 }, { unique: true });

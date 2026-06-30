@@ -1,3 +1,4 @@
+import { PlayerAssetDto } from '@/modules/player-inventory/dto/create-player-inventory.dto';
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
@@ -7,6 +8,8 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Min,
+  ValidateNested,
 } from 'class-validator';
 
 export class CreateCarConfigDto {
@@ -15,21 +18,19 @@ export class CreateCarConfigDto {
   userId: string;
 
   @IsNotEmpty()
-  @IsString()
-  baseCarId: string;
-
-  @IsNotEmpty()
-  @Type(() => Date)
-  @IsDate()
-  acquiredAt: Date;
+  @IsNumber()
+  @Min(0)
+  assetId: number;
 
   @IsOptional()
-  @IsString()
-  decal: string;
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  eqpDecals?: PlayerAssetDto[];
 
   @IsOptional()
-  @IsString()
-  rims: string;
+  @ValidateNested()
+  @Type(() => PlayerAssetDto)
+  eqpRims?: PlayerAssetDto;
 }
 
 export class UpdateCarConfigDto extends PartialType(CreateCarConfigDto) {}

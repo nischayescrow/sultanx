@@ -57,70 +57,62 @@ export class CarService {
     }
   }
 
-  async search(
-    text: string,
-    limit: number = 10,
-    page: number = 1,
+  async findByAssetId(
+    assetId: number,
     lang: Language = Language.ENGLISH,
+    projection?: MongoProjection,
   ) {
     try {
-      const findCar = await this.carRepo.search(text, limit, page);
+      if (!projection) {
+        //Get user from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `carData:assetId:${assetId}`,
+        );
 
-      // console.log(findCar);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data = JSON.parse(getDataFromRedis);
 
-      if (findCar && findCar.data && findCar.data.length > 0) {
-        const data = findCar.data.map((c) => {
-          const response = {
-            id: c._id,
-            name: c.name,
-            topSpeed: c.topSpeed,
-            breaking: c.breaking,
-            fuel: c.fuel,
-            locked: c.locked,
-            unlockedAtLevel: c.unlockedAtLevel,
-            status: c.status,
+          return {
+            data: localizeFields<CarResDocType>(data, ['name'], lang),
           };
-
-          return localizeFields<CarResponseDocType>(response, ['name'], lang);
-        });
-
-        return {
-          data,
-          total: findCar.total,
-          page,
-          limit,
-        };
-      } else {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
+        }
       }
+
+      const findCar = await this.carRepo.findByAssetId(assetId);
+
+      // console.log('findById', findConfig);
+
+      if (!findCar) {
+        throw new NotFoundException('Car do not found!');
+      }
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`carData:assetId:${assetId}`, findCar);
+      }
+
+      return {
+        data: localizeFields<CarResDocType>(findCar, ['name'], lang),
+      };
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findAll(
-    limit: number = 10,
-    page: number = 1,
-    lang: Language = Language.ENGLISH,
-  ) {
+  async findAll(all: boolean = false, lang: Language = Language.ENGLISH) {
     try {
-      const findCar = await this.carRepo.findAll(limit, page);
+      const findCar = await this.carRepo.findAll(all);
 
-      if (findCar && findCar.data && findCar.data.length > 0) {
-        const data = findCar.data.map((c) => {
+      if (findCar && findCar.length > 0) {
+        const data = findCar.map((c) => {
           const response = {
-            id: c._id,
+            assetId: c.assetId,
             name: c.name,
             topSpeed: c.topSpeed,
             breaking: c.breaking,
             fuel: c.fuel,
-            locked: c.locked,
             unlockedAtLevel: c.unlockedAtLevel,
             status: c.status,
           };
@@ -130,16 +122,10 @@ export class CarService {
 
         return {
           data,
-          total: findCar.total,
-          page,
-          limit,
         };
       } else {
         return {
           data: [],
-          total: 0,
-          page,
-          limit,
         };
       }
     } catch (error) {

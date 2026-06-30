@@ -36,8 +36,6 @@ export class GameSettingRepository {
     projection?: MongoProjection,
   ): Promise<MongoEntity<GameSetting>> {
     try {
-      console.log('findByUserId: ', userId);
-
       const query = this.gameSettingModel.findOne({
         userId,
       });
@@ -47,8 +45,6 @@ export class GameSettingRepository {
       }
 
       const findDoc = await query.lean();
-
-      console.log('GameSett-findDoc:', findDoc);
 
       if (!findDoc) {
         throw new NotFoundException('Game setting do not found!');

@@ -17,7 +17,7 @@ export class AssetDataService {
 
   async findById(
     id: string,
-    lang: Language,
+    lang: Language = Language.ENGLISH,
     projection?: MongoProjection,
   ): Promise<{ data: AssetDataResDoc }> {
     try {
@@ -28,7 +28,6 @@ export class AssetDataService {
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data: AssetDataResDoc = JSON.parse(getDataFromRedis);
 
           return {

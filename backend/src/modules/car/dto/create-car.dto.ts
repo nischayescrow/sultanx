@@ -5,7 +5,7 @@ import {
   IsOptional,
   IsString,
 } from 'class-validator';
-import { CarLockedStatus, CarStatus } from '../schemas/car.schema';
+import { CarStatus } from '../schemas/car.schema';
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateCarDto {
@@ -26,12 +26,12 @@ export class CreateCarDto {
   fuel: number;
 
   @IsNotEmpty()
-  @IsEnum(CarLockedStatus)
-  locked: number;
+  @IsNumber()
+  unlockedAtLevel: number;
 
   @IsNotEmpty()
   @IsNumber()
-  unlockedAtLevel: number;
+  assetId: number;
 
   @IsOptional()
   @IsEnum(CarStatus)

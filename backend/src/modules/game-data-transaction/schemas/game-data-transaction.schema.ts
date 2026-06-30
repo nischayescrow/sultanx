@@ -9,14 +9,6 @@ import { LocalizedText } from '@/modules/localization/schema/localizedText.schem
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-// export enum RewardReason {
-//   DAILY_REWARD = 'daily_reward',
-//   LEVEL_UP = 'level_up',
-//   RANK_UP = 'rank_up',
-//   ACHIEVEMENT = 'achievement',
-//   DEFAULT_ASSESTS = 'default_assets',
-// }
-
 export enum GameDataTrxnType {
   DEBIT = 0,
   CREDIT = 1,

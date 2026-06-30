@@ -18,7 +18,6 @@ export interface CarResponseDocType {
   topSpeed: number;
   breaking: number;
   fuel: number;
-  locked: number;
   unlockedAtLevel: number;
   status: CarStatus;
 }

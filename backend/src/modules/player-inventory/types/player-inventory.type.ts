@@ -13,12 +13,6 @@ export interface EquippedBadgesType {
   3?: PlayerAsset;
 }
 
-// export interface EquippedBadgesResType {
-//   1: Record<string, string> | null;
-//   2: Record<string, string> | null;
-//   3: Record<string, string> | null;
-// }
-
 export type EquippedBadgesResType = Record<
   string,
   Record<string, string> | null

@@ -73,40 +73,29 @@ export class LevelProgressService {
     projection?: MongoProjection,
   ): Promise<{ data: Partial<LevelProgressPopUp> | [] }> {
     try {
-      const findDocs = await this.levelProgressRepo.getUserLevelPopup(
+      const findDoc = await this.levelProgressRepo.getUserLevelPopup(
         userId,
         removeUndefined({
           currentLevel:
-            projection && Object.hasOwn(projection, 'current_level') ? 1 : 0,
+            projection && Object.hasOwn(projection, 'current_level')
+              ? projection.current_level
+              : undefined,
         }),
       );
 
-      if (!findDocs) {
+      if (!findDoc) {
         return { data: [] };
       }
 
-      const findData = await this.gameDataService.getGameAndAssetData(
-        String(findDocs.gameDataTrnxId),
-        Language.ENGLISH,
-        removeUndefined({
-          quantity:
-            projection && Object.hasOwn(projection, 'amt_text') ? 1 : undefined,
-        }),
-        removeUndefined({
-          assetType:
-            projection && Object.hasOwn(projection, 'assetType')
-              ? 1
-              : undefined,
-          assetId:
-            projection && Object.hasOwn(projection, 'assetId') ? 1 : undefined,
-        }),
+      const findData = await this.gameDataTrxnService.findById(
+        String(findDoc.gameDataTrnxId),
       );
 
       const data: Partial<LevelProgressPopUp> = {
-        current_level: findDocs.currentLevel,
-        assetType: findData.assetData.assetType,
-        assetId: findData.assetData.assetId,
-        amt_text: `+${findData.gameData.quantity}`,
+        current_level: findDoc.currentLevel,
+        assetType: findData.assetType,
+        assetId: findData.assetId,
+        amt_text: `+${findData.quantity}`,
       };
 
       return { data: removeUndefined<Partial<LevelProgressPopUp>>(data) };

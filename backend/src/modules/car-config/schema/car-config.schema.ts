@@ -1,3 +1,4 @@
+import { PlayerAsset } from '@/modules/player-inventory/schema/player-inventory.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -10,33 +11,21 @@ export class CarConfig {
     type: SchemaTypes.ObjectId,
     ref: 'User',
     required: true,
+    index: true,
   })
   userId: Types.ObjectId;
 
   @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    default: null,
+    type: Number,
+    required: true,
   })
-  baseCarId: Types.ObjectId;
+  assetId: number;
 
-  @Prop({
-    type: Date,
-    default: new Date(),
-  })
-  acquiredAt: Date;
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  eqpDecals: PlayerAsset[];
 
-  @Prop({
-    type: [SchemaTypes.ObjectId],
-    default: null,
-  })
-  decal: Types.ObjectId[];
-
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    default: null,
-  })
-  rims: Types.ObjectId;
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
+  eqpRims: PlayerAsset;
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -45,3 +34,5 @@ export class CarConfig {
 export type CarConfigDocument = HydratedDocument<CarConfig>;
 
 export const CarConfigSchema = SchemaFactory.createForClass(CarConfig);
+
+CarConfigSchema.index({ userId: 1, assetId: 1 }, { unique: true });

@@ -159,20 +159,20 @@ export class FriendReqRepository {
         {
           $or: [
             {
-              sender_id: user_id,
+              senderId: user_id,
             },
             {
-              receiver_id: user_id,
+              receiverId: user_id,
             },
           ],
         },
         {
           $or: [
             {
-              sender_id: friend_id,
+              senderId: friend_id,
             },
             {
-              receiver_id: friend_id,
+              receiverId: friend_id,
             },
           ],
         },

@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { Model } from 'mongoose';
 import { Car, CarDocument, CarStatus } from '../schemas/car.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
@@ -40,17 +40,17 @@ export class CarRepository {
     return findDoc;
   }
 
-  async findByName(
-    name: string,
+  async findByAssetId(
+    assetId: number,
     all: boolean = false,
     projection?: MongoProjection,
   ): Promise<MongoEntity<Car>> {
     const findQuery = all
       ? {
-          'name.en': name,
+          assetId,
         }
       : {
-          'name.en': name,
+          assetId,
           status: CarStatus.ACTIVE,
         };
 
@@ -69,46 +69,13 @@ export class CarRepository {
     return findDoc;
   }
 
-  async search(
-    text: string,
-    limit: number = 10,
-    page: number = 1,
-    projection?: MongoProjection,
-  ): Promise<{ data: MongoEntity<Car>[]; total: number }> {
-    const skip = (page - 1) * limit;
-    const findQuery = {
-      $or: [{ 'name.en': { $regex: text, $options: 'i' } }],
-    };
-
-    const totalCars = await this.carModel.countDocuments(findQuery);
-
-    const query = this.carModel.find(findQuery).limit(limit).skip(skip);
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const cars = await query.lean();
-
-    return {
-      data: cars,
-      total: totalCars,
-    };
-  }
-
   async findAll(
-    limit: number = 10,
-    page: number = 1,
+    all: boolean = false,
     projection?: MongoProjection,
-  ): Promise<{
-    data: MongoEntity<Car>[];
-    total: number;
-  }> {
-    const skip = (page - 1) * limit;
-
-    const totalCars = await this.carModel.countDocuments({});
-
-    const query = this.carModel.find({}).limit(limit).skip(skip);
+  ): Promise<MongoEntity<Car>[]> {
+    const query = all
+      ? this.carModel.find({})
+      : this.carModel.find({ status: CarStatus.ACTIVE });
 
     if (projection) {
       query.select(projection);
@@ -116,9 +83,6 @@ export class CarRepository {
 
     const cars = await query.lean();
 
-    return {
-      data: cars,
-      total: totalCars,
-    };
+    return cars;
   }
 }

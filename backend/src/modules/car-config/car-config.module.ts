@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { CarConfigService } from './car-config.service';
 import { CarConfigController } from './car-config.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -14,7 +14,7 @@ import { RedisModule } from '../redis/redis.module';
         schema: CarConfigSchema,
       },
     ]),
-    RedisModule,
+    forwardRef(() => RedisModule),
   ],
   controllers: [CarConfigController],
   providers: [CarConfigService, CarConfigRepository],

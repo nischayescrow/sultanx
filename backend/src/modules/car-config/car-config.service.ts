@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -18,6 +20,7 @@ import { CarConfig, CarConfigDocument } from './schema/car-config.schema';
 export class CarConfigService {
   constructor(
     private readonly carConfigRepo: CarConfigRepository,
+    @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
   ) {}
 
@@ -40,10 +43,6 @@ export class CarConfigService {
       }
 
       const findDoc = await this.carConfigRepo.findById(id, projection);
-
-      if (!findDoc) {
-        throw new NotFoundException('Car config do not found!');
-      }
 
       if (!projection) {
         //Store data in redis for 4 hr
@@ -77,10 +76,6 @@ export class CarConfigService {
 
       const findDoc = await this.carConfigRepo.findByUserId(userId, projection);
 
-      if (!findDoc) {
-        throw new NotFoundException('Car config do not found!');
-      }
-
       if (!projection) {
         //Store data in redis for 4 hr
         await this.redisService.set(`carConfigData:user:${userId}`, findDoc);
@@ -95,6 +90,18 @@ export class CarConfigService {
 
   async create(createCarConfigDto: CreateCarConfigDto) {
     try {
+      const findUserConfigs = await this.findByUserId(
+        createCarConfigDto.userId,
+      );
+
+      const isExist = findUserConfigs.data.map(
+        (doc) => doc.assetId === createCarConfigDto.assetId,
+      );
+
+      if (isExist && isExist.length > 0) {
+        return;
+      }
+
       const created = await this.carConfigRepo.create(createCarConfigDto);
 
       return created;
@@ -109,13 +116,10 @@ export class CarConfigService {
     updateCarConfigDto: UpdateCarConfigDto,
   ): Promise<CarConfigDocument> {
     try {
-      //   await this.findById(id);
-
-      const updated = await this.carConfigRepo.update(id, updateCarConfigDto);
-
-      if (!updated) {
-        throw new NotFoundException('Error occured while updating Car config!');
-      }
+      const updated = await this.carConfigRepo.updateById(
+        id,
+        updateCarConfigDto,
+      );
 
       //remove data from redis
       await this.redisService.del(`carConfigData:${id}`);
@@ -129,16 +133,11 @@ export class CarConfigService {
 
   async deleteById(id: string): Promise<CarConfigDocument> {
     try {
-      //   const findTrnx = await this.findById(id);
-
-      const deleted = await this.carConfigRepo.delete(id);
-
-      if (!deleted) {
-        throw new NotFoundException('Error occured while deleting Car config!');
-      }
+      const deleted = await this.carConfigRepo.deleteById(id);
 
       //remove data from redis
       await this.redisService.del(`carConfigData:${id}`);
+      await this.redisService.del(`carConfigData:user:${deleted.userId}`);
 
       return deleted;
     } catch (error) {
@@ -147,21 +146,11 @@ export class CarConfigService {
     }
   }
 
-  async deleteByUserId(userId: string): Promise<{ status: boolean }> {
+  async deleteByUserId(userId: string): Promise<{ ok: boolean }> {
     try {
-      const findConfigs = await this.carConfigRepo.findByUserId(userId);
+      await this.carConfigRepo.deleteByUserId(userId);
 
-      if (!findConfigs || findConfigs.length < 1) {
-        return { status: true };
-      }
-
-      await Promise.all(
-        findConfigs.map(async (config) => {
-          await this.deleteById(String(config._id));
-        }),
-      );
-
-      return { status: true };
+      return { ok: true };
     } catch (error) {
       console.log(error);
       throw error;
