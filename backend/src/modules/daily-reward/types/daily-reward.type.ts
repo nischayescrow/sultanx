@@ -82,17 +82,17 @@ export type UserDailyBmpRewardsType = Omit<
 >;
 
 export interface BmpRewardPayloadType {
-  bmp_title_text: LocalizedTextType;
-  bmp_amt_text: LocalizedTextType;
-  bumper_reward_ids?: Types.ObjectId[];
+  bmpTitleText: LocalizedTextType;
+  bmpAmtText: LocalizedTextType;
+  bumperRewardIds?: Types.ObjectId[];
 }
 
 export interface RewardDayPayloadType {
   date: Date;
-  reward_ids: string[];
-  bumper_reward?: BmpRewardPayloadType;
-  reward_title_text: LocalizedTextType;
-  reward_amt_text: LocalizedTextType;
+  rewardIds: string[];
+  bumperReward?: BmpRewardPayloadType;
+  rewardTitleText: LocalizedTextType;
+  rewardAmtText: LocalizedTextType;
 }
 
 export interface CreateDailyRewardPayloadDto {

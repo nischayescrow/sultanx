@@ -96,38 +96,43 @@ export class LeaderboardService {
   }
 
   async createUserLeaderBoards(userId: string) {
-    const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
+    try {
+      const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
 
-    const gameModes = await this.gameModeService.findAll(
-      undefined,
-      undefined,
-      true,
-      userId,
-      { _id: 1 },
-    );
+      const gameModes = await this.gameModeService.findAll(
+        undefined,
+        undefined,
+        true,
+        userId,
+        { _id: 1 },
+      );
 
-    const gameModeIds =
-      gameModes && gameModes.data.length > 0
-        ? gameModes.data.map((md) => md.id)
-        : [];
+      const gameModeIds =
+        gameModes && gameModes.data.length > 0
+          ? gameModes.data.map((md) => md.id)
+          : [];
 
-    // console.log('gameModes: ', gameModes);
+      // console.log('gameModes: ', gameModes);
 
-    const totalModes = ['global', ...gameModeIds];
+      const totalModes = ['global', ...gameModeIds];
 
-    await Promise.all(
-      totalModes.map(async (md) => {
-        await Promise.all(
-          PERIODS.map(async (prd) => {
-            await this.create({
-              userId,
-              gameMode: md === 'global' ? undefined : md,
-              period: prd,
-            });
-          }),
-        );
-      }),
-    );
+      await Promise.all(
+        totalModes.map(async (md) => {
+          await Promise.all(
+            PERIODS.map(async (prd) => {
+              await this.create({
+                userId,
+                gameMode: md === 'global' ? undefined : md,
+                period: prd,
+              });
+            }),
+          );
+        }),
+      );
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async updateById(id: string, updateLeaderboardDto: UpdateLeaderboardDto) {
@@ -151,49 +156,55 @@ export class LeaderboardService {
     userId: string,
     data: Omit<UpdateLeaderboardDto, 'userId'>,
   ) {
-    const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
+    try {
+      const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
 
-    // console.log('findUser: ', findUser);
+      // console.log('findUser: ', findUser);
 
-    const gameMode = await this.gameModeService.findById(
-      String(data.gameMode),
-      undefined,
-      { _id: 1 },
-    );
+      const gameMode = await this.gameModeService.findById(
+        String(data.gameMode),
+        undefined,
+        { _id: 1 },
+      );
 
-    const userGlobalLeaderBoars: MongoEntity<Leaderboard>[] = await Promise.all(
-      PERIODS.map(async (prd) => {
-        const leaderBoard = await this.findByUserId(userId, prd);
-        return leaderBoard;
-      }),
-    );
-
-    const userModeLeaderBoars: MongoEntity<Leaderboard>[] = await Promise.all(
-      PERIODS.map(async (prd) => {
-        const leaderBoard = await this.findByUserId(
-          userId,
-          prd,
-          String(gameMode.data._id),
+      const userGlobalLeaderBoars: MongoEntity<Leaderboard>[] =
+        await Promise.all(
+          PERIODS.map(async (prd) => {
+            const leaderBoard = await this.findByUserId(userId, prd);
+            return leaderBoard;
+          }),
         );
 
-        return leaderBoard;
-      }),
-    );
+      const userModeLeaderBoars: MongoEntity<Leaderboard>[] = await Promise.all(
+        PERIODS.map(async (prd) => {
+          const leaderBoard = await this.findByUserId(
+            userId,
+            prd,
+            String(gameMode.data._id),
+          );
 
-    const totalBoards: MongoEntity<Leaderboard>[] = [
-      ...userGlobalLeaderBoars,
-      ...userModeLeaderBoars,
-    ];
+          return leaderBoard;
+        }),
+      );
 
-    await Promise.all(
-      totalBoards.map(async (brd) => {
-        await this.updateById(String(brd._id), {
-          totalDriftScore:
-            (brd.totalDriftScore ?? 0) + (data.totalDriftScore ?? 0),
-          totalXp: (brd.totalXp ?? 0) + (data.totalXp ?? 0),
-        });
-      }),
-    );
+      const totalBoards: MongoEntity<Leaderboard>[] = [
+        ...userGlobalLeaderBoars,
+        ...userModeLeaderBoars,
+      ];
+
+      await Promise.all(
+        totalBoards.map(async (brd) => {
+          await this.updateById(String(brd._id), {
+            totalDriftScore:
+              (brd.totalDriftScore ?? 0) + (data.totalDriftScore ?? 0),
+            totalXp: (brd.totalXp ?? 0) + (data.totalXp ?? 0),
+          });
+        }),
+      );
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async deleteById(id: string) {
@@ -238,98 +249,120 @@ export class LeaderboardService {
   async getLeaderboard(
     mode: string | null,
     period: LeaderboardPeriod,
-    limit: number,
-    page: number,
+    limit: number = 50,
+    page: number = 1,
     user_id: string,
     projection?: MongoProjection,
   ) {
-    const leaderBoard = await this.leaderboardRepo.getLeaderboard(
-      mode ?? null,
-      period,
-      limit,
-      page,
-      projection,
-    );
-
-    if (!leaderBoard || leaderBoard.data.length <= 0) {
-      throw new NotFoundException('Leaderboard has no records!');
-    }
-
-    if (leaderBoard && leaderBoard.data.length > 0) {
-      const result: (Partial<LeaderBaordResDoc> | null)[] = await Promise.all(
-        leaderBoard.data.map(async (doc, inx: number) => {
-          const findUser = await this.userService.findByIdFullDoc(
-            String(doc.userId),
-            true,
-          );
-
-          if (!findUser) {
-            return null;
-          }
-
-          const response: Partial<LeaderBaordResDoc> = {
-            id: String(doc._id),
-            rank: (page - 1) * limit + inx + 1,
-            user_id: String(doc.userId),
-            first_name: findUser.firstName,
-            last_name: findUser.lastName,
-            auth_id: String(findUser.authId),
-            picture: findUser.picture,
-            avatar_id: findUser.avatarId,
-            totalDriftScore: doc.totalDriftScore,
-            totalXp: doc.totalXp,
-            matchesPlayed: doc.matchesPlayed,
-            wins: doc.wins,
-            leaderboardScore: doc.leaderboardScore,
-          };
-
-          return removeUndefined<Partial<LeaderBaordResDoc>>(response);
-        }),
-      );
-
-      const data: Partial<LeaderBaordResDoc>[] = result.filter(
-        (rs) => rs !== null,
-      );
-
-      // Get user own rank info
-      const user = await this.leaderboardRepo.getUserRank(
-        user_id,
+    try {
+      const leaderBoard = await this.leaderboardRepo.getLeaderboard(
         mode ?? null,
         period,
-      );
-
-      // console.log('leaderboard-user: ', user);
-
-      return {
-        total: leaderBoard.total,
-        user: {
-          rank: user.rank,
-          totalDriftScore: user.totalDriftScore,
-          totalXp: user.totalXp,
-          leaderboardScore: user.leaderboardScore,
-        },
-        data,
         limit,
         page,
-      };
+        projection,
+      );
+
+      if (!leaderBoard || leaderBoard.data.length <= 0) {
+        return {
+          total: leaderBoard.total,
+          user: {},
+          data: [],
+          limit,
+          page,
+        };
+      }
+
+      if (leaderBoard && leaderBoard.data.length > 0) {
+        const result: (Partial<LeaderBaordResDoc> | null)[] = await Promise.all(
+          leaderBoard.data.map(async (doc, inx: number) => {
+            const findUser = await this.userService.findByIdFullDoc(
+              String(doc.userId),
+              true,
+            );
+
+            if (!findUser) {
+              return null;
+            }
+
+            const response: Partial<LeaderBaordResDoc> = {
+              id: String(doc._id),
+              rank: (page - 1) * limit + inx + 1,
+              user_id: String(doc.userId),
+              first_name: findUser.firstName,
+              last_name: findUser.lastName,
+              auth_id: String(findUser.authId),
+              picture: findUser.picture,
+              avatar_id: findUser.avatarId,
+              totalDriftScore: doc.totalDriftScore,
+              totalXp: doc.totalXp,
+              matchesPlayed: doc.matchesPlayed,
+              wins: doc.wins,
+              leaderboardScore: doc.leaderboardScore,
+            };
+
+            return removeUndefined<Partial<LeaderBaordResDoc>>(response);
+          }),
+        );
+
+        const data: Partial<LeaderBaordResDoc>[] = result.filter(
+          (rs) => rs !== null,
+        );
+
+        // Get user own rank info
+        const user = await this.leaderboardRepo.getUserRank(
+          user_id,
+          mode ?? null,
+          period,
+        );
+
+        // console.log('leaderboard-user: ', user);
+
+        return {
+          total: leaderBoard.total,
+          user: {
+            rank: user.rank,
+            totalDriftScore: user.totalDriftScore,
+            totalXp: user.totalXp,
+            leaderboardScore: user.leaderboardScore,
+          },
+          data,
+          limit,
+          page,
+        };
+      }
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
   }
 
   async resetAllLeaderboards(period: LeaderboardPeriod) {
-    await this.leaderboardRepo.resetBoardsByPeriod(period);
+    try {
+      await this.leaderboardRepo.resetBoardsByPeriod(period);
+      return { ok: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async seedLeaderboard() {
-    const findUsers = await this.userService.findAll({ _id: 1 });
+    try {
+      const findUsers = await this.userService.findAll({ _id: 1 });
 
-    if (findUsers && findUsers.length > 0) {
-      await Promise.all(
-        findUsers.map(async (usr) => {
-          await this.createUserLeaderBoards(String(usr._id));
-        }),
-      );
+      if (findUsers && findUsers.length > 0) {
+        await Promise.all(
+          findUsers.map(async (usr) => {
+            await this.createUserLeaderBoards(String(usr._id));
+          }),
+        );
+      }
+
+      return { ok: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
-
-    return { ok: true };
   }
 }

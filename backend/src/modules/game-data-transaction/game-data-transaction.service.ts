@@ -75,11 +75,15 @@ export class GameDataTrxnService {
       );
 
       if (
-        findInvetory[OwnAssetFieldName[createGameDataTrxnDto.assetType]].some(
-          (ast: PlayerAsset) =>
-            ast.assetType === createGameDataTrxnDto.assetType &&
-            ast.assetId === createGameDataTrxnDto.assetId,
-        )
+        OwnAssetFieldName[createGameDataTrxnDto.assetType]
+          ? findInvetory[
+              OwnAssetFieldName[createGameDataTrxnDto.assetType]
+            ].some(
+              (ast: PlayerAsset) =>
+                ast.assetType === createGameDataTrxnDto.assetType &&
+                ast.assetId === createGameDataTrxnDto.assetId,
+            )
+          : false
       ) {
         throw new BadRequestException('User already own Asset!!');
       }

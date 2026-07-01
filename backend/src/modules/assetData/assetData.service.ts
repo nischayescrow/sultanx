@@ -24,7 +24,7 @@ export class AssetDataService {
       if (!projection) {
         //Get data from redis if exist
         const getDataFromRedis = await this.redisService.get(
-          `assetData:${id}:lang${lang}`,
+          `assetData:${id}:lang:${lang}`,
         );
 
         if (getDataFromRedis) {
@@ -46,7 +46,7 @@ export class AssetDataService {
 
       if (!projection) {
         //Store data in redis for 4 hr
-        await this.redisService.set(`assetData:${id}:lang${lang}`, data);
+        await this.redisService.set(`assetData:${id}:lang:${lang}`, data);
       }
 
       return {

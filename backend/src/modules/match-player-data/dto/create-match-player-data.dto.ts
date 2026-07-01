@@ -1,6 +1,5 @@
 import {
   IsBoolean,
-  IsDate,
   IsEnum,
   IsNotEmpty,
   IsNumber,

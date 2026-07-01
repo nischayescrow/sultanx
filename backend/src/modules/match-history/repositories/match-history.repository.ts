@@ -6,7 +6,6 @@ import {
   MatchHistoryDocument,
   MatchStatus,
 } from '../schemas/match-history.schema';
-import { CreateMatchHistoryDto } from '../dto/create-match-history.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { MatchHistoryPayload } from '../types/match-history.types';
 

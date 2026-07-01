@@ -8,7 +8,9 @@ export class DailyRewardTaskService {
 
   @Cron('0 0 * * *', { timeZone: 'Asia/Riyadh' })
   async updateUserDailyRewardProgress() {
-    console.log('User Daily reward progress updated!!');
+    console.log(
+      '<============== User Daily reward progress update! ==============>',
+    );
     await this.rewardProgressService.resetAllUserDailyReward();
   }
 }

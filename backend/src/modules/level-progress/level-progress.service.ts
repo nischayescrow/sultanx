@@ -235,7 +235,7 @@ export class LevelProgressService {
       findUser.levelTarget +
       Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.level));
 
-    return await this.userService.updateById(String(findUser._id), {
+    return await this.userService.updateByIdDefault(String(findUser._id), {
       level: findUser.level + 1,
       levelTarget: NEXT_TARGET,
     });

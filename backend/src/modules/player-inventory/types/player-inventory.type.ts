@@ -7,6 +7,12 @@ export interface PlayerAssetLocalized {
   assetName: string;
 }
 
+export interface PlayerCarData {
+  assetId: number;
+  eqpDecals: number[];
+  eqpRims: number | null;
+}
+
 export interface EquippedBadgesType {
   1?: PlayerAsset;
   2?: PlayerAsset;
@@ -61,8 +67,8 @@ export interface PlayerInvetoryByUser {
   owned_titles: Record<number, string>[] | [];
   equipped_badges: EquippedBadgesResType | null;
   owned_badges: Record<number, string>[] | [];
-  equipped_car: number | null;
-  owned_cars: number[] | [];
+  equipped_car: PlayerCarData | null;
+  owned_cars: PlayerCarData[];
 }
 
 export interface PlayerInventoryFullDoc {}

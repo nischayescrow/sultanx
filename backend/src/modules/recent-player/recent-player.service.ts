@@ -258,11 +258,7 @@ export class RecentPlayerService {
       const getUserFriends =
         await this.friendReqService.getAllFriendIds(userId);
 
-      const isFriend = getUserFriends.filter(
-        (frn) => frn === createRecentPlayerDto.recentPlayerId,
-      );
-
-      if (isFriend && isFriend.length > 0) {
+      if (getUserFriends.includes(createRecentPlayerDto.recentPlayerId)) {
         console.log('Recent Player is friend');
         return;
       }
@@ -307,8 +303,8 @@ export class RecentPlayerService {
       }
 
       await this.recentPlayerRepo.create({
-        userId,
         ...createRecentPlayerDto,
+        userId,
       });
 
       //remove data from redis
@@ -387,5 +383,7 @@ export class RecentPlayerService {
         }),
       );
     }
+
+    return { ok: true };
   }
 }

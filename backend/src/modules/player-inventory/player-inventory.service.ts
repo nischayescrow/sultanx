@@ -9,11 +9,10 @@ import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { Types } from 'mongoose';
 import {
-  PlayerAssetLocalized,
   PlayerInventoryDocType,
   PlayerInvetoryByUser,
 } from './types/player-inventory.type';
-import { removeUndefined, toDotNotation } from '@/utils/helperFunctions';
+import { removeUndefined } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
 import {
   EquippedBadges,
@@ -35,7 +34,7 @@ import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { LocalizedText } from '../localization/schema/localizedText.schema';
+import { CarConfigService } from '../car-config/car-config.service';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -52,6 +51,7 @@ export class PlayerInventoryService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
+    private readonly carConfigService: CarConfigService,
   ) {}
 
   //CRUD apis
@@ -366,9 +366,39 @@ export class PlayerInventoryService {
         projection,
       );
 
+      const carConfigs = await this.carConfigService.findByUserId(id);
+
+      const eqpCarData = findInvetory?.eqpCar
+        ? carConfigs.data.filter(
+            (config) => config.assetId === findInvetory?.eqpCar?.assetId,
+          )
+        : undefined;
+
+      const ownCarData =
+        findInvetory?.ownCars !== undefined
+          ? findInvetory.ownCars.length < 1
+            ? []
+            : findInvetory.ownCars?.map((car) => {
+                const findConfig = carConfigs.data.filter(
+                  (config) => config.assetId === car.assetId,
+                );
+
+                return {
+                  assetId: findConfig[0].assetId,
+                  eqpDecals:
+                    findConfig[0].eqpDecals.length > 1
+                      ? findConfig[0].eqpDecals.map((dcl) => dcl.assetId)
+                      : [],
+                  eqpRims: findConfig[0].eqpRims
+                    ? findConfig[0].eqpRims.assetId
+                    : 0,
+                };
+              })
+          : undefined;
+
       let data: Partial<PlayerInvetoryByUser> = {
         equipped_avatarFrame: findInvetory?.eqpAvatarFrame?.assetId,
-        owned_avatarFrame: findInvetory?.ownAvatarFrames.map(
+        owned_avatarFrame: findInvetory?.ownAvatarFrames?.map(
           (ast) => ast.assetId,
         ),
         equipped_character: findInvetory?.eqpCharacter?.assetId,
@@ -415,8 +445,19 @@ export class PlayerInventoryService {
             userLang,
           ) as string,
         })),
-        equipped_car: findInvetory?.eqpCar.assetId,
-        owned_cars: findInvetory?.ownCars?.map((ast) => ast.assetId),
+        equipped_car: eqpCarData
+          ? {
+              assetId: eqpCarData[0].assetId,
+              eqpDecals:
+                eqpCarData[0].eqpDecals.length > 1
+                  ? eqpCarData[0].eqpDecals.map((dcl) => dcl.assetId)
+                  : [],
+              eqpRims: eqpCarData[0].eqpRims
+                ? eqpCarData[0].eqpRims.assetId
+                : 0,
+            }
+          : eqpCarData,
+        owned_cars: ownCarData,
       };
 
       data = removeUndefined(data);
@@ -493,34 +534,7 @@ export class PlayerInventoryService {
 
       const findInvetory = await this.playerInvetoryRepo.findByUserId(user_id);
 
-      Object.entries(updateDto).map(([key, val]) => {
-        if (key === 'equipped_badges') {
-          Object.entries(val).map(([subKey, subVal]) => {
-            if (!subVal) updatePlayerInventoryDto[key][subKey] = null;
-            else {
-              const findAsset: PlayerAsset | undefined = findInvetory[
-                OwnedAssetField[key]
-              ].find((ast: PlayerAsset) => ast.assetId === subVal);
-
-              if (!findAsset) {
-                throw new BadRequestException('User do not own the asset');
-              }
-
-              updatePlayerInventoryDto[key][subKey] = findAsset;
-            }
-          });
-        } else {
-          const findAsset: PlayerAsset | undefined = findInvetory[
-            OwnedAssetField[key]
-          ].find((ast: PlayerAsset) => ast.assetId === val);
-
-          if (!findAsset) {
-            throw new BadRequestException('User do not own the asset');
-          }
-
-          updatePlayerInventoryDto[key] = findAsset;
-        }
-      });
+     
 
       await this.playerInvetoryRepo.update(
         String(findInvetory._id),

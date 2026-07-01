@@ -354,7 +354,7 @@ export class MatchPlayerDataService {
       // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
 
       //<========== Update user live_status ==========>
-      await this.userService.updateById(userId, {
+      await this.userService.updateByIdDefault(userId, {
         liveStatus: UserLiveStatus.ONLINE,
       });
 
@@ -383,7 +383,6 @@ export class MatchPlayerDataService {
           updateMatchHistoryDto.drift_score > 0)
       ) {
         //<==================== Update user profile ====================>
-        // console.log('Updating the user profile...');
         await this.userService.updateById(userId, {
           totalXp: (findUser.totalXp ?? 0) + (updateMatchHistoryDto.xp ?? 0),
           totalCoins:
@@ -394,7 +393,6 @@ export class MatchPlayerDataService {
         });
 
         //<==================== Update leaderboards ====================>
-        // console.log('Updating the user leaderboard...');
         await this.leaderboardService.updateUserLeaderBoards(userId, {
           gameMode: String(findMatch.gameMode),
           totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
@@ -403,7 +401,6 @@ export class MatchPlayerDataService {
       }
 
       //<========== Add all other players as recent players who has not finished the race till now ==========>
-      // console.log('Updating the user recent players...');
       const players = await this.matchPlayerDataRepo.findByMatchId(
         String(findMatch._id),
       );

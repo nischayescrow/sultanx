@@ -1,4 +1,10 @@
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsObject,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { RecentActivityType } from '../schemas/recent-player.schema';
 import { PartialType } from '@nestjs/mapped-types';
 
@@ -13,9 +19,10 @@ export class CreateRecentPlayerDto {
 
   @IsNotEmpty()
   @IsEnum(RecentActivityType)
-  recentActivity: number;
+  recentActivity: RecentActivityType;
 
   @IsOptional()
+  @IsObject()
   metaData?: Record<string, any>;
 }
 

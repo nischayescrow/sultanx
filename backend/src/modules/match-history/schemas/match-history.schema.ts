@@ -2,9 +2,8 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum MatchStatus {
-  OPEN = 0,
-  CLOSED = 1,
-  ABORTED = 2,
+  CLOSED = 0,
+  OPEN = 1,
 }
 
 export enum DoNotFinishReason {
@@ -47,3 +46,5 @@ export class MatchHistory extends Document {
 export type MatchHistoryDocument = HydratedDocument<MatchHistory>;
 
 export const MatchHistorySchema = SchemaFactory.createForClass(MatchHistory);
+
+MatchHistorySchema.index({ roomId: 1, status: 1 });

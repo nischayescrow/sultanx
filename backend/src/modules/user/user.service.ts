@@ -537,6 +537,31 @@ export class UserService {
     }
   }
 
+  async updateByIdDefault(id: string, updateUserDto: UpdateUserDto) {
+    try {
+      if (updateUserDto.password) {
+        updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
+      }
+
+      let updated = await this.userRepo.update(id, updateUserDto);
+
+      if (!updated) {
+        throw new InternalServerErrorException(
+          'Error occured while updating user!',
+        );
+      }
+
+      //remove data from redis
+      await this.redisService.delPattern(`userData:${id}:*`);
+      await this.redisService.delPattern(`userData:${id}:full:*`);
+
+      return updated;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async deleteById(id: string) {
     try {
       const findUser = await this.findByIdFullDoc(id, true, undefined, {

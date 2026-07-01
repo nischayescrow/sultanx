@@ -19,8 +19,8 @@ export class LeaderboardController {
   @HttpCode(HttpStatus.OK)
   getLeaderboardTable(
     @Req() req: Request,
-    @Query('limit') limit: number,
-    @Query('page') page: number,
+    @Query('limit') limit: number = 50,
+    @Query('page') page: number = 1,
     @Query('filter') filter: LeaderboardPeriod = LeaderboardPeriod.ALL_TIME,
     @Query('mode') mode?: string,
   ) {
@@ -40,5 +40,10 @@ export class LeaderboardController {
   @Get('seed')
   async seedLeaderBoard() {
     return await this.leaderboardService.seedLeaderboard();
+  }
+
+  @Get('reset')
+  async resetLeaderBoard(@Query('period') period: LeaderboardPeriod) {
+    return await this.leaderboardService.resetAllLeaderboards(period);
   }
 }

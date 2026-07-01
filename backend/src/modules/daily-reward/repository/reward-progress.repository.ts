@@ -82,8 +82,6 @@ export class RewardProgressRepository {
     id: string,
     data: UpdateRewardProgressDto,
   ): Promise<RewardProgressDocument> {
-    // const updatedData = toDotNotation(data);
-
     const updatedRewardHistory =
       await this.rewardProgressModel.findByIdAndUpdate(
         id,
@@ -98,12 +96,21 @@ export class RewardProgressRepository {
         'Error occured while updating Reward Progress',
       );
     }
-    // console.log('updatedRewardHistory: ', updatedRewardHistory);
 
     return updatedRewardHistory;
   }
 
-  async delete(id: string): Promise<RewardProgressDocument | null> {
-    return await this.rewardProgressModel.findByIdAndDelete(id);
+  async delete(id: string): Promise<RewardProgressDocument> {
+    const deleted = await this.rewardProgressModel.findByIdAndDelete(id, {
+      returnDocument: 'after',
+    });
+
+    if (!deleted) {
+      throw new InternalServerErrorException(
+        'Error occured while deleting Reward Progress',
+      );
+    }
+
+    return deleted;
   }
 }

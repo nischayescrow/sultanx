@@ -13,6 +13,7 @@ import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { CarConfigModule } from '../car-config/car-config.module';
 
 @Module({
   imports: [
@@ -25,6 +26,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     forwardRef(() => RedisModule),
     forwardRef(() => LocalizationModule),
     forwardRef(() => GameSettingModule),
+    CarConfigModule,
   ],
   controllers: [PlayerInventoryController],
   providers: [PlayerInventoryService, PlayerInventoryRepository],

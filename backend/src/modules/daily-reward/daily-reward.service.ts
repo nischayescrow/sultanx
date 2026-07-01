@@ -146,10 +146,8 @@ export class DailyRewardService {
         }
       }
 
-      // console.log('getActiveCycle-findById', findDoc);
-
       if (!findDoc) {
-        throw new NotFoundException('Daily rewards do not found!');
+        throw new NotFoundException('Daily reward active cycle do not found!');
       }
 
       let rewards: RewardDay[] = [];
@@ -164,7 +162,9 @@ export class DailyRewardService {
         }
       }
 
-      // console.log('filtered-rewards', rewards);
+      if (rewards.length < 7) {
+        throw new BadRequestException('No active daily reward cycle found!!');
+      }
 
       const RewardDayDocs: RewardDayResDoc[] = await Promise.all(
         rewards.map(async (rwd) => {
@@ -225,10 +225,10 @@ export class DailyRewardService {
 
   async getNextCycle() {
     try {
-      const findDoc = await this.dailyRewardRepo.findAll();
-      const currentCycle = findDoc.filter((cyc) => cyc.isActive === true);
+      const findDocs = await this.dailyRewardRepo.findAll();
+      const currentCycle = findDocs.filter((cyc) => cyc.isActive === true);
 
-      const nextCycles = findDoc.filter(
+      const nextCycles = findDocs.filter(
         (cyc) => cyc.startDate.getTime() > currentCycle[0].endDate.getTime(),
       );
 
@@ -319,21 +319,21 @@ export class DailyRewardService {
           updateDailyRewardDto.rewards.map(async (rwd, inx) => {
             const rewardDay: RewardDayPayloadType = {
               date: GetUTCDate(rwd.date),
-              reward_ids: findDoc.rewards[inx].rewardIds.map((rid) =>
+              rewardIds: findDoc.rewards[inx].rewardIds.map((rid) =>
                 String(rid),
               ),
-              reward_title_text: findDoc.rewards[inx].rewardTitleText,
-              reward_amt_text: findDoc.rewards[inx].rewardAmtText,
+              rewardTitleText: findDoc.rewards[inx].rewardTitleText,
+              rewardAmtText: findDoc.rewards[inx].rewardAmtText,
             };
 
             if (
               findDoc.rewards[inx].bumperReward &&
               findDoc.rewards[inx].bumperReward.bumperRewardIds
             ) {
-              rewardDay.bumper_reward = {
-                bmp_amt_text: findDoc.rewards[inx].bumperReward.bmpAmtText,
-                bmp_title_text: findDoc.rewards[inx].bumperReward.bmpTitleText,
-                bumper_reward_ids:
+              rewardDay.bumperReward = {
+                bmpAmtText: findDoc.rewards[inx].bumperReward.bmpAmtText,
+                bmpTitleText: findDoc.rewards[inx].bumperReward.bmpTitleText,
+                bumperRewardIds:
                   findDoc.rewards[inx].bumperReward.bumperRewardIds,
               };
             }

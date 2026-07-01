@@ -43,7 +43,7 @@ export class DailyRewardRepository {
 
   async getActiveOne(
     projection?: MongoProjection,
-  ): Promise<DailyRewardDocument | null> {
+  ): Promise<DailyRewardDocument> {
     const query = this.dailyRewardModel.findOne({
       isActive: true,
     });
@@ -55,7 +55,7 @@ export class DailyRewardRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new NotFoundException('Daily reward do not found!');
+      throw new NotFoundException('Daily reward active cycle do not found!');
     }
 
     return findDoc;

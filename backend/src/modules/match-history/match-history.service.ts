@@ -27,6 +27,7 @@ import { UserLiveStatus } from '../user/schemas/user.schema';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { FrontEndUpdateMatchDto } from './dto/front-end-update-match-history.dto';
 
 @Injectable()
 export class MatchHistoryService {
@@ -124,11 +125,18 @@ export class MatchHistoryService {
   async create(user_id: string, createMatchHistoryDto: CreateMatchHistoryDto) {
     try {
       let createdMatch: MatchHistoryDocument | null = null;
+      let findmatch: MongoEntity<MatchHistory> | null = null;
 
       // Duplication match with same room id
-      const findmatch = await this.matchHistoryRepo.findByRoomId(
-        createMatchHistoryDto.room_id,
-      );
+      try {
+        findmatch = await this.findByRoomId(createMatchHistoryDto.room_id);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        } else {
+          findmatch = null;
+        }
+      }
 
       if (!findmatch) {
         // Game mode validation
@@ -163,31 +171,38 @@ export class MatchHistoryService {
 
       const matchId = findmatch
         ? String(findmatch._id)
-        : (createdMatch?.id as string);
+        : createdMatch
+          ? createdMatch.id
+          : undefined;
+
+      if (!matchId)
+        throw new InternalServerErrorException(
+          'Error occured while creating match!',
+        );
 
       //Add the players match data with default values
-      await this.matchPlayerDataService.create(user_id, {
-        match_id: matchId,
-        room_type: createMatchHistoryDto.room_type,
-        isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
-        is_master: false,
-        position: 0,
-        stayTop2: false,
-        photoSnaps: false,
-        microChlWon: 0,
-        finished: false,
-        finish_time_ms: 0,
-        dnf_reason: 0,
-        xp: 0,
-        coins: 0,
-        drift_score: 0,
-        top_speed: 0,
-        nitro_usage: 0,
-        crashes: 0,
-      });
+      // await this.matchPlayerDataService.create(user_id, {
+      //   match_id: matchId,
+      //   room_type: createMatchHistoryDto.room_type,
+      //   isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
+      //   is_master: false,
+      //   position: 0,
+      //   stayTop2: false,
+      //   photoSnaps: false,
+      //   microChlWon: 0,
+      //   finished: false,
+      //   finish_time_ms: 0,
+      //   dnf_reason: 0,
+      //   xp: 0,
+      //   coins: 0,
+      //   drift_score: 0,
+      //   top_speed: 0,
+      //   nitro_usage: 0,
+      //   crashes: 0,
+      // });
 
       // update user live_status
-      await this.userService.updateById(user_id, {
+      await this.userService.updateByIdDefault(user_id, {
         liveStatus: UserLiveStatus.IN_GAME,
       });
 
@@ -201,7 +216,40 @@ export class MatchHistoryService {
     }
   }
 
-  async updateById(id: string, updateMatchHistoryDto: UpdateMatchHistoryDto) {
+  async updateById(id: string, updateMatchHistoryDto: FrontEndUpdateMatchDto) {
+    // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
+    try {
+      const updated = await this.matchHistoryRepo.update(id, {
+        status: updateMatchHistoryDto.status ?? undefined,
+        endedAt: updateMatchHistoryDto.ended_at
+          ? new Date(updateMatchHistoryDto.ended_at)
+          : undefined,
+      });
+
+      if (!updated) {
+        throw new NotFoundException(
+          'Error occured while updating match history!',
+        );
+      }
+
+      //remove data in redis
+      await this.redisService.del(`matchHistoryData:${updated._id}`);
+      await this.redisService.del(`matchHistoryData:room:${updated.roomId}`);
+
+      return {
+        status: true,
+        message: 'Match history updated successfully',
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateByIdDefault(
+    id: string,
+    updateMatchHistoryDto: UpdateMatchHistoryDto,
+  ) {
     // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
     try {
       const findMatch = await this.findById(id);
@@ -234,10 +282,7 @@ export class MatchHistoryService {
         );
       }
 
-      if (
-        updateMatchHistoryDto.status !== undefined &&
-        updateMatchHistoryDto.status >= 0
-      ) {
+      if (updateMatchHistoryDto.status !== undefined) {
         findMatch.status = updateMatchHistoryDto.status;
       }
 
@@ -249,7 +294,7 @@ export class MatchHistoryService {
         findMatch.endedAt = new Date(updateMatchHistoryDto.ended_at);
       }
 
-      await this.matchHistoryRepo.update(id, {
+      const updated = await this.matchHistoryRepo.update(id, {
         roomId: findMatch.roomId,
         gameMode: findMatch.gameMode,
         status: findMatch.status,
@@ -257,16 +302,19 @@ export class MatchHistoryService {
         endedAt: findMatch.endedAt,
       });
 
+      if (!updated) {
+        throw new NotFoundException(
+          'Error occured while updating match history!',
+        );
+      }
+
       //remove data in redis
       await this.redisService.del(`matchHistoryData:${findMatch._id}`);
 
       //remove data in redis
       await this.redisService.del(`matchHistoryData:room:${findMatch.roomId}`);
 
-      return {
-        status: true,
-        message: 'Match history updated successfully',
-      };
+      return updated;
     } catch (error) {
       console.log(error);
       throw error;
