@@ -495,7 +495,7 @@ export class AuthService {
     try {
       await this.redisService.del(`sessions:${user_id}`);
 
-      await this.userService.updateByIdDefault(user_id, {
+      await this.userService.updateById(user_id, {
         liveStatus: UserLiveStatus.OFFLINE,
       });
 

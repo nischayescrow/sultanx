@@ -245,7 +245,7 @@ export class PlayerlevelService {
     await Promise.all(
       findUsers.map(async (usr) => {
         const userLevel = await this.findPlayerLevel(usr.totalXp);
-        await this.userService.updateByIdDefault(String(usr._id), {
+        await this.userService.updateById(String(usr._id), {
           level: userLevel.level,
           levelTarget: userLevel.data.requiredXp,
         });

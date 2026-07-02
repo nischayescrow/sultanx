@@ -273,8 +273,8 @@ export class UserService {
         equipped_nameFrame: userInventory?.eqpNameFrame?.assetId ?? 0,
         equipped_title: userInventory?.eqpTitle
           ? {
-              [userInventory?.eqpTitle.assetId]:
-                userInventory?.eqpTitle.assetName,
+              [userInventory?.eqpTitle.assetId]: userInventory?.eqpTitle
+                .assetName as string,
             }
           : NoTitleRes,
         equipped_badges: {
@@ -460,12 +460,11 @@ export class UserService {
     }
   }
 
-  async updateById(id: string, updateUserDto: UpdateUserDto) {
+  async updateById(
+    id: string,
+    updateUserDto: UpdateUserDto,
+  ): Promise<UserDocument> {
     try {
-      const findUser = await this.findByIdFullDoc(id, true);
-
-      const userLang = await this.gameSettingService.getUserLang(id);
-
       if (updateUserDto.password) {
         updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
       }
@@ -483,13 +482,22 @@ export class UserService {
       await this.redisService.delPattern(`userData:${id}:full:*`);
 
       // Update user level
-      if (
-        updateUserDto.totalXp !== undefined &&
-        updateUserDto.totalXp > 0 &&
-        updateUserDto.totalXp !== findUser.totalXp
-      ) {
-        return await this.levelProgressService.updatePlayerLevel(id);
+      if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
+        await this.levelProgressService.updatePlayerLevel(id);
       }
+
+      return updated;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateUserProfile(id: string, updateUserDto: UpdateUserDto) {
+    try {
+      const userLang = await this.gameSettingService.getUserLang(id);
+
+      let updated = await this.updateById(id, updateUserDto);
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
         updated.level - 1,
@@ -531,31 +539,6 @@ export class UserService {
         message: 'User updated successfully',
         data,
       };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async updateByIdDefault(id: string, updateUserDto: UpdateUserDto) {
-    try {
-      if (updateUserDto.password) {
-        updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
-      }
-
-      let updated = await this.userRepo.update(id, updateUserDto);
-
-      if (!updated) {
-        throw new InternalServerErrorException(
-          'Error occured while updating user!',
-        );
-      }
-
-      //remove data from redis
-      await this.redisService.delPattern(`userData:${id}:*`);
-      await this.redisService.delPattern(`userData:${id}:full:*`);
-
-      return updated;
     } catch (error) {
       console.log(error);
       throw error;

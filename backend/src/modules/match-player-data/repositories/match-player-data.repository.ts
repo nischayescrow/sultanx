@@ -78,7 +78,7 @@ export class MatchPlayerDataRepository {
         {
           $lookup: {
             from: 'match-history',
-            localField: 'match_id',
+            localField: 'matchId',
             foreignField: '_id',
             as: 'mt',
           },
@@ -184,10 +184,12 @@ export class MatchPlayerDataRepository {
     matchId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchPlayerData>> {
-    const query = this.matchPlayerDataModel.findOne({
-      userId,
-      matchId,
-    });
+    const query = this.matchPlayerDataModel
+      .findOne({
+        userId,
+        matchId,
+      })
+      .sort({ createdAt: -1 });
 
     if (projection) {
       query.select(projection);

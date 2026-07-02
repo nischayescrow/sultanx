@@ -9,6 +9,7 @@ import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { Types } from 'mongoose';
 import {
+  PlayerAssetLocalized,
   PlayerInventoryDocType,
   PlayerInvetoryByUser,
 } from './types/player-inventory.type';
@@ -16,7 +17,6 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
 import {
   EquippedBadges,
-  OwnedAssetField,
   PlayerAsset,
   PlayerInventory,
 } from './schema/player-inventory.schema';
@@ -25,16 +25,15 @@ import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto co
 import { GameDataService } from '../gameData/gameData.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
-import {
-  LocalizationService,
-  localizeFields,
-} from '../localization/localization.service';
+import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfigService } from '../car-config/car-config.service';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
+import { LocalizedTextType } from '../localization/types/localized.type';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -91,6 +90,22 @@ export class PlayerInventoryService {
       throw error;
     }
   }
+
+  getLocalizedAssetInfo = (
+    ast: PlayerAsset,
+    lang: Language,
+  ): PlayerAssetLocalized => {
+    let response: PlayerAssetLocalized = {
+      assetType: ast.assetType,
+      assetId: ast.assetId,
+    };
+
+    if (ast.assetName) {
+      response.assetName = this.localService.translate(ast.assetName, lang);
+    }
+
+    return response;
+  };
 
   async findByUserIdFullDoc(
     id: string,
@@ -237,43 +252,16 @@ export class PlayerInventoryService {
         if (val === null) data[key] = null;
 
         if (Array.isArray(val)) {
-          data[key] = val.map((ast) => ({
-            assetType: ast.assetType,
-            assetId: ast.assetId,
-            assetName: this.localService.translate(ast.assetName, userLang),
-          }));
+          data[key] = val.map((ast) =>
+            this.getLocalizedAssetInfo(ast, userLang),
+          );
         } else if (val instanceof PlayerAsset) {
-          data[key] = {
-            assetType: val.assetType,
-            assetId: val.assetId,
-            assetName: this.localService.translate(val.assetName, userLang),
-          };
+          data[key] = this.getLocalizedAssetInfo(val, userLang);
         } else if (val instanceof EquippedBadges) {
           data[key] = {
-            1: {
-              assetType: val[1].assetType,
-              assetId: val[1].assetId,
-              assetName: this.localService.translate(
-                val[1].assetName,
-                userLang,
-              ),
-            },
-            2: {
-              assetType: val[2].assetType,
-              assetId: val[2].assetId,
-              assetName: this.localService.translate(
-                val[2].assetName,
-                userLang,
-              ),
-            },
-            3: {
-              assetType: val[3].assetType,
-              assetId: val[3].assetId,
-              assetName: this.localService.translate(
-                val[3].assetName,
-                userLang,
-              ),
-            },
+            1: this.getLocalizedAssetInfo(val[1], userLang),
+            2: this.getLocalizedAssetInfo(val[2], userLang),
+            3: this.getLocalizedAssetInfo(val[3], userLang),
           };
         }
       });
@@ -413,13 +401,15 @@ export class PlayerInventoryService {
               : {
                   [findInvetory?.eqpTitle?.assetId]:
                     this.localService.translate(
-                      findInvetory?.eqpTitle?.assetName,
+                      findInvetory?.eqpTitle?.assetName as LocalizedTextType,
                       userLang,
-                    ) ?? 'NULL',
+                    ),
                 },
         owned_titles: findInvetory?.ownTitles?.map((ast) => ({
-          [ast.assetId]:
-            this.localService.translate(ast.assetName, userLang) ?? 'NULL',
+          [ast.assetId]: this.localService.translate(
+            ast.assetName as LocalizedTextType,
+            userLang,
+          ),
         })),
         equipped_badges:
           findInvetory?.eqpBadges === undefined
@@ -431,7 +421,7 @@ export class PlayerInventoryService {
                     val
                       ? {
                           [val.assetId]: this.localService.translate(
-                            val.assetName,
+                            val.assetName as LocalizedTextType,
                             userLang,
                           ) as string,
                         }
@@ -441,7 +431,7 @@ export class PlayerInventoryService {
               ),
         owned_badges: findInvetory?.ownBadges?.map((ast) => ({
           [ast.assetId]: this.localService.translate(
-            ast.assetName,
+            ast.assetName as LocalizedTextType,
             userLang,
           ) as string,
         })),
@@ -533,8 +523,6 @@ export class PlayerInventoryService {
       // console.log('updateDto: ', updateDto);
 
       const findInvetory = await this.playerInvetoryRepo.findByUserId(user_id);
-
-     
 
       await this.playerInvetoryRepo.update(
         String(findInvetory._id),

@@ -1,6 +1,5 @@
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -39,9 +38,9 @@ export class PlayerAsset {
 
   @Prop({
     type: LocalizedText,
-    required: true,
+    required: false,
   })
-  assetName: LocalizedText;
+  assetName?: LocalizedText;
 }
 
 @Schema({ _id: false, timestamps: false })
@@ -109,6 +108,15 @@ export class PlayerInventory {
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownCars: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownDecals: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownRims: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownCarSkins: PlayerAsset[];
 
   createdAt: Date;
   updatedAt: Date;

@@ -181,30 +181,36 @@ export class MatchHistoryService {
         );
 
       //Add the players match data with default values
-      // await this.matchPlayerDataService.create(user_id, {
-      //   match_id: matchId,
-      //   room_type: createMatchHistoryDto.room_type,
-      //   isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
-      //   is_master: false,
-      //   position: 0,
-      //   stayTop2: false,
-      //   photoSnaps: false,
-      //   microChlWon: 0,
-      //   finished: false,
-      //   finish_time_ms: 0,
-      //   dnf_reason: 0,
-      //   xp: 0,
-      //   coins: 0,
-      //   drift_score: 0,
-      //   top_speed: 0,
-      //   nitro_usage: 0,
-      //   crashes: 0,
-      // });
+      const createdPlyData = await this.matchPlayerDataService.create(user_id, {
+        match_id: matchId,
+        room_type: createMatchHistoryDto.room_type,
+        isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
+        is_master: false,
+        position: 0,
+        stayTop2: false,
+        photoSnaps: false,
+        microChlWon: 0,
+        finished: false,
+        finish_time_ms: 0,
+        dnf_reason: 0,
+        xp: 0,
+        coins: 0,
+        drift_score: 0,
+        top_speed: 0,
+        nitro_usage: 0,
+        crashes: 0,
+      });
 
       // update user live_status
-      await this.userService.updateByIdDefault(user_id, {
+      await this.userService.updateById(user_id, {
         liveStatus: UserLiveStatus.IN_GAME,
       });
+
+      //store user current match id
+      await this.redisService.set(
+        `userCurrentMatch:${user_id}:${matchId}`,
+        createdPlyData.id,
+      );
 
       return {
         message: 'Match created successfully',

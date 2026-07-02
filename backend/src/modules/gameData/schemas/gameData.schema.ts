@@ -7,6 +7,23 @@ export enum GameDataSource {
   REWARD_SYSTEM = 2,
 }
 
+@Schema({ _id: false })
+export class GameMetaData {
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Car',
+    default: undefined,
+  })
+  carRefId?: Types.ObjectId;
+
+  @Prop({
+    type: [SchemaTypes.ObjectId],
+    ref: 'AssetData',
+    default: undefined,
+  })
+  decalRefIds?: Types.ObjectId[];
+}
+
 @Schema({
   collection: 'gameData',
   timestamps: true,
@@ -29,6 +46,9 @@ export class GameData {
 
   @Prop({ type: Date, default: null })
   expiresAt: Date;
+
+  @Prop({ type: GameMetaData, default: {} })
+  metaData: GameMetaData;
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;

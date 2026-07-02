@@ -11,6 +11,7 @@ import { UserService } from '../user/user.service';
 import {
   MatchDataHistoryGameMode,
   MatchPlayerData,
+  MatchPlayerDataDocument,
   RoomType,
 } from './schemas/match-players-data.schema';
 import {
@@ -35,6 +36,7 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { UpdateUserDto } from '../user/dto/create-user.dto';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -133,6 +135,8 @@ export class MatchPlayerDataService {
         page,
       );
 
+      console.log('findMatchs: ', findMatchs);
+
       if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
         return { data: [], total: 0, page, limit };
       }
@@ -145,10 +149,10 @@ export class MatchPlayerDataService {
             return {
               id: String(mt._id),
               match_id: String(mt.matchId),
-              mode_name: (await this.localService.translate(
+              mode_name: this.localService.translate(
                 findGameMode.name,
                 userLang,
-              )) as string,
+              ) as string,
               drift_score: mt.driftScore,
               xp: mt.xp,
               coins: mt.coins,
@@ -241,9 +245,7 @@ export class MatchPlayerDataService {
   async create(
     userId: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
-  ) {
-    // console.log(`Player data received:${userId}: `, createMatchPlayerDataDto);
-
+  ): Promise<MatchPlayerDataDocument> {
     try {
       const findMatch = await this.matchHistoryService.findById(
         createMatchPlayerDataDto.match_id,
@@ -275,7 +277,9 @@ export class MatchPlayerDataService {
         crashes: createMatchPlayerDataDto.crashes,
       };
 
-      await this.matchPlayerDataRepo.create(removeUndefined(payload));
+      const created = await this.matchPlayerDataRepo.create(
+        removeUndefined(payload),
+      );
 
       //remove data in redis
       await this.redisService.del(
@@ -284,9 +288,7 @@ export class MatchPlayerDataService {
 
       await this.redisService.del(`matchScoreBoardData:match:${findMatch._id}`);
 
-      return {
-        message: 'Player data added successfully',
-      };
+      return created;
     } catch (error) {
       console.log(error);
       throw error;
@@ -295,7 +297,7 @@ export class MatchPlayerDataService {
 
   async updateById(
     id: string,
-    updateMatchHistoryDto: UpdateMatchPlayerDataDto,
+    updateMatchHistoryDto: Partial<MatchDataPayloadType>,
   ): Promise<{
     status: boolean;
     userAchieved: CompletedAchmDoc[] | undefined;
@@ -316,11 +318,6 @@ export class MatchPlayerDataService {
       //<========== Updating the Achievements ==========>
       const userAchievement =
         await this.achmProgressService.updateAchievement(updatedMatchData);
-
-      //<========== Updating Player Rank ==========>
-      // await this.playerRankService.updatePlayerRank(
-      //   String(findPlayerData.data.user_id),
-      // );
 
       //remove data in redis
       await this.redisService.del(`matchPlayersData:${id}`);
@@ -346,19 +343,12 @@ export class MatchPlayerDataService {
     }
   }
 
-  async updateByUserIdAndMatchId(
+  async addPlayerMatchData(
     userId: string,
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
   ) {
     try {
-      // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
-
-      //<========== Update user live_status ==========>
-      await this.userService.updateByIdDefault(userId, {
-        liveStatus: UserLiveStatus.ONLINE,
-      });
-
-      const findUser = await this.userService.findByIdFullDoc(userId, true);
+      const findUser = await this.userService.findByIdFullDoc(userId);
 
       if (!updateMatchHistoryDto.match_id) {
         throw new BadRequestException('Match id required!');
@@ -366,38 +356,79 @@ export class MatchPlayerDataService {
 
       const findMatch = await this.matchHistoryService.findById(
         updateMatchHistoryDto.match_id,
-        { _id: 1, gameMode: 1 },
       );
 
-      const findPlayer = await this.matchPlayerDataRepo.findByUserIdAndMatchId(
-        userId,
-        updateMatchHistoryDto.match_id,
+      let findMatchDataDocId = await this.redisService.get(
+        `userCurrentMatch:${userId}`,
       );
 
+      if (findMatchDataDocId) {
+        findMatchDataDocId = JSON.parse(findMatchDataDocId) as string;
+      } else {
+        const findPlyMatchDataDoc =
+          await this.matchPlayerDataRepo.findByUserIdAndMatchId(
+            userId,
+            String(findMatch._id),
+            { _id: 1 },
+          );
+
+        findMatchDataDocId = String(findPlyMatchDataDoc._id);
+      }
+
+      // <==================== Update match data document ===================>
+      let payload: Partial<MatchDataPayloadType> = {
+        userId: userId,
+        matchId: updateMatchHistoryDto.match_id,
+        roomType: updateMatchHistoryDto.room_type,
+        isPrivateRoom: updateMatchHistoryDto.isPrivateRoom,
+        isMaster: updateMatchHistoryDto.is_master,
+        carId: updateMatchHistoryDto.car_id,
+        position: updateMatchHistoryDto.position,
+        stayTop2: updateMatchHistoryDto.stayTop2,
+        photoSnaps: updateMatchHistoryDto.photoSnaps,
+        microChlWon: updateMatchHistoryDto.microChlWon,
+        finished: updateMatchHistoryDto.finished,
+        finishTimeSec: updateMatchHistoryDto.finish_time_ms,
+        dnfReason: updateMatchHistoryDto.dnf_reason,
+        xp: updateMatchHistoryDto.xp,
+        coins: updateMatchHistoryDto.coins,
+        driftScore: updateMatchHistoryDto.drift_score,
+        topSpeed: updateMatchHistoryDto.top_speed,
+        nitroUsage: updateMatchHistoryDto.nitro_usage,
+        crashes: updateMatchHistoryDto.crashes,
+      };
+
+      payload = removeUndefined(payload);
+
+      await this.updateById(findMatchDataDocId, payload);
+
+      //<==================== Update user profile ====================>
       if (
-        (updateMatchHistoryDto.xp !== undefined &&
-          updateMatchHistoryDto.xp > 0) ||
-        (updateMatchHistoryDto.coins !== undefined &&
-          updateMatchHistoryDto.coins > 0) ||
-        (updateMatchHistoryDto.drift_score !== undefined &&
-          updateMatchHistoryDto.drift_score > 0)
+        (payload.xp && payload.xp > 0) ||
+        (payload.coins && payload.coins > 0) ||
+        (payload.driftScore && payload.driftScore > 0)
       ) {
-        //<==================== Update user profile ====================>
-        await this.userService.updateById(userId, {
-          totalXp: (findUser.totalXp ?? 0) + (updateMatchHistoryDto.xp ?? 0),
-          totalCoins:
-            (findUser.totalCoins ?? 0) + (updateMatchHistoryDto.coins ?? 0),
-          totalDriftScore:
-            (findUser.totalDriftScore ?? 0) +
-            (updateMatchHistoryDto.drift_score ?? 0),
-        });
+        const userPayload: UpdateUserDto = {
+          totalXp: payload.xp ? findUser.totalXp + payload.xp : undefined,
+          totalCoins: payload.coins
+            ? findUser.totalCoins + payload.coins
+            : undefined,
+          totalDriftScore: payload.driftScore
+            ? findUser.totalDriftScore + payload.driftScore
+            : undefined,
+          liveStatus: UserLiveStatus.ONLINE,
+        };
 
-        //<==================== Update leaderboards ====================>
-        await this.leaderboardService.updateUserLeaderBoards(userId, {
-          gameMode: String(findMatch.gameMode),
-          totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
-          totalXp: updateMatchHistoryDto.xp ?? 0,
-        });
+        await this.userService.updateById(userId, removeUndefined(userPayload));
+
+        if (payload.driftScore || payload.xp) {
+          //<==================== Update leaderboards ====================>
+          await this.leaderboardService.updateUserLeaderBoards(userId, {
+            gameMode: String(findMatch.gameMode),
+            totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
+            totalXp: updateMatchHistoryDto.xp ?? 0,
+          });
+        }
       }
 
       //<========== Add all other players as recent players who has not finished the race till now ==========>
@@ -425,10 +456,12 @@ export class MatchPlayerDataService {
         }
       }
 
-      return await this.updateById(
-        String(findPlayer._id),
-        updateMatchHistoryDto,
+      //remove user current match id from redis
+      await this.redisService.del(
+        `userCurrentMatch:${userId}:${findMatch._id}`,
       );
+
+      return { ok: true };
     } catch (error) {
       console.log(error);
       throw error;
@@ -493,7 +526,7 @@ export class MatchPlayerDataService {
     await Promise.all(
       findAll.map(async (mtc) => {
         await this.updateById(String(mtc._id), {
-          finish_time_ms: Math.floor(Math.random() * 1000),
+          finishTimeSec: Math.floor(Math.random() * 1000),
         });
       }),
     );

@@ -20,10 +20,10 @@ export class PlayerAssetDto {
   @IsNumber()
   assetId: number;
 
-  @IsNotEmpty()
+  @IsOptional()
   @ValidateNested()
   @Type(() => CreateLocalizedTextDto)
-  assetName: CreateLocalizedTextDto;
+  assetName?: CreateLocalizedTextDto;
 }
 
 export class EquippedBadgesDto {
@@ -107,6 +107,16 @@ export class CreatePlayerInventoryDto {
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
   ownCars?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownDecals?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownRims?: PlayerAssetDto[];
 }
 
 export class UpdatePlayerInventoryDto extends PartialType(

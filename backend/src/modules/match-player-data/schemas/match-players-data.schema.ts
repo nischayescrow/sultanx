@@ -36,6 +36,7 @@ export class MatchPlayerData {
     type: SchemaTypes.ObjectId,
     ref: 'MatchHistory',
     required: true,
+    index: true,
   })
   matchId: Types.ObjectId;
 
@@ -133,3 +134,6 @@ export type MatchPlayerDataDocument = HydratedDocument<MatchPlayerData>;
 
 export const MatchPlayerDataSchema =
   SchemaFactory.createForClass(MatchPlayerData);
+
+MatchPlayerDataSchema.index({ userId: 1, matchId: 1 });
+MatchPlayerDataSchema.index({ userId: 1, roomType: 1 });

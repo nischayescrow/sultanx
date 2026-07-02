@@ -4,7 +4,7 @@ import { EquippedBadges, PlayerAsset } from '../schema/player-inventory.schema';
 export interface PlayerAssetLocalized {
   assetType: AssetType;
   assetId: number;
-  assetName: string;
+  assetName?: string;
 }
 
 export interface PlayerCarData {
@@ -39,6 +39,8 @@ export interface PlayerInventoryDocType {
   ownBadges: PlayerAssetLocalized[];
   eqpCar: PlayerAssetLocalized | null;
   ownCars: PlayerAssetLocalized[];
+  ownDecals: PlayerAssetLocalized[];
+  ownRims: PlayerAssetLocalized[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -48,27 +50,21 @@ export type PlayerAssets = Omit<
   'id' | 'userId' | 'createAt' | 'updatedAt'
 >;
 
-export type PlayerEquippedAssets = {
-  eqpAvatarFrame: PlayerAsset | null;
-  eqpCharacter: PlayerAsset | null;
-  eqpNameFrame: PlayerAsset | null;
-  eqpTitle: PlayerAsset | null;
-  eqpBadges: EquippedBadges | null;
-};
-
 export interface PlayerInvetoryByUser {
   equipped_avatarFrame: number | null;
-  owned_avatarFrame: number[] | [];
+  owned_avatarFrame: number[];
   equipped_character: number | null;
-  owned_character: number[] | [];
+  owned_character: number[];
   equipped_nameFrame: number | null;
-  owned_nameFrame: number[] | [];
+  owned_nameFrame: number[];
   equipped_title: Record<number, string> | null;
-  owned_titles: Record<number, string>[] | [];
+  owned_titles: Record<number, string>[];
   equipped_badges: EquippedBadgesResType | null;
-  owned_badges: Record<number, string>[] | [];
+  owned_badges: Record<number, string>[];
   equipped_car: PlayerCarData | null;
   owned_cars: PlayerCarData[];
+  ownDecals: number[];
+  ownRims: number[];
 }
 
 export interface PlayerInventoryFullDoc {}

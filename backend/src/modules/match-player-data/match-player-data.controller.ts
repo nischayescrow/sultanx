@@ -83,7 +83,7 @@ export class MatchPlayerDataController {
 
   @Patch('update')
   @HttpCode(HttpStatus.OK)
-  updateById(
+  addPlayerMatchData(
     @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
     @Req() req: Request,
   ) {
@@ -91,7 +91,7 @@ export class MatchPlayerDataController {
       throw new UnauthorizedException();
     }
 
-    return this.matchPlayerDataService.updateByUserIdAndMatchId(
+    return this.matchPlayerDataService.addPlayerMatchData(
       req.user,
       updateMatchPlayerDataDto,
     );

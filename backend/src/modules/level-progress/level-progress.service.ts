@@ -220,7 +220,7 @@ export class LevelProgressService {
     // create reward history transaction
     const rewardTrxn = await this.gameDataTrxnService.create(payload);
 
-    const createdLevelUpTrxn = await this.create({
+    await this.create({
       userId: String(findUser._id),
       prevLevel: findUser.level,
       currentLevel: findUser.level + 1,
@@ -235,7 +235,7 @@ export class LevelProgressService {
       findUser.levelTarget +
       Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.level));
 
-    return await this.userService.updateByIdDefault(String(findUser._id), {
+    await this.userService.updateById(String(findUser._id), {
       level: findUser.level + 1,
       levelTarget: NEXT_TARGET,
     });

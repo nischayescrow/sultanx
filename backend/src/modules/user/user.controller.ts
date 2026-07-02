@@ -55,8 +55,8 @@ export class UserController {
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateById(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.userService.updateById(id.trim(), updateUserDto);
+  updateUserProfile(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
+    return this.userService.updateUserProfile(id.trim(), updateUserDto);
   }
 
   @Delete('delete/me')
