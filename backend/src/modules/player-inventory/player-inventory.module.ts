@@ -14,6 +14,7 @@ import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CarConfigModule } from '../car-config/car-config.module';
+import { AssetDataModule } from '../assetData/assetData.module';
 
 @Module({
   imports: [
@@ -23,6 +24,7 @@ import { CarConfigModule } from '../car-config/car-config.module';
     forwardRef(() => UserModule),
     forwardRef(() => GameDataTrxnModule),
     forwardRef(() => GameDataModule),
+    forwardRef(() => AssetDataModule),
     forwardRef(() => RedisModule),
     forwardRef(() => LocalizationModule),
     forwardRef(() => GameSettingModule),

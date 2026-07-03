@@ -21,6 +21,7 @@ export enum AssetType {
   'CAR_MODEL' = 'car_model',
   'CAR_SKIN' = 'car_skin',
   'DECAL' = 'decal',
+  'DECAL_PACK' = 'decal_pack',
   'RIM' = 'rim',
   'DRIFT_TRAIL' = 'drift_trail',
   'ENGINE_SOUND_PACK' = 'engine_sound_pack',

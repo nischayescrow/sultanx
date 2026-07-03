@@ -117,6 +117,11 @@ export class CreatePlayerInventoryDto {
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
   ownRims?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownCarSkins?: PlayerAssetDto[];
 }
 
 export class UpdatePlayerInventoryDto extends PartialType(

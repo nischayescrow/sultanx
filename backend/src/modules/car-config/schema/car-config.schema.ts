@@ -21,11 +21,14 @@ export class CarConfig {
   })
   assetId: number;
 
-  @Prop({ type: [PlayerAsset], required: false, default: [] })
-  eqpDecals: PlayerAsset[];
+  @Prop({ type: [Number], required: false, default: [] })
+  eqpDecals: number[];
 
-  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
-  eqpRims: PlayerAsset;
+  @Prop({ type: Number, required: false, default: 0 })
+  eqpRims: number;
+
+  @Prop({ type: Number, required: false, default: 0 })
+  eqpCarSkins: number;
 
   createdAt?: Date;
   updatedAt?: Date;

@@ -3,6 +3,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
@@ -10,6 +11,8 @@ import { PlayerInventoryRepository } from './repository/player-inventory.reposit
 import { Types } from 'mongoose';
 import {
   PlayerAssetLocalized,
+  PlayerCarData,
+  PlayerCarSkinData,
   PlayerInventoryDocType,
   PlayerInvetoryByUser,
 } from './types/player-inventory.type';
@@ -17,8 +20,10 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
 import {
   EquippedBadges,
+  OwnAssetFieldName,
   PlayerAsset,
   PlayerInventory,
+  PlayerInventoryDocument,
 } from './schema/player-inventory.schema';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto copy';
@@ -32,8 +37,9 @@ import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-tra
 import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfigService } from '../car-config/car-config.service';
-import { LocalizedText } from '../localization/schema/localizedText.schema';
 import { LocalizedTextType } from '../localization/types/localized.type';
+import { AssetDataService } from '../assetData/assetData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -43,6 +49,8 @@ export class PlayerInventoryService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => GameDataTrxnService))
     private readonly gameDataTrxnService: GameDataTrxnService,
+    @Inject(forwardRef(() => AssetDataService))
+    private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
     @Inject(forwardRef(() => RedisService))
@@ -136,112 +144,6 @@ export class PlayerInventoryService {
         id,
         projection,
       );
-
-      // let data: Partial<PlayerInventoryDocType> = {
-      //   eqpAvatarFrame: findInvetory.eqpAvatarFrame
-      //     ? {
-      //         assetType: findInvetory.eqpAvatarFrame.assetType,
-      //         assetId: findInvetory.eqpAvatarFrame.assetId,
-      //       }
-      //     : findInvetory.eqpAvatarFrame === null
-      //       ? null
-      //       : undefined,
-      //   ownAvatarFrames: findInvetory.ownAvatarFrames
-      //     ? findInvetory.ownAvatarFrames.map((ast) => ({
-      //         assetType: ast.assetType,
-      //         assetId: ast.assetId,
-      //       }))
-      //     : undefined,
-      //   eqpCharacter: findInvetory.eqpCharacter
-      //     ? {
-      //         assetType: findInvetory.eqpCharacter.assetType,
-      //         assetId: findInvetory.eqpCharacter.assetId,
-      //       }
-      //     : findInvetory.eqpCharacter === null
-      //       ? null
-      //       : undefined,
-      //   ownCharacters: findInvetory.ownCharacters
-      //     ? findInvetory.ownCharacters.map((ast) => ({
-      //         assetType: ast.assetType,
-      //         assetId: ast.assetId,
-      //       }))
-      //     : undefined,
-      //   eqpNameFrame: findInvetory.eqpNameFrame
-      //     ? {
-      //         ...findInvetory.eqpNameFrame,
-      //         assetName: this.localService.translate(
-      //           findInvetory.eqpNameFrame.assetName,
-      //           userLang,
-      //         ),
-      //       }
-      //     : findInvetory.eqpNameFrame === null
-      //       ? null
-      //       : undefined,
-      //   ownNameFrames: findInvetory.ownNameFrames
-      //     ? findInvetory.ownNameFrames.map((ast) => ({
-      //         ...ast,
-      //         assetName: this.localService.translate(ast.assetName, userLang),
-      //       }))
-      //     : undefined,
-      //   eqpTitle: findInvetory.eqpTitle
-      //     ? {
-      //         ...findInvetory.eqpTitle,
-      //         assetName: this.localService.translate(
-      //           findInvetory.eqpTitle.assetName,
-      //           userLang,
-      //         ),
-      //       }
-      //     : findInvetory.eqpTitle === null
-      //       ? null
-      //       : undefined,
-      //   ownTitles: findInvetory.ownTitles
-      //     ? findInvetory.ownTitles.map((ast) => ({
-      //         ...ast,
-      //         assetName: this.localService.translate(ast.assetName, userLang),
-      //       }))
-      //     : undefined,
-      //   eqpBadges: findInvetory?.eqpBadges
-      //     ? Object.fromEntries(
-      //         Object.entries(findInvetory.eqpBadges).map(
-      //           ([key, val]: [key: string, val: PlayerAsset]) => [
-      //             key,
-      //             val
-      //               ? {
-      //                   ...val,
-      //                   assetName: this.localService.translate(
-      //                     val.assetName,
-      //                     userLang,
-      //                   ),
-      //                 }
-      //               : null,
-      //           ],
-      //         ),
-      //       )
-      //     : undefined,
-      //   ownBadges: findInvetory.ownBadges
-      //     ? findInvetory.ownBadges.map((ast) => ({
-      //         ...ast,
-      //         assetName: this.localService.translate(ast.assetName, userLang),
-      //       }))
-      //     : undefined,
-      //   eqpCar: findInvetory.eqpCar
-      //     ? {
-      //         ...findInvetory.eqpCar,
-      //         assetName: this.localService.translate(
-      //           findInvetory.eqpCar.assetName,
-      //           userLang,
-      //         ),
-      //       }
-      //     : findInvetory.eqpCar === null
-      //       ? null
-      //       : undefined,
-      //   ownCars: findInvetory.ownCars
-      //     ? findInvetory.ownCars.map((ast) => ({
-      //         ...ast,
-      //         assetName: this.localService.translate(ast.assetName, userLang),
-      //       }))
-      //     : undefined,
-      // };
 
       let data: Partial<PlayerInventoryDocType> = {};
 
@@ -356,13 +258,7 @@ export class PlayerInventoryService {
 
       const carConfigs = await this.carConfigService.findByUserId(id);
 
-      const eqpCarData = findInvetory?.eqpCar
-        ? carConfigs.data.filter(
-            (config) => config.assetId === findInvetory?.eqpCar?.assetId,
-          )
-        : undefined;
-
-      const ownCarData =
+      const ownCarData: PlayerCarData[] | undefined =
         findInvetory?.ownCars !== undefined
           ? findInvetory.ownCars.length < 1
             ? []
@@ -375,13 +271,45 @@ export class PlayerInventoryService {
                   assetId: findConfig[0].assetId,
                   eqpDecals:
                     findConfig[0].eqpDecals.length > 1
-                      ? findConfig[0].eqpDecals.map((dcl) => dcl.assetId)
+                      ? findConfig[0].eqpDecals
                       : [],
-                  eqpRims: findConfig[0].eqpRims
-                    ? findConfig[0].eqpRims.assetId
+                  eqpRims: findConfig[0].eqpRims ? findConfig[0].eqpRims : 0,
+                  eqpCarSkins: findConfig[0].eqpCarSkins
+                    ? findConfig[0].eqpCarSkins
                     : 0,
                 };
               })
+          : undefined;
+
+      const eqpCarData: PlayerCarData[] | undefined =
+        findInvetory?.eqpCar && ownCarData
+          ? ownCarData.filter(
+              (config) => config.assetId === findInvetory?.eqpCar?.assetId,
+            )
+          : undefined;
+
+      const ownCarSkinData: PlayerCarSkinData[] | undefined =
+        findInvetory?.ownCarSkins !== undefined
+          ? findInvetory.ownCarSkins.length < 1
+            ? []
+            : await Promise.all(
+                findInvetory.ownCarSkins.map(async (skin) => {
+                  const findAssetData =
+                    await this.assetDataService.findByTypeAndId(
+                      skin.assetType,
+                      skin.assetId,
+                      userLang,
+                      { assetId: 1 },
+                    );
+
+                  console.log('findAssetData: ', findAssetData);
+
+                  return {
+                    carAssetId: findAssetData.assetId,
+                    assetId: skin.assetId,
+                  };
+                }),
+              )
           : undefined;
 
       let data: Partial<PlayerInvetoryByUser> = {
@@ -435,19 +363,14 @@ export class PlayerInventoryService {
             userLang,
           ) as string,
         })),
-        equipped_car: eqpCarData
-          ? {
-              assetId: eqpCarData[0].assetId,
-              eqpDecals:
-                eqpCarData[0].eqpDecals.length > 1
-                  ? eqpCarData[0].eqpDecals.map((dcl) => dcl.assetId)
-                  : [],
-              eqpRims: eqpCarData[0].eqpRims
-                ? eqpCarData[0].eqpRims.assetId
-                : 0,
-            }
-          : eqpCarData,
+        equipped_car: eqpCarData ? eqpCarData[0] : undefined,
         owned_cars: ownCarData,
+        ownDecals:
+          findInvetory?.ownDecals.length > 0
+            ? findInvetory?.ownDecals?.map((ast) => ast.assetId)
+            : [],
+        ownRims: findInvetory?.ownRims?.map((ast) => ast.assetId),
+        ownCarSkins: ownCarSkinData,
       };
 
       data = removeUndefined(data);
@@ -472,7 +395,7 @@ export class PlayerInventoryService {
   async updateById(
     id: string,
     updatePlayerInventoryDto: UpdatePlayerInventoryDto,
-  ) {
+  ): Promise<PlayerInventoryDocument> {
     try {
       updatePlayerInventoryDto = removeUndefined(updatePlayerInventoryDto);
 
@@ -491,7 +414,16 @@ export class PlayerInventoryService {
         }
       }
 
-      await this.playerInvetoryRepo.update(id, updatePlayerInventoryDto);
+      const updated = await this.playerInvetoryRepo.update(
+        id,
+        updatePlayerInventoryDto,
+      );
+
+      if (!updated) {
+        throw new InternalServerErrorException(
+          'Error occured while updating inventory!',
+        );
+      }
 
       //clear data in redis
       await this.redisService.del(`playerInventoryData:${id}`);
@@ -505,9 +437,7 @@ export class PlayerInventoryService {
         `playerInventoryData:user:${findInvetory.userId}:*`,
       );
 
-      return {
-        message: 'Inventory updated successfully',
-      };
+      return updated;
     } catch (error) {
       console.log(error);
       throw error;
@@ -581,9 +511,7 @@ export class PlayerInventoryService {
     }
   }
 
-  async create(userId: string) {
-    // console.log('CreatePlayerInventoryDto: ', CreatePlayerInventoryDto);
-
+  async create(userId: string): Promise<PlayerInventoryDocument> {
     let findInvetory: MongoEntity<PlayerInventory>;
 
     try {
@@ -603,68 +531,98 @@ export class PlayerInventoryService {
         userId,
       });
 
-      // assign default asset to user as reward
+      // assign default assets to user
       const DEFAULT_ASSETS: string[] = process.env.DEFAULT_INVENTORY_ASSETS!
         ? process.env.DEFAULT_INVENTORY_ASSETS!.split(',')
         : [];
 
-      // console.log("DEFAULT_ASSETS: ", DEFAULT_ASSETS);
+      const defaultInvPayload: UpdatePlayerInventoryDto = {
+        ownAvatarFrames: [],
+        ownCharacters: [],
+        ownNameFrames: [],
+        ownTitles: [],
+        eqpBadges: {},
+        ownBadges: [],
+        ownCars: [],
+        ownDecals: [],
+        ownRims: [],
+        ownCarSkins: [],
+      };
 
-      if (DEFAULT_ASSETS.length >= 1) {
+      if (DEFAULT_ASSETS.length > 0) {
         for (let asset of DEFAULT_ASSETS) {
-          // console.log("asset: ", asset);
-
           const findData =
             await this.gameDataService.getGameAndAssetFullDoc(asset);
 
-          // console.log("findReward: ", findReward)
+          const invOwnField = OwnAssetFieldName[findData.assetData.assetType];
+          //put asset into player inventory:
+          if (Object.hasOwn(OwnAssetFieldName, findData.assetData.assetType)) {
+            defaultInvPayload[invOwnField] = [
+              ...defaultInvPayload[invOwnField],
+              findData.assetData.assetType !== AssetType.PLAYER_TITLE &&
+              findData.assetData.assetType !== AssetType.BADGE
+                ? {
+                    assetId: findData.assetData.assetId,
+                    assetType: findData.assetData.assetType,
+                    assetName: findData.assetData.assetName,
+                  }
+                : {
+                    assetId: findData.assetData.assetId,
+                    assetType: findData.assetData.assetType,
+                  },
+            ];
 
-          let trxnPayload: CreateGameDataTrxnDto = {
-            userId,
-            source: GameDataSource.DEFAULT_SYSTEM,
-            assetName: findData.assetData.assetName,
-            assetType: findData.assetData.assetType,
-            assetId: findData.assetData.assetId,
-            assetDescription:
-              findData.assetData.description !== null
-                ? findData.assetData.description
-                : undefined,
-            quantity: findData.gameData.quantity,
-            transactionType: GameDataTrxnType.CREDIT,
-            isConsumable: findData.gameData.isConsumable,
-            isTradable: findData.gameData.isTradable,
-            expiresAt: findData.gameData.expiresAt,
-          };
-
-          if (findData.assetData.currencyType !== undefined) {
-            trxnPayload.currencyType = findData.assetData.currencyType;
+            if (findData.assetData.assetType === AssetType.CAR_MODEL) {
+              await this.carConfigService.create({
+                userId,
+                assetId: findData.assetData.assetId,
+              });
+            }
           }
 
-          if (findData.assetData.rarity !== undefined) {
-            trxnPayload.rarity = findData.assetData.rarity;
-          }
+          //==================> Create Game data Trxn. <==================
+          // let trxnPayload: CreateGameDataTrxnDto = {
+          //   userId,
+          //   source: GameDataSource.DEFAULT_SYSTEM,
+          //   assetName: findData.assetData.assetName,
+          //   assetType: findData.assetData.assetType,
+          //   assetId: findData.assetData.assetId,
+          //   assetDescription:
+          //     findData.assetData.description !== null
+          //       ? findData.assetData.description
+          //       : undefined,
+          //   quantity: findData.gameData.quantity,
+          //   transactionType: GameDataTrxnType.CREDIT,
+          //   isConsumable: findData.gameData.isConsumable,
+          //   isTradable: findData.gameData.isTradable,
+          //   expiresAt: findData.gameData.expiresAt,
+          // };
 
-          await this.gameDataTrxnService.create(trxnPayload);
+          // if (findData.assetData.currencyType !== undefined) {
+          //   trxnPayload.currencyType = findData.assetData.currencyType;
+          // }
+
+          // if (findData.assetData.rarity !== undefined) {
+          //   trxnPayload.rarity = findData.assetData.rarity;
+          // }
+
+          // await this.gameDataTrxnService.create(trxnPayload);
         }
       }
 
-      const updatedInv = await this.findByUserIdMongoDoc(userId);
+      defaultInvPayload.eqpAvatarFrame = defaultInvPayload.ownAvatarFrames?.[0];
+      defaultInvPayload.eqpCharacter = defaultInvPayload.ownCharacters?.[0];
+      defaultInvPayload.eqpNameFrame = defaultInvPayload.ownNameFrames?.[0];
+      defaultInvPayload.eqpCar = defaultInvPayload.ownCars?.[0];
 
-      // console.log('findInvetory: ', findInvetory);
+      // console.log('defaultInvPayload: ', defaultInvPayload);
 
-      const playload: UpdatePlayerInventoryDto = {
-        eqpAvatarFrame: updatedInv?.ownAvatarFrames?.[0],
-        eqpCharacter: updatedInv?.ownCharacters?.[0],
-        eqpNameFrame: updatedInv?.ownNameFrames?.[0],
-        eqpCar: updatedInv?.ownCars?.[0],
-      };
+      const updated = await this.updateById(
+        createdInventory.id,
+        defaultInvPayload,
+      );
 
-      //Equipe default assetes
-      await this.updateById(createdInventory.id, playload);
-
-      // console.log('playload: ', playload);
-
-      return createdInventory;
+      return updated;
     } catch (error) {
       console.log(error);
       throw error;

@@ -19,6 +19,10 @@ export const OwnAssetFieldName: Record<string, string> = {
   player_title: 'ownTitles',
   badge: 'ownBadges',
   car_model: 'ownCars',
+  decal: 'ownDecals',
+  decal_pack: 'ownDecals',
+  rim: 'ownRims',
+  car_skin: 'ownCarSkins',
 };
 
 @Schema({ _id: false, timestamps: false })

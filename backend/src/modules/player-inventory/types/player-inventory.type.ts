@@ -10,7 +10,13 @@ export interface PlayerAssetLocalized {
 export interface PlayerCarData {
   assetId: number;
   eqpDecals: number[];
-  eqpRims: number | null;
+  eqpRims: number;
+  eqpCarSkins: number;
+}
+
+export interface PlayerCarSkinData {
+  carAssetId: number;
+  assetId: number;
 }
 
 export interface EquippedBadgesType {
@@ -41,6 +47,7 @@ export interface PlayerInventoryDocType {
   ownCars: PlayerAssetLocalized[];
   ownDecals: PlayerAssetLocalized[];
   ownRims: PlayerAssetLocalized[];
+  ownCarSkins: PlayerAssetLocalized[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -65,6 +72,7 @@ export interface PlayerInvetoryByUser {
   owned_cars: PlayerCarData[];
   ownDecals: number[];
   ownRims: number[];
+  ownCarSkins: PlayerCarSkinData[];
 }
 
 export interface PlayerInventoryFullDoc {}

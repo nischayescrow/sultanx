@@ -9,6 +9,7 @@ import { GameDataRepository } from './repositories/gameData.repository';
 import { AssetDataService } from '../assetData/assetData.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameData } from './schemas/gameData.schema';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 
 @Injectable()
 export class GameDataService {

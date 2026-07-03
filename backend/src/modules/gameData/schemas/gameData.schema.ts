@@ -59,14 +59,3 @@ export class GameData {
 
 export type GameDataDocument = HydratedDocument<GameData>;
 export const GameDataSchema = SchemaFactory.createForClass(GameData);
-
-// @Prop({ type: Number, required: false, default: undefined })
-// price: number;
-
-// @Prop({
-//   type: Number,
-//   enum: CurrencyType,
-//   required: false,
-//   default: undefined,
-// })
-// priceCurrency?: CurrencyType;

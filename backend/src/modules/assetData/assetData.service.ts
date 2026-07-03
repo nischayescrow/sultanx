@@ -5,7 +5,7 @@ import { localizeFields } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { AssetDataRepository } from './repositories/assetData.repository';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { AssetData } from './schemas/assetData.schema';
+import { AssetData, AssetType } from './schemas/assetData.schema';
 
 @Injectable()
 export class AssetDataService {
@@ -52,6 +52,32 @@ export class AssetDataService {
       return {
         data,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByTypeAndId(
+    assetType: AssetType,
+    assetId: number,
+    lang: Language = Language.ENGLISH,
+    projection?: MongoProjection,
+  ): Promise<AssetDataResDoc> {
+    try {
+      const findDoc = await this.assetDataRepo.findByTypeAndId(
+        assetType,
+        assetId,
+        projection,
+      );
+
+      const data: AssetDataResDoc = localizeFields(
+        findDoc,
+        ['assetName', 'description'],
+        lang,
+      );
+
+      return data;
     } catch (error) {
       console.log(error);
       throw error;
