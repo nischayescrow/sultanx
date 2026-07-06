@@ -3,6 +3,7 @@ import {
   IsEnum,
   IsNotEmpty,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   ValidateNested,
@@ -24,6 +25,10 @@ export class PlayerAssetDto {
   @ValidateNested()
   @Type(() => CreateLocalizedTextDto)
   assetName?: CreateLocalizedTextDto;
+
+  @IsOptional()
+  @IsObject()
+  assetMetaData?: Record<string, any>;
 }
 
 export class EquippedBadgesDto {

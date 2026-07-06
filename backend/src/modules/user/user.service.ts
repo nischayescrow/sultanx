@@ -483,7 +483,12 @@ export class UserService {
 
       // Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
-        await this.levelProgressService.updatePlayerLevel(id);
+        const updatedDoc =
+          await this.levelProgressService.updatePlayerLevel(id);
+
+        if (updatedDoc) {
+          return updatedDoc;
+        }
       }
 
       return updated;

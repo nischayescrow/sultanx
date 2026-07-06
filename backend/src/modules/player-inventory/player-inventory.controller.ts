@@ -14,7 +14,7 @@ import { PlayerInventoryService } from './player-inventory.service';
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 
 import type { Request } from 'express';
-import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto copy';
+import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 
 @Controller('inventory')
 export class PlayerInventoryController {

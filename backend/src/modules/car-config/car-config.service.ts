@@ -74,14 +74,17 @@ export class CarConfigService {
         }
       }
 
-      const findDoc = await this.carConfigRepo.findByUserId(userId, projection);
+      const findDocs = await this.carConfigRepo.findByUserId(
+        userId,
+        projection,
+      );
 
       if (!projection) {
         //Store data in redis for 4 hr
-        await this.redisService.set(`carConfigData:user:${userId}`, findDoc);
+        await this.redisService.set(`carConfigData:user:${userId}`, findDocs);
       }
 
-      return { data: findDoc };
+      return { data: findDocs };
     } catch (error) {
       console.log(error);
       throw error;
@@ -104,6 +107,10 @@ export class CarConfigService {
 
       const created = await this.carConfigRepo.create(createCarConfigDto);
 
+      await this.redisService.del(
+        `carConfigData:user:${createCarConfigDto.userId}`,
+      );
+
       return created;
     } catch (error) {
       console.log(error);
@@ -123,6 +130,39 @@ export class CarConfigService {
 
       //remove data from redis
       await this.redisService.del(`carConfigData:${id}`);
+      await this.redisService.del(`carConfigData:user:${updated.userId}`);
+
+      return updated;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateByCarAssetId(
+    userId: string,
+    carAssetId: number,
+    updateCarConfigDto: UpdateCarConfigDto,
+  ): Promise<CarConfigDocument> {
+    try {
+      const carConfigs = await this.findByUserId(userId);
+
+      const updatedConfig = carConfigs.data.find(
+        (config) => carAssetId === config.assetId,
+      );
+
+      if (!updatedConfig) {
+        throw new BadRequestException('User do not own given car!');
+      }
+
+      const updated = await this.carConfigRepo.updateById(
+        String(updatedConfig._id),
+        updateCarConfigDto,
+      );
+
+      //remove data from redis
+      await this.redisService.del(`carConfigData:${updated._id}`);
+      await this.redisService.del(`carConfigData:user:${updated.userId}`);
 
       return updated;
     } catch (error) {

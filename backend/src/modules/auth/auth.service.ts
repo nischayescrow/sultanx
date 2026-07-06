@@ -655,9 +655,8 @@ export class AuthService {
         level_target: createGuestUser.levelTarget,
         currentBase_XP: currLevel.requiredXp,
         xpFillImage_Percentage,
-        acc_status: createGuestUser.accStatus,
-        live_status: createGuestUser.liveStatus,
         tutorial_progress: createGuestUser.tutorialProgress,
+        live_status: createGuestUser.liveStatus,
       };
 
       return {

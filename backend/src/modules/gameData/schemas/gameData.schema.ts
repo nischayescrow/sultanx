@@ -17,11 +17,18 @@ export class GameMetaData {
   carRefId?: Types.ObjectId;
 
   @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'AssetData',
+    default: undefined,
+  })
+  carAssetRefId?: Types.ObjectId;
+
+  @Prop({
     type: [SchemaTypes.ObjectId],
     ref: 'AssetData',
     default: undefined,
   })
-  decalRefIds?: Types.ObjectId[];
+  decalAssetIds?: Types.ObjectId[];
 }
 
 @Schema({

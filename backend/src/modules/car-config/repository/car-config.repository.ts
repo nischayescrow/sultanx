@@ -13,11 +13,11 @@ import { toDotNotation } from '@/utils/helperFunctions';
 export class CarConfigRepository {
   constructor(
     @InjectModel(CarConfig.name)
-    private carInvetoryModel: Model<CarConfigDocument>,
+    private carConfigModel: Model<CarConfigDocument>,
   ) {}
 
   async create(data: CreateCarConfigDto): Promise<CarConfigDocument> {
-    const carInvetory = new this.carInvetoryModel(data);
+    const carInvetory = new this.carConfigModel(data);
     return await carInvetory.save();
   }
 
@@ -25,7 +25,7 @@ export class CarConfigRepository {
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<CarConfig>> {
-    const query = this.carInvetoryModel.findOne({ _id: id });
+    const query = this.carConfigModel.findOne({ _id: id });
 
     if (projection) {
       query.select(projection);
@@ -44,7 +44,7 @@ export class CarConfigRepository {
     userId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<CarConfig>[]> {
-    const query = this.carInvetoryModel.find({
+    const query = this.carConfigModel.find({
       userId,
     });
 
@@ -63,7 +63,7 @@ export class CarConfigRepository {
   ): Promise<CarConfigDocument> {
     data = toDotNotation(data);
 
-    const updated = await this.carInvetoryModel.findByIdAndUpdate(id, data, {
+    const updated = await this.carConfigModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
     });
 
@@ -75,7 +75,7 @@ export class CarConfigRepository {
   }
 
   async deleteById(id: string): Promise<CarConfigDocument> {
-    const deleted = await this.carInvetoryModel.findByIdAndDelete(id, {
+    const deleted = await this.carConfigModel.findByIdAndDelete(id, {
       returnDocument: 'after',
     });
 
@@ -87,6 +87,6 @@ export class CarConfigRepository {
   }
 
   async deleteByUserId(userId: string): Promise<void> {
-    await this.carInvetoryModel.deleteMany({ userId });
+    await this.carConfigModel.deleteMany({ userId });
   }
 }

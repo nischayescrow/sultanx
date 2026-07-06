@@ -10,7 +10,6 @@ import {
   HttpStatus,
   Query,
   Req,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { AchievementProgressService } from './achievement-progress.service';
 import {

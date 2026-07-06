@@ -18,7 +18,7 @@ import { UserService } from '../user/user.service';
 import { GameSettDocType } from './types/gameSetting.type';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { removeUndefined } from '@/utils/helperFunctions';
+import { removeUndefined, toDotNotation } from '@/utils/helperFunctions';
 
 @Injectable()
 export class GameSettingService {

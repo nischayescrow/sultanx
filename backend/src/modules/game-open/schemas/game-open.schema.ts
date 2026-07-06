@@ -9,7 +9,7 @@ export class GameOpenLog {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', require: true })
   userId: Types.ObjectId;
 
-  @Prop({ type: Date, required: true, unique: true })
+  @Prop({ type: Date, required: true })
   lastOpenedAt: Date;
 
   createdAt?: Date;

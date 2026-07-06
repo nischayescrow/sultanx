@@ -74,20 +74,6 @@ export class GameDataTrxnService {
         String(createGameDataTrxnDto.userId),
       );
 
-      if (
-        OwnAssetFieldName[createGameDataTrxnDto.assetType]
-          ? findInvetory[
-              OwnAssetFieldName[createGameDataTrxnDto.assetType]
-            ].some(
-              (ast: PlayerAsset) =>
-                ast.assetType === createGameDataTrxnDto.assetType &&
-                ast.assetId === createGameDataTrxnDto.assetId,
-            )
-          : false
-      ) {
-        throw new BadRequestException('User already own Asset!!');
-      }
-
       const created = await this.gameDataTrxnRepo.create(createGameDataTrxnDto);
 
       //assign reward item into player inventory:

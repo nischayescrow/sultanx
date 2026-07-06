@@ -291,7 +291,6 @@ export class LeaderboardService {
               user_id: String(doc.userId),
               first_name: findUser.firstName,
               last_name: findUser.lastName,
-              auth_id: String(findUser.authId),
               picture: findUser.picture,
               avatar_id: findUser.avatarId,
               totalDriftScore: doc.totalDriftScore,

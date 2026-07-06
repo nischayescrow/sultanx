@@ -17,7 +17,7 @@ export function toDotNotation(
     if (value && typeof value === 'object' && value.constructor === Object) {
       Object.assign(result, toDotNotation(value, newKey, visited));
     } else {
-      result[newKey] = value;
+      if (value !== undefined) result[newKey] = value;
     }
   }
 

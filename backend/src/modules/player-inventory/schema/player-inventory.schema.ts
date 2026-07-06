@@ -1,4 +1,5 @@
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import { GameMetaData } from '@/modules/gameData/schemas/gameData.schema';
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
@@ -10,6 +11,15 @@ export const OwnedAssetField: Record<string, string> = {
   equipped_title: 'ownTitles',
   equipped_badges: 'ownBadges',
   equipped_car: 'ownCars',
+};
+
+export const EquipAssetField: Record<string, string> = {
+  equipped_avatarFrame: 'eqpAvatarFrame',
+  equipped_character: 'eqpCharacter',
+  equipped_nameFrame: 'eqpNameFrame',
+  equipped_title: 'eqpTitle',
+  equipped_badges: 'eqpBadges',
+  equipped_car: 'eqpCar',
 };
 
 export const OwnAssetFieldName: Record<string, string> = {
@@ -43,8 +53,12 @@ export class PlayerAsset {
   @Prop({
     type: LocalizedText,
     required: false,
+    default: undefined,
   })
   assetName?: LocalizedText;
+
+  @Prop({ type: GameMetaData, default: undefined, required: false })
+  assetMetaData?: GameMetaData;
 }
 
 @Schema({ _id: false, timestamps: false })
