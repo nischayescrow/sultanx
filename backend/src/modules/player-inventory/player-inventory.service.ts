@@ -8,7 +8,6 @@ import {
 } from '@nestjs/common';
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
-import { Types } from 'mongoose';
 import {
   PlayerAssetLocalized,
   PlayerCarData,
@@ -449,8 +448,6 @@ export class PlayerInventoryService {
       const updatePlayerInventoryDto: UpdatePlayerInventoryDto = {};
 
       updateDto = removeUndefined(updateDto);
-
-      // console.log('updateDto: ', updateDto);
 
       const findInvetory = await this.playerInvetoryRepo.findByUserId(user_id);
 
