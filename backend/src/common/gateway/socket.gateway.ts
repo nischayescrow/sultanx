@@ -48,7 +48,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   public server: Server | null = null;
 
-  private connectedSockets = new Map<string, Socket>();
+  connectedSockets = new Map<string, Socket>();
   private socketToUser = new Map<string, string>();
 
   //<=================== Socket Connection methods ===================>
@@ -119,7 +119,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       await this.redisService.hset(`sessions:${client.data.user}`, {
         socket_id: client.id,
         socketStatus: SocketStatus.CONNECTED,
-        lastSeen: Date.now(),
+        lastSeen: new Date(Date.now()),
       });
 
       // update user live_status

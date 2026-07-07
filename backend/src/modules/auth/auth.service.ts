@@ -35,6 +35,7 @@ import { PlayerRankService } from '../player-rank/player-rank.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameOpenService } from '../game-open/game-open.service';
+import { SocketGateway } from '@/common/gateway/socket.gateway';
 
 @Injectable()
 export class AuthService {
@@ -47,7 +48,9 @@ export class AuthService {
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
     private readonly gameOpenService: GameOpenService,
-  ) {}
+    @Inject(forwardRef(() => SocketGateway))
+    private readonly socketGateway: SocketGateway,
+  ) { }
 
   private readonly REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -119,6 +122,11 @@ export class AuthService {
         return false;
       }
 
+      if (findSession.expiresAt < new Date()) {
+        await this.revokeSession(user_id);
+        return false;
+      }
+
       return true;
     } catch (error) {
       console.log(error);
@@ -139,10 +147,6 @@ export class AuthService {
       user_id: user_id,
     });
 
-    const refresh_token_expires = new Date(
-      Date.now() + this.REFRESH_TOKEN_TTL_MS,
-    );
-
     const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
 
     //Store session data in redis
@@ -151,8 +155,8 @@ export class AuthService {
       user_id: user_id,
       hashedToken: refresh_token_hashed,
       status: SessionStatus.ACTIVE,
-      createdAt: Date.now(),
-      expiresAt: refresh_token_expires,
+      createdAt: new Date(Date.now()),
+      expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
     });
 
     await this.redisService.pexpire(
@@ -494,11 +498,21 @@ export class AuthService {
   }
 
   async revokeSession(user_id: string): Promise<void> {
-    await this.redisService.del(`sessions:${user_id}`);
-  
+    const findSocketId = await this.redisService.hget(`sessions:${user_id}`, 'socket_id');
+
+    if (findSocketId) {
+      const targetSocketInst = this.socketGateway.connectedSockets.get(findSocketId as string);
+
+      if (targetSocketInst) {
+        targetSocketInst.disconnect(true);
+      }
+    }
+
     await this.userService.updateById(user_id, {
       liveStatus: UserLiveStatus.OFFLINE,
     });
+
+    await this.redisService.del(`sessions:${user_id}`);
   }
 
   async logout(user_id: string) {
@@ -544,6 +558,7 @@ export class AuthService {
       );
 
       if (!isMatch) {
+        console.warn(`Refresh token reuse detected for user: ${tokenDecoded.user_id}`);
         await this.revokeSession(tokenDecoded.user_id);
         throw new UnauthorizedException('Invalid refresh token!');
       }

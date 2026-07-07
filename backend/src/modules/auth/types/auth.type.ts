@@ -30,8 +30,9 @@ export interface SessionHash {
   socketStatus?: SocketStatus;
   hashedToken: string;
   status: number;
-  createdAt: number;
-  lastSeen?: number;
+  createdAt: Date;
+  expiresAt: Date;
+  lastSeen?: Date;
 }
 
 export interface verifySessionRes {

@@ -9,6 +9,7 @@ import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
 import { PlayerRankModule } from '../player-rank/player-rank.module';
 import { RedisModule } from '../redis/redis.module';
 import { GameOpenModule } from '../game-open/game-open.module';
+import { SocketModule } from '../socket/socket.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { GameOpenModule } from '../game-open/game-open.module';
     PlayerRankModule,
     RedisModule,
     GameOpenModule,
+    forwardRef(() => SocketModule),
   ],
   controllers: [AuthController],
   providers: [AuthService, TokenService],
