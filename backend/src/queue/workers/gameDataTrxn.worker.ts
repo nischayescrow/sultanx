@@ -1,0 +1,30 @@
+import { Job, Worker } from 'bullmq';
+import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
+import { BULLMQ_REDIS } from '@/modules/redis/redis.constant';
+import Redis from 'ioredis';
+import { GameDataTrxnService } from '@/modules/game-data-transaction/game-data-transaction.service';
+import { JobName } from '../queue.constants';
+
+@Injectable()
+export class GameDataTrxnWorker implements OnModuleInit {
+  constructor(
+    @Inject(BULLMQ_REDIS)
+    private readonly redisClient: Redis,
+    private readonly gameDataTrxnService: GameDataTrxnService,
+  ) {}
+
+  onModuleInit() {
+    new Worker('gameDataTrxnWorker', this.processJob.bind(this), {
+      connection: this.redisClient,
+    });
+  }
+
+  private async processJob(job: Job) {
+    switch (job.name) {
+      case JobName.CREATE_DEFAULT_ASSET_TRXNS: {
+        await this.gameDataTrxnService.createDefaultAstTrxns(job.data.userId);
+        break;
+      }
+    }
+  }
+}

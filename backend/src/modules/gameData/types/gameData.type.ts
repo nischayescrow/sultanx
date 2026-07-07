@@ -12,3 +12,7 @@ export interface GetGameAssetFullDataType {
   gameData: MongoEntity<GameData>;
   assetData: MongoEntity<AssetData>;
 }
+
+export type GameDataPopDocType = Omit<MongoEntity<GameData>, 'assetRefId'> & {
+  assetRefId: MongoEntity<AssetData>;
+};

@@ -1,5 +1,6 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import {
+  GameDataPopDocType,
   GetGameAssetDataType,
   GetGameAssetFullDataType,
 } from './types/gameData.type';
@@ -95,6 +96,37 @@ export class GameDataService {
         gameData: findGameData.data,
         assetData: findAssetData,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getAllDefaultAsset(
+    projection?: MongoProjection,
+  ): Promise<GameDataPopDocType[]> {
+    try {
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis =
+          await this.redisService.get(`gameData:default`);
+
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: GameDataPopDocType[] = JSON.parse(getDataFromRedis);
+
+          return data;
+        }
+      }
+
+      const findDocs = await this.gameDataRepo.getAllDefaultAssets(projection);
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameData:default`, findDocs);
+      }
+
+      return findDocs;
     } catch (error) {
       console.log(error);
       throw error;

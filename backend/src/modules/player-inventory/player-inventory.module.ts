@@ -15,6 +15,7 @@ import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { AssetDataModule } from '../assetData/assetData.module';
+import { QueueModule } from '@/queue/queue.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { AssetDataModule } from '../assetData/assetData.module';
     forwardRef(() => LocalizationModule),
     forwardRef(() => GameSettingModule),
     CarConfigModule,
+    QueueModule,
   ],
   controllers: [PlayerInventoryController],
   providers: [PlayerInventoryService, PlayerInventoryRepository],

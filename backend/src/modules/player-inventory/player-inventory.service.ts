@@ -45,6 +45,8 @@ import { LocalizedTextType } from '../localization/types/localized.type';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { Types } from 'mongoose';
+import { QueueService } from '@/queue/queue.service';
+import { JobName, QueueName } from '@/queue/queue.constants';
 
 @Injectable()
 export class PlayerInventoryService {
@@ -65,6 +67,7 @@ export class PlayerInventoryService {
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
+    private readonly queueService: QueueService,
   ) {}
 
   //CRUD apis
@@ -633,33 +636,12 @@ export class PlayerInventoryService {
           }),
         );
 
-        //==================> Create Game data Trxn. <==================
-        // let trxnPayload: CreateGameDataTrxnDto = {
-        //   userId,
-        //   source: GameDataSource.DEFAULT_SYSTEM,
-        //   assetName: findData.assetData.assetName,
-        //   assetType: findData.assetData.assetType,
-        //   assetId: findData.assetData.assetId,
-        //   assetDescription:
-        //     findData.assetData.description !== null
-        //       ? findData.assetData.description
-        //       : undefined,
-        //   quantity: findData.gameData.quantity,
-        //   transactionType: GameDataTrxnType.CREDIT,
-        //   isConsumable: findData.gameData.isConsumable,
-        //   isTradable: findData.gameData.isTradable,
-        //   expiresAt: findData.gameData.expiresAt,
-        // };
-
-        // if (findData.assetData.currencyType !== undefined) {
-        //   trxnPayload.currencyType = findData.assetData.currencyType;
-        // }
-
-        // if (findData.assetData.rarity !== undefined) {
-        //   trxnPayload.rarity = findData.assetData.rarity;
-        // }
-
-        // await this.gameDataTrxnService.create(trxnPayload);
+        //add trxn job in queue
+        await this.queueService.addJob(
+          QueueName.GAME_DATA_TRXN,
+          JobName.CREATE_DEFAULT_ASSET_TRXNS,
+          { userId },
+        );
       }
 
       defaultInvPayload.eqpAvatarFrame = defaultInvPayload.ownAvatarFrames?.[0];

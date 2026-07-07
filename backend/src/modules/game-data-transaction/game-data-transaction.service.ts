@@ -23,6 +23,8 @@ import {
 } from './schemas/game-data-transaction.schema';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { GameDataSource } from '../gameData/schemas/gameData.schema';
 
 @Injectable()
 export class GameDataTrxnService {
@@ -34,6 +36,7 @@ export class GameDataTrxnService {
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
+    private readonly gameDataService: GameDataService,
   ) {}
 
   async findById(
@@ -189,6 +192,48 @@ export class GameDataTrxnService {
       await Promise.all(
         findTrxns.map(async (trxn) => {
           await this.deleteById(String(trxn._id));
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async createDefaultAstTrxns(userId: string) {
+    try {
+      const defaultAssetArr = await this.gameDataService.getAllDefaultAsset();
+
+      await Promise.all(
+        defaultAssetArr.map(async (asset) => {
+          let trxnPayload: CreateGameDataTrxnDto = {
+            userId,
+            source: GameDataSource.DEFAULT_SYSTEM,
+            assetName: asset.assetRefId.assetName,
+            assetType: asset.assetRefId.assetType,
+            assetId: asset.assetRefId.assetId,
+            assetDescription:
+              asset.assetRefId.description !== null
+                ? asset.assetRefId.description
+                : undefined,
+            quantity: asset.quantity,
+            transactionType: GameDataTrxnType.CREDIT,
+            isConsumable: asset.isConsumable,
+            isTradable: asset.isTradable,
+            expiresAt: asset.expiresAt,
+          };
+
+          if (asset.assetRefId.currencyType !== undefined) {
+            trxnPayload.currencyType = asset.assetRefId.currencyType;
+          }
+
+          if (asset.assetRefId.rarity !== undefined) {
+            trxnPayload.rarity = asset.assetRefId.rarity;
+          }
+
+          await this.gameDataTrxnRepo.create(trxnPayload);
         }),
       );
 

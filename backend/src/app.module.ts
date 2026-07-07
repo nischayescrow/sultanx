@@ -6,10 +6,9 @@ import {
 } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
-import { CacheModule } from '@nestjs/cache-manager';
 import { AuthModule } from './modules/auth/auth.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { JwtModule } from '@nestjs/jwt';
@@ -46,6 +45,7 @@ import { AssetDataModule } from './modules/assetData/assetData.module';
 import { GameDataModule } from './modules/gameData/gameData.module';
 import { GameDataTrxnModule } from './modules/game-data-transaction/game-data-transaction.module';
 import { CarConfigModule } from './modules/car-config/car-config.module';
+import { QueueModule } from './queue/queue.module';
 
 @Module({
   imports: [
@@ -105,6 +105,7 @@ import { CarConfigModule } from './modules/car-config/car-config.module';
     GameDataTrxnModule,
     LocalizationModule,
     DeleteAccReqModule,
+    QueueModule,
   ],
   controllers: [AppController],
   providers: [AppService],
