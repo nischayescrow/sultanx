@@ -49,6 +49,8 @@ export class AuthService {
     private readonly gameOpenService: GameOpenService,
   ) {}
 
+  private readonly REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
   // auth helper functions
   async getUserDataGoogle(authCode: string) {
     const googleAccessTokenPayload = {
@@ -138,7 +140,7 @@ export class AuthService {
     });
 
     const refresh_token_expires = new Date(
-      Date.now() + 7 * 24 * 60 * 60 * 1000,
+      Date.now() + this.REFRESH_TOKEN_TTL_MS,
     );
 
     const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
@@ -155,7 +157,7 @@ export class AuthService {
 
     await this.redisService.pexpire(
       `sessions:${user_id}`,
-      7 * 24 * 60 * 60 * 1000,
+      this.REFRESH_TOKEN_TTL_MS,
     );
 
     //Update user game log
@@ -491,13 +493,17 @@ export class AuthService {
     }
   }
 
+  async revokeSession(user_id: string): Promise<void> {
+    await this.redisService.del(`sessions:${user_id}`);
+  
+    await this.userService.updateById(user_id, {
+      liveStatus: UserLiveStatus.OFFLINE,
+    });
+  }
+
   async logout(user_id: string) {
     try {
-      await this.redisService.del(`sessions:${user_id}`);
-
-      await this.userService.updateById(user_id, {
-        liveStatus: UserLiveStatus.OFFLINE,
-      });
+      await this.revokeSession(user_id);
 
       return {
         message: 'User logout successfully',
@@ -516,8 +522,6 @@ export class AuthService {
       if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
         throw new UnauthorizedException();
       }
-
-      // console.log('refresh_tokenDecoded: ', tokenDecoded);
 
       const isValidSession = await this.verifySession(
         tokenDecoded.session_id,
@@ -540,7 +544,8 @@ export class AuthService {
       );
 
       if (!isMatch) {
-        throw new UnauthorizedException();
+        await this.revokeSession(tokenDecoded.user_id);
+        throw new UnauthorizedException('Invalid refresh token!');
       }
 
       const findUser = await this.userService.findByIdFullDoc(
@@ -560,12 +565,18 @@ export class AuthService {
         user_id: tokenDecoded.user_id,
       });
 
-      const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
+      const new_refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
 
       //Store session data in redis
       await this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
-        hashedToken: refresh_token_hashed,
+        hashedToken: new_refresh_token_hashed,
+        expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
       });
+
+      await this.redisService.pexpire(
+        `sessions:${tokenDecoded.user_id}`,
+        this.REFRESH_TOKEN_TTL_MS,
+      );
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
         findUser.level - 1,
