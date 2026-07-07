@@ -1,32 +1,26 @@
 import {
   Body,
   Controller,
-  Delete,
-  Get,
   HttpCode,
   HttpStatus,
   Param,
   Patch,
-  Post,
   Req,
 } from '@nestjs/common';
 import { CarConfigService } from './car-config.service';
-import {
-  CreateCarConfigDto,
-  UpdateCarConfigDto,
-} from './dto/create-car-config.dto';
 import type { Request } from 'express';
+import { UpdateUserCarConfigDto } from './dto/create-car-config.dto';
 
 @Controller('car-config')
 export class CarConfigController {
   constructor(private readonly carConfigService: CarConfigService) {}
 
-  @Patch('update/:carAssetId')
+  @Patch('update/car/:carAssetId')
   @HttpCode(HttpStatus.OK)
   updateById(
     @Req() req: Request,
     @Param('carAssetId') carAssetId: number,
-    @Body() updateCarConfigDto: UpdateCarConfigDto,
+    @Body() updateCarConfigDto: UpdateUserCarConfigDto,
   ) {
     return this.carConfigService.updateByCarAssetId(
       req.user,

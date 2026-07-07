@@ -63,6 +63,7 @@ export class PlayerInventoryService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
   ) {}
 

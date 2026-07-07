@@ -4,6 +4,7 @@ import { DeleteResult, Model } from 'mongoose';
 import {
   CreateCarConfigDto,
   UpdateCarConfigDto,
+  UpdateUserCarConfigDto,
 } from '../dto/create-car-config.dto';
 import { CarConfig, CarConfigDocument } from '../schema/car-config.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -59,7 +60,7 @@ export class CarConfigRepository {
 
   async updateById(
     id: string,
-    data: Partial<UpdateCarConfigDto>,
+    data: Partial<UpdateCarConfigDto | UpdateUserCarConfigDto>,
   ): Promise<CarConfigDocument> {
     data = toDotNotation(data);
 

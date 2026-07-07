@@ -12,9 +12,12 @@ import { CarConfigDocType } from './types/car-confif.type';
 import {
   CreateCarConfigDto,
   UpdateCarConfigDto,
+  UpdateUserCarConfigDto,
 } from './dto/create-car-config.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfig, CarConfigDocument } from './schema/car-config.schema';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import { PlayerAsset } from '../player-inventory/schema/player-inventory.schema';
 
 @Injectable()
 export class CarConfigService {
@@ -22,6 +25,8 @@ export class CarConfigService {
     private readonly carConfigRepo: CarConfigRepository,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => PlayerInventoryService))
+    private readonly playerInventoryService: PlayerInventoryService,
   ) {}
 
   async findById(
@@ -69,7 +74,6 @@ export class CarConfigService {
 
         if (getDataFromRedis) {
           const data: MongoEntity<CarConfig>[] = JSON.parse(getDataFromRedis);
-
           return { data };
         }
       }
@@ -110,6 +114,9 @@ export class CarConfigService {
       await this.redisService.del(
         `carConfigData:user:${createCarConfigDto.userId}`,
       );
+      await this.redisService.delPattern(
+        `playerInventoryData:user:${createCarConfigDto.userId}:*`,
+      );
 
       return created;
     } catch (error) {
@@ -131,6 +138,9 @@ export class CarConfigService {
       //remove data from redis
       await this.redisService.del(`carConfigData:${id}`);
       await this.redisService.del(`carConfigData:user:${updated.userId}`);
+      await this.redisService.delPattern(
+        `playerInventoryData:user:${updated.userId}:*`,
+      );
 
       return updated;
     } catch (error) {
@@ -142,8 +152,8 @@ export class CarConfigService {
   async updateByCarAssetId(
     userId: string,
     carAssetId: number,
-    updateCarConfigDto: UpdateCarConfigDto,
-  ): Promise<CarConfigDocument> {
+    updateCarConfigDto: UpdateUserCarConfigDto,
+  ): Promise<{ status: boolean }> {
     try {
       const carConfigs = await this.findByUserId(userId);
 
@@ -155,6 +165,44 @@ export class CarConfigService {
         throw new BadRequestException('User do not own given car!');
       }
 
+      const findInvetory =
+        await this.playerInventoryService.findByUserIdMongoDoc(userId);
+
+      if (updateCarConfigDto.eqpRims) {
+        const findRim = findInvetory.ownRims.find(
+          (asset: PlayerAsset) => asset.assetId === updateCarConfigDto.eqpRims,
+        );
+
+        if (!findRim) {
+          throw new BadRequestException(`User do not own given rim!`);
+        }
+      }
+
+      if (updateCarConfigDto.eqpCarSkins) {
+        const findCarSkin = findInvetory.ownCarSkins.find(
+          (asset: PlayerAsset) =>
+            asset.assetId === updateCarConfigDto.eqpCarSkins,
+        );
+
+        if (!findCarSkin) {
+          throw new BadRequestException(`User do not own given car skin!`);
+        }
+      }
+
+      if (updateCarConfigDto.eqpDecals) {
+        updateCarConfigDto.eqpDecals.map((decal) => {
+          const findDecal = findInvetory.ownDecals.find(
+            (asset: PlayerAsset) => asset.assetId === decal,
+          );
+
+          if (!findDecal) {
+            throw new BadRequestException(
+              `User do not own given decal ${decal}!`,
+            );
+          }
+        });
+      }
+
       const updated = await this.carConfigRepo.updateById(
         String(updatedConfig._id),
         updateCarConfigDto,
@@ -163,8 +211,11 @@ export class CarConfigService {
       //remove data from redis
       await this.redisService.del(`carConfigData:${updated._id}`);
       await this.redisService.del(`carConfigData:user:${updated.userId}`);
+      await this.redisService.delPattern(
+        `playerInventoryData:user:${userId}:*`,
+      );
 
-      return updated;
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;
@@ -178,6 +229,9 @@ export class CarConfigService {
       //remove data from redis
       await this.redisService.del(`carConfigData:${id}`);
       await this.redisService.del(`carConfigData:user:${deleted.userId}`);
+      await this.redisService.delPattern(
+        `playerInventoryData:user:${deleted.userId}:*`,
+      );
 
       return deleted;
     } catch (error) {

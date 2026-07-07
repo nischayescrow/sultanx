@@ -126,18 +126,18 @@ export class UserService {
           })
         : undefined;
 
+      const data: MongoEntity<User> & { rankText: string } = {
+        ...findUser,
+        rankText: playerRankData?.displayName ? playerRankData.displayName : '',
+      };
+
       if (!projection) {
         //Store data in redis for 4 hr
         await this.redisService.set(
           `userData:${id}:full:lang:${userLang}`,
-          findUser,
+          data,
         );
       }
-
-      const data = {
-        ...findUser,
-        rankText: playerRankData?.displayName ? playerRankData.displayName : '',
-      };
 
       return data;
     } catch (error) {

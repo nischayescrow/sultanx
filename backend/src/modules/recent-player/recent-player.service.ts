@@ -81,23 +81,15 @@ export class RecentPlayerService {
       throw error;
     }
   }
+
   //Projection is remains here
   async findAllRecentPlayers(
     user_id: string,
-    projection?: MongoProjection,
   ): Promise<{ data: RecentPlayerResType[] }> {
     try {
       let findPlayers = await this.getCurrRecentPlayers(user_id);
 
       const userLang = await this.gameSettingService.getUserLang(user_id);
-
-      const NoTitleRes: Record<number, string> = {
-        20: this.localService.translateByI18('common.NO_TITLE', userLang),
-      };
-
-      const NoBadgeRes: Record<number, string> = {
-        20: this.localService.translateByI18('common.NO_BADGE', userLang),
-      };
 
       if (!findPlayers || findPlayers.length < 1) {
         return {
@@ -115,42 +107,14 @@ export class RecentPlayerService {
             recentPlayerId = String(pl.userId);
           }
 
-          const findUser = await this.userService.findByIdFullDoc(
+          const data = await this.userService.getUserWithEqpInventory(
             String(recentPlayerId),
-            true,
             userLang,
           );
 
-          const userInventory = await this.playerInvService.findByUserId(
-            String(findUser._id),
-            userLang,
-            {
-              eqpAvatarFrame: 1,
-              eqpNameFrame: 1,
-              eqpTitle: 1,
-              eqpBadges: 1,
-            },
-          );
+          console.log('PlayerData: ', data);
 
-          return {
-            id: String(findUser._id),
-            first_name: findUser.firstName,
-            last_name: findUser.lastName,
-            equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
-            equipped_badges: {
-              1: userInventory.data?.equipped_badges?.[1] ?? NoBadgeRes,
-              2: userInventory.data?.equipped_badges?.[2] ?? NoBadgeRes,
-              3: userInventory.data?.equipped_badges?.[3] ?? NoBadgeRes,
-            },
-            rank_text: findUser.rankText,
-            rank_id: findUser.rank,
-            level: findUser.level,
-            picture: findUser.picture,
-            avatar_id: findUser.avatarId,
-            live_status: findUser.liveStatus,
-          };
+          return data;
         }),
       );
 

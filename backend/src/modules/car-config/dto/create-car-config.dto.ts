@@ -1,5 +1,5 @@
 import { PlayerAssetDto } from '@/modules/player-inventory/dto/create-player-inventory.dto';
-import { PartialType } from '@nestjs/mapped-types';
+import { PartialType, PickType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
@@ -23,14 +23,19 @@ export class CreateCarConfigDto {
   assetId: number;
 
   @IsOptional()
-  @ValidateNested({ each: true })
-  @Type(() => PlayerAssetDto)
-  eqpDecals?: PlayerAssetDto[];
+  eqpDecals?: number[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpRims?: PlayerAssetDto;
+  eqpRims?: number;
+
+  @IsOptional()
+  eqpCarSkins?: number;
 }
 
 export class UpdateCarConfigDto extends PartialType(CreateCarConfigDto) {}
+
+export class UpdateUserCarConfigDto extends PickType(CreateCarConfigDto, [
+  'eqpRims',
+  'eqpDecals',
+  'eqpCarSkins',
+] as const) {}

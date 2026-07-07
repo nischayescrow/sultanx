@@ -461,7 +461,7 @@ export class MatchPlayerDataService {
         `userCurrentMatch:${userId}:${findMatch._id}`,
       );
 
-      return { ok: true };
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;
