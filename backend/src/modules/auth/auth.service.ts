@@ -36,6 +36,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameOpenService } from '../game-open/game-open.service';
 import { SocketGateway } from '@/common/gateway/socket.gateway';
+import { OAuth2Client } from 'google-auth-library';
 
 @Injectable()
 export class AuthService {
@@ -50,7 +51,7 @@ export class AuthService {
     private readonly gameOpenService: GameOpenService,
     @Inject(forwardRef(() => SocketGateway))
     private readonly socketGateway: SocketGateway,
-  ) { }
+  ) {}
 
   private readonly REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -226,6 +227,16 @@ export class AuthService {
 
   async singupWithGoogle(authCode: string) {
     try {
+      // Login with GOOGLE with id_token
+      // const client = new OAuth2Client();
+      // const token = await client.verifyIdToken({
+      //   idToken: id_token,
+      //   audience: process.env.GOOGLE_CLIENT_ID!,
+      // });
+      // const payload = token.getPayload();
+      // console.log('GoogleUserData: ', payload);
+      // return { ok: true };
+
       const userData = await this.getUserDataGoogle(authCode);
 
       let findUser = await this.userService.findByAuthId(userData.id);
@@ -235,7 +246,7 @@ export class AuthService {
       }
 
       // Create user
-      await this.userService.create({
+      const created = await this.userService.create({
         authType: AuthType.GOOGLE,
         authId: userData.id,
         firstName: userData.first_name,
@@ -243,8 +254,48 @@ export class AuthService {
         picture: userData.picture,
       });
 
+      const playerRankData = await this.playerRankService.findByRank(
+        created.rank,
+        Language.ENGLISH,
+      );
+
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        created.level - 1,
+      );
+
+      const xpFillImage_Percentage =
+        (created.totalXp - currLevel.requiredXp) /
+        (created.levelTarget - currLevel.requiredXp);
+
+      const { access_token, refresh_token } = await this.createSession(
+        created.id,
+      );
+
+      let data: UserDocType = {
+        id: created.id,
+        first_name: created.firstName,
+        last_name: created.lastName,
+        picture: created.picture,
+        avatar_id: created.avatarId,
+        totalCoins: created.totalCoins,
+        totalTickets: created.totalTickets,
+        totalXp: created.totalXp,
+        totalDriftScore: created.totalDriftScore,
+        rank_text: playerRankData.displayName as string,
+        rank_id: created.rank,
+        level: created.level,
+        level_target: created.levelTarget,
+        currentBase_XP: currLevel.requiredXp,
+        xpFillImage_Percentage,
+        tutorial_progress: created.tutorialProgress,
+        live_status: created.liveStatus,
+      };
+
       return {
-        message: 'You have signed up successfully',
+        message: 'You have logged in successfully',
+        data,
+        access_token,
+        refresh_token,
       };
     } catch (error) {
       console.log('error: ', error);
@@ -273,7 +324,7 @@ export class AuthService {
       // console.log('findUser: ', findUser);
 
       if (!findUser) {
-        throw new BadRequestException('User is not registered!');
+        return await this.singupWithGoogle(authCode);
       }
 
       if (findUser.accStatus !== UserAccStatus.ACTIVE) {
@@ -498,10 +549,15 @@ export class AuthService {
   }
 
   async revokeSession(user_id: string): Promise<void> {
-    const findSocketId = await this.redisService.hget(`sessions:${user_id}`, 'socket_id');
+    const findSocketId = await this.redisService.hget(
+      `sessions:${user_id}`,
+      'socket_id',
+    );
 
     if (findSocketId) {
-      const targetSocketInst = this.socketGateway.connectedSockets.get(findSocketId as string);
+      const targetSocketInst = this.socketGateway.connectedSockets.get(
+        findSocketId as string,
+      );
 
       if (targetSocketInst) {
         targetSocketInst.disconnect(true);
@@ -558,7 +614,9 @@ export class AuthService {
       );
 
       if (!isMatch) {
-        console.warn(`Refresh token reuse detected for user: ${tokenDecoded.user_id}`);
+        console.warn(
+          `Refresh token reuse detected for user: ${tokenDecoded.user_id}`,
+        );
         await this.revokeSession(tokenDecoded.user_id);
         throw new UnauthorizedException('Invalid refresh token!');
       }
