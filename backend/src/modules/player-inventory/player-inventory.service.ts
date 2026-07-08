@@ -531,7 +531,7 @@ export class PlayerInventoryService {
         `playerInventoryData:user:${findInvetory.userId}:*`,
       );
       await this.redisService.delPattern(
-        `playerInventoryData:equipped:user:${findInvetory.data.user_id}:lang:*`,
+        `playerInventoryData:equipped:user:${findInvetory.userId}:lang:*`,
       );
 
       return {
