@@ -5,8 +5,10 @@ import {
   Injectable,
   InternalServerErrorException,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import {
+  CreatePlayerInventoryDto,
   PlayerAssetDto,
   UpdatePlayerInventoryDto,
 } from './dto/create-player-inventory.dto';
@@ -36,9 +38,6 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
-import { GameDataSource } from '../gameData/schemas/gameData.schema';
-import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
-import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfigService } from '../car-config/car-config.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
@@ -46,10 +45,9 @@ import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { Types } from 'mongoose';
 import { QueueService } from '@/modules/queue/queue.service';
-import { JobName, QueueName } from '@/modules/queue/queue.constants';
 
 @Injectable()
-export class PlayerInventoryService {
+export class PlayerInventoryService implements OnModuleInit {
   constructor(
     private readonly playerInvetoryRepo: PlayerInventoryRepository,
     @Inject(forwardRef(() => UserService))
@@ -69,6 +67,10 @@ export class PlayerInventoryService {
     private readonly carConfigService: CarConfigService,
     private readonly queueService: QueueService,
   ) {}
+
+  async onModuleInit() {
+    await this.createDeafultInvPayload(false);
+  }
 
   //CRUD apis
   async findById(
@@ -267,16 +269,26 @@ export class PlayerInventoryService {
 
       const carConfigs = await this.carConfigService.findByUserId(id);
 
-      const ownCarData: PlayerCarData[] | undefined =
+      let ownCarData: PlayerCarData[] | undefined =
         findInvetory?.ownCars !== undefined
           ? findInvetory.ownCars.length < 1
             ? []
-            : carConfigs.data.map((config) => ({
-                assetId: config.assetId,
-                eqpDecals: config.eqpDecals,
-                eqpRims: config.eqpRims,
-                eqpCarSkins: config.eqpCarSkins,
-              }))
+            : findInvetory.ownCars.map((car) => {
+                const config = carConfigs.data.find(
+                  (c) => c.assetId === car.assetId,
+                );
+
+                if (!config) {
+                  throw new BadRequestException('Car config do not found!');
+                }
+
+                return {
+                  assetId: config.assetId,
+                  eqpDecals: config.eqpDecals,
+                  eqpRims: config.eqpRims,
+                  eqpCarSkins: config.eqpCarSkins,
+                };
+              })
           : undefined;
 
       const eqpCarData: PlayerCarData[] | undefined =
@@ -562,6 +574,117 @@ export class PlayerInventoryService {
     }
   }
 
+  async createDeafultInvPayload(
+    fromCache: boolean = true,
+  ): Promise<UpdatePlayerInventoryDto> {
+    //Get data from redis if exist
+
+    if (fromCache) {
+      const getDataFromRedis = await this.redisService.get(
+        `playerInventoryData:defaultInventory`,
+      );
+
+      if (getDataFromRedis) {
+        const data: UpdatePlayerInventoryDto = JSON.parse(getDataFromRedis);
+        return data;
+      }
+    }
+
+    const DEFAULT_ASSETS: string[] = process.env.DEFAULT_INVENTORY_ASSETS!
+      ? process.env.DEFAULT_INVENTORY_ASSETS!.split(',')
+      : [];
+
+    if (DEFAULT_ASSETS.length < 1) {
+      return {};
+    }
+
+    let defaultInvPayload: UpdatePlayerInventoryDto = {
+      ownAvatarFrames: [],
+      ownCharacters: [],
+      ownNameFrames: [],
+      ownTitles: [],
+      eqpBadges: {},
+      ownBadges: [],
+      ownCars: [],
+      ownDecals: [],
+      ownRims: [],
+      ownCarSkins: [],
+    };
+
+    await Promise.all(
+      DEFAULT_ASSETS.map(async (asset) => {
+        const findData =
+          await this.gameDataService.getGameAndAssetFullDoc(asset);
+
+        const invOwnField = OwnAssetFieldName[findData.assetData.assetType];
+
+        if (Object.hasOwn(OwnAssetFieldName, findData.assetData.assetType)) {
+          const response: PlayerAssetDto = {
+            assetId: findData.assetData.assetId,
+            assetType: findData.assetData.assetType,
+          };
+
+          if (
+            findData.assetData.assetType === AssetType.PLAYER_TITLE ||
+            findData.assetData.assetType === AssetType.BADGE
+          ) {
+            response.assetName = findData.assetData.assetName;
+          }
+
+          if (
+            findData.assetData.assetType === AssetType.CAR_SKIN &&
+            Object.keys(findData.gameData.metaData).length
+          ) {
+            response.assetMetaData = findData.gameData.metaData;
+          }
+
+          defaultInvPayload[invOwnField].push(response);
+        }
+      }),
+    );
+
+    defaultInvPayload.ownAvatarFrames = defaultInvPayload.ownAvatarFrames?.sort(
+      (a, b) => a.assetId - b.assetId,
+    );
+    defaultInvPayload.ownCharacters = defaultInvPayload.ownCharacters?.sort(
+      (a, b) => a.assetId - b.assetId,
+    );
+    defaultInvPayload.ownNameFrames = defaultInvPayload.ownNameFrames?.sort(
+      (a, b) => a.assetId - b.assetId,
+    );
+    defaultInvPayload.ownTitles = defaultInvPayload.ownTitles?.sort(
+      (a, b) => a.assetId - b.assetId,
+    );
+    defaultInvPayload.ownBadges = defaultInvPayload.ownBadges?.sort(
+      (a, b) => a.assetId - b.assetId,
+    );
+    ((defaultInvPayload.ownCars = defaultInvPayload.ownCars?.sort(
+      (a, b) => a.assetId - b.assetId,
+    )),
+      (defaultInvPayload.ownDecals = defaultInvPayload.ownAvatarFrames?.sort(
+        (a, b) => a.assetId - b.assetId,
+      )));
+    ((defaultInvPayload.ownRims = defaultInvPayload.ownRims?.sort(
+      (a, b) => a.assetId - b.assetId,
+    )),
+      (defaultInvPayload.ownCarSkins = defaultInvPayload.ownCarSkins?.sort(
+        (a, b) => a.assetId - b.assetId,
+      )));
+    defaultInvPayload.eqpAvatarFrame = defaultInvPayload.ownAvatarFrames?.[0];
+    defaultInvPayload.eqpCharacter = defaultInvPayload.ownCharacters?.[0];
+    defaultInvPayload.eqpNameFrame = defaultInvPayload.ownNameFrames?.[0];
+    defaultInvPayload.eqpCar = defaultInvPayload.ownCars?.[0];
+
+    //Store data in redis for 4 hr
+    await this.redisService.set(
+      `playerInventoryData:defaultInventory`,
+      defaultInvPayload,
+      30 * 60 * 60,
+    );
+
+    return defaultInvPayload;
+  }
+
   async create(userId: string): Promise<PlayerInventoryDocument> {
     let findInvetory: MongoEntity<PlayerInventory>;
 
@@ -578,91 +701,26 @@ export class PlayerInventoryService {
     }
 
     try {
-      const createdInventory = await this.playerInvetoryRepo.create({
-        userId,
-      });
+      let defaultInvPayload = await this.createDeafultInvPayload();
 
-      // assign default assets to user
-      const DEFAULT_ASSETS: string[] = process.env.DEFAULT_INVENTORY_ASSETS!
-        ? process.env.DEFAULT_INVENTORY_ASSETS!.split(',')
-        : [];
-
-      const defaultInvPayload: UpdatePlayerInventoryDto = {
-        ownAvatarFrames: [],
-        ownCharacters: [],
-        ownNameFrames: [],
-        ownTitles: [],
-        eqpBadges: {},
-        ownBadges: [],
-        ownCars: [],
-        ownDecals: [],
-        ownRims: [],
-        ownCarSkins: [],
-      };
-
-      if (DEFAULT_ASSETS.length > 0) {
-        //put asset into player inventory:
+      // create car config for all default cars
+      if (defaultInvPayload.ownCars && defaultInvPayload.ownCars.length > 0) {
         await Promise.all(
-          DEFAULT_ASSETS.map(async (asset) => {
-            const findData =
-              await this.gameDataService.getGameAndAssetFullDoc(asset);
-
-            const invOwnField = OwnAssetFieldName[findData.assetData.assetType];
-            if (
-              Object.hasOwn(OwnAssetFieldName, findData.assetData.assetType)
-            ) {
-              const response: PlayerAssetDto = {
-                assetId: findData.assetData.assetId,
-                assetType: findData.assetData.assetType,
-              };
-
-              if (
-                findData.assetData.assetType === AssetType.PLAYER_TITLE ||
-                findData.assetData.assetType === AssetType.BADGE
-              ) {
-                response.assetName = findData.assetData.assetName;
-              }
-
-              if (
-                findData.assetData.assetType === AssetType.CAR_SKIN &&
-                Object.keys(findData.gameData.metaData).length
-              ) {
-                response.assetMetaData = findData.gameData.metaData;
-              }
-
-              defaultInvPayload[invOwnField].push(response);
-
-              if (findData.assetData.assetType === AssetType.CAR_MODEL) {
-                await this.carConfigService.create({
-                  userId,
-                  assetId: findData.assetData.assetId,
-                });
-              }
-            }
+          defaultInvPayload.ownCars.map(async (car) => {
+            await this.carConfigService.create({
+              userId,
+              assetId: car.assetId,
+            });
           }),
-        );
-
-        //add trxn job in queue
-        await this.queueService.addJob(
-          QueueName.GAME_DATA_TRXN,
-          JobName.CREATE_DEFAULT_ASSET_TRXNS,
-          { userId },
         );
       }
 
-      defaultInvPayload.eqpAvatarFrame = defaultInvPayload.ownAvatarFrames?.[0];
-      defaultInvPayload.eqpCharacter = defaultInvPayload.ownCharacters?.[0];
-      defaultInvPayload.eqpNameFrame = defaultInvPayload.ownNameFrames?.[0];
-      defaultInvPayload.eqpCar = defaultInvPayload.ownCars?.[0];
+      const createdInventory = await this.playerInvetoryRepo.create({
+        ...defaultInvPayload,
+        userId,
+      });
 
-      // console.log('defaultInvPayload: ', defaultInvPayload);
-
-      const updated = await this.updateById(
-        createdInventory.id,
-        defaultInvPayload,
-      );
-
-      return updated;
+      return createdInventory;
     } catch (error) {
       console.log(error);
       throw error;

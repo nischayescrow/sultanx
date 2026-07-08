@@ -6,6 +6,8 @@ import {
   PlayerLevelDocument,
 } from '../schemas/playerLevel.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
+import { AllLevelDocType } from '../types/playerLevel.type';
 
 @Injectable()
 export class PlayerLevelRepository {
@@ -67,5 +69,60 @@ export class PlayerLevelRepository {
     const findDoc = await query.lean();
 
     return findDoc;
+  }
+
+  async findAllWithGameData(lang: Language): Promise<AllLevelDocType[]> {
+    const findDocs: AllLevelDocType[] = await this.plLevelModel.aggregate([
+      {
+        $lookup: {
+          from: 'gameData',
+          localField: 'rewardId',
+          foreignField: '_id',
+          as: 'gd',
+        },
+      },
+      {
+        $unwind: '$gd',
+      },
+      {
+        $lookup: {
+          from: 'assetData',
+          localField: 'gd.assetRefId',
+          foreignField: '_id',
+          as: 'ad',
+        },
+      },
+      {
+        $unwind: '$ad',
+      },
+      {
+        $sort: {
+          level: 1,
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          level: 1,
+          levelName: {
+            $getField: {
+              field: lang,
+              input: '$displayName',
+            },
+          },
+          reward_type: '$ad.assetType',
+          reward_name: {
+            $getField: {
+              field: lang,
+              input: '$ad.assetName',
+            },
+          },
+          reward_image_no: '$ad.assetId',
+          quantity: '$gd.quantity',
+        },
+      },
+    ]);
+
+    return findDocs;
   }
 }

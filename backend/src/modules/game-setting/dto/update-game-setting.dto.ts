@@ -92,3 +92,43 @@ export class UpdateGameSettingDto {
   @Type(() => UpdateSoundSettingDto)
   sound?: UpdateSoundSettingDto;
 }
+
+const data = {
+  gameplay: {
+    speedUnit: 0,
+    showMinimap: 1,
+    language: 'en',
+  },
+  controls: {
+    accelerationPaddle: 1,
+    transmission: 0,
+    sensitivity: 75,
+    charLookSensitivity: 75,
+    charCameraSensitivity: 75,
+    gameControlType: 0,
+    driftTunning: {
+      forwardGrip: 1,
+      steeringGrip: 0.75,
+      steeringAngle: 0.75,
+      dynamicSteeringGrip: 0,
+    },
+  },
+  graphics: {
+    graphicsQuality: 2,
+    resolution: 50,
+    gameFPS: 2,
+    textureResolution: 2,
+    shadowResolution: 2,
+    toneMap: 0,
+    lut: 0,
+    bloom: 0,
+    vignet: 0,
+    fps: 0,
+  },
+  sound: {
+    master: 50,
+    music: 50,
+    sfx: 50,
+    engine: 50,
+  },
+};

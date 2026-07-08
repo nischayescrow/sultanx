@@ -14,7 +14,6 @@ export interface PlayerLevelDocType {
   updatedAt: Date;
 }
 
-
 export interface AllPlayerLevelDoc {
   levelName: string;
   requiredXp: number;
@@ -23,3 +22,5 @@ export interface AllPlayerLevelDoc {
   reward_image_no?: number;
   quantity?: number;
 }
+
+export type AllLevelDocType = AllPlayerLevelDoc & { level: number };

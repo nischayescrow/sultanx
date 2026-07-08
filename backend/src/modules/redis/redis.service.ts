@@ -100,10 +100,15 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.redis.get(key);
   }
 
-  async set(key: string, data: any) {
+  async set(key: string, data: any, ttl?: number) {
     if (!key || !data) return null;
 
-    return await this.redis.set(key, JSON.stringify(data), 'EX', 4 * 60 * 60);
+    return await this.redis.set(
+      key,
+      JSON.stringify(data),
+      'EX',
+      ttl ?? 4 * 60 * 60,
+    );
   }
 
   async del(key: string) {

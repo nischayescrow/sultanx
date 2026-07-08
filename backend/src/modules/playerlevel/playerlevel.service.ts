@@ -121,58 +121,44 @@ export class PlayerlevelService {
   //All player level information calculated from formula or redis
   async findAllFromRedis(user_id?: string) {
     try {
+      const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
+      const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
+
       const userLang = user_id
         ? await this.gameSettService.getUserLang(user_id)
         : Language.ENGLISH;
 
-      //Get data from redis if exist
+      // Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `playerLevelData:all:lang:${userLang}`,
       );
 
       if (getDataFromRedis) {
-        // console.log('From redis');
         const data: AllPlayerLevelDoc[] = JSON.parse(getDataFromRedis);
 
         return { data };
       }
 
-      const findPlayerLevels = await this.playerLevelRepo.findAll({
-        level: 1,
-        displayName: 1,
-        rewardId: 1,
-      });
-      const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
-      let NEXT_TARGET = 0;
-      const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
+      const findPlayerLevels =
+        await this.playerLevelRepo.findAllWithGameData(userLang);
 
       let data: AllPlayerLevelDoc[] = [];
 
       if (findPlayerLevels && findPlayerLevels.length > 0) {
-        for (let lvl of findPlayerLevels) {
-          const findData = await this.gameDataService.getGameAndAssetData(
-            String(lvl.rewardId),
-            userLang,
-          );
-
-          NEXT_TARGET += Math.round(
-            BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1),
-          );
-
-          // console.log('Level: ', lvl.level, ' : ', NEXT_TARGET);
-
+        findPlayerLevels.reduce((acc, lvl) => {
           data.push({
-            levelName: this.localService.translate(
-              lvl.displayName,
-              userLang,
-            ) as string,
-            requiredXp: NEXT_TARGET,
-            reward_type: findData.assetData.assetType,
-            reward_name: findData.assetData.assetName,
-            reward_image_no: findData.assetData.assetId,
-            quantity: findData.gameData.quantity,
+            levelName: lvl.levelName,
+            requiredXp: acc,
+            reward_type: lvl.reward_type,
+            reward_name: lvl.reward_name,
+            reward_image_no: lvl.reward_image_no,
+            quantity: lvl.quantity,
           });
-        }
+
+          acc += Math.round(BASE_XP * Math.pow(MULTIPLIER, lvl.level - 1));
+
+          return acc;
+        }, 0);
 
         //Store data in redis for 4 hr
         await this.redisService.set(
@@ -197,8 +183,6 @@ export class PlayerlevelService {
   async getPlayerLevelInfo(level: number): Promise<AllPlayerLevelDoc> {
     const playerAllLevel = await this.findAllFromRedis();
 
-    // console.log(playerAllLevel);
-
     if (level < 1) {
       return {
         levelName: '',
@@ -222,8 +206,6 @@ export class PlayerlevelService {
 
   async findPlayerLevel(xp: number) {
     const playerAllLevel = await this.findAllFromRedis();
-
-    // console.log(playerAllLevel);
 
     const playerLevelInx = playerAllLevel.data.findIndex(
       (lvl) => xp <= lvl.requiredXp,

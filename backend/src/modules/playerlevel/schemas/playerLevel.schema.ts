@@ -24,7 +24,7 @@ export class PlayerLevel {
 
   @Prop({
     type: SchemaTypes.ObjectId,
-    ref: 'Reward',
+    ref: 'GameData',
     required: true,
   })
   rewardId: Types.ObjectId;

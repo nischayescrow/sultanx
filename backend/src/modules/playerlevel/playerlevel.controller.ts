@@ -30,9 +30,9 @@ export class PlayerlevelController {
     return this.playerlevelService.findById(id);
   }
 
-  @Get('seed')
-  @HttpCode(HttpStatus.OK)
-  seedUserLevel() {
-    return this.playerlevelService.seedUserLevel();
-  }
+  // @Get('seed')
+  // @HttpCode(HttpStatus.OK)
+  // seedUserLevel() {
+  //   return this.playerlevelService.seedUserLevel();
+  // }
 }

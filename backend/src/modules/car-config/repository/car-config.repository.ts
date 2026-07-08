@@ -45,9 +45,11 @@ export class CarConfigRepository {
     userId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<CarConfig>[]> {
-    const query = this.carConfigModel.find({
-      userId,
-    });
+    const query = this.carConfigModel
+      .find({
+        userId,
+      })
+      .sort({ createdAt: 1 });
 
     if (projection) {
       query.select(projection);

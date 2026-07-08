@@ -1,23 +1,16 @@
 export function toDotNotation(
   obj: Record<string, any>,
   prefix = '',
-  visited = new WeakSet(),
 ): Record<string, any> {
   const result: Record<string, any> = {};
 
-  if (visited.has(obj)) {
-    return result;
-  }
-
-  visited.add(obj);
-
   for (const [key, value] of Object.entries(obj)) {
-    const newKey = prefix ? `${prefix}.${key}` : key;
+    const path = prefix ? `${prefix}.${key}` : key;
 
-    if (value && typeof value === 'object' && value.constructor === Object) {
-      Object.assign(result, toDotNotation(value, newKey, visited));
-    } else {
-      if (value !== undefined) result[newKey] = value;
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      Object.assign(result, toDotNotation(value, path));
+    } else if (value !== undefined) {
+      result[path] = value;
     }
   }
 
