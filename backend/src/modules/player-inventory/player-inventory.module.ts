@@ -15,7 +15,7 @@ import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { AssetDataModule } from '../assetData/assetData.module';
-import { QueueModule } from '@/queue/queue.module';
+import { QueueModule } from '@/modules/queue/queue.module';
 
 @Module({
   imports: [

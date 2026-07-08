@@ -45,8 +45,8 @@ import { LocalizedTextType } from '../localization/types/localized.type';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { Types } from 'mongoose';
-import { QueueService } from '@/queue/queue.service';
-import { JobName, QueueName } from '@/queue/queue.constants';
+import { QueueService } from '@/modules/queue/queue.service';
+import { JobName, QueueName } from '@/modules/queue/queue.constants';
 
 @Injectable()
 export class PlayerInventoryService {

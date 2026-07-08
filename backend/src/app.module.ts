@@ -45,7 +45,7 @@ import { AssetDataModule } from './modules/assetData/assetData.module';
 import { GameDataModule } from './modules/gameData/gameData.module';
 import { GameDataTrxnModule } from './modules/game-data-transaction/game-data-transaction.module';
 import { CarConfigModule } from './modules/car-config/car-config.module';
-import { QueueModule } from './queue/queue.module';
+import { QueueModule } from './modules/queue/queue.module';
 
 @Module({
   imports: [
