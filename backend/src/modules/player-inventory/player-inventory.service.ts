@@ -500,6 +500,9 @@ export class PlayerInventoryService {
       await this.redisService.delPattern(
         `playerInventoryData:user:${findInvetory.userId}:*`,
       );
+      await this.redisService.delPattern(
+        `playerInventoryData:equipped:user:${user_id}:lang:*`,
+      );
 
       return {
         message: 'Inventory updated successfully',
@@ -526,6 +529,9 @@ export class PlayerInventoryService {
       );
       await this.redisService.delPattern(
         `playerInventoryData:user:${findInvetory.userId}:*`,
+      );
+      await this.redisService.delPattern(
+        `playerInventoryData:equipped:user:${findInvetory.data.user_id}:lang:*`,
       );
 
       return {
