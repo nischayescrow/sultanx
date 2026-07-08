@@ -1,59 +1,8 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-@Schema({ _id: false })
-export class UserClaimState {
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  day1: boolean;
-
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  day2: boolean;
-
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  day3: boolean;
-
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  day4: boolean;
-
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  day5: boolean;
-
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  day6: boolean;
-
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  day7: boolean;
-
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  bumper_reward_claimed: boolean;
-}
-
 @Schema({
-  collection: 'reward-progress',
+  collection: 'daily-reward-progress',
   timestamps: true,
 })
 export class RewardProgress {
@@ -63,29 +12,19 @@ export class RewardProgress {
     require: true,
     unique: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'DailyReward',
-    require: true,
+    type: Number,
+    default: 0,
   })
-  cycle_id: Types.ObjectId;
+  claimStateMask: number;
 
   @Prop({
-    type: UserClaimState,
-    default: {
-      day1: false,
-      day2: false,
-      day3: false,
-      day4: false,
-      day5: false,
-      day6: false,
-      day7: false,
-      bumper_reward_claimed: false,
-    },
+    type: Boolean,
+    default: false,
   })
-  claimState: UserClaimState;
+  bumperRewardClaimed: boolean;
 
   @Prop({
     type: Number,
@@ -101,12 +40,6 @@ export class RewardProgress {
   })
   lastClaimedAt: Date;
 
-  @Prop({
-    type: Boolean,
-    default: false,
-  })
-  claimedToday: boolean;
-
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -114,3 +47,5 @@ export class RewardProgress {
 export type RewardProgressDocument = HydratedDocument<RewardProgress>;
 export const RewardProgressSchema =
   SchemaFactory.createForClass(RewardProgress);
+
+RewardProgressSchema.index({ userId: 1, cycleId: 1 }, { unique: true });

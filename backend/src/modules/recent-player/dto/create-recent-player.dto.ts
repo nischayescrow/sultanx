@@ -1,15 +1,29 @@
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsObject,
+  IsOptional,
+  IsString,
+} from 'class-validator';
 import { RecentActivityType } from '../schemas/recent-player.schema';
+import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateRecentPlayerDto {
+  @IsOptional()
+  @IsString()
+  userId?: string;
+
   @IsNotEmpty()
   @IsString()
-  recent_player_id: string;
+  recentPlayerId: string;
 
   @IsNotEmpty()
   @IsEnum(RecentActivityType)
-  recent_activity: number;
+  recentActivity: RecentActivityType;
 
   @IsOptional()
-  meta_data?: Record<string, any>;
+  @IsObject()
+  metaData?: Record<string, any>;
 }
+
+export class UpdateRecentPlayerDto extends PartialType(CreateRecentPlayerDto) {}

@@ -10,7 +10,6 @@ import {
   HttpStatus,
   Query,
   Req,
-  UnauthorizedException,
 } from '@nestjs/common';
 import { AchievementProgressService } from './achievement-progress.service';
 import {
@@ -34,7 +33,7 @@ export class AchievementProgressController {
   @Get('user')
   @HttpCode(HttpStatus.OK)
   async findByUserId(@Query('id') id: string, @Req() req: Request) {
-    return await this.achmtProgressService.getUserAchmts(id ?? req.user.id);
+    return await this.achmtProgressService.getUserAchmts(id ?? req.user);
   }
 
   @Post('create')

@@ -1,10 +1,6 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
-
-export enum CarLockedStatus {
-  LOCKED = 0,
-  UNLOCKED = 1,
-}
 
 export enum CarStatus {
   NOTCTIVE = 0,
@@ -17,14 +13,11 @@ export enum CarStatus {
   timestamps: true,
 })
 export class Car {
-  @Prop({ type: String, required: true, unique: true, trim: true })
-  name: string;
+  @Prop({ type: LocalizedText, required: true })
+  name: LocalizedText;
 
   @Prop({ type: Number, required: true })
-  top_speed: number;
-
-  @Prop({ type: Number, required: true })
-  engine: number;
+  topSpeed: number;
 
   @Prop({ type: Number, required: true })
   breaking: number;
@@ -32,24 +25,11 @@ export class Car {
   @Prop({ type: Number, required: true })
   fuel: number;
 
-  @Prop({
-    type: Number,
-    enum: CarLockedStatus,
-    default: CarLockedStatus.LOCKED,
-  })
-  locked: number;
-
   @Prop({ type: Number, required: true })
-  unlocked_at_level: number;
+  unlockedAtLevel: number;
 
-  @Prop({ type: Number, required: true })
-  price_in_key: number;
-
-  @Prop({ type: Number, required: true })
-  price_in_coin: number;
-
-  @Prop({ type: Number, required: true })
-  offer_percentage: number;
+  @Prop({ required: true, unique: true })
+  assetId: number;
 
   @Prop({
     type: Number,

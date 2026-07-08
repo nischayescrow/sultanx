@@ -66,10 +66,10 @@ export enum ShadowResolution {
 })
 export class GamePlay {
   @Prop({ type: Number, enum: SpeedUnit, default: SpeedUnit.KMP })
-  speed_unit: number;
+  speedUnit: number;
 
   @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.ON })
-  show_minimap: number;
+  showMinimap: number;
 
   @Prop({ type: String, enum: Language, default: Language.ENGLISH })
   language: Language;
@@ -80,16 +80,16 @@ export class GamePlay {
 })
 export class DriftTunning {
   @Prop({ type: Number, min: 0, max: 1, default: 0.75 })
-  forward_grip: number;
+  forwardGrip: number;
 
   @Prop({ type: Number, min: 0, max: 1, default: 0.75 })
-  steering_grip: number;
+  steeringGrip: number;
 
   @Prop({ type: Number, min: 0, max: 1, default: 0.75 })
-  steering_angle: number;
+  steeringAngle: number;
 
   @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.OFF })
-  dynamic_steering_grip: number;
+  dynamicSteeringGrip: number;
 }
 
 @Schema({
@@ -97,30 +97,30 @@ export class DriftTunning {
 })
 export class Graphics {
   @Prop({ type: Number, enum: GameQuality, default: GameQuality.HIGH })
-  graphics_quality: number;
+  graphicsQuality: number;
 
   @Prop({ type: Number, min: 0, max: 100, default: 50 })
   resolution: number;
 
   @Prop({ type: Number, enum: GameFPS, default: GameFPS.HIGH })
-  game_fps: number;
+  gameFPS: number;
 
   @Prop({
     type: Number,
     enum: TextureResolution,
     default: TextureResolution.HIGH,
   })
-  texture_resolution: number;
+  textureResolution: number;
 
   @Prop({
     type: Number,
     enum: ShadowResolution,
     default: ShadowResolution.HIGH,
   })
-  shadow_resolution: number;
+  shadowResolution: number;
 
   @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.OFF })
-  tone_map: number;
+  toneMap: number;
 
   @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.OFF })
   lut: number;
@@ -144,7 +144,7 @@ export class Controls {
     enum: AccelerationPaddle,
     default: AccelerationPaddle.STATIC,
   })
-  acceleration_paddle: number;
+  accelerationPaddle: number;
 
   @Prop({ type: Number, enum: Transmission, default: Transmission.AUTOMATIC })
   transmission: number;
@@ -153,20 +153,20 @@ export class Controls {
   sensitivity: number;
 
   @Prop({ type: Number, min: 10, max: 100, default: 75 })
-  char_look_sensitivity: number;
+  charLookSensitivity: number;
 
   @Prop({ type: Number, min: 10, max: 100, default: 75 })
-  char_camera_sensitivity: number;
+  charCameraSensitivity: number;
 
   @Prop({
     type: Number,
     enum: GameControlType,
     default: GameControlType.BUTTONS,
   })
-  game_control_type: number;
+  gameControlType: number;
 
   @Prop({ type: DriftTunning })
-  drift_tunning: DriftTunning;
+  driftTunning: DriftTunning;
 }
 
 @Schema({
@@ -197,7 +197,7 @@ export class GameSetting extends Document {
     require: true,
     unique: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({ type: GamePlay, required: true })
   gameplay: GamePlay;
@@ -221,31 +221,31 @@ export const GameSettingSchema = SchemaFactory.createForClass(GameSetting);
 
 export const DefaultGameSetting: CreateGameSettingDto = {
   gameplay: {
-    speed_unit: 0,
-    show_minimap: 1,
+    speedUnit: 0,
+    showMinimap: 1,
     language: Language.ENGLISH,
   },
   controls: {
-    acceleration_paddle: 1,
+    accelerationPaddle: 1,
     transmission: 0,
     sensitivity: 75,
-    char_look_sensitivity: 75,
-    char_camera_sensitivity: 75,
-    game_control_type: 0,
-    drift_tunning: {
-      forward_grip: 1,
-      steering_grip: 0.75,
-      steering_angle: 0.75,
-      dynamic_steering_grip: 0,
+    charLookSensitivity: 75,
+    charCameraSensitivity: 75,
+    gameControlType: 0,
+    driftTunning: {
+      forwardGrip: 1,
+      steeringGrip: 0.75,
+      steeringAngle: 0.75,
+      dynamicSteeringGrip: 0,
     },
   },
   graphics: {
-    graphics_quality: 2,
+    graphicsQuality: 2,
     resolution: 50,
-    game_fps: 2,
-    texture_resolution: 2,
-    shadow_resolution: 3,
-    tone_map: 0,
+    gameFPS: 2,
+    textureResolution: 2,
+    shadowResolution: 2,
+    toneMap: 0,
     lut: 0,
     bloom: 0,
     vignet: 0,

@@ -1,5 +1,8 @@
 import { SocketStatus } from '@/common/gateway/socket.gateway';
-import { UserDocType } from '@/modules/user/types/user.type';
+import {
+  FindByIdFullUserType,
+  UserDocType,
+} from '@/modules/user/types/user.type';
 
 export interface LoginUserRes {
   message: string;
@@ -27,13 +30,14 @@ export interface SessionHash {
   socketStatus?: SocketStatus;
   hashedToken: string;
   status: number;
-  createdAt: number;
-  lastSeen?: number;
+  createdAt: Date;
+  expiresAt: Date;
+  lastSeen?: Date;
 }
 
 export interface verifySessionRes {
-  session: SessionHash;
-  user: UserDocType;
+  session: string;
+  user: string;
 }
 
 export interface NewSessionResType {

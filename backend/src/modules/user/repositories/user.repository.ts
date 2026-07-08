@@ -9,14 +9,16 @@ import { isValidObjectId, Model, Types } from 'mongoose';
 import { User, UserAccStatus, UserDocument } from '../schemas/user.schema';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { FriendReqRepository } from '@/modules/friend-req/repository/friend-req.repository';
 
 @Injectable()
 export class UserRepository {
   constructor(
     @InjectModel(User.name)
     private userModel: Model<UserDocument>,
-    @Inject(forwardRef(() => FriendReqService))
-    private readonly friendReqService: FriendReqService,
+    @Inject(forwardRef(() => FriendReqRepository))
+    private readonly friendReqRepo: FriendReqRepository,
   ) {}
 
   async create(data: CreateUserDto): Promise<UserDocument> {
@@ -24,40 +26,59 @@ export class UserRepository {
     return await user.save();
   }
 
-  async findByAuthId(auth_id: string, all: boolean = false) {
-    console.log('auth_id: string: ', auth_id);
-
+  async findByAuthId(
+    authId: string,
+    all: boolean = false,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
     const findQuery = all
       ? {
-          auth_id,
+          authId,
         }
-      : { auth_id, acc_status: UserAccStatus.ACTIVE };
+      : { authId, accStatus: UserAccStatus.ACTIVE };
 
-    const findUser = await this.userModel.findOne(findQuery);
+    const query = this.userModel.findOne(findQuery);
 
-    if (!findUser) {
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
       return null;
     }
 
-    return findUser;
+    return findDoc;
   }
 
-  async findById(id: string, all: boolean = false) {
+  async findById(
+    id: string,
+    all: boolean = false,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
     const findQuery = all
       ? {
           _id: id,
         }
       : {
-          $and: [{ _id: id }, { acc_status: UserAccStatus.ACTIVE }],
+          $and: [{ _id: id }, { accStatus: UserAccStatus.ACTIVE }],
         };
 
-    const findUser = await this.userModel.findOne(findQuery);
+    const query = this.userModel.findOne(findQuery);
 
-    if (!findUser) {
+    if (projection) {
+      query.select(projection);
+      query.select('-password');
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
       return null;
     }
 
-    return findUser;
+    return findDoc;
   }
 
   async search(
@@ -65,51 +86,36 @@ export class UserRepository {
     text: string,
     limit: number = 100,
     page: number = 1,
-  ): Promise<{ users: UserDocument[]; total: number }> {
+    projection?: MongoProjection,
+  ): Promise<{ data: UserDocument[]; total: number }> {
     const skip = (page - 1) * limit;
     const searchText = text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-    const friends = await this.friendReqService.getAllFriend(user_id);
-
-    const friendsList = friends.data.map((frn) => frn.friend_id);
-
-    const userSentReqs = await this.friendReqService.getUserSentReqs(user_id);
-
-    const userReceviedReqs =
-      await this.friendReqService.getUserReceivedReqs(user_id);
-
-    const userSentReqReceivers = userSentReqs.data.map((rq) => rq.receiver.id);
-
-    const userReceviedReqSenders = userReceviedReqs.data.map(
-      (rq) => rq.sender.id,
+    const friends = await this.friendReqRepo.getAllFriend(user_id);
+    const friendList: Types.ObjectId[] = friends.map(
+      (frn) => new Types.ObjectId(frn),
     );
 
-    // const pendingReqUsers = [
-    //   ...userSentReqReceivers,
-    //   ...userReceviedReqSenders,
-    // ];
+    const userSentReqs = await this.friendReqRepo.getUserSentReqs(user_id, {
+      receiverId: 1,
+    });
 
-    // const findQuery = {
-    //   $and: [
-    //     { _id: { $ne: user_id } },
-    //     { _id: { $nin: friendsList } },
-    //     { _id: { $nin: pendingReqUsers } },
-    //     { first_name: { $regex: text, $options: 'i' } },
-    //     { acc_status: UserAccStatus.ACTIVE },
-    //   ],
-    // };
+    const userReceviedReqs = await this.friendReqRepo.getUserReceivedReqs(
+      user_id,
+      { senderId: 1 },
+    );
 
-    let ignoreUsers: string[] | Types.ObjectId[] = [
+    const userSentReqReceivers = userSentReqs.map((rq) => rq.receiverId);
+
+    const userReceviedReqSenders = userReceviedReqs.map((rq) => rq.senderId);
+
+    let ignoreUsers: Types.ObjectId[] = [
       ...userSentReqReceivers,
       ...userReceviedReqSenders,
-      ...friendsList,
+      ...friendList,
     ];
 
-    ignoreUsers = ignoreUsers.map((id) => new Types.ObjectId(id));
-
     if (isValidObjectId(searchText)) {
-      console.log('skip: ', skip);
-
       const findQuery: Record<string, any>[] = [
         {
           _id: {
@@ -118,27 +124,29 @@ export class UserRepository {
             $eq: new Types.ObjectId(searchText),
           },
         },
-        { acc_status: UserAccStatus.ACTIVE },
+        { accStatus: UserAccStatus.ACTIVE },
       ];
 
       const totalUsers = await this.userModel.countDocuments({
         $and: findQuery,
       });
 
-      const users = await this.userModel
+      const query = this.userModel
         .find({ $and: findQuery })
         .limit(limit)
         .skip(skip);
 
-      console.log('users-result-id: ', users);
+      if (projection) {
+        query.select(projection);
+      }
+
+      const findDocs = await query.lean();
 
       return {
-        users,
+        data: findDocs,
         total: totalUsers,
       };
     } else {
-      console.log('skip: ', skip);
-
       const result = await this.userModel.aggregate([
         {
           $addFields: {
@@ -148,7 +156,7 @@ export class UserRepository {
                   {
                     case: {
                       $eq: [
-                        { $toLower: '$first_name' },
+                        { $toLower: '$firstName' },
                         searchText.toLowerCase(),
                       ],
                     },
@@ -157,7 +165,7 @@ export class UserRepository {
                   {
                     case: {
                       $regexMatch: {
-                        input: { $toLower: '$first_name' },
+                        input: { $toLower: '$firstName' },
                         regex: `^${searchText.toLowerCase()}`,
                       },
                     },
@@ -166,7 +174,7 @@ export class UserRepository {
                   {
                     case: {
                       $regexMatch: {
-                        input: { $toLower: '$first_name' },
+                        input: { $toLower: '$firstName' },
                         regex: searchText.toLowerCase(),
                       },
                     },
@@ -182,27 +190,27 @@ export class UserRepository {
           $match: {
             score: { $gt: 0 },
             _id: { $ne: new Types.ObjectId(user_id), $nin: ignoreUsers },
-            acc_status: UserAccStatus.ACTIVE,
+            accStatus: UserAccStatus.ACTIVE,
           },
         },
         {
           $sort: {
             score: -1,
-            first_name: 1,
+            firstName: 1,
           },
         },
         {
           $facet: {
-            data: [
-              {
-                $sort: {
-                  score: -1,
-                  first_name: 1,
-                },
-              },
-              { $skip: skip },
-              { $limit: limit },
-            ],
+            data:
+              projection !== undefined
+                ? [
+                    {
+                      $project: projection,
+                    },
+                    { $skip: skip },
+                    { $limit: limit },
+                  ]
+                : [{ $skip: skip }, { $limit: limit }],
             totalCount: [
               {
                 $count: 'count',
@@ -212,17 +220,25 @@ export class UserRepository {
         },
       ]);
 
-      console.log('users-result-text: ', result);
+      // console.log('users-result-text: ', result);
 
       return {
-        users: result[0].data,
+        data: result[0].data,
         total: result[0].totalCount[0]?.count ?? 0,
       };
     }
   }
 
-  async findAll(): Promise<UserDocument[]> {
-    return await this.userModel.find({});
+  async findAll(projection?: MongoProjection): Promise<MongoEntity<User>[]> {
+    const query = this.userModel.find({});
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
   async update(id: string, data: UpdateUserDto): Promise<UserDocument | null> {

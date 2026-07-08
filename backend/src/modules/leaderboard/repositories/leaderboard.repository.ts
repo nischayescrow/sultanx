@@ -1,18 +1,21 @@
 import {
   BadRequestException,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   Leaderboard,
   LeaderboardDocument,
   LeaderboardPeriod,
 } from '../schemas/leaderboard.schema';
-import { CreateLeaderboardDto } from '../dto/create-leaderboard.dto';
-import { UpdateLeaderboardDto } from '../dto/update-leaderboard.dto';
+import {
+  CreateLeaderboardDto,
+  UpdateLeaderboardDto,
+} from '../dto/create-leaderboard.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class LeaderboardRepository {
@@ -24,89 +27,81 @@ export class LeaderboardRepository {
   async create(data: CreateLeaderboardDto): Promise<LeaderboardDocument> {
     const leaderboard = new this.leaderboardModel(data);
 
-    // leaderboard.leaderboardScore =
-    //   leaderboard.totalDriftScore * 1.0 +
-    //   leaderboard.wins * 800 +
-    //   leaderboard.totalXp * 0.3 +
-    //   leaderboard.matchesPlayed * 10;
-
     leaderboard.leaderboardScore = leaderboard.totalDriftScore;
 
     return await leaderboard.save();
   }
 
   async findByUserId(
-    user_id: string,
+    userId: string,
     period: LeaderboardPeriod,
-    game_mode: string | null = null,
-  ): Promise<LeaderboardDocument | null> {
+    gameMode: string | null = null,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Leaderboard>> {
     const findQuery = {
-      user_id,
-      game_mode: game_mode,
+      userId,
+      gameMode,
       period,
     };
 
-    const findLeaderboard = await this.leaderboardModel.findOne(findQuery);
+    const query = this.leaderboardModel.findOne(findQuery);
 
-    return findLeaderboard;
-  }
-
-  async findByUserIdAll(user_id: string): Promise<LeaderboardDocument[]> {
-    const findQuery = {
-      user_id,
-    };
-
-    const findLeaderboards = await this.leaderboardModel.find(findQuery);
-
-    return findLeaderboards;
-  }
-
-  async findById(id: string): Promise<LeaderboardDocument | null> {
-    if (!isObjectIdOrHexString(id)) {
-      throw new BadRequestException('Invalid Leaderboard document id!');
+    if (projection) {
+      query.select(projection);
     }
 
-    const findLeaderboard = await this.leaderboardModel.findOne({ _id: id });
+    const findDoc = await query.lean();
 
-    if (!findLeaderboard) {
-      throw new NotFoundException('Leaderboard document do not found!');
+    if (!findDoc) {
+      throw new NotFoundException('Leaderboard do not found!');
     }
 
-    return findLeaderboard;
+    return findDoc;
+  }
+
+  async findByUserIdAll(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Leaderboard>[]> {
+    const query = this.leaderboardModel.find({ userId });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
+  }
+
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Leaderboard>> {
+    const query = this.leaderboardModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Leaderboard do not found!');
+    }
+
+    return findDoc;
   }
 
   async update(
     id: string,
     data: UpdateLeaderboardDto,
   ): Promise<LeaderboardDocument | null> {
-    for (let key of Object.keys(data)) {
-      if (data[key] === undefined) {
-        delete data[key];
-      }
-    }
-
-    let findLeaderboardDoc = (await this.findById(id)) as LeaderboardDocument;
-
-    findLeaderboardDoc = Object.assign(findLeaderboardDoc, data);
-
-    // console.log('updatedData: ', findLeaderboardDoc);
-
-    // const newScore =
-    //   findLeaderboardDoc.totalDriftScore * 1.0 +
-    //   findLeaderboardDoc.wins * 800 +
-    //   findLeaderboardDoc.totalXp * 0.3 +
-    //   findLeaderboardDoc.matchesPlayed * 10;
-
-    const newScore = findLeaderboardDoc.totalDriftScore;
-
-    // console.log('New score: ', newScore);
+    data = removeUndefined<UpdateLeaderboardDto>(data);
 
     const updatedLeaderboardDoc = await this.leaderboardModel.findByIdAndUpdate(
       id,
-      {
-        leaderboardScore: newScore,
-        ...data,
-      },
+      data,
       { returnDocument: 'after' },
     );
 
@@ -124,21 +119,28 @@ export class LeaderboardRepository {
     period: LeaderboardPeriod,
     limit: number = 5,
     page: number = 1,
-  ): Promise<{ data: LeaderboardDocument[]; total: number }> {
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Leaderboard>[]; total: number }> {
     const skip = (page - 1) * limit;
 
     const findQuery = {
       period,
-      game_mode: mode ?? null,
+      gameMode: mode ?? null,
     };
 
-    const findDocs = await this.leaderboardModel
+    const totalDocs = await this.leaderboardModel.countDocuments(findQuery);
+
+    const query = this.leaderboardModel
       .find(findQuery)
       .sort({ leaderboardScore: -1 })
       .limit(limit)
       .skip(skip);
 
-    const totalDocs = await this.leaderboardModel.countDocuments(findQuery);
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
 
     return {
       data: findDocs,
@@ -168,14 +170,14 @@ export class LeaderboardRepository {
   }
 
   async getUserRank(
-    user_id: string,
-    game_mode: string | null = null,
+    userId: string,
+    gameMode: string | null = null,
     period: LeaderboardPeriod,
   ) {
     const pipeline = [
       {
         $match: {
-          game_mode: game_mode !== null ? new Types.ObjectId(game_mode) : null,
+          gameMode: gameMode !== null ? new Types.ObjectId(gameMode) : null,
           period,
         } as any,
       },
@@ -192,14 +194,14 @@ export class LeaderboardRepository {
       },
       {
         $match: {
-          user_id: new Types.ObjectId(user_id),
+          userId: new Types.ObjectId(userId),
         } as any,
       },
       {
         $project: {
           _id: 0,
           rank: 1,
-          user_id: 1,
+          userId: 1,
           totalDriftScore: 1,
           totalXp: 1,
           matchesPlayed: 1,

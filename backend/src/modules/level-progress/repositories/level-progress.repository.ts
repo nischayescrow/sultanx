@@ -2,9 +2,10 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import {
   LevelProgress,
   LevelProgressDocument,
@@ -13,6 +14,7 @@ import {
   CreateLevelProgressDto,
   UpdateLevelProgressDto,
 } from '../dto/level-progress.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class LevelProgressRepository {
@@ -26,19 +28,54 @@ export class LevelProgressRepository {
     return await levelDoc.save();
   }
 
-  async findByUserId(user_id: string): Promise<LevelProgressDocument[]> {
-    const findDocs = await this.levelProgressModel
-      .find({ user_id })
-      .sort({ changed_at: -1 });
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<LevelProgress>[]> {
+    const query = this.levelProgressModel
+      .find({ userId })
+      .sort({ changedAt: -1 });
 
-    return findDocs;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
-  async findById(id: string): Promise<LevelProgressDocument> {
-    const findDoc = await this.levelProgressModel.findOne({ _id: id });
+  async getUserLevelPopup(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<LevelProgress> | null> {
+    const query = this.levelProgressModel
+      .findOne({ userId })
+      .sort({ changedAt: -1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
+  }
+
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<LevelProgress>> {
+    const query = this.levelProgressModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Level progress document do not found!');
+      throw new NotFoundException('Level progresss do not found!');
     }
 
     return findDoc;

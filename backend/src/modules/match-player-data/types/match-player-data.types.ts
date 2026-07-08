@@ -1,4 +1,7 @@
-import { MatchPlayerDataDocument } from '../schemas/match-players-data.schema';
+import {
+  MatchPlayerDataDocument,
+  RoomType,
+} from '../schemas/match-players-data.schema';
 
 export interface UserMatchHistoryDocs {
   id: string;
@@ -14,3 +17,25 @@ export interface UserMatchHistoryDocs {
 export type PLayerMatchDataType = Partial<MatchPlayerDataDocument> & {
   id: string;
 };
+
+export interface MatchDataPayloadType {
+  userId: string;
+  matchId: string;
+  roomType: RoomType;
+  isPrivateRoom: boolean;
+  isMaster: boolean;
+  carId: string;
+  position: number;
+  stayTop2: boolean;
+  photoSnaps: boolean;
+  microChlWon: number;
+  finished: boolean;
+  finishTimeSec: number;
+  dnfReason: number;
+  xp: number;
+  coins: number;
+  driftScore: number;
+  topSpeed: number;
+  nitroUsage: number;
+  crashes: number;
+}

@@ -8,20 +8,26 @@ import {
 } from '@nestjs/common';
 import { MatchHistoryRepository } from './repositories/match-history.repository';
 import {
+  MatchHistory,
   MatchHistoryDocument,
-  MatchStatus,
 } from './schemas/match-history.schema';
 import {
   CreateMatchHistoryDto,
   UpdateMatchHistoryDto,
 } from './dto/create-match-history.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import { isObjectIdOrHexString, Types } from 'mongoose';
-import { MatchHistoryFindbyIdResType } from './types/match-history.types';
+import { Types } from 'mongoose';
+import {
+  MatchHistoryFindbyIdResType,
+  MatchHistoryPayload,
+} from './types/match-history.types';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { UserService } from '../user/user.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { RedisService } from '../redis/redis.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { removeUndefined } from '@/utils/helperFunctions';
+import { FrontEndUpdateMatchDto } from './dto/front-end-update-match-history.dto';
 
 @Injectable()
 export class MatchHistoryService {
@@ -35,25 +41,26 @@ export class MatchHistoryService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string): Promise<{ data: MatchHistoryFindbyIdResType }> {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchHistory>> {
     try {
-      if (!isObjectIdOrHexString(id)) {
-        throw new BadRequestException('Invalid Match Id!');
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `matchHistoryData:${id}`,
+        );
+
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<MatchHistory> = JSON.parse(getDataFromRedis);
+
+          return data;
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `matchHistoryData:${id}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: MatchHistoryFindbyIdResType = JSON.parse(getDataFromRedis);
-
-        return { data };
-      }
-
-      const findMatch = await this.matchHistoryRepo.findById(id);
+      const findMatch = await this.matchHistoryRepo.findById(id, projection);
 
       // console.log('findById', findMatch);
 
@@ -61,42 +68,41 @@ export class MatchHistoryService {
         throw new NotFoundException('Match do not found!');
       }
 
-      const data: MatchHistoryFindbyIdResType = {
-        id: findMatch.id,
-        room_id: findMatch.room_id,
-        game_mode: findMatch.game_mode,
-        status: findMatch.status,
-        started_at: findMatch.started_at,
-        ended_at: findMatch.ended_at,
-      };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`matchHistoryData:${id}`, findMatch);
+      }
 
-      //Store data in redis for 4 hr
-      await this.redisService.set(`matchHistoryData:${id}`, data);
-
-      return {
-        data,
-      };
+      return findMatch;
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findByRoomId(id: string) {
+  async findByRoomId(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchHistory>> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `matchHistoryData:room:${id}`,
-      );
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `matchHistoryData:room:${id}`,
+        );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<MatchHistory> = JSON.parse(getDataFromRedis);
 
-        return { data };
+          return data;
+        }
       }
 
-      const findMatch = await this.matchHistoryRepo.findByRoomId(id);
+      const findMatch = await this.matchHistoryRepo.findByRoomId(
+        id,
+        projection,
+      );
 
       // console.log('findById', findMatch);
 
@@ -104,21 +110,12 @@ export class MatchHistoryService {
         throw new NotFoundException('Match do not found!');
       }
 
-      const data: MatchHistoryFindbyIdResType = {
-        id: findMatch.id,
-        room_id: findMatch.room_id,
-        game_mode: findMatch.game_mode,
-        status: findMatch.status,
-        started_at: findMatch.started_at,
-        ended_at: findMatch.ended_at,
-      };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`matchHistoryData:room:${id}`, findMatch);
+      }
 
-      //Store data in redis for 4 hr
-      await this.redisService.set(`matchHistoryData:room:${id}`, data);
-
-      return {
-        data,
-      };
+      return findMatch;
     } catch (error) {
       console.log(error);
       throw error;
@@ -126,15 +123,20 @@ export class MatchHistoryService {
   }
 
   async create(user_id: string, createMatchHistoryDto: CreateMatchHistoryDto) {
-    console.log('createMatchHistoryDto: ', createMatchHistoryDto);
-
     try {
       let createdMatch: MatchHistoryDocument | null = null;
+      let findmatch: MongoEntity<MatchHistory> | null = null;
 
       // Duplication match with same room id
-      const findmatch = await this.matchHistoryRepo.findByRoomId(
-        createMatchHistoryDto.room_id,
-      );
+      try {
+        findmatch = await this.findByRoomId(createMatchHistoryDto.room_id);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        } else {
+          findmatch = null;
+        }
+      }
 
       if (!findmatch) {
         // Game mode validation
@@ -151,7 +153,13 @@ export class MatchHistoryService {
         });
 
         createdMatch = await this.matchHistoryRepo.create(
-          createMatchHistoryDto,
+          removeUndefined<MatchHistoryPayload>({
+            roomId: createMatchHistoryDto.room_id,
+            gameMode: createMatchHistoryDto.game_mode,
+            status: createMatchHistoryDto.status,
+            startedAt: createMatchHistoryDto.started_at,
+            endedAt: createMatchHistoryDto.ended_at,
+          }),
         );
 
         if (!createdMatch) {
@@ -161,10 +169,19 @@ export class MatchHistoryService {
         }
       }
 
-      const matchId = findmatch ? findmatch.id : (createdMatch?.id as string);
+      const matchId = findmatch
+        ? String(findmatch._id)
+        : createdMatch
+          ? createdMatch.id
+          : undefined;
+
+      if (!matchId)
+        throw new InternalServerErrorException(
+          'Error occured while creating match!',
+        );
 
       //Add the players match data with default values
-      await this.matchPlayerDataService.create(user_id, {
+      const createdPlyData = await this.matchPlayerDataService.create(user_id, {
         match_id: matchId,
         room_type: createMatchHistoryDto.room_type,
         isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
@@ -186,8 +203,14 @@ export class MatchHistoryService {
 
       // update user live_status
       await this.userService.updateById(user_id, {
-        live_status: UserLiveStatus.IN_GAME,
+        liveStatus: UserLiveStatus.IN_GAME,
       });
+
+      //store user current match id
+      await this.redisService.set(
+        `userCurrentMatch:${user_id}:${matchId}`,
+        createdPlyData.id,
+      );
 
       return {
         message: 'Match created successfully',
@@ -199,7 +222,40 @@ export class MatchHistoryService {
     }
   }
 
-  async updateById(id: string, updateMatchHistoryDto: UpdateMatchHistoryDto) {
+  async updateById(id: string, updateMatchHistoryDto: FrontEndUpdateMatchDto) {
+    // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
+    try {
+      const updated = await this.matchHistoryRepo.update(id, {
+        status: updateMatchHistoryDto.status ?? undefined,
+        endedAt: updateMatchHistoryDto.ended_at
+          ? new Date(updateMatchHistoryDto.ended_at)
+          : undefined,
+      });
+
+      if (!updated) {
+        throw new NotFoundException(
+          'Error occured while updating match history!',
+        );
+      }
+
+      //remove data in redis
+      await this.redisService.del(`matchHistoryData:${updated._id}`);
+      await this.redisService.del(`matchHistoryData:room:${updated.roomId}`);
+
+      return {
+        status: true,
+        message: 'Match history updated successfully',
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateByIdDefault(
+    id: string,
+    updateMatchHistoryDto: UpdateMatchHistoryDto,
+  ) {
     // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
     try {
       const findMatch = await this.findById(id);
@@ -214,7 +270,7 @@ export class MatchHistoryService {
           throw new BadRequestException('Match with room id already exist!');
         }
 
-        findMatch.data.room_id = updateMatchHistoryDto.room_id;
+        findMatch.roomId = updateMatchHistoryDto.room_id;
       }
 
       // Game mode validation
@@ -227,46 +283,44 @@ export class MatchHistoryService {
           throw new NotFoundException('Game mode do not found!');
         }
 
-        findMatch.data.game_mode = new Types.ObjectId(
+        findMatch.gameMode = new Types.ObjectId(
           updateMatchHistoryDto.game_mode,
         );
       }
 
-      if (
-        updateMatchHistoryDto.status !== undefined &&
-        updateMatchHistoryDto.status >= 0
-      ) {
-        findMatch.data.status = updateMatchHistoryDto.status;
+      if (updateMatchHistoryDto.status !== undefined) {
+        findMatch.status = updateMatchHistoryDto.status;
       }
 
       if (updateMatchHistoryDto.started_at) {
-        findMatch.data.started_at = new Date(updateMatchHistoryDto.started_at);
+        findMatch.startedAt = new Date(updateMatchHistoryDto.started_at);
       }
 
       if (updateMatchHistoryDto.ended_at) {
-        findMatch.data.ended_at = new Date(updateMatchHistoryDto.ended_at);
+        findMatch.endedAt = new Date(updateMatchHistoryDto.ended_at);
       }
 
-      await this.matchHistoryRepo.update(id, {
-        room_id: findMatch.data.room_id,
-        game_mode: findMatch.data.game_mode,
-        status: findMatch.data.status,
-        started_at: findMatch.data.started_at,
-        ended_at: findMatch.data.ended_at,
+      const updated = await this.matchHistoryRepo.update(id, {
+        roomId: findMatch.roomId,
+        gameMode: findMatch.gameMode,
+        status: findMatch.status,
+        startedAt: findMatch.startedAt,
+        endedAt: findMatch.endedAt,
       });
 
-      //remove data in redis
-      await this.redisService.del(`matchHistoryData:${findMatch.data.id}`);
+      if (!updated) {
+        throw new NotFoundException(
+          'Error occured while updating match history!',
+        );
+      }
 
       //remove data in redis
-      await this.redisService.del(
-        `matchHistoryData:room:${findMatch.data.room_id}`,
-      );
+      await this.redisService.del(`matchHistoryData:${findMatch._id}`);
 
-      return {
-        status: true,
-        message: 'Match history updated successfully',
-      };
+      //remove data in redis
+      await this.redisService.del(`matchHistoryData:room:${findMatch.roomId}`);
+
+      return updated;
     } catch (error) {
       console.log(error);
       throw error;
@@ -275,19 +329,17 @@ export class MatchHistoryService {
 
   async deleteById(id: string) {
     try {
-      const findMatch = await this.findById(id);
+      const findMatch = await this.findById(id, { _id: 1, roomId: 1 });
 
       // console.log('UpdateId: ', id);
 
       await this.matchHistoryRepo.delete(id);
 
       //remove data in redis
-      await this.redisService.del(`matchHistoryData:${findMatch.data.id}`);
+      await this.redisService.del(`matchHistoryData:${findMatch._id}`);
 
       //remove data in redis
-      await this.redisService.del(
-        `matchHistoryData:room:${findMatch.data.room_id}`,
-      );
+      await this.redisService.del(`matchHistoryData:room:${findMatch.roomId}`);
 
       return {
         message: 'Match deleted successfully',

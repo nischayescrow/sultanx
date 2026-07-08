@@ -20,18 +20,6 @@ import { GuestLoginDto } from './dto/guestLogin.dto';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  @Get('signup/google')
-  @HttpCode(HttpStatus.CREATED)
-  async signupWithGoogle(@Req() req: Request) {
-    const authCode = req.headers.authorization;
-
-    if (!authCode) {
-      throw new UnauthorizedException('Unauthorized request!');
-    }
-
-    return this.authService.singupWithGoogle(authCode);
-  }
-
   @Post('signup/email')
   @HttpCode(HttpStatus.CREATED)
   async signupWithEmail(@Body() emailSignupDto: EmailSignupDto) {
@@ -138,6 +126,6 @@ export class AuthController {
   @Get('logout')
   @HttpCode(HttpStatus.OK)
   async logoutUser(@Req() req: Request) {
-    return await this.authService.logout(req.user.id);
+    return await this.authService.logout(req.user);
   }
 }

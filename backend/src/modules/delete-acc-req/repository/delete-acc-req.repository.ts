@@ -9,7 +9,8 @@ import {
   CreateDeleteAccReqDto,
   UpdateDeleteAccReqDto,
 } from '../dto/create-delete-acc-req.dto';
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class DeleteAccReqRepository {
@@ -23,36 +24,83 @@ export class DeleteAccReqRepository {
     return await delReq.save();
   }
 
-  async findById(id: string): Promise<DeleteAccReqDocument | null> {
-    const delReq = await this.deleteAccReqModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq>> {
+    const query = this.deleteAccReqModel.findOne({ _id: id });
 
-    return delReq;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Delete request do not fonud!');
+    }
+
+    return findDoc;
   }
 
-  async findByUserId(user_id: string): Promise<DeleteAccReqDocument[]> {
-    const delReqs = await this.deleteAccReqModel.find({
-      user_id,
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq>[]> {
+    const query = this.deleteAccReqModel.find({
+      userId,
     });
 
-    return delReqs;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Delete request do not fonud!');
+    }
+
+    return findDoc;
   }
 
   async findPendingByUserId(
-    user_id: string,
-  ): Promise<DeleteAccReqDocument | null> {
-    const delReq = await this.deleteAccReqModel.findOne({
-      user_id,
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq> | null> {
+    const query = this.deleteAccReqModel.findOne({
+      userId,
       status: DeleteAccReqStatus.PENDING,
     });
 
-    return delReq ?? null;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      return null;
+    }
+
+    return findDoc;
   }
 
-  async findAllPendingReq(): Promise<DeleteAccReqDocument[]> {
-    return await this.deleteAccReqModel.find({
+  async findAllPendingReq(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq>[]> {
+    const query = this.deleteAccReqModel.find({
       status: DeleteAccReqStatus.PENDING,
       deleteAt: { $lte: new Date(Date.now()) },
     });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
+
+    return findDocs;
   }
 
   async update(

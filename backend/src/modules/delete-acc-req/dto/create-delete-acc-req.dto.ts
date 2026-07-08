@@ -12,7 +12,7 @@ import { DeleteAccReqStatus } from '../schema/delete-acc-req.schema';
 export class CreateDeleteAccReqDto {
   @IsNotEmpty()
   @IsString()
-  user_id: string;
+  userId: string;
 
   @IsNotEmpty()
   @Type(() => Date)

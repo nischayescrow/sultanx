@@ -1,32 +1,12 @@
-import { Types } from 'mongoose';
-import { PlayerRankStatus } from '../schemas/player-rank.schema';
-import { PlayerRank } from '@/modules/user/schemas/user.schema';
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
+import { PlayerRankDocument } from '../schemas/player-rank.schema';
+import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 
-export interface PlayerRankDocType {
-  id: string;
-  rank: number;
-  xpToRank: number;
+export type PlayerRankDocType = Omit<PlayerRankDocument, 'displayName'> & {
   displayName: string;
-  reward_id: Types.ObjectId;
-  status: PlayerRankStatus;
-  createdAt?: Date;
-  updatedAt?: Date;
-}
-
-export interface PlayerRankFullDocType {
-  id: string;
-  rank: number;
-  xpToRank: number;
-  displayName: LocalizedTextType;
-  reward_id: Types.ObjectId;
-  status: PlayerRankStatus;
-  createdAt?: Date;
-  updatedAt?: Date;
-}
+};
 
 export interface PlayerRankConfigType {
-  rank: PlayerRank;
+  rank: PlayerRankNo;
   min: number;
   max: number;
 }

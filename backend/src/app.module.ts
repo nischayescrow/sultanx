@@ -6,10 +6,9 @@ import {
 } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { ConfigModule, ConfigService } from '@nestjs/config';
+import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
-import { CacheModule } from '@nestjs/cache-manager';
 import { AuthModule } from './modules/auth/auth.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { JwtModule } from '@nestjs/jwt';
@@ -29,7 +28,6 @@ import { RecentPlayerModule } from './modules/recent-player/recent-player.module
 import { PlayerlevelModule } from './modules/playerlevel/playerlevel.module';
 import { CarModule } from './modules/car/car.module';
 import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
-import { CarInventoryModule } from './modules/car-inventory/car-inventory.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FirebaseModule } from './modules/firebase/firebase.module';
@@ -38,14 +36,16 @@ import { FeedbackQuestionModule } from './modules/feedback-question/feedback-que
 import { RankProgressModule } from './modules/rank-progress/rank-progress.module';
 import { LevelProgressModule } from './modules/level-progress/level-progress.module';
 import { AchievementProgressModule } from './modules/achievement-progress/achievement-progress.module';
-import { RewardModule } from './modules/reward/reward.module';
-import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
-import { ItemModule } from './modules/item/item.module';
 import { validate } from './config/env/env.validation';
 import { I18nModule } from 'nestjs-i18n';
 import { LocalizationModule } from './modules/localization/localization.module';
 import { DeleteAccReqModule } from './modules/delete-acc-req/delete-acc-req.module';
 import path from 'path';
+import { AssetDataModule } from './modules/assetData/assetData.module';
+import { GameDataModule } from './modules/gameData/gameData.module';
+import { GameDataTrxnModule } from './modules/game-data-transaction/game-data-transaction.module';
+import { CarConfigModule } from './modules/car-config/car-config.module';
+import { QueueModule } from './queue/queue.module';
 
 @Module({
   imports: [
@@ -92,7 +92,7 @@ import path from 'path';
     CarModule,
     PlayerlevelModule,
     PlayerInventoryModule,
-    CarInventoryModule,
+    CarConfigModule,
     TasksModule,
     DailyRewardModule,
     FirebaseModule,
@@ -100,11 +100,12 @@ import path from 'path';
     RankProgressModule,
     LevelProgressModule,
     AchievementProgressModule,
-    RewardModule,
-    ItemModule,
-    RewardTransactionModule,
+    GameDataModule,
+    AssetDataModule,
+    GameDataTrxnModule,
     LocalizationModule,
     DeleteAccReqModule,
+    QueueModule,
   ],
   controllers: [AppController],
   providers: [AppService],

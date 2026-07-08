@@ -7,6 +7,7 @@ import {
 import { DailyRewardRepository } from './repository/daily-reward.repository';
 import {
   BumperReward,
+  DailyReward,
   DailyRewardDocument,
   RewardDay,
 } from './schemas/daily-reward.schema';
@@ -23,8 +24,9 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { UpdateDailyRewardDto } from './dto/create-dailyReward.dto';
-import { RewardService } from '../reward/reward.service';
+import { GameDataService } from '../gameData/gameData.service';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class DailyRewardService {
@@ -32,32 +34,32 @@ export class DailyRewardService {
     private readonly dailyRewardRepo: DailyRewardRepository,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
-    private readonly rewardService: RewardService,
+    private readonly gameDataService: GameDataService,
   ) {}
 
   // <====================== Daily rewards ======================>
-  async findById(id: string) {
+  async findById(id: string, projection?: MongoProjection) {
     try {
       const TODAY = new Date();
       TODAY.setUTCHours(0, 0, 0, 0);
 
-      let findDoc: DailyRewardDocument | null = null;
+      let findDoc: MongoEntity<DailyReward> | null = null;
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `dailyRewardData:${id}`,
       );
 
-      if (getDataFromRedis) {
+      if (getDataFromRedis && !projection) {
         findDoc = JSON.parse(getDataFromRedis);
       } else {
-        findDoc = await this.dailyRewardRepo.findById(id);
+        findDoc = await this.dailyRewardRepo.findById(id, projection);
 
-        //Store data in redis for 4 hr
-        await this.redisService.set(`dailyRewardData:${id}`, findDoc);
+        if (!projection) {
+          //Store data in redis for 4 hr
+          await this.redisService.set(`dailyRewardData:${id}`, findDoc);
+        }
       }
-
-      // console.log('findById', findDoc);
 
       if (!findDoc) {
         throw new NotFoundException('Daily rewards do not found!');
@@ -76,7 +78,7 @@ export class DailyRewardService {
       }
 
       const data: RewardDoc = {
-        id: findDoc.id,
+        _id: String(findDoc._id),
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,
@@ -95,16 +97,16 @@ export class DailyRewardService {
     }
   }
 
-  async findByIdFullDoc(id: string) {
+  async findByIdFullDoc(id: string, projection?: MongoProjection) {
     try {
-      const findDoc = await this.dailyRewardRepo.findById(id);
+      const findDoc = await this.dailyRewardRepo.findById(id, projection);
 
       if (!findDoc) {
         throw new NotFoundException('Daily reward cycle do not found!');
       }
 
       const data: RewardDoc = {
-        id: findDoc.id,
+        _id: String(findDoc._id),
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,
@@ -121,31 +123,31 @@ export class DailyRewardService {
     }
   }
 
-  async getActiveCycle(lang: Language) {
+  async getActiveCycle(lang: Language, projection?: MongoProjection) {
     try {
       const TODAY = new Date();
       TODAY.setUTCHours(0, 0, 0, 0);
 
-      let findDoc: DailyRewardDocument | null = null;
+      let findDoc: MongoEntity<DailyReward> | null = null;
 
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `dailyRewardData:currentCycle`,
       );
 
-      if (getDataFromRedis) {
+      if (getDataFromRedis && !projection) {
         findDoc = JSON.parse(getDataFromRedis);
       } else {
         findDoc = await this.dailyRewardRepo.getActiveOne();
 
-        //Store data in redis for 4 hr
-        await this.redisService.set(`dailyRewardData:currentCycle`, findDoc);
+        if (!projection) {
+          //Store data in redis for 4 hr
+          await this.redisService.set(`dailyRewardData:currentCycle`, findDoc);
+        }
       }
 
-      // console.log('getActiveCycle-findById', findDoc);
-
       if (!findDoc) {
-        throw new NotFoundException('Daily rewards do not found!');
+        throw new NotFoundException('Daily reward active cycle do not found!');
       }
 
       let rewards: RewardDay[] = [];
@@ -160,34 +162,36 @@ export class DailyRewardService {
         }
       }
 
-      // console.log('filtered-rewards', rewards);
+      if (rewards.length < 7) {
+        throw new BadRequestException('No active daily reward cycle found!!');
+      }
 
       const RewardDayDocs: RewardDayResDoc[] = await Promise.all(
         rewards.map(async (rwd) => {
           let rewardDoc: RewardDayResDoc = {
             date: rwd.date,
-            reward_ids: rwd.reward_ids.map((rid) => String(rid)),
-            reward_title_text: await this.localService.translate(
-              rwd.reward_title_text,
+            reward_ids: rwd.rewardIds.map((rid) => String(rid)),
+            reward_title_text: this.localService.translate(
+              rwd.rewardTitleText,
               lang,
             ),
-            reward_amt_text: await this.localService.translate(
-              rwd.reward_amt_text,
+            reward_amt_text: this.localService.translate(
+              rwd.rewardAmtText,
               lang,
             ),
           };
 
-          if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
+          if (rwd.bumperReward && rwd.bumperReward.bumperRewardIds) {
             rewardDoc.bumper_reward = {
-              bumper_reward_ids: rwd.bumper_reward.bumper_reward_ids.map(
-                (bRid) => String(bRid),
+              bumper_reward_ids: rwd.bumperReward.bumperRewardIds.map((bRid) =>
+                String(bRid),
               ) as string[],
-              bmp_title_text: await this.localService.translate(
-                rwd.bumper_reward.bmp_title_text,
+              bmp_title_text: this.localService.translate(
+                rwd.bumperReward.bmpTitleText,
                 lang,
               ),
-              bmp_amt_text: await this.localService.translate(
-                rwd.bumper_reward.bmp_amt_text,
+              bmp_amt_text: this.localService.translate(
+                rwd.bumperReward.bmpTitleText,
                 lang,
               ),
             };
@@ -200,7 +204,7 @@ export class DailyRewardService {
       // console.log('RewardDayDocs: ', RewardDayDocs);
 
       const data: RewardResDoc = {
-        id: findDoc.id ?? findDoc._id,
+        _id: String(findDoc._id),
         isActive: findDoc.isActive,
         startDate: findDoc.startDate,
         endDate: findDoc.endDate,
@@ -221,10 +225,10 @@ export class DailyRewardService {
 
   async getNextCycle() {
     try {
-      const findDoc = await this.dailyRewardRepo.findAll();
-      const currentCycle = findDoc.filter((cyc) => cyc.isActive === true);
+      const findDocs = await this.dailyRewardRepo.findAll();
+      const currentCycle = findDocs.filter((cyc) => cyc.isActive === true);
 
-      const nextCycles = findDoc.filter(
+      const nextCycles = findDocs.filter(
         (cyc) => cyc.startDate.getTime() > currentCycle[0].endDate.getTime(),
       );
 
@@ -315,23 +319,22 @@ export class DailyRewardService {
           updateDailyRewardDto.rewards.map(async (rwd, inx) => {
             const rewardDay: RewardDayPayloadType = {
               date: GetUTCDate(rwd.date),
-              reward_ids: findDoc.rewards[inx].reward_ids.map((rid) =>
+              rewardIds: findDoc.rewards[inx].rewardIds.map((rid) =>
                 String(rid),
               ),
-              reward_title_text: findDoc.rewards[inx].reward_title_text,
-              reward_amt_text: findDoc.rewards[inx].reward_amt_text,
+              rewardTitleText: findDoc.rewards[inx].rewardTitleText,
+              rewardAmtText: findDoc.rewards[inx].rewardAmtText,
             };
 
             if (
-              findDoc.rewards[inx].bumper_reward &&
-              findDoc.rewards[inx].bumper_reward.bumper_reward_ids
+              findDoc.rewards[inx].bumperReward &&
+              findDoc.rewards[inx].bumperReward.bumperRewardIds
             ) {
-              rewardDay.bumper_reward = {
-                bmp_amt_text: findDoc.rewards[inx].bumper_reward.bmp_amt_text,
-                bmp_title_text:
-                  findDoc.rewards[inx].bumper_reward.bmp_title_text,
-                bumper_reward_ids:
-                  findDoc.rewards[inx].bumper_reward.bumper_reward_ids,
+              rewardDay.bumperReward = {
+                bmpAmtText: findDoc.rewards[inx].bumperReward.bmpAmtText,
+                bmpTitleText: findDoc.rewards[inx].bumperReward.bmpTitleText,
+                bumperRewardIds:
+                  findDoc.rewards[inx].bumperReward.bumperRewardIds,
               };
             }
 

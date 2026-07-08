@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
@@ -13,6 +14,7 @@ import {
   CreateRankProgressDto,
   UpdateRankProgressDto,
 } from '../dto/create-rank-progress.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class RankProgressRepository {
@@ -26,17 +28,35 @@ export class RankProgressRepository {
     return await user.save();
   }
 
-  async findByUserId(user_id: string): Promise<RankProgressDocument[]> {
-    const findDoc = await this.rankProgressModel.find({ user_id });
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RankProgress>[]> {
+    const query = this.rankProgressModel.find({ userId });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     return findDoc;
   }
 
-  async findById(id: string): Promise<RankProgressDocument> {
-    const findDoc = await this.rankProgressModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RankProgress>> {
+    const query = this.rankProgressModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException('Rank progress document do not found!');
+      throw new NotFoundException('Rank do not found!');
     }
 
     return findDoc;

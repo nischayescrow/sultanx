@@ -1,7 +1,5 @@
 import {
-  IsBoolean,
   IsDate,
-  IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -13,11 +11,11 @@ import { Type } from 'class-transformer';
 export class CreateAchmtProgressDto {
   @IsNotEmpty()
   @IsString()
-  user_id: string;
+  userId: string;
 
   @IsNotEmpty()
   @IsString()
-  achievement_id: string;
+  achievementId: string;
 
   @IsOptional()
   @IsNumber()

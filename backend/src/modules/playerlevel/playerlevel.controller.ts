@@ -21,13 +21,13 @@ export class PlayerlevelController {
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   findAllLevel(@Req() req: Request) {
-    return this.playerlevelService.findAllFromRedis(req.user.id);
+    return this.playerlevelService.findAllFromRedis(req.user);
   }
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findOneLevel(@Param('id') id: string, @Query('all') all: boolean) {
-    return this.playerlevelService.findById(id, all);
+  findOneLevel(@Param('id') id: string) {
+    return this.playerlevelService.findById(id);
   }
 
   @Get('seed')

@@ -1,14 +1,10 @@
-import {
-  RewardCurrType,
-  RewardType,
-} from '@/modules/reward/schemas/reward.schema';
 import { RewardDay } from '../schemas/daily-reward.schema';
-import { ItemType } from '@/modules/item/schemas/item.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import { Types } from 'mongoose';
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 
 export type RewardDoc = {
-  id: string;
+  _id: string;
   isActive: boolean;
   startDate: Date;
   endDate: Date;
@@ -33,7 +29,7 @@ export interface RewardDayResDoc {
 }
 
 export type RewardResDoc = {
-  id: string;
+  _id: string;
   isActive: boolean;
   startDate: Date;
   endDate: Date;
@@ -67,8 +63,8 @@ export type RewardProgressDoc = {
 };
 
 export interface DailyRewardsInfoType {
-  reward_type: ItemType | RewardCurrType;
-  image_no: number;
+  assetType: AssetType;
+  assetId: number;
 }
 
 export interface UserDailyRewardsType {
@@ -86,17 +82,17 @@ export type UserDailyBmpRewardsType = Omit<
 >;
 
 export interface BmpRewardPayloadType {
-  bmp_title_text: LocalizedTextType;
-  bmp_amt_text: LocalizedTextType;
-  bumper_reward_ids?: Types.ObjectId[];
+  bmpTitleText: LocalizedTextType;
+  bmpAmtText: LocalizedTextType;
+  bumperRewardIds?: Types.ObjectId[];
 }
 
 export interface RewardDayPayloadType {
   date: Date;
-  reward_ids: string[];
-  bumper_reward?: BmpRewardPayloadType;
-  reward_title_text: LocalizedTextType;
-  reward_amt_text: LocalizedTextType;
+  rewardIds: string[];
+  bumperReward?: BmpRewardPayloadType;
+  rewardTitleText: LocalizedTextType;
+  rewardAmtText: LocalizedTextType;
 }
 
 export interface CreateDailyRewardPayloadDto {

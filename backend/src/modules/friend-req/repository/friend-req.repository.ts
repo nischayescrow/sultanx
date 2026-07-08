@@ -1,22 +1,20 @@
 import {
-  BadRequestException,
-  Inject,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { Model } from 'mongoose';
 import {
   FriendReq,
   FriendReqDocument,
   FriendReqStatus,
 } from '../schemas/friend-req.schema';
-import { UpdateFriendReqDto } from '../dto/update-friend-req.dto';
-import { CreateFriendReqDto } from '../dto/create-friend-req.dto';
 import {
-  GetUserReceivedReqs,
-  GetUserSentReqRes,
-} from '../types/friend-req.type';
+  CreateFriendReqDto,
+  UpdateFriendReqDto,
+} from '../dto/create-friend-req.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class FriendReqRepository {
@@ -30,81 +28,116 @@ export class FriendReqRepository {
     return await friendReq.save();
   }
 
-  async findById(id: string): Promise<FriendReqDocument | null> {
-    return await this.friendReqModel.findById(id);
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<FriendReq>> {
+    const query = this.friendReqModel.findById(id);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Friend request do not fonud!');
+    }
+
+    return findDoc;
   }
 
-  async findByUserId(user_id: string): Promise<FriendReqDocument[]> {
-    const docs = await this.friendReqModel.find({
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<FriendReq>[]> {
+    const query = this.friendReqModel.find({
       $or: [
         {
-          sender_id: user_id,
+          senderId: userId,
         },
         {
-          receiver_id: user_id,
+          receiverId: userId,
         },
       ],
     });
 
-    return docs;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
-  async getAllFriend(user_id: string): Promise<string[]> {
-    const friends = await this.friendReqModel.find({
+  async getAllFriend(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<string[]> {
+    const query = this.friendReqModel.find({
       $or: [
         {
-          sender_id: user_id,
+          senderId: userId,
         },
         {
-          receiver_id: user_id,
+          receiverId: userId,
         },
       ],
       status: FriendReqStatus.ACCEPTED,
     });
 
-    const data: string[] = friends.map((frn) => {
-      if (String(frn.sender_id) === user_id) {
-        return String(frn.receiver_id);
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
+
+    const data: string[] = findDocs.map((frn) => {
+      if (String(frn.senderId) === userId) {
+        return String(frn.receiverId);
       } else {
-        return String(frn.sender_id);
+        return String(frn.senderId);
       }
     });
 
     return data;
   }
 
-  async getUserSentReqs(user_id: string): Promise<GetUserSentReqRes[]> {
-    const requests = await this.friendReqModel.find({
-      sender_id: user_id,
+  async getUserSentReqs(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<FriendReq>[]> {
+    const query = this.friendReqModel.find({
+      senderId: userId,
       status: FriendReqStatus.PENDING,
     });
 
-    const data: GetUserSentReqRes[] = requests.map((rq) => ({
-      id: rq.id,
-      receiver: String(rq.receiver_id),
-      status: rq.status,
-      createdAt: rq.createdAt,
-      updatedAt: rq.updatedAt,
-    }));
+    if (projection) {
+      query.select(projection);
+    }
 
-    return data;
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
-  async getUserReceivedReqs(user_id: string): Promise<GetUserReceivedReqs[]> {
-    const requests = await this.friendReqModel.find({
-      receiver_id: user_id,
+  async getUserReceivedReqs(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<FriendReq>[]> {
+    const query = this.friendReqModel.find({
+      receiverId: userId,
       status: FriendReqStatus.PENDING,
     });
 
-    const data: GetUserReceivedReqs[] = requests.map((rq) => ({
-      id: rq.id,
-      sender: String(rq.sender_id),
-      status: rq.status,
-      createdAt: rq.createdAt,
-      updatedAt: rq.updatedAt,
-    }));
+    if (projection) {
+      query.select(projection);
+    }
 
-    return data;
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
   async update(
@@ -126,20 +159,20 @@ export class FriendReqRepository {
         {
           $or: [
             {
-              sender_id: user_id,
+              senderId: user_id,
             },
             {
-              receiver_id: user_id,
+              receiverId: user_id,
             },
           ],
         },
         {
           $or: [
             {
-              sender_id: friend_id,
+              senderId: friend_id,
             },
             {
-              receiver_id: friend_id,
+              receiverId: friend_id,
             },
           ],
         },

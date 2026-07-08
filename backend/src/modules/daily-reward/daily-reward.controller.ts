@@ -7,9 +7,7 @@ import {
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
-
 import type { Request } from 'express';
-import { DailyRewardService } from './daily-reward.service';
 import { UserDailyRewardService } from './userDailyRewardService.service';
 
 @Controller('reward')
@@ -25,7 +23,7 @@ export class DailyRewardController {
       throw new UnauthorizedException();
     }
 
-    return this.rewardService.getDailyReward(req.user.id);
+    return this.rewardService.getDailyReward(req.user);
   }
 
   @Get('reward-progress')
@@ -35,7 +33,7 @@ export class DailyRewardController {
       throw new UnauthorizedException();
     }
 
-    return this.rewardService.getUserRewardProgress(req.user.id);
+    return this.rewardService.getUserRewardProgress(req.user);
   }
 
   @Get('claim')
@@ -47,7 +45,7 @@ export class DailyRewardController {
     if (!req.user) {
       throw new UnauthorizedException();
     }
-    return this.rewardService.claimReward(req.user.id, isBumper);
+    return this.rewardService.claimReward(req.user, isBumper);
   }
 
   @Get('seed')

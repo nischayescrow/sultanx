@@ -1,36 +1,42 @@
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Patch,
-  Param,
+  Controller,
   Delete,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Patch,
+  Post,
   Req,
 } from '@nestjs/common';
 import { LevelProgressService } from './level-progress.service';
+import type { Request } from 'express';
 import {
   CreateLevelProgressDto,
   UpdateLevelProgressDto,
 } from './dto/level-progress.dto';
-import type { Request } from 'express';
 
 @Controller('level-progress')
 export class LevelProgressController {
   constructor(private readonly levelProgressService: LevelProgressService) {}
 
+  @Get('user/popup')
+  @HttpCode(HttpStatus.OK)
+  recentPopUp(@Req() req: Request) {
+    return this.levelProgressService.getUserLevelPopUp(req.user);
+  }
+
+  @Get('userAll/:id')
+  @HttpCode(HttpStatus.OK)
+  userAll(@Param('id') id: string) {
+    return this.levelProgressService.findByUserId(id.trim());
+  }
+
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {
     return this.levelProgressService.findById(id.trim());
-  }
-
-  @Get('user/popup')
-  @HttpCode(HttpStatus.OK)
-  recentPopUp(@Req() req: Request) {
-    return this.levelProgressService.getUserLevelPopUp(req.user.id);
   }
 
   @Post('create')
@@ -52,5 +58,11 @@ export class LevelProgressController {
   @HttpCode(HttpStatus.OK)
   deleteById(@Param('id') id: string) {
     return this.levelProgressService.deleteById(id.trim());
+  }
+
+  @Delete('deleteByUser/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteByUserId(@Param('id') id: string) {
+    return this.levelProgressService.deleteByUserId(id.trim());
   }
 }

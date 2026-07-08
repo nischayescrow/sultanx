@@ -10,21 +10,21 @@ export class BumperReward {
     type: LocalizedText,
     required: true,
   })
-  bmp_title_text: LocalizedText;
+  bmpTitleText: LocalizedText;
 
   @Prop({
     type: LocalizedText,
     required: true,
   })
-  bmp_amt_text: LocalizedText;
+  bmpAmtText: LocalizedText;
 
   @Prop({
     type: [SchemaTypes.ObjectId],
-    ref: 'Reward',
+    ref: 'GameData',
     required: false,
     default: undefined,
   })
-  bumper_reward_ids?: Types.ObjectId[];
+  bumperRewardIds?: Types.ObjectId[];
 }
 
 @Schema({
@@ -39,29 +39,29 @@ export class RewardDay {
 
   @Prop({
     type: [SchemaTypes.ObjectId],
-    ref: 'Reward',
+    ref: 'GameData',
     default: [],
   })
-  reward_ids: Types.ObjectId[];
+  rewardIds: Types.ObjectId[];
 
   @Prop({
     type: LocalizedText,
     required: true,
   })
-  reward_title_text: LocalizedText;
+  rewardTitleText: LocalizedText;
 
   @Prop({
     type: LocalizedText,
     required: true,
   })
-  reward_amt_text: LocalizedText;
+  rewardAmtText: LocalizedText;
 
   @Prop({
     type: BumperReward,
     required: false,
     default: undefined,
   })
-  bumper_reward?: BumperReward;
+  bumperReward?: BumperReward;
 }
 
 @Schema({

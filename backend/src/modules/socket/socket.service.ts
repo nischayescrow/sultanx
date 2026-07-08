@@ -27,12 +27,6 @@ export class SocketService {
     payload: { version: number },
   ) {
     try {
-      console.log(
-        'checkUnderMaintainanceStatus: ',
-        payload.version,
-        client.data.user,
-      );
-
       const findMaintainanceStatus =
         await this.clientConfigService.findByVersion(
           payload.version,
@@ -40,7 +34,18 @@ export class SocketService {
         );
 
       if (client)
-        client.emit('undermaintainance:status', findMaintainanceStatus);
+        client.emit('undermaintainance:status', {
+          id: String(findMaintainanceStatus.data._id),
+          clientBuildVersion: findMaintainanceStatus.data.clientBuildVersion,
+          updateRequired: findMaintainanceStatus.data.updateRequired,
+          underMaintenance: {
+            currentStatus:
+              findMaintainanceStatus.data.underMaintenance.currentStatus,
+            message: findMaintainanceStatus.data.underMaintenance.message,
+            upcomingStatus:
+              findMaintainanceStatus.data.underMaintenance.currentStatus,
+          },
+        });
     } catch (error: any) {
       console.log(error);
 
@@ -62,11 +67,11 @@ export class SocketService {
       'socketStatus',
     );
 
-    if (userSocketId && userSocketStatus === SocketStatus.CONNECTED) {
-      if (!this.socketGateway.server) {
-        throw new InternalServerErrorException('Socket server do not found!');
-      }
-
+    if (
+      userSocketId &&
+      userSocketStatus === SocketStatus.CONNECTED &&
+      this.socketGateway.server
+    ) {
       this.socketGateway.server
         .to(userSocketId)
         .emit('friend:list:update', { friendListUpdated: true });

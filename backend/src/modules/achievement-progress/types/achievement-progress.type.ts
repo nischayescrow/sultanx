@@ -1,11 +1,10 @@
-import { ItemType } from '@/modules/item/schemas/item.schema';
-import { RewardCurrType } from '@/modules/reward/schemas/reward.schema';
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { AchmtProgressDoc } from '../schemas/achievement-progress.schema';
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
 export interface SingleAchmType {
-  reward_name: string;
-  reward_image_no: number;
+  assetName: string;
+  assetId: number;
   progress: number;
   requireAmount: number;
   isCompleted?: boolean;
@@ -16,23 +15,23 @@ export interface UserFullAchivementsType {
   name: LocalizedTextType;
   achievements: SingleAchmType[];
   requiredTask: LocalizedTextType;
-  achievement_type?: ItemType;
+  achievement_type?: AssetType;
 }
 
 export interface UserAchivementsType {
   name: string;
   achievements: SingleAchmType[];
   requiredTask: string;
-  achievement_type?: ItemType;
+  achievement_type?: AssetType;
 }
 
 export interface CompletedAchmDoc {
   achm_name: string;
   task: string;
   requireAmount: number;
-  reward_name: string;
-  reward_id: string;
-  reward_type: ItemType | RewardCurrType;
+  assetName: string;
+  assetType: AssetType;
+  assetId: number;
 }
 
 export type AchievementDocType = Omit<AchmtProgressDoc, 'id'>;

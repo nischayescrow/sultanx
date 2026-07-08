@@ -4,27 +4,24 @@ import {
   Inject,
   Injectable,
   NotFoundException,
-  UnauthorizedException,
 } from '@nestjs/common';
-import { isObjectIdOrHexString } from 'mongoose';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import { UserService } from '../user/user.service';
+import { FriendReq, FriendReqStatus } from './schemas/friend-req.schema';
 import {
-  FriendReqDocument,
-  FriendReqStatus,
-} from './schemas/friend-req.schema';
-import { CreateFriendReqDto } from './dto/create-friend-req.dto';
-import { UpdateFriendReqDto } from './dto/update-friend-req.dto';
+  CreateFriendReqDto,
+  UpdateFriendReqDto,
+} from './dto/create-friend-req.dto';
 import { Server, Socket } from 'socket.io';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { SocketService } from '../socket/socket.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
-import { FriendReqDocType, RecentPlayerFindDoc } from './types/friend-req.type';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { FindByIdFullUserType } from '../user/types/user.type';
 
 @Injectable()
 export class FriendReqService {
@@ -46,25 +43,9 @@ export class FriendReqService {
 
   async create(createFriendReqDto: CreateFriendReqDto) {
     try {
-      const sender = await this.userService.findById(
-        createFriendReqDto.sender_id,
-      );
-
-      const receiver = await this.userService.findById(
-        createFriendReqDto.receiver_id,
-      );
-
-      if (!sender) {
-        throw new NotFoundException('Sender do not found!');
-      }
-
-      if (!receiver) {
-        throw new NotFoundException('Receiver do not found!');
-      }
-
       await this.friendReqRepo.create({
-        sender_id: createFriendReqDto.sender_id,
-        receiver_id: createFriendReqDto.receiver_id,
+        senderId: createFriendReqDto.senderId,
+        receiverId: createFriendReqDto.receiverId,
       });
 
       return {
@@ -76,78 +57,75 @@ export class FriendReqService {
     }
   }
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<FriendReq> }> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `friendReqData:${id}`,
+        );
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid request id!');
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<FriendReq> = JSON.parse(getDataFromRedis);
+
+          return {
+            data,
+          };
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `friendReqData:${id}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: RecentPlayerFindDoc = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
-      }
-
-      const findReq = await this.friendReqRepo.findById(id);
+      const findReq = await this.friendReqRepo.findById(id, projection);
 
       if (!findReq) {
-        throw new BadRequestException('Request do not found!');
+        throw new NotFoundException('Request do not found!');
       }
 
-      const data: RecentPlayerFindDoc = {
-        id: findReq.id,
-        sender_id: String(findReq.sender_id),
-        receiver_id: String(findReq.receiver_id),
-        status: findReq.status,
-        createdAt: findReq.createdAt as Date,
-        updatedAt: findReq.updatedAt as Date,
-      };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`friendReqData:${id}`, findReq);
+      }
 
-      //Store data in redis for 4 hr
-      await this.redisService.set(`friendReqData:${id}`, data);
-
-      return { data };
+      return { data: findReq };
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findByUserId(user_id: string): Promise<{ data: FriendReqDocType[] }> {
+  async findByUserId(
+    user_id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<FriendReq>[] }> {
     try {
-      const isObjectId = isObjectIdOrHexString(user_id);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `friendReqData:user:${user_id}`,
+        );
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid request user id!');
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<FriendReq>[] = JSON.parse(getDataFromRedis);
+
+          return {
+            data,
+          };
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `friendReqData:user:${user_id}`,
+      const findReq = await this.friendReqRepo.findByUserId(
+        user_id,
+        projection,
       );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: FriendReqDocType[] = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`friendReqData:user:${user_id}`, findReq);
       }
-
-      const findReq = await this.friendReqRepo.findByUserId(user_id);
-
-      await this.redisService.set(`friendReqData:user:${user_id}`, findReq);
 
       return { data: findReq };
     } catch (error) {
@@ -160,21 +138,15 @@ export class FriendReqService {
     try {
       const findReq = await this.findById(id);
 
-      // console.log('findReq: ', findReq);
-
-      if (!findReq || !findReq.data) {
-        throw new NotFoundException('Request do not found!');
-      }
-
       await this.friendReqRepo.update(id, updateFriendReqDto);
 
       //remove data from redis
       await this.redisService.del(`friendReqData:${id}`);
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.receiver_id}`,
+        `friendReqData:user:${findReq.data.receiverId}`,
       );
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.sender_id}`,
+        `friendReqData:user:${findReq.data.senderId}`,
       );
 
       return {
@@ -191,15 +163,15 @@ export class FriendReqService {
       // console.log('UpdateId: ', id);
       const findReq = await this.findById(id);
 
-      await this.friendReqRepo.delete(findReq.data.id);
+      await this.friendReqRepo.delete(String(findReq.data._id));
 
       //remove data from redis
       await this.redisService.del(`friendReqData:${id}`);
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.receiver_id}`,
+        `friendReqData:user:${String(findReq.data.receiverId)}`,
       );
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.sender_id}`,
+        `friendReqData:user:${String(findReq.data.senderId)}`,
       );
 
       return {
@@ -214,7 +186,9 @@ export class FriendReqService {
   async deleteByUserId(user_id: string) {
     try {
       // console.log('UpdateId: ', id);
-      const findReq = await this.friendReqRepo.findByUserId(user_id);
+      const findReq = await this.friendReqRepo.findByUserId(user_id, {
+        _id: 1,
+      });
 
       if (!findReq || findReq.length < 1) {
         return;
@@ -222,7 +196,7 @@ export class FriendReqService {
 
       await Promise.all(
         findReq.map(async (frn) => {
-          await this.friendReqRepo.delete(frn.id);
+          await this.friendReqRepo.delete(String(frn._id));
         }),
       );
 
@@ -237,49 +211,20 @@ export class FriendReqService {
     const friends = await this.friendReqRepo.getAllFriend(user_id);
     const userLang = await this.gameSettingService.getUserLang(user_id);
 
-    const NoTitleRes = {
-      20: await this.localService.translateByI18('common.NO_TITLE', userLang),
-    };
-
-    const NoBadgeRes = {
-      20: await this.localService.translateByI18('common.NO_BADGE', userLang),
-    };
-
     const data = await Promise.all(
-      friends.map(async (frn) => {
-        const findUser = await this.userService.findById(frn);
-
-        if (!findUser || !findUser.data) {
-          throw new NotFoundException('User do not found!');
-        }
-
-        const userInventory = await this.playerInvService.findByUserIdEquipe(
-          findUser.data.id,
-        );
-
-        return {
-          friend_id: findUser.data.id,
-          first_name: findUser.data.first_name,
-          last_name: findUser.data.last_name,
-          equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
-          equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
-          equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
-          equipped_badges: {
-            1: userInventory.data.equipped_badges?.[1] ?? NoBadgeRes,
-            2: userInventory.data.equipped_badges?.[2] ?? NoBadgeRes,
-            3: userInventory.data.equipped_badges?.[3] ?? NoBadgeRes,
-          },
-          rank_text: findUser.data.rank_text,
-          rank_id: findUser.data.rank_id,
-          level: findUser.data.level,
-          picture: findUser.data.picture,
-          avatar_id: findUser.data.avatar_id,
-          live_status: findUser.data.live_status,
-        };
-      }),
+      friends.map(
+        async (frn) =>
+          await this.userService.getUserWithEqpInventory(frn, userLang),
+      ),
     );
 
     return { data };
+  }
+
+  async getAllFriendIds(user_id: string): Promise<string[]> {
+    const friends = await this.friendReqRepo.getAllFriend(user_id);
+
+    return friends;
   }
 
   async getUserSentReqs(user_id: string) {
@@ -287,46 +232,16 @@ export class FriendReqService {
 
     const userLang = await this.gameSettingService.getUserLang(user_id);
 
-    const NoTitleRes = {
-      20: await this.localService.translateByI18('common.NO_TITLE', userLang),
-    };
-
-    const NoBadgeRes = {
-      20: await this.localService.translateByI18('common.NO_BADGE', userLang),
-    };
-
     const data = await Promise.all(
       requests.map(async (rq) => {
-        const findUser = await this.userService.findById(rq.receiver);
-
-        if (!findUser || !findUser.data) {
-          throw new NotFoundException('User do not found!');
-        }
-
-        const userInventory = await this.playerInvService.findByUserIdEquipe(
-          findUser.data.id,
+        const getReceiver = await this.userService.getUserWithEqpInventory(
+          String(rq.receiverId),
+          userLang,
         );
 
         return {
-          id: rq.id,
-          receiver: {
-            id: findUser.data.id,
-            first_name: findUser.data.first_name,
-            last_name: findUser.data.last_name,
-            equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
-            equipped_badges: {
-              1: userInventory.data.equipped_badges?.[1] ?? NoBadgeRes,
-              2: userInventory.data.equipped_badges?.[2] ?? NoBadgeRes,
-              3: userInventory.data.equipped_badges?.[3] ?? NoBadgeRes,
-            },
-            rank_text: findUser.data.rank_text,
-            rank_id: findUser.data.rank_id,
-            level: findUser.data.level,
-            avatar_id: findUser.data.avatar_id,
-            picture: findUser.data.picture,
-          },
+          id: rq._id,
+          receiver: getReceiver,
           status: rq.status,
           createdAt: rq.createdAt,
           updatedAt: rq.updatedAt,
@@ -342,45 +257,16 @@ export class FriendReqService {
 
     const userLang = await this.gameSettingService.getUserLang(user_id);
 
-    const NoTitleRes = {
-      20: await this.localService.translateByI18('common.NO_TITLE', userLang),
-    };
-
-    const NoBadgeRes = {
-      20: await this.localService.translateByI18('common.NO_BADGE', userLang),
-    };
     const data = await Promise.all(
       requests.map(async (rq) => {
-        const findUser = await this.userService.findById(rq.sender);
-
-        if (!findUser || !findUser.data) {
-          throw new NotFoundException('User do not found!');
-        }
-
-        const userInventory = await this.playerInvService.findByUserIdEquipe(
-          findUser.data.id,
+        const getSender = await this.userService.getUserWithEqpInventory(
+          String(rq.senderId),
+          userLang,
         );
 
         return {
-          id: rq.id,
-          sender: {
-            id: findUser.data.id,
-            first_name: findUser.data.first_name,
-            last_name: findUser.data.last_name,
-            equipped_avatarFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            equipped_nameFrame: userInventory.data.equipped_avatarFrame ?? 0,
-            equipped_title: userInventory.data.equipped_title ?? NoTitleRes,
-            equipped_badges: {
-              1: userInventory.data.equipped_badges?.[1] ?? NoBadgeRes,
-              2: userInventory.data.equipped_badges?.[2] ?? NoBadgeRes,
-              3: userInventory.data.equipped_badges?.[3] ?? NoBadgeRes,
-            },
-            rank_text: findUser.data.rank_text,
-            rank_id: findUser.data.rank_id,
-            level: findUser.data.level,
-            avatar_id: findUser.data.avatar_id,
-            picture: findUser.data.picture,
-          },
+          id: rq._id,
+          sender: getSender,
           status: rq.status,
           createdAt: rq.createdAt,
           updatedAt: rq.updatedAt,
@@ -408,6 +294,13 @@ export class FriendReqService {
     payload: { sender_id: string; receiver_id: string },
   ) {
     try {
+      if (payload.sender_id !== client.data.user) {
+        client.emit('message', {
+          status: 400,
+          message: 'User himself only send request!',
+        });
+        return;
+      }
       if (payload.sender_id === payload.receiver_id) {
         client.emit('message', {
           status: 400,
@@ -416,53 +309,61 @@ export class FriendReqService {
         return;
       }
 
-      const receiver = await this.userService.findById(
-        payload.receiver_id,
-        false,
-      );
+      let receiver: FindByIdFullUserType = {} as FindByIdFullUserType;
 
-      // console.log('receiver!');
-
-      if (!receiver || !receiver.data) {
-        client.emit('message', {
-          status: 400,
-          message: 'Invalid Receiver id!',
-        });
-        return;
+      try {
+        receiver = await this.userService.findByIdFullDoc(
+          payload.receiver_id,
+          false,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          client.emit('message', {
+            status: 400,
+            message: 'Invalid Receiver id!',
+          });
+          return;
+        }
       }
 
       const receiverLang = await this.gameSettingService.getUserLang(
-        receiver.data.id,
+        String(receiver._id),
       );
 
-      const sender = await this.userService.findById(
-        payload.sender_id,
-        false,
-        receiverLang,
-      );
+      let sender: FindByIdFullUserType = {} as FindByIdFullUserType;
 
-      if (!sender || !sender.data) {
-        client.emit('message', {
-          status: 400,
-          message: 'Invalid Sender id!',
-        });
-        return;
+      try {
+        sender = await this.userService.findByIdFullDoc(
+          payload.sender_id,
+          false,
+          receiverLang,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          client.emit('message', {
+            status: 400,
+            message: 'Invalid Sender id!',
+          });
+          return;
+        }
       }
 
-      const senderInventory = await this.playerInvService.findByUserId(
-        sender.data.id,
+      const senderInventory = await this.playerInvService.findByUserIdFullDoc(
+        String(sender._id),
       );
 
       let isAlreadyFriend: boolean = false;
 
       const getSenderFriends = await this.friendReqRepo.getAllFriend(
-        sender.data.id,
+        String(sender._id),
       );
 
       // console.log('getSenderFriends: ', getSenderFriends);
 
       if (getSenderFriends && getSenderFriends.length > 0) {
-        const exist = getSenderFriends.some((frn) => frn === receiver.data?.id);
+        const exist = getSenderFriends.some(
+          (frn) => frn === String(receiver._id),
+        );
         if (exist) isAlreadyFriend = true;
       }
 
@@ -477,26 +378,28 @@ export class FriendReqService {
       }
 
       const getUserSentReqs = await this.friendReqRepo.getUserSentReqs(
-        sender.data.id,
+        String(sender._id),
+        { receiverId: 1, senderId: 1, status: 1 },
       );
 
       const getUserReceivedReqs = await this.friendReqRepo.getUserReceivedReqs(
-        sender.data.id,
+        String(sender._id),
+        { receiverId: 1, senderId: 1, status: 1 },
       );
 
-      const userAllPendingReqs: any = [
+      const userAllPendingReqs: MongoEntity<FriendReq>[] = [
         ...getUserSentReqs,
         ...getUserReceivedReqs,
       ];
 
-      // console.log('getUserSentReqs: ', getUserSentReqs);
+      // console.log('userAllPendingReqs: ', userAllPendingReqs);
 
       // if there is already pending request
       if (userAllPendingReqs && userAllPendingReqs.length > 0) {
         const exist = userAllPendingReqs.filter(
-          (r: any) =>
-            ((r?.receiver && r.receiver === receiver.data?.id) ||
-              (r?.sender && r?.sender === receiver.data?.id)) &&
+          (r) =>
+            (String(r.receiverId) === String(sender._id) ||
+              String(r.senderId) === String(sender._id)) &&
             r.status === FriendReqStatus.PENDING,
         );
 
@@ -519,32 +422,28 @@ export class FriendReqService {
       // console.log('findReceiverSocket: ', findReceiverSocket);
 
       const friendRequest = await this.friendReqRepo.create({
-        sender_id: payload.sender_id,
-        receiver_id: payload.receiver_id,
+        senderId: payload.sender_id,
+        receiverId: payload.receiver_id,
       });
 
-      // console.log('friendRequest: ', friendRequest);
-
-      if (receiver.data.live_status !== UserLiveStatus.OFFLINE) {
+      if (receiver.liveStatus !== UserLiveStatus.OFFLINE) {
         server.to(String(findReceiverSocket)).emit('friend:request:received', {
           request: {
             id: friendRequest.id,
             sender: {
-              id: sender.data.id,
-              first_name: sender.data.first_name,
-              last_name: sender.data.last_name,
-              equipped_avatarFrame:
-                senderInventory.data.equipped_avatarFrame ?? 0,
-              equipped_nameFrame:
-                senderInventory.data.equipped_avatarFrame ?? 0,
-              rank_text: sender.data.rank_text,
-              rank_id: sender.data.rank_id,
-              level: sender.data.level,
-              avatar_id: sender.data.avatar_id,
-              picture: sender.data.picture,
+              id: String(sender._id),
+              first_name: sender.firstName,
+              last_name: sender.lastName,
+              equipped_avatarFrame: senderInventory.eqpAvatarFrame ?? 0,
+              equipped_nameFrame: senderInventory.eqpNameFrame ?? 0,
+              rank_text: sender.rankText,
+              rank_id: sender.rank,
+              level: sender.level,
+              avatar_id: sender.avatarId,
+              picture: sender.picture,
             },
           },
-          message: `Friend request received from ${sender.data.first_name + ' ' + (sender.data.last_name ?? '')}.`,
+          message: `You have received a friend request from ${sender.firstName + (sender.lastName ? ' ' + sender.lastName : '')}.`,
         });
 
         await this.friendReqRepo.update(String(friendRequest.id), {
@@ -592,46 +491,52 @@ export class FriendReqService {
       }
 
       const findSenderSocket = await this.redisService.hget(
-        `sessions:${findReqest.sender_id}`,
+        `sessions:${findReqest.senderId}`,
         'socket_id',
       );
 
-      // console.log('findSenderSocket: ', findSenderSocket);
+      let sender: FindByIdFullUserType = {} as FindByIdFullUserType;
 
-      const sender = await this.userService.findById(
-        String(findReqest.sender_id),
-        false,
-      );
-
-      // console.log('sender: ', sender);
-
-      if (!sender || !sender.data) {
-        client.emit('message', { status: 400, message: 'Invalid Sender id!' });
-        return;
+      try {
+        sender = await this.userService.findByIdFullDoc(
+          String(findReqest.senderId),
+          false,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          client.emit('message', {
+            status: 400,
+            message: 'Invalid Sender id!',
+          });
+          return;
+        }
       }
 
-      const receiver = await this.userService.findById(
-        String(findReqest.receiver_id),
-        false,
+      const senderLang = await this.gameSettingService.getUserLang(
+        String(sender._id),
       );
 
-      // console.log('receiver: ', receiver);
+      let receiver: FindByIdFullUserType = {} as FindByIdFullUserType;
 
-      if (!receiver || !receiver.data) {
-        client.emit('message', {
-          status: 400,
-          message: 'Invalid Receiver id!',
-        });
-        return;
+      try {
+        receiver = await this.userService.findByIdFullDoc(
+          String(findReqest.receiverId),
+          false,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          client.emit('message', {
+            status: 400,
+            message: 'Invalid Receiver id!',
+          });
+          return;
+        }
       }
 
-      // console.log('sender.data.live_status: ', sender.data.live_status);
-
-      if (sender.data.live_status !== UserLiveStatus.OFFLINE) {
-        // console.log('message(Friend request accepted by....) fired!!');
+      if (sender.liveStatus !== UserLiveStatus.OFFLINE) {
         server.to(String(findSenderSocket)).emit('message', {
           status: 200,
-          message: `Friend request accepted by "${receiver.data.first_name + ' ' + (receiver.data.last_name ?? '')}"`,
+          message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
         });
       }
 
@@ -642,16 +547,17 @@ export class FriendReqService {
       // if friend is in recent player then remove him
       const fetchRecentPlayer =
         await this.recentPlayerService.findByRecentPlayerId(
-          sender.data.id,
-          receiver.data.id,
+          String(sender._id),
+          String(receiver._id),
         );
 
       // console.log('fetchRecentPlayer-remove him: ', fetchRecentPlayer);
 
-      if (fetchRecentPlayer && fetchRecentPlayer.data) {
-        await this.recentPlayerService.deleteById(fetchRecentPlayer.data.id);
+      if (fetchRecentPlayer) {
+        await this.recentPlayerService.deleteById(
+          String(fetchRecentPlayer._id),
+        );
       }
-      // console.log('result: ', result);
     } catch (error: any) {
       console.log(error);
 
@@ -681,49 +587,55 @@ export class FriendReqService {
       }
 
       const findSenderSocket = await this.redisService.hget(
-        `sessions:${findReqest.sender_id}`,
+        `sessions:${findReqest.senderId}`,
         'socket_id',
       );
 
-      // console.log('findSenderSocket: ', findSenderSocket);
+      let sender: FindByIdFullUserType = {} as FindByIdFullUserType;
 
-      const sender = await this.userService.findById(
-        String(findReqest.sender_id),
-        false,
-      );
-
-      // console.log('sender: ', sender);
-
-      if (!sender || !sender.data) {
-        client.emit('message', {
-          status: 400,
-          message: 'Invalid Sender id!',
-        });
-        return;
+      try {
+        sender = await this.userService.findByIdFullDoc(
+          String(findReqest.senderId),
+          false,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          client.emit('message', {
+            status: 400,
+            message: 'Invalid Sender id!',
+          });
+          return;
+        }
       }
 
-      const receiver = await this.userService.findById(
-        String(findReqest.receiver_id),
-        false,
+      const senderLang = await this.gameSettingService.getUserLang(
+        String(sender?._id),
       );
 
-      // console.log('receiver: ', receiver);
+      let receiver: FindByIdFullUserType = {} as FindByIdFullUserType;
 
-      if (!receiver || !receiver.data) {
-        client.emit('message', {
-          status: 400,
-          message: 'Invalid Receiver id!',
-        });
-        return;
+      try {
+        receiver = await this.userService.findByIdFullDoc(
+          String(findReqest.receiverId),
+          false,
+        );
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          client.emit('message', {
+            status: 400,
+            message: 'Invalid Receiver id!',
+          });
+          return;
+        }
       }
 
       // console.log('sender.data.live_status: ', sender.data.live_status);
 
-      if (sender.data.live_status !== UserLiveStatus.OFFLINE) {
-        console.log('message(Friend request rejected by....) fired!!');
+      if (sender.liveStatus !== UserLiveStatus.OFFLINE) {
+        // console.log('message(Friend request rejected by....) fired!!');
         server.to(String(findSenderSocket)).emit('message', {
           status: 201,
-          message: `Friend request rejected by "${receiver.data.first_name + ' ' + (receiver.data.last_name ?? '')}"`,
+          message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
         });
       }
 
@@ -742,18 +654,8 @@ export class FriendReqService {
 
   async getFriendListReq(client: Socket) {
     try {
-      const findUser = await this.userService.findById(client.data.user, false);
+      const getFriends = await this.getAllFriend(client.data.user);
 
-      if (!findUser || !findUser.data) {
-        client.emit('message', { status: 400, message: 'Invalid Sender id!' });
-        return;
-      }
-
-      const getFriends = await this.getAllFriend(findUser.data.id);
-
-      // console.log('getFriends: ', getFriends);
-
-      console.log('friend:list:update fired!!');
       client.emit('friend:list:update', {
         friendListUpdated: true,
         data: getFriends.data,

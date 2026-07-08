@@ -5,7 +5,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { PlayerLevel, PlayerLevelSchema } from './schemas/playerLevel.schema';
 import { PlayerLevelRepository } from './repository/playerlevel.repository';
 import { UserModule } from '../user/user.module';
-import { RewardModule } from '../reward/reward.module';
+import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
@@ -16,7 +16,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
       { name: PlayerLevel.name, schema: PlayerLevelSchema },
     ]),
     forwardRef(() => UserModule),
-    RewardModule,
+    GameDataModule,
     RedisModule,
     LocalizationModule,
     GameSettingModule,

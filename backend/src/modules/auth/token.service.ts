@@ -6,7 +6,7 @@ import { TokenPayloadType } from './types/auth.type';
 export class TokenService {
   constructor(private readonly jwtService: JwtService) {}
 
-  async signAccessToken(payload: TokenPayloadType) {
+  async signAccessToken(payload: TokenPayloadType): Promise<string> {
     const access_token = await this.jwtService.signAsync(payload, {
       secret: process.env.ACCESS_TOKEN_SECRET,
       expiresIn: process.env.ACCESS_EXPIRES_AT_MS! as any,
@@ -15,7 +15,7 @@ export class TokenService {
     return access_token;
   }
 
-  async signRefreshToken(payload: TokenPayloadType) {
+  async signRefreshToken(payload: TokenPayloadType): Promise<string> {
     const refresh_token = await this.jwtService.signAsync(payload, {
       secret: process.env.REFRESH_TOKEN_SECRET,
       expiresIn: process.env.REFRESH_EXPIRES_AT_MS! as any,

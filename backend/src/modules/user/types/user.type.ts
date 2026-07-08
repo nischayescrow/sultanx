@@ -1,8 +1,11 @@
+import { EquippedBadgesResType } from '@/modules/player-inventory/types/player-inventory.type';
 import {
-  PlayerRank,
+  PlayerRankNo,
+  User,
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
+import { MongoEntity } from '@/types/common.type';
 
 export interface UserDocType {
   id: string;
@@ -11,14 +14,14 @@ export interface UserDocType {
   auth_id?: string;
   auth_id_verified?: boolean;
   password?: string;
-  picture: string;
+  picture: string | null;
   avatar_id: number;
   totalCoins: number;
   totalTickets: number;
   totalXp: number;
   totalDriftScore: number;
   rank_text: string;
-  rank_id: PlayerRank;
+  rank_id: PlayerRankNo;
   level: number;
   level_target?: number;
   currentBase_XP?: number;
@@ -40,5 +43,25 @@ export interface SearchUserDocType {
   equipped_nameFrame: number;
   level: number;
   rank_text: string;
-  rank_id: PlayerRank;
+  rank_id: PlayerRankNo;
 }
+
+export interface UserWithEqpInvDocType {
+  id: string;
+  first_name: string;
+  last_name: string;
+  equipped_avatarFrame: number;
+  equipped_nameFrame: number;
+  equipped_title: Record<number, string>;
+  equipped_badges: EquippedBadgesResType;
+  rank_text: string;
+  rank_id: PlayerRankNo;
+  level: number;
+  picture: string | null;
+  avatar_id: number;
+  live_status: UserLiveStatus;
+}
+
+export type FindByIdFullUserType = MongoEntity<User> & {
+  rankText: string;
+};

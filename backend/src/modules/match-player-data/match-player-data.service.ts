@@ -8,9 +8,9 @@ import {
 } from '@nestjs/common';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
-import { isObjectIdOrHexString } from 'mongoose';
 import {
   MatchDataHistoryGameMode,
+  MatchPlayerData,
   MatchPlayerDataDocument,
   RoomType,
 } from './schemas/match-players-data.schema';
@@ -24,18 +24,19 @@ import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RecentActivityType } from '../recent-player/schemas/recent-player.schema';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
-  PLayerMatchDataType,
+  MatchDataPayloadType,
   UserMatchHistoryDocs,
 } from './types/match-player-data.types';
-import { ConvertMiliseconds, ConvertSeconds } from '@/utils/helperFunctions';
+import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
-import { AchievementService } from '../achievement/achievement.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { CompletedAchmDoc } from '../achievement-progress/types/achievement-progress.type';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { UpdateUserDto } from '../user/dto/create-user.dto';
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -58,69 +59,52 @@ export class MatchPlayerDataService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `matchPlayersData:${id}`,
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `matchPlayersData:${id}`,
+        );
+
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<MatchPlayerData> =
+            JSON.parse(getDataFromRedis);
+
+          return data;
+        }
+      }
+
+      const findPlayer = await this.matchPlayerDataRepo.findById(
+        id,
+        projection,
       );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: PLayerMatchDataType = JSON.parse(getDataFromRedis);
-
-        return { data };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`matchPlayersData:${id}`, findPlayer);
       }
 
-      const findPlayer = await this.matchPlayerDataRepo.findById(id);
-
-      // console.log('findById', findMatch);
-
-      if (!findPlayer) {
-        throw new NotFoundException('Player data do not found!');
-      }
-
-      const data: PLayerMatchDataType = {
-        id: findPlayer.id,
-        user_id: findPlayer.user_id,
-        match_id: findPlayer.match_id,
-        room_type: findPlayer.room_type,
-        isPrivateRoom: findPlayer.isPrivateRoom,
-        is_master: findPlayer.is_master,
-        car_id: findPlayer.car_id,
-        position: findPlayer.position,
-        stayTop2: findPlayer.stayTop2,
-        photoSnaps: findPlayer.photoSnaps,
-        microChlWon: findPlayer.microChlWon,
-        finished: findPlayer.finished,
-        finish_time_ms: findPlayer.finish_time_ms,
-        dnf_reason: findPlayer.dnf_reason,
-        xp: findPlayer.xp,
-        coins: findPlayer.coins,
-        drift_score: findPlayer.drift_score,
-        top_speed: findPlayer.top_speed,
-        nitro_usage: findPlayer.nitro_usage,
-        crashes: findPlayer.crashes,
-        createdAt: findPlayer.createdAt,
-        updatedAt: findPlayer.updatedAt,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`matchPlayersData:${id}`, data);
-
-      return {
-        data,
-      };
+      return findPlayer;
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findAllByUserId(user_id: string): Promise<MatchPlayerDataDocument[]> {
+  async findAllByUserId(
+    user_id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
     try {
-      const findMatchs =
-        await this.matchPlayerDataRepo.findByUserIdAll(user_id);
+      const findMatchs = await this.matchPlayerDataRepo.findByUserIdAll(
+        user_id,
+        projection,
+      );
 
       return findMatchs;
     } catch (error) {
@@ -137,26 +121,21 @@ export class MatchPlayerDataService {
     page: number = 1,
   ) {
     try {
-      console.log('findByUserId-input: ', room_type, game_mode, limit, page);
       const userLang = await this.gameSettService.getUserLang(id);
-
-      // console.log('userLang: ', userLang);
 
       const findGameMode = await this.gameModeService.findByIdentity(
         MatchDataHistoryGameMode[game_mode],
       );
 
-      console.log('findGameMode: ', findGameMode);
-
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         id,
         room_type,
-        findGameMode.id,
+        String(findGameMode._id),
         limit,
         page,
       );
 
-      console.log('findByUserId-findMatchs', findMatchs);
+      console.log('findMatchs: ', findMatchs);
 
       if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
         return { data: [], total: 0, page, limit };
@@ -164,20 +143,20 @@ export class MatchPlayerDataService {
 
       let data: UserMatchHistoryDocs[] = [];
 
-      const results = await Promise.all(
+      const results: (UserMatchHistoryDocs | null)[] = await Promise.all(
         findMatchs.data.map(async (mt) => {
           try {
             return {
               id: String(mt._id),
-              match_id: String(mt.match_id),
-              mode_name: await this.localService.translate(
+              match_id: String(mt.matchId),
+              mode_name: this.localService.translate(
                 findGameMode.name,
                 userLang,
-              ),
-              drift_score: mt.drift_score,
+              ) as string,
+              drift_score: mt.driftScore,
               xp: mt.xp,
               coins: mt.coins,
-              play_time: ConvertSeconds(mt.finish_time_ms),
+              play_time: ConvertSeconds(mt.finishTimeSec),
               createdAt: mt.createdAt as Date,
             };
           } catch (error) {
@@ -205,102 +184,30 @@ export class MatchPlayerDataService {
   }
 
   async findByUserAndModeId(
-    user_id: string,
-    game_mode: string,
-  ): Promise<MatchPlayerDataDocument[]> {
+    userId: string,
+    gameMode: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
     try {
-      const findMatchs =
-        await this.matchPlayerDataRepo.findByUserIdAll(user_id);
-
-      const results = await Promise.all(
-        findMatchs.map(async (mt) => {
-          try {
-            const findMatch = await this.matchHistoryService.findById(
-              String(mt.match_id),
-            );
-
-            if (String(findMatch.data.game_mode) === game_mode) return mt;
-            else return null;
-          } catch (error) {
-            console.log(error);
-            if (error instanceof NotFoundException) {
-              return null;
-            }
-            throw error;
-          }
-        }),
+      const findMatchs = await this.matchPlayerDataRepo.findByUserIdAndModeId(
+        userId,
+        gameMode,
+        projection,
       );
 
-      return results.filter((doc) => doc !== null);
+      return findMatchs;
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findByMatchId(match_id: string, user_id?: string) {
+  async findByMatchId(
+    match_id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
     try {
-      let findPlayers:
-        | MatchPlayerDataDocument
-        | null
-        | MatchPlayerDataDocument[] = [];
-
-      if (user_id) {
-        if (!isObjectIdOrHexString(user_id)) {
-          throw new BadRequestException('Invalid user id!');
-        }
-
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `matchPlayersData:match:${match_id}:${user_id}`,
-        );
-
-        if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: PLayerMatchDataType = JSON.parse(getDataFromRedis);
-
-          return { data };
-        }
-
-        findPlayers = await this.matchPlayerDataRepo.findByUserIdAndMatchId(
-          user_id,
-          match_id,
-        );
-
-        if (!findPlayers) {
-          throw new NotFoundException('Player data do not found!');
-        }
-
-        const data: PLayerMatchDataType = {
-          id: findPlayers.id,
-          user_id: findPlayers.user_id,
-          match_id: findPlayers.match_id,
-          room_type: findPlayers.room_type,
-          isPrivateRoom: findPlayers.isPrivateRoom,
-          is_master: findPlayers.is_master,
-          car_id: findPlayers.car_id,
-          position: findPlayers.position,
-          finished: findPlayers.finished,
-          finish_time_ms: findPlayers.finish_time_ms,
-          dnf_reason: findPlayers.dnf_reason,
-          xp: findPlayers.xp,
-          coins: findPlayers.coins,
-          drift_score: findPlayers.drift_score,
-          top_speed: findPlayers.top_speed,
-          nitro_usage: findPlayers.nitro_usage,
-          crashes: findPlayers.crashes,
-          createdAt: findPlayers.createdAt,
-          updatedAt: findPlayers.updatedAt,
-        };
-
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `matchPlayersData:match:${match_id}:${user_id}`,
-          data,
-        );
-
-        return { data };
-      } else {
+      if (!projection) {
         //Get data from redis if exist
         const getDataFromRedis = await this.redisService.get(
           `matchPlayersData:match:${match_id}`,
@@ -308,104 +215,27 @@ export class MatchPlayerDataService {
 
         if (getDataFromRedis) {
           // console.log('From redis');
-          const data: PLayerMatchDataType = JSON.parse(getDataFromRedis);
+          const data: MongoEntity<MatchPlayerData>[] =
+            JSON.parse(getDataFromRedis);
 
-          return { data };
+          return data;
         }
+      }
 
-        findPlayers = await this.matchPlayerDataRepo.findByMatchId(match_id);
+      const findPlayers = await this.matchPlayerDataRepo.findByMatchId(
+        match_id,
+        projection,
+      );
 
-        if (!findPlayers || findPlayers.length <= 0) {
-          throw new NotFoundException('Players data do not found!');
-        }
-
-        let data: PLayerMatchDataType[] = [];
-
-        data = findPlayers.map((pl) => ({
-          id: pl.id,
-          user_id: pl.user_id,
-          match_id: pl.match_id,
-          room_type: pl.room_type,
-          is_master: pl.is_master,
-          car_id: pl.car_id,
-          position: pl.position,
-          finished: pl.finished,
-          finish_time_ms: pl.finish_time_ms,
-          dnf_reason: pl.dnf_reason,
-          xp: pl.xp,
-          coins: pl.coins,
-          drift_score: pl.drift_score,
-          top_speed: pl.top_speed,
-          nitro_usage: pl.nitro_usage,
-          crashes: pl.crashes,
-          createdAt: pl.createdAt,
-          updatedAt: pl.updatedAt,
-        }));
-
+      if (!projection) {
         //Store data in redis for 4 hr
-        await this.redisService.set(`matchPlayersData:match:${match_id}`, data);
-
-        return {
-          data,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async getMatchScoreBoard(match_id: string) {
-    try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `matchScoreBoardData:match:${match_id}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
-
-        return { data };
+        await this.redisService.set(
+          `matchPlayersData:match:${match_id}`,
+          findPlayers,
+        );
       }
 
-      const findPlayers =
-        await this.matchPlayerDataRepo.findByMatchId(match_id);
-
-      // console.log('findById', findMatch);
-
-      if (!findPlayers || findPlayers.length <= 0) {
-        throw new NotFoundException('Player data do not found!');
-      }
-
-      const data = await Promise.all(
-        findPlayers.map(async (usr) => {
-          const findUser = await this.userService.findById(String(usr.user_id));
-
-          if (!findUser || !findUser.data) {
-            throw new NotFoundException('User do not found!');
-          }
-
-          return {
-            user_id: findUser.data.id,
-            first_name: findUser.data.first_name,
-            last_name: findUser.data.last_name,
-            drift_score: usr.drift_score,
-            xp: usr.xp,
-            coins: usr.coins,
-          };
-        }),
-      );
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(
-        `matchScoreBoardData:match:${match_id}`,
-        data,
-      );
-
-      return {
-        data,
-      };
+      return findPlayers;
     } catch (error) {
       console.log(error);
       throw error;
@@ -413,18 +243,10 @@ export class MatchPlayerDataService {
   }
 
   async create(
-    user_id: string,
+    userId: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
-  ) {
-    // console.log(`Player data received:${user_id}: `, createMatchPlayerDataDto);
-
+  ): Promise<MatchPlayerDataDocument> {
     try {
-      const findUser = await this.userService.findById(user_id);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
       const findMatch = await this.matchHistoryService.findById(
         createMatchPlayerDataDto.match_id,
       );
@@ -433,23 +255,40 @@ export class MatchPlayerDataService {
         throw new NotFoundException('Match do not found!');
       }
 
-      await this.matchPlayerDataRepo.create({
-        user_id,
-        ...createMatchPlayerDataDto,
-      });
+      const payload: Partial<MatchDataPayloadType> = {
+        userId,
+        matchId: createMatchPlayerDataDto.match_id,
+        roomType: createMatchPlayerDataDto.room_type,
+        isPrivateRoom: createMatchPlayerDataDto.isPrivateRoom,
+        isMaster: createMatchPlayerDataDto.is_master,
+        carId: createMatchPlayerDataDto.car_id,
+        position: createMatchPlayerDataDto.position,
+        stayTop2: createMatchPlayerDataDto.stayTop2,
+        photoSnaps: createMatchPlayerDataDto.photoSnaps,
+        microChlWon: createMatchPlayerDataDto.microChlWon,
+        finished: createMatchPlayerDataDto.finished,
+        finishTimeSec: createMatchPlayerDataDto.finish_time_ms,
+        dnfReason: createMatchPlayerDataDto.dnf_reason,
+        xp: createMatchPlayerDataDto.xp,
+        coins: createMatchPlayerDataDto.coins,
+        driftScore: createMatchPlayerDataDto.drift_score,
+        topSpeed: createMatchPlayerDataDto.top_speed,
+        nitroUsage: createMatchPlayerDataDto.nitro_usage,
+        crashes: createMatchPlayerDataDto.crashes,
+      };
+
+      const created = await this.matchPlayerDataRepo.create(
+        removeUndefined(payload),
+      );
 
       //remove data in redis
       await this.redisService.del(
-        `matchPlayersData:match:${findMatch.data.id}:${findUser.data.id}`,
+        `matchPlayersData:match:${findMatch._id}:${userId}`,
       );
 
-      await this.redisService.del(
-        `matchScoreBoardData:match:${findMatch.data.id}`,
-      );
+      await this.redisService.del(`matchScoreBoardData:match:${findMatch._id}`);
 
-      return {
-        message: 'Player data added successfully',
-      };
+      return created;
     } catch (error) {
       console.log(error);
       throw error;
@@ -458,21 +297,13 @@ export class MatchPlayerDataService {
 
   async updateById(
     id: string,
-    updateMatchHistoryDto: UpdateMatchPlayerDataDto,
+    updateMatchHistoryDto: Partial<MatchDataPayloadType>,
   ): Promise<{
     status: boolean;
     userAchieved: CompletedAchmDoc[] | undefined;
   }> {
     try {
       const findPlayerData = await this.findById(id);
-
-      if (!findPlayerData) {
-        throw new NotFoundException('Players data do not found!');
-      }
-
-      const findPlayers = await this.matchPlayerDataRepo.findByMatchId(
-        String(findPlayerData.data.match_id),
-      );
 
       const updatedMatchData = await this.matchPlayerDataRepo.update(
         id,
@@ -488,20 +319,15 @@ export class MatchPlayerDataService {
       const userAchievement =
         await this.achmProgressService.updateAchievement(updatedMatchData);
 
-      //<========== Updating Player Rank ==========>
-      // await this.playerRankService.updatePlayerRank(
-      //   String(findPlayerData.data.user_id),
-      // );
-
       //remove data in redis
       await this.redisService.del(`matchPlayersData:${id}`);
 
       await this.redisService.del(
-        `matchPlayersData:match:${findPlayerData.data.match_id}:${findPlayerData.data.user_id}`,
+        `matchPlayersData:match:${findPlayerData.matchId}:${findPlayerData.userId}`,
       );
 
       await this.redisService.del(
-        `matchScoreBoardData:match:${findPlayerData.data.match_id}`,
+        `matchScoreBoardData:match:${findPlayerData.matchId}`,
       );
 
       return {
@@ -517,23 +343,12 @@ export class MatchPlayerDataService {
     }
   }
 
-  async updateByUserIdAndMatchId(
-    user_id: string,
+  async addPlayerMatchData(
+    userId: string,
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
   ) {
     try {
-      // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
-
-      //<========== Update user live_status ==========>
-      await this.userService.updateById(user_id, {
-        live_status: UserLiveStatus.ONLINE,
-      });
-
-      const findUser = await this.userService.findById(user_id, true);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
+      const findUser = await this.userService.findByIdFullDoc(userId);
 
       if (!updateMatchHistoryDto.match_id) {
         throw new BadRequestException('Match id required!');
@@ -543,67 +358,97 @@ export class MatchPlayerDataService {
         updateMatchHistoryDto.match_id,
       );
 
-      const findPlayer = await this.matchPlayerDataRepo.findByUserIdAndMatchId(
-        user_id,
-        updateMatchHistoryDto.match_id,
+      let findMatchDataDocId = await this.redisService.get(
+        `userCurrentMatch:${userId}`,
       );
 
-      if (!findPlayer) {
-        throw new InternalServerErrorException(
-          'Player data document do not found!',
-        );
+      if (findMatchDataDocId) {
+        findMatchDataDocId = JSON.parse(findMatchDataDocId) as string;
+      } else {
+        const findPlyMatchDataDoc =
+          await this.matchPlayerDataRepo.findByUserIdAndMatchId(
+            userId,
+            String(findMatch._id),
+            { _id: 1 },
+          );
+
+        findMatchDataDocId = String(findPlyMatchDataDoc._id);
       }
 
-      if (
-        (updateMatchHistoryDto.xp !== undefined &&
-          updateMatchHistoryDto.xp > 0) ||
-        (updateMatchHistoryDto.coins !== undefined &&
-          updateMatchHistoryDto.coins > 0) ||
-        (updateMatchHistoryDto.drift_score !== undefined &&
-          updateMatchHistoryDto.drift_score > 0)
-      ) {
-        //<==================== Update user profile ====================>
-        // console.log('Updating the user profile...');
-        await this.userService.updateById(user_id, {
-          totalXp:
-            (findUser.data.totalXp ?? 0) + (updateMatchHistoryDto.xp ?? 0),
-          totalCoins:
-            (findUser.data.totalCoins ?? 0) +
-            (updateMatchHistoryDto.coins ?? 0),
-          totalDriftScore:
-            (findUser.data.totalDriftScore ?? 0) +
-            (updateMatchHistoryDto.drift_score ?? 0),
-        });
+      // <==================== Update match data document ===================>
+      let payload: Partial<MatchDataPayloadType> = {
+        userId: userId,
+        matchId: updateMatchHistoryDto.match_id,
+        roomType: updateMatchHistoryDto.room_type,
+        isPrivateRoom: updateMatchHistoryDto.isPrivateRoom,
+        isMaster: updateMatchHistoryDto.is_master,
+        carId: updateMatchHistoryDto.car_id,
+        position: updateMatchHistoryDto.position,
+        stayTop2: updateMatchHistoryDto.stayTop2,
+        photoSnaps: updateMatchHistoryDto.photoSnaps,
+        microChlWon: updateMatchHistoryDto.microChlWon,
+        finished: updateMatchHistoryDto.finished,
+        finishTimeSec: updateMatchHistoryDto.finish_time_ms,
+        dnfReason: updateMatchHistoryDto.dnf_reason,
+        xp: updateMatchHistoryDto.xp,
+        coins: updateMatchHistoryDto.coins,
+        driftScore: updateMatchHistoryDto.drift_score,
+        topSpeed: updateMatchHistoryDto.top_speed,
+        nitroUsage: updateMatchHistoryDto.nitro_usage,
+        crashes: updateMatchHistoryDto.crashes,
+      };
 
-        //<==================== Update leaderboards ====================>
-        // console.log('Updating the user leaderboard...');
-        await this.leaderboardService.updateUserLeaderBoards({
-          user_id,
-          game_mode: String(findMatch.data.game_mode),
-          driftScore: updateMatchHistoryDto.drift_score as number,
-          xp: updateMatchHistoryDto.xp as number,
-        });
+      payload = removeUndefined(payload);
+
+      await this.updateById(findMatchDataDocId, payload);
+
+      //<==================== Update user profile ====================>
+      if (
+        (payload.xp && payload.xp > 0) ||
+        (payload.coins && payload.coins > 0) ||
+        (payload.driftScore && payload.driftScore > 0)
+      ) {
+        const userPayload: UpdateUserDto = {
+          totalXp: payload.xp ? findUser.totalXp + payload.xp : undefined,
+          totalCoins: payload.coins
+            ? findUser.totalCoins + payload.coins
+            : undefined,
+          totalDriftScore: payload.driftScore
+            ? findUser.totalDriftScore + payload.driftScore
+            : undefined,
+          liveStatus: UserLiveStatus.ONLINE,
+        };
+
+        await this.userService.updateById(userId, removeUndefined(userPayload));
+
+        if (payload.driftScore || payload.xp) {
+          //<==================== Update leaderboards ====================>
+          await this.leaderboardService.updateUserLeaderBoards(userId, {
+            gameMode: String(findMatch.gameMode),
+            totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
+            totalXp: updateMatchHistoryDto.xp ?? 0,
+          });
+        }
       }
 
       //<========== Add all other players as recent players who has not finished the race till now ==========>
-      // console.log('Updating the user recent players...');
       const players = await this.matchPlayerDataRepo.findByMatchId(
-        findMatch.data.id,
+        String(findMatch._id),
       );
 
       if (players && players.length > 0) {
         const otherPlayers = players.filter(
-          (ply) => String(ply.user_id) !== user_id,
+          (ply) => String(ply.userId) !== userId,
         );
 
         if (otherPlayers.length >= 1) {
           await Promise.all(
             otherPlayers.map(async (pl) => {
-              await this.recentPlayerService.create(user_id, {
-                recent_player_id: String(pl.user_id),
-                recent_activity: RecentActivityType.MATCH,
-                meta_data: {
-                  match_id: findMatch.data.id,
+              await this.recentPlayerService.create(userId, {
+                recentPlayerId: String(pl.userId),
+                recentActivity: RecentActivityType.MATCH,
+                metaData: {
+                  match_id: findMatch._id,
                 },
               });
             }),
@@ -611,7 +456,12 @@ export class MatchPlayerDataService {
         }
       }
 
-      return await this.updateById(findPlayer.id, updateMatchHistoryDto);
+      //remove user current match id from redis
+      await this.redisService.del(
+        `userCurrentMatch:${userId}:${findMatch._id}`,
+      );
+
+      return { status: true };
     } catch (error) {
       console.log(error);
       throw error;
@@ -620,7 +470,7 @@ export class MatchPlayerDataService {
 
   async deleteById(id: string) {
     try {
-      const findPlayerData = await this.findById(id);
+      const findPlayerData = await this.findById(id, { userId: 1, matchId: 1 });
 
       // console.log('UpdateId: ', id);
 
@@ -630,11 +480,11 @@ export class MatchPlayerDataService {
       await this.redisService.del(`matchPlayersData:${id}`);
 
       await this.redisService.del(
-        `matchPlayersData:match:${findPlayerData.data.match_id}:${findPlayerData.data.user_id}`,
+        `matchPlayersData:match:${findPlayerData.matchId}:${findPlayerData.userId}`,
       );
 
       await this.redisService.del(
-        `matchScoreBoardData:match:${findPlayerData.data.match_id}`,
+        `matchScoreBoardData:match:${findPlayerData.matchId}`,
       );
 
       return {
@@ -648,16 +498,18 @@ export class MatchPlayerDataService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findPlayerData =
-        await this.matchPlayerDataRepo.findByUserIdAll(user_id);
+      const findPlayerData = await this.matchPlayerDataRepo.findByUserIdAll(
+        user_id,
+        { _id: 1 },
+      );
 
       if (!findPlayerData || findPlayerData.length < 1) {
-        return;
+        return { status: true };
       }
 
       await Promise.all(
         findPlayerData.map(async (match) => {
-          await this.deleteById(match.id);
+          await this.deleteById(String(match._id));
         }),
       );
 
@@ -669,12 +521,12 @@ export class MatchPlayerDataService {
   }
 
   async seedPlayerData() {
-    const findAll = await this.matchPlayerDataRepo.findAll();
+    const findAll = await this.matchPlayerDataRepo.findAll({ _id: 1 });
 
     await Promise.all(
       findAll.map(async (mtc) => {
-        await this.updateById(mtc.id, {
-          finish_time_ms: Math.floor(Math.random() * 1000),
+        await this.updateById(String(mtc._id), {
+          finishTimeSec: Math.floor(Math.random() * 1000),
         });
       }),
     );

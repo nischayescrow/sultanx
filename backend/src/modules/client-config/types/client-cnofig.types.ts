@@ -1,3 +1,4 @@
+import { Types } from 'mongoose';
 import { UnderMaintenance } from '../schemas/client-config.schema';
 
 export interface ClientConfigDataType {
@@ -8,7 +9,7 @@ export interface ClientConfigDataType {
 }
 
 export interface ClientConfigResType {
-  id: string;
+  _id: Types.ObjectId;
   clientBuildVersion: number;
   updateRequired: number;
   underMaintenance: {

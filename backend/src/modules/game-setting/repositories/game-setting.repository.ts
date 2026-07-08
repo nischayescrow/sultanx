@@ -1,25 +1,19 @@
 import {
   BadRequestException,
-  forwardRef,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
 import {
-  Controls,
   GameSetting,
   GameSettingDocument,
   Language,
 } from '../schemas/game-setting.schema';
 import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
-import {
-  UpdateControlSettingDto,
-  UpdateGameSettingDto,
-} from '../dto/update-game-setting.dto';
-import { UserService } from '@/modules/user/user.service';
+import { UpdateGameSettingDto } from '../dto/update-game-setting.dto';
 import { toDotNotation } from '@/utils/helperFunctions';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class GameSettingRepository {
@@ -32,45 +26,45 @@ export class GameSettingRepository {
     id: string,
     data: CreateGameSettingDto,
   ): Promise<GameSettingDocument> {
-    const finalData = { ...data, user_id: id };
+    const finalData = { ...data, userId: id };
     const config = new this.gameSettingModel(finalData);
     return await config.save();
   }
 
   async findByUserId(
-    user_id: Types.ObjectId | string,
-  ): Promise<GameSettingDocument | null> {
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameSetting>> {
     try {
-      // console.log('gameSetting-findByUserId-user_id: ', user_id);
+      const query = this.gameSettingModel.findOne({
+        userId,
+      });
 
-      const findSetting = await this.gameSettingModel.findOne(
-        {
-          user_id,
-        },
-        {
-          _id: 1,
-          user_id: 1,
-          gameplay: 1,
-          controls: 1,
-          graphics: 1,
-          sound: 1,
-        },
-      );
+      if (projection) {
+        query.select(projection);
+      }
 
-      return findSetting;
+      const findDoc = await query.lean();
+
+      if (!findDoc) {
+        throw new NotFoundException('Game setting do not found!');
+      }
+
+      return findDoc;
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async getUserLang(user_id: Types.ObjectId | string): Promise<Language> {
+  async getUserLang(userId: string): Promise<Language> {
     try {
       const findLangauge = await this.gameSettingModel
         .findOne({
-          user_id,
+          userId,
         })
-        .select(`gameplay.language`);
+        .select(`gameplay.language`)
+        .lean();
 
       return findLangauge
         ? findLangauge.gameplay.language
@@ -81,38 +75,45 @@ export class GameSettingRepository {
     }
   }
 
-  async findById(id: string): Promise<GameSettingDocument | null> {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameSetting>> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      const query = this.gameSettingModel.findOne({
+        _id: id,
+      });
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid user id!');
+      if (projection) {
+        query.select(projection);
       }
 
-      const findSetting = await this.gameSettingModel.findOne(
-        {
-          _id: id,
-        },
-        {
-          _id: 1,
-          user_id: 1,
-          gameplay: 1,
-          controls: 1,
-          graphics: 1,
-          sound: 1,
-        },
-      );
+      const findDoc = await query.lean();
 
-      return findSetting;
+      if (!findDoc) {
+        throw new NotFoundException('Game setting do not found!');
+      }
+
+      return findDoc;
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findAll(): Promise<GameSettingDocument[]> {
+  async findAll(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameSetting>[]> {
     try {
-      return await this.gameSettingModel.find({});
+      const query = this.gameSettingModel.find({});
+
+      if (projection) {
+        query.select(projection);
+      }
+
+      const findDoc = await query.lean();
+
+      return findDoc;
     } catch (error) {
       console.log(error);
       throw error;
@@ -124,12 +125,6 @@ export class GameSettingRepository {
     data: UpdateGameSettingDto,
   ): Promise<GameSettingDocument | null> {
     try {
-      const findSetting = await this.findById(id);
-
-      if (!findSetting) {
-        return null;
-      }
-
       const dotUpdate = toDotNotation(data);
 
       const updatedGameSettings = await this.gameSettingModel.findByIdAndUpdate(
@@ -137,8 +132,6 @@ export class GameSettingRepository {
         { $set: dotUpdate },
         { returnDocument: 'after' },
       );
-
-      // console.log('updatedGameSettings: ', updatedGameSettings);
 
       return updatedGameSettings;
     } catch (error) {

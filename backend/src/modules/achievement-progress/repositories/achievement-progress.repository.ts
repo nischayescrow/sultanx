@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
@@ -13,6 +14,7 @@ import {
   CreateAchmtProgressDto,
   UpdateAchmtProgressDto,
 } from '../dto/achievement-progress.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class AchmtProgressRepository {
@@ -26,35 +28,59 @@ export class AchmtProgressRepository {
     return await doc.save();
   }
 
-  async findByUserId(user_id: string): Promise<AchmtProgressDoc[]> {
-    // console.log('findByUserId', user_id);
-    const findDocs = await this.achievementProgressModel.find({ user_id });
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AchievementProgress>[]> {
+    const query = this.achievementProgressModel.find({ userId });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
 
     return findDocs;
   }
 
-  async findById(id: string): Promise<AchmtProgressDoc> {
-    // console.log('findById', id);
-    const findDoc = await this.achievementProgressModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AchievementProgress>> {
+    const query = this.achievementProgressModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new BadRequestException(
-        'Achievement progress document do not found!- findById',
+      throw new NotFoundException(
+        'Achievement progress document do not found!',
       );
     }
 
     return findDoc;
   }
 
-  async findByAchmId(id: string): Promise<AchmtProgressDoc> {
-    // console.log('findByAchmId', id);
-    const findDoc = await this.achievementProgressModel.findOne({
-      achievement_id: id,
+  async findByAchmId(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AchievementProgress>> {
+    const query = this.achievementProgressModel.findOne({
+      achievementId: id,
     });
 
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
     if (!findDoc) {
-      throw new BadRequestException(
-        'Achievement progress document do not found! - findByUserId',
+      throw new NotFoundException(
+        'Achievement progress document do not found!',
       );
     }
 

@@ -7,14 +7,14 @@ import {
   RankProgressSchema,
 } from './schemas/rank-progress.schema';
 import { RankProgressRepository } from './repositories/rank-progress.repository';
-import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
+import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: RankProgress.name, schema: RankProgressSchema },
     ]),
-    RewardTransactionModule,
+    GameDataTrxnModule,
   ],
   controllers: [RankProgressController],
   providers: [RankProgressService, RankProgressRepository],

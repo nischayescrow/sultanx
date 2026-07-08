@@ -13,24 +13,24 @@ import { Type } from 'class-transformer';
 export class CreateLevelProgressDto {
   @IsNotEmpty()
   @IsString()
-  user_id: string;
+  userId: string;
 
   @IsNotEmpty()
   @IsNumber()
-  prev_level: number;
+  prevLevel: number;
 
   @IsNotEmpty()
   @IsNumber()
-  current_level: number;
+  currentLevel: number;
 
   @IsNotEmpty()
   @Type(() => Date)
   @IsDate()
-  changed_at: Date;
+  changedAt: Date;
 
   @IsNotEmpty()
   @IsString()
-  reward_trnx_id: string;
+  gameDataTrnxId: string;
 }
 
 export class UpdateLevelProgressDto extends PartialType(

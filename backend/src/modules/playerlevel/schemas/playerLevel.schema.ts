@@ -27,7 +27,7 @@ export class PlayerLevel {
     ref: 'Reward',
     required: true,
   })
-  reward_id: Types.ObjectId;
+  rewardId: Types.ObjectId;
 
   @Prop({
     type: Number,

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
@@ -13,7 +14,7 @@ import {
   RewardProgress,
   RewardProgressDocument,
 } from '../schemas/reward-progress.schema';
-import { toDotNotation } from '@/utils/helperFunctions';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class RewardProgressRepository {
@@ -27,24 +28,48 @@ export class RewardProgressRepository {
     return await rewardProgress.save();
   }
 
-  async findById(id: string): Promise<RewardProgressDocument | null> {
-    const isObjectId = isObjectIdOrHexString(id);
-
-    if (!isObjectId) {
-      throw new BadRequestException('Invalid reward progress document id!');
-    }
-
-    const findDoc = await this.rewardProgressModel.findOne({
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RewardProgress>> {
+    const query = this.rewardProgressModel.findOne({
       _id: id,
     });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException(
+        'Daily reward progress document do not found!',
+      );
+    }
 
     return findDoc;
   }
 
-  async findByUserId(id: string): Promise<RewardProgressDocument | null> {
-    const findDoc = await this.rewardProgressModel.findOne({
-      user_id: id,
+  async findByUserId(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<RewardProgress>> {
+    const query = this.rewardProgressModel.findOne({
+      userId: id,
     });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException(
+        'Daily reward progress document do not found!',
+      );
+    }
 
     return findDoc;
   }
@@ -57,8 +82,6 @@ export class RewardProgressRepository {
     id: string,
     data: UpdateRewardProgressDto,
   ): Promise<RewardProgressDocument> {
-    // const updatedData = toDotNotation(data);
-
     const updatedRewardHistory =
       await this.rewardProgressModel.findByIdAndUpdate(
         id,
@@ -73,12 +96,21 @@ export class RewardProgressRepository {
         'Error occured while updating Reward Progress',
       );
     }
-    // console.log('updatedRewardHistory: ', updatedRewardHistory);
 
     return updatedRewardHistory;
   }
 
-  async delete(id: string): Promise<RewardProgressDocument | null> {
-    return await this.rewardProgressModel.findByIdAndDelete(id);
+  async delete(id: string): Promise<RewardProgressDocument> {
+    const deleted = await this.rewardProgressModel.findByIdAndDelete(id, {
+      returnDocument: 'after',
+    });
+
+    if (!deleted) {
+      throw new InternalServerErrorException(
+        'Error occured while deleting Reward Progress',
+      );
+    }
+
+    return deleted;
   }
 }

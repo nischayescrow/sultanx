@@ -51,4 +51,10 @@ export class RankProgressController {
   deleteById(@Param('id') id: string) {
     return this.rankProgressService.deleteById(id.trim());
   }
+
+  @Delete('deleteByUser/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteByUserId(@Param('id') id: string) {
+    return this.rankProgressService.deleteByUserId(id.trim());
+  }
 }

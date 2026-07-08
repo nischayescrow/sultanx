@@ -22,15 +22,14 @@ import {
   Transmission,
 } from '../schemas/game-setting.schema';
 
-
 export class GamePlaySettingDto {
   @IsNotEmpty()
   @IsEnum(SpeedUnit)
-  speed_unit: SpeedUnit;
+  speedUnit: SpeedUnit;
 
   @IsNotEmpty()
   @IsEnum(SwitchStatus)
-  show_minimap: SwitchStatus;
+  showMinimap: SwitchStatus;
 
   @IsNotEmpty()
   @IsEnum(Language)
@@ -42,29 +41,29 @@ export class DriftTunningSettingDto {
   @IsNumber()
   @Min(0)
   @Max(1)
-  forward_grip: number;
+  forwardGrip: number;
 
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
   @Max(1)
-  steering_grip: number;
+  steeringGrip: number;
 
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
   @Max(1)
-  steering_angle: number;
+  steeringAngle: number;
 
   @IsNotEmpty()
   @IsEnum(SwitchStatus)
-  dynamic_steering_grip: SwitchStatus;
+  dynamicSteeringGrip: SwitchStatus;
 }
 
 export class ControlSettingDto {
   @IsNotEmpty()
   @IsEnum(AccelerationPaddle)
-  acceleration_paddle: AccelerationPaddle;
+  accelerationPaddle: AccelerationPaddle;
 
   @IsNotEmpty()
   @IsEnum(Transmission)
@@ -80,27 +79,27 @@ export class ControlSettingDto {
   @IsNumber()
   @Min(10)
   @Max(100)
-  char_look_sensitivity: number;
+  charLookSensitivity: number;
 
   @IsNotEmpty()
   @IsNumber()
   @Min(10)
   @Max(100)
-  char_camera_sensitivity: number;
+  charCameraSensitivity: number;
 
   @IsNotEmpty()
   @IsEnum(GameControlType)
-  game_control_type: GameControlType;
+  gameControlType: GameControlType;
 
   @ValidateNested()
   @Type(() => DriftTunningSettingDto)
-  drift_tunning: DriftTunningSettingDto;
+  driftTunning: DriftTunningSettingDto;
 }
 
 export class GraphicsSettingDto {
   @IsNotEmpty()
   @IsEnum(GameQuality)
-  graphics_quality: GameQuality;
+  graphicsQuality: GameQuality;
 
   @IsNotEmpty()
   @IsNumber()
@@ -110,19 +109,19 @@ export class GraphicsSettingDto {
 
   @IsNotEmpty()
   @IsEnum(GameFPS)
-  game_fps: GameFPS;
+  gameFPS: GameFPS;
 
   @IsNotEmpty()
   @IsEnum(TextureResolution)
-  texture_resolution: TextureResolution;
+  textureResolution: TextureResolution;
 
   @IsNotEmpty()
   @IsEnum(ShadowResolution)
-  shadow_resolution: ShadowResolution;
+  shadowResolution: ShadowResolution;
 
   @IsNotEmpty()
   @IsEnum(SwitchStatus)
-  tone_map: SwitchStatus;
+  toneMap: SwitchStatus;
 
   @IsNotEmpty()
   @IsEnum(SwitchStatus)

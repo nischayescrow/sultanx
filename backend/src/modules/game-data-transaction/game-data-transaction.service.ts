@@ -1,0 +1,248 @@
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import { removeUndefined } from '@/utils/helperFunctions';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import {
+  OwnAssetFieldName,
+  PlayerAsset,
+} from '../player-inventory/schema/player-inventory.schema';
+import { RedisService } from '../redis/redis.service';
+import { GameDataTrxnRepository } from './repositories/game-data-transaction.repository';
+import {
+  CreateGameDataTrxnDto,
+  UpdateGameDataTrxnDto,
+} from './dto/game-data-transaction.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import {
+  GameDataTrxn,
+  GameDataTrxnType,
+} from './schemas/game-data-transaction.schema';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { CarConfigService } from '../car-config/car-config.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { GameDataSource } from '../gameData/schemas/gameData.schema';
+
+@Injectable()
+export class GameDataTrxnService {
+  constructor(
+    private readonly gameDataTrxnRepo: GameDataTrxnRepository,
+    @Inject(forwardRef(() => PlayerInventoryService))
+    private readonly playerInvService: PlayerInventoryService,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
+    @Inject(forwardRef(() => CarConfigService))
+    private readonly carConfigService: CarConfigService,
+    private readonly gameDataService: GameDataService,
+  ) {}
+
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameDataTrxn>> {
+    try {
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `gameDataTrxn:${id}`,
+        );
+
+        if (getDataFromRedis) {
+          const data: MongoEntity<GameDataTrxn> = JSON.parse(getDataFromRedis);
+
+          return data;
+        }
+      }
+
+      const findDoc = await this.gameDataTrxnRepo.findById(id, projection);
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameDataTrxn:${id}`, findDoc);
+      }
+
+      return findDoc;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async create(createGameDataTrxnDto: CreateGameDataTrxnDto) {
+    try {
+      const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
+        String(createGameDataTrxnDto.userId),
+      );
+
+      const created = await this.gameDataTrxnRepo.create(createGameDataTrxnDto);
+
+      //assign reward item into player inventory:
+      if (
+        created.transactionType === GameDataTrxnType.CREDIT &&
+        Object.hasOwn(OwnAssetFieldName, created.assetType)
+      ) {
+        await this.playerInvService.updateById(String(findInvetory._id), {
+          [OwnAssetFieldName[created.assetType]]: [
+            ...findInvetory[OwnAssetFieldName[created.assetType]],
+            {
+              assetId: created.assetId,
+              assetType: created.assetType,
+              assetName: created.assetName,
+            },
+          ],
+        });
+
+        if (createGameDataTrxnDto.assetType === AssetType.CAR_MODEL) {
+          await this.carConfigService.create({
+            userId: String(created.userId),
+            assetId: created.assetId,
+          });
+        }
+      }
+
+      return created;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateById(id: string, updateGameDataTrxnDto: UpdateGameDataTrxnDto) {
+    try {
+      // await this.findById(id);
+
+      updateGameDataTrxnDto = removeUndefined<UpdateGameDataTrxnDto>(
+        updateGameDataTrxnDto,
+      );
+
+      const updated = await this.gameDataTrxnRepo.update(
+        id,
+        updateGameDataTrxnDto,
+      );
+
+      const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
+        String(updated.userId),
+        { _id: 1 },
+      );
+
+      //remove data from redis
+      await this.redisService.del(`gameDataTrxn:${id}`);
+      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
+      await this.redisService.del(
+        `playerInventoryData:user:mongo:${updated.userId}`,
+      );
+      await this.redisService.delPattern(
+        `playerInventoryData:user:full:${updated.userId}:*`,
+      );
+      await this.redisService.del(
+        `playerInventoryData:user:${updated.userId}:*`,
+      );
+
+      return updated;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteById(id: string) {
+    try {
+      const findTrnx = await this.findById(id, { userId: 1 });
+
+      const deleted = await this.gameDataTrxnRepo.delete(id);
+
+      const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
+        String(findTrnx.userId),
+        { _id: 1 },
+      );
+
+      //remove data from redis
+      await this.redisService.del(`gameDataTrxn:${id}`);
+      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
+      await this.redisService.del(
+        `playerInventoryData:user:mongo:${findTrnx.userId}`,
+      );
+      await this.redisService.delPattern(
+        `playerInventoryData:user:full:${findTrnx.userId}:*`,
+      );
+      await this.redisService.del(
+        `playerInventoryData:user:${findTrnx.userId}:*`,
+      );
+
+      return deleted;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteByUserId(userId: string) {
+    try {
+      const findTrxns = await this.gameDataTrxnRepo.findByUserId(userId, {
+        _id: 1,
+      });
+
+      if (!findTrxns || findTrxns.length < 1) {
+        return { status: true };
+      }
+
+      await Promise.all(
+        findTrxns.map(async (trxn) => {
+          await this.deleteById(String(trxn._id));
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async createDefaultAstTrxns(userId: string) {
+    try {
+      const defaultAssetArr = await this.gameDataService.getAllDefaultAsset();
+
+      console.log('defaultAssetArr: ', defaultAssetArr);
+
+      await Promise.all(
+        defaultAssetArr.map(async (asset) => {
+          let trxnPayload: CreateGameDataTrxnDto = {
+            userId,
+            source: GameDataSource.DEFAULT_SYSTEM,
+            assetName: asset.assetRefId.assetName,
+            assetType: asset.assetRefId.assetType,
+            assetId: asset.assetRefId.assetId,
+            assetDescription:
+              asset.assetRefId.description !== null
+                ? asset.assetRefId.description
+                : undefined,
+            quantity: asset.quantity,
+            transactionType: GameDataTrxnType.CREDIT,
+            isConsumable: asset.isConsumable,
+            isTradable: asset.isTradable,
+            expiresAt: asset.expiresAt,
+          };
+
+          if (asset.assetRefId.currencyType !== undefined) {
+            trxnPayload.currencyType = asset.assetRefId.currencyType;
+          }
+
+          if (asset.assetRefId.rarity !== undefined) {
+            trxnPayload.rarity = asset.assetRefId.rarity;
+          }
+
+          await this.gameDataTrxnRepo.create(trxnPayload);
+        }),
+      );
+
+      return { status: true };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+}

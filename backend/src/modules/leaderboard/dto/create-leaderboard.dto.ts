@@ -9,15 +9,16 @@ import {
 } from 'class-validator';
 import { LeaderboardPeriod } from '../schemas/leaderboard.schema';
 import { Type } from 'class-transformer';
+import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateLeaderboardDto {
   @IsNotEmpty()
   @IsString()
-  user_id: string;
+  userId: string;
 
   @IsOptional()
   @IsString()
-  game_mode?: string;
+  gameMode?: string;
 
   @IsNotEmpty()
   @IsEnum(LeaderboardPeriod)
@@ -43,3 +44,5 @@ export class CreateLeaderboardDto {
   @Min(0)
   wins?: number;
 }
+
+export class UpdateLeaderboardDto extends PartialType(CreateLeaderboardDto) {}

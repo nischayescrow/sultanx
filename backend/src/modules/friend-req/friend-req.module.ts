@@ -27,6 +27,6 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
   ],
   controllers: [FriendReqController],
   providers: [FriendReqService, FriendReqRepository],
-  exports: [FriendReqService],
+  exports: [FriendReqService, FriendReqRepository],
 })
 export class FriendReqModule {}

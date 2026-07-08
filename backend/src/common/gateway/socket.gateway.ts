@@ -48,21 +48,18 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   public server: Server | null = null;
 
-  private connectedSockets = new Map<string, Socket>();
+  connectedSockets = new Map<string, Socket>();
   private socketToUser = new Map<string, string>();
 
   //<=================== Socket Connection methods ===================>
   async handleConnection(client: Socket) {
     try {
-      console.log(
-        'Connecting to user.....',
-        new Date(Date.now()).toLocaleString(),
-      );
+      console.log('Connecting to user.....');
       //<================ User Authentication ================>
       const token =
         client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-      console.log('socket-handshak: ', client.handshake?.headers?.auth);
+      // console.log('socket-handshak: ', client.handshake?.headers?.auth);
 
       if (!token) {
         client.emit('message', {
@@ -88,14 +85,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      const userData = await this.authService.verifySession(
+      const isValidSession = await this.authService.verifySession(
         tokenDecoded.session_id,
         tokenDecoded.user_id,
       );
 
-      console.log('handleConnection-userData: ', userData);
-
-      if (!userData) {
+      if (!isValidSession) {
         client.emit('message', {
           status: 401,
           message: 'No active session, please login again!',
@@ -104,7 +99,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         return;
       }
 
-      client.data.user = userData.user.id;
+      client.data.user = tokenDecoded.user_id;
 
       // Only one socket connection per user allows if user connect with another socket/session we will end old one and start new one
       const oldUserSocket = await this.redisService.hget(
@@ -124,26 +119,23 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       await this.redisService.hset(`sessions:${client.data.user}`, {
         socket_id: client.id,
         socketStatus: SocketStatus.CONNECTED,
-        lastSeen: Date.now(),
+        lastSeen: new Date(Date.now()),
       });
 
       // update user live_status
       await this.userService.updateById(client.data.user, {
-        live_status: UserLiveStatus.ONLINE,
+        liveStatus: UserLiveStatus.ONLINE,
       });
 
       //Add socket id into Map
       this.connectedSockets.set(client.id, client);
-      this.socketToUser.set(client.id, userData.user.id);
+      this.socketToUser.set(client.id, String(tokenDecoded.user_id));
 
       if (this.server) {
         await this.userService.broadcastUserStatus(
           this.server,
           client.data.user,
-          userData.user.first_name,
         );
-      } else {
-        throw new InternalServerErrorException('Socket Server is not live!');
       }
 
       console.log(
@@ -169,7 +161,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (user_id) {
         // update user live_status
         await this.userService.updateById(user_id, {
-          live_status: UserLiveStatus.OFFLINE,
+          liveStatus: UserLiveStatus.OFFLINE,
         });
 
         //Clear Redis:userData
@@ -197,13 +189,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   //<=================== Undermaintenance Events ===================>
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: { version: number }) {
-    console.log(
-      'undermaintainance:get-status: called',
-      client.data,
-      'time: ',
-      new Date(Date.now()).toLocaleString(),
-    );
-
     if (!client.data.user) {
       return { ok: true };
     }
@@ -218,12 +203,8 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     client: Socket,
     payload: { sender_id: string; receiver_id: string },
   ) {
-    console.log('sentFriendReq triggered!!');
     if (this.server) {
-      console.log('sentFriendReq entered!!');
       await this.friendService.sentFriendReq(client, this.server, payload);
-    } else {
-      throw new InternalServerErrorException('Socket server do not found!');
     }
     return { ok: true };
   }
@@ -292,7 +273,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
             if (!isConnected) {
               // update user live_status
               await this.userService.updateById(usr, {
-                live_status: UserLiveStatus.OFFLINE,
+                liveStatus: UserLiveStatus.OFFLINE,
               });
 
               //Clear Redis:userData

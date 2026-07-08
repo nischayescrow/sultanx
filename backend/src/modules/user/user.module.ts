@@ -20,9 +20,9 @@ import { GameOpenModule } from '../game-open/game-open.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
 import { RankProgressModule } from '../rank-progress/rank-progress.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
-import { RewardTransactionModule } from '../reward-transaction/reward-transaction.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 
 @Module({
   imports: [
@@ -42,7 +42,7 @@ import { LocalizationModule } from '../localization/localization.module';
     forwardRef(() => MatchPlayerDataModule),
     forwardRef(() => RankProgressModule),
     forwardRef(() => RecentPlayerModule),
-    forwardRef(() => RewardTransactionModule),
+    forwardRef(() => GameDataTrxnModule),
     RedisModule,
     LocalizationModule,
   ],

@@ -44,7 +44,7 @@ export class MatchHistoryController {
       throw new UnauthorizedException();
     }
 
-    return this.matchHistoryService.create(req.user.id, createMatchHistoryDto);
+    return this.matchHistoryService.create(req.user, createMatchHistoryDto);
   }
 
   @Patch('update/:id')

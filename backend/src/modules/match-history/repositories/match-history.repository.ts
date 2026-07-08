@@ -1,19 +1,13 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { UserService } from '@/modules/user/user.service';
+import { Model } from 'mongoose';
 import {
   MatchHistory,
   MatchHistoryDocument,
   MatchStatus,
 } from '../schemas/match-history.schema';
-import { CreateMatchHistoryDto } from '../dto/create-match-history.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { MatchHistoryPayload } from '../types/match-history.types';
 
 @Injectable()
 export class MatchHistoryRepository {
@@ -22,45 +16,75 @@ export class MatchHistoryRepository {
     private matchHistoryModel: Model<MatchHistoryDocument>,
   ) {}
 
-  async create(data: CreateMatchHistoryDto): Promise<MatchHistoryDocument> {
+  async create(
+    data: Partial<MatchHistoryPayload>,
+  ): Promise<MatchHistoryDocument> {
     const match = new this.matchHistoryModel(data);
     return await match.save();
   }
 
-  async findById(id: string): Promise<MatchHistoryDocument | null> {
-    const findSetting = await this.matchHistoryModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchHistory> | null> {
+    const query = this.matchHistoryModel.findOne({ _id: id });
 
-    return findSetting;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
-  async findByRoomId(id: string): Promise<MatchHistoryDocument | null> {
-    const findSetting = await this.matchHistoryModel.findOne({
-      room_id: id,
+  async findByRoomId(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchHistory> | null> {
+    const query = this.matchHistoryModel.findOne({
+      roomId: id,
       status: MatchStatus.OPEN,
     });
 
-    return findSetting;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
-  async findAll(): Promise<MatchHistoryDocument[]> {
-    return await this.matchHistoryModel.find({});
+  async findAll(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchHistory>[]> {
+    const query = this.matchHistoryModel.find({});
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
   }
 
   async update(
     id: string,
     data: Partial<MatchHistoryDocument>,
-  ): Promise<MatchHistoryDocument | null> {
-    const findMatch = await this.findById(id);
-
-    if (!findMatch) {
-      return null;
-    }
-
+  ): Promise<MatchHistoryDocument> {
     const updatedMatchHistory = await this.matchHistoryModel.findByIdAndUpdate(
       id,
       data,
       { returnDocument: 'after' },
     );
+
+    if (!updatedMatchHistory) {
+      throw new InternalServerErrorException(
+        'Error occured while updating match history!',
+      );
+    }
 
     // console.log('updatedMatchHistory: ', updatedMatchHistory);
 
@@ -68,6 +92,14 @@ export class MatchHistoryRepository {
   }
 
   async delete(id: string): Promise<MatchHistoryDocument | null> {
-    return await this.matchHistoryModel.findByIdAndDelete(id);
+    const deleted = await this.matchHistoryModel.findByIdAndDelete(id);
+
+    if (!deleted) {
+      throw new InternalServerErrorException(
+        'Error occured while deleting match history!',
+      );
+    }
+
+    return deleted;
   }
 }

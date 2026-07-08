@@ -5,12 +5,14 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { GameOpenLogRepository } from './repositories/game-open.repository';
-import { CreateGameOpenLogDto } from './dto/create-game-open.dto';
-import { UpdateGameOpenLogDto } from './dto/update-game-open.dto';
-import { isObjectIdOrHexString, Types } from 'mongoose';
-import { GameOpenDataType } from './types/game-open.type';
+import {
+  CreateGameOpenLogDto,
+  UpdateGameOpenLogDto,
+} from './dto/create-game-open.dto';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { RedisService } from '../redis/redis.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { GameOpenLog } from './schemas/game-open.schema';
 
 @Injectable()
 export class GameOpenService {
@@ -20,47 +22,36 @@ export class GameOpenService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<GameOpenLog> }> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `gameOpenData:${id}`,
+        );
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid log id!');
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<GameOpenLog> = JSON.parse(getDataFromRedis);
+
+          return {
+            data,
+          };
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `gameOpenData:${id}`,
-      );
+      const findLog = await this.gameOpenLogRepo.findById(id, projection);
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameOpenData:${id}`, findLog);
       }
-
-      const findLog = await this.gameOpenLogRepo.findById(id);
-
-      // console.log('findById', findLog);
-
-      if (!findLog) {
-        throw new NotFoundException('Game open log do not found!');
-      }
-
-      const data: GameOpenDataType = {
-        id: findLog.id,
-        user_id: String(findLog.user_id),
-        lastOpenedAt: findLog.lastOpenedAt,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`gameOpenData:${id}`, data);
 
       return {
-        data,
+        data: findLog,
       };
     } catch (error) {
       console.log(error);
@@ -68,31 +59,23 @@ export class GameOpenService {
     }
   }
 
-  async findByUserId(user_id: string, min?: Date, max?: Date) {
+  async findByUserId(
+    user_id: string,
+    min?: Date,
+    max?: Date,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<GameOpenLog>[] }> {
     try {
       const findLogs = await this.gameOpenLogRepo.findByUserId(
         user_id,
         min,
         max,
+        projection,
       );
 
-      let data: GameOpenDataType[] = [];
-
-      if (!findLogs || findLogs.length <= 0) {
-        return {
-          data: [],
-        };
-      } else {
-        data = findLogs.map((log) => ({
-          id: log.id,
-          user_id: String(log.user_id),
-          lastOpenedAt: log.lastOpenedAt,
-        }));
-
-        return {
-          data,
-        };
-      }
+      return {
+        data: findLogs,
+      };
     } catch (error) {
       console.log(error);
       throw error;
@@ -117,7 +100,7 @@ export class GameOpenService {
 
       if (findConfig && findConfig.length > 0) {
         // update existing log
-        const updated = await this.updateById(findConfig[0].id, {
+        const updated = await this.updateById(String(findConfig[0]._id), {
           lastOpenedAt: createGameOpenLogDto.lastOpenedAt,
         });
 
@@ -125,27 +108,9 @@ export class GameOpenService {
       } else {
         // User first time opened the game today
         await this.gameOpenLogRepo.create({
-          user_id: createGameOpenLogDto.user_id,
+          userId: createGameOpenLogDto.user_id,
           lastOpenedAt: createGameOpenLogDto.lastOpenedAt,
         });
-
-        // //Update user reward progress
-        // const userRewardProgress =
-        //   await this.rewardProgressService.findByUserId(
-        //     createGameOpenLogDto.user_id,
-        //   );
-
-        // // update user reward progress
-        // const updatedProgress = await this.rewardProgressService.updateById(
-        //   createGameOpenLogDto.user_id,
-        //   {
-        //     currentDay:
-        //       userRewardProgress.data.currentDay < 7
-        //         ? userRewardProgress.data.currentDay + 1
-        //         : 1,
-        //     streak: userRewardProgress.data.streak + 1,
-        //   },
-        // );
       }
 
       return {
@@ -159,12 +124,6 @@ export class GameOpenService {
 
   async updateById(id: string, updateGameOpenLogDto: UpdateGameOpenLogDto) {
     try {
-      const findConfig = await this.findById(id);
-
-      if (!findConfig) {
-        throw new NotFoundException('Game open log do not found!');
-      }
-
       await this.gameOpenLogRepo.update(id, updateGameOpenLogDto);
 
       //remove data from redis
@@ -200,15 +159,20 @@ export class GameOpenService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const docs = await this.gameOpenLogRepo.findByUserId(user_id);
+      const docs = await this.gameOpenLogRepo.findByUserId(
+        user_id,
+        undefined,
+        undefined,
+        { _id: 1 },
+      );
 
       if (!docs || docs.length < 1) {
-        return;
+        return { status: true };
       }
 
       await Promise.all(
         docs.map(async (doc) => {
-          await this.deleteById(doc.id);
+          await this.deleteById(String(doc._id));
         }),
       );
 

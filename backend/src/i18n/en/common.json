@@ -2,5 +2,7 @@
   "NO_BADGE": "",
   "NO_TITLE": "NO TITLE",
   "COIN": "Coin",
-  "XP": "XP"
+  "XP": "XP",
+  "YourFriendReqAccepted": "Your friend request has been accepted by",
+  "YourFriendReqRejected": "Your friend request has been rejected by"
 }

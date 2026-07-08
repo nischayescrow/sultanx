@@ -1,14 +1,11 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { CreateCarDto } from './dto/create-car.dto';
-import { UpdateCarDto } from './dto/update-car.dto';
-import { CarRepository } from './car.repository';
-import { CarDocument, CarStatus } from './schemas/car.schema';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { CarRepository } from './repository/car.repository';
+import { CarDocument } from './schemas/car.schema';
 import { RedisService } from '../redis/redis.service';
+import { MongoProjection } from '@/types/common.type';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { localizeFields } from '../localization/localization.service';
+import { CarResDocType, CarResponseDocType } from './types/car.type';
 
 @Injectable()
 export class CarService {
@@ -17,18 +14,25 @@ export class CarService {
     private readonly carRepo: CarRepository,
   ) {}
 
-  async findById(id: string, all: boolean = false) {
+  async findById(
+    id: string,
+    all: boolean = false,
+    lang: Language = Language.ENGLISH,
+    projection?: MongoProjection,
+  ) {
     try {
-      //Get user from redis if exist
-      const getDataFromRedis = await this.redisService.get(`carData:${id}`);
+      if (!projection) {
+        //Get user from redis if exist
+        const getDataFromRedis = await this.redisService.get(`carData:${id}`);
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data = JSON.parse(getDataFromRedis);
 
-        return {
-          data,
-        };
+          return {
+            data: localizeFields<CarResDocType>(data, ['name'], lang),
+          };
+        }
       }
 
       const findCar = await this.carRepo.findById(id, all);
@@ -39,26 +43,13 @@ export class CarService {
         throw new NotFoundException('Car do not found!');
       }
 
-      const data: Partial<CarDocument> & { id: string } = {
-        id: findCar.id,
-        name: findCar.name,
-        top_speed: findCar.top_speed,
-        engine: findCar.engine,
-        breaking: findCar.breaking,
-        fuel: findCar.fuel,
-        locked: findCar.locked,
-        unlocked_at_level: findCar.unlocked_at_level,
-        price_in_key: findCar.price_in_key,
-        price_in_coin: findCar.price_in_coin,
-        offer_percentage: findCar.offer_percentage,
-        status: findCar.status,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`carData:${findCar.id}`, data);
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`carData:${findCar._id}`, findCar);
+      }
 
       return {
-        data,
+        data: localizeFields<CarResDocType>(findCar, ['name'], lang),
       };
     } catch (error) {
       console.log(error);
@@ -66,84 +57,75 @@ export class CarService {
     }
   }
 
-  async search(text: string, limit: number = 10, page: number = 1) {
+  async findByAssetId(
+    assetId: number,
+    lang: Language = Language.ENGLISH,
+    projection?: MongoProjection,
+  ) {
     try {
-      const findCar = await this.carRepo.search(text, limit, page);
+      if (!projection) {
+        //Get user from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `carData:assetId:${assetId}`,
+        );
 
-      // console.log(findCar);
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data = JSON.parse(getDataFromRedis);
 
-      if (findCar && findCar.data && findCar.data.length > 0) {
-        const data = findCar.data.map((c) => {
           return {
-            id: c.id,
-            name: c.name,
-            top_speed: c.top_speed,
-            engine: c.engine,
-            breaking: c.breaking,
-            fuel: c.fuel,
-            locked: c.locked,
-            unlocked_at_level: c.unlocked_at_level,
-            price_in_key: c.price_in_key,
-            price_in_coin: c.price_in_coin,
-            offer_percentage: c.offer_percentage,
-            status: c.status,
+            data: localizeFields<CarResDocType>(data, ['name'], lang),
           };
-        });
-
-        return {
-          data,
-          total: findCar.total,
-          page,
-          limit,
-        };
-      } else {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
+        }
       }
+
+      const findCar = await this.carRepo.findByAssetId(assetId);
+
+      // console.log('findById', findConfig);
+
+      if (!findCar) {
+        throw new NotFoundException('Car do not found!');
+      }
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`carData:assetId:${assetId}`, findCar);
+      }
+
+      return {
+        data: localizeFields<CarResDocType>(findCar, ['name'], lang),
+      };
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findAll(limit: number = 10, page: number = 1) {
+  async findAll(all: boolean = false, lang: Language = Language.ENGLISH) {
     try {
-      const findCar = await this.carRepo.findAll(limit, page);
+      const findCar = await this.carRepo.findAll(all);
 
-      if (findCar && findCar.data && findCar.data.length > 0) {
-        const data = findCar.data.map((c) => {
-          return {
-            id: c.id,
+      if (findCar && findCar.length > 0) {
+        const data = findCar.map((c) => {
+          const response = {
+            assetId: c.assetId,
             name: c.name,
-            top_speed: c.top_speed,
-            engine: c.engine,
+            topSpeed: c.topSpeed,
             breaking: c.breaking,
             fuel: c.fuel,
-            locked: c.locked,
-            unlocked_at_level: c.unlocked_at_level,
-            price_in_key: c.price_in_key,
-            price_in_coin: c.price_in_coin,
-            offer_percentage: c.offer_percentage,
+            unlockedAtLevel: c.unlockedAtLevel,
             status: c.status,
           };
+
+          return localizeFields<CarResponseDocType>(response, ['name'], lang);
         });
 
         return {
           data,
-          total: findCar.total,
-          page,
-          limit,
         };
       } else {
         return {
           data: [],
-          total: 0,
-          page,
-          limit,
         };
       }
     } catch (error) {

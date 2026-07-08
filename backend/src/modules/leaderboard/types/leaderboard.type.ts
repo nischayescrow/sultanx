@@ -8,11 +8,18 @@ export type GlobalLeaderboardDoc = Partial<LeaderboardDocument> & {
   picture?: string;
 };
 
-export interface UpdateUserLeaderboardData {
+export interface LeaderBaordResDoc {
+  id: string;
+  rank: number;
   user_id: string;
-  game_mode: string;
-  driftScore: number;
-  xp: number;
+  first_name: string;
+  last_name: string;
+  auth_id: string;
+  picture: string;
+  avatar_id: number;
+  totalDriftScore: number;
+  totalXp: number;
+  matchesPlayed: number;
+  wins: number;
+  leaderboardScore: number;
 }
-
-export type LeaderBaordResDoc = Partial<LeaderboardDocument> & { id: string };

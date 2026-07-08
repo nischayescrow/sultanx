@@ -1,4 +1,3 @@
-import { ItemType } from '@/modules/item/schemas/item.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -19,7 +18,7 @@ export class DeleteAccReq {
     required: true,
     index: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({
     type: String,

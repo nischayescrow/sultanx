@@ -51,7 +51,7 @@ export class MatchPlayerDataController {
     }
 
     return this.matchPlayerDataService.findByUserId(
-      req.user.id,
+      req.user,
       room_type,
       game_mode,
       limit,
@@ -61,14 +61,8 @@ export class MatchPlayerDataController {
 
   @Get('match/:id')
   @HttpCode(HttpStatus.OK)
-  findByMatchId(@Param('id') id: string, @Query('user_id') user_id?: string) {
-    return this.matchPlayerDataService.findByMatchId(id.trim(), user_id);
-  }
-
-  @Get('scoardboard/:match_id')
-  @HttpCode(HttpStatus.OK)
-  getMatchScoreBoard(@Param('match_id') match_id: string) {
-    return this.matchPlayerDataService.getMatchScoreBoard(match_id.trim());
+  findByMatchId(@Param('id') id: string) {
+    return this.matchPlayerDataService.findByMatchId(id.trim());
   }
 
   @Post('create')
@@ -82,14 +76,14 @@ export class MatchPlayerDataController {
     }
 
     return this.matchPlayerDataService.create(
-      req.user.id,
+      req.user,
       createMatchPlayerDataDto,
     );
   }
 
   @Patch('update')
   @HttpCode(HttpStatus.OK)
-  updateById(
+  addPlayerMatchData(
     @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
     @Req() req: Request,
   ) {
@@ -97,8 +91,8 @@ export class MatchPlayerDataController {
       throw new UnauthorizedException();
     }
 
-    return this.matchPlayerDataService.updateByUserIdAndMatchId(
-      req.user.id,
+    return this.matchPlayerDataService.addPlayerMatchData(
+      req.user,
       updateMatchPlayerDataDto,
     );
   }

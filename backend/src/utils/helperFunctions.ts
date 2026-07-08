@@ -1,18 +1,26 @@
 export function toDotNotation(
   obj: Record<string, any>,
   prefix = '',
+  visited = new WeakSet(),
 ): Record<string, any> {
   const result: Record<string, any> = {};
+
+  if (visited.has(obj)) {
+    return result;
+  }
+
+  visited.add(obj);
 
   for (const [key, value] of Object.entries(obj)) {
     const newKey = prefix ? `${prefix}.${key}` : key;
 
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      Object.assign(result, toDotNotation(value, newKey));
+    if (value && typeof value === 'object' && value.constructor === Object) {
+      Object.assign(result, toDotNotation(value, newKey, visited));
     } else {
-      result[newKey] = value;
+      if (value !== undefined) result[newKey] = value;
     }
   }
+
   return result;
 }
 
@@ -55,15 +63,13 @@ export function ConvertSeconds(s: number) {
   return `${hours}:${minutes}:${seconds}`;
 }
 
-export const removeUndefined = (data: Record<string, any>) => {
-  Object.keys(data).forEach((key) => {
-    if (data[key] === undefined) {
-      delete data[key];
-    }
-  });
-
-  return data;
-};
+export function removeUndefined<T extends Record<string, any>>(
+  data: T,
+): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
 
 export function GetUTCDate(dt: Date): Date {
   const monthDate = dt.getDate();
@@ -71,4 +77,33 @@ export function GetUTCDate(dt: Date): Date {
   const year = dt.getFullYear();
 
   return new Date(Date.UTC(year, month, monthDate));
+}
+
+export function BuildSelectStr(
+  fields: string | undefined,
+  allowedFields: string[],
+): string | undefined {
+  if (!fields) return undefined;
+
+  return fields
+    .split(',')
+    .map((f) => f.trim())
+    .filter((f) => allowedFields.includes(f))
+    .join(' ');
+}
+
+export function BuildProjArr(
+  fields: string | undefined,
+  allowedFields: string[],
+): Record<string, string> {
+  if (!fields) return {};
+
+  return fields
+    .split(',')
+    .map((f) => f.trim())
+    .filter((f) => allowedFields.includes(f))
+    .reduce((acc, f) => {
+      acc[f] = 1;
+      return acc;
+    }, {});
 }
