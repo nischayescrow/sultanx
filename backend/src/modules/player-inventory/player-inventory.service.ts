@@ -45,6 +45,7 @@ import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { Types } from 'mongoose';
 import { QueueService } from '@/modules/queue/queue.service';
+import { JobName, QueueName } from '../queue/queue.constants';
 
 @Injectable()
 export class PlayerInventoryService implements OnModuleInit {
@@ -719,6 +720,13 @@ export class PlayerInventoryService implements OnModuleInit {
         ...defaultInvPayload,
         userId,
       });
+
+      //add background job for game data trxns...
+      await this.queueService.addJob(
+        QueueName.GAME_DATA_TRXN,
+        JobName.CREATE_DEFAULT_ASSET_TRXNS,
+        { userId },
+      );
 
       return createdInventory;
     } catch (error) {

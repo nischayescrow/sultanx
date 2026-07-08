@@ -121,9 +121,7 @@ export class UserService {
       }
 
       const playerRankData = findUser?.rank
-        ? await this.playerRankService.findByRank(findUser.rank, userLang, {
-            displayName: 1,
-          })
+        ? await this.playerRankService.findByRank(findUser.rank, userLang)
         : undefined;
 
       const data: MongoEntity<User> & { rankText: string } = {
@@ -195,9 +193,6 @@ export class UserService {
       const playerRankData = await this.playerRankService.findByRank(
         findUser.rank,
         userLang,
-        {
-          displayName: 1,
-        },
       );
 
       data = {
@@ -351,9 +346,6 @@ export class UserService {
       const playerRankData = await this.playerRankService.findByRank(
         findUser.rank,
         userLang,
-        {
-          displayName: 1,
-        },
       );
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
@@ -436,22 +428,22 @@ export class UserService {
 
       const created = await this.userRepo.create(createUserDto);
 
-      // console.log('Created-USer: ', created);
+      await Promise.all([
+        // create user default Game settings
+        await this.gameSettingService.create(created.id, DefaultGameSetting),
 
-      // create user default Game settings
-      await this.gameSettingService.create(created.id, DefaultGameSetting);
+        // create user default leaderboards ==> need optimization
+        await this.leaderBoardService.createUserLeaderBoards(created.id),
 
-      // create user default leaderboards ==> time taking
-      await this.leaderBoardService.createUserLeaderBoards(created.id);
+        // create user default daily-reward-progress ==> need optimization
+        await this.rewardProgressService.create({ userId: created.id }),
 
-      // create user default daily-reward-progress ==> time taking
-      await this.rewardProgressService.create({ userId: created.id });
+        //Create user deafult achievement progress ==> need optimization
+        await this.achmtProgressService.createUserAchievements(created.id),
 
-      //Create user deafult achievement progress ==> time taking
-      await this.achmtProgressService.createUserAchievements(created.id);
-
-      //create player default inventory ==> time taking
-      await this.playerInvService.create(created.id);
+        //create player default inventory ==> optimized
+        await this.playerInvService.create(created.id),
+      ]);
 
       return created;
     } catch (error) {
@@ -515,9 +507,6 @@ export class UserService {
       const playerRankData = await this.playerRankService.findByRank(
         updated.rank,
         userLang,
-        {
-          displayName: 1,
-        },
       );
 
       let data: UserDocType = {
