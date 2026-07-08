@@ -13,7 +13,7 @@ import { GameDataTrxnModule } from '@/modules/game-data-transaction/game-data-tr
         port: parseInt(process.env.REDIS_PORT!),
         username: process.env.REDIS_USERNAME,
         password: process.env.REDIS_PASSWORD,
-        keyPrefix: 'driftgame:',
+        maxRetriesPerRequest: null,
       },
     }),
     GameDataTrxnModule,

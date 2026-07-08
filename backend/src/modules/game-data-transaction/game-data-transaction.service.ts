@@ -206,6 +206,8 @@ export class GameDataTrxnService {
     try {
       const defaultAssetArr = await this.gameDataService.getAllDefaultAsset();
 
+      console.log('defaultAssetArr: ', defaultAssetArr);
+
       await Promise.all(
         defaultAssetArr.map(async (asset) => {
           let trxnPayload: CreateGameDataTrxnDto = {

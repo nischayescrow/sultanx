@@ -83,13 +83,13 @@ export class GameDataRepository {
   async getAllDefaultAssets(
     projection?: MongoProjection,
   ): Promise<GameDataPopDocType[]> {
-    const DEFAULT_ASSETS: string[] = process.env.DEFAULT_INVENTORY_ASSETS!
-      ? process.env.DEFAULT_INVENTORY_ASSETS!.split(',')
+    const DEFAULT_ASSETS: string[] = process.env.DEFAULT_INVENTORY_ASSETS
+      ? process.env.DEFAULT_INVENTORY_ASSETS.split(',')
       : [];
 
     const query = this.gameDataModel
       .find({
-        assetRefId: { $in: DEFAULT_ASSETS },
+        _id: { $in: DEFAULT_ASSETS },
       })
       .populate('assetRefId');
 

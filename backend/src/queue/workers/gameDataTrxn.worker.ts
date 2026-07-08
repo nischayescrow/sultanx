@@ -3,7 +3,7 @@ import { Inject, Injectable, OnModuleInit } from '@nestjs/common';
 import { BULLMQ_REDIS } from '@/modules/redis/redis.constant';
 import Redis from 'ioredis';
 import { GameDataTrxnService } from '@/modules/game-data-transaction/game-data-transaction.service';
-import { JobName } from '../queue.constants';
+import { JobName, QueueName } from '../queue.constants';
 
 @Injectable()
 export class GameDataTrxnWorker implements OnModuleInit {
@@ -14,12 +14,13 @@ export class GameDataTrxnWorker implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    new Worker('gameDataTrxnWorker', this.processJob.bind(this), {
+    new Worker(QueueName.GAME_DATA_TRXN, this.processJob.bind(this), {
       connection: this.redisClient,
     });
   }
 
   private async processJob(job: Job) {
+    console.log('Worker is runing...');
     switch (job.name) {
       case JobName.CREATE_DEFAULT_ASSET_TRXNS: {
         await this.gameDataTrxnService.createDefaultAstTrxns(job.data.userId);
