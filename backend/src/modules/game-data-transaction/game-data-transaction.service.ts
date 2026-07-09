@@ -181,19 +181,7 @@ export class GameDataTrxnService {
 
   async deleteByUserId(userId: string) {
     try {
-      const findTrxns = await this.gameDataTrxnRepo.findByUserId(userId, {
-        _id: 1,
-      });
-
-      if (!findTrxns || findTrxns.length < 1) {
-        return { status: true };
-      }
-
-      await Promise.all(
-        findTrxns.map(async (trxn) => {
-          await this.deleteById(String(trxn._id));
-        }),
-      );
+      await this.gameDataTrxnRepo.deleteByUserId(userId);
 
       return { status: true };
     } catch (error) {

@@ -16,7 +16,6 @@ import {
 import * as bcrypt from 'bcrypt';
 import {
   FindByIdFullUserType,
-  SearchUserDocType,
   UserDocType,
   UserWithEqpInvDocType,
 } from './types/user.type';
@@ -579,65 +578,66 @@ export class UserService {
     try {
       // User data must be deleted from All Modules:
 
-      // achievement-progress
-      await this.achmtProgressService.deleteByUserId(user_id);
-      console.log('achievement-progress DELETED');
+      await Promise.all([
+        // achievement-progress
+        this.achmtProgressService.deleteByUserId(user_id),
+        // console.log('achievement-progress DELETED');
 
-      // feedback-user
-      await this.feedbackService.deleteByUserId(user_id);
-      console.log('feedback-user DELETED');
+        // feedback-user
+        this.feedbackService.deleteByUserId(user_id),
+        // console.log('feedback-user DELETED');
 
-      // friend-req
-      await this.friendReqService.deleteByUserId(user_id);
-      console.log('friend-req DELETED');
+        // friend-req
+        this.friendReqService.deleteByUserId(user_id),
+        // console.log('friend-req DELETED');
 
-      // gameOpenLog
-      await this.gameOpenService.deleteByUserId(user_id);
-      console.log('gameOpenLog DELTED');
+        // gameOpenLog
+        this.gameOpenService.deleteByUserId(user_id),
+        // console.log('gameOpenLog DELTED');
 
-      // leaderboard
-      await this.leaderBoardService.deleteByUserId(user_id);
-      console.log('leaderboard DELETED');
+        // leaderboard
+        this.leaderBoardService.deleteByUserId(user_id),
+        // console.log('leaderboard DELETED');
 
-      //level-progress
-      await this.levelProgressService.deleteByUserId(user_id);
-      console.log('level-progress DELTED');
+        //level-progress
+        this.levelProgressService.deleteByUserId(user_id),
+        // console.log('level-progress DELTED');
 
-      // match-player-data
-      await this.matchPlayerDataService.deleteByUserId(user_id);
-      console.log('match-player-data DELETED');
+        // match-player-data
+        this.matchPlayerDataService.deleteByUserId(user_id),
+        // console.log('match-player-data DELETED');
 
-      // rank-progress
-      await this.rankProgressService.deleteByUserId(user_id);
-      console.log('rank-progress DELETED');
+        // rank-progress
+        this.rankProgressService.deleteByUserId(user_id),
+        // console.log('rank-progress DELETED');
 
-      // recent-players
-      await this.recentPlayerService.deleteByUserId(user_id);
-      console.log('recent-players DELETED');
+        // recent-players
+        this.recentPlayerService.deleteByUserId(user_id),
+        // console.log('recent-players DELETED');
 
-      //reward-progress
-      await this.rewardProgressService.deleteByUserId(user_id);
-      console.log('reward-progress DELETED');
+        //reward-progress
+        this.rewardProgressService.deleteByUserId(user_id),
+        // console.log('reward-progress DELETED');
 
-      // reward-transaction
-      await this.gameDataTrxnService.deleteByUserId(user_id);
-      console.log('reward-transaction DELETED');
+        // reward-transaction
+        this.gameDataTrxnService.deleteByUserId(user_id),
+        // console.log('reward-transaction DELETED');
 
-      // player-inventory
-      await this.playerInvService.deleteByUserId(user_id);
-      console.log('player-inventory DELETED');
+        // player-inventory
+        this.playerInvService.deleteByUserId(user_id),
+        // console.log('player-inventory DELETED');
 
-      //gameSetting
-      await this.gameSettingService.deleteByUserId(user_id);
-      console.log('gameSetting DELETED');
+        //gameSetting
+        this.gameSettingService.deleteByUserId(user_id),
+        // console.log('gameSetting DELETED');
 
-      // Delete user
-      await this.userRepo.delete(user_id);
+        // Delete user
+        this.userRepo.delete(user_id),
+      ]);
 
       //remove data from redis
       await this.redisService.delPattern(`userData:${user_id}:*`);
       await this.redisService.delPattern(`userData:${user_id}:full:*`);
-      console.log('users DELETED');
 
       console.log('========> User all data deleted successfully!!<========');
 

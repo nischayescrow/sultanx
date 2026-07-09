@@ -114,4 +114,10 @@ export class GameOpenLogRepository {
   async delete(id: string): Promise<GameOpenLogDocument | null> {
     return await this.gameOpenLogModel.findByIdAndDelete(id);
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.gameOpenLogModel.deleteMany({
+      userId,
+    });
+  }
 }

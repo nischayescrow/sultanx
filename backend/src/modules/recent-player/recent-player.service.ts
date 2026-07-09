@@ -187,20 +187,7 @@ export class RecentPlayerService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findDocs = await this.recentPlayerRepo.findAllRecentPlayers(
-        user_id,
-        { _id: 1 },
-      );
-
-      if (!findDocs || findDocs.length < 1) {
-        return { status: true };
-      }
-
-      await Promise.all(
-        findDocs.map(async (ply) => {
-          await this.deleteById(String(ply._id));
-        }),
-      );
+      await this.recentPlayerRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

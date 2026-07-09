@@ -90,4 +90,10 @@ export class RankProgressRepository {
 
     return deleted;
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.rankProgressModel.deleteMany({
+      userId,
+    });
+  }
 }

@@ -165,16 +165,19 @@ export class PlayerInventoryService implements OnModuleInit {
         if (val === null) data[key] = null;
 
         if (Array.isArray(val)) {
-          data[key] = val.map((ast) =>
-            this.getLocalizedAssetInfo(ast, userLang),
-          );
+          data[key] =
+            val.length < 1
+              ? []
+              : val.map((ast) => this.getLocalizedAssetInfo(ast, userLang));
         } else if (key !== 'eqpBadges') {
-          data[key] = this.getLocalizedAssetInfo(val as PlayerAsset, userLang);
+          data[key] = val
+            ? this.getLocalizedAssetInfo(val as PlayerAsset, userLang)
+            : null;
         } else if (key === 'eqpBadges') {
           data[key] = {
-            1: this.getLocalizedAssetInfo(val[1], userLang),
-            2: this.getLocalizedAssetInfo(val[2], userLang),
-            3: this.getLocalizedAssetInfo(val[3], userLang),
+            1: val[1] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
+            2: val[2] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
+            3: val[3] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
           };
         }
       });
@@ -557,15 +560,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findInvetory = await this.playerInvetoryRepo.findByUserId(user_id, {
-        _id: 1,
-      });
-
-      if (!findInvetory) {
-        return { status: true };
-      }
-
-      await this.deleteById(String(findInvetory._id));
+      await this.playerInvetoryRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

@@ -148,4 +148,10 @@ export class GameSettingRepository {
       throw error;
     }
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.gameSettingModel.deleteMany({
+      userId,
+    });
+  }
 }

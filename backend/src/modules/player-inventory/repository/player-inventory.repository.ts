@@ -97,4 +97,10 @@ export class PlayerInventoryRepository {
 
     return deleted;
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.playerInventoryModel.deleteMany({
+      userId,
+    });
+  }
 }

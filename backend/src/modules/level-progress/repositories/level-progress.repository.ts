@@ -109,4 +109,10 @@ export class LevelProgressRepository {
 
     return deleted;
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.levelProgressModel.deleteMany({
+      userId,
+    });
+  }
 }

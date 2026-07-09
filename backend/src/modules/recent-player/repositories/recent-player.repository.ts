@@ -110,4 +110,10 @@ export class RecentPlayerRepository {
   async delete(id: string): Promise<RecentPlayerDocument | null> {
     return await this.recentPlayerModel.findByIdAndDelete(id);
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.recentPlayerModel.deleteMany({
+      userId,
+    });
+  }
 }

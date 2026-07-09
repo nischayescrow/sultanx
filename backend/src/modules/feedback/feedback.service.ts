@@ -59,19 +59,7 @@ export class FeedbackService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findFeedBack = await this.feedbackRepo.findByUserId(user_id, {
-        _id: 1,
-      });
-
-      if (!findFeedBack || findFeedBack.length < 1) {
-        return;
-      }
-
-      await Promise.all(
-        findFeedBack.map(async (fb) => {
-          await this.feedbackRepo.delete(String(fb._id));
-        }),
-      );
+      await this.feedbackRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

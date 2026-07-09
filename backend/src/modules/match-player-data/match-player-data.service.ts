@@ -500,20 +500,7 @@ export class MatchPlayerDataService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findPlayerData = await this.matchPlayerDataRepo.findByUserIdAll(
-        user_id,
-        { _id: 1 },
-      );
-
-      if (!findPlayerData || findPlayerData.length < 1) {
-        return { status: true };
-      }
-
-      await Promise.all(
-        findPlayerData.map(async (match) => {
-          await this.deleteById(String(match._id));
-        }),
-      );
+      await this.matchPlayerDataRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

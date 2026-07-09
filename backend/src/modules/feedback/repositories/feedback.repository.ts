@@ -74,4 +74,8 @@ export class FeedbackRepository {
   async delete(id: string): Promise<FeedbackDocument | null> {
     return await this.feedbackModel.findByIdAndDelete(id);
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.feedbackModel.deleteMany({ userId });
+  }
 }

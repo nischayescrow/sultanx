@@ -159,22 +159,7 @@ export class GameOpenService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const docs = await this.gameOpenLogRepo.findByUserId(
-        user_id,
-        undefined,
-        undefined,
-        { _id: 1 },
-      );
-
-      if (!docs || docs.length < 1) {
-        return { status: true };
-      }
-
-      await Promise.all(
-        docs.map(async (doc) => {
-          await this.deleteById(String(doc._id));
-        }),
-      );
+      await this.gameOpenLogRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

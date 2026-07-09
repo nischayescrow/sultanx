@@ -145,19 +145,7 @@ export class LevelProgressService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const docs = await this.levelProgressRepo.findByUserId(user_id, {
-        _id: 1,
-      });
-
-      if (!docs || docs.length < 1) {
-        return { status: true };
-      }
-
-      await Promise.all(
-        docs.map(async (doc) => {
-          await this.deleteById(String(doc._id));
-        }),
-      );
+      await this.levelProgressRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

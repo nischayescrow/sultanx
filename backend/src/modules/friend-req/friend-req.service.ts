@@ -185,20 +185,7 @@ export class FriendReqService {
 
   async deleteByUserId(user_id: string) {
     try {
-      // console.log('UpdateId: ', id);
-      const findReq = await this.friendReqRepo.findByUserId(user_id, {
-        _id: 1,
-      });
-
-      if (!findReq || findReq.length < 1) {
-        return;
-      }
-
-      await Promise.all(
-        findReq.map(async (frn) => {
-          await this.friendReqRepo.delete(String(frn._id));
-        }),
-      );
+      await this.friendReqRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

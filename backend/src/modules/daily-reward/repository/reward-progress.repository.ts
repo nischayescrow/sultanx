@@ -113,4 +113,10 @@ export class RewardProgressRepository {
 
     return deleted;
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.rewardProgressModel.deleteMany({
+      userId,
+    });
+  }
 }

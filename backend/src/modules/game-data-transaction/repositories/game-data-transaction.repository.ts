@@ -115,4 +115,10 @@ export class GameDataTrxnRepository {
 
     return deleted;
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.gameDataTrxnModel.deleteMany({
+      userId,
+    });
+  }
 }

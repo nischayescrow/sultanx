@@ -110,8 +110,28 @@ export class LeaderboardRepository {
     return updatedLeaderboardDoc;
   }
 
+  async updateUserAllDocScore(userId: string, data: UpdateLeaderboardDto) {
+    data = removeUndefined<UpdateLeaderboardDto>(data);
+
+    await this.leaderboardModel.updateMany(
+      { userId },
+      {
+        $inc: {
+          totalDriftScore: data.totalDriftScore,
+          totalXp: data.totalXp,
+        },
+      },
+    );
+  }
+
   async delete(id: string): Promise<LeaderboardDocument | null> {
     return await this.leaderboardModel.findByIdAndDelete(id);
+  }
+
+  async deleteByUserId(userId: string) {
+    return await this.leaderboardModel.deleteMany({
+      userId,
+    });
   }
 
   async getLeaderboard(
@@ -132,7 +152,7 @@ export class LeaderboardRepository {
 
     const query = this.leaderboardModel
       .find(findQuery)
-      .sort({ leaderboardScore: -1 })
+      .sort({ totalDriftScore: -1 })
       .limit(limit)
       .skip(skip);
 

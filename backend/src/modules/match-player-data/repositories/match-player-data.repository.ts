@@ -267,4 +267,10 @@ export class MatchPlayerDataRepository {
 
     return deleted;
   }
+
+  async deleteByUserId(userId: string) {
+    return await this.matchPlayerDataModel.deleteMany({
+      userId,
+    });
+  }
 }

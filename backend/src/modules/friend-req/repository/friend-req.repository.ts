@@ -153,6 +153,19 @@ export class FriendReqRepository {
     return await this.friendReqModel.findByIdAndDelete(id);
   }
 
+  async deleteByUserId(userId: string) {
+    return await this.friendReqModel.deleteMany({
+      $or: [
+        {
+          senderId: userId,
+        },
+        {
+          receiverId: userId,
+        },
+      ],
+    });
+  }
+
   async removeFriend(user_id: string, friend_id: string) {
     const findReq = await this.friendReqModel.findOne({
       $and: [

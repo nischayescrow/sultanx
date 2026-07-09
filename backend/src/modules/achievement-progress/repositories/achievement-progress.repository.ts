@@ -119,4 +119,8 @@ export class AchmtProgressRepository {
 
     return deleted;
   }
+
+  async deleteByUserId(userId: string) {
+    await this.achievementProgressModel.deleteMany({ userId });
+  }
 }

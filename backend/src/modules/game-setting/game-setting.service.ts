@@ -233,15 +233,7 @@ export class GameSettingService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findSetting = await this.gameSettingRepo.findByUserId(user_id, {
-        _id: 1,
-      });
-
-      if (!findSetting) {
-        return { status: true };
-      }
-
-      await this.deleteById(String(findSetting._id));
+      await this.gameSettingRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

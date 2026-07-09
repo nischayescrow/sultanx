@@ -157,50 +157,10 @@ export class LeaderboardService {
     data: Omit<UpdateLeaderboardDto, 'userId'>,
   ) {
     try {
-      const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
-
-      // console.log('findUser: ', findUser);
-
-      const gameMode = await this.gameModeService.findById(
-        String(data.gameMode),
-        undefined,
-        { _id: 1 },
-      );
-
-      const userGlobalLeaderBoars: MongoEntity<Leaderboard>[] =
-        await Promise.all(
-          PERIODS.map(async (prd) => {
-            const leaderBoard = await this.findByUserId(userId, prd);
-            return leaderBoard;
-          }),
-        );
-
-      const userModeLeaderBoars: MongoEntity<Leaderboard>[] = await Promise.all(
-        PERIODS.map(async (prd) => {
-          const leaderBoard = await this.findByUserId(
-            userId,
-            prd,
-            String(gameMode.data._id),
-          );
-
-          return leaderBoard;
-        }),
-      );
-
-      const totalBoards: MongoEntity<Leaderboard>[] = [
-        ...userGlobalLeaderBoars,
-        ...userModeLeaderBoars,
-      ];
-
-      await Promise.all(
-        totalBoards.map(async (brd) => {
-          await this.updateById(String(brd._id), {
-            totalDriftScore:
-              (brd.totalDriftScore ?? 0) + (data.totalDriftScore ?? 0),
-            totalXp: (brd.totalXp ?? 0) + (data.totalXp ?? 0),
-          });
-        }),
-      );
+      await this.leaderboardRepo.updateUserAllDocs(userId, {
+        totalDriftScore: data.totalDriftScore,
+        totalXp: data.totalXp,
+      });
     } catch (error) {
       console.log(error);
       throw error;
@@ -224,20 +184,7 @@ export class LeaderboardService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findUserAllDocs = await this.leaderboardRepo.findByUserIdAll(
-        user_id,
-        { _id: 1 },
-      );
-
-      if (!findUserAllDocs || findUserAllDocs.length < 1) {
-        return { status: true };
-      }
-
-      await Promise.all(
-        findUserAllDocs.map(async (brd) => {
-          await this.deleteById(String(brd._id));
-        }),
-      );
+      await this.leaderboardRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

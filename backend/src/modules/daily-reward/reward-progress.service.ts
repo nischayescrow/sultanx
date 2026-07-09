@@ -167,13 +167,7 @@ export class RewardProgressService {
 
   async deleteByUserId(user_id: string) {
     try {
-      const findDoc = await this.rewardProgressRepo.findByUserId(user_id);
-
-      if (!findDoc) {
-        return { status: true };
-      }
-
-      await this.deleteById(String(findDoc._id));
+      await this.rewardProgressRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {

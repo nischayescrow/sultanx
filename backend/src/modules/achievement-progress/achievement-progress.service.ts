@@ -26,10 +26,7 @@ import { MatchHistoryService } from '../match-history/match-history.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
-import {
-  Achievement,
-  AchievementDocument,
-} from '../achievement/schemas/achievement.schema';
+import { Achievement } from '../achievement/schemas/achievement.schema';
 import { RedisService } from '../redis/redis.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataService } from '../gameData/gameData.service';
@@ -372,16 +369,7 @@ export class AchievementProgressService {
 
   async deleteByUserId(user_id: string): Promise<{ status: boolean }> {
     try {
-      const getAchmProgress = await this.achmtProgressRepo.findByUserId(
-        user_id,
-        { _id: 1 },
-      );
-
-      await Promise.all(
-        getAchmProgress.map(async (achm) => {
-          await this.deleteById(String(achm._id));
-        }),
-      );
+      await this.achmtProgressRepo.deleteByUserId(user_id);
 
       return { status: true };
     } catch (error) {
