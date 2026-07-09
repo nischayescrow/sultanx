@@ -24,79 +24,6 @@ export class FeedbackService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string, projection?: MongoProjection) {
-    try {
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `userFeedbackData:${id}`,
-        );
-
-        if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: FeedbackDocType = JSON.parse(getDataFromRedis);
-
-          return { data };
-        }
-      }
-
-      const findFeedback = await this.feedbackRepo.findById(id, projection);
-
-      let questions: QuestionsType[] = [];
-
-      if (Object.keys(findFeedback.questions).length > 0) {
-        for (let q in findFeedback.questions) {
-          const findQuestion = await this.feedbackQuestionService.findById(q);
-
-          if (
-            findQuestion.data.questionType !== FeedabackQuestionTypes.STRING
-          ) {
-            let answers: string[] = [];
-            findFeedback.questions[q].split(',').map((opt) => {
-              if (findQuestion.data.options) {
-                answers.push(findQuestion.data.options[opt]);
-              }
-            });
-
-            questions.push({
-              question_id: q,
-              question: findQuestion.data.question.en,
-              answer: answers.join(','),
-            });
-          } else {
-            questions.push({
-              question_id: q,
-              question: findQuestion.data.question.en,
-              answer: findFeedback.questions[q],
-            });
-          }
-        }
-      }
-
-      const { questions: userQue, ...rest } = findFeedback;
-
-      const data: FeedbackDocType = {
-        _id: findFeedback._id,
-        userId: findFeedback.userId,
-        rating: findFeedback.rating,
-        description: findFeedback.description,
-        questions,
-        createdAt: findFeedback.createdAt,
-        updatedAt: findFeedback.updatedAt,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`userFeedbackData:${id}`, data);
-
-      return {
-        data: removeUndefined<FeedbackDocType>(data),
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async create(userId: string, createFeedbackDto: CreateFeedbackDto) {
     try {
       const questions = createFeedbackDto.questions
@@ -130,27 +57,6 @@ export class FeedbackService {
     }
   }
 
-  async deleteById(id: string) {
-    try {
-      const findFeedBack = await this.findById(id, { _id: 1, userId: 1 });
-
-      await this.feedbackRepo.delete(id);
-
-      //Remove data in redis
-      await this.redisService.del(`userFeedbackData:${findFeedBack.data._id}`);
-      await this.redisService.del(
-        `userFeedbackData:user:${findFeedBack.data.userId}`,
-      );
-
-      return {
-        message: 'Feedback deleted successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async deleteByUserId(user_id: string) {
     try {
       const findFeedBack = await this.feedbackRepo.findByUserId(user_id, {
@@ -163,7 +69,7 @@ export class FeedbackService {
 
       await Promise.all(
         findFeedBack.map(async (fb) => {
-          await this.deleteById(String(fb._id));
+          await this.feedbackRepo.delete(String(fb._id));
         }),
       );
 

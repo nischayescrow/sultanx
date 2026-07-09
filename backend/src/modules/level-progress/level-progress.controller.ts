@@ -27,42 +27,48 @@ export class LevelProgressController {
     return this.levelProgressService.getUserLevelPopUp(req.user);
   }
 
-  @Get('userAll/:id')
-  @HttpCode(HttpStatus.OK)
-  userAll(@Param('id') id: string) {
-    return this.levelProgressService.findByUserId(id.trim());
-  }
+  // @Get('userAll/:id')
+  // @HttpCode(HttpStatus.OK)
+  // userAll(@Param('id') id: string) {
+  //   return this.levelProgressService.findByUserId(id.trim());
+  // }
 
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.levelProgressService.findById(id.trim());
-  }
+  // @Get('find/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findById(@Param('id') id: string) {
+  //   return this.levelProgressService.findById(id.trim());
+  // }
 
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createLevelProgressDto: CreateLevelProgressDto) {
-    return this.levelProgressService.create(createLevelProgressDto);
-  }
+  // @Post('create')
+  // @HttpCode(HttpStatus.CREATED)
+  // create(@Body() createLevelProgressDto: CreateLevelProgressDto) {
+  //   return this.levelProgressService.create(createLevelProgressDto);
+  // }
 
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateLevelProgressDto: UpdateLevelProgressDto,
-  ) {
-    return this.levelProgressService.updateById(id, updateLevelProgressDto);
-  }
+  // @Patch('update/:id')
+  // @HttpCode(HttpStatus.OK)
+  // updateById(
+  //   @Param('id') id: string,
+  //   @Body() updateLevelProgressDto: UpdateLevelProgressDto,
+  // ) {
+  //   return this.levelProgressService.updateById(id, updateLevelProgressDto);
+  // }
 
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.levelProgressService.deleteById(id.trim());
-  }
+  // @Delete('delete/:id')
+  // @HttpCode(HttpStatus.OK)
+  // deleteById(@Param('id') id: string) {
+  //   return this.levelProgressService.deleteById(id.trim());
+  // }
 
-  @Delete('deleteByUser/:id')
+  // @Delete('deleteByUser/:id')
+  // @HttpCode(HttpStatus.OK)
+  // deleteByUserId(@Param('id') id: string) {
+  //   return this.levelProgressService.deleteByUserId(id.trim());
+  // }
+
+  @Get('test')
   @HttpCode(HttpStatus.OK)
-  deleteByUserId(@Param('id') id: string) {
-    return this.levelProgressService.deleteByUserId(id.trim());
+  findById(@Req() req: Request) {
+    return this.levelProgressService.updatePlayerLevel(req.user);
   }
 }

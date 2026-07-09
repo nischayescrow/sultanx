@@ -240,4 +240,93 @@ export class LevelProgressService {
       levelTarget: NEXT_TARGET,
     });
   }
+
+  // async updatePlayerLevel(userId: string) {
+  //   const findUser = await this.userService.findByIdFullDoc(userId);
+
+  //   if (
+  //     findUser.totalXp === undefined ||
+  //     findUser.levelTarget === undefined ||
+  //     findUser.totalXp < findUser.levelTarget
+  //   ) {
+  //     return;
+  //   }
+
+  //   const findPlayerNewLevel = await this.pLevelService.findPlayerLevelFromXp(
+  //     findUser.totalXp,
+  //   );
+
+  //   const levelArr = Array.from(
+  //     { length: findPlayerNewLevel.level - findUser.level },
+  //     (_, i) => i + findUser.level + 1,
+  //   );
+
+  //   console.log('levelArr: ', levelArr);
+
+  //   if (levelArr.length < 1) {
+  //     return;
+  //   }
+
+  //   await Promise.all(
+  //     levelArr.map(async (lvl) => {
+  //       const findLevel = await this.pLevelService.findByLevelNo(
+  //         lvl,
+  //         Language.ENGLISH,
+  //       );
+
+  //       const getData = await this.gameDataService.getGameAndAssetFullDoc(
+  //         String(findLevel.rewardId),
+  //       );
+
+  //       let payload: CreateGameDataTrxnDto = {
+  //         userId,
+  //         source: GameDataSource.REWARD_SYSTEM,
+  //         assetName: getData.assetData.assetName,
+  //         assetType: getData.assetData.assetType,
+  //         assetId: getData.assetData.assetId,
+  //         assetDescription:
+  //           getData.assetData.description !== null
+  //             ? getData.assetData.description
+  //             : undefined,
+  //         quantity: getData.gameData.quantity,
+  //         transactionType: GameDataTrxnType.CREDIT,
+  //         isConsumable: getData.gameData.isConsumable,
+  //         isTradable: getData.gameData.isTradable,
+  //         expiresAt: getData.gameData.expiresAt,
+  //       };
+
+  //       if (getData.assetData.currencyType !== undefined) {
+  //         payload.currencyType = getData.assetData.currencyType;
+  //       }
+
+  //       if (getData.assetData.rarity !== undefined) {
+  //         payload.rarity = getData.assetData.rarity;
+  //       }
+
+  //       // create reward history transaction
+  //       const rewardTrxn = await this.gameDataTrxnService.create(payload);
+
+  //       console.log(`rewardTrxn-for-levle-${lvl}: `, rewardTrxn);
+
+  //       await this.create({
+  //         userId: String(findUser._id),
+  //         prevLevel: lvl,
+  //         currentLevel: lvl - 1,
+  //         changedAt: new Date(Date.now()),
+  //         gameDataTrnxId: rewardTrxn.id,
+  //       });
+  //     }),
+  //   );
+
+  //   const findPlayerNextLevel = await this.pLevelService.getPlayerLevelInfo(
+  //     findPlayerNewLevel.level + 1,
+  //   );
+
+  //   console.log(`findPlayerNextLevel: `, findPlayerNextLevel);
+
+  //   return await this.userService.updateById(String(findUser._id), {
+  //     level: findPlayerNewLevel.level,
+  //     levelTarget: findPlayerNextLevel.requiredXp,
+  //   });
+  // }
 }

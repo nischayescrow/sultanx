@@ -183,7 +183,7 @@ export class UserService {
       }
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        findUser.level - 1,
+        findUser.level,
       );
 
       const xpFillImage_Percentage =
@@ -259,6 +259,8 @@ export class UserService {
           eqpBadges: 1,
         },
       );
+
+      console.log('userInventory: ', userInventory);
 
       return {
         id: String(findUser._id),
@@ -349,12 +351,20 @@ export class UserService {
       );
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        findUser.level - 1,
+        findUser.level,
       );
 
       const xpFillImage_Percentage =
         (findUser.totalXp - currLevel.requiredXp) /
         (findUser.levelTarget - currLevel.requiredXp);
+
+      const { password, ...rest } = findUser;
+
+      //Store data in redis for 4 hr
+      await this.redisService.set(
+        `userData:${findUser._id}:full:lang:${userLang}`,
+        { ...rest, rankText: playerRankData.displayName as string },
+      );
 
       return {
         ...findUser,
@@ -399,6 +409,8 @@ export class UserService {
             await this.getUserWithEqpInventory(String(usr._id), userLang),
         ),
       );
+
+      console.log('data: ', data);
 
       return {
         data,
@@ -497,7 +509,7 @@ export class UserService {
       let updated = await this.updateById(id, updateUserDto);
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        updated.level - 1,
+        updated.level,
       );
 
       const xpFillImage_Percentage =

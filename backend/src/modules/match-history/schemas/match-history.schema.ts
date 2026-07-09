@@ -2,8 +2,8 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum MatchStatus {
-  CLOSED = 0,
-  OPEN = 1,
+  CREATED = 0,
+  COMPLETED = 1,
 }
 
 export enum DoNotFinishReason {
@@ -30,7 +30,7 @@ export class MatchHistory extends Document {
   })
   gameMode: Types.ObjectId;
 
-  @Prop({ type: Number, enum: MatchStatus, default: MatchStatus.OPEN })
+  @Prop({ type: Number, enum: MatchStatus, default: MatchStatus.CREATED })
   status: MatchStatus;
 
   @Prop({ type: Date })

@@ -436,6 +436,8 @@ export class MatchPlayerDataService {
         String(findMatch._id),
       );
 
+      console.log('match-players-for-recent-ply: ', players);
+
       if (players && players.length > 0) {
         const otherPlayers = players.filter(
           (ply) => String(ply.userId) !== userId,

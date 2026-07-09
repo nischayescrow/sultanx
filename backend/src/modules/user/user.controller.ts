@@ -47,15 +47,18 @@ export class UserController {
     return this.userService.search(req.user, text, limit, page);
   }
 
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createUserDto: CreateUserDto) {
-    return this.userService.create(createUserDto);
-  }
+  // @Post('create')
+  // @HttpCode(HttpStatus.CREATED)
+  // create(@Body() createUserDto: CreateUserDto) {
+  //   return this.userService.create(createUserDto);
+  // }
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateUserProfile(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
+  updateUserProfile(
+    @Param('id') id: string,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
     return this.userService.updateUserProfile(id.trim(), updateUserDto);
   }
 

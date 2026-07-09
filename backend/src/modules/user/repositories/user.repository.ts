@@ -234,6 +234,7 @@ export class UserRepository {
 
     if (projection) {
       query.select(projection);
+      query.select('-password');
     }
 
     const findDoc = await query.lean();

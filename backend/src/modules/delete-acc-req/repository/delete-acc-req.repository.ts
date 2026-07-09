@@ -90,7 +90,10 @@ export class DeleteAccReqRepository {
     projection?: MongoProjection,
   ): Promise<MongoEntity<DeleteAccReq>[]> {
     const query = this.deleteAccReqModel.find({
-      status: DeleteAccReqStatus.PENDING,
+      $or: [
+        { status: DeleteAccReqStatus.PENDING },
+        { status: DeleteAccReqStatus.DELETING },
+      ],
       deleteAt: { $lte: new Date(Date.now()) },
     });
 

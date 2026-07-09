@@ -44,7 +44,7 @@ export class MatchHistoryRepository {
   ): Promise<MongoEntity<MatchHistory> | null> {
     const query = this.matchHistoryModel.findOne({
       roomId: id,
-      status: MatchStatus.OPEN,
+      status: MatchStatus.CREATED,
     });
 
     if (projection) {

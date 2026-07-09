@@ -11,6 +11,7 @@ import { UserModule } from '../user/user.module';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { GameDataModule } from '../gameData/gameData.module';
+import { QueueModule } from '../queue/queue.module';
 
 @Module({
   imports: [
@@ -21,6 +22,7 @@ import { GameDataModule } from '../gameData/gameData.module';
     PlayerlevelModule,
     GameDataModule,
     GameDataTrxnModule,
+    QueueModule,
   ],
   controllers: [LevelProgressController],
   providers: [LevelProgressService, LevelProgressRepository],

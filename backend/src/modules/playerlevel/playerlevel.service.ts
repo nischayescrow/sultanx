@@ -204,7 +204,9 @@ export class PlayerlevelService {
     };
   }
 
-  async findPlayerLevel(xp: number) {
+  async findPlayerLevelFromXp(
+    xp: number,
+  ): Promise<{ level: number; data: AllPlayerLevelDoc }> {
     const playerAllLevel = await this.findAllFromRedis();
 
     const playerLevelInx = playerAllLevel.data.findIndex(
@@ -212,28 +214,8 @@ export class PlayerlevelService {
     );
 
     return {
-      level: playerLevelInx + 1,
-      data: playerAllLevel.data[playerLevelInx],
+      level: playerLevelInx,
+      data: playerAllLevel.data[playerLevelInx - 1],
     };
-  }
-
-  async seedUserLevel() {
-    const findUsers = await this.userService.findAll({ _id: 1 });
-
-    if (!findUsers) {
-      return { ok: true };
-    }
-
-    await Promise.all(
-      findUsers.map(async (usr) => {
-        const userLevel = await this.findPlayerLevel(usr.totalXp);
-        await this.userService.updateById(String(usr._id), {
-          level: userLevel.level,
-          levelTarget: userLevel.data.requiredXp,
-        });
-      }),
-    );
-
-    return { ok: true };
   }
 }

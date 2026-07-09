@@ -3,5 +3,6 @@ export enum QueueName {
 }
 
 export enum JobName {
-  CREATE_DEFAULT_ASSET_TRXNS = 'createGameDataTrxn',
+  CREATE_DEFAULT_ASSET_TRXNS = 'createDefautlGameDataTrxns',
+  CREATE_ASSET_TRXNS = 'createGameDataTrxns',
 }

@@ -29,10 +29,4 @@ export class PlayerlevelController {
   findOneLevel(@Param('id') id: string) {
     return this.playerlevelService.findById(id);
   }
-
-  // @Get('seed')
-  // @HttpCode(HttpStatus.OK)
-  // seedUserLevel() {
-  //   return this.playerlevelService.seedUserLevel();
-  // }
 }

@@ -260,7 +260,7 @@ export class AuthService {
       );
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        created.level - 1,
+        created.level,
       );
 
       const xpFillImage_Percentage =
@@ -286,7 +286,7 @@ export class AuthService {
         level: created.level,
         level_target: created.levelTarget,
         currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage,
+        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: created.tutorialProgress,
         live_status: created.liveStatus,
       };
@@ -652,7 +652,7 @@ export class AuthService {
       );
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        findUser.level - 1,
+        findUser.level,
       );
 
       const xpFillImage_Percentage =
@@ -674,7 +674,7 @@ export class AuthService {
         level: findUser.level,
         level_target: findUser.levelTarget,
         currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage: xpFillImage_Percentage,
+        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: findUser.tutorialProgress,
         live_status: findUser.liveStatus,
       };
@@ -712,7 +712,7 @@ export class AuthService {
       );
 
       const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        createGuestUser.level - 1,
+        createGuestUser.level,
       );
 
       const xpFillImage_Percentage =
@@ -738,7 +738,7 @@ export class AuthService {
         level: createGuestUser.level,
         level_target: createGuestUser.levelTarget,
         currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage,
+        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: createGuestUser.tutorialProgress,
         live_status: createGuestUser.liveStatus,
       };
@@ -767,12 +767,10 @@ export class AuthService {
         throw new BadRequestException('User account is not active');
       }
 
-      //check it user has account deletion request
-      await this.getUserAccDelReq(String(findUser._id));
-
-      const { access_token, refresh_token } = await this.createSession(
-        String(findUser._id),
-      );
+      const [_, session] = await Promise.all([
+        await this.getUserAccDelReq(String(findUser._id)),
+        await this.createSession(String(findUser._id)),
+      ]);
 
       let data: UserDocType = {
         id: String(findUser._id),
@@ -797,8 +795,8 @@ export class AuthService {
       return {
         message: 'You have logged in successfully',
         data,
-        access_token,
-        refresh_token,
+        access_token: session.access_token,
+        refresh_token: session.refresh_token,
       };
     } catch (error) {
       console.log('error: ', error);

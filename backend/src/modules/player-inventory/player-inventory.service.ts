@@ -8,7 +8,6 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import {
-  CreatePlayerInventoryDto,
   PlayerAssetDto,
   UpdatePlayerInventoryDto,
 } from './dto/create-player-inventory.dto';
@@ -169,9 +168,9 @@ export class PlayerInventoryService implements OnModuleInit {
           data[key] = val.map((ast) =>
             this.getLocalizedAssetInfo(ast, userLang),
           );
-        } else if (val instanceof PlayerAsset) {
-          data[key] = this.getLocalizedAssetInfo(val, userLang);
-        } else if (val instanceof EquippedBadges) {
+        } else if (key !== 'eqpBadges') {
+          data[key] = this.getLocalizedAssetInfo(val as PlayerAsset, userLang);
+        } else if (key === 'eqpBadges') {
           data[key] = {
             1: this.getLocalizedAssetInfo(val[1], userLang),
             2: this.getLocalizedAssetInfo(val[2], userLang),
@@ -764,7 +763,7 @@ export class PlayerInventoryService implements OnModuleInit {
       findUsers.map(async (usr) => {
         await this.updateByUserId(String(usr._id), {
           equipped_avatarFrame: Math.floor(Math.random() * 10),
-          equipped_character: Math.floor(Math.random() * 5),
+          equipped_character: Math.floor(Math.random() * 1),
           equipped_nameFrame: Math.floor(Math.random() * 10),
           equipped_title: Math.floor(Math.random() * 20),
           equipped_badges: {
