@@ -132,34 +132,6 @@ export class AchievementService {
     }
   }
 
-  async findByGameMode(id: string) {
-    try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `achievement:gamemode:${id}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: AchievementDocument = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
-      }
-
-      const findDoc = await this.achievementRepo.findByGameMode(id);
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`achievement:gamemode:${id}`, findDoc);
-
-      return { data: findDoc };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async search(text: string, limit: number = 10, page: number = 0) {
     try {
       const findPlayerAchm = await this.achievementRepo.search(

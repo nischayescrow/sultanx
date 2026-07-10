@@ -41,11 +41,6 @@ export class AchievementController {
     return this.achievementService.search(text, limit, page);
   }
 
-  // @Get('gamemode/:id')
-  // @HttpCode(HttpStatus.OK)
-  // findByGameMode(@Param('id') id: string) {
-  //   return this.achievementService.findByGameMode(id);
-  // }
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
