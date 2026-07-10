@@ -309,22 +309,21 @@ export class UserDailyRewardService {
         }
 
         // update user profile
-        const getUser = await this.userService.findByIdFullDoc(user_id);
-
+        // const getUser = await this.userService.findByIdFullDoc(user_id);
         //give currency to user
-        if (
-          rwd.assetData.assetType === AssetType.CURRENCY &&
-          rwd.assetData.currencyType !== undefined &&
-          rwd.assetData.currencyType === CurrencyType.COIN
-        ) {
-          await this.userService.updateById(user_id, {
-            totalCoins: (getUser.totalCoins ?? 0) + rwd.gameData.quantity,
-          });
-        } else if (rwd.assetData.assetType === AssetType.XP) {
-          await this.userService.updateById(user_id, {
-            totalXp: (getUser.totalXp ?? 0) + rwd.gameData.quantity,
-          });
-        }
+        // if (
+        //   rwd.assetData.assetType === AssetType.CURRENCY &&
+        //   rwd.assetData.currencyType !== undefined &&
+        //   rwd.assetData.currencyType === CurrencyType.COIN
+        // ) {
+        //   await this.userService.updateById(user_id, {
+        //     totalCoins: (getUser.totalCoins ?? 0) + rwd.gameData.quantity,
+        //   });
+        // } else if (rwd.assetData.assetType === AssetType.XP) {
+        //   await this.userService.updateById(user_id, {
+        //     totalXp: (getUser.totalXp ?? 0) + rwd.gameData.quantity,
+        //   });
+        // }
 
         //remove data from redis
         await this.redisService.delPattern(`getDailyReward:user:${user_id}:*`);

@@ -11,6 +11,7 @@ import { GameDataTrxnRepository } from './repositories/game-data-transaction.rep
 import { GameDataTrxnController } from './game-data-transaction.controller';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { GameDataModule } from '../gameData/gameData.module';
+import { UserModule } from '../user/user.module';
 
 @Module({
   imports: [
@@ -20,6 +21,7 @@ import { GameDataModule } from '../gameData/gameData.module';
     forwardRef(() => PlayerInventoryModule),
     forwardRef(() => RedisModule),
     forwardRef(() => CarConfigModule),
+    forwardRef(() => UserModule),
     GameDataModule,
   ],
   controllers: [GameDataTrxnController],

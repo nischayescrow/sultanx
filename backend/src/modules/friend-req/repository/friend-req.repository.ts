@@ -140,6 +140,33 @@ export class FriendReqRepository {
     return findDoc;
   }
 
+  async checkUsersRelation(
+    user1: string,
+    user2: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<FriendReq> | null> {
+    const query = this.friendReqModel.findOne({
+      $or: [
+        {
+          senderId: user1,
+          receiverId: user2,
+        },
+        {
+          senderId: user2,
+          receiverId: user1,
+        },
+      ],
+    });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc;
+  }
+
   async update(
     id: string,
     data: UpdateFriendReqDto,
@@ -167,38 +194,22 @@ export class FriendReqRepository {
   }
 
   async removeFriend(user_id: string, friend_id: string) {
-    const findReq = await this.friendReqModel.findOne({
+    await this.friendReqModel.deleteOne({
       $and: [
         {
           $or: [
             {
               senderId: user_id,
+              receiverId: friend_id,
             },
-            {
-              receiverId: user_id,
-            },
-          ],
-        },
-        {
-          $or: [
             {
               senderId: friend_id,
-            },
-            {
-              receiverId: friend_id,
+              receiverId: user_id,
             },
           ],
         },
         { status: FriendReqStatus.ACCEPTED },
       ],
     });
-
-    if (!findReq) {
-      throw new InternalServerErrorException(
-        'User has friend but document do not found!',
-      );
-    }
-
-    return await this.delete(findReq.id);
   }
 }

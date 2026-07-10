@@ -176,8 +176,8 @@ export class PlayerInventoryService implements OnModuleInit {
         } else if (key === 'eqpBadges') {
           data[key] = {
             1: val[1] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
-            2: val[2] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
-            3: val[3] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
+            2: val[2] ? this.getLocalizedAssetInfo(val[2], userLang) : null,
+            3: val[3] ? this.getLocalizedAssetInfo(val[3], userLang) : null,
           };
         }
       });

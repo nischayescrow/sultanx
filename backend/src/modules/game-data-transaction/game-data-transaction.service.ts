@@ -21,10 +21,11 @@ import {
   GameDataTrxn,
   GameDataTrxnType,
 } from './schemas/game-data-transaction.schema';
-import { AssetType } from '../assetData/schemas/assetData.schema';
+import { AssetType, CurrencyType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
+import { UserService } from '../user/user.service';
 
 @Injectable()
 export class GameDataTrxnService {
@@ -37,6 +38,8 @@ export class GameDataTrxnService {
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
     private readonly gameDataService: GameDataService,
+    @Inject(forwardRef(() => UserService))
+    private readonly userService: UserService,
   ) {}
 
   async findById(
@@ -101,6 +104,28 @@ export class GameDataTrxnService {
             assetId: created.assetId,
           });
         }
+      } else if (
+        createGameDataTrxnDto.assetType === AssetType.CURRENCY &&
+        createGameDataTrxnDto.currencyType !== undefined &&
+        createGameDataTrxnDto.currencyType === CurrencyType.COIN
+      ) {
+        // update user profile
+        const getUser = await this.userService.findByIdFullDoc(
+          createGameDataTrxnDto.userId,
+        );
+
+        await this.userService.updateById(createGameDataTrxnDto.userId, {
+          totalCoins:
+            (getUser.totalCoins ?? 0) + createGameDataTrxnDto.quantity,
+        });
+      } else if (createGameDataTrxnDto.assetType === AssetType.XP) {
+        const getUser = await this.userService.findByIdFullDoc(
+          createGameDataTrxnDto.userId,
+        );
+
+        await this.userService.updateById(createGameDataTrxnDto.userId, {
+          totalXp: (getUser.totalXp ?? 0) + createGameDataTrxnDto.quantity,
+        });
       }
 
       return created;

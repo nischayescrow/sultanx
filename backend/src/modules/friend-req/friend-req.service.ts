@@ -143,10 +143,16 @@ export class FriendReqService {
       //remove data from redis
       await this.redisService.del(`friendReqData:${id}`);
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.receiverId}`,
+        `friendReqData:user:${String(findReq.data.receiverId)}`,
       );
       await this.redisService.del(
-        `friendReqData:user:${findReq.data.senderId}`,
+        `friendReqData:user:${String(findReq.data.senderId)}`,
+      );
+      await this.redisService.del(
+        `friendReqData:user:friends:${String(findReq.data.receiverId)}`,
+      );
+      await this.redisService.del(
+        `friendReqData:user:friends:${String(findReq.data.senderId)}`,
       );
 
       return {
@@ -173,6 +179,12 @@ export class FriendReqService {
       await this.redisService.del(
         `friendReqData:user:${String(findReq.data.senderId)}`,
       );
+      await this.redisService.del(
+        `friendReqData:user:friends:${String(findReq.data.receiverId)}`,
+      );
+      await this.redisService.del(
+        `friendReqData:user:friends:${String(findReq.data.senderId)}`,
+      );
 
       return {
         message: 'Friend request deleted successfully',
@@ -185,7 +197,13 @@ export class FriendReqService {
 
   async deleteByUserId(user_id: string) {
     try {
-      await this.friendReqRepo.deleteByUserId(user_id);
+      const findDocs = await this.friendReqRepo.findByUserId(user_id);
+
+      await Promise.all(
+        findDocs.map(async (doc) => {
+          await this.deleteById(String(doc._id));
+        }),
+      );
 
       return { status: true };
     } catch (error) {
@@ -195,7 +213,27 @@ export class FriendReqService {
   }
 
   async getAllFriend(user_id: string) {
-    const friends = await this.friendReqRepo.getAllFriend(user_id);
+    let friends: string[] = [];
+
+    //Get data from redis if exist
+    const getDataFromRedis = await this.redisService.get(
+      `friendReqData:user:friends:${user_id}`,
+    );
+
+    if (getDataFromRedis) {
+      const data: string[] = JSON.parse(getDataFromRedis);
+
+      friends = data;
+    } else {
+      friends = await this.friendReqRepo.getAllFriend(user_id);
+
+      //Store data in redis for 4 hr
+      await this.redisService.set(
+        `friendReqData:user:friends:${user_id}`,
+        friends,
+      );
+    }
+
     const userLang = await this.gameSettingService.getUserLang(user_id);
 
     const data = await Promise.all(
@@ -209,7 +247,24 @@ export class FriendReqService {
   }
 
   async getAllFriendIds(user_id: string): Promise<string[]> {
+    //Get data from redis if exist
+    const getDataFromRedis = await this.redisService.get(
+      `friendReqData:user:friends:${user_id}`,
+    );
+
+    if (getDataFromRedis) {
+      const data: string[] = JSON.parse(getDataFromRedis);
+
+      return data;
+    }
+
     const friends = await this.friendReqRepo.getAllFriend(user_id);
+
+    //Store data in redis for 4 hr
+    await this.redisService.set(
+      `friendReqData:user:friends:${user_id}`,
+      friends,
+    );
 
     return friends;
   }
@@ -265,13 +320,51 @@ export class FriendReqService {
   }
 
   async removeFriend(user_id: string, friend_id: string) {
-    await this.friendReqRepo.removeFriend(user_id, friend_id);
+    const finRelationdDoc = await this.friendReqRepo.checkUsersRelation(
+      user_id,
+      friend_id,
+    );
+
+    if (!finRelationdDoc) {
+      throw new NotFoundException('Friend do not found!');
+    }
+
+    await this.deleteById(String(finRelationdDoc._id));
 
     await this.socketService.emitUnfriend(friend_id);
+
+    //remove data from redis
+    await this.redisService.del(`friendReqData:${finRelationdDoc._id}`);
+    await this.redisService.del(
+      `friendReqData:user:${String(finRelationdDoc.receiverId)}`,
+    );
+    await this.redisService.del(
+      `friendReqData:user:${String(finRelationdDoc.senderId)}`,
+    );
+    await this.redisService.del(
+      `friendReqData:user:friends:${String(finRelationdDoc.receiverId)}`,
+    );
+    await this.redisService.del(
+      `friendReqData:user:friends:${String(finRelationdDoc.senderId)}`,
+    );
 
     return {
       message: 'Friend removed successfully!',
     };
+  }
+
+  async checkUsersRelation(
+    user1: string,
+    user2: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<FriendReq> | null> {
+    const findDoc = await this.friendReqRepo.checkUsersRelation(
+      user1,
+      user2,
+      projection,
+    );
+
+    return findDoc;
   }
 
   // Friend request Socket services
@@ -288,6 +381,7 @@ export class FriendReqService {
         });
         return;
       }
+
       if (payload.sender_id === payload.receiver_id) {
         client.emit('message', {
           status: 400,
@@ -296,6 +390,7 @@ export class FriendReqService {
         return;
       }
 
+      //validate sender and receiver ids & get their data
       let receiver: FindByIdFullUserType = {} as FindByIdFullUserType;
 
       try {
@@ -313,6 +408,7 @@ export class FriendReqService {
         }
       }
 
+      //get receiver language
       const receiverLang = await this.gameSettingService.getUserLang(
         String(receiver._id),
       );
@@ -335,78 +431,48 @@ export class FriendReqService {
         }
       }
 
-      const senderInventory = await this.playerInvService.findByUserIdFullDoc(
+      //check thier relation friend/pending request/no relation
+      const usersRelationDoc = await this.friendReqRepo.checkUsersRelation(
         String(sender._id),
+        String(receiver._id),
       );
 
-      let isAlreadyFriend: boolean = false;
-
-      const getSenderFriends = await this.friendReqRepo.getAllFriend(
-        String(sender._id),
-      );
-
-      // console.log('getSenderFriends: ', getSenderFriends);
-
-      if (getSenderFriends && getSenderFriends.length > 0) {
-        const exist = getSenderFriends.some(
-          (frn) => frn === String(receiver._id),
-        );
-        if (exist) isAlreadyFriend = true;
-      }
-
-      // console.log('getSenderFriends!');
-
-      if (isAlreadyFriend) {
+      if (
+        usersRelationDoc &&
+        usersRelationDoc.status == FriendReqStatus.ACCEPTED
+      ) {
         client.emit('message', {
           status: 400,
-          message: `User already in friends list`,
+          message: `User is friend already!`,
         });
         return;
-      }
-
-      const getUserSentReqs = await this.friendReqRepo.getUserSentReqs(
-        String(sender._id),
-        { receiverId: 1, senderId: 1, status: 1 },
-      );
-
-      const getUserReceivedReqs = await this.friendReqRepo.getUserReceivedReqs(
-        String(sender._id),
-        { receiverId: 1, senderId: 1, status: 1 },
-      );
-
-      const userAllPendingReqs: MongoEntity<FriendReq>[] = [
-        ...getUserSentReqs,
-        ...getUserReceivedReqs,
-      ];
-
-      // console.log('userAllPendingReqs: ', userAllPendingReqs);
-
-      // if there is already pending request
-      if (userAllPendingReqs && userAllPendingReqs.length > 0) {
-        const exist = userAllPendingReqs.filter(
-          (r) =>
-            (String(r.receiverId) === String(sender._id) ||
-              String(r.senderId) === String(sender._id)) &&
-            r.status === FriendReqStatus.PENDING,
-        );
-
-        // console.log('friend-req-exist: ', exist);
-
-        if (exist && exist.length > 0) {
+      } else if (
+        usersRelationDoc &&
+        usersRelationDoc.status === FriendReqStatus.PENDING
+      ) {
+        if (String(usersRelationDoc.senderId) === String(sender._id)) {
           client.emit('message', {
             status: 400,
             message: `Friend request still pending from user`,
           });
           return;
+        } else {
+          client.emit('message', {
+            status: 400,
+            message: `User alreay sent you request, check pending requests!`,
+          });
+          return;
         }
       }
+
+      const senderInventory = await this.playerInvService.findByUserIdFullDoc(
+        String(sender._id),
+      );
 
       const findReceiverSocket = await this.redisService.hget(
         `sessions:${payload.receiver_id}`,
         'socket_id',
       );
-
-      // console.log('findReceiverSocket: ', findReceiverSocket);
 
       const friendRequest = await this.friendReqRepo.create({
         senderId: payload.sender_id,
@@ -443,13 +509,11 @@ export class FriendReqService {
         console.log('User is not live, pending req. added!!!');
       }
 
-      // console.log('message(Friend request sent successfully) fired!!');
+      console.log('message(Friend request sent successfully) fired!!');
       client.emit('message', {
         status: 200,
         message: `Friend request sent successfully`,
       });
-
-      // console.log('result: ', result);
     } catch (error: any) {
       console.log(error);
 
@@ -468,9 +532,7 @@ export class FriendReqService {
     try {
       const findReqest = await this.friendReqRepo.findById(payload.requestId);
 
-      // console.log('findReqest: ', findReqest);
-
-      if (!findReqest) {
+      if (!findReqest || findReqest.status !== FriendReqStatus.PENDING) {
         client.emit('message', {
           status: 400,
           server: `Friend Request do not found!`,
@@ -566,7 +628,7 @@ export class FriendReqService {
 
       // console.log('findReqest: ', findReqest);
 
-      if (!findReqest) {
+      if (!findReqest || findReqest.status !== FriendReqStatus.PENDING) {
         client.emit('message', {
           status: 400,
           message: `Friend Request do not found!`,
@@ -620,7 +682,7 @@ export class FriendReqService {
       // console.log('sender.data.live_status: ', sender.data.live_status);
 
       if (sender.liveStatus !== UserLiveStatus.OFFLINE) {
-        // console.log('message(Friend request rejected by....) fired!!');
+        console.log('message(Friend request rejected by....) fired!!');
         server.to(String(findSenderSocket)).emit('message', {
           status: 201,
           message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,

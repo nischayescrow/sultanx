@@ -23,7 +23,7 @@ import {
 export class CreateGameDataTrxnDto {
   @IsNotEmpty()
   @IsString()
-  userId?: string;
+  userId: string;
 
   @IsNotEmpty()
   @IsEnum(GameDataSource)

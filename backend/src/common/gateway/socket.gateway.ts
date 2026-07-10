@@ -59,7 +59,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const token =
         client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-      // console.log('socket-handshak: ', client.handshake?.headers?.auth);
+      console.log('socket-handshak: ', client.handshake?.headers?.auth);
 
       if (!token) {
         client.emit('message', {
@@ -74,7 +74,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         String(token),
       );
 
-      // console.log('tokenDecoded: ', tokenDecoded);
+      console.log('tokenDecoded: ', tokenDecoded);
 
       if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
         client.emit('message', {
@@ -89,6 +89,8 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
         tokenDecoded.session_id,
         tokenDecoded.user_id,
       );
+
+      console.log('isValidSession: ', isValidSession);
 
       if (!isValidSession) {
         client.emit('message', {

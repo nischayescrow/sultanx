@@ -17,8 +17,10 @@ export class UserRepository {
   constructor(
     @InjectModel(User.name)
     private userModel: Model<UserDocument>,
-    @Inject(forwardRef(() => FriendReqRepository))
-    private readonly friendReqRepo: FriendReqRepository,
+    // @Inject(forwardRef(() => FriendReqRepository))
+    // private readonly friendReqRepo: FriendReqRepository,
+    @Inject(forwardRef(() => FriendReqService))
+    private readonly friendReqService: FriendReqService,
   ) {}
 
   async create(data: CreateUserDto): Promise<UserDocument> {
@@ -91,29 +93,18 @@ export class UserRepository {
     const skip = (page - 1) * limit;
     const searchText = text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-    const friends = await this.friendReqRepo.getAllFriend(user_id);
-    const friendList: Types.ObjectId[] = friends.map(
-      (frn) => new Types.ObjectId(frn),
-    );
+    let userAllFriendReqDoc = await this.friendReqService.findByUserId(user_id);
 
-    const userSentReqs = await this.friendReqRepo.getUserSentReqs(user_id, {
-      receiverId: 1,
-    });
-
-    const userReceviedReqs = await this.friendReqRepo.getUserReceivedReqs(
-      user_id,
-      { senderId: 1 },
-    );
-
-    const userSentReqReceivers = userSentReqs.map((rq) => rq.receiverId);
-
-    const userReceviedReqSenders = userReceviedReqs.map((rq) => rq.senderId);
-
-    let ignoreUsers: Types.ObjectId[] = [
-      ...userSentReqReceivers,
-      ...userReceviedReqSenders,
-      ...friendList,
-    ];
+    const ignoreUsers: Types.ObjectId[] =
+      userAllFriendReqDoc.data.length > 0
+        ? userAllFriendReqDoc.data.map((req) => {
+            if (String(req.senderId) === user_id) {
+              return new Types.ObjectId(req.receiverId);
+            } else {
+              return new Types.ObjectId(req.senderId);
+            }
+          })
+        : [];
 
     if (isValidObjectId(searchText)) {
       const findQuery: Record<string, any>[] = [

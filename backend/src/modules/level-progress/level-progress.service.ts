@@ -154,83 +154,10 @@ export class LevelProgressService {
     }
   }
 
-  async updatePlayerLevel(userId: string) {
-    const findUser = await this.userService.findByIdFullDoc(userId);
-    const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
-    const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
-
-    if (
-      findUser.totalXp === undefined ||
-      findUser.levelTarget === undefined ||
-      findUser.totalXp < findUser.levelTarget
-    ) {
-      return;
-    }
-
-    const findPlayerLevel = await this.pLevelService.findByLevelNo(
-      findUser.level,
-      Language.ENGLISH,
-    );
-
-    // console.log('findPlayerLevel: ', findPlayerLevel);
-
-    const getData = await this.gameDataService.getGameAndAssetFullDoc(
-      String(findPlayerLevel.rewardId),
-    );
-
-    // console.log('getReward: ', getReward);
-
-    let payload: CreateGameDataTrxnDto = {
-      userId,
-      source: GameDataSource.REWARD_SYSTEM,
-      assetName: getData.assetData.assetName,
-      assetType: getData.assetData.assetType,
-      assetId: getData.assetData.assetId,
-      assetDescription:
-        getData.assetData.description !== null
-          ? getData.assetData.description
-          : undefined,
-      quantity: getData.gameData.quantity,
-      transactionType: GameDataTrxnType.CREDIT,
-      isConsumable: getData.gameData.isConsumable,
-      isTradable: getData.gameData.isTradable,
-      expiresAt: getData.gameData.expiresAt,
-    };
-
-    if (getData.assetData.currencyType !== undefined) {
-      payload.currencyType = getData.assetData.currencyType;
-    }
-
-    if (getData.assetData.rarity !== undefined) {
-      payload.rarity = getData.assetData.rarity;
-    }
-
-    // create reward history transaction
-    const rewardTrxn = await this.gameDataTrxnService.create(payload);
-
-    await this.create({
-      userId: String(findUser._id),
-      prevLevel: findUser.level,
-      currentLevel: findUser.level + 1,
-      changedAt: new Date(Date.now()),
-      gameDataTrnxId: rewardTrxn.id,
-    });
-
-    // console.log('createdLevelUpTrxn: ', createdLevelUpTrxn);
-
-    // XP_required(level) = BaseXP × Multiplier ^ (level − 1)
-    const NEXT_TARGET =
-      findUser.levelTarget +
-      Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.level));
-
-    return await this.userService.updateById(String(findUser._id), {
-      level: findUser.level + 1,
-      levelTarget: NEXT_TARGET,
-    });
-  }
-
   // async updatePlayerLevel(userId: string) {
   //   const findUser = await this.userService.findByIdFullDoc(userId);
+  //   const BASE_XP = parseFloat(process.env.LEVEL_BASE_XP!);
+  //   const MULTIPLIER = parseFloat(process.env.LEVEL_MUTIPLIER!);
 
   //   if (
   //     findUser.totalXp === undefined ||
@@ -240,81 +167,152 @@ export class LevelProgressService {
   //     return;
   //   }
 
-  //   const findPlayerNewLevel = await this.pLevelService.findPlayerLevelFromXp(
-  //     findUser.totalXp,
+  //   const findPlayerLevel = await this.pLevelService.findByLevelNo(
+  //     findUser.level,
+  //     Language.ENGLISH,
   //   );
 
-  //   const levelArr = Array.from(
-  //     { length: findPlayerNewLevel.level - findUser.level },
-  //     (_, i) => i + findUser.level + 1,
+  //   // console.log('findPlayerLevel: ', findPlayerLevel);
+
+  //   const getData = await this.gameDataService.getGameAndAssetFullDoc(
+  //     String(findPlayerLevel.rewardId),
   //   );
 
-  //   console.log('levelArr: ', levelArr);
+  //   // console.log('getReward: ', getReward);
 
-  //   if (levelArr.length < 1) {
-  //     return;
+  //   let payload: CreateGameDataTrxnDto = {
+  //     userId,
+  //     source: GameDataSource.REWARD_SYSTEM,
+  //     assetName: getData.assetData.assetName,
+  //     assetType: getData.assetData.assetType,
+  //     assetId: getData.assetData.assetId,
+  //     assetDescription:
+  //       getData.assetData.description !== null
+  //         ? getData.assetData.description
+  //         : undefined,
+  //     quantity: getData.gameData.quantity,
+  //     transactionType: GameDataTrxnType.CREDIT,
+  //     isConsumable: getData.gameData.isConsumable,
+  //     isTradable: getData.gameData.isTradable,
+  //     expiresAt: getData.gameData.expiresAt,
+  //   };
+
+  //   if (getData.assetData.currencyType !== undefined) {
+  //     payload.currencyType = getData.assetData.currencyType;
   //   }
 
-  //   await Promise.all(
-  //     levelArr.map(async (lvl) => {
-  //       const findLevel = await this.pLevelService.findByLevelNo(
-  //         lvl,
-  //         Language.ENGLISH,
-  //       );
+  //   if (getData.assetData.rarity !== undefined) {
+  //     payload.rarity = getData.assetData.rarity;
+  //   }
 
-  //       const getData = await this.gameDataService.getGameAndAssetFullDoc(
-  //         String(findLevel.rewardId),
-  //       );
+  //   // create reward history transaction
+  //   const rewardTrxn = await this.gameDataTrxnService.create(payload);
 
-  //       let payload: CreateGameDataTrxnDto = {
-  //         userId,
-  //         source: GameDataSource.REWARD_SYSTEM,
-  //         assetName: getData.assetData.assetName,
-  //         assetType: getData.assetData.assetType,
-  //         assetId: getData.assetData.assetId,
-  //         assetDescription:
-  //           getData.assetData.description !== null
-  //             ? getData.assetData.description
-  //             : undefined,
-  //         quantity: getData.gameData.quantity,
-  //         transactionType: GameDataTrxnType.CREDIT,
-  //         isConsumable: getData.gameData.isConsumable,
-  //         isTradable: getData.gameData.isTradable,
-  //         expiresAt: getData.gameData.expiresAt,
-  //       };
+  //   await this.create({
+  //     userId: String(findUser._id),
+  //     prevLevel: findUser.level,
+  //     currentLevel: findUser.level + 1,
+  //     changedAt: new Date(Date.now()),
+  //     gameDataTrnxId: rewardTrxn.id,
+  //   });
 
-  //       if (getData.assetData.currencyType !== undefined) {
-  //         payload.currencyType = getData.assetData.currencyType;
-  //       }
+  //   // console.log('createdLevelUpTrxn: ', createdLevelUpTrxn);
 
-  //       if (getData.assetData.rarity !== undefined) {
-  //         payload.rarity = getData.assetData.rarity;
-  //       }
-
-  //       // create reward history transaction
-  //       const rewardTrxn = await this.gameDataTrxnService.create(payload);
-
-  //       console.log(`rewardTrxn-for-levle-${lvl}: `, rewardTrxn);
-
-  //       await this.create({
-  //         userId: String(findUser._id),
-  //         prevLevel: lvl,
-  //         currentLevel: lvl - 1,
-  //         changedAt: new Date(Date.now()),
-  //         gameDataTrnxId: rewardTrxn.id,
-  //       });
-  //     }),
-  //   );
-
-  //   const findPlayerNextLevel = await this.pLevelService.getPlayerLevelInfo(
-  //     findPlayerNewLevel.level + 1,
-  //   );
-
-  //   console.log(`findPlayerNextLevel: `, findPlayerNextLevel);
+  //   // XP_required(level) = BaseXP × Multiplier ^ (level − 1)
+  //   const NEXT_TARGET =
+  //     findUser.levelTarget +
+  //     Math.round(BASE_XP * Math.pow(MULTIPLIER, findUser.level));
 
   //   return await this.userService.updateById(String(findUser._id), {
-  //     level: findPlayerNewLevel.level,
-  //     levelTarget: findPlayerNextLevel.requiredXp,
+  //     level: findUser.level + 1,
+  //     levelTarget: NEXT_TARGET,
   //   });
   // }
+
+  async updatePlayerLevel(userId: string) {
+    const findUser = await this.userService.findByIdFullDoc(userId);
+
+    if (
+      findUser.totalXp === undefined ||
+      findUser.levelTarget === undefined ||
+      findUser.totalXp < findUser.levelTarget
+    ) {
+      return;
+    }
+
+    const findPlayerNewLevel = await this.pLevelService.findPlayerLevelFromXp(
+      findUser.totalXp,
+    );
+
+    const levelArr = Array.from(
+      { length: findPlayerNewLevel.level - findUser.level },
+      (_, i) => i + findUser.level + 1,
+    );
+
+    console.log('levelArr: ', levelArr);
+
+    if (levelArr.length < 1) {
+      return;
+    }
+
+    for (let lvl of levelArr) {
+      const findLevel = await this.pLevelService.findByLevelNo(
+        lvl,
+        Language.ENGLISH,
+      );
+
+      const getData = await this.gameDataService.getGameAndAssetFullDoc(
+        String(findLevel.rewardId),
+      );
+
+      let payload: CreateGameDataTrxnDto = {
+        userId,
+        source: GameDataSource.REWARD_SYSTEM,
+        assetName: getData.assetData.assetName,
+        assetType: getData.assetData.assetType,
+        assetId: getData.assetData.assetId,
+        assetDescription:
+          getData.assetData.description !== null
+            ? getData.assetData.description
+            : undefined,
+        quantity: getData.gameData.quantity,
+        transactionType: GameDataTrxnType.CREDIT,
+        isConsumable: getData.gameData.isConsumable,
+        isTradable: getData.gameData.isTradable,
+        expiresAt: getData.gameData.expiresAt,
+      };
+
+      if (getData.assetData.currencyType !== undefined) {
+        payload.currencyType = getData.assetData.currencyType;
+      }
+
+      if (getData.assetData.rarity !== undefined) {
+        payload.rarity = getData.assetData.rarity;
+      }
+
+      // create reward history transaction
+      const rewardTrxn = await this.gameDataTrxnService.create(payload);
+
+      // console.log(`rewardTrxn-for-levle-${lvl}: `, rewardTrxn);
+
+      await this.create({
+        userId: String(findUser._id),
+        prevLevel: lvl,
+        currentLevel: lvl - 1,
+        changedAt: new Date(Date.now()),
+        gameDataTrnxId: rewardTrxn.id,
+      });
+    }
+
+    const findPlayerNextLevel = await this.pLevelService.getPlayerLevelInfo(
+      findPlayerNewLevel.level + 1,
+    );
+
+    // console.log(`findPlayerNextLevel: `, findPlayerNextLevel);
+
+    return await this.userService.updateById(String(findUser._id), {
+      level: findPlayerNewLevel.level,
+      levelTarget: findPlayerNextLevel.requiredXp,
+    });
+  }
 }

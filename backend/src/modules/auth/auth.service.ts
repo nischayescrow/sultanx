@@ -53,7 +53,7 @@ export class AuthService {
     private readonly socketGateway: SocketGateway,
   ) {}
 
-  private readonly REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
 
   // auth helper functions
   async getUserDataGoogle(authCode: string) {
@@ -115,6 +115,8 @@ export class AuthService {
         `sessions:${user_id}`,
       )) as unknown as SessionHash;
 
+      console.log('verifySession-findSession: ', findSession);
+
       if (
         !findSession ||
         findSession.session_id !== session_id ||
@@ -122,6 +124,13 @@ export class AuthService {
       ) {
         return false;
       }
+
+      console.log(
+        'verifySession-expiresAt: ',
+        findSession.expiresAt < new Date(),
+        findSession.expiresAt.toLocaleString(),
+        new Date(),
+      );
 
       if (findSession.expiresAt < new Date()) {
         await this.revokeSession(user_id);
