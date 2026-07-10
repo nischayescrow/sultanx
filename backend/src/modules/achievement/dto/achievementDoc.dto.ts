@@ -18,7 +18,7 @@ export class CreateAchmDocDto {
 
   @IsOptional()
   @IsString()
-  game_mode?: string;
+  gameMode?: string;
 
   @IsNotEmpty()
   @ValidateNested()
@@ -31,7 +31,7 @@ export class CreateAchmDocDto {
 
   @IsNotEmpty()
   @IsString()
-  reward_id: string;
+  rewardId: string;
 }
 
 export class UpdateAchmDocDto extends PartialType(CreateAchmDocDto) {}

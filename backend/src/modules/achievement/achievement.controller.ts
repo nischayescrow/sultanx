@@ -23,8 +23,7 @@ export class AchievementController {
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {
-    // return this.achievementService.findById(id.trim());
-    return this.achievementService.findByIdFullDoc(id.trim());
+    return this.achievementService.findById(id.trim(), true);
   }
 
   @Get('search')
@@ -40,7 +39,6 @@ export class AchievementController {
 
     return this.achievementService.search(text, limit, page);
   }
-
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)

@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { GameModeRepository } from './gamemode.repository';
+import { GameModeRepository } from './repository/gamemode.repository';
 import {
   GameModeDoc,
   GameModeFindAllResType,
@@ -12,10 +12,12 @@ import {
   GameModeResDoc,
 } from './types/gamemode.type';
 import { CreateGameModeDto, UpdateGameModeDto } from './dto/createGameMode.dto';
-import { GameModeStatus } from './schemas/gameMode.schema';
+import { GameMode, GameModeStatus } from './schemas/gameMode.schema';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { translate } from '@/utils/helperFunctions';
 
 @Injectable()
 export class GamemodeService {
@@ -25,42 +27,54 @@ export class GamemodeService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string): Promise<{ data: GameModeDoc }> {
+  async findById(
+    id: string,
+    withAllLang: boolean = false,
+    projection?: MongoProjection,
+  ) {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `gameModeData:${id}`,
-      );
+      let findDoc: MongoEntity<GameMode> | null = null;
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: GameModeDoc = JSON.parse(getDataFromRedis);
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `gameModeData:${id}`,
+        );
 
-        return { data };
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<GameMode> = JSON.parse(getDataFromRedis);
+
+          findDoc = data;
+        }
       }
 
-      const findGameMode = await this.gameModeRepo.findById(id);
-
-      // console.log('findById', findConfig);
-
-      if (!findGameMode) {
-        throw new NotFoundException('Game mode do not found!');
+      if (!findDoc) {
+        findDoc = await this.gameModeRepo.findById(id);
       }
 
-      const data: GameModeDoc = {
-        id: findGameMode.id,
-        name: findGameMode.name,
-        identity: findGameMode.identity,
-        purpose: findGameMode.purpose,
-        map: findGameMode.map,
-        players: findGameMode.players,
-        status: findGameMode.status,
-        createdAt: findGameMode.createdAt,
-        updatedAt: findGameMode.updatedAt,
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`gameModeData:${id}`, findDoc);
+      }
+
+      if (withAllLang) {
+        return {
+          data: findDoc,
+        };
+      }
+
+      const data: GameModeResDoc = {
+        id: String(findDoc._id),
+        name: translate(findDoc.name, Language.ENGLISH),
+        identity: findDoc.identity,
+        purpose: translate(findDoc.purpose, Language.ENGLISH),
+        map: findDoc.map,
+        players: findDoc.players,
+        status: findDoc.status,
+        createdAt: findDoc.createdAt,
+        updatedAt: findDoc.updatedAt,
       };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`gameModeData:${id}`, data);
 
       return {
         data,

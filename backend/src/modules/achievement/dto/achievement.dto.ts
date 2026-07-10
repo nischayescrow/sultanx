@@ -14,7 +14,7 @@ export class CreateAchievementDto {
 
   @IsOptional()
   @IsString()
-  game_mode?: string;
+  gameMode?: string;
 
   @IsNotEmpty()
   @IsString()
@@ -26,7 +26,7 @@ export class CreateAchievementDto {
 
   @IsNotEmpty()
   @IsString()
-  reward_id: string;
+  rewardId: string;
 }
 
 export class UpdateAchievementDto extends PartialType(CreateAchievementDto) {}

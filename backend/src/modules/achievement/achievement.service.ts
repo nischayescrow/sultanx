@@ -1,19 +1,20 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { AchievementRepository } from './repositories/achievement.repository';
-import { isObjectIdOrHexString } from 'mongoose';
 import {
   CreateAchievementDto,
   UpdateAchievementDto,
 } from './dto/achievement.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import { AchmDocType, AchmFullDocType } from './types/achievement.type';
+import { AchmDocType } from './types/achievement.type';
 import { RewardService } from '../reward/reward.service';
-import { AchievementDocument } from './schemas/achievement.schema';
+import { Achievement } from './schemas/achievement.schema';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { CreateAchmDocDto, UpdateAchmDocDto } from './dto/achievementDoc.dto';
 import { LocalizedTextType } from '../localization/types/localized.type';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { translate } from '@/utils/helperFunctions';
 
 @Injectable()
 export class AchievementService {
@@ -25,102 +26,50 @@ export class AchievementService {
     private readonly localService: LocalizationService,
   ) {}
 
-  async findById(id: string) {
+  async findById(
+    id: string,
+    withAllLang: boolean = false,
+    projection?: MongoProjection,
+  ) {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
+      let findDoc: MongoEntity<Achievement> | null = null;
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid Achievement document id!');
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `achievement:${id}`,
+        );
+
+        if (getDataFromRedis) {
+          // console.log('From redis');
+          const data: MongoEntity<Achievement> = JSON.parse(getDataFromRedis);
+
+          findDoc = data;
+        }
       }
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(`achievement:${id}`);
+      if (!findDoc) {
+        findDoc = await this.achievementRepo.findById(id);
+      }
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: AchievementDocument = JSON.parse(getDataFromRedis);
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(`achievement:${id}`, findDoc);
+      }
 
+      if (withAllLang) {
         return {
-          data: {
-            id: data._id ?? data.id,
-            name: data.name,
-            game_mode: data.game_mode,
-            requiredTask: data.requiredTask,
-            requiredAmount: data.requiredAmount,
-            reward_id: data.reward_id,
-            createdAt: data.createdAt,
-            updatedAt: data.updatedAt,
-          },
+          data: findDoc,
         };
       }
-
-      const findDoc = await this.achievementRepo.findById(id);
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`achievement:${id}`, findDoc);
 
       const data: AchmDocType = {
-        id: findDoc.id,
-        name: await this.localService.translate(findDoc.name, Language.ENGLISH),
-        game_mode: findDoc.game_mode,
-        requiredTask: await this.localService.translate(
-          findDoc.requiredTask,
-          Language.ENGLISH,
-        ),
+        id: String(findDoc._id),
+        name: translate(findDoc.name, Language.ENGLISH),
+        gameMode: String(findDoc.gameMode),
+        requiredTask: translate(findDoc.requiredTask, Language.ENGLISH),
         requiredAmount: findDoc.requiredAmount,
-        reward_id: findDoc.reward_id,
-        createdAt: findDoc.createdAt,
-        updatedAt: findDoc.updatedAt,
-      };
-
-      return { data };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async findByIdFullDoc(id: string) {
-    try {
-      const isObjectId = isObjectIdOrHexString(id);
-
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid Achievement document id!');
-      }
-
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(`achievement:${id}`);
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: AchievementDocument = JSON.parse(getDataFromRedis);
-
-        return {
-          data: {
-            id: data._id ?? data.id,
-            name: data.name,
-            game_mode: data.game_mode,
-            requiredTask: data.requiredTask,
-            requiredAmount: data.requiredAmount,
-            reward_id: data.reward_id,
-            createdAt: data.createdAt,
-            updatedAt: data.updatedAt,
-          },
-        };
-      }
-
-      const findDoc = await this.achievementRepo.findById(id);
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`achievement:${id}`, findDoc);
-
-      const data: AchmFullDocType = {
-        id: findDoc.id,
-        name: findDoc.name,
-        game_mode: findDoc.game_mode,
-        requiredTask: findDoc.requiredTask,
-        requiredAmount: findDoc.requiredAmount,
-        reward_id: findDoc.reward_id,
+        rewardId: findDoc.rewardId,
         createdAt: findDoc.createdAt,
         updatedAt: findDoc.updatedAt,
       };
@@ -142,33 +91,30 @@ export class AchievementService {
 
       const data: AchmDocType[] = await Promise.all(
         findPlayerAchm.data.map(async (doc) => {
-          const findReward = doc.reward_id
-            ? await this.rewardService.search(String(doc.reward_id))
+          const findReward = doc.rewardId
+            ? await this.rewardService.search(String(doc.rewardId))
             : null;
 
           let data: AchmDocType = {
-            id: doc.id,
-            name: await this.localService.translate(doc.name, Language.ENGLISH),
-            reward_name: (findReward?.data[0].item_name ??
+            id: String(doc._id),
+            name: translate(doc.name, Language.ENGLISH),
+            rewardName: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
             quantity: findReward?.data[0].quantity ?? 0,
-            requiredTask: await this.localService.translate(
-              doc.requiredTask,
-              Language.ENGLISH,
-            ),
+            requiredTask: translate(doc.requiredTask, Language.ENGLISH),
             requiredAmount: doc.requiredAmount,
-            reward_id: doc.reward_id,
+            rewardId: doc.rewardId,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
           };
 
-          if (doc.game_mode) {
+          if (doc.gameMode) {
             const findGameMode = await this.gameModeService.findById(
-              String(doc.game_mode),
+              String(doc.gameMode),
             );
 
-            data.game_mode = await this.localService.translate(
+            data.gameMode = translate(
               findGameMode.data.name as LocalizedTextType,
               Language.ENGLISH,
             );
@@ -196,33 +142,30 @@ export class AchievementService {
 
       const data: AchmDocType[] = await Promise.all(
         findPlayerAchm.data.map(async (doc) => {
-          const findReward = doc.reward_id
-            ? await this.rewardService.search(String(doc.reward_id))
+          const findReward = doc.rewardId
+            ? await this.rewardService.search(String(doc.rewardId))
             : null;
 
           let data: AchmDocType = {
-            id: doc.id,
-            name: await this.localService.translate(doc.name, Language.ENGLISH),
-            reward_name: (findReward?.data[0].item_name ??
+            id: String(doc._id),
+            name: translate(doc.name, Language.ENGLISH),
+            rewardName: (findReward?.data[0].item_name ??
               findReward?.data[0].currency_name ??
               '') as string,
             quantity: findReward?.data[0].quantity ?? 0,
-            requiredTask: await this.localService.translate(
-              doc.requiredTask,
-              Language.ENGLISH,
-            ),
+            requiredTask: translate(doc.requiredTask, Language.ENGLISH),
             requiredAmount: doc.requiredAmount,
-            reward_id: doc.reward_id,
+            rewardId: doc.rewardId,
             createdAt: doc.createdAt,
             updatedAt: doc.updatedAt,
           };
 
-          if (doc.game_mode) {
+          if (doc.gameMode) {
             const findGameMode = await this.gameModeService.findById(
-              String(doc.game_mode),
+              String(doc.gameMode),
             );
 
-            data.game_mode = await this.localService.translate(
+            data.gameMode = translate(
               findGameMode.data.name as LocalizedTextType,
               Language.ENGLISH,
             );
@@ -247,7 +190,7 @@ export class AchievementService {
   async create(createAchievementDto: CreateAchievementDto) {
     try {
       const findReward = await this.rewardService.findById(
-        String(createAchievementDto.reward_id),
+        String(createAchievementDto.rewardId),
       );
 
       const payload: CreateAchmDocDto = {
@@ -258,7 +201,7 @@ export class AchievementService {
             Language.ARABIC,
           ),
         },
-        game_mode: createAchievementDto.game_mode,
+        gameMode: createAchievementDto.gameMode,
         requiredTask: {
           en: createAchievementDto.requiredTask,
           ar: await this.localService.translateText(
@@ -267,7 +210,7 @@ export class AchievementService {
           ),
         },
         requiredAmount: createAchievementDto.requiredAmount,
-        reward_id: createAchievementDto.reward_id,
+        rewardId: createAchievementDto.rewardId,
       };
 
       const created = await this.achievementRepo.create(payload);
@@ -295,8 +238,8 @@ export class AchievementService {
         };
       }
 
-      if (updateAchievementDto.game_mode) {
-        payload.game_mode = updateAchievementDto.game_mode;
+      if (updateAchievementDto.gameMode) {
+        payload.gameMode = updateAchievementDto.gameMode;
       }
 
       if (updateAchievementDto.requiredTask) {
@@ -313,9 +256,9 @@ export class AchievementService {
         payload.requiredAmount = updateAchievementDto.requiredAmount;
       }
 
-      if (updateAchievementDto.reward_id) {
-        const findReward = await this.rewardService.findById(
-          String(updateAchievementDto.reward_id),
+      if (updateAchievementDto.rewardId) {
+        await this.rewardService.findById(
+          String(updateAchievementDto.rewardId),
         );
       }
 

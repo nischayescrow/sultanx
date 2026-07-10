@@ -16,7 +16,7 @@ export class Achievement {
     required: false,
     default: null,
   })
-  game_mode: Types.ObjectId;
+  gameMode: Types.ObjectId;
 
   @Prop({ type: LocalizedText, required: true })
   requiredTask: LocalizedText;
@@ -29,7 +29,7 @@ export class Achievement {
     ref: 'Reward',
     required: true,
   })
-  reward_id: Types.ObjectId;
+  rewardId: Types.ObjectId;
 
   createdAt: Date;
   updatedAt: Date;

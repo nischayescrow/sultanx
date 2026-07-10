@@ -17,11 +17,11 @@ export interface AchmFullDocType {
 export interface AchmDocType {
   id: string;
   name: string;
-  game_mode?: Types.ObjectId | string | null;
+  gameMode?: Types.ObjectId | string | null;
   requiredTask: string;
   requiredAmount: number;
-  reward_id: Types.ObjectId | string;
-  reward_name?: string;
+  rewardId: Types.ObjectId | string;
+  rewardName?: string;
   quantity?: number;
   createdAt?: Date;
   updatedAt?: Date;
