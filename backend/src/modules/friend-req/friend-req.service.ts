@@ -500,7 +500,7 @@ export class FriendReqService {
           message: `You have received a friend request from ${sender.firstName + (sender.lastName ? ' ' + sender.lastName : '')}.`,
         });
 
-        await this.friendReqRepo.update(String(friendRequest.id), {
+        await this.update(String(friendRequest.id), {
           status: FriendReqStatus.PENDING,
         });
 
@@ -530,9 +530,9 @@ export class FriendReqService {
     payload: { requestId: string },
   ) {
     try {
-      const findReqest = await this.friendReqRepo.findById(payload.requestId);
+      const findReqest = await this.findById(payload.requestId);
 
-      if (!findReqest || findReqest.status !== FriendReqStatus.PENDING) {
+      if (!findReqest || findReqest.data.status !== FriendReqStatus.PENDING) {
         client.emit('message', {
           status: 400,
           server: `Friend Request do not found!`,
@@ -541,7 +541,7 @@ export class FriendReqService {
       }
 
       const findSenderSocket = await this.redisService.hget(
-        `sessions:${findReqest.senderId}`,
+        `sessions:${findReqest.data.senderId}`,
         'socket_id',
       );
 
@@ -549,7 +549,7 @@ export class FriendReqService {
 
       try {
         sender = await this.userService.findByIdFullDoc(
-          String(findReqest.senderId),
+          String(findReqest.data.senderId),
           false,
         );
       } catch (error) {
@@ -570,7 +570,7 @@ export class FriendReqService {
 
       try {
         receiver = await this.userService.findByIdFullDoc(
-          String(findReqest.receiverId),
+          String(findReqest.data.receiverId),
           false,
         );
       } catch (error) {
@@ -590,7 +590,7 @@ export class FriendReqService {
         });
       }
 
-      this.friendReqRepo.update(String(payload.requestId), {
+      await this.update(String(payload.requestId), {
         status: FriendReqStatus.ACCEPTED,
       });
 
@@ -624,11 +624,11 @@ export class FriendReqService {
     payload: { requestId: string },
   ) {
     try {
-      const findReqest = await this.friendReqRepo.findById(payload.requestId);
+      const findReqest = await this.findById(payload.requestId);
 
       // console.log('findReqest: ', findReqest);
 
-      if (!findReqest || findReqest.status !== FriendReqStatus.PENDING) {
+      if (!findReqest || findReqest.data.status !== FriendReqStatus.PENDING) {
         client.emit('message', {
           status: 400,
           message: `Friend Request do not found!`,
@@ -637,7 +637,7 @@ export class FriendReqService {
       }
 
       const findSenderSocket = await this.redisService.hget(
-        `sessions:${findReqest.senderId}`,
+        `sessions:${findReqest.data.senderId}`,
         'socket_id',
       );
 
@@ -645,7 +645,7 @@ export class FriendReqService {
 
       try {
         sender = await this.userService.findByIdFullDoc(
-          String(findReqest.senderId),
+          String(findReqest.data.senderId),
           false,
         );
       } catch (error) {
@@ -666,7 +666,7 @@ export class FriendReqService {
 
       try {
         receiver = await this.userService.findByIdFullDoc(
-          String(findReqest.receiverId),
+          String(findReqest.data.receiverId),
           false,
         );
       } catch (error) {
@@ -689,7 +689,7 @@ export class FriendReqService {
         });
       }
 
-      await this.friendReqRepo.delete(String(payload.requestId));
+      await this.deleteById(String(payload.requestId));
     } catch (error: any) {
       console.log(error);
 
