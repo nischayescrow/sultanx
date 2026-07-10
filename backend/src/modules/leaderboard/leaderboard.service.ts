@@ -157,7 +157,8 @@ export class LeaderboardService {
     data: Omit<UpdateLeaderboardDto, 'userId'>,
   ) {
     try {
-      await this.leaderboardRepo.updateUserAllDocs(userId, {
+      await this.leaderboardRepo.updateUserAllDocScore(userId, {
+        gameMode: data.gameMode,
         totalDriftScore: data.totalDriftScore,
         totalXp: data.totalXp,
       });

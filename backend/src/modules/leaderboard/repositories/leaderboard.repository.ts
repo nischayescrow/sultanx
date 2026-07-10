@@ -111,10 +111,18 @@ export class LeaderboardRepository {
   }
 
   async updateUserAllDocScore(userId: string, data: UpdateLeaderboardDto) {
-    data = removeUndefined<UpdateLeaderboardDto>(data);
-
     await this.leaderboardModel.updateMany(
-      { userId },
+      {
+        userId,
+        $or: [
+          {
+            gameMode: null,
+          },
+          {
+            gameMode: data.gameMode,
+          },
+        ],
+      },
       {
         $inc: {
           totalDriftScore: data.totalDriftScore,
