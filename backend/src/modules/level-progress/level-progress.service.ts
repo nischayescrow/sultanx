@@ -297,8 +297,8 @@ export class LevelProgressService {
 
       await this.create({
         userId: String(findUser._id),
-        prevLevel: lvl,
-        currentLevel: lvl - 1,
+        prevLevel: lvl - 1,
+        currentLevel: lvl,
         changedAt: new Date(Date.now()),
         gameDataTrnxId: rewardTrxn.id,
       });
@@ -307,8 +307,6 @@ export class LevelProgressService {
     const findPlayerNextLevel = await this.pLevelService.getPlayerLevelInfo(
       findPlayerNewLevel.level + 1,
     );
-
-    // console.log(`findPlayerNextLevel: `, findPlayerNextLevel);
 
     return await this.userService.updateById(String(findUser._id), {
       level: findPlayerNewLevel.level,
