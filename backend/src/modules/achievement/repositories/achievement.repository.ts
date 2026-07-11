@@ -39,20 +39,20 @@ export class AchievementRepository {
     return findDoc;
   }
 
-  async findByGameMode(
-    id: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<Achievement>[]> {
-    const query = this.achievementModel.find({ gameMode: id });
+  // async findByGameMode(
+  //   id: string,
+  //   projection?: MongoProjection,
+  // ): Promise<MongoEntity<Achievement>[]> {
+  //   const query = this.achievementModel.find({ gameMode: id });
 
-    if (projection) {
-      query.select(projection);
-    }
+  //   if (projection) {
+  //     query.select(projection);
+  //   }
 
-    const findDos = await query.lean();
+  //   const findDos = await query.lean();
 
-    return findDos;
-  }
+  //   return findDos;
+  // }
 
   async findAll(
     projection?: MongoProjection,

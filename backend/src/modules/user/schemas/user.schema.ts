@@ -75,7 +75,7 @@ export class User {
     type: Number,
     enum: UserAccStatus,
     index: true,
-    default: UserAccStatus.BLOCKED,
+    default: UserAccStatus.ACTIVE,
   })
   accStatus: UserAccStatus;
 

@@ -89,10 +89,10 @@ export class UserDailyRewardService {
         return JSON.parse(getDataFromRedis);
       }
 
-      const dailyRewards =
-        await this.dailyRewardService.getActiveCycle(userLang);
-
-      const dailyProgress = await this.getUserRewardProgress(user_id);
+      const [dailyRewards, dailyProgress] = await Promise.all([
+        this.dailyRewardService.getActiveCycle(userLang),
+        this.getUserRewardProgress(user_id),
+      ]);
 
       let data: UserDailyRewardsType[] = await Promise.all(
         dailyRewards.data.rewards.map(async (rw, inx) => {
@@ -200,138 +200,132 @@ export class UserDailyRewardService {
   }
 
   async claimReward(user_id: string, isBumper: boolean = false) {
-    const userLang = await this.gameSettService.getUserLang(user_id);
-    const userProgress = await this.rewardProgressService.findByUserId(user_id);
-    let reward_date: Date = new Date(Date.now());
+    try {
+      const [userLang, userProgress] = await Promise.all([
+        this.gameSettService.getUserLang(user_id),
+        this.rewardProgressService.findByUserId(user_id),
+      ]);
 
-    //Check if user already claimed the reward or not!!
-    if (isBumper) {
-      if (userProgress.data.bumperRewardClaimed) {
+      let reward_date: Date = new Date(Date.now());
+
+      //Check if user already claimed the reward or not!!
+      if (isBumper) {
+        if (userProgress.data.bumperRewardClaimed) {
+          throw new BadRequestException('User already claimed reward!');
+        }
+
+        let steak = this.countClaims(userProgress.data.claimStateMask);
+
+        // console.log('bumper-steak: ', steak);
+
+        if (steak < 5) {
+          throw new BadRequestException(
+            'User is not eligible for bumper reward!',
+          );
+        }
+      } else if (
+        this.isClaimed(
+          userProgress.data.claimStateMask,
+          userProgress.data.currentDay,
+        )
+      ) {
         throw new BadRequestException('User already claimed reward!');
       }
 
-      let steak = this.countClaims(userProgress.data.claimStateMask);
+      //Fetching reward IDs
+      let getRewardIds: string[] = [];
 
-      // console.log('bumper-steak: ', steak);
+      if (isBumper) {
+        const getBumperReward =
+          await this.dailyRewardService.findBumperReward(userLang);
 
-      if (steak < 5) {
-        throw new BadRequestException(
-          'User is not eligible for bumper reward!',
+        getRewardIds = getBumperReward?.bumper_reward?.bumper_reward_ids?.map(
+          (brId) => String(brId),
+        ) as string[];
+      } else {
+        const getDailyRewardData = await this.dailyRewardService.findByDay(
+          userProgress.data.currentDay as number,
+          Language.ENGLISH,
         );
+
+        getRewardIds = getDailyRewardData.reward_ids.map((rwId) =>
+          String(rwId),
+        );
+        reward_date = getDailyRewardData.date;
       }
-    } else if (
-      this.isClaimed(
-        userProgress.data.claimStateMask,
-        userProgress.data.currentDay,
-      )
-    ) {
-      throw new BadRequestException('User already claimed reward!');
-    }
 
-    //Fetching reward IDs
-    let getRewardIds: string[] = [];
-
-    if (isBumper) {
-      const getBumperReward =
-        await this.dailyRewardService.findBumperReward(userLang);
-
-      getRewardIds = getBumperReward?.bumper_reward?.bumper_reward_ids?.map(
-        (brId) => String(brId),
-      ) as string[];
-    } else {
-      const getDailyRewardData = await this.dailyRewardService.findByDay(
-        userProgress.data.currentDay as number,
-        Language.ENGLISH,
+      //Fetching rewards data
+      const docData = await Promise.all(
+        getRewardIds.map(async (rwdId) => {
+          return await this.gameDataService.getGameAndAssetFullDoc(rwdId);
+        }),
       );
 
-      getRewardIds = getDailyRewardData.reward_ids.map((rwId) => String(rwId));
-      reward_date = getDailyRewardData.date;
+      //giving rewards to User
+      await Promise.all(
+        docData.map(async (rwd) => {
+          // create rewards transactions
+          let payload: CreateGameDataTrxnDto = {
+            userId: user_id,
+            source: GameDataSource.REWARD_SYSTEM,
+            assetName: rwd.assetData.assetName,
+            assetType: rwd.assetData.assetType,
+            assetId: rwd.assetData.assetId,
+            assetDescription:
+              rwd.assetData.description !== null
+                ? rwd.assetData.description
+                : undefined,
+            quantity: rwd.gameData.quantity,
+            transactionType: GameDataTrxnType.CREDIT,
+            isConsumable: rwd.gameData.isConsumable,
+            isTradable: rwd.gameData.isTradable,
+            expiresAt: rwd.gameData.expiresAt,
+          };
+
+          if (rwd.assetData.currencyType !== undefined) {
+            payload.currencyType = rwd.assetData.currencyType;
+          }
+
+          if (rwd.assetData.rarity !== undefined) {
+            payload.rarity = rwd.assetData.rarity;
+          }
+
+          await this.gameDataTrxnService.create(payload);
+
+          // update user reward progress
+          if (isBumper) {
+            userProgress.data.bumperRewardClaimed = true;
+            await this.rewardProgressService.updateById(
+              String(userProgress.data._id),
+              {
+                bumperRewardClaimed: true,
+              },
+            );
+          } else {
+            await this.rewardProgressService.updateById(
+              String(userProgress.data._id),
+              {
+                lastClaimedAt: new Date(Date.now()),
+                claimStateMask: this.claimIt(
+                  userProgress.data.claimStateMask,
+                  userProgress.data.currentDay,
+                ),
+              },
+            );
+          }
+
+          await Promise.all([
+            this.redisService.delPattern(`getDailyReward:user:${user_id}:*`),
+            this.redisService.del(`dailyRewardProgressData:user:${user_id}`),
+          ]);
+        }),
+      );
+
+      return { message: 'Reward claimed successfully!' };
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
-
-    //Fetching rewards data
-    const docData = await Promise.all(
-      getRewardIds.map(async (rwdId) => {
-        return await this.gameDataService.getGameAndAssetFullDoc(rwdId);
-      }),
-    );
-
-    //giving rewards to User
-    await Promise.all(
-      docData.map(async (rwd) => {
-        // create rewards transactions
-        let payload: CreateGameDataTrxnDto = {
-          userId: user_id,
-          source: GameDataSource.REWARD_SYSTEM,
-          assetName: rwd.assetData.assetName,
-          assetType: rwd.assetData.assetType,
-          assetId: rwd.assetData.assetId,
-          assetDescription:
-            rwd.assetData.description !== null
-              ? rwd.assetData.description
-              : undefined,
-          quantity: rwd.gameData.quantity,
-          transactionType: GameDataTrxnType.CREDIT,
-          isConsumable: rwd.gameData.isConsumable,
-          isTradable: rwd.gameData.isTradable,
-          expiresAt: rwd.gameData.expiresAt,
-        };
-
-        if (rwd.assetData.currencyType !== undefined) {
-          payload.currencyType = rwd.assetData.currencyType;
-        }
-
-        if (rwd.assetData.rarity !== undefined) {
-          payload.rarity = rwd.assetData.rarity;
-        }
-
-        await this.gameDataTrxnService.create(payload);
-
-        // update user reward progress
-        if (isBumper) {
-          userProgress.data.bumperRewardClaimed = true;
-          await this.rewardProgressService.updateById(
-            String(userProgress.data._id),
-            {
-              bumperRewardClaimed: true,
-            },
-          );
-        } else {
-          await this.rewardProgressService.updateById(
-            String(userProgress.data._id),
-            {
-              lastClaimedAt: new Date(Date.now()),
-              claimStateMask: this.claimIt(
-                userProgress.data.claimStateMask,
-                userProgress.data.currentDay,
-              ),
-            },
-          );
-        }
-
-        // update user profile
-        // const getUser = await this.userService.findByIdFullDoc(user_id);
-        //give currency to user
-        // if (
-        //   rwd.assetData.assetType === AssetType.CURRENCY &&
-        //   rwd.assetData.currencyType !== undefined &&
-        //   rwd.assetData.currencyType === CurrencyType.COIN
-        // ) {
-        //   await this.userService.updateById(user_id, {
-        //     totalCoins: (getUser.totalCoins ?? 0) + rwd.gameData.quantity,
-        //   });
-        // } else if (rwd.assetData.assetType === AssetType.XP) {
-        //   await this.userService.updateById(user_id, {
-        //     totalXp: (getUser.totalXp ?? 0) + rwd.gameData.quantity,
-        //   });
-        // }
-
-        //remove data from redis
-        await this.redisService.delPattern(`getDailyReward:user:${user_id}:*`);
-        await this.redisService.del(`dailyRewardProgressData:user:${user_id}`);
-      }),
-    );
-
-    return { message: 'Reward claimed successfully!' };
   }
 
   async seedReward() {

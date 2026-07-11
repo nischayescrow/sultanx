@@ -135,7 +135,7 @@ export class MatchPlayerDataService {
         page,
       );
 
-      console.log('findMatchs: ', findMatchs);
+      // console.log('findMatchs: ', findMatchs);
 
       if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
         return { data: [], total: 0, page, limit };
@@ -282,11 +282,12 @@ export class MatchPlayerDataService {
       );
 
       //remove data in redis
-      await this.redisService.del(
-        `matchPlayersData:match:${findMatch._id}:${userId}`,
-      );
-
-      await this.redisService.del(`matchScoreBoardData:match:${findMatch._id}`);
+      await Promise.all([
+        this.redisService.del(
+          `matchPlayersData:match:${findMatch._id}:${userId}`,
+        ),
+        this.redisService.del(`matchScoreBoardData:match:${findMatch._id}`),
+      ]);
 
       return created;
     } catch (error) {
@@ -320,15 +321,15 @@ export class MatchPlayerDataService {
         await this.achmProgressService.updateAchievement(updatedMatchData);
 
       //remove data in redis
-      await this.redisService.del(`matchPlayersData:${id}`);
-
-      await this.redisService.del(
-        `matchPlayersData:match:${findPlayerData.matchId}:${findPlayerData.userId}`,
-      );
-
-      await this.redisService.del(
-        `matchScoreBoardData:match:${findPlayerData.matchId}`,
-      );
+      await Promise.all([
+        this.redisService.del(`matchPlayersData:${id}`),
+        this.redisService.del(
+          `matchPlayersData:match:${findPlayerData.matchId}:${findPlayerData.userId}`,
+        ),
+        this.redisService.del(
+          `matchScoreBoardData:match:${findPlayerData.matchId}`,
+        ),
+      ]);
 
       return {
         status: true,
@@ -359,7 +360,7 @@ export class MatchPlayerDataService {
       );
 
       let findMatchDataDocId = await this.redisService.get(
-        `userCurrentMatch:${userId}`,
+        `userCurrentMatch:${userId}:${findMatch._id}`,
       );
 
       if (findMatchDataDocId) {
@@ -436,7 +437,7 @@ export class MatchPlayerDataService {
         String(findMatch._id),
       );
 
-      console.log('match-players-for-recent-ply: ', players);
+      // console.log('match-players-for-recent-ply: ', players);
 
       if (players && players.length > 0) {
         const otherPlayers = players.filter(
@@ -474,20 +475,16 @@ export class MatchPlayerDataService {
     try {
       const findPlayerData = await this.findById(id, { userId: 1, matchId: 1 });
 
-      // console.log('UpdateId: ', id);
-
-      await this.matchPlayerDataRepo.delete(id);
-
-      //remove data in redis
-      await this.redisService.del(`matchPlayersData:${id}`);
-
-      await this.redisService.del(
-        `matchPlayersData:match:${findPlayerData.matchId}:${findPlayerData.userId}`,
-      );
-
-      await this.redisService.del(
-        `matchScoreBoardData:match:${findPlayerData.matchId}`,
-      );
+      await Promise.all([
+        this.matchPlayerDataRepo.delete(id),
+        this.redisService.del(`matchPlayersData:${id}`),
+        this.redisService.del(
+          `matchPlayersData:match:${findPlayerData.matchId}:${findPlayerData.userId}`,
+        ),
+        this.redisService.del(
+          `matchScoreBoardData:match:${findPlayerData.matchId}`,
+        ),
+      ]);
 
       return {
         message: 'Player data deleted successfully',

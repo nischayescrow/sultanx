@@ -15,6 +15,7 @@ import {
 import { UserService } from './user.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import type { Request } from 'express';
+import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
 
 @Controller('user')
 export class UserController {
@@ -57,7 +58,7 @@ export class UserController {
   @HttpCode(HttpStatus.OK)
   updateUserProfile(
     @Param('id') id: string,
-    @Body() updateUserDto: UpdateUserDto,
+    @Body() updateUserDto: UpdateUserByClientDto,
   ) {
     return this.userService.updateUserProfile(id.trim(), updateUserDto);
   }
@@ -68,9 +69,9 @@ export class UserController {
     return this.userService.deleteById(req.user);
   }
 
-  @Delete('seed/delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteOneById(@Param('id') id: string) {
-    return this.userService.deleteUserAllData(id);
-  }
+  // @Delete('seed/delete/:id')
+  // @HttpCode(HttpStatus.OK)
+  // deleteOneById(@Param('id') id: string) {
+  //   return this.userService.deleteUserAllData(id);
+  // }
 }

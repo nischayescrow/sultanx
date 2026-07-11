@@ -11,7 +11,6 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import type { Request } from 'express';
-import { FacebookLoginDto } from './dto/facebookLogin.dto';
 import { GuestLoginDto } from './dto/guestLogin.dto';
 
 @Controller('auth')
@@ -58,18 +57,15 @@ export class AuthController {
 
   @Post('login/facebook')
   @HttpCode(HttpStatus.OK)
-  async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
-    // console.log('access_token: ', facebookLoginDto);
+  async loginWithFacebook(@Req() req: Request) {
+    const authorization = req.headers.authorization;
+    const access_token = authorization?.split(' ')[1];
 
-    if (!facebookLoginDto || !facebookLoginDto.access_token) {
-      throw new UnauthorizedException('Access token required!');
+    if (!access_token) {
+      throw new UnauthorizedException('Unauthorized request!');
     }
 
-    const loginRes = await this.authService.loginWithFacebook(
-      facebookLoginDto.access_token,
-    );
-
-    // console.log('loginRes: ', loginRes);
+    const loginRes = await this.authService.loginWithFacebook(access_token);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login with facebook!');
@@ -82,8 +78,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async loginAsGuest(@Body() guestLoginDto: GuestLoginDto) {
     const loginRes = await this.authService.loginAsGuest(guestLoginDto);
-
-    // console.log('loginRes: ', loginRes);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login!');
@@ -98,8 +92,6 @@ export class AuthController {
     const authorization = req.headers.authorization;
     const refresh_token = authorization?.split(' ')[1];
 
-    // console.log('REFRESH TOKEN: ', authorization);
-
     if (
       !authorization ||
       authorization?.split(' ')[0] !== 'Bearer' ||
@@ -109,8 +101,6 @@ export class AuthController {
     }
 
     const refreshRes = await this.authService.refreshToken(refresh_token);
-
-    // console.log('refreshRes: ', refreshRes);
 
     if (!refreshRes || !refreshRes.access_token || !refreshRes.refresh_token) {
       throw new InternalServerErrorException('Failed to refresh!');

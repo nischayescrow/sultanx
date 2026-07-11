@@ -46,6 +46,7 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
 
 @Injectable()
 export class UserService {
@@ -181,18 +182,14 @@ export class UserService {
         return null;
       }
 
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        findUser.level,
-      );
+      const [currLevel, playerRankData] = await Promise.all([
+        this.playerLevelService.getPlayerLevelInfo(findUser.level),
+        this.playerRankService.findByRank(findUser.rank, userLang),
+      ]);
 
       const xpFillImage_Percentage =
         (findUser.totalXp - currLevel.requiredXp) /
         (findUser.levelTarget - currLevel.requiredXp);
-
-      const playerRankData = await this.playerRankService.findByRank(
-        findUser.rank,
-        userLang,
-      );
 
       data = {
         id: String(findUser._id),
@@ -249,7 +246,7 @@ export class UserService {
       const findUser = await this.findByIdFullDoc(userId, true, lang);
 
       const userInventory = await this.playerInvService.findByUserIdFullDoc(
-        String(findUser._id),
+        String(userId),
         lang,
         {
           eqpAvatarFrame: 1,
@@ -258,8 +255,6 @@ export class UserService {
           eqpBadges: 1,
         },
       );
-
-      console.log('userInventory: ', userInventory);
 
       return {
         id: String(findUser._id),
@@ -344,14 +339,10 @@ export class UserService {
         String(findUser._id),
       );
 
-      const playerRankData = await this.playerRankService.findByRank(
-        findUser.rank,
-        userLang,
-      );
-
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        findUser.level,
-      );
+      const [playerRankData, currLevel] = await Promise.all([
+        this.playerRankService.findByRank(findUser.rank, userLang),
+        this.playerLevelService.getPlayerLevelInfo(findUser.level),
+      ]);
 
       const xpFillImage_Percentage =
         (findUser.totalXp - currLevel.requiredXp) /
@@ -389,14 +380,15 @@ export class UserService {
         page = 1;
       }
 
-      const userLang = await this.gameSettingService.getUserLang(user_id);
-
-      const findUsers = await this.userRepo.search(user_id, text, limit, page, {
-        _id: 1,
-        firstName: 1,
-        avatarId: 1,
-        picture: 1,
-      });
+      const [userLang, findUsers] = await Promise.all([
+        this.gameSettingService.getUserLang(user_id),
+        this.userRepo.search(user_id, text, limit, page, {
+          _id: 1,
+          firstName: 1,
+          avatarId: 1,
+          picture: 1,
+        }),
+      ]);
 
       if (!findUsers.data || findUsers.data.length < 1) {
         return { data: [], total: 0, page, limit };
@@ -408,8 +400,6 @@ export class UserService {
             await this.getUserWithEqpInventory(String(usr._id), userLang),
         ),
       );
-
-      console.log('data: ', data);
 
       return {
         data,
@@ -435,24 +425,22 @@ export class UserService {
         createUserDto.password = await bcrypt.hash(createUserDto.password, 10);
       }
 
-      createUserDto.accStatus = UserAccStatus.ACTIVE;
-
       const created = await this.userRepo.create(createUserDto);
 
       await Promise.all([
         // create user default Game settings
         await this.gameSettingService.create(created.id, DefaultGameSetting),
 
-        // create user default leaderboards ==> need optimization
+        // create user default leaderboards
         await this.leaderBoardService.createUserLeaderBoards(created.id),
 
-        // create user default daily-reward-progress ==> need optimization
+        // create user default daily-reward-progress
         await this.rewardProgressService.create({ userId: created.id }),
 
-        //Create user deafult achievement progress ==> need optimization
+        //Create user deafult achievement progress
         await this.achmtProgressService.createUserAchievements(created.id),
 
-        //create player default inventory ==> optimized
+        //create player default inventory
         await this.playerInvService.create(created.id),
       ]);
 
@@ -481,8 +469,10 @@ export class UserService {
       }
 
       //remove data from redis
-      await this.redisService.delPattern(`userData:${id}:*`);
-      await this.redisService.delPattern(`userData:${id}:full:*`);
+      await Promise.all([
+        this.redisService.delPattern(`userData:${id}:*`),
+        this.redisService.delPattern(`userData:${id}:full:*`),
+      ]);
 
       // Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
@@ -501,24 +491,20 @@ export class UserService {
     }
   }
 
-  async updateUserProfile(id: string, updateUserDto: UpdateUserDto) {
+  async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
     try {
       const userLang = await this.gameSettingService.getUserLang(id);
 
       let updated = await this.updateById(id, updateUserDto);
 
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        updated.level,
-      );
+      const [currLevel, playerRankData] = await Promise.all([
+        this.playerLevelService.getPlayerLevelInfo(updated.level),
+        this.playerRankService.findByRank(updated.rank, userLang),
+      ]);
 
       const xpFillImage_Percentage =
         (updated.totalXp - currLevel.requiredXp) /
-        ((updated.levelTarget as number) - currLevel.requiredXp);
-
-      const playerRankData = await this.playerRankService.findByRank(
-        updated.rank,
-        userLang,
-      );
+        (updated.levelTarget - currLevel.requiredXp);
 
       let data: UserDocType = {
         id: String(updated._id),
@@ -530,7 +516,7 @@ export class UserService {
         totalTickets: updated.totalTickets,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
-        rank_text: playerRankData.displayName as string,
+        rank_text: playerRankData?.displayName as string,
         rank_id: updated.rank,
         level: updated.level,
         level_target: updated.levelTarget,
@@ -552,13 +538,9 @@ export class UserService {
 
   async deleteById(id: string) {
     try {
-      const findUser = await this.findByIdFullDoc(id, true, undefined, {
-        _id: 1,
-      });
-
       //created delete account request
       await this.delAccReqService.create({
-        userId: String(findUser._id),
+        userId: String(id),
         requestedAt: new Date(Date.now()),
         // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         deleteAt: new Date(Date.now() + 2 * 60 * 1000),
@@ -577,7 +559,6 @@ export class UserService {
   async deleteUserAllData(user_id: string) {
     try {
       // User data must be deleted from All Modules:
-
       await Promise.all([
         // achievement-progress
         this.achmtProgressService.deleteByUserId(user_id),
@@ -636,8 +617,10 @@ export class UserService {
       ]);
 
       //remove data from redis
-      await this.redisService.delPattern(`userData:${user_id}:*`);
-      await this.redisService.delPattern(`userData:${user_id}:full:*`);
+      await Promise.all([
+        this.redisService.delPattern(`userData:${user_id}:*`),
+        this.redisService.delPattern(`userData:${user_id}:full:*`),
+      ]);
 
       console.log('========> User all data deleted successfully!!<========');
 
@@ -649,19 +632,26 @@ export class UserService {
   }
 
   async getUserLiveStatus(user_id: string) {
-    const user = await this.findByIdFullDoc(user_id, true, undefined, {
-      liveStatus: 1,
-    });
+    try {
+      if (!isObjectIdOrHexString(user_id)) {
+        throw new BadRequestException('Invalid user id!');
+      }
 
-    const socket = await this.redisService.hget(
-      `sessions:${user._id}`,
-      'socket_id',
-    );
+      const [findUser, socketId] = await Promise.all([
+        this.findByIdFullDoc(user_id, true, undefined, {
+          liveStatus: 1,
+        }),
+        this.redisService.hget(`sessions:${user_id}`, 'socket_id'),
+      ]);
 
-    return {
-      socket_id: socket,
-      live_status: user.liveStatus,
-    };
+      return {
+        socket_id: socketId,
+        live_status: findUser.liveStatus,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async broadcastUserStatus(server: Server, user_id: string) {
@@ -678,20 +668,11 @@ export class UserService {
     if (getAllFriends && getAllFriends.length > 0) {
       await Promise.all(
         getAllFriends.map(async (frn) => {
-          if (
-            (await this.getUserLiveStatus(frn)).live_status ===
-            UserLiveStatus.ONLINE
-          ) {
-            const socket = await this.redisService.hget(
-              `sessions:${frn}`,
-              'socket_id',
-            );
-
-            if (socket) {
-              server.to(socket).emit('message', {
-                message: `${findUser.firstName} is Online.`,
-              });
-            }
+          const { live_status, socket_id } = await this.getUserLiveStatus(frn);
+          if (live_status === UserLiveStatus.ONLINE && socket_id) {
+            server.to(socket_id).emit('message', {
+              message: `${findUser.firstName} is Online.`,
+            });
           }
         }),
       );
@@ -700,20 +681,17 @@ export class UserService {
 
   async getUserFcmToken(id: string): Promise<string | null> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
-
-      if (!isObjectId) {
+      if (!isObjectIdOrHexString(id)) {
         throw new BadRequestException('Invalid user id!');
       }
 
       const findUser = await this.userRepo.findById(id);
 
-      // console.log('findUser-findById', findUser);
-
       if (!findUser) {
         throw new NotFoundException('User do not found!');
       }
-      return findUser.fcmToken;
+
+      return findUser.fcmToken ?? null;
     } catch (error) {
       console.log(error);
       throw error;
@@ -722,13 +700,9 @@ export class UserService {
 
   async findAllFcmToken(): Promise<{ data: string[] }> {
     try {
-      const findUsers = await this.userRepo.findAll();
+      const findUserTockens = await this.findAll({ fcmToken: 1 });
 
-      const tokens = findUsers
-        .filter((usr) => usr.fcmToken)
-        .map((usr) => usr.fcmToken);
-
-      return { data: tokens };
+      return { data: findUserTockens.map((usr) => usr.fcmToken) };
     } catch (error) {
       console.log(error);
       throw error;

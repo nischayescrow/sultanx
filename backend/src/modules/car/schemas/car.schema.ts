@@ -3,7 +3,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
 export enum CarStatus {
-  NOTCTIVE = 0,
+  NOTACTIVE = 0,
   ACTIVE = 1,
   DELETED = 2,
 }

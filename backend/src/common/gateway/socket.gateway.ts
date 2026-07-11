@@ -238,82 +238,82 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   //<=================== Friend request Events ===================>
-  @SubscribeMessage('user:status')
-  async getUserLiveStatus(client: Socket, payload: { users: string[] }) {
-    try {
-      if (!this.server) {
-        throw new InternalServerErrorException(
-          'Socket io server not running!!',
-        );
-      }
+  // @SubscribeMessage('user:status')
+  // async getUserLiveStatus(client: Socket, payload: { users: string[] }) {
+  //   try {
+  //     if (!this.server) {
+  //       throw new InternalServerErrorException(
+  //         'Socket io server not running!!',
+  //       );
+  //     }
 
-      if (!payload || !payload.users || payload.users.length === 0) {
-        client.emit('message', {
-          status: 400,
-          message: 'Users ids do not received!',
-        });
-      }
+  //     if (!payload || !payload.users || payload.users.length === 0) {
+  //       client.emit('message', {
+  //         status: 400,
+  //         message: 'Users ids do not received!',
+  //       });
+  //     }
 
-      const response: { user_id: string; live_status: UserLiveStatus }[] = [];
+  //     const response: { user_id: string; live_status: UserLiveStatus }[] = [];
 
-      await Promise.all(
-        payload.users.map(async (usr) => {
-          const getUserLiveStatusData =
-            await this.userService.getUserLiveStatus(usr);
+  //     await Promise.all(
+  //       payload.users.map(async (usr) => {
+  //         const getUserLiveStatusData =
+  //           await this.userService.getUserLiveStatus(usr);
 
-          if (
-            getUserLiveStatusData.live_status &&
-            getUserLiveStatusData.socket_id
-          ) {
-            const sockets = await client.nsp.fetchSockets();
-            const isConnected = sockets.some(
-              (s) => s.id === getUserLiveStatusData.socket_id,
-            );
+  //         if (
+  //           getUserLiveStatusData.live_status &&
+  //           getUserLiveStatusData.socket_id
+  //         ) {
+  //           const sockets = await client.nsp.fetchSockets();
+  //           const isConnected = sockets.some(
+  //             (s) => s.id === getUserLiveStatusData.socket_id,
+  //           );
 
-            // console.log('isConnected: ', isConnected);
+  //           // console.log('isConnected: ', isConnected);
 
-            if (!isConnected) {
-              // update user live_status
-              await this.userService.updateById(usr, {
-                liveStatus: UserLiveStatus.OFFLINE,
-              });
+  //           if (!isConnected) {
+  //             // update user live_status
+  //             await this.userService.updateById(usr, {
+  //               liveStatus: UserLiveStatus.OFFLINE,
+  //             });
 
-              //Clear Redis:userData
-              await this.redisService.hdel(
-                `sessions:${usr}`,
-                'socket_id',
-                'socketStatus',
-                'lastSeen',
-              );
+  //             //Clear Redis:userData
+  //             await this.redisService.hdel(
+  //               `sessions:${usr}`,
+  //               'socket_id',
+  //               'socketStatus',
+  //               'lastSeen',
+  //             );
 
-              response.push({
-                user_id: usr,
-                live_status: UserLiveStatus.OFFLINE,
-              });
-            } else {
-              response.push({
-                user_id: usr,
-                live_status: getUserLiveStatusData.live_status,
-              });
-            }
-          } else {
-            response.push({
-              user_id: usr,
-              live_status: UserLiveStatus.OFFLINE,
-            });
-          }
-        }),
-      );
+  //             response.push({
+  //               user_id: usr,
+  //               live_status: UserLiveStatus.OFFLINE,
+  //             });
+  //           } else {
+  //             response.push({
+  //               user_id: usr,
+  //               live_status: getUserLiveStatusData.live_status,
+  //             });
+  //           }
+  //         } else {
+  //           response.push({
+  //             user_id: usr,
+  //             live_status: UserLiveStatus.OFFLINE,
+  //           });
+  //         }
+  //       }),
+  //     );
 
-      client.emit('user:status:response', { data: response });
-    } catch (error: any) {
-      console.log(error);
-      client.emit('message', {
-        status: 500,
-        message: error.message,
-      });
-    }
+  //     client.emit('user:status:response', { data: response });
+  //   } catch (error: any) {
+  //     console.log(error);
+  //     client.emit('message', {
+  //       status: 500,
+  //       message: error.message,
+  //     });
+  //   }
 
-    return { ok: true };
-  }
+  //   return { ok: true };
+  // }
 }
