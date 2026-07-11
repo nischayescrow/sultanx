@@ -20,6 +20,7 @@ import {
 import {
   AuthType,
   UserAccStatus,
+  UserDocument,
   UserLiveStatus,
 } from '../user/schemas/user.schema';
 import { EmailLoginDto } from './dto/emailLogin.dto';
@@ -234,137 +235,156 @@ export class AuthService {
     }
   }
 
-  async singupWithGoogle(authCode: string) {
-    try {
-      // Login with GOOGLE with id_token
-      // const client = new OAuth2Client();
-      // const token = await client.verifyIdToken({
-      //   idToken: id_token,
-      //   audience: process.env.GOOGLE_CLIENT_ID!,
-      // });
-      // const payload = token.getPayload();
-      // console.log('GoogleUserData: ', payload);
-      // return { ok: true };
+  // async singupWithGoogle(authCode: string) {
+  //   try {
+  //     // Login with GOOGLE with id_token
+  //     // const client = new OAuth2Client();
+  //     // const token = await client.verifyIdToken({
+  //     //   idToken: id_token,
+  //     //   audience: process.env.GOOGLE_CLIENT_ID!,
+  //     // });
+  //     // const payload = token.getPayload();
+  //     // console.log('GoogleUserData: ', payload);
+  //     // return { ok: true };
 
-      const userData = await this.getUserDataGoogle(authCode);
+  //     const userData = await this.getUserDataGoogle(authCode);
 
-      let findUser = await this.userService.findByAuthId(userData.id);
+  //     let findUser = await this.userService.findByAuthId(userData.id);
 
-      if (findUser) {
-        throw new BadRequestException('User is already registered!');
-      }
+  //     if (findUser) {
+  //       throw new BadRequestException('User is already registered!');
+  //     }
 
-      // Create user
-      const created = await this.userService.create({
-        authType: AuthType.GOOGLE,
-        authId: userData.id,
-        firstName: userData.first_name,
-        lastName: userData.last_name,
-        picture: userData.picture,
-      });
+  //     // Create user
+  //     const created = await this.userService.create({
+  //       authType: AuthType.GOOGLE,
+  //       authId: userData.id,
+  //       firstName: userData.first_name,
+  //       lastName: userData.last_name,
+  //       picture: userData.picture,
+  //     });
 
-      const playerRankData = await this.playerRankService.findByRank(
-        created.rank,
-        Language.ENGLISH,
-      );
+  //     const playerRankData = await this.playerRankService.findByRank(
+  //       created.rank,
+  //       Language.ENGLISH,
+  //     );
 
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        created.level,
-      );
+  //     const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+  //       created.level,
+  //     );
 
-      const xpFillImage_Percentage =
-        (created.totalXp - currLevel.requiredXp) /
-        (created.levelTarget - currLevel.requiredXp);
+  //     const xpFillImage_Percentage =
+  //       (created.totalXp - currLevel.requiredXp) /
+  //       (created.levelTarget - currLevel.requiredXp);
 
-      const { access_token, refresh_token } = await this.createSession(
-        created.id,
-      );
+  //     const { access_token, refresh_token } = await this.createSession(
+  //       created.id,
+  //     );
 
-      let data: UserDocType = {
-        id: created.id,
-        first_name: created.firstName,
-        last_name: created.lastName,
-        picture: created.picture,
-        avatar_id: created.avatarId,
-        totalCoins: created.totalCoins,
-        totalTickets: created.totalTickets,
-        totalXp: created.totalXp,
-        totalDriftScore: created.totalDriftScore,
-        rank_text: playerRankData.displayName as string,
-        rank_id: created.rank,
-        level: created.level,
-        level_target: created.levelTarget,
-        currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
-        tutorial_progress: created.tutorialProgress,
-        live_status: created.liveStatus,
-      };
+  //     let data: UserDocType = {
+  //       id: created.id,
+  //       first_name: created.firstName,
+  //       last_name: created.lastName,
+  //       picture: created.picture,
+  //       avatar_id: created.avatarId,
+  //       totalCoins: created.totalCoins,
+  //       totalTickets: created.totalTickets,
+  //       totalXp: created.totalXp,
+  //       totalDriftScore: created.totalDriftScore,
+  //       rank_text: playerRankData.displayName as string,
+  //       rank_id: created.rank,
+  //       level: created.level,
+  //       level_target: created.levelTarget,
+  //       currentBase_XP: currLevel.requiredXp,
+  //       xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
+  //       tutorial_progress: created.tutorialProgress,
+  //       live_status: created.liveStatus,
+  //     };
 
-      return {
-        message: 'You have logged in successfully',
-        data,
-        access_token,
-        refresh_token,
-      };
-    } catch (error) {
-      console.log('error: ', error);
-      throw error;
-    }
-  }
+  //     return {
+  //       message: 'You have logged in successfully',
+  //       data,
+  //       access_token,
+  //       refresh_token,
+  //     };
+  //   } catch (error) {
+  //     console.log('error: ', error);
+  //     throw error;
+  //   }
+  // }
 
   async loginWithGoogle(authCode: string): Promise<LoginUserRes | any> {
     try {
-      // Login with GOOGLE with id_token
-      // const client = new OAuth2Client();
-      // const token = await client.verifyIdToken({
-      //   idToken: id_token,
-      //   audience: process.env.GOOGLE_CLIENT_ID!,
-      // });
-      // const payload = token.getPayload();
-      // console.log('GoogleUserData: ', payload);
-      // return { ok: true };
+      let newUser: UserDocument = {} as UserDocument;
+      let newUserRankText: string = '';
 
       const userData = await this.getUserDataGoogle(authCode);
 
-      // console.log('userData: ', userData);
-
       const findUser = await this.userService.findByAuthId(userData.id);
 
-      // console.log('findUser: ', findUser);
-
       if (!findUser) {
-        return await this.singupWithGoogle(authCode);
+        // return await this.singupWithGoogle(authCode);
+
+        // Create user
+        newUser = await this.userService.create({
+          authType: AuthType.GOOGLE,
+          authId: userData.id,
+          firstName: userData.first_name,
+          lastName: userData.last_name,
+          picture: userData.picture,
+        });
+
+        const playerRankData = await this.playerRankService.findByRank(
+          newUser.rank,
+          Language.ENGLISH,
+        );
+
+        newUserRankText = playerRankData.displayName as string;
+      } else {
+        if (findUser.accStatus !== UserAccStatus.ACTIVE) {
+          throw new BadRequestException('User account is not active!');
+        }
+
+        //check it user has account deletion request
+        await this.getUserAccDelReq(String(findUser._id));
       }
 
-      if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-        throw new BadRequestException('User account is not active!');
+      if (!findUser && !newUser) {
+        throw new InternalServerErrorException(
+          'Something went wrong in signup!',
+        );
       }
-
-      //check it user has account deletion request
-      await this.getUserAccDelReq(String(findUser._id));
 
       const { access_token, refresh_token } = await this.createSession(
-        String(findUser._id),
+        findUser ? String(findUser._id) : newUser.id,
       );
 
       let data: UserDocType = {
-        id: String(findUser._id),
-        first_name: findUser.firstName,
-        last_name: findUser.lastName,
-        picture: findUser.picture,
-        avatar_id: findUser.avatarId,
-        totalCoins: findUser.totalCoins,
-        totalTickets: findUser.totalTickets,
-        totalXp: findUser.totalXp,
-        totalDriftScore: findUser.totalDriftScore,
-        rank_text: findUser.rankText,
-        rank_id: findUser.rank,
-        level: findUser.level,
-        level_target: findUser.levelTarget,
-        currentBase_XP: findUser.currentBaseXP,
-        xpFillImage_Percentage: findUser.xpFillImagePercentage,
-        tutorial_progress: findUser.tutorialProgress,
-        live_status: findUser.liveStatus,
+        id: findUser ? String(findUser._id) : newUser.id,
+        first_name: findUser ? findUser.firstName : newUser.firstName,
+        last_name: findUser ? findUser.lastName : newUser.lastName,
+        picture: findUser ? findUser.picture : newUser.picture,
+        avatar_id: findUser ? findUser.avatarId : newUser.avatarId,
+        totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
+        totalTickets: findUser
+          ? findUser.totalTickets
+          : newUser.totalDriftScore,
+        totalXp: findUser ? findUser.totalXp : newUser.totalXp,
+        totalDriftScore: findUser
+          ? findUser.totalDriftScore
+          : newUser.totalDriftScore,
+        rank_text: findUser ? findUser.rankText : newUserRankText,
+        rank_id: findUser ? findUser.rank : newUser.rank,
+        level: findUser ? findUser.level : newUser.level,
+        level_target: findUser ? findUser.levelTarget : newUser.levelTarget,
+        currentBase_XP: findUser
+          ? findUser.currentBaseXP
+          : Number(process.env.LEVEL_BASE_XP!),
+        xpFillImage_Percentage: findUser ? findUser.xpFillImagePercentage : 0,
+        tutorial_progress: findUser
+          ? findUser.tutorialProgress
+          : newUser.tutorialProgress,
+        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
       };
 
       return {

@@ -11,8 +11,6 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import type { Request } from 'express';
-import { EmailLoginDto } from './dto/emailLogin.dto';
-import { EmailSignupDto } from './dto/emailSignup.dto';
 import { FacebookLoginDto } from './dto/facebookLogin.dto';
 import { GuestLoginDto } from './dto/guestLogin.dto';
 
@@ -30,8 +28,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async loginWithGoogle(@Req() req: Request) {
     const authCode = req.headers.authorization;
-
-    // console.log('authCode: ', authCode);
 
     if (!authCode) {
       throw new UnauthorizedException('Unauthorized request!');
