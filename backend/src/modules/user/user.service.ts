@@ -452,10 +452,6 @@ export class UserService {
     updateUserDto: UpdateUserDto,
   ): Promise<UserDocument> {
     try {
-      if (updateUserDto.password) {
-        updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
-      }
-
       let updated = await this.userRepo.update(id, updateUserDto);
 
       if (!updated) {

@@ -1,4 +1,4 @@
-import { AuthType } from '@/modules/user/schemas/user.schema';
+import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import {
   IsEmail,
   IsEnum,

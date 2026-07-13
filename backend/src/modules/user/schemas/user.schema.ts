@@ -1,3 +1,4 @@
+import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -12,13 +13,6 @@ export enum UserLiveStatus {
   ONLINE = 1,
   IN_GAME = 2,
   IN_PRIVATE_ROOM = 3,
-}
-
-export enum AuthType {
-  GOOGLE = 0,
-  FACEBOOK = 1,
-  EMAIL = 2,
-  GUEST = 3,
 }
 
 export enum PlayerRankNo {

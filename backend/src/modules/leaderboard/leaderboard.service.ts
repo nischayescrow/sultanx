@@ -135,7 +135,7 @@ export class LeaderboardService {
           (lb) => !existingKeys.has(`${lb.gameMode ?? 'global'}-${lb.period}`),
         );
 
-      console.log('leaderboards: ', JSON.stringify(leaderboards, null, 2));
+      // console.log('leaderboards: ', JSON.stringify(leaderboards, null, 2));
 
       await this.leaderboardRepo.createMany(leaderboards);
     } catch (error) {

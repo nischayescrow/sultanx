@@ -8,12 +8,12 @@ import {
   Max,
 } from 'class-validator';
 import {
-  AuthType,
   PlayerRankNo,
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
 import { PartialType } from '@nestjs/mapped-types';
+import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 
 export class CreateUserDto {
   @IsNotEmpty()

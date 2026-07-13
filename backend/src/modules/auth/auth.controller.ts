@@ -12,6 +12,7 @@ import {
 import { AuthService } from './auth.service';
 import type { Request } from 'express';
 import { GuestLoginDto } from './dto/guestLogin.dto';
+import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -23,16 +24,39 @@ export class AuthController {
   //   return this.authService.singupWithEmail(emailSignupDto);
   // }
 
-  @Get('login/google')
+  // @Get('login/google')
+  // @HttpCode(HttpStatus.OK)
+  // async loginWithGoogle(@Req() req: Request) {
+  //   const authorization = req.headers.authorization;
+  //   const authCode = authorization?.split(' ')[1];
+
+  //   console.log('GoogleauthCode: ', authCode);
+
+  //   if (
+  //     !authorization ||
+  //     authorization?.split(' ')[0] !== 'Bearer' ||
+  //     !authCode
+  //   ) {
+  //     throw new UnauthorizedException();
+  //   }
+
+  //   const loginRes = await this.authService.loginWithGoogle(authCode);
+
+  //   if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+  //     throw new InternalServerErrorException('Failed to login!');
+  //   }
+
+  //   return loginRes;
+  // }
+
+  @Post('login/google')
   @HttpCode(HttpStatus.OK)
-  async loginWithGoogle(@Req() req: Request) {
-    const authCode = req.headers.authorization;
+  async loginWithEmail(@Body() googleLoginDto: { access_token: string }) {
+    console.log('googleLoginDto: ', googleLoginDto);
 
-    if (!authCode) {
-      throw new UnauthorizedException('Unauthorized request!');
-    }
-
-    const loginRes = await this.authService.loginWithGoogle(authCode);
+    const loginRes = await this.authService.loginWithGoogle(
+      googleLoginDto.access_token,
+    );
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login!');
@@ -55,24 +79,24 @@ export class AuthController {
   //   return loginRes;
   // }
 
-  @Post('login/facebook')
-  @HttpCode(HttpStatus.OK)
-  async loginWithFacebook(@Req() req: Request) {
-    const authorization = req.headers.authorization;
-    const access_token = authorization?.split(' ')[1];
+  // @Post('login/facebook')
+  // @HttpCode(HttpStatus.OK)
+  // async loginWithFacebook(@Req() req: Request) {
+  //   const authorization = req.headers.authorization;
+  //   const access_token = authorization?.split(' ')[1];
 
-    if (!access_token) {
-      throw new UnauthorizedException('Unauthorized request!');
-    }
+  //   if (!access_token) {
+  //     throw new UnauthorizedException('Unauthorized request!');
+  //   }
 
-    const loginRes = await this.authService.loginWithFacebook(access_token);
+  //   const loginRes = await this.authService.loginWithFacebook(access_token);
 
-    if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
-      throw new InternalServerErrorException('Failed to login with facebook!');
-    }
+  //   if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+  //     throw new InternalServerErrorException('Failed to login with facebook!');
+  //   }
 
-    return loginRes;
-  }
+  //   return loginRes;
+  // }
 
   @Post('login/guest')
   @HttpCode(HttpStatus.OK)
@@ -84,6 +108,12 @@ export class AuthController {
     }
 
     return loginRes;
+  }
+
+  @Post('link/provider')
+  @HttpCode(HttpStatus.OK)
+  async linkAuthProvider(@Body() linkAuthProviderDto: LinkAuthProviderDto) {
+    return this.authService.linkAuthProvider(linkAuthProviderDto);
   }
 
   @Get('refresh')
