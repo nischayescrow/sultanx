@@ -89,7 +89,7 @@ export class FeedbackQuestionService {
         };
       } else {
         const data: FeedbackQueResDoc[] = await Promise.all(
-          findQuestion.data.map(async (que) => {
+          findQuestion.data.map((que) => {
             let Options: Record<number, string> = {};
 
             if (que.options) {

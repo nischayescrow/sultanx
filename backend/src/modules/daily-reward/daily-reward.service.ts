@@ -343,13 +343,11 @@ export class DailyRewardService {
         );
       }
 
-      // console.log('updateDailyRewardDto: ', updateDailyRewardDto);
-
-      await this.dailyRewardRepo.update(id, payload);
-
-      //remove data from redis
-      await this.redisService.delPattern('dailyRewardData:*');
-      await this.redisService.delPattern('getDailyReward:user:*');
+      await Promise.all([
+        this.dailyRewardRepo.update(id, payload),
+        this.redisService.delPattern('dailyRewardData:*'),
+        this.redisService.delPattern('getDailyReward:user:*'),
+      ]);
 
       return {
         status: true,

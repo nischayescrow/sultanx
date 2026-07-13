@@ -57,6 +57,7 @@ export class RecentPlayerService {
       } else {
         const fetchPlayers = await this.recentPlayerRepo.findAllRecentPlayers(
           user_id,
+          false,
           projection,
         );
 
@@ -167,14 +168,14 @@ export class RecentPlayerService {
         recentPlayerId: 1,
       });
 
-      await this.recentPlayerRepo.delete(String(findDoc._id));
-
-      //Remove data from redis
-      await this.redisService.del(`recentPlayerData:${id}`);
-      await this.redisService.del(`recentPlayersData:user:${findDoc.userId}`);
-      await this.redisService.del(
-        `recentPlayersData:user:${findDoc.recentPlayerId}`,
-      );
+      await Promise.all([
+        this.recentPlayerRepo.delete(String(findDoc._id)),
+        this.redisService.del(`recentPlayerData:${id}`),
+        this.redisService.del(`recentPlayersData:user:${findDoc.userId}`),
+        this.redisService.del(
+          `recentPlayersData:user:${findDoc.recentPlayerId}`,
+        ),
+      ]);
 
       return {
         message: 'Recent player deleted successfully',
@@ -187,7 +188,12 @@ export class RecentPlayerService {
 
   async deleteByUserId(user_id: string) {
     try {
-      await this.recentPlayerRepo.deleteByUserId(user_id);
+      const getAllRecentPlayers =
+        await this.recentPlayerRepo.findAllRecentPlayers(user_id, true);
+
+      await Promise.all(
+        getAllRecentPlayers.map((pl) => this.deleteById(String(pl._id))),
+      );
 
       return { status: true };
     } catch (error) {
@@ -259,10 +265,12 @@ export class RecentPlayerService {
       });
 
       //remove data from redis
-      await this.redisService.del(`recentPlayersData:user:${userId}`);
-      await this.redisService.del(
-        `recentPlayersData:user:${createRecentPlayerDto.recentPlayerId}`,
-      );
+      await Promise.all([
+        this.redisService.del(`recentPlayersData:user:${userId}`),
+        this.redisService.del(
+          `recentPlayersData:user:${createRecentPlayerDto.recentPlayerId}`,
+        ),
+      ]);
 
       return {
         status: true,
@@ -299,14 +307,15 @@ export class RecentPlayerService {
     try {
       const findDoc = await this.findById(id, { userId: 1, recentPlayerId: 1 });
 
-      await this.recentPlayerRepo.update(id, updateRecentPlayerDto);
-
       //Remove data from redis
-      await this.redisService.del(`recentPlayerData:${id}`);
-      await this.redisService.del(`recentPlayersData:user:${findDoc.userId}`);
-      await this.redisService.del(
-        `recentPlayersData:user:${findDoc.recentPlayerId}`,
-      );
+      await Promise.all([
+        this.recentPlayerRepo.update(id, updateRecentPlayerDto),
+        this.redisService.del(`recentPlayerData:${id}`),
+        this.redisService.del(`recentPlayersData:user:${findDoc.userId}`),
+        this.redisService.del(
+          `recentPlayersData:user:${findDoc.recentPlayerId}`,
+        ),
+      ]);
 
       return {
         message: 'Recent player updated successfully',

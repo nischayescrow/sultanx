@@ -128,13 +128,11 @@ export class RewardProgressService {
       );
 
       // Remove data from redis
-      await this.redisService.del(`dailyRewardProgressData:${id}`);
-      await this.redisService.del(
-        `dailyRewardProgressData:user:${updated.userId}`,
-      );
-      await this.redisService.delPattern(
-        `getDailyReward:user:${updated.userId}:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`dailyRewardProgressData:${id}`),
+        this.redisService.del(`dailyRewardProgressData:user:${updated.userId}`),
+        this.redisService.delPattern(`getDailyReward:user:${updated.userId}:*`),
+      ]);
 
       return updated;
     } catch (error) {
@@ -148,13 +146,11 @@ export class RewardProgressService {
       const deleted = await this.rewardProgressRepo.delete(id);
 
       // Remove data from redis
-      await this.redisService.del(`dailyRewardProgressData:${id}`);
-      await this.redisService.del(
-        `dailyRewardProgressData:user:${deleted.userId}`,
-      );
-      await this.redisService.delPattern(
-        `getDailyReward:user:${deleted.userId}:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`dailyRewardProgressData:${id}`),
+        this.redisService.del(`dailyRewardProgressData:user:${deleted.userId}`),
+        this.redisService.delPattern(`getDailyReward:user:${deleted.userId}:*`),
+      ]);
 
       return {
         message: 'Reward progress document deleted successfully',
@@ -218,12 +214,10 @@ export class RewardProgressService {
 
       //if cycle ended then update cycle itself
       if (CurrentTime.getTime() > activeCycEndDate.getTime()) {
-        const currentFullCycle = await this.dailyRewardService.findByIdFullDoc(
-          activeRewardCycle.data._id,
-        );
-
-        const nextRewardCycles = await this.dailyRewardService.getNextCycle();
-        console.log('nextRewardCycles: ', nextRewardCycles);
+        const [currentFullCycle, nextRewardCycles] = await Promise.all([
+          this.dailyRewardService.findByIdFullDoc(activeRewardCycle.data._id),
+          this.dailyRewardService.getNextCycle(),
+        ]);
 
         if (nextRewardCycles === null) {
           const noOfDays = currentFullCycle.rewards.length;
@@ -294,8 +288,10 @@ export class RewardProgressService {
       );
 
       //remove data from redis
-      await this.redisService.delPattern('dailyRewardData:*');
-      await this.redisService.delPattern('getDailyReward:user:*');
+      await Promise.all([
+        this.redisService.delPattern('dailyRewardData:*'),
+        this.redisService.delPattern('getDailyReward:user:*'),
+      ]);
     } catch (error) {
       console.log(error);
       throw error;

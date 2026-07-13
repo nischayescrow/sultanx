@@ -17,10 +17,9 @@ import {
 } from './types/daily-reward.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
-import { LocalizedTextType } from '../localization/types/localized.type';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
-import { AssetType, CurrencyType } from '../assetData/schemas/assetData.schema';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
 
@@ -256,9 +255,9 @@ export class UserDailyRewardService {
 
       //Fetching rewards data
       const docData = await Promise.all(
-        getRewardIds.map(async (rwdId) => {
-          return await this.gameDataService.getGameAndAssetFullDoc(rwdId);
-        }),
+        getRewardIds.map((rwdId) =>
+          this.gameDataService.getGameAndAssetFullDoc(rwdId),
+        ),
       );
 
       //giving rewards to User
@@ -298,6 +297,7 @@ export class UserDailyRewardService {
             await this.rewardProgressService.updateById(
               String(userProgress.data._id),
               {
+                lastClaimedAt: new Date(Date.now()),
                 bumperRewardClaimed: true,
               },
             );
@@ -336,9 +336,9 @@ export class UserDailyRewardService {
     }
 
     await Promise.all(
-      findUsers.map(async (usr) => {
-        await this.rewardProgressService.create({ userId: String(usr._id) });
-      }),
+      findUsers.map((usr) =>
+        this.rewardProgressService.create({ userId: String(usr._id) }),
+      ),
     );
 
     return { ok: true };

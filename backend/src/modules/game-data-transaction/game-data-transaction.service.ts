@@ -154,17 +154,17 @@ export class GameDataTrxnService {
       );
 
       //remove data from redis
-      await this.redisService.del(`gameDataTrxn:${id}`);
-      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
-      await this.redisService.del(
-        `playerInventoryData:user:mongo:${updated.userId}`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:full:${updated.userId}:*`,
-      );
-      await this.redisService.del(
-        `playerInventoryData:user:${updated.userId}:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`gameDataTrxn:${id}`),
+        this.redisService.del(`playerInventoryData:${findInvetory._id}`),
+        this.redisService.del(
+          `playerInventoryData:user:mongo:${updated.userId}`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:full:${updated.userId}:*`,
+        ),
+        this.redisService.del(`playerInventoryData:user:${updated.userId}:*`),
+      ]);
 
       return updated;
     } catch (error) {
@@ -177,25 +177,25 @@ export class GameDataTrxnService {
     try {
       const findTrnx = await this.findById(id, { userId: 1 });
 
-      const deleted = await this.gameDataTrxnRepo.delete(id);
-
-      const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
-        String(findTrnx.userId),
-        { _id: 1 },
-      );
+      const [deleted, findInvetory] = await Promise.all([
+        this.gameDataTrxnRepo.delete(id),
+        this.playerInvService.findByUserIdMongoDoc(String(findTrnx.userId), {
+          _id: 1,
+        }),
+      ]);
 
       //remove data from redis
-      await this.redisService.del(`gameDataTrxn:${id}`);
-      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
-      await this.redisService.del(
-        `playerInventoryData:user:mongo:${findTrnx.userId}`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:full:${findTrnx.userId}:*`,
-      );
-      await this.redisService.del(
-        `playerInventoryData:user:${findTrnx.userId}:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`gameDataTrxn:${id}`),
+        this.redisService.del(`playerInventoryData:${findInvetory._id}`),
+        this.redisService.del(
+          `playerInventoryData:user:mongo:${findTrnx.userId}`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:full:${findTrnx.userId}:*`,
+        ),
+        this.redisService.del(`playerInventoryData:user:${findTrnx.userId}:*`),
+      ]);
 
       return deleted;
     } catch (error) {

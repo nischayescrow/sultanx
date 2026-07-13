@@ -308,8 +308,6 @@ export class LevelProgressService {
       findPlayerNewLevel.level + 1,
     );
 
-    // console.log(`findPlayerNextLevel: `, findPlayerNextLevel);
-
     return await this.userService.updateById(String(findUser._id), {
       level: findPlayerNewLevel.level,
       levelTarget: findPlayerNextLevel.requiredXp,

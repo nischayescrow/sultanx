@@ -243,18 +243,15 @@ export class UserService {
         20: this.localService.translateByI18('common.NO_BADGE', lang),
       };
 
-      const findUser = await this.findByIdFullDoc(userId, true, lang);
-
-      const userInventory = await this.playerInvService.findByUserIdFullDoc(
-        String(userId),
-        lang,
-        {
+      const [findUser, userInventory] = await Promise.all([
+        this.findByIdFullDoc(userId, true, lang),
+        this.playerInvService.findByUserIdFullDoc(userId, lang, {
           eqpAvatarFrame: 1,
           eqpNameFrame: 1,
           eqpTitle: 1,
           eqpBadges: 1,
-        },
-      );
+        }),
+      ]);
 
       return {
         id: String(findUser._id),
@@ -395,9 +392,8 @@ export class UserService {
       }
 
       const data: UserWithEqpInvDocType[] = await Promise.all(
-        findUsers.data.map(
-          async (usr) =>
-            await this.getUserWithEqpInventory(String(usr._id), userLang),
+        findUsers.data.map(async (usr) =>
+          this.getUserWithEqpInventory(String(usr._id), userLang),
         ),
       );
 
@@ -429,19 +425,19 @@ export class UserService {
 
       await Promise.all([
         // create user default Game settings
-        await this.gameSettingService.create(created.id, DefaultGameSetting),
+        this.gameSettingService.create(created.id, DefaultGameSetting),
 
         // create user default leaderboards
-        await this.leaderBoardService.createUserLeaderBoards(created.id),
+        this.leaderBoardService.createUserLeaderBoards(created.id),
 
         // create user default daily-reward-progress
-        await this.rewardProgressService.create({ userId: created.id }),
+        this.rewardProgressService.create({ userId: created.id }),
 
         //Create user deafult achievement progress
-        await this.achmtProgressService.createUserAchievements(created.id),
+        this.achmtProgressService.createUserAchievements(created.id),
 
         //create player default inventory
-        await this.playerInvService.create(created.id),
+        this.playerInvService.create(created.id),
       ]);
 
       return created;
@@ -493,9 +489,10 @@ export class UserService {
 
   async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
     try {
-      const userLang = await this.gameSettingService.getUserLang(id);
-
-      let updated = await this.updateById(id, updateUserDto);
+      const [userLang, updated] = await Promise.all([
+        this.gameSettingService.getUserLang(id),
+        this.updateById(id, updateUserDto),
+      ]);
 
       const [currLevel, playerRankData] = await Promise.all([
         this.playerLevelService.getPlayerLevelInfo(updated.level),

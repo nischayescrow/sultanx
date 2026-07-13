@@ -22,6 +22,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { FindByIdFullUserType } from '../user/types/user.type';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class FriendReqService {
@@ -138,22 +139,23 @@ export class FriendReqService {
     try {
       const findReq = await this.findById(id);
 
-      await this.friendReqRepo.update(id, updateFriendReqDto);
-
-      //remove data from redis
-      await this.redisService.del(`friendReqData:${id}`);
-      await this.redisService.del(
-        `friendReqData:user:${String(findReq.data.receiverId)}`,
-      );
-      await this.redisService.del(
-        `friendReqData:user:${String(findReq.data.senderId)}`,
-      );
-      await this.redisService.del(
-        `friendReqData:user:friends:${String(findReq.data.receiverId)}`,
-      );
-      await this.redisService.del(
-        `friendReqData:user:friends:${String(findReq.data.senderId)}`,
-      );
+      await Promise.all([
+        this.friendReqRepo.update(id, updateFriendReqDto),
+        //remove data from redis
+        this.redisService.del(`friendReqData:${id}`),
+        this.redisService.del(
+          `friendReqData:user:${String(findReq.data.receiverId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:${String(findReq.data.senderId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:friends:${String(findReq.data.receiverId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:friends:${String(findReq.data.senderId)}`,
+        ),
+      ]);
 
       return {
         message: 'Friend request updated successfully',
@@ -169,22 +171,23 @@ export class FriendReqService {
       // console.log('UpdateId: ', id);
       const findReq = await this.findById(id);
 
-      await this.friendReqRepo.delete(String(findReq.data._id));
-
-      //remove data from redis
-      await this.redisService.del(`friendReqData:${id}`);
-      await this.redisService.del(
-        `friendReqData:user:${String(findReq.data.receiverId)}`,
-      );
-      await this.redisService.del(
-        `friendReqData:user:${String(findReq.data.senderId)}`,
-      );
-      await this.redisService.del(
-        `friendReqData:user:friends:${String(findReq.data.receiverId)}`,
-      );
-      await this.redisService.del(
-        `friendReqData:user:friends:${String(findReq.data.senderId)}`,
-      );
+      await Promise.all([
+        this.friendReqRepo.delete(String(findReq.data._id)),
+        //remove data from redis
+        this.redisService.del(`friendReqData:${id}`),
+        this.redisService.del(
+          `friendReqData:user:${String(findReq.data.receiverId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:${String(findReq.data.senderId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:friends:${String(findReq.data.receiverId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:friends:${String(findReq.data.senderId)}`,
+        ),
+      ]);
 
       return {
         message: 'Friend request deleted successfully',
@@ -200,9 +203,7 @@ export class FriendReqService {
       const findDocs = await this.friendReqRepo.findByUserId(user_id);
 
       await Promise.all(
-        findDocs.map(async (doc) => {
-          await this.deleteById(String(doc._id));
-        }),
+        findDocs.map((doc) => this.deleteById(String(doc._id))),
       );
 
       return { status: true };
@@ -214,143 +215,173 @@ export class FriendReqService {
 
   async getAllFriend(user_id: string) {
     let friends: string[] = [];
+    let userLang: Language = Language.ENGLISH;
 
-    //Get data from redis if exist
-    const getDataFromRedis = await this.redisService.get(
-      `friendReqData:user:friends:${user_id}`,
-    );
+    try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redisService.get(
+        `friendReqData:user:friends:${user_id}`,
+      );
 
-    if (getDataFromRedis) {
-      const data: string[] = JSON.parse(getDataFromRedis);
+      if (getDataFromRedis) {
+        const data: string[] = JSON.parse(getDataFromRedis);
 
-      friends = data;
-    } else {
-      friends = await this.friendReqRepo.getAllFriend(user_id);
+        friends = data;
+      } else {
+        const [getFriends, getUserLang] = await Promise.all([
+          this.friendReqRepo.getAllFriend(user_id),
+          this.gameSettingService.getUserLang(user_id),
+        ]);
 
-      //Store data in redis for 4 hr
+        friends = getFriends;
+        userLang = getUserLang;
+
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `friendReqData:user:friends:${user_id}`,
+          friends,
+        );
+      }
+
+      const data = await Promise.all(
+        friends.map((frn) =>
+          this.userService.getUserWithEqpInventory(frn, userLang),
+        ),
+      );
+
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getAllFriendIds(user_id: string): Promise<string[]> {
+    try {
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redisService.get(
+        `friendReqData:user:friends:${user_id}`,
+      );
+
+      if (getDataFromRedis) {
+        const data: string[] = JSON.parse(getDataFromRedis);
+
+        return data;
+      }
+
+      const friends = await this.friendReqRepo.getAllFriend(user_id);
+
       await this.redisService.set(
         `friendReqData:user:friends:${user_id}`,
         friends,
       );
+
+      return friends;
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
-
-    const userLang = await this.gameSettingService.getUserLang(user_id);
-
-    const data = await Promise.all(
-      friends.map(
-        async (frn) =>
-          await this.userService.getUserWithEqpInventory(frn, userLang),
-      ),
-    );
-
-    return { data };
-  }
-
-  async getAllFriendIds(user_id: string): Promise<string[]> {
-    //Get data from redis if exist
-    const getDataFromRedis = await this.redisService.get(
-      `friendReqData:user:friends:${user_id}`,
-    );
-
-    if (getDataFromRedis) {
-      const data: string[] = JSON.parse(getDataFromRedis);
-
-      return data;
-    }
-
-    const friends = await this.friendReqRepo.getAllFriend(user_id);
-
-    //Store data in redis for 4 hr
-    await this.redisService.set(
-      `friendReqData:user:friends:${user_id}`,
-      friends,
-    );
-
-    return friends;
   }
 
   async getUserSentReqs(user_id: string) {
-    const requests = await this.friendReqRepo.getUserSentReqs(user_id);
+    try {
+      const [requests, userLang] = await Promise.all([
+        this.friendReqRepo.getUserSentReqs(user_id),
+        this.gameSettingService.getUserLang(user_id),
+      ]);
 
-    const userLang = await this.gameSettingService.getUserLang(user_id);
+      const data = await Promise.all(
+        requests.map(async (rq) => {
+          const getReceiver = await this.userService.getUserWithEqpInventory(
+            String(rq.receiverId),
+            userLang,
+          );
 
-    const data = await Promise.all(
-      requests.map(async (rq) => {
-        const getReceiver = await this.userService.getUserWithEqpInventory(
-          String(rq.receiverId),
-          userLang,
-        );
+          return {
+            id: rq._id,
+            receiver: getReceiver,
+            status: rq.status,
+            createdAt: rq.createdAt,
+            updatedAt: rq.updatedAt,
+          };
+        }),
+      );
 
-        return {
-          id: rq._id,
-          receiver: getReceiver,
-          status: rq.status,
-          createdAt: rq.createdAt,
-          updatedAt: rq.updatedAt,
-        };
-      }),
-    );
-
-    return { data };
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async getUserReceivedReqs(user_id: string) {
-    const requests = await this.friendReqRepo.getUserReceivedReqs(user_id);
+    try {
+      const [requests, userLang] = await Promise.all([
+        this.friendReqRepo.getUserReceivedReqs(user_id),
+        this.gameSettingService.getUserLang(user_id),
+      ]);
 
-    const userLang = await this.gameSettingService.getUserLang(user_id);
+      const data = await Promise.all(
+        requests.map(async (rq) => {
+          const getSender = await this.userService.getUserWithEqpInventory(
+            String(rq.senderId),
+            userLang,
+          );
 
-    const data = await Promise.all(
-      requests.map(async (rq) => {
-        const getSender = await this.userService.getUserWithEqpInventory(
-          String(rq.senderId),
-          userLang,
-        );
+          return {
+            id: rq._id,
+            sender: getSender,
+            status: rq.status,
+            createdAt: rq.createdAt,
+            updatedAt: rq.updatedAt,
+          };
+        }),
+      );
 
-        return {
-          id: rq._id,
-          sender: getSender,
-          status: rq.status,
-          createdAt: rq.createdAt,
-          updatedAt: rq.updatedAt,
-        };
-      }),
-    );
-
-    return { data };
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async removeFriend(user_id: string, friend_id: string) {
-    const finRelationdDoc = await this.friendReqRepo.checkUsersRelation(
-      user_id,
-      friend_id,
-    );
+    try {
+      const finRelationdDoc = await this.friendReqRepo.checkUsersRelation(
+        user_id,
+        friend_id,
+      );
 
-    if (!finRelationdDoc) {
-      throw new NotFoundException('Friend do not found!');
+      if (!finRelationdDoc) {
+        throw new NotFoundException('Friend do not found!');
+      }
+
+      await Promise.all([
+        this.deleteById(String(finRelationdDoc._id)),
+        this.socketService.emitUnfriend(friend_id),
+        //remove data from redis
+        this.redisService.del(`friendReqData:${finRelationdDoc._id}`),
+        this.redisService.del(
+          `friendReqData:user:${String(finRelationdDoc.receiverId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:${String(finRelationdDoc.senderId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:friends:${String(finRelationdDoc.receiverId)}`,
+        ),
+        this.redisService.del(
+          `friendReqData:user:friends:${String(finRelationdDoc.senderId)}`,
+        ),
+      ]);
+
+      return {
+        message: 'Friend removed successfully!',
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
     }
-
-    await this.deleteById(String(finRelationdDoc._id));
-
-    await this.socketService.emitUnfriend(friend_id);
-
-    //remove data from redis
-    await this.redisService.del(`friendReqData:${finRelationdDoc._id}`);
-    await this.redisService.del(
-      `friendReqData:user:${String(finRelationdDoc.receiverId)}`,
-    );
-    await this.redisService.del(
-      `friendReqData:user:${String(finRelationdDoc.senderId)}`,
-    );
-    await this.redisService.del(
-      `friendReqData:user:friends:${String(finRelationdDoc.receiverId)}`,
-    );
-    await this.redisService.del(
-      `friendReqData:user:friends:${String(finRelationdDoc.senderId)}`,
-    );
-
-    return {
-      message: 'Friend removed successfully!',
-    };
   }
 
   async checkUsersRelation(
@@ -358,13 +389,18 @@ export class FriendReqService {
     user2: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<FriendReq> | null> {
-    const findDoc = await this.friendReqRepo.checkUsersRelation(
-      user1,
-      user2,
-      projection,
-    );
+    try {
+      const findDoc = await this.friendReqRepo.checkUsersRelation(
+        user1,
+        user2,
+        projection,
+      );
 
-    return findDoc;
+      return findDoc;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   // Friend request Socket services
@@ -465,19 +501,18 @@ export class FriendReqService {
         }
       }
 
-      const senderInventory = await this.playerInvService.findByUserIdFullDoc(
-        String(sender._id),
-      );
-
-      const findReceiverSocket = await this.redisService.hget(
-        `sessions:${payload.receiver_id}`,
-        'socket_id',
-      );
-
-      const friendRequest = await this.friendReqRepo.create({
-        senderId: payload.sender_id,
-        receiverId: payload.receiver_id,
-      });
+      const [senderInventory, findReceiverSocket, friendRequest] =
+        await Promise.all([
+          this.playerInvService.findByUserIdFullDoc(String(sender._id)),
+          this.redisService.hget(
+            `sessions:${payload.receiver_id}`,
+            'socket_id',
+          ),
+          this.friendReqRepo.create({
+            senderId: payload.sender_id,
+            receiverId: payload.receiver_id,
+          }),
+        ]);
 
       if (receiver.liveStatus !== UserLiveStatus.OFFLINE) {
         server.to(String(findReceiverSocket)).emit('friend:request:received', {

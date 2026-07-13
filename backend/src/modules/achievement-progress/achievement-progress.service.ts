@@ -287,12 +287,12 @@ export class AchievementProgressService {
     const findAchmt = await this.achmtService.findAll();
 
     await Promise.all(
-      findAchmt.data.map(async (achmt) => {
-        await this.achmtProgressRepo.create({
+      findAchmt.data.map(async (achmt) =>
+        this.achmtProgressRepo.create({
           userId,
           achievementId: String(achmt._id),
-        });
-      }),
+        }),
+      ),
     );
   }
 
@@ -399,12 +399,12 @@ export class AchievementProgressService {
     await Promise.all(
       findUsers.map(async (usr) => {
         await Promise.all(
-          findAchmt.data.map(async (achmt) => {
-            await this.achmtProgressRepo.create({
+          findAchmt.data.map(async (achmt) =>
+            this.achmtProgressRepo.create({
               userId: String(usr._id),
               achievementId: String(achmt._id),
-            });
-          }),
+            }),
+          ),
         );
       }),
     );

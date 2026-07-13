@@ -523,12 +523,11 @@ export class AuthService {
         throw new BadRequestException('User account is not active');
       }
 
-      //check it user has account deletion request
-      await this.getUserAccDelReq(String(findUser._id));
-
-      const { access_token, refresh_token } = await this.createSession(
-        String(findUser._id),
-      );
+      const [{ access_token, refresh_token }, __] = await Promise.all([
+        //check it user has account deletion request
+        this.createSession(String(findUser._id)),
+        this.getUserAccDelReq(String(findUser._id)),
+      ]);
 
       let data: UserDocType = {
         id: String(findUser._id),
