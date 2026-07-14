@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  InternalServerErrorException,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -23,14 +18,14 @@ export class AchievementRepository {
 
   async create(data: CreateAchmDocDto): Promise<AchievementDocument> {
     const doc = new this.achievementModel(data);
-    return await doc.save();
+    return doc.save();
   }
 
   async findById(
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<Achievement>> {
-    const query = this.achievementModel.findOne({ _id: id });
+    const query = this.achievementModel.findById(id);
 
     if (projection) {
       query.select(projection);
@@ -39,7 +34,7 @@ export class AchievementRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new NotFoundException('Achievement !');
+      throw new NotFoundException('Achievement not found');
     }
 
     return findDoc;
@@ -55,15 +50,20 @@ export class AchievementRepository {
   }> {
     const skip = page * limit;
 
-    const totalAchms = await this.achievementModel.countDocuments({});
-
-    const query = this.achievementModel.find({}).limit(limit).skip(skip);
+    const query = this.achievementModel
+      .find({})
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit)
+      .skip(skip);
 
     if (projection) {
       query.select(projection);
     }
 
-    const data = await query.lean();
+    const [totalAchms, data] = await Promise.all([
+      this.achievementModel.countDocuments({}),
+      query.lean(),
+    ]);
 
     return {
       data,
@@ -95,6 +95,7 @@ export class AchievementRepository {
 
     const query = this.achievementModel
       .find({ $or: findQuery })
+      .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .skip(skip);
 
@@ -102,11 +103,10 @@ export class AchievementRepository {
       query.select(projection);
     }
 
-    const data = await query.lean();
-
-    const totalAchms = await this.achievementModel.countDocuments({
-      $or: findQuery,
-    });
+    const [data, totalAchms] = await Promise.all([
+      query.lean(),
+      this.achievementModel.countDocuments({ $or: findQuery }),
+    ]);
 
     return {
       data,
@@ -128,24 +128,8 @@ export class AchievementRepository {
       },
     );
 
-    if (!updated) {
-      throw new InternalServerErrorException(
-        'Error occured while updating Achievement!',
-      );
-    }
+    if (!updated) throw new NotFoundException('Achievement not found');
 
     return updated;
-  }
-
-  async delete(id: string): Promise<AchievementDocument> {
-    const deleted = await this.achievementModel.findByIdAndDelete(id);
-
-    if (!deleted) {
-      throw new InternalServerErrorException(
-        'Error occured while deleting Achievement!',
-      );
-    }
-
-    return deleted;
   }
 }

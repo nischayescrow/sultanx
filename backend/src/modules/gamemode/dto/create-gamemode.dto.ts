@@ -1,39 +1,39 @@
+import { Type } from 'class-transformer';
+import { PartialType } from '@nestjs/mapped-types';
 import {
-  IsBoolean,
-  IsEmail,
   IsEnum,
+  IsInt,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
   Min,
 } from 'class-validator';
 import { GameModeStatus } from '../schemas/gameMode.schema';
-import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateGameModeDto {
-  @IsNotEmpty()
   @IsString()
+  @IsNotEmpty()
   name: string;
 
-  @IsNotEmpty()
   @IsString()
+  @IsNotEmpty()
   identity: string;
 
-  @IsNotEmpty()
   @IsString()
+  @IsNotEmpty()
   purpose: string;
 
   @IsOptional()
   @IsString()
-  map: string;
+  map?: string;
 
-  @IsNotEmpty()
-  @IsNumber()
+  @Type(() => Number)
+  @IsInt()
   @Min(1)
   players: number;
 
   @IsOptional()
+  @Type(() => Number)
   @IsEnum(GameModeStatus)
   status?: GameModeStatus;
 }

@@ -11,6 +11,7 @@ import {
   Controls,
   GameSetting,
   GameSettingDocument,
+  Language,
 } from '../schemas/game-setting.schema';
 import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
 import {
@@ -98,6 +99,14 @@ export class GameSettingRepository {
 
   async findAll(): Promise<GameSettingDocument[]> {
     return await this.gameSettingModel.find({});
+  }
+
+  async getUserLang(userId: string): Promise<Language> {
+    const setting = await this.gameSettingModel
+      .findOne({ user_id: userId }, { 'gameplay.language': 1 })
+      .lean();
+
+    return (setting?.gameplay?.language as Language) ?? Language.ENGLISH;
   }
 
   async update(

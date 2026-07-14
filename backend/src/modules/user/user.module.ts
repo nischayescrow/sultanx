@@ -17,10 +17,10 @@ import { RedisModule } from '../redis/redis.module';
     GamemodeModule,
     forwardRef(() => GameSettingModule),
     forwardRef(() => DailyRewardModule),
-    RedisModule
+    RedisModule,
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],
-  exports: [UserService],
+  exports: [UserService, UserRepository],
 })
 export class UserModule {}

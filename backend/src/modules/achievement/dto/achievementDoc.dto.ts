@@ -1,14 +1,16 @@
 import {
+  IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
+  IsPositive,
   ValidateNested,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
-import { Types } from 'mongoose';
 import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
 import { Type } from 'class-transformer';
+import { AchievementStatus } from '../schemas/achievement.schema';
 
 export class CreateAchmDocDto {
   @IsNotEmpty()
@@ -17,8 +19,8 @@ export class CreateAchmDocDto {
   name: CreateLocalizedTextDto;
 
   @IsOptional()
-  @IsString()
-  gameMode?: string;
+  @IsMongoId()
+  gameMode?: string | null;
 
   @IsNotEmpty()
   @ValidateNested()
@@ -27,11 +29,16 @@ export class CreateAchmDocDto {
 
   @IsNotEmpty()
   @IsNumber()
+  @IsPositive()
   requiredAmount: number;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   rewardId: string;
+
+  @IsOptional()
+  @IsEnum(AchievementStatus)
+  status?: AchievementStatus;
 }
 
 export class UpdateAchmDocDto extends PartialType(CreateAchmDocDto) {}

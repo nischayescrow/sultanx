@@ -9,6 +9,7 @@ import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
 import {
   DefaultGameSetting,
   GameSettingDocument,
+  Language,
 } from './schemas/game-setting.schema';
 import { UserService } from '../user/user.service';
 import { GameSettingRepository } from './repositories/game-setting.repository';
@@ -22,6 +23,19 @@ export class GameSettingService {
     private readonly userService: UserService,
     private readonly redisService: RedisService,
   ) {}
+
+  async getUserLang(userId: string): Promise<Language> {
+    const cacheKey = `userLang:user:${userId}`;
+    const cachedLanguage = await this.redisService.get(cacheKey);
+
+    if (cachedLanguage) {
+      return JSON.parse(cachedLanguage) as Language;
+    }
+
+    const language = await this.gameSettingRepo.getUserLang(userId);
+    await this.redisService.set(cacheKey, language);
+    return language;
+  }
 
   async findById(id: string) {
     try {

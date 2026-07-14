@@ -1,23 +1,24 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { GameModeRepository } from './repository/gamemode.repository';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { RedisService } from '../redis/redis.service';
+import {
+  CreateGameModeDto,
+  UpdateGameModeDto,
+} from './dto/create-gamemode.dto';
+import { GameModeRepository } from './repositories/gamemode.repository';
+import { GameMode, GameModeStatus } from './schemas/gameMode.schema';
 import {
   GameModeDoc,
   GameModeFindAllResType,
   GameModePayload,
   GameModeResDoc,
 } from './types/gamemode.type';
-import { CreateGameModeDto, UpdateGameModeDto } from './dto/createGameMode.dto';
-import { GameMode, GameModeStatus } from './schemas/gameMode.schema';
-import { LocalizationService } from '../localization/localization.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
-import { RedisService } from '../redis/redis.service';
-import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { translate } from '@/utils/helperFunctions';
+import { MongoEntity } from '../../types/common.type';
 
 @Injectable()
 export class GamemodeService {
@@ -27,62 +28,36 @@ export class GamemodeService {
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(
-    id: string,
-    withAllLang: boolean = false,
-    projection?: MongoProjection,
-  ) {
-    try {
-      let findDoc: MongoEntity<GameMode> | null = null;
+  async findById(id: string): Promise<{ data: GameModeDoc }> {
+    const gameModeId = id.trim();
+    let gameMode: MongoEntity<GameMode> | null = null;
 
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `gameModeData:${id}`,
-        );
+    const cachedGameMode = await this.redisService.get(
+      `gameModeData:${gameModeId}`,
+    );
 
-        if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: MongoEntity<GameMode> = JSON.parse(getDataFromRedis);
-
-          findDoc = data;
-        }
-      }
-
-      if (!findDoc) {
-        findDoc = await this.gameModeRepo.findById(id);
-      }
-
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(`gameModeData:${id}`, findDoc);
-      }
-
-      if (withAllLang) {
-        return {
-          data: findDoc,
-        };
-      }
-
-      const data: GameModeResDoc = {
-        id: String(findDoc._id),
-        name: translate(findDoc.name, Language.ENGLISH),
-        identity: findDoc.identity,
-        purpose: translate(findDoc.purpose, Language.ENGLISH),
-        map: findDoc.map,
-        players: findDoc.players,
-        status: findDoc.status,
-        createdAt: findDoc.createdAt,
-        updatedAt: findDoc.updatedAt,
-      };
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (cachedGameMode) {
+      gameMode = JSON.parse(cachedGameMode) as MongoEntity<GameMode>;
     }
+
+    if (!gameMode) {
+      gameMode = await this.gameModeRepo.findById(gameModeId);
+      await this.redisService.set(`gameModeData:${gameModeId}`, gameMode);
+    }
+
+    return {
+      data: this.toFullDocument(gameMode),
+    };
+  }
+
+  async findByIdentity(identity: string): Promise<MongoEntity<GameMode>> {
+    const gameMode = await this.gameModeRepo.findByIdentity(identity.trim());
+
+    if (!gameMode) {
+      throw new NotFoundException('Game mode not found');
+    }
+
+    return gameMode;
   }
 
   async findAll(
@@ -90,205 +65,182 @@ export class GamemodeService {
     page: number = 0,
     all: boolean = false,
   ): Promise<GameModeFindAllResType> {
-    try {
-      const findGameModes = await this.gameModeRepo.findAll(limit, page, all);
+    const gameModes = await this.gameModeRepo.findAll(limit, page, all);
 
-      // console.log('findGameModes', findGameModes);
-
-      if (!findGameModes || findGameModes.total <= 0) {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      } else {
-        const data: GameModeResDoc[] = findGameModes.modes.map((md) => ({
-          id: md.id,
-          name: md.name.en,
-          identity: md.identity,
-          purpose: md.purpose.en,
-          map: md.map,
-          players: md.players,
-          status: md.status,
-        }));
-
-        return {
-          data,
-          total: findGameModes.total,
-          page,
-          limit,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: gameModes.data.map((gameMode) => this.toEnglishDocument(gameMode)),
+      total: gameModes.total,
+      page,
+      limit,
+    };
   }
 
-  async search(text: string, limit: number = 10, page: number = 1) {
-    try {
-      const findModes = await this.gameModeRepo.search(text, limit, page);
+  async search(
+    text: string,
+    limit: number = 10,
+    page: number = 0,
+  ): Promise<GameModeFindAllResType> {
+    const gameModes = await this.gameModeRepo.search(text.trim(), limit, page);
 
-      if (!findModes || findModes.total <= 0) {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      } else {
-        const data: GameModeResDoc[] = findModes.modes.map((md) => ({
-          id: md.id,
-          name: md.name.en,
-          identity: md.identity,
-          purpose: md.purpose.en,
-          map: md.map,
-          players: md.players,
-          status: md.status,
-        }));
-
-        return {
-          data,
-          total: findModes.total,
-          page,
-          limit,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: gameModes.data.map((gameMode) => this.toEnglishDocument(gameMode)),
+      total: gameModes.total,
+      page,
+      limit,
+    };
   }
 
   async create(createGameModeDto: CreateGameModeDto) {
-    try {
-      const findGameMode = await this.gameModeRepo.findByName(
-        createGameModeDto.name,
-      );
+    const name = createGameModeDto.name.trim();
+    const identity = createGameModeDto.identity.trim();
+    const [gameModeWithName, gameModeWithIdentity] = await Promise.all([
+      this.gameModeRepo.findByName(name),
+      this.gameModeRepo.findByIdentity(identity),
+    ]);
 
-      if (findGameMode && findGameMode.length > 0) {
-        throw new BadRequestException('Game mode with name already exist!');
-      }
-
-      const payload: GameModePayload = {
-        name: {
-          en: createGameModeDto.name,
-          ar: await this.localService.translateText(
-            createGameModeDto.name,
-            Language.ARABIC,
-          ),
-        },
-        identity: createGameModeDto.identity,
-        purpose: {
-          en: createGameModeDto.purpose,
-          ar: await this.localService.translateText(
-            createGameModeDto.purpose,
-            Language.ARABIC,
-          ),
-        },
-        map: createGameModeDto.map,
-        players: createGameModeDto.players,
-        status: createGameModeDto.status ?? GameModeStatus.NOTACTIVE,
-      };
-
-      await this.gameModeRepo.create(payload);
-
-      // Remove cached value from redis
-      await this.redisService.delPattern(`gameModeData:all:lang:*`);
-
-      return {
-        message: 'Game mode created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (gameModeWithName) {
+      throw new BadRequestException('Game mode name already exists!');
     }
+
+    if (gameModeWithIdentity) {
+      throw new BadRequestException('Game mode identity already exists!');
+    }
+
+    const purpose = createGameModeDto.purpose.trim();
+    const [arabicName, arabicPurpose] = await Promise.all([
+      this.localService.translateText(name, Language.ARABIC),
+      this.localService.translateText(purpose, Language.ARABIC),
+    ]);
+
+    const payload: GameModePayload = {
+      name: {
+        en: name,
+        ar: arabicName,
+      },
+      identity,
+      purpose: {
+        en: purpose,
+        ar: arabicPurpose,
+      },
+      map: createGameModeDto.map?.trim(),
+      players: createGameModeDto.players,
+      status: createGameModeDto.status ?? GameModeStatus.NOTACTIVE,
+    };
+
+    await this.gameModeRepo.create(payload);
+    await this.redisService.delPattern('gameModeData:all:lang:*');
+
+    return {
+      message: 'Game mode created successfully',
+    };
   }
 
   async updateById(id: string, updateGameModeDto: UpdateGameModeDto) {
-    try {
-      await this.findById(id);
+    const gameModeId = id.trim();
+    await this.gameModeRepo.findById(gameModeId);
 
-      const payload: Partial<GameModePayload> = {};
+    const payload: Partial<GameModePayload> = {};
 
-      if (updateGameModeDto.name) {
-        const findGameMode = await this.gameModeRepo.findByName(
-          updateGameModeDto.name,
-        );
+    if (updateGameModeDto.name !== undefined) {
+      const name = updateGameModeDto.name.trim();
+      const gameModeWithName = await this.gameModeRepo.findByName(name);
 
-        if (findGameMode && findGameMode.length > 1) {
-          throw new BadRequestException('Game mode name already exist!');
-        }
-
-        payload.name = {
-          en: updateGameModeDto.name,
-          ar: await this.localService.translateText(
-            updateGameModeDto.name,
-            Language.ARABIC,
-          ),
-        };
+      if (gameModeWithName && String(gameModeWithName._id) !== gameModeId) {
+        throw new BadRequestException('Game mode name already exists!');
       }
 
-      if (updateGameModeDto.purpose) {
-        payload.purpose = {
-          en: updateGameModeDto.purpose,
-          ar: await this.localService.translateText(
-            updateGameModeDto.purpose,
-            Language.ARABIC,
-          ),
-        };
-      }
-
-      if (updateGameModeDto.identity) {
-        payload.identity = updateGameModeDto.identity;
-      }
-
-      if (updateGameModeDto.map) {
-        payload.map = updateGameModeDto.map;
-      }
-
-      if (updateGameModeDto.players) {
-        payload.players = updateGameModeDto.players;
-      }
-
-      if (updateGameModeDto.status !== undefined) {
-        payload.status = updateGameModeDto.status;
-      }
-
-      await this.gameModeRepo.update(id, payload);
-
-      // Remove cached value from redis
-      await this.redisService.del(`gameModeData:${id}`);
-      await this.redisService.delPattern(`matchPlayersData:user:*`);
-      await this.redisService.delPattern(`gameModeData:all:lang:*`);
-
-      return {
-        message: 'Game mode updated successfully',
+      payload.name = {
+        en: name,
+        ar: await this.localService.translateText(name, Language.ARABIC),
       };
-    } catch (error) {
-      console.log(error);
-      throw error;
     }
+
+    if (updateGameModeDto.identity !== undefined) {
+      const identity = updateGameModeDto.identity.trim();
+      const gameModeWithIdentity =
+        await this.gameModeRepo.findByIdentity(identity);
+
+      if (
+        gameModeWithIdentity &&
+        String(gameModeWithIdentity._id) !== gameModeId
+      ) {
+        throw new BadRequestException('Game mode identity already exists!');
+      }
+
+      payload.identity = identity;
+    }
+
+    if (updateGameModeDto.purpose !== undefined) {
+      const purpose = updateGameModeDto.purpose.trim();
+      payload.purpose = {
+        en: purpose,
+        ar: await this.localService.translateText(purpose, Language.ARABIC),
+      };
+    }
+
+    if (updateGameModeDto.map !== undefined) {
+      payload.map = updateGameModeDto.map.trim();
+    }
+
+    if (updateGameModeDto.players !== undefined) {
+      payload.players = updateGameModeDto.players;
+    }
+
+    if (updateGameModeDto.status !== undefined) {
+      payload.status = updateGameModeDto.status;
+    }
+
+    await this.gameModeRepo.update(gameModeId, payload);
+    await this.invalidateCaches(gameModeId);
+
+    return {
+      message: 'Game mode updated successfully',
+    };
   }
 
   async deleteById(id: string) {
-    try {
-      await this.findById(id);
+    const gameModeId = id.trim();
+    await this.gameModeRepo.deleteById(gameModeId);
+    await this.invalidateCaches(gameModeId);
 
-      await this.gameModeRepo.delete(id);
+    return {
+      message: 'Game mode deleted successfully',
+    };
+  }
 
-      // Remove cached value from redis
-      await this.redisService.del(`gameModeData:${id}`);
-      await this.redisService.delPattern(`matchPlayersData:user:*`);
-      await this.redisService.delPattern(`gameModeData:all:lang:*`);
+  private toFullDocument(gameMode: MongoEntity<GameMode>): GameModeDoc {
+    return {
+      id: String(gameMode._id),
+      name: gameMode.name,
+      identity: gameMode.identity,
+      purpose: gameMode.purpose,
+      map: gameMode.map,
+      players: gameMode.players,
+      status: gameMode.status,
+      createdAt: gameMode.createdAt,
+      updatedAt: gameMode.updatedAt,
+    };
+  }
 
-      return {
-        message: 'Game mode deleted successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  private toEnglishDocument(gameMode: MongoEntity<GameMode>): GameModeResDoc {
+    return {
+      id: String(gameMode._id),
+      name: gameMode.name.en,
+      identity: gameMode.identity,
+      purpose: gameMode.purpose.en,
+      map: gameMode.map,
+      players: gameMode.players,
+      status: gameMode.status,
+      createdAt: gameMode.createdAt,
+      updatedAt: gameMode.updatedAt,
+    };
+  }
+
+  private async invalidateCaches(id: string): Promise<void> {
+    await Promise.all([
+      this.redisService.del(`gameModeData:${id}`),
+      this.redisService.delPattern('gameModeData:all:lang:*'),
+      this.redisService.delPattern('matchPlayersData:user:*'),
+    ]);
   }
 }

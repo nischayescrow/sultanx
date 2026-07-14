@@ -1,0 +1,29 @@
+---
+description: Backend-only module migration conventions for DriftGameAdmin
+globs: backend/src/modules/**,backend/migrations/**
+alwaysApply: false
+---
+
+# Backend Module Migration
+
+When migrating an admin backend module to match the DriftGame user backend:
+
+## Scope
+
+- Migrate **backend only** unless the user explicitly asks for frontend changes.
+- Do not edit `frontend/` files as part of a backend module migration.
+
+## Tests
+
+- Do **not** create or expand `*.spec.ts`, `*.test.ts`, or other test files during migration.
+- Do not add Jest config changes just to support new migration tests.
+- Leave existing boilerplate spec files as-is; testing will be done in a later phase.
+
+## Module conventions
+
+- Follow user-backend folder layout: `module > dto, repositories, schemas, types, service, controller, module`.
+- Mongo fields and API responses use **camelCase**.
+- `findById`: return the full localized Mongo document.
+- `findAll` / `search`: return English-only list rows.
+- Repositories should expose at least: `findById`, `findAll`, `search`, `create`, `update`, `deleteById`.
+- Treat DriftGame user backend as schema and behavior source of truth; admin adds CRUD and validation.

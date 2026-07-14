@@ -1,292 +1,246 @@
 import { Injectable } from '@nestjs/common';
-import { AchievementRepository } from './repositories/achievement.repository';
+import { Types } from 'mongoose';
+import { AchievementProgressRepository } from '../achievement-progress/repositories/achievement-progress.repository';
+import { GameDataService } from '../game-data/game-data.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { RedisService } from '../redis/redis.service';
+import { UserRepository } from '../user/repositories/user.repository';
 import {
   CreateAchievementDto,
   UpdateAchievementDto,
 } from './dto/achievement.dto';
-import { GamemodeService } from '../gamemode/gamemode.service';
-import { AchmDocType } from './types/achievement.type';
-import { RewardService } from '../reward/reward.service';
-import { Achievement } from './schemas/achievement.schema';
-import { RedisService } from '../redis/redis.service';
-import { LocalizationService } from '../localization/localization.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { CreateAchmDocDto, UpdateAchmDocDto } from './dto/achievementDoc.dto';
-import { LocalizedTextType } from '../localization/types/localized.type';
-import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { translate } from '@/utils/helperFunctions';
+import { AchievementRepository } from './repositories/achievement.repository';
+import { Achievement, AchievementStatus } from './schemas/achievement.schema';
+import {
+  AchmDocType,
+  AchievementFindAllResType,
+  AchmFullDocType,
+} from './types/achievement.type';
+import { MongoEntity } from '../../types/common.type';
+import { GamemodeService } from '../gamemode/gamemode.service';
 
 @Injectable()
 export class AchievementService {
   constructor(
     private readonly achievementRepo: AchievementRepository,
     private readonly gameModeService: GamemodeService,
-    private readonly rewardService: RewardService,
+    private readonly gameDataService: GameDataService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    private readonly userRepo: UserRepository,
+    private readonly achievementProgressRepo: AchievementProgressRepository,
   ) {}
 
-  async findById(
-    id: string,
-    withAllLang: boolean = false,
-    projection?: MongoProjection,
-  ) {
-    try {
-      let findDoc: MongoEntity<Achievement> | null = null;
+  async findById(id: string): Promise<{ data: AchmFullDocType }> {
+    const achievementId = id.trim();
+    let achievement: MongoEntity<Achievement> | null = null;
+    const cached = await this.redisService.get(`achievement:${achievementId}`);
 
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `achievement:${id}`,
-        );
-
-        if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: MongoEntity<Achievement> = JSON.parse(getDataFromRedis);
-
-          findDoc = data;
-        }
-      }
-
-      if (!findDoc) {
-        findDoc = await this.achievementRepo.findById(id);
-      }
-
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(`achievement:${id}`, findDoc);
-      }
-
-      if (withAllLang) {
-        return {
-          data: findDoc,
-        };
-      }
-
-      const data: AchmDocType = {
-        id: String(findDoc._id),
-        name: translate(findDoc.name, Language.ENGLISH),
-        gameMode: String(findDoc.gameMode),
-        requiredTask: translate(findDoc.requiredTask, Language.ENGLISH),
-        requiredAmount: findDoc.requiredAmount,
-        rewardId: findDoc.rewardId,
-        createdAt: findDoc.createdAt,
-        updatedAt: findDoc.updatedAt,
-      };
-
-      return { data };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (cached) {
+      achievement = JSON.parse(cached) as MongoEntity<Achievement>;
     }
+
+    if (!achievement) {
+      achievement = await this.achievementRepo.findById(achievementId);
+      await this.redisService.set(`achievement:${achievementId}`, achievement);
+    }
+
+    return { data: await this.toFullDocument(achievement) };
   }
 
-  async search(text: string, limit: number = 10, page: number = 0) {
-    try {
-      const findPlayerAchm = await this.achievementRepo.search(
-        text,
-        limit,
-        page,
-      );
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<AchievementFindAllResType> {
+    const achievements = await this.achievementRepo.search(
+      text.trim(),
+      limit,
+      page,
+    );
 
-      const data: AchmDocType[] = await Promise.all(
-        findPlayerAchm.data.map(async (doc) => {
-          const findReward = doc.rewardId
-            ? await this.rewardService.search(String(doc.rewardId))
-            : null;
-
-          let data: AchmDocType = {
-            id: String(doc._id),
-            name: translate(doc.name, Language.ENGLISH),
-            rewardName: (findReward?.data[0].item_name ??
-              findReward?.data[0].currency_name ??
-              '') as string,
-            quantity: findReward?.data[0].quantity ?? 0,
-            requiredTask: translate(doc.requiredTask, Language.ENGLISH),
-            requiredAmount: doc.requiredAmount,
-            rewardId: doc.rewardId,
-            createdAt: doc.createdAt,
-            updatedAt: doc.updatedAt,
-          };
-
-          if (doc.gameMode) {
-            const findGameMode = await this.gameModeService.findById(
-              String(doc.gameMode),
-            );
-
-            data.gameMode = translate(
-              findGameMode.data.name as LocalizedTextType,
-              Language.ENGLISH,
-            );
-          }
-
-          return data;
-        }),
-      );
-
-      return {
-        data,
-        total: findPlayerAchm.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return this.toListResponse(achievements, limit, page);
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
-    try {
-      const findPlayerAchm = await this.achievementRepo.findAll(limit, page);
-
-      const data: AchmDocType[] = await Promise.all(
-        findPlayerAchm.data.map(async (doc) => {
-          const findReward = doc.rewardId
-            ? await this.rewardService.search(String(doc.rewardId))
-            : null;
-
-          let data: AchmDocType = {
-            id: String(doc._id),
-            name: translate(doc.name, Language.ENGLISH),
-            rewardName: (findReward?.data[0].item_name ??
-              findReward?.data[0].currency_name ??
-              '') as string,
-            quantity: findReward?.data[0].quantity ?? 0,
-            requiredTask: translate(doc.requiredTask, Language.ENGLISH),
-            requiredAmount: doc.requiredAmount,
-            rewardId: doc.rewardId,
-            createdAt: doc.createdAt,
-            updatedAt: doc.updatedAt,
-          };
-
-          if (doc.gameMode) {
-            const findGameMode = await this.gameModeService.findById(
-              String(doc.gameMode),
-            );
-
-            data.gameMode = translate(
-              findGameMode.data.name as LocalizedTextType,
-              Language.ENGLISH,
-            );
-          }
-
-          return data;
-        }),
-      );
-
-      return {
-        data,
-        total: findPlayerAchm.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  async findAll(limit = 10, page = 0): Promise<AchievementFindAllResType> {
+    const achievements = await this.achievementRepo.findAll(limit, page);
+    return this.toListResponse(achievements, limit, page);
   }
 
   async create(createAchievementDto: CreateAchievementDto) {
-    try {
-      const findReward = await this.rewardService.findById(
-        String(createAchievementDto.rewardId),
-      );
+    const name = createAchievementDto.name.trim();
+    const requiredTask = createAchievementDto.requiredTask.trim();
 
-      const payload: CreateAchmDocDto = {
-        name: {
-          en: createAchievementDto.name,
-          ar: await this.localService.translateText(
-            createAchievementDto.name,
-            Language.ARABIC,
-          ),
-        },
-        gameMode: createAchievementDto.gameMode,
-        requiredTask: {
-          en: createAchievementDto.requiredTask,
-          ar: await this.localService.translateText(
-            createAchievementDto.requiredTask,
-            Language.ARABIC,
-          ),
-        },
-        requiredAmount: createAchievementDto.requiredAmount,
-        rewardId: createAchievementDto.rewardId,
-      };
+    await Promise.all([
+      this.gameDataService.findById(createAchievementDto.rewardId),
+      createAchievementDto.gameMode
+        ? this.gameModeService.findById(createAchievementDto.gameMode)
+        : Promise.resolve(),
+    ]);
 
-      const created = await this.achievementRepo.create(payload);
+    const [arabicName, arabicRequiredTask] = await Promise.all([
+      this.localService.translateText(name, Language.ARABIC),
+      this.localService.translateText(requiredTask, Language.ARABIC),
+    ]);
 
-      return created;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    const payload: CreateAchmDocDto = {
+      name: { en: name, ar: arabicName },
+      gameMode: createAchievementDto.gameMode ?? null,
+      requiredTask: { en: requiredTask, ar: arabicRequiredTask },
+      requiredAmount: createAchievementDto.requiredAmount,
+      rewardId: createAchievementDto.rewardId,
+      status: createAchievementDto.status ?? AchievementStatus.ACTIVE,
+    };
+
+    const created = await this.achievementRepo.create(payload);
+    const userIds = await this.userRepo.findAllIds();
+    await this.achievementProgressRepo.seedBatch(
+      userIds.map((userId) => ({
+        userId,
+        achievementId: created._id,
+      })),
+    );
+    await this.invalidateCaches();
+
+    return {
+      message: 'Achievement created successfully',
+      id: String(created._id),
+    };
   }
 
   async updateById(id: string, updateAchievementDto: UpdateAchievementDto) {
-    try {
-      await this.findById(id);
+    const achievementId = id.trim();
+    await this.achievementRepo.findById(achievementId);
+    const payload: UpdateAchmDocDto = {};
 
-      const payload: UpdateAchmDocDto = {};
-
-      if (updateAchievementDto.name) {
-        payload.name = {
-          en: updateAchievementDto.name,
-          ar: await this.localService.translateText(
-            updateAchievementDto.name,
-            Language.ARABIC,
-          ),
-        };
-      }
-
-      if (updateAchievementDto.gameMode) {
-        payload.gameMode = updateAchievementDto.gameMode;
-      }
-
-      if (updateAchievementDto.requiredTask) {
-        payload.requiredTask = {
-          en: updateAchievementDto.requiredTask,
-          ar: await this.localService.translateText(
-            updateAchievementDto.requiredTask,
-            Language.ARABIC,
-          ),
-        };
-      }
-
-      if (updateAchievementDto.requiredAmount) {
-        payload.requiredAmount = updateAchievementDto.requiredAmount;
-      }
-
-      if (updateAchievementDto.rewardId) {
-        await this.rewardService.findById(
-          String(updateAchievementDto.rewardId),
-        );
-      }
-
-      const updated = await this.achievementRepo.update(id, payload);
-
-      //remove old data from redis
-      await this.redisService.delPattern(`achievement:*`);
-
-      return updated;
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (updateAchievementDto.name !== undefined) {
+      const name = updateAchievementDto.name.trim();
+      payload.name = {
+        en: name,
+        ar: await this.localService.translateText(name, Language.ARABIC),
+      };
     }
+
+    if (updateAchievementDto.gameMode !== undefined) {
+      if (updateAchievementDto.gameMode) {
+        await this.gameModeService.findById(updateAchievementDto.gameMode);
+      }
+      payload.gameMode = updateAchievementDto.gameMode;
+    }
+
+    if (updateAchievementDto.requiredTask !== undefined) {
+      const requiredTask = updateAchievementDto.requiredTask.trim();
+      payload.requiredTask = {
+        en: requiredTask,
+        ar: await this.localService.translateText(
+          requiredTask,
+          Language.ARABIC,
+        ),
+      };
+    }
+
+    if (updateAchievementDto.requiredAmount !== undefined) {
+      payload.requiredAmount = updateAchievementDto.requiredAmount;
+    }
+
+    if (updateAchievementDto.rewardId !== undefined) {
+      await this.gameDataService.findById(updateAchievementDto.rewardId);
+      payload.rewardId = updateAchievementDto.rewardId;
+    }
+
+    if (updateAchievementDto.status !== undefined) {
+      payload.status = updateAchievementDto.status;
+    }
+
+    await this.achievementRepo.update(achievementId, payload);
+    await this.invalidateCaches(achievementId);
+
+    return { message: 'Achievement updated successfully' };
   }
 
-  async deleteById(id: string) {
-    try {
-      await this.findById(id);
+  async disableById(id: string) {
+    const achievementId = id.trim();
+    await this.achievementRepo.update(achievementId, {
+      status: AchievementStatus.INACTIVE,
+    });
+    await this.invalidateCaches(achievementId);
 
-      const deleted = await this.achievementRepo.delete(id);
+    return { message: 'Achievement disabled successfully' };
+  }
 
-      //remove old data from redis
-      await this.redisService.delPattern(`achievement:*`);
+  private async toListResponse(
+    achievements: { data: MongoEntity<Achievement>[]; total: number },
+    limit: number,
+    page: number,
+  ): Promise<AchievementFindAllResType> {
+    return {
+      data: await Promise.all(
+        achievements.data.map((achievement) =>
+          this.toEnglishDocument(achievement),
+        ),
+      ),
+      total: achievements.total,
+      page,
+      limit,
+    };
+  }
 
-      return deleted;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  private async toFullDocument(
+    achievement: MongoEntity<Achievement>,
+  ): Promise<AchmFullDocType> {
+    const reward = await this.gameDataService.findById(
+      String(achievement.rewardId),
+    );
+
+    return {
+      id: String(achievement._id),
+      name: achievement.name,
+      gameMode: achievement.gameMode ?? null,
+      requiredTask: achievement.requiredTask,
+      requiredAmount: achievement.requiredAmount,
+      rewardId: achievement.rewardId,
+      rewardName: reward.data.assetData.assetName,
+      quantity: reward.data.quantity,
+      status: achievement.status ?? AchievementStatus.ACTIVE,
+      createdAt: achievement.createdAt,
+      updatedAt: achievement.updatedAt,
+    };
+  }
+
+  private async toEnglishDocument(
+    achievement: MongoEntity<Achievement>,
+  ): Promise<AchmDocType> {
+    const [reward, gameMode] = await Promise.all([
+      this.gameDataService.findById(String(achievement.rewardId)),
+      achievement.gameMode
+        ? this.gameModeService.findById(String(achievement.gameMode))
+        : Promise.resolve(null),
+    ]);
+
+    return {
+      id: String(achievement._id),
+      name: achievement.name.en,
+      gameMode: achievement.gameMode ?? null,
+      gameModeName: gameMode?.data.name.en,
+      requiredTask: achievement.requiredTask.en,
+      requiredAmount: achievement.requiredAmount,
+      rewardId: achievement.rewardId,
+      rewardName: reward.data.assetData.assetName.en,
+      quantity: reward.data.quantity,
+      status: achievement.status ?? AchievementStatus.ACTIVE,
+      createdAt: achievement.createdAt,
+      updatedAt: achievement.updatedAt,
+    };
+  }
+
+  private async invalidateCaches(id?: string): Promise<void> {
+    await Promise.all([
+      id ? this.redisService.del(`achievement:${id}`) : Promise.resolve(),
+      this.redisService.delPattern('achievement:*'),
+      this.redisService.delPattern('achievement-progress:user:*'),
+      this.redisService.delPattern('achievement-progress:userId:*'),
+    ]);
   }
 }

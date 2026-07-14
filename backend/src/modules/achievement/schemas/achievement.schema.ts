@@ -2,6 +2,11 @@ import { LocalizedText } from '@/modules/localization/schema/localizedText.schem
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
+export enum AchievementStatus {
+  INACTIVE = 0,
+  ACTIVE = 1,
+}
+
 @Schema({
   collection: 'achievement',
   timestamps: true,
@@ -26,10 +31,17 @@ export class Achievement {
 
   @Prop({
     type: SchemaTypes.ObjectId,
-    ref: 'Reward',
+    ref: 'GameData',
     required: true,
   })
   rewardId: Types.ObjectId;
+
+  @Prop({
+    type: Number,
+    enum: AchievementStatus,
+    default: AchievementStatus.ACTIVE,
+  })
+  status: AchievementStatus;
 
   createdAt: Date;
   updatedAt: Date;

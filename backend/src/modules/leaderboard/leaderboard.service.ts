@@ -175,7 +175,7 @@ export class LeaderboardService {
 
     // console.log('findUser: ', findUser);
 
-    const gameModes = await this.gameModeService.findAll(10, 1, true);
+    const gameModes = await this.gameModeService.findAll(10, 0, true);
 
     const gameModeIds =
       gameModes && gameModes.data.length > 0

@@ -1,11 +1,15 @@
 import {
+  IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
-  ValidateNested,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
+import { AchievementStatus } from '../schemas/achievement.schema';
+import { RequiredTask } from '../types/required-task.type';
 
 export class CreateAchievementDto {
   @IsNotEmpty()
@@ -13,20 +17,25 @@ export class CreateAchievementDto {
   name: string;
 
   @IsOptional()
-  @IsString()
-  gameMode?: string;
+  @IsMongoId()
+  gameMode?: string | null;
 
   @IsNotEmpty()
-  @IsString()
-  requiredTask: string;
+  @IsEnum(RequiredTask)
+  requiredTask: RequiredTask;
 
   @IsNotEmpty()
   @IsNumber()
+  @IsPositive()
   requiredAmount: number;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   rewardId: string;
+
+  @IsOptional()
+  @IsEnum(AchievementStatus)
+  status?: AchievementStatus;
 }
 
 export class UpdateAchievementDto extends PartialType(CreateAchievementDto) {}

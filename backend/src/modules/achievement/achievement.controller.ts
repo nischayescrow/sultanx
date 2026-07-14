@@ -23,7 +23,7 @@ export class AchievementController {
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {
-    return this.achievementService.findById(id.trim(), true);
+    return this.achievementService.findById(id.trim());
   }
 
   @Get('search')
@@ -42,34 +42,22 @@ export class AchievementController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  async create(@Body() createAchievementDto: CreateAchievementDto) {
-    await this.achievementService.create(createAchievementDto);
-
-    return {
-      message: 'Achievment created successfully',
-    };
+  create(@Body() createAchievementDto: CreateAchievementDto) {
+    return this.achievementService.create(createAchievementDto);
   }
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  async updateById(
+  updateById(
     @Param('id') id: string,
     @Body() updateAchievementDto: UpdateAchievementDto,
   ) {
-    await this.achievementService.updateById(id, updateAchievementDto);
-
-    return {
-      message: 'Achievment updated successfully',
-    };
+    return this.achievementService.updateById(id.trim(), updateAchievementDto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  async deleteById(@Param('id') id: string) {
-    await this.achievementService.deleteById(id.trim());
-
-    return {
-      message: 'Achievment updated successfully',
-    };
+  disableById(@Param('id') id: string) {
+    return this.achievementService.disableById(id.trim());
   }
 }

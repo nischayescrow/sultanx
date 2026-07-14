@@ -34,6 +34,9 @@ import { CustomRoomModule } from './modules/custom-room/custom-room.module';
 import path from 'path';
 import { MatchHistoryModule } from './modules/match-history/match-history.module';
 import { MatchPlayerDataModule } from './modules/match-player-data/match-player-data.module';
+import { AchievementProgressModule } from './modules/achievement-progress/achievement-progress.module';
+import { AssetDataModule } from './modules/asset-data/asset-data.module';
+import { GameDataModule } from './modules/game-data/game-data.module';
 
 @Module({
   imports: [
@@ -71,6 +74,9 @@ import { MatchPlayerDataModule } from './modules/match-player-data/match-player-
     FeedbackQuestionModule,
     FeedbackModule,
     AchievementModule,
+    AchievementProgressModule,
+    AssetDataModule,
+    GameDataModule,
     ItemModule,
     RewardModule,
     RewardTransactionModule,

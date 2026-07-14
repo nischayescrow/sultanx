@@ -75,6 +75,11 @@ export class UserRepository {
     return await this.userModel.find();
   }
 
+  async findAllIds(): Promise<Types.ObjectId[]> {
+    const users = await this.userModel.find({}, { _id: 1 }).lean();
+    return users.map((user) => user._id);
+  }
+
   async update(
     id: string,
     data: Partial<UserDocument>,
