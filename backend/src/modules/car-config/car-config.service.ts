@@ -109,14 +109,15 @@ export class CarConfigService {
         return;
       }
 
-      const created = await this.carConfigRepo.create(createCarConfigDto);
-
-      await this.redisService.del(
-        `carConfigData:user:${createCarConfigDto.userId}`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:${createCarConfigDto.userId}:*`,
-      );
+      const [created, _] = await Promise.all([
+        this.carConfigRepo.create(createCarConfigDto),
+        this.redisService.del(
+          `carConfigData:user:${createCarConfigDto.userId}`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:${createCarConfigDto.userId}:*`,
+        ),
+      ]);
 
       return created;
     } catch (error) {
@@ -136,11 +137,13 @@ export class CarConfigService {
       );
 
       //remove data from redis
-      await this.redisService.del(`carConfigData:${id}`);
-      await this.redisService.del(`carConfigData:user:${updated.userId}`);
-      await this.redisService.delPattern(
-        `playerInventoryData:user:${updated.userId}:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`carConfigData:${id}`),
+        this.redisService.del(`carConfigData:user:${updated.userId}`),
+        this.redisService.delPattern(
+          `playerInventoryData:user:${updated.userId}:*`,
+        ),
+      ]);
 
       return updated;
     } catch (error) {
@@ -209,11 +212,11 @@ export class CarConfigService {
       );
 
       //remove data from redis
-      await this.redisService.del(`carConfigData:${updated._id}`);
-      await this.redisService.del(`carConfigData:user:${updated.userId}`);
-      await this.redisService.delPattern(
-        `playerInventoryData:user:${userId}:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`carConfigData:${updated._id}`),
+        this.redisService.del(`carConfigData:user:${updated.userId}`),
+        this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
+      ]);
 
       return { status: true };
     } catch (error) {
@@ -227,11 +230,13 @@ export class CarConfigService {
       const deleted = await this.carConfigRepo.deleteById(id);
 
       //remove data from redis
-      await this.redisService.del(`carConfigData:${id}`);
-      await this.redisService.del(`carConfigData:user:${deleted.userId}`);
-      await this.redisService.delPattern(
-        `playerInventoryData:user:${deleted.userId}:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`carConfigData:${id}`),
+        this.redisService.del(`carConfigData:user:${deleted.userId}`),
+        this.redisService.delPattern(
+          `playerInventoryData:user:${deleted.userId}:*`,
+        ),
+      ]);
 
       return deleted;
     } catch (error) {
@@ -243,6 +248,11 @@ export class CarConfigService {
   async deleteByUserId(userId: string): Promise<{ ok: boolean }> {
     try {
       await this.carConfigRepo.deleteByUserId(userId);
+
+      await Promise.all([
+        this.redisService.del(`carConfigData:user:${userId}`),
+        this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
+      ]);
 
       return { ok: true };
     } catch (error) {

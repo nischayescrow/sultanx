@@ -73,3 +73,9 @@ export class Leaderboard {
 export type LeaderboardDocument = HydratedDocument<Leaderboard>;
 
 export const LeaderboardSchema = SchemaFactory.createForClass(Leaderboard);
+
+LeaderboardSchema.index(
+  { gameMode: 1, period: 1, userId: 1 },
+  { unique: true },
+);
+LeaderboardSchema.index({ gameMode: 1, period: 1, totalDriftScore: -1 });

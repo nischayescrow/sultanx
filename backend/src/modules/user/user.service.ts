@@ -13,7 +13,6 @@ import {
   UserDocument,
   UserLiveStatus,
 } from './schemas/user.schema';
-import * as bcrypt from 'bcrypt';
 import {
   FindByIdFullUserType,
   UserDocType,
@@ -46,6 +45,8 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
+import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 
 @Injectable()
 export class UserService {
@@ -83,6 +84,8 @@ export class UserService {
     private readonly recentPlayerService: RecentPlayerService,
     @Inject(forwardRef(() => GameDataTrxnService))
     private readonly gameDataTrxnService: GameDataTrxnService,
+    @Inject(forwardRef(() => UserAuthProviderService))
+    private readonly userAuthProviderService: UserAuthProviderService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
   ) {}
@@ -189,11 +192,6 @@ export class UserService {
         (findUser.totalXp - currLevel.requiredXp) /
         (findUser.levelTarget - currLevel.requiredXp);
 
-      const playerRankData = await this.playerRankService.findByRank(
-        findUser.rank,
-        userLang,
-      );
-
       data = {
         id: String(findUser._id),
         first_name: findUser.firstName,
@@ -204,9 +202,7 @@ export class UserService {
         totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
-        rank_text: playerRankData
-          ? (playerRankData.displayName as string)
-          : undefined,
+        rank_text: findUser.rankText,
         rank_id: findUser.rank,
         level: findUser.level,
         level_target: findUser.levelTarget,
@@ -246,20 +242,15 @@ export class UserService {
         20: this.localService.translateByI18('common.NO_BADGE', lang),
       };
 
-      const findUser = await this.findByIdFullDoc(userId, true, lang);
-
-      const userInventory = await this.playerInvService.findByUserIdFullDoc(
-        String(findUser._id),
-        lang,
-        {
+      const [findUser, userInventory] = await Promise.all([
+        this.findByIdFullDoc(userId, true, lang),
+        this.playerInvService.findByUserIdFullDoc(userId, lang, {
           eqpAvatarFrame: 1,
           eqpNameFrame: 1,
           eqpTitle: 1,
           eqpBadges: 1,
-        },
-      );
-
-      console.log('userInventory: ', userInventory);
+        }),
+      ]);
 
       return {
         id: String(findUser._id),
@@ -317,66 +308,6 @@ export class UserService {
     }
   }
 
-  async findByAuthId(
-    auth_id: string,
-    all: boolean = false,
-    projection?: MongoProjection,
-  ): Promise<
-    | (MongoEntity<User> & {
-        rankText: string;
-        currentBaseXP: number;
-        xpFillImagePercentage: number;
-      })
-    | null
-  > {
-    try {
-      const findUser = await this.userRepo.findByAuthId(
-        auth_id,
-        all,
-        projection,
-      );
-
-      if (!findUser) {
-        return null;
-      }
-
-      const userLang = await this.gameSettingService.getUserLang(
-        String(findUser._id),
-      );
-
-      const playerRankData = await this.playerRankService.findByRank(
-        findUser.rank,
-        userLang,
-      );
-
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        findUser.level,
-      );
-
-      const xpFillImage_Percentage =
-        (findUser.totalXp - currLevel.requiredXp) /
-        (findUser.levelTarget - currLevel.requiredXp);
-
-      const { password, ...rest } = findUser;
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(
-        `userData:${findUser._id}:full:lang:${userLang}`,
-        { ...rest, rankText: playerRankData.displayName as string },
-      );
-
-      return {
-        ...findUser,
-        rankText: playerRankData.displayName as string,
-        currentBaseXP: currLevel.requiredXp,
-        xpFillImagePercentage: Math.round(xpFillImage_Percentage * 100) / 100,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async search(
     user_id: string,
     text: string,
@@ -389,27 +320,25 @@ export class UserService {
         page = 1;
       }
 
-      const userLang = await this.gameSettingService.getUserLang(user_id);
-
-      const findUsers = await this.userRepo.search(user_id, text, limit, page, {
-        _id: 1,
-        firstName: 1,
-        avatarId: 1,
-        picture: 1,
-      });
+      const [userLang, findUsers] = await Promise.all([
+        this.gameSettingService.getUserLang(user_id),
+        this.userRepo.search(user_id, text, limit, page, {
+          _id: 1,
+          firstName: 1,
+          avatarId: 1,
+          picture: 1,
+        }),
+      ]);
 
       if (!findUsers.data || findUsers.data.length < 1) {
         return { data: [], total: 0, page, limit };
       }
 
       const data: UserWithEqpInvDocType[] = await Promise.all(
-        findUsers.data.map(
-          async (usr) =>
-            await this.getUserWithEqpInventory(String(usr._id), userLang),
+        findUsers.data.map(async (usr) =>
+          this.getUserWithEqpInventory(String(usr._id), userLang),
         ),
       );
-
-      console.log('data: ', data);
 
       return {
         data,
@@ -425,35 +354,23 @@ export class UserService {
 
   async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
-      const findUser = await this.findByAuthId(createUserDto.authId, true);
-
-      if (findUser) {
-        throw new BadRequestException('User already registered!');
-      }
-
-      if (createUserDto.password) {
-        createUserDto.password = await bcrypt.hash(createUserDto.password, 10);
-      }
-
-      createUserDto.accStatus = UserAccStatus.ACTIVE;
-
       const created = await this.userRepo.create(createUserDto);
 
       await Promise.all([
         // create user default Game settings
-        await this.gameSettingService.create(created.id, DefaultGameSetting),
+        this.gameSettingService.create(created.id, DefaultGameSetting),
 
-        // create user default leaderboards ==> need optimization
-        await this.leaderBoardService.createUserLeaderBoards(created.id),
+        // create user default leaderboards
+        this.leaderBoardService.createUserLeaderBoards(created.id),
 
-        // create user default daily-reward-progress ==> need optimization
-        await this.rewardProgressService.create({ userId: created.id }),
+        // create user default daily-reward-progress
+        this.rewardProgressService.create({ userId: created.id }),
 
-        //Create user deafult achievement progress ==> need optimization
-        await this.achmtProgressService.createUserAchievements(created.id),
+        //Create user deafult achievement progress
+        this.achmtProgressService.createUserAchievements(created.id),
 
-        //create player default inventory ==> optimized
-        await this.playerInvService.create(created.id),
+        //create player default inventory
+        this.playerInvService.create(created.id),
       ]);
 
       return created;
@@ -468,10 +385,6 @@ export class UserService {
     updateUserDto: UpdateUserDto,
   ): Promise<UserDocument> {
     try {
-      if (updateUserDto.password) {
-        updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
-      }
-
       let updated = await this.userRepo.update(id, updateUserDto);
 
       if (!updated) {
@@ -481,8 +394,10 @@ export class UserService {
       }
 
       //remove data from redis
-      await this.redisService.delPattern(`userData:${id}:*`);
-      await this.redisService.delPattern(`userData:${id}:full:*`);
+      await Promise.all([
+        this.redisService.delPattern(`userData:${id}:*`),
+        this.redisService.delPattern(`userData:${id}:full:*`),
+      ]);
 
       // Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
@@ -501,24 +416,21 @@ export class UserService {
     }
   }
 
-  async updateUserProfile(id: string, updateUserDto: UpdateUserDto) {
+  async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
     try {
-      const userLang = await this.gameSettingService.getUserLang(id);
+      const [userLang, updated] = await Promise.all([
+        this.gameSettingService.getUserLang(id),
+        this.updateById(id, updateUserDto),
+      ]);
 
-      let updated = await this.updateById(id, updateUserDto);
-
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        updated.level,
-      );
+      const [currLevel, playerRankData] = await Promise.all([
+        this.playerLevelService.getPlayerLevelInfo(updated.level),
+        this.playerRankService.findByRank(updated.rank, userLang),
+      ]);
 
       const xpFillImage_Percentage =
         (updated.totalXp - currLevel.requiredXp) /
-        ((updated.levelTarget as number) - currLevel.requiredXp);
-
-      const playerRankData = await this.playerRankService.findByRank(
-        updated.rank,
-        userLang,
-      );
+        (updated.levelTarget - currLevel.requiredXp);
 
       let data: UserDocType = {
         id: String(updated._id),
@@ -530,7 +442,7 @@ export class UserService {
         totalTickets: updated.totalTickets,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
-        rank_text: playerRankData.displayName as string,
+        rank_text: playerRankData?.displayName as string,
         rank_id: updated.rank,
         level: updated.level,
         level_target: updated.levelTarget,
@@ -552,13 +464,9 @@ export class UserService {
 
   async deleteById(id: string) {
     try {
-      const findUser = await this.findByIdFullDoc(id, true, undefined, {
-        _id: 1,
-      });
-
       //created delete account request
       await this.delAccReqService.create({
-        userId: String(findUser._id),
+        userId: String(id),
         requestedAt: new Date(Date.now()),
         // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         deleteAt: new Date(Date.now() + 2 * 60 * 1000),
@@ -577,7 +485,6 @@ export class UserService {
   async deleteUserAllData(user_id: string) {
     try {
       // User data must be deleted from All Modules:
-
       await Promise.all([
         // achievement-progress
         this.achmtProgressService.deleteByUserId(user_id),
@@ -631,13 +538,18 @@ export class UserService {
         this.gameSettingService.deleteByUserId(user_id),
         // console.log('gameSetting DELETED');
 
+        // user auth providers
+        this.userAuthProviderService.deleteByUserId(user_id),
+
         // Delete user
         this.userRepo.delete(user_id),
       ]);
 
       //remove data from redis
-      await this.redisService.delPattern(`userData:${user_id}:*`);
-      await this.redisService.delPattern(`userData:${user_id}:full:*`);
+      await Promise.all([
+        this.redisService.delPattern(`userData:${user_id}:*`),
+        this.redisService.delPattern(`userData:${user_id}:full:*`),
+      ]);
 
       console.log('========> User all data deleted successfully!!<========');
 
@@ -649,19 +561,26 @@ export class UserService {
   }
 
   async getUserLiveStatus(user_id: string) {
-    const user = await this.findByIdFullDoc(user_id, true, undefined, {
-      liveStatus: 1,
-    });
+    try {
+      if (!isObjectIdOrHexString(user_id)) {
+        throw new BadRequestException('Invalid user id!');
+      }
 
-    const socket = await this.redisService.hget(
-      `sessions:${user._id}`,
-      'socket_id',
-    );
+      const [findUser, socketId] = await Promise.all([
+        this.findByIdFullDoc(user_id, true, undefined, {
+          liveStatus: 1,
+        }),
+        this.redisService.hget(`sessions:${user_id}`, 'socket_id'),
+      ]);
 
-    return {
-      socket_id: socket,
-      live_status: user.liveStatus,
-    };
+      return {
+        socket_id: socketId,
+        live_status: findUser.liveStatus,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 
   async broadcastUserStatus(server: Server, user_id: string) {
@@ -678,20 +597,11 @@ export class UserService {
     if (getAllFriends && getAllFriends.length > 0) {
       await Promise.all(
         getAllFriends.map(async (frn) => {
-          if (
-            (await this.getUserLiveStatus(frn)).live_status ===
-            UserLiveStatus.ONLINE
-          ) {
-            const socket = await this.redisService.hget(
-              `sessions:${frn}`,
-              'socket_id',
-            );
-
-            if (socket) {
-              server.to(socket).emit('message', {
-                message: `${findUser.firstName} is Online.`,
-              });
-            }
+          const { live_status, socket_id } = await this.getUserLiveStatus(frn);
+          if (live_status === UserLiveStatus.ONLINE && socket_id) {
+            server.to(socket_id).emit('message', {
+              message: `${findUser.firstName} is Online.`,
+            });
           }
         }),
       );
@@ -700,20 +610,17 @@ export class UserService {
 
   async getUserFcmToken(id: string): Promise<string | null> {
     try {
-      const isObjectId = isObjectIdOrHexString(id);
-
-      if (!isObjectId) {
+      if (!isObjectIdOrHexString(id)) {
         throw new BadRequestException('Invalid user id!');
       }
 
       const findUser = await this.userRepo.findById(id);
 
-      // console.log('findUser-findById', findUser);
-
       if (!findUser) {
         throw new NotFoundException('User do not found!');
       }
-      return findUser.fcmToken;
+
+      return findUser.fcmToken ?? null;
     } catch (error) {
       console.log(error);
       throw error;
@@ -722,13 +629,9 @@ export class UserService {
 
   async findAllFcmToken(): Promise<{ data: string[] }> {
     try {
-      const findUsers = await this.userRepo.findAll();
+      const findUserTockens = await this.findAll({ fcmToken: 1 });
 
-      const tokens = findUsers
-        .filter((usr) => usr.fcmToken)
-        .map((usr) => usr.fcmToken);
-
-      return { data: tokens };
+      return { data: findUserTockens.map((usr) => usr.fcmToken) };
     } catch (error) {
       console.log(error);
       throw error;

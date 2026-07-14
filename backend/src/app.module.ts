@@ -46,6 +46,7 @@ import { GameDataModule } from './modules/gameData/gameData.module';
 import { GameDataTrxnModule } from './modules/game-data-transaction/game-data-transaction.module';
 import { CarConfigModule } from './modules/car-config/car-config.module';
 import { QueueModule } from './modules/queue/queue.module';
+import { UserAuthProviderModule } from './modules/user-auth-provider/user-auth-provider.module';
 
 @Module({
   imports: [
@@ -106,6 +107,7 @@ import { QueueModule } from './modules/queue/queue.module';
     LocalizationModule,
     DeleteAccReqModule,
     QueueModule,
+    UserAuthProviderModule,
   ],
   controllers: [AppController],
   providers: [AppService],

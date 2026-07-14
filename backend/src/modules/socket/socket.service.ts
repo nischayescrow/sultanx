@@ -57,27 +57,21 @@ export class SocketService {
   }
 
   async emitUnfriend(user_id: string) {
-    const userSocketId = await this.redisService.hget(
-      `sessions:${user_id}`,
-      'socket_id',
-    );
-
-    const userSocketStatus = await this.redisService.hget(
-      `sessions:${user_id}`,
-      'socketStatus',
-    );
-
-    if (
-      userSocketId &&
-      userSocketStatus === SocketStatus.CONNECTED &&
-      this.socketGateway.server
-    ) {
-      this.socketGateway.server
-        .to(userSocketId)
-        .emit('friend:list:update', { friendListUpdated: true });
-    }
-
     try {
+      const [userSocketId, userSocketStatus] = await Promise.all([
+        this.redisService.hget(`sessions:${user_id}`, 'socket_id'),
+        this.redisService.hget(`sessions:${user_id}`, 'socketStatus'),
+      ]);
+
+      if (
+        userSocketId &&
+        userSocketStatus === SocketStatus.CONNECTED &&
+        this.socketGateway.server
+      ) {
+        this.socketGateway.server
+          .to(userSocketId)
+          .emit('friend:list:update', { friendListUpdated: true });
+      }
     } catch (error) {
       console.log(error);
     }

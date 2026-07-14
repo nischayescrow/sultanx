@@ -14,13 +14,6 @@ export enum UserLiveStatus {
   IN_PRIVATE_ROOM = 3,
 }
 
-export enum AuthType {
-  GOOGLE = 0,
-  FACEBOOK = 1,
-  EMAIL = 2,
-  GUEST = 3,
-}
-
 export enum PlayerRankNo {
   SALIK = 6,
   SAQR = 5,
@@ -34,27 +27,8 @@ export enum PlayerRankNo {
   timestamps: true,
 })
 export class User {
-  @Prop({ type: Number, enum: AuthType, default: null })
-  authType: AuthType;
-
-  @Prop({
-    type: String,
-    required: true,
-    unique: true,
-    index: true,
-    trim: true,
-    nullable: true,
-  })
-  authId: string;
-
-  @Prop({ type: String, trim: true, default: null })
-  password: string;
-
   @Prop({ type: String, trim: true, default: null })
   fcmToken: string;
-
-  @Prop({ type: Boolean, default: false })
-  authIdVerified: boolean;
 
   @Prop({ type: String, default: null, index: true, trim: true })
   firstName: string;
@@ -75,7 +49,7 @@ export class User {
     type: Number,
     enum: UserAccStatus,
     index: true,
-    default: UserAccStatus.BLOCKED,
+    default: UserAccStatus.ACTIVE,
   })
   accStatus: UserAccStatus;
 

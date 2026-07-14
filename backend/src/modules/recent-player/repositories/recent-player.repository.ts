@@ -47,14 +47,18 @@ export class RecentPlayerRepository {
 
   async findAllRecentPlayers(
     userId: string,
+    all: boolean = false,
     projection?: MongoProjection,
   ): Promise<MongoEntity<RecentPlayer>[]> {
     const query = this.recentPlayerModel
       .find({
         $or: [{ userId }, { recentPlayerId: userId }],
       })
-      .sort({ createdAt: -1 })
-      .limit(50);
+      .sort({ createdAt: -1 });
+
+    if (!all) {
+      query.limit(50);
+    }
 
     if (projection) {
       query.select(projection);

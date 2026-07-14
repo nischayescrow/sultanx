@@ -17,10 +17,7 @@ import {
 } from './dto/create-match-history.dto';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { Types } from 'mongoose';
-import {
-  MatchHistoryFindbyIdResType,
-  MatchHistoryPayload,
-} from './types/match-history.types';
+import { MatchHistoryPayload } from './types/match-history.types';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { UserService } from '../user/user.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
@@ -180,37 +177,31 @@ export class MatchHistoryService {
           'Error occured while creating match!',
         );
 
-      //Add the players match data with default values
-      const createdPlyData = await this.matchPlayerDataService.create(user_id, {
-        match_id: matchId,
-        room_type: createMatchHistoryDto.room_type,
-        isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
-        is_master: false,
-        position: 0,
-        stayTop2: false,
-        photoSnaps: false,
-        microChlWon: 0,
-        finished: false,
-        finish_time_ms: 0,
-        dnf_reason: 0,
-        xp: 0,
-        coins: 0,
-        drift_score: 0,
-        top_speed: 0,
-        nitro_usage: 0,
-        crashes: 0,
-      });
-
-      // update user live_status
-      await this.userService.updateById(user_id, {
-        liveStatus: UserLiveStatus.IN_GAME,
-      });
-
-      //store user current match id
-      await this.redisService.set(
-        `userCurrentMatch:${user_id}:${matchId}`,
-        createdPlyData.id,
-      );
+      const [createdPlyData, _] = await Promise.all([
+        this.matchPlayerDataService.create(user_id, {
+          match_id: matchId,
+          room_type: createMatchHistoryDto.room_type,
+          isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
+          is_master: false,
+          position: 0,
+          stayTop2: false,
+          photoSnaps: false,
+          microChlWon: 0,
+          finished: false,
+          finish_time_ms: 0,
+          dnf_reason: 0,
+          xp: 0,
+          coins: 0,
+          drift_score: 0,
+          top_speed: 0,
+          nitro_usage: 0,
+          crashes: 0,
+        }),
+        // update user live_status
+        this.userService.updateById(user_id, {
+          liveStatus: UserLiveStatus.IN_GAME,
+        }),
+      ]);
 
       return {
         message: 'Match created successfully',
@@ -223,7 +214,6 @@ export class MatchHistoryService {
   }
 
   async updateById(id: string, updateMatchHistoryDto: FrontEndUpdateMatchDto) {
-    // console.log('updateMatchHistoryDto: ', updateMatchHistoryDto);
     try {
       const updated = await this.matchHistoryRepo.update(id, {
         status: updateMatchHistoryDto.status ?? undefined,
@@ -239,8 +229,10 @@ export class MatchHistoryService {
       }
 
       //remove data in redis
-      await this.redisService.del(`matchHistoryData:${updated._id}`);
-      await this.redisService.del(`matchHistoryData:room:${updated.roomId}`);
+      await Promise.all([
+        this.redisService.del(`matchHistoryData:${updated._id}`),
+        this.redisService.del(`matchHistoryData:room:${updated.roomId}`),
+      ]);
 
       return {
         status: true,
@@ -315,10 +307,10 @@ export class MatchHistoryService {
       }
 
       //remove data in redis
-      await this.redisService.del(`matchHistoryData:${findMatch._id}`);
-
-      //remove data in redis
-      await this.redisService.del(`matchHistoryData:room:${findMatch.roomId}`);
+      await Promise.all([
+        this.redisService.del(`matchHistoryData:${findMatch._id}`),
+        this.redisService.del(`matchHistoryData:room:${findMatch.roomId}`),
+      ]);
 
       return updated;
     } catch (error) {
@@ -329,17 +321,16 @@ export class MatchHistoryService {
 
   async deleteById(id: string) {
     try {
-      const findMatch = await this.findById(id, { _id: 1, roomId: 1 });
+      const [findMatch, deleted] = await Promise.all([
+        this.findById(id, { _id: 1, roomId: 1 }),
+        this.matchHistoryRepo.delete(id),
+      ]);
 
-      // console.log('UpdateId: ', id);
-
-      await this.matchHistoryRepo.delete(id);
-
-      //remove data in redis
-      await this.redisService.del(`matchHistoryData:${findMatch._id}`);
-
-      //remove data in redis
-      await this.redisService.del(`matchHistoryData:room:${findMatch.roomId}`);
+      await Promise.all([
+        //remove data in redis
+        this.redisService.del(`matchHistoryData:${findMatch._id}`),
+        this.redisService.del(`matchHistoryData:room:${findMatch.roomId}`),
+      ]);
 
       return {
         message: 'Match deleted successfully',

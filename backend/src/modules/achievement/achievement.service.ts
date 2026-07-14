@@ -81,42 +81,42 @@ export class AchievementService {
     }
   }
 
-  async findByGameMode(
-    id: string,
-    lang: Language = Language.ENGLISH,
-    projection?: MongoProjection,
-  ): Promise<{ data: MongoEntity<Achievement>[] }> {
-    try {
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `achievement:gamemode:${id}:lang:${lang}`,
-        );
+  // async findByGameMode(
+  //   id: string,
+  //   lang: Language = Language.ENGLISH,
+  //   projection?: MongoProjection,
+  // ): Promise<{ data: MongoEntity<Achievement>[] }> {
+  //   try {
+  //     if (!projection) {
+  //       //Get data from redis if exist
+  //       const getDataFromRedis = await this.redisService.get(
+  //         `achievement:gamemode:${id}:lang:${lang}`,
+  //       );
 
-        if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: MongoEntity<Achievement>[] = JSON.parse(getDataFromRedis);
+  //       if (getDataFromRedis) {
+  //         // console.log('From redis');
+  //         const data: MongoEntity<Achievement>[] = JSON.parse(getDataFromRedis);
 
-          return {
-            data,
-          };
-        }
-      }
+  //         return {
+  //           data,
+  //         };
+  //       }
+  //     }
 
-      const findDoc = await this.achievementRepo.findByGameMode(id);
+  //     const findDoc = await this.achievementRepo.findByGameMode(id);
 
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `achievement:gamemode:${id}:lang:${lang}`,
-          findDoc,
-        );
-      }
+  //     if (!projection) {
+  //       //Store data in redis for 4 hr
+  //       await this.redisService.set(
+  //         `achievement:gamemode:${id}:lang:${lang}`,
+  //         findDoc,
+  //       );
+  //     }
 
-      return { data: findDoc };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
+  //     return { data: findDoc };
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
 }

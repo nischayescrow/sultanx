@@ -32,6 +32,25 @@ export class LeaderboardRepository {
     return await leaderboard.save();
   }
 
+  async createMany(data: CreateLeaderboardDto[]): Promise<void> {
+    if (data.length === 0) {
+      return;
+    }
+
+    await this.leaderboardModel.insertMany(
+      data.map((dto) => ({
+        userId: dto.userId,
+        gameMode: dto.gameMode ?? null,
+        period: dto.period,
+        totalDriftScore: dto.totalDriftScore ?? 0,
+        totalXp: dto.totalXp ?? 0,
+        matchesPlayed: dto.matchesPlayed ?? 0,
+        wins: dto.wins ?? 0,
+        leaderboardScore: dto.totalDriftScore ?? 0,
+      })),
+    );
+  }
+
   async findByUserId(
     userId: string,
     period: LeaderboardPeriod,
@@ -105,8 +124,6 @@ export class LeaderboardRepository {
       { returnDocument: 'after' },
     );
 
-    // console.log('updatedLeaderboardDoc: ', updatedLeaderboardDoc);
-
     return updatedLeaderboardDoc;
   }
 
@@ -156,8 +173,6 @@ export class LeaderboardRepository {
       gameMode: mode ?? null,
     };
 
-    const totalDocs = await this.leaderboardModel.countDocuments(findQuery);
-
     const query = this.leaderboardModel
       .find(findQuery)
       .sort({ totalDriftScore: -1 })
@@ -168,12 +183,12 @@ export class LeaderboardRepository {
       query.select(projection);
     }
 
-    const findDocs = await query.lean();
+    const [totalDocs, findDocs] = await Promise.all([
+      this.leaderboardModel.countDocuments(findQuery),
+      query.lean(),
+    ]);
 
-    return {
-      data: findDocs,
-      total: totalDocs,
-    };
+    return { data: findDocs, total: totalDocs };
   }
 
   async resetBoardsByPeriod(period: LeaderboardPeriod) {
@@ -202,47 +217,43 @@ export class LeaderboardRepository {
     gameMode: string | null = null,
     period: LeaderboardPeriod,
   ) {
-    const pipeline = [
-      {
-        $match: {
-          gameMode: gameMode !== null ? new Types.ObjectId(gameMode) : null,
-          period,
-        } as any,
-      },
-      {
-        $sort: { leaderboardScore: -1 } as any,
-      },
-      {
-        $setWindowFields: {
-          sortBy: { leaderboardScore: -1 },
-          output: {
-            rank: { $documentNumber: {} },
-          },
-        } as any,
-      },
-      {
-        $match: {
-          userId: new Types.ObjectId(userId),
-        } as any,
-      },
-      {
-        $project: {
-          _id: 0,
-          rank: 1,
-          userId: 1,
-          totalDriftScore: 1,
-          totalXp: 1,
-          matchesPlayed: 1,
-          wins: 1,
-          leaderboardScore: 1,
-        },
-      },
-    ];
+    const boardQuery = {
+      gameMode: gameMode !== null ? new Types.ObjectId(gameMode) : null,
+      period,
+    };
 
-    const result = await this.leaderboardModel.aggregate(pipeline);
+    const userDoc = await this.leaderboardModel
+      .findOne({
+        ...boardQuery,
+        userId: new Types.ObjectId(userId),
+      })
+      .select({
+        userId: 1,
+        totalDriftScore: 1,
+        totalXp: 1,
+        matchesPlayed: 1,
+        wins: 1,
+        leaderboardScore: 1,
+      })
+      .lean();
 
-    // console.log('result: ', result);
+    if (!userDoc) {
+      throw new NotFoundException('Leaderboard do not found!');
+    }
 
-    return result[0];
+    const higherCount = await this.leaderboardModel.countDocuments({
+      ...boardQuery,
+      totalDriftScore: { $gt: userDoc.totalDriftScore ?? 0 },
+    });
+
+    return {
+      rank: higherCount + 1,
+      userId: userDoc.userId,
+      totalDriftScore: userDoc.totalDriftScore,
+      totalXp: userDoc.totalXp,
+      matchesPlayed: userDoc.matchesPlayed,
+      wins: userDoc.wins,
+      leaderboardScore: userDoc.leaderboardScore,
+    };
   }
 }

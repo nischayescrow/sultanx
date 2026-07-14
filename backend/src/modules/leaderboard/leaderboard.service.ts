@@ -112,23 +112,32 @@ export class LeaderboardService {
           ? gameModes.data.map((md) => md.id)
           : [];
 
-      // console.log('gameModes: ', gameModes);
-
       const totalModes = ['global', ...gameModeIds];
 
-      await Promise.all(
-        totalModes.map(async (md) => {
-          await Promise.all(
-            PERIODS.map(async (prd) => {
-              await this.create({
-                userId,
-                gameMode: md === 'global' ? undefined : md,
-                period: prd,
-              });
-            }),
-          );
-        }),
+      const existing = await this.leaderboardRepo.findByUserIdAll(userId, {
+        gameMode: 1,
+        period: 1,
+      });
+
+      const existingKeys = new Set(
+        existing.map((doc) => `${doc.gameMode ?? 'global'}-${doc.period}`),
       );
+
+      const leaderboards = totalModes
+        .flatMap((md) =>
+          PERIODS.map((prd) => ({
+            userId,
+            gameMode: md === 'global' ? undefined : md,
+            period: prd,
+          })),
+        )
+        .filter(
+          (lb) => !existingKeys.has(`${lb.gameMode ?? 'global'}-${lb.period}`),
+        );
+
+      // console.log('leaderboards: ', JSON.stringify(leaderboards, null, 2));
+
+      await this.leaderboardRepo.createMany(leaderboards);
     } catch (error) {
       console.log(error);
       throw error;

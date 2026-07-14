@@ -28,13 +28,14 @@ export class UserTaskService {
 
     for (const req of requests) {
       try {
-        await this.delAccService.updateById(String(req._id), {
-          status: DeleteAccReqStatus.DELETING,
-        });
+        await Promise.all([
+          this.delAccService.updateById(String(req._id), {
+            status: DeleteAccReqStatus.DELETING,
+          }),
+          this.userService.deleteUserAllData(String(req.userId)),
+        ]);
 
-        await this.userService.deleteUserAllData(String(req.userId));
-
-        await this.delAccService.updateById(String(req._id), {
+        this.delAccService.updateById(String(req._id), {
           status: DeleteAccReqStatus.COMPLETED,
           deletedAt: new Date(Date.now()),
         });

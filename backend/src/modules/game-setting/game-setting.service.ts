@@ -98,14 +98,13 @@ export class GameSettingService {
 
       if (!projection) {
         //Store data in redis for 4 hr
-        await this.redisService.set(
-          `gameSettingData:user:${user_id}`,
-          findSetting,
-        );
-        await this.redisService.set(
-          `gameSettingData:${findSetting._id}`,
-          findSetting,
-        );
+        await Promise.all([
+          this.redisService.set(`gameSettingData:user:${user_id}`, findSetting),
+          this.redisService.set(
+            `gameSettingData:${findSetting._id}`,
+            findSetting,
+          ),
+        ]);
       }
 
       let data: Partial<GameSettDocType> = {
@@ -193,9 +192,11 @@ export class GameSettingService {
       }
 
       //remove data from redis
-      await this.redisService.del(`gameSettingData:${updated._id}`);
-      await this.redisService.del(`gameSettingData:user:${updated.userId}`);
-      await this.redisService.del(`userLang:user:${updated.userId}`);
+      await Promise.all([
+        this.redisService.del(`gameSettingData:${updated._id}`),
+        this.redisService.del(`gameSettingData:user:${updated.userId}`),
+        this.redisService.del(`userLang:user:${updated.userId}`),
+      ]);
 
       return {
         status: true,
@@ -218,9 +219,11 @@ export class GameSettingService {
       }
 
       //remove data from redis
-      await this.redisService.del(`gameSettingData:${deleted._id}`);
-      await this.redisService.del(`gameSettingData:user:${deleted.userId}`);
-      await this.redisService.del(`userLang:user:${deleted.userId}`);
+      await Promise.all([
+        this.redisService.del(`gameSettingData:${deleted._id}`),
+        this.redisService.del(`gameSettingData:user:${deleted.userId}`),
+        this.redisService.del(`userLang:user:${deleted.userId}`),
+      ]);
 
       return {
         message: 'Game Setting deleted successfully',

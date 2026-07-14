@@ -265,12 +265,10 @@ export class PlayerInventoryService implements OnModuleInit {
         }
       }
 
-      const findInvetory = await this.playerInvetoryRepo.findByUserId(
-        id,
-        projection,
-      );
-
-      const carConfigs = await this.carConfigService.findByUserId(id);
+      const [findInvetory, carConfigs] = await Promise.all([
+        this.playerInvetoryRepo.findByUserId(id, projection),
+        this.carConfigService.findByUserId(id),
+      ]);
 
       let ownCarData: PlayerCarData[] | undefined =
         findInvetory?.ownCars !== undefined
@@ -417,11 +415,11 @@ export class PlayerInventoryService implements OnModuleInit {
         updatePlayerInventoryDto.userId &&
         String(findInvetory.userId) !== updatePlayerInventoryDto.userId
       ) {
-        const findInvetory = await this.findByUserIdMongoDoc(
+        const findOtherInvetory = await this.findByUserIdMongoDoc(
           updatePlayerInventoryDto.userId,
         );
 
-        if (findInvetory && String(findInvetory._id) !== id) {
+        if (findOtherInvetory && String(findOtherInvetory._id) !== id) {
           throw new BadRequestException('Player inventory already exist!');
         }
       }
@@ -438,16 +436,18 @@ export class PlayerInventoryService implements OnModuleInit {
       }
 
       //clear data in redis
-      await this.redisService.del(`playerInventoryData:${id}`);
-      await this.redisService.del(
-        `playerInventoryData:user:mongo:${findInvetory.userId}`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:full:${findInvetory.userId}:*`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:${findInvetory.userId}:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`playerInventoryData:${id}`),
+        this.redisService.del(
+          `playerInventoryData:user:mongo:${findInvetory.userId}`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:full:${findInvetory.userId}:*`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:${findInvetory.userId}:*`,
+        ),
+      ]);
 
       return updated;
     } catch (error) {
@@ -499,25 +499,25 @@ export class PlayerInventoryService implements OnModuleInit {
         ),
       );
 
-      await this.playerInvetoryRepo.update(
-        String(findInvetory._id),
-        updatePlayerInventoryDto,
-      );
-
-      //clear data in redis
-      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
-      await this.redisService.del(
-        `playerInventoryData:user:mongo:${findInvetory.userId}`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:full:${findInvetory.userId}:*`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:${findInvetory.userId}:*`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:equipped:user:${user_id}:lang:*`,
-      );
+      await Promise.all([
+        this.playerInvetoryRepo.update(
+          String(findInvetory._id),
+          updatePlayerInventoryDto,
+        ),
+        this.redisService.del(`playerInventoryData:${findInvetory._id}`),
+        this.redisService.del(
+          `playerInventoryData:user:mongo:${findInvetory.userId}`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:full:${findInvetory.userId}:*`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:${findInvetory.userId}:*`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:equipped:user:${user_id}:lang:*`,
+        ),
+      ]);
 
       return {
         message: 'Inventory updated successfully',
@@ -532,22 +532,22 @@ export class PlayerInventoryService implements OnModuleInit {
     try {
       const findInvetory = await this.findById(id, { _id: 1, userId: 1 });
 
-      await this.playerInvetoryRepo.delete(id);
-
-      //clear data in redis
-      await this.redisService.del(`playerInventoryData:${findInvetory._id}`);
-      await this.redisService.del(
-        `playerInventoryData:user:mongo:${findInvetory.userId}`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:full:${findInvetory.userId}:*`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:user:${findInvetory.userId}:*`,
-      );
-      await this.redisService.delPattern(
-        `playerInventoryData:equipped:user:${findInvetory.userId}:lang:*`,
-      );
+      await Promise.all([
+        this.playerInvetoryRepo.delete(id),
+        this.redisService.del(`playerInventoryData:${findInvetory._id}`),
+        this.redisService.del(
+          `playerInventoryData:user:mongo:${findInvetory.userId}`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:full:${findInvetory.userId}:*`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:user:${findInvetory.userId}:*`,
+        ),
+        this.redisService.delPattern(
+          `playerInventoryData:equipped:user:${findInvetory.userId}:lang:*`,
+        ),
+      ]);
 
       return {
         message: 'Player inventory deleted successfully',
@@ -638,33 +638,37 @@ export class PlayerInventoryService implements OnModuleInit {
       }),
     );
 
-    defaultInvPayload.ownAvatarFrames = defaultInvPayload.ownAvatarFrames?.sort(
-      (a, b) => a.assetId - b.assetId,
-    );
-    defaultInvPayload.ownCharacters = defaultInvPayload.ownCharacters?.sort(
-      (a, b) => a.assetId - b.assetId,
-    );
-    defaultInvPayload.ownNameFrames = defaultInvPayload.ownNameFrames?.sort(
-      (a, b) => a.assetId - b.assetId,
-    );
-    defaultInvPayload.ownTitles = defaultInvPayload.ownTitles?.sort(
-      (a, b) => a.assetId - b.assetId,
-    );
-    defaultInvPayload.ownBadges = defaultInvPayload.ownBadges?.sort(
-      (a, b) => a.assetId - b.assetId,
-    );
-    ((defaultInvPayload.ownCars = defaultInvPayload.ownCars?.sort(
-      (a, b) => a.assetId - b.assetId,
-    )),
+    await Promise.all([
+      (defaultInvPayload.ownAvatarFrames =
+        defaultInvPayload.ownAvatarFrames?.sort(
+          (a, b) => a.assetId - b.assetId,
+        )),
+      (defaultInvPayload.ownCharacters = defaultInvPayload.ownCharacters?.sort(
+        (a, b) => a.assetId - b.assetId,
+      )),
+      (defaultInvPayload.ownNameFrames = defaultInvPayload.ownNameFrames?.sort(
+        (a, b) => a.assetId - b.assetId,
+      )),
+      (defaultInvPayload.ownTitles = defaultInvPayload.ownTitles?.sort(
+        (a, b) => a.assetId - b.assetId,
+      )),
+      (defaultInvPayload.ownBadges = defaultInvPayload.ownBadges?.sort(
+        (a, b) => a.assetId - b.assetId,
+      )),
+      ((defaultInvPayload.ownCars = defaultInvPayload.ownCars?.sort(
+        (a, b) => a.assetId - b.assetId,
+      )),
       (defaultInvPayload.ownDecals = defaultInvPayload.ownAvatarFrames?.sort(
         (a, b) => a.assetId - b.assetId,
-      )));
-    ((defaultInvPayload.ownRims = defaultInvPayload.ownRims?.sort(
-      (a, b) => a.assetId - b.assetId,
-    )),
+      ))),
+      ((defaultInvPayload.ownRims = defaultInvPayload.ownRims?.sort(
+        (a, b) => a.assetId - b.assetId,
+      )),
       (defaultInvPayload.ownCarSkins = defaultInvPayload.ownCarSkins?.sort(
         (a, b) => a.assetId - b.assetId,
-      )));
+      ))),
+    ]);
+
     defaultInvPayload.eqpAvatarFrame = defaultInvPayload.ownAvatarFrames?.[0];
     defaultInvPayload.eqpCharacter = defaultInvPayload.ownCharacters?.[0];
     defaultInvPayload.eqpNameFrame = defaultInvPayload.ownNameFrames?.[0];
@@ -698,29 +702,27 @@ export class PlayerInventoryService implements OnModuleInit {
     try {
       let defaultInvPayload = await this.createDeafultInvPayload();
 
-      // create car config for all default cars
-      if (defaultInvPayload.ownCars && defaultInvPayload.ownCars.length > 0) {
-        await Promise.all(
-          defaultInvPayload.ownCars.map(async (car) => {
-            await this.carConfigService.create({
-              userId,
-              assetId: car.assetId,
-            });
-          }),
-        );
-      }
-
-      const createdInventory = await this.playerInvetoryRepo.create({
-        ...defaultInvPayload,
-        userId,
-      });
-
-      //add background job for game data trxns...
-      await this.queueService.addJob(
-        QueueName.GAME_DATA_TRXN,
-        JobName.CREATE_DEFAULT_ASSET_TRXNS,
-        { userId },
-      );
+      const [createdInventory, _] = await Promise.all([
+        this.playerInvetoryRepo.create({
+          ...defaultInvPayload,
+          userId,
+        }),
+        defaultInvPayload.ownCars && defaultInvPayload.ownCars.length > 0
+          ? Promise.all(
+              defaultInvPayload.ownCars.map((car) => {
+                this.carConfigService.create({
+                  userId,
+                  assetId: car.assetId,
+                });
+              }),
+            )
+          : Promise.resolve(),
+        this.queueService.addJob(
+          QueueName.GAME_DATA_TRXN,
+          JobName.CREATE_DEFAULT_ASSET_TRXNS,
+          { userId },
+        ),
+      ]);
 
       return createdInventory;
     } catch (error) {
@@ -736,11 +738,7 @@ export class PlayerInventoryService implements OnModuleInit {
       return { ok: true };
     }
 
-    await Promise.all(
-      findUsers.map(async (usr) => {
-        await this.create(String(usr._id));
-      }),
-    );
+    await Promise.all(findUsers.map((usr) => this.create(String(usr._id))));
 
     return { ok: true };
   }
@@ -755,8 +753,8 @@ export class PlayerInventoryService implements OnModuleInit {
     let i: number = 0;
 
     await Promise.all(
-      findUsers.map(async (usr) => {
-        await this.updateByUserId(String(usr._id), {
+      findUsers.map((usr) =>
+        this.updateByUserId(String(usr._id), {
           equipped_avatarFrame: Math.floor(Math.random() * 10),
           equipped_character: Math.floor(Math.random() * 1),
           equipped_nameFrame: Math.floor(Math.random() * 10),
@@ -766,8 +764,8 @@ export class PlayerInventoryService implements OnModuleInit {
             '2': Math.floor(Math.random() * 20),
             '3': Math.floor(Math.random() * 20),
           },
-        });
-      }),
+        }),
+      ),
     );
 
     return { ok: true };

@@ -1,14 +1,11 @@
 import {
-  IsBoolean,
   IsEnum,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   Max,
 } from 'class-validator';
 import {
-  AuthType,
   PlayerRankNo,
   UserAccStatus,
   UserLiveStatus,
@@ -16,25 +13,9 @@ import {
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateUserDto {
-  @IsNotEmpty()
-  @IsEnum(AuthType)
-  authType: AuthType;
-
-  @IsNotEmpty()
-  @IsString()
-  authId: string;
-
-  @IsOptional()
-  @IsString()
-  password?: string;
-
   @IsOptional()
   @IsString()
   fcmToken?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  authIdVerified?: boolean;
 
   @IsOptional()
   @IsString()

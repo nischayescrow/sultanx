@@ -287,12 +287,12 @@ export class AchievementProgressService {
     const findAchmt = await this.achmtService.findAll();
 
     await Promise.all(
-      findAchmt.data.map(async (achmt) => {
-        await this.achmtProgressRepo.create({
+      findAchmt.data.map(async (achmt) =>
+        this.achmtProgressRepo.create({
           userId,
           achievementId: String(achmt._id),
-        });
-      }),
+        }),
+      ),
     );
   }
 
@@ -331,13 +331,15 @@ export class AchievementProgressService {
       );
 
       // remove old data from redis
-      await this.redisService.del(`achievement-progress:${id}`);
-      await this.redisService.del(
-        `achievement-progress:userId:${findAchmtProgress.data.userId}`,
-      );
-      await this.redisService.del(
-        `achievement-progress:user:${findAchmtProgress.data.userId}:lang:${userLang}`,
-      );
+      await Promise.all([
+        this.redisService.del(`achievement-progress:${id}`),
+        this.redisService.del(
+          `achievement-progress:userId:${findAchmtProgress.data.userId}`,
+        ),
+        this.redisService.del(
+          `achievement-progress:user:${findAchmtProgress.data.userId}:lang:${userLang}`,
+        ),
+      ]);
 
       return updated;
     } catch (error) {
@@ -348,17 +350,21 @@ export class AchievementProgressService {
 
   async deleteById(id: string) {
     try {
-      const findAchmtProgress = await this.findById(id);
-      const deleted = await this.achmtProgressRepo.delete(id);
+      const [findAchmtProgress, deleted] = await Promise.all([
+        this.findById(id),
+        this.achmtProgressRepo.delete(id),
+      ]);
 
       // remove old data from redis
-      await this.redisService.del(`achievement-progress:${id}`);
-      await this.redisService.del(
-        `achievement-progress:user_id:${findAchmtProgress.data.userId}`,
-      );
-      await this.redisService.del(
-        `achievement-progress:user:${findAchmtProgress.data.userId}:lang:*`,
-      );
+      await Promise.all([
+        this.redisService.del(`achievement-progress:${id}`),
+        this.redisService.del(
+          `achievement-progress:user_id:${findAchmtProgress.data.userId}`,
+        ),
+        this.redisService.del(
+          `achievement-progress:user:${findAchmtProgress.data.userId}:lang:*`,
+        ),
+      ]);
 
       return deleted;
     } catch (error) {
@@ -393,12 +399,12 @@ export class AchievementProgressService {
     await Promise.all(
       findUsers.map(async (usr) => {
         await Promise.all(
-          findAchmt.data.map(async (achmt) => {
-            await this.achmtProgressRepo.create({
+          findAchmt.data.map(async (achmt) =>
+            this.achmtProgressRepo.create({
               userId: String(usr._id),
               achievementId: String(achmt._id),
-            });
-          }),
+            }),
+          ),
         );
       }),
     );

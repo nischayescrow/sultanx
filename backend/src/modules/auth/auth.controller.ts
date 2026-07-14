@@ -11,10 +11,12 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import type { Request } from 'express';
-import { EmailLoginDto } from './dto/emailLogin.dto';
-import { EmailSignupDto } from './dto/emailSignup.dto';
-import { FacebookLoginDto } from './dto/facebookLogin.dto';
-import { GuestLoginDto } from './dto/guestLogin.dto';
+import {
+  FacebookLoginDto,
+  GoogleLoginDto,
+  GuestLoginDto,
+} from './dto/guestLogin.dto';
+import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -26,18 +28,39 @@ export class AuthController {
   //   return this.authService.singupWithEmail(emailSignupDto);
   // }
 
-  @Get('login/google')
+  // @Get('login/google')
+  // @HttpCode(HttpStatus.OK)
+  // async loginWithGoogle(@Req() req: Request) {
+  //   const authorization = req.headers.authorization;
+  //   const authCode = authorization?.split(' ')[1];
+
+  //   console.log('GoogleauthCode: ', authCode);
+
+  //   if (
+  //     !authorization ||
+  //     authorization?.split(' ')[0] !== 'Bearer' ||
+  //     !authCode
+  //   ) {
+  //     throw new UnauthorizedException();
+  //   }
+
+  //   const loginRes = await this.authService.loginWithGoogle(authCode);
+
+  //   if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+  //     throw new InternalServerErrorException('Failed to login!');
+  //   }
+
+  //   return loginRes;
+  // }
+
+  @Post('login/google')
   @HttpCode(HttpStatus.OK)
-  async loginWithGoogle(@Req() req: Request) {
-    const authCode = req.headers.authorization;
+  async loginWithGoogle(@Body() googleLoginDto: GoogleLoginDto) {
+    console.log('googleLoginDto: ', googleLoginDto);
 
-    // console.log('authCode: ', authCode);
-
-    if (!authCode) {
-      throw new UnauthorizedException('Unauthorized request!');
-    }
-
-    const loginRes = await this.authService.loginWithGoogle(authCode);
+    const loginRes = await this.authService.loginWithGoogle(
+      googleLoginDto.auth_code,
+    );
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login!');
@@ -63,17 +86,11 @@ export class AuthController {
   @Post('login/facebook')
   @HttpCode(HttpStatus.OK)
   async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
-    // console.log('access_token: ', facebookLoginDto);
-
-    if (!facebookLoginDto || !facebookLoginDto.access_token) {
-      throw new UnauthorizedException('Access token required!');
-    }
+    console.log('facebookLoginDto: ', facebookLoginDto);
 
     const loginRes = await this.authService.loginWithFacebook(
       facebookLoginDto.access_token,
     );
-
-    // console.log('loginRes: ', loginRes);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login with facebook!');
@@ -87,8 +104,6 @@ export class AuthController {
   async loginAsGuest(@Body() guestLoginDto: GuestLoginDto) {
     const loginRes = await this.authService.loginAsGuest(guestLoginDto);
 
-    // console.log('loginRes: ', loginRes);
-
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login!');
     }
@@ -96,13 +111,17 @@ export class AuthController {
     return loginRes;
   }
 
+  @Post('link/provider')
+  @HttpCode(HttpStatus.OK)
+  async linkAuthProvider(@Body() linkAuthProviderDto: LinkAuthProviderDto) {
+    return this.authService.linkAuthProvider(linkAuthProviderDto);
+  }
+
   @Get('refresh')
   @HttpCode(HttpStatus.OK)
   async refreshToken(@Req() req: Request) {
     const authorization = req.headers.authorization;
     const refresh_token = authorization?.split(' ')[1];
-
-    // console.log('REFRESH TOKEN: ', authorization);
 
     if (
       !authorization ||
@@ -113,8 +132,6 @@ export class AuthController {
     }
 
     const refreshRes = await this.authService.refreshToken(refresh_token);
-
-    // console.log('refreshRes: ', refreshRes);
 
     if (!refreshRes || !refreshRes.access_token || !refreshRes.refresh_token) {
       throw new InternalServerErrorException('Failed to refresh!');
