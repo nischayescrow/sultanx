@@ -71,11 +71,11 @@ export class AuthService {
     };
 
     // userData:  {
-    //   sub: '10xxxxxxx',
-    //   name: 'Samsung',
-    //   given_name: 'Samsung',
+    //   sub: 'xxxxxxxx',
+    //   name: 'xxxxxxx',
+    //   given_name: 'xxxxxxx',
     //   picture: 'https://lh3.googleusercontent.com/xxxxxxx',
-    //   email: 'saxxxxx@gmail.com',
+    //   email: 'xxxxx@gmail.com',
     //   email_verified: true
     // }
 
@@ -114,30 +114,10 @@ export class AuthService {
         throw new InternalServerErrorException('Failed to login with google!');
       }
 
-      // console.log('UserInfoRes: ', UserInfoRes.data);
-
       return UserInfoRes.data;
     } catch (error: any) {
       console.log(error);
       throw error;
-      // console.log(
-      //   error &&
-      //     error.response &&
-      //     error.response.data &&
-      //     error.response.data.error
-      //     ? error.response.data.error.message
-      //     : error,
-      // );
-
-      // throw new HttpException(
-      //   error &&
-      //     error.response &&
-      //     error.response.data &&
-      //     error.response.data.error
-      //     ? error.response.data.error.message
-      //     : 'Failed to login with google!',
-      //   error?.response?.status ?? HttpStatus.INTERNAL_SERVER_ERROR,
-      // );
     }
   }
 
