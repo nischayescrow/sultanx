@@ -2,7 +2,6 @@ import {
   BadRequestException,
   forwardRef,
   HttpException,
-  HttpStatus,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -333,8 +332,6 @@ export class AuthService {
       if (!findUserAuthProvider) {
         // Create new user and get player rank
         newUser = await this.userService.create({
-          authType: AuthType.GOOGLE,
-          authId: userData.sub,
           firstName: userData.name,
           lastName: '',
           picture: userData.picture,
@@ -553,8 +550,6 @@ export class AuthService {
 
       if (!findUserAuthProvider) {
         newUser = await this.userService.create({
-          authType: AuthType.FACEBOOK,
-          authId: userFbProfile.id,
           firstName: userFbProfile.first_name,
           lastName: userFbProfile.last_name,
           picture: userFbProfile.picture?.data?.url ?? null,
@@ -789,61 +784,6 @@ export class AuthService {
     }
   }
 
-  // async createAndLoginAsGuest(authId: string): Promise<LoginUserRes> {
-  //   try {
-  //     // Create user
-  //     const createGuestUser = await this.userService.create({
-  //       authType: AuthType.GUEST,
-  //       authId: authId,
-  //       firstName: `Guest_${Math.floor(Math.random() * 10000)}`,
-  //     });
-
-  //     const [{ access_token, refresh_token }, playerRankData, currLevel] =
-  //       await Promise.all([
-  //         this.createSession(createGuestUser.id),
-  //         this.playerRankService.findByRank(
-  //           createGuestUser.rank,
-  //           Language.ENGLISH,
-  //         ),
-  //         this.playerLevelService.getPlayerLevelInfo(createGuestUser.level),
-  //       ]);
-
-  //     const xpFillImage_Percentage =
-  //       (createGuestUser.totalXp - currLevel.requiredXp) /
-  //       (createGuestUser.levelTarget - currLevel.requiredXp);
-
-  //     let data: UserDocType = {
-  //       id: createGuestUser.id,
-  //       first_name: createGuestUser.firstName,
-  //       last_name: createGuestUser.lastName,
-  //       picture: createGuestUser.picture,
-  //       avatar_id: createGuestUser.avatarId,
-  //       totalCoins: createGuestUser.totalCoins,
-  //       totalTickets: createGuestUser.totalTickets,
-  //       totalXp: createGuestUser.totalXp,
-  //       totalDriftScore: createGuestUser.totalDriftScore,
-  //       rank_text: playerRankData.displayName as string,
-  //       rank_id: createGuestUser.rank,
-  //       level: createGuestUser.level,
-  //       level_target: createGuestUser.levelTarget,
-  //       currentBase_XP: currLevel.requiredXp,
-  //       xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
-  //       tutorial_progress: createGuestUser.tutorialProgress,
-  //       live_status: createGuestUser.liveStatus,
-  //     };
-
-  //     return {
-  //       message: 'You have logged in successfully',
-  //       data,
-  //       access_token,
-  //       refresh_token,
-  //     };
-  //   } catch (error) {
-  //     console.log('error: ', error);
-  //     throw error;
-  //   }
-  // }
-
   async loginAsGuest(guestLoginDto: GuestLoginDto): Promise<LoginUserRes> {
     try {
       let findUser: FindByIdFullUserType | null = null,
@@ -858,8 +798,6 @@ export class AuthService {
 
       if (!findUserAuthProvider) {
         newUser = await this.userService.create({
-          authType: AuthType.GUEST,
-          authId: guestLoginDto.auth_id,
           firstName: `Guest_${Math.floor(Math.random() * 10000)}`,
         });
 
@@ -940,7 +878,7 @@ export class AuthService {
 
   async linkAuthProvider(linkAuthProviderDto: LinkAuthProviderDto) {
     try {
-      const { authType, userId, token, code } = linkAuthProviderDto;
+      const { authType, userId, access_token, auth_code } = linkAuthProviderDto;
 
       if (authType === AuthType.GUEST) {
         throw new NotFoundException('Guest account cannot be linked');
@@ -970,11 +908,11 @@ export class AuthService {
       let metaData: Record<string, any> = {};
 
       if (authType === AuthType.GOOGLE) {
-        if (!code) {
+        if (!auth_code) {
           throw new BadRequestException('Google auth code is required');
         }
 
-        const userData = await this.getUserDataGoogle(code);
+        const userData = await this.getUserDataGoogle(auth_code);
         authId = userData.sub;
         email = userData.email ?? null;
         metaData = {
@@ -983,11 +921,11 @@ export class AuthService {
           lastName: userData.last_name,
         };
       } else if (authType === AuthType.FACEBOOK) {
-        if (!token) {
+        if (!access_token) {
           throw new BadRequestException('Facebook token is required');
         }
 
-        const userFbProfile = await this.getFacebookProfile(token);
+        const userFbProfile = await this.getFacebookProfile(access_token);
         authId = userFbProfile.id;
         email = userFbProfile.email ?? null;
         metaData = {

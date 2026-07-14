@@ -28,32 +28,6 @@ export class UserRepository {
     return await user.save();
   }
 
-  async findByAuthId(
-    authId: string,
-    all: boolean = false,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<User> | null> {
-    const findQuery = all
-      ? {
-          authId,
-        }
-      : { authId, accStatus: UserAccStatus.ACTIVE };
-
-    const query = this.userModel.findOne(findQuery);
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const findDoc = await query.lean();
-
-    if (!findDoc) {
-      return null;
-    }
-
-    return findDoc;
-  }
-
   async findById(
     id: string,
     all: boolean = false,
@@ -71,7 +45,6 @@ export class UserRepository {
 
     if (projection) {
       query.select(projection);
-      query.select('-password');
     }
 
     const findDoc = await query.lean();
@@ -225,7 +198,6 @@ export class UserRepository {
 
     if (projection) {
       query.select(projection);
-      query.select('-password');
     }
 
     const findDoc = await query.lean();

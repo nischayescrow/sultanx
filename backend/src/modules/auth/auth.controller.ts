@@ -11,7 +11,11 @@ import {
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import type { Request } from 'express';
-import { GuestLoginDto } from './dto/guestLogin.dto';
+import {
+  FacebookLoginDto,
+  GoogleLoginDto,
+  GuestLoginDto,
+} from './dto/guestLogin.dto';
 import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 
 @Controller('auth')
@@ -51,11 +55,11 @@ export class AuthController {
 
   @Post('login/google')
   @HttpCode(HttpStatus.OK)
-  async loginWithEmail(@Body() googleLoginDto: { access_token: string }) {
+  async loginWithGoogle(@Body() googleLoginDto: GoogleLoginDto) {
     console.log('googleLoginDto: ', googleLoginDto);
 
     const loginRes = await this.authService.loginWithGoogle(
-      googleLoginDto.access_token,
+      googleLoginDto.auth_code,
     );
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
@@ -79,24 +83,21 @@ export class AuthController {
   //   return loginRes;
   // }
 
-  // @Post('login/facebook')
-  // @HttpCode(HttpStatus.OK)
-  // async loginWithFacebook(@Req() req: Request) {
-  //   const authorization = req.headers.authorization;
-  //   const access_token = authorization?.split(' ')[1];
+  @Post('login/facebook')
+  @HttpCode(HttpStatus.OK)
+  async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
+    console.log('facebookLoginDto: ', facebookLoginDto);
 
-  //   if (!access_token) {
-  //     throw new UnauthorizedException('Unauthorized request!');
-  //   }
+    const loginRes = await this.authService.loginWithFacebook(
+      facebookLoginDto.access_token,
+    );
 
-  //   const loginRes = await this.authService.loginWithFacebook(access_token);
+    if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+      throw new InternalServerErrorException('Failed to login with facebook!');
+    }
 
-  //   if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
-  //     throw new InternalServerErrorException('Failed to login with facebook!');
-  //   }
-
-  //   return loginRes;
-  // }
+    return loginRes;
+  }
 
   @Post('login/guest')
   @HttpCode(HttpStatus.OK)

@@ -23,6 +23,7 @@ import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
+import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { GameDataTrxnModule } from '../game-data-transaction/game-data-transacti
     forwardRef(() => RankProgressModule),
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => GameDataTrxnModule),
+    forwardRef(() => UserAuthProviderModule),
     RedisModule,
     LocalizationModule,
   ],

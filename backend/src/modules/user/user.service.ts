@@ -13,7 +13,6 @@ import {
   UserDocument,
   UserLiveStatus,
 } from './schemas/user.schema';
-import * as bcrypt from 'bcrypt';
 import {
   FindByIdFullUserType,
   UserDocType,
@@ -47,6 +46,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
+import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 
 @Injectable()
 export class UserService {
@@ -84,6 +84,8 @@ export class UserService {
     private readonly recentPlayerService: RecentPlayerService,
     @Inject(forwardRef(() => GameDataTrxnService))
     private readonly gameDataTrxnService: GameDataTrxnService,
+    @Inject(forwardRef(() => UserAuthProviderService))
+    private readonly userAuthProviderService: UserAuthProviderService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
   ) {}
@@ -182,10 +184,9 @@ export class UserService {
         return null;
       }
 
-      const [currLevel, playerRankData] = await Promise.all([
-        this.playerLevelService.getPlayerLevelInfo(findUser.level),
-        this.playerRankService.findByRank(findUser.rank, userLang),
-      ]);
+      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+        findUser.level,
+      );
 
       const xpFillImage_Percentage =
         (findUser.totalXp - currLevel.requiredXp) /
@@ -201,9 +202,7 @@ export class UserService {
         totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
-        rank_text: playerRankData
-          ? (playerRankData.displayName as string)
-          : undefined,
+        rank_text: findUser.rankText,
         rank_id: findUser.rank,
         level: findUser.level,
         level_target: findUser.levelTarget,
@@ -309,62 +308,6 @@ export class UserService {
     }
   }
 
-  async findByAuthId(
-    auth_id: string,
-    all: boolean = false,
-    projection?: MongoProjection,
-  ): Promise<
-    | (MongoEntity<User> & {
-        rankText: string;
-        currentBaseXP: number;
-        xpFillImagePercentage: number;
-      })
-    | null
-  > {
-    try {
-      const findUser = await this.userRepo.findByAuthId(
-        auth_id,
-        all,
-        projection,
-      );
-
-      if (!findUser) {
-        return null;
-      }
-
-      const userLang = await this.gameSettingService.getUserLang(
-        String(findUser._id),
-      );
-
-      const [playerRankData, currLevel] = await Promise.all([
-        this.playerRankService.findByRank(findUser.rank, userLang),
-        this.playerLevelService.getPlayerLevelInfo(findUser.level),
-      ]);
-
-      const xpFillImage_Percentage =
-        (findUser.totalXp - currLevel.requiredXp) /
-        (findUser.levelTarget - currLevel.requiredXp);
-
-      const { password, ...rest } = findUser;
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(
-        `userData:${findUser._id}:full:lang:${userLang}`,
-        { ...rest, rankText: playerRankData.displayName as string },
-      );
-
-      return {
-        ...findUser,
-        rankText: playerRankData.displayName as string,
-        currentBaseXP: currLevel.requiredXp,
-        xpFillImagePercentage: Math.round(xpFillImage_Percentage * 100) / 100,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async search(
     user_id: string,
     text: string,
@@ -411,16 +354,6 @@ export class UserService {
 
   async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
-      const findUser = await this.findByAuthId(createUserDto.authId, true);
-
-      if (findUser) {
-        throw new BadRequestException('User already registered!');
-      }
-
-      if (createUserDto.password) {
-        createUserDto.password = await bcrypt.hash(createUserDto.password, 10);
-      }
-
       const created = await this.userRepo.create(createUserDto);
 
       await Promise.all([
@@ -604,6 +537,9 @@ export class UserService {
         //gameSetting
         this.gameSettingService.deleteByUserId(user_id),
         // console.log('gameSetting DELETED');
+
+        // user auth providers
+        this.userAuthProviderService.deleteByUserId(user_id),
 
         // Delete user
         this.userRepo.delete(user_id),

@@ -1,10 +1,5 @@
 import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
-import {
-  IsEnum,
-  IsNotEmpty,
-  IsString,
-  ValidateIf,
-} from 'class-validator';
+import { IsEnum, IsNotEmpty, IsString, ValidateIf } from 'class-validator';
 
 export class LinkAuthProviderDto {
   @IsNotEmpty()
@@ -18,10 +13,10 @@ export class LinkAuthProviderDto {
   @ValidateIf((dto) => dto.authType === AuthType.FACEBOOK)
   @IsNotEmpty()
   @IsString()
-  token?: string;
+  access_token?: string;
 
   @ValidateIf((dto) => dto.authType === AuthType.GOOGLE)
   @IsNotEmpty()
   @IsString()
-  code?: string;
+  auth_code?: string;
 }

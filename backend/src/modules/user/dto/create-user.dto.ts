@@ -1,7 +1,5 @@
 import {
-  IsBoolean,
   IsEnum,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
@@ -13,28 +11,11 @@ import {
   UserLiveStatus,
 } from '../schemas/user.schema';
 import { PartialType } from '@nestjs/mapped-types';
-import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 
 export class CreateUserDto {
-  @IsNotEmpty()
-  @IsEnum(AuthType)
-  authType: AuthType;
-
-  @IsNotEmpty()
-  @IsString()
-  authId: string;
-
-  @IsOptional()
-  @IsString()
-  password?: string;
-
   @IsOptional()
   @IsString()
   fcmToken?: string;
-
-  @IsOptional()
-  @IsBoolean()
-  authIdVerified?: boolean;
 
   @IsOptional()
   @IsString()

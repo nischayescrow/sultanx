@@ -11,9 +11,6 @@ export interface UserDocType {
   id: string;
   first_name: string;
   last_name: string;
-  auth_id?: string;
-  auth_id_verified?: boolean;
-  password?: string;
   picture: string | null;
   avatar_id: number;
   totalCoins: number;

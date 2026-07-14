@@ -1,4 +1,3 @@
-import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -28,27 +27,8 @@ export enum PlayerRankNo {
   timestamps: true,
 })
 export class User {
-  @Prop({ type: Number, enum: AuthType, default: null })
-  authType: AuthType;
-
-  @Prop({
-    type: String,
-    required: true,
-    unique: true,
-    index: true,
-    trim: true,
-    nullable: true,
-  })
-  authId: string;
-
-  @Prop({ type: String, trim: true, default: null })
-  password: string;
-
   @Prop({ type: String, trim: true, default: null })
   fcmToken: string;
-
-  @Prop({ type: Boolean, default: false })
-  authIdVerified: boolean;
 
   @Prop({ type: String, default: null, index: true, trim: true })
   firstName: string;
