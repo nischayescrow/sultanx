@@ -12,6 +12,7 @@ import axios from 'axios';
 import { UserService } from '../user/user.service';
 import { TokenService } from './token.service';
 import {
+  GoogleUserData,
   LoginUserRes,
   NewSessionResType,
   SessionHash,
@@ -26,7 +27,11 @@ import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
-import { GuestLoginDto } from './dto/guestLogin.dto';
+import {
+  FacebookLoginDto,
+  GoogleLoginDto,
+  GuestLoginDto,
+} from './dto/guestLogin.dto';
 import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
 import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.schema';
@@ -36,7 +41,10 @@ import { RedisService } from '../redis/redis.service';
 import { GameOpenService } from '../game-open/game-open.service';
 import { SocketGateway } from '@/common/gateway/socket.gateway';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
-import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
+import {
+  AuthProviderStatus,
+  AuthType,
+} from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
@@ -59,7 +67,7 @@ export class AuthService {
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
 
   // auth helper functions
-  async getUserDataGoogle(authCode: string) {
+  async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
     console.log('authCode: ', authCode);
 
     const googleAccessTokenPayload = {
@@ -68,15 +76,6 @@ export class AuthService {
       client_secret: process.env.GOOGLE_CLIENT_SECRET!,
       grant_type: 'authorization_code',
     };
-
-    // userData:  {
-    //   sub: 'xxxxxxxx',
-    //   name: 'xxxxxxx',
-    //   given_name: 'xxxxxxx',
-    //   picture: 'https://lh3.googleusercontent.com/xxxxxxx',
-    //   email: 'xxxxx@gmail.com',
-    //   email_verified: true
-    // }
 
     try {
       // Exchange Auth-code with Access_token
@@ -314,14 +313,16 @@ export class AuthService {
   //   }
   // }
 
-  async loginWithGoogle(authCode: string): Promise<LoginUserRes | any> {
+  async loginWithGoogle(
+    googleLoginDto: GoogleLoginDto,
+  ): Promise<LoginUserRes | any> {
     try {
       let findUser: FindByIdFullUserType | null = null,
         newUser: UserDocument = {} as UserDocument,
         newUserRankText: string = '',
         userLang: Language = Language.ENGLISH;
 
-      const userData = await this.getUserDataGoogle(authCode);
+      const userData = await this.getUserDataGoogle(googleLoginDto.auth_code);
 
       const findUserAuthProvider =
         await this.userAuthProviderService.findByAuthTypeAndAuthId(
@@ -332,9 +333,10 @@ export class AuthService {
       if (!findUserAuthProvider) {
         // Create new user and get player rank
         newUser = await this.userService.create({
-          firstName: userData.name,
-          lastName: '',
+          firstName: userData.given_name,
+          lastName: userData.family_name ?? undefined,
           picture: userData.picture,
+          primaryPlatform: googleLoginDto.primaryPlatform,
         });
 
         const [_, playerRankData] = await Promise.all([
@@ -345,8 +347,9 @@ export class AuthService {
             email: userData.email ?? null,
             metaData: {
               picture: userData.picture ?? null,
-              firstName: userData.first_name,
-              lastName: userData.last_name,
+              firstName: userData.given_name,
+              lastName: userData.family_name ?? undefined,
+              name: userData.name,
             },
           }),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
@@ -532,13 +535,17 @@ export class AuthService {
     }
   }
 
-  async loginWithFacebook(token: string): Promise<LoginUserRes> {
+  async loginWithFacebook(
+    facebookLoginDto: FacebookLoginDto,
+  ): Promise<LoginUserRes> {
     try {
       let findUser: FindByIdFullUserType | null = null,
         newUser: UserDocument = {} as UserDocument,
         newUserRankText: string = '';
 
-      const userFbProfile = await this.getFacebookProfile(token);
+      const userFbProfile = await this.getFacebookProfile(
+        facebookLoginDto.access_token,
+      );
 
       console.log('userFbProfile: ', userFbProfile);
 
@@ -553,6 +560,7 @@ export class AuthService {
           firstName: userFbProfile.first_name,
           lastName: userFbProfile.last_name,
           picture: userFbProfile.picture?.data?.url ?? null,
+          primaryPlatform: facebookLoginDto.primaryPlatform,
         });
 
         const [_, playerRankData] = await Promise.all([
@@ -799,6 +807,7 @@ export class AuthService {
       if (!findUserAuthProvider) {
         newUser = await this.userService.create({
           firstName: `Guest_${Math.floor(Math.random() * 10000)}`,
+          primaryPlatform: guestLoginDto.primaryPlatform,
         });
 
         const [_, playerRankData] = await Promise.all([
@@ -876,9 +885,12 @@ export class AuthService {
     }
   }
 
-  async linkAuthProvider(linkAuthProviderDto: LinkAuthProviderDto) {
+  async linkAuthProvider(
+    userId: string,
+    linkAuthProviderDto: LinkAuthProviderDto,
+  ) {
     try {
-      const { authType, userId, access_token, auth_code } = linkAuthProviderDto;
+      const { authType, access_token, auth_code } = linkAuthProviderDto;
 
       if (authType === AuthType.GUEST) {
         throw new NotFoundException('Guest account cannot be linked');
@@ -891,11 +903,14 @@ export class AuthService {
       }
 
       const existingUserProviders =
-        await this.userAuthProviderService.findByUserId(userId);
+        await this.userAuthProviderService.findByUserIdAndAuthType(
+          userId,
+          authType,
+        );
 
-      const hasAuthType = existingUserProviders.some(
-        (provider) => provider.authType === authType,
-      );
+      const hasAuthType = existingUserProviders
+        ? existingUserProviders.authType === authType
+        : false;
 
       if (hasAuthType) {
         throw new BadRequestException(
@@ -917,8 +932,9 @@ export class AuthService {
         email = userData.email ?? null;
         metaData = {
           picture: userData.picture ?? null,
-          firstName: userData.first_name,
-          lastName: userData.last_name,
+          firstName: userData.given_name,
+          lastName: userData.family_name ?? undefined,
+          name: userData.name,
         };
       } else if (authType === AuthType.FACEBOOK) {
         if (!access_token) {
@@ -960,8 +976,80 @@ export class AuthService {
         metaData,
       });
 
+      //disable guest auth provider if it is active
+      const getUserGuestAuthProvider =
+        await this.userAuthProviderService.findByUserIdAndAuthType(
+          userId,
+          AuthType.GUEST,
+        );
+
+      if (
+        getUserGuestAuthProvider &&
+        getUserGuestAuthProvider.status === AuthProviderStatus.ACTIVE
+      ) {
+        await this.userAuthProviderService.updateById(
+          String(getUserGuestAuthProvider._id),
+          {
+            status: AuthProviderStatus.DISABLED,
+          },
+        );
+      }
+
       return {
         message: 'Auth provider linked successfully',
+      };
+    } catch (error) {
+      console.log('error: ', error);
+      throw error;
+    }
+  }
+
+  async unlinkAuthProvider(userId: string, authType: AuthType) {
+    try {
+      if (authType === AuthType.GUEST) {
+        throw new BadRequestException('Guest account cannot be unlinked');
+      }
+
+      const findUser = await this.userService.findByIdFullDoc(userId);
+
+      if (findUser.accStatus !== UserAccStatus.ACTIVE) {
+        throw new BadRequestException('User account is not active');
+      }
+
+      const existingUserProviders =
+        await this.userAuthProviderService.findByUserId(userId);
+
+      if (existingUserProviders && existingUserProviders.length < 2) {
+        throw new BadRequestException('At least one auth provider is required');
+      }
+
+      const existingAuthProvider =
+        existingUserProviders.find(
+          (provider) => provider.authType === authType,
+        ) ?? undefined;
+
+      if (
+        !existingAuthProvider ||
+        existingAuthProvider.status !== AuthProviderStatus.ACTIVE
+      ) {
+        throw new BadRequestException('Auth provider not found or not active');
+      }
+
+      //disable guest auth provider if it is active
+      // await this.userAuthProviderService.updateById(
+      //   String(existingAuthProvider._id),
+      //   {
+      //     status: AuthProviderStatus.UNLINKED,
+      //   },
+      // );
+
+      //delete auth provider document
+      await this.userAuthProviderService.deleteById(
+        String(existingAuthProvider._id),
+      );
+
+      return {
+        message: 'Auth provider unlinked successfully',
       };
     } catch (error) {
       console.log('error: ', error);

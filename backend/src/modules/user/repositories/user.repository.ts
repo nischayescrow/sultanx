@@ -17,8 +17,6 @@ export class UserRepository {
   constructor(
     @InjectModel(User.name)
     private userModel: Model<UserDocument>,
-    // @Inject(forwardRef(() => FriendReqRepository))
-    // private readonly friendReqRepo: FriendReqRepository,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
   ) {}

@@ -49,6 +49,22 @@ export class UserAuthProviderRepository {
     return await query.lean();
   }
 
+  async findByUserIdAndAuthType(
+    userId: string,
+    authType: AuthType,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<UserAuthProvider> | null> {
+    const query = this.userAuthProviderModel.findOne({ userId, authType });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    return findDoc ?? null;
+  }
+
   async findByAuthTypeAndAuthId(
     authType: AuthType,
     authId: string,

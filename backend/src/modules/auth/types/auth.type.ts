@@ -45,3 +45,12 @@ export interface NewSessionResType {
   access_token: string;
   refresh_token: string;
 }
+
+export interface GoogleUserData {
+  sub: string;
+  email: string;
+  picture: string;
+  name: string;
+  given_name: string;
+  family_name?: string;
+}

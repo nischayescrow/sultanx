@@ -23,6 +23,11 @@ export enum PlayerRankNo {
   SULTAN_X = 1,
 }
 
+export enum DevicePlatform {
+  ANDROID = 0,
+  IOS = 1,
+}
+
 @Schema({
   timestamps: true,
 })
@@ -52,6 +57,13 @@ export class User {
     default: UserAccStatus.ACTIVE,
   })
   accStatus: UserAccStatus;
+
+  @Prop({
+    type: Number,
+    enum: DevicePlatform,
+    default: null,
+  })
+  primaryPlatform: DevicePlatform | null;
 
   @Prop({ type: Number, default: 0 })
   totalCoins: number;

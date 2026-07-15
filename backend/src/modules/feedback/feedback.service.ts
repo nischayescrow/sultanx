@@ -1,20 +1,9 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { FeedbackRepository } from './repositories/feedback.repository';
-import { FeedbackDocType, QuestionsType } from './types/feedback.type';
 import { CreateFeedbackDto } from './dto/create-feedback.dto';
-import { UpdateFeedbackDto } from './dto/create-feedback.dto';
 import { Types } from 'mongoose';
 import { FeedbackQuestionService } from '../feedback-question/feedback-question.service';
-import { FeedabackQuestionTypes } from '../feedback-question/schemas/feedbackQue.schema';
 import { RedisService } from '../redis/redis.service';
-import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { Feedback } from './schemas/feedback.schema';
-import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class FeedbackService {

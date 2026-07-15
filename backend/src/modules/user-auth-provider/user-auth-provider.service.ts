@@ -40,6 +40,23 @@ export class UserAuthProviderService {
     }
   }
 
+  async findByUserIdAndAuthType(
+    userId: string,
+    authType: AuthType,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<UserAuthProvider> | null> {
+    try {
+      return await this.userAuthProviderRepo.findByUserIdAndAuthType(
+        userId,
+        authType,
+        projection,
+      );
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findByAuthTypeAndAuthId(
     authType: AuthType,
     authId: string,

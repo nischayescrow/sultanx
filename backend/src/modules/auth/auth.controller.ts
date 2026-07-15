@@ -16,7 +16,10 @@ import {
   GoogleLoginDto,
   GuestLoginDto,
 } from './dto/guestLogin.dto';
-import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
+import {
+  LinkAuthProviderDto,
+  UnlinkAuthProviderDto,
+} from './dto/linkAuthProvider.dto';
 
 @Controller('auth')
 export class AuthController {
@@ -58,9 +61,7 @@ export class AuthController {
   async loginWithGoogle(@Body() googleLoginDto: GoogleLoginDto) {
     console.log('googleLoginDto: ', googleLoginDto);
 
-    const loginRes = await this.authService.loginWithGoogle(
-      googleLoginDto.auth_code,
-    );
+    const loginRes = await this.authService.loginWithGoogle(googleLoginDto);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login!');
@@ -88,9 +89,7 @@ export class AuthController {
   async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
     console.log('facebookLoginDto: ', facebookLoginDto);
 
-    const loginRes = await this.authService.loginWithFacebook(
-      facebookLoginDto.access_token,
-    );
+    const loginRes = await this.authService.loginWithFacebook(facebookLoginDto);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login with facebook!');
@@ -113,8 +112,26 @@ export class AuthController {
 
   @Post('link/provider')
   @HttpCode(HttpStatus.OK)
-  async linkAuthProvider(@Body() linkAuthProviderDto: LinkAuthProviderDto) {
-    return this.authService.linkAuthProvider(linkAuthProviderDto);
+  async linkAuthProvider(
+    @Body() linkAuthProviderDto: LinkAuthProviderDto,
+    @Req() req: Request,
+  ) {
+    const userId = req.user;
+
+    return this.authService.linkAuthProvider(userId, linkAuthProviderDto);
+  }
+
+  @Post('unlink/provider')
+  @HttpCode(HttpStatus.OK)
+  async unlinkAuthProvider(
+    @Body() unlinkAuthProviderDto: UnlinkAuthProviderDto,
+    @Req() req: Request,
+  ) {
+    const userId = req.user;
+    return this.authService.unlinkAuthProvider(
+      userId,
+      unlinkAuthProviderDto.authType,
+    );
   }
 
   @Get('refresh')

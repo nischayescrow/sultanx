@@ -8,7 +8,10 @@ import {
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
-import { AuthType } from '../schemas/user-auth-provider.schema';
+import {
+  AuthProviderStatus,
+  AuthType,
+} from '../schemas/user-auth-provider.schema';
 
 export class CreateUserAuthProviderDto {
   @IsNotEmpty()
@@ -35,6 +38,10 @@ export class CreateUserAuthProviderDto {
   @Type(() => Date)
   @IsDate()
   linkedAt?: Date;
+
+  @IsOptional()
+  @IsEnum(AuthProviderStatus)
+  status?: AuthProviderStatus;
 }
 
 export class UpdateUserAuthProviderDto extends PartialType(

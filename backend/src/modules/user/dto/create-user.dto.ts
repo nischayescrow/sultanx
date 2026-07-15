@@ -1,11 +1,6 @@
+import { IsEnum, IsNumber, IsOptional, IsString, Max } from 'class-validator';
 import {
-  IsEnum,
-  IsNumber,
-  IsOptional,
-  IsString,
-  Max,
-} from 'class-validator';
-import {
+  DevicePlatform,
   PlayerRankNo,
   UserAccStatus,
   UserLiveStatus,
@@ -36,6 +31,10 @@ export class CreateUserDto {
   @IsOptional()
   @IsEnum(UserLiveStatus)
   liveStatus?: UserLiveStatus;
+
+  @IsOptional()
+  @IsEnum(DevicePlatform)
+  primaryPlatform?: DevicePlatform;
 
   @IsOptional()
   @IsEnum(UserAccStatus)
