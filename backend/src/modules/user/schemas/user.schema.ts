@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { HydratedDocument } from 'mongoose';
 
 export enum UserAccStatus {
   BLOCKED = 0,
@@ -14,66 +14,56 @@ export enum UserLiveStatus {
   IN_PRIVATE_ROOM = 3,
 }
 
-export enum AuthType {
-  GOOGLE = 0,
-  FACEBOOK = 1,
-  EMAIL = 2,
-}
-
-export enum PlayerRank {
-  SALIK = 0,
-  SAQR = 1,
-  FURSAN = 2,
+export enum PlayerRankNo {
+  SALIK = 6,
+  SAQR = 5,
+  FURSAN = 4,
   AMEER = 3,
-  MALIK = 4,
-  SULTAN_X = 5,
+  MALIK = 2,
+  SULTAN_X = 1,
 }
 
-export const PlayerRankArr = [
-  'SALIK',
-  'SAQR',
-  'FURSAN',
-  'AMEER',
-  'MALIK',
-  'SULTAN X',
-];
+export enum DevicePlatform {
+  ANDROID = 0,
+  IOS = 1,
+}
 
 @Schema({
   timestamps: true,
 })
 export class User {
-  @Prop({ type: Number, enum: AuthType, default: null })
-  auth_type: number;
-
-  @Prop({ type: String, required: true, unique: true, trim: true })
-  auth_id: string;
-
-  @Prop({ type: String, trim: true, default: null })
-  password: string;
-
   @Prop({ type: String, trim: true, default: null })
   fcmToken: string;
 
-  @Prop({ type: Boolean, default: false })
-  auth_id_verified: boolean;
+  @Prop({ type: String, default: null, index: true, trim: true })
+  firstName: string;
 
   @Prop({ type: String, default: null, trim: true })
-  first_name: string;
-
-  @Prop({ type: String, default: null, trim: true })
-  last_name: string;
+  lastName: string;
 
   @Prop({ type: String, default: null })
   picture: string;
 
   @Prop({ type: Number, default: 0 })
-  avatar_id: number;
+  avatarId: number;
 
   @Prop({ type: Number, enum: UserLiveStatus, default: UserLiveStatus.OFFLINE })
-  live_status: number;
+  liveStatus: UserLiveStatus;
 
-  @Prop({ type: Number, enum: UserAccStatus, default: UserAccStatus.BLOCKED })
-  acc_status: number;
+  @Prop({
+    type: Number,
+    enum: UserAccStatus,
+    index: true,
+    default: UserAccStatus.ACTIVE,
+  })
+  accStatus: UserAccStatus;
+
+  @Prop({
+    type: Number,
+    enum: DevicePlatform,
+    default: null,
+  })
+  primaryPlatform: DevicePlatform | null;
 
   @Prop({ type: Number, default: 0 })
   totalCoins: number;
@@ -87,17 +77,17 @@ export class User {
   @Prop({ type: Number, default: 0 })
   totalDriftScore: number;
 
-  @Prop({ type: Number, enum: PlayerRank, default: PlayerRank.SALIK })
-  rank: number;
+  @Prop({ type: Number, enum: PlayerRankNo, default: PlayerRankNo.SALIK })
+  rank: PlayerRankNo;
 
-  @Prop({ type: Number, default: 0, max: 50 })
+  @Prop({ type: Number, default: 1, max: 50 })
   level: number;
 
   @Prop({ type: Number, default: process.env.LEVEL_BASE_XP ?? 300 })
-  level_target: number;
+  levelTarget: number;
 
   @Prop({ type: Number, default: 0 })
-  tutorial_progress: number;
+  tutorialProgress: number;
 
   createdAt?: Date;
   updatedAt?: Date;

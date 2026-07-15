@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   InternalServerErrorException,
@@ -36,7 +37,7 @@ export class AchievementProgressRepository {
       return await this.achievementProgressModel.create(data);
     } catch (error: any) {
       if (error?.code === 11000) {
-        throw new ConflictException(
+        throw new BadRequestException(
           'Achievement progress already exists for this user.',
         );
       }
@@ -61,9 +62,11 @@ export class AchievementProgressRepository {
     if (projection) query.select(projection);
 
     const document = await query.lean();
+
     if (!document) {
       throw new NotFoundException('Achievement progress document not found.');
     }
+
     return document;
   }
 
@@ -129,6 +132,7 @@ export class AchievementProgressRepository {
     }
 
     let upserted = 0;
+
     for (let offset = 0; offset < records.length; offset += batchSize) {
       const batch = records.slice(offset, offset + batchSize);
       const result = await this.achievementProgressModel.bulkWrite(

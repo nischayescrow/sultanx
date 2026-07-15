@@ -5,7 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
-import { Car, CarDocument } from '../../car/schemas/car.schema';
+import { Car, CarDocument, CarStatus } from '../../car/schemas/car.schema';
 import { MongoEntity, MongoProjection } from '../../../types/common.type';
 import { removeUndefined } from '../../../utils/helperFunctions';
 import { GameData, GameDataDocument } from '../schemas/gameData.schema';
@@ -98,7 +98,7 @@ export class GameDataRepository {
       .findByIdAndUpdate(
         id,
         { $set: removeUndefined(data) },
-        { returnDocument: 'after', runValidators: true },
+        { returnDocument: 'after' },
       )
       .lean();
 
@@ -119,7 +119,9 @@ export class GameDataRepository {
 
   async carExists(id: string): Promise<boolean> {
     if (!isValidObjectId(id)) return false;
-    return Boolean(await this.carModel.exists({ _id: id }));
+    return Boolean(
+      await this.carModel.exists({ _id: id, status: CarStatus.ACTIVE }),
+    );
   }
 
   async getAllDefaultAssets(

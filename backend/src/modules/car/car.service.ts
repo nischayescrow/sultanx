@@ -1,191 +1,196 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { AssetDataService } from '../asset-data/asset-data.service';
+import { AssetType } from '../asset-data/schemas/assetData.schema';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { LocalizedTextType } from '../localization/types/localized.type';
+import { RedisService } from '../redis/redis.service';
+import { CreateCarDto, UpdateCarDto } from './dto/create-car.dto';
+import { CarRepository } from './repositories/car.repository';
+import { Car, CarStatus } from './schemas/car.schema';
 import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { CreateCarDto } from './dto/create-car.dto';
-import { UpdateCarDto } from './dto/update-car.dto';
-import { CarRepository } from './car.repository';
-import { CarDocument, CarStatus } from './schemas/car.schema';
+  CarDoc,
+  CarFindAllResType,
+  CarFullDoc,
+  CarPayload,
+} from './types/car.type';
+import { MongoEntity } from '../../types/common.type';
 
 @Injectable()
 export class CarService {
-  constructor(private readonly carRepo: CarRepository) {}
+  constructor(
+    private readonly carRepo: CarRepository,
+    private readonly assetDataService: AssetDataService,
+    private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
+  ) {}
 
-  async findById(id: string) {
-    try {
-      const findCar = await this.carRepo.findById(id);
+  async findById(id: string): Promise<{ data: CarFullDoc }> {
+    const carId = id.trim();
+    let car: MongoEntity<Car> | null = null;
+    const cached = await this.redisService.get(`car:${carId}`);
 
-      // console.log('findById', findConfig);
-
-      if (!findCar) {
-        throw new NotFoundException('Car do not found!');
-      }
-
-      const data: Partial<CarDocument> & { id: string } = {
-        id: findCar.id,
-        name: findCar.name,
-        top_speed: findCar.top_speed,
-        engine: findCar.engine,
-        breaking: findCar.breaking,
-        fuel: findCar.fuel,
-        locked: findCar.locked,
-        unlocked_at_level: findCar.unlocked_at_level,
-        price_in_key: findCar.price_in_key,
-        price_in_coin: findCar.price_in_coin,
-        offer_percentage: findCar.offer_percentage,
-        status: findCar.status,
-      };
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (cached) car = JSON.parse(cached) as MongoEntity<Car>;
+    if (!car) {
+      car = await this.carRepo.findById(carId);
+      await this.redisService.set(`car:${carId}`, car);
     }
+
+    return { data: this.toFullDocument(car) };
   }
 
-  async search(text: string, limit: number = 10, page: number = 0) {
-    try {
-      const findCar = await this.carRepo.search(text, limit, page);
-
-      // console.log(findCar);
-
-      if (findCar && findCar.data && findCar.data.length > 0) {
-        const data = findCar.data.map((c) => {
-          return {
-            id: c.id,
-            name: c.name,
-            top_speed: c.top_speed,
-            engine: c.engine,
-            breaking: c.breaking,
-            fuel: c.fuel,
-            locked: c.locked,
-            unlocked_at_level: c.unlocked_at_level,
-            price_in_key: c.price_in_key,
-            price_in_coin: c.price_in_coin,
-            offer_percentage: c.offer_percentage,
-            status: c.status,
-          };
-        });
-
-        return {
-          data,
-          total: findCar.total,
-          page,
-          limit,
-        };
-      } else {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  async findAll(limit = 10, page = 0, all = false): Promise<CarFindAllResType> {
+    const cars = await this.carRepo.findAll(limit, page, all);
+    return {
+      data: cars.data.map((car) => this.toEnglishDocument(car)),
+      total: cars.total,
+      page,
+      limit,
+    };
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
-    try {
-      const findCar = await this.carRepo.findAll(limit, page);
-
-      if (findCar && findCar.data && findCar.data.length > 0) {
-        const data = findCar.data.map((c) => {
-          return {
-            id: c.id,
-            name: c.name,
-            top_speed: c.top_speed,
-            engine: c.engine,
-            breaking: c.breaking,
-            fuel: c.fuel,
-            locked: c.locked,
-            unlocked_at_level: c.unlocked_at_level,
-            price_in_key: c.price_in_key,
-            price_in_coin: c.price_in_coin,
-            offer_percentage: c.offer_percentage,
-            status: c.status,
-          };
-        });
-
-        return {
-          data,
-          total: findCar.total,
-          page,
-          limit,
-        };
-      } else {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  async search(text: string, limit = 10, page = 0): Promise<CarFindAllResType> {
+    const cars = await this.carRepo.search(text.trim(), limit, page);
+    return {
+      data: cars.data.map((car) => this.toEnglishDocument(car)),
+      total: cars.total,
+      page,
+      limit,
+    };
   }
 
-  async create(createCarDto: CreateCarDto) {
-    try {
-      const findCar = await this.carRepo.findByName(createCarDto.name);
+  async create(dto: CreateCarDto) {
+    await this.validateAssetId(dto.assetId);
 
-      if (findCar) {
-        throw new BadRequestException('Player level already exist!');
-      }
-
-      await this.carRepo.create(createCarDto);
-
-      return {
-        message: 'Car created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    const duplicate = await this.carRepo.findByAssetId(dto.assetId);
+    if (duplicate) {
+      throw new BadRequestException('A car with this asset id already exists!');
     }
+
+    const payload: CarPayload = {
+      name: await this.localize(dto.name.trim()),
+      topSpeed: dto.topSpeed,
+      breaking: dto.breaking,
+      fuel: dto.fuel,
+      unlockedAtLevel: dto.unlockedAtLevel,
+      assetId: dto.assetId,
+      status: dto.status ?? CarStatus.ACTIVE,
+    };
+
+    await this.carRepo.create(payload);
+    await this.invalidateListCaches();
+
+    return { message: 'Car created successfully' };
   }
 
-  async updateById(id: string, updateCarDto: UpdateCarDto) {
-    try {
-      await this.findById(id);
+  async updateById(id: string, dto: UpdateCarDto) {
+    const carId = id.trim();
+    const current = await this.carRepo.findById(carId);
 
-      if (updateCarDto.name) {
-        const findCar = await this.carRepo.findByName(updateCarDto.name);
-
-        if (findCar && findCar.id !== id) {
-          throw new BadRequestException('Car already exist!');
-        }
+    if (dto.assetId !== undefined) {
+      await this.validateAssetId(dto.assetId);
+      const duplicate = await this.carRepo.findByAssetId(dto.assetId);
+      if (duplicate && String(duplicate._id) !== carId) {
+        throw new BadRequestException(
+          'A car with this asset id already exists!',
+        );
       }
-
-      await this.carRepo.update(id, updateCarDto);
-
-      return {
-        message: 'Car updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
     }
+
+    const payload: Partial<CarPayload> = {
+      topSpeed: dto.topSpeed,
+      breaking: dto.breaking,
+      fuel: dto.fuel,
+      unlockedAtLevel: dto.unlockedAtLevel,
+      assetId: dto.assetId,
+      status: dto.status,
+    };
+
+    if (dto.name !== undefined) {
+      payload.name = await this.localize(dto.name.trim());
+    }
+
+    const updated = await this.carRepo.update(carId, payload);
+    await this.invalidateCaches(carId, current.assetId, updated.assetId);
+
+    return { message: 'Car updated successfully' };
   }
 
   async deleteById(id: string) {
-    try {
-      await this.findById(id);
+    const carId = id.trim();
+    const current = await this.carRepo.findById(carId);
+    await this.carRepo.deleteById(carId);
+    await this.invalidateCaches(carId, current.assetId);
 
-      await this.carRepo.update(id, { status: CarStatus.DELETED });
+    return { message: 'Car deleted successfully' };
+  }
 
-      return {
-        message: 'Car deleted successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+  private async validateAssetId(assetId: number): Promise<void> {
+    const exists = await this.assetDataService.existsByTypeAndId(
+      AssetType.CAR_MODEL,
+      assetId,
+    );
+    if (!exists) {
+      throw new BadRequestException(
+        'Referenced car model asset not found for this asset id!',
+      );
     }
+  }
+
+  private async localize(text: string): Promise<LocalizedTextType> {
+    return {
+      en: text,
+      ar: await this.localService.translateText(text, Language.ARABIC),
+    };
+  }
+
+  private toFullDocument(car: MongoEntity<Car>): CarFullDoc {
+    return {
+      id: String(car._id),
+      name: car.name as LocalizedTextType,
+      topSpeed: car.topSpeed,
+      breaking: car.breaking,
+      fuel: car.fuel,
+      unlockedAtLevel: car.unlockedAtLevel,
+      assetId: car.assetId,
+      status: car.status as CarStatus,
+      createdAt: car.createdAt,
+      updatedAt: car.updatedAt,
+    };
+  }
+
+  private toEnglishDocument(car: MongoEntity<Car>): CarDoc {
+    return {
+      ...this.toFullDocument(car),
+      name: car.name.en,
+    };
+  }
+
+  private async invalidateListCaches(): Promise<void> {
+    await Promise.all([
+      this.redisService.delPattern('car:all:*'),
+      this.redisService.delPattern('gameData:*'),
+    ]);
+  }
+
+  private async invalidateCaches(
+    id: string,
+    assetId?: number,
+    nextAssetId?: number,
+  ): Promise<void> {
+    const tasks = [
+      this.redisService.del(`car:${id}`),
+      this.redisService.delPattern('car:all:*'),
+      this.redisService.delPattern('gameData:*'),
+    ];
+
+    if (assetId !== undefined) {
+      tasks.push(this.redisService.del(`car:assetId:${assetId}`));
+    }
+    if (nextAssetId !== undefined && nextAssetId !== assetId) {
+      tasks.push(this.redisService.del(`car:assetId:${nextAssetId}`));
+    }
+
+    await Promise.all(tasks);
   }
 }

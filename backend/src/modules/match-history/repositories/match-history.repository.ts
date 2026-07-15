@@ -1,73 +1,170 @@
 import {
   BadRequestException,
-  forwardRef,
-  Inject,
   Injectable,
+  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { UserService } from '@/modules/user/user.service';
+import { isValidObjectId, Model, Types } from 'mongoose';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { removeUndefined } from '@/utils/helperFunctions';
 import {
   MatchHistory,
   MatchHistoryDocument,
   MatchStatus,
 } from '../schemas/match-history.schema';
-import { CreateMatchHistoryDto } from '../dto/create-match-history.dto';
+import {
+  MatchHistoryPayload,
+  MatchHistoryUpdatePayload,
+} from '../types/match-history.types';
+
+interface MatchHistoryListResult {
+  data: MongoEntity<MatchHistory>[];
+  total: number;
+}
 
 @Injectable()
 export class MatchHistoryRepository {
   constructor(
     @InjectModel(MatchHistory.name)
-    private matchHistoryModel: Model<MatchHistoryDocument>,
+    private readonly matchHistoryModel: Model<MatchHistoryDocument>,
   ) {}
 
-  async create(data: CreateMatchHistoryDto): Promise<MatchHistoryDocument> {
+  async create(
+    data: Partial<MatchHistoryPayload>,
+  ): Promise<MatchHistoryDocument> {
     const match = new this.matchHistoryModel(data);
-    return await match.save();
+    return match.save();
   }
 
-  async findById(id: string): Promise<MatchHistoryDocument | null> {
-    const findSetting = await this.matchHistoryModel.findOne({ _id: id });
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchHistory>> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid match id!');
+    }
 
-    return findSetting;
+    const query = this.matchHistoryModel.findById(id);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const match = await query.lean();
+
+    if (!match) {
+      throw new NotFoundException('Match not found!');
+    }
+
+    return match;
   }
 
-  async findByRoomId(id: string): Promise<MatchHistoryDocument | null> {
-    const findSetting = await this.matchHistoryModel.findOne({
-      room_id: id,
-      status: MatchStatus.OPEN,
+  async findByRoomId(
+    roomId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchHistory> | null> {
+    const query = this.matchHistoryModel.findOne({
+      roomId,
+      status: MatchStatus.CREATED,
     });
 
-    return findSetting;
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
   }
 
-  async findAll(): Promise<MatchHistoryDocument[]> {
-    return await this.matchHistoryModel.find({});
+  async findAll(
+    limit = 10,
+    page = 0,
+    all = false,
+    projection?: MongoProjection,
+  ): Promise<MatchHistoryListResult> {
+    const query = this.matchHistoryModel
+      .find({})
+      .sort({ createdAt: -1, _id: -1 });
+
+    if (!all) {
+      query.limit(limit).skip(page * limit);
+    }
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const [data, total] = await Promise.all([
+      query.lean(),
+      this.matchHistoryModel.countDocuments({}),
+    ]);
+
+    return { data, total };
+  }
+
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+    projection?: MongoProjection,
+  ): Promise<MatchHistoryListResult> {
+    const searchQuery = isValidObjectId(text)
+      ? {
+          $or: [
+            { _id: new Types.ObjectId(text) },
+            { gameMode: new Types.ObjectId(text) },
+          ],
+        }
+      : { roomId: { $regex: text, $options: 'i' } };
+
+    const query = this.matchHistoryModel
+      .find(searchQuery)
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit)
+      .skip(page * limit);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const [data, total] = await Promise.all([
+      query.lean(),
+      this.matchHistoryModel.countDocuments(searchQuery),
+    ]);
+
+    return { data, total };
   }
 
   async update(
     id: string,
-    data: Partial<MatchHistoryDocument>,
-  ): Promise<MatchHistoryDocument | null> {
-    const findMatch = await this.findById(id);
-
-    if (!findMatch) {
-      return null;
-    }
-
+    data: MatchHistoryUpdatePayload,
+  ): Promise<MatchHistoryDocument> {
     const updatedMatchHistory = await this.matchHistoryModel.findByIdAndUpdate(
       id,
-      data,
+      removeUndefined(data),
       { returnDocument: 'after' },
     );
 
-    // console.log('updatedMatchHistory: ', updatedMatchHistory);
+    if (!updatedMatchHistory) {
+      throw new InternalServerErrorException(
+        'Error occured while updating match history!',
+      );
+    }
 
     return updatedMatchHistory;
   }
 
-  async delete(id: string): Promise<MatchHistoryDocument | null> {
-    return await this.matchHistoryModel.findByIdAndDelete(id);
+  async deleteById(id: string): Promise<MatchHistoryDocument> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid match id!');
+    }
+
+    const deleted = await this.matchHistoryModel.findByIdAndDelete(id);
+
+    if (!deleted) {
+      throw new NotFoundException('Match not found!');
+    }
+
+    return deleted;
   }
 }

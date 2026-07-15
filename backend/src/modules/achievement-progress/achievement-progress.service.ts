@@ -5,12 +5,10 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
-import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { Language, MongoEntity, MongoProjection } from '@/types/common.type';
 import { Achievement } from '../achievement/schemas/achievement.schema';
 import { AssetType } from '../asset-data/schemas/assetData.schema';
 import { GameDataService } from '../game-data/game-data.service';
-import { GameSettingService } from '../game-setting/game-setting.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameMode } from '../gamemode/schemas/gameMode.schema';
 import { MatchHistory } from '../match-history/schemas/match-history.schema';
 import {
@@ -52,7 +50,6 @@ export class AchievementProgressService {
     private readonly matchHistoryModel: Model<MatchHistory>,
     @InjectModel(MatchPlayerData.name)
     private readonly matchPlayerDataModel: Model<MatchPlayerDataDocument>,
-    private readonly gameSettingService: GameSettingService,
     private readonly gameDataService: GameDataService,
     private readonly redisService: RedisService,
   ) {}
@@ -78,6 +75,7 @@ export class AchievementProgressService {
       progressId,
       projection,
     );
+
     if (!projection) {
       await this.redisService.set(`achievement-progress:${progressId}`, data);
     }
@@ -126,73 +124,75 @@ export class AchievementProgressService {
     return { data };
   }
 
-  async getUserAchmts(
-    userId: string,
-    achievementId?: string,
-  ): Promise<{ data: UserAchievement[] }> {
-    const normalizedUserId = userId.trim();
-    const language = await this.getUserLanguage(normalizedUserId);
-    const cacheKey = `achievement-progress:user:${normalizedUserId}:lang:${language}`;
+  // async getUserAchmts(
+  //   userId: string,
+  //   achievementId?: string,
+  // ): Promise<{ data: UserAchievement[] }> {
+  //   const normalizedUserId = userId.trim();
+  //   const language = await this.getUserLanguage(normalizedUserId);
+  //   const cacheKey = `achievement-progress:user:${normalizedUserId}:lang:${language}`;
 
-    if (!achievementId) {
-      const cached = await this.redisService.get(cacheKey);
-      if (cached) return { data: JSON.parse(cached) as UserAchievement[] };
-    }
+  //   if (!achievementId) {
+  //     const cached = await this.redisService.get(cacheKey);
+  //     if (cached) return { data: JSON.parse(cached) as UserAchievement[] };
+  //   }
 
-    const progressDocuments = (
-      await this.findByUserId(normalizedUserId, achievementId)
-    ).data;
-    const grouped = new Map<string, UserAchievement>();
+  //   const progressDocuments = (
+  //     await this.findByUserId(normalizedUserId, achievementId)
+  //   ).data;
 
-    await Promise.all(
-      progressDocuments.map(async (progressDocument) => {
-        const achievement = await this.achievementModel
-          .findById(progressDocument.achievementId)
-          .lean();
-        if (!achievement) return;
+  //   const grouped = new Map<string, UserAchievement>();
 
-        const reward = await this.getRewardAsset(
-          String(achievement.rewardId),
-          language,
-        );
-        const name = this.localize(achievement.name, language);
-        const item: SingleAchievementProgress = {
-          assetName: reward.assetName,
-          assetId: reward.assetId,
-          progress: progressDocument.progress,
-          requiredAmount: achievement.requiredAmount,
-          isCompleted: progressDocument.completedAt !== null,
-          isCurrent: false,
-        };
-        const existing = grouped.get(name);
+  //   await Promise.all(
+  //     progressDocuments.map(async (progressDocument) => {
+  //       const achievement = await this.achievementModel
+  //         .findById(progressDocument.achievementId)
+  //         .lean();
+  //       if (!achievement) return;
 
-        if (existing) {
-          existing.achievements.push(item);
-        } else {
-          grouped.set(name, {
-            name,
-            achievements: [item],
-            requiredTask: this.localize(achievement.requiredTask, language),
-            achievementType: reward.assetType,
-          });
-        }
-      }),
-    );
+  //       const reward = await this.getRewardAsset(
+  //         String(achievement.rewardId),
+  //         language,
+  //       );
 
-    const data = [...grouped.values()];
-    for (const achievement of data) {
-      achievement.achievements.sort(
-        (left, right) => left.requiredAmount - right.requiredAmount,
-      );
-      const current = achievement.achievements.find(
-        (item) => !item.isCompleted && item.progress < item.requiredAmount,
-      );
-      if (current) current.isCurrent = true;
-    }
+  //       const name = this.localize(achievement.name, language);
+  //       const item: SingleAchievementProgress = {
+  //         assetName: reward.assetName,
+  //         assetId: reward.assetId,
+  //         progress: progressDocument.progress,
+  //         requiredAmount: achievement.requiredAmount,
+  //         isCompleted: progressDocument.completedAt !== null,
+  //         isCurrent: false,
+  //       };
+  //       const existing = grouped.get(name);
 
-    if (!achievementId) await this.redisService.set(cacheKey, data);
-    return { data };
-  }
+  //       if (existing) {
+  //         existing.achievements.push(item);
+  //       } else {
+  //         grouped.set(name, {
+  //           name,
+  //           achievements: [item],
+  //           requiredTask: this.localize(achievement.requiredTask, language),
+  //           achievementType: reward.assetType,
+  //         });
+  //       }
+  //     }),
+  //   );
+
+  //   const data = [...grouped.values()];
+  //   for (const achievement of data) {
+  //     achievement.achievements.sort(
+  //       (left, right) => left.requiredAmount - right.requiredAmount,
+  //     );
+  //     const current = achievement.achievements.find(
+  //       (item) => !item.isCompleted && item.progress < item.requiredAmount,
+  //     );
+  //     if (current) current.isCurrent = true;
+  //   }
+
+  //   if (!achievementId) await this.redisService.set(cacheKey, data);
+  //   return { data };
+  // }
 
   async create(createAchievementProgressDto: CreateAchievementProgressDto) {
     await this.assertReferencesExist(
@@ -319,126 +319,130 @@ export class AchievementProgressService {
     };
   }
 
-  async updateAchievement(matchData: MatchPlayerDataDocument): Promise<{
-    userAchieved: CompletedAchievement[];
-  }> {
-    const userId = String(matchData.user_id);
-    const match = await this.matchHistoryModel
-      .findById(matchData.match_id, { game_mode: 1 })
-      .lean();
-    if (!match) throw new NotFoundException('Match not found.');
+  // async updateAchievement(matchData: MatchPlayerDataDocument): Promise<{
+  //   userAchieved: CompletedAchievement[];
+  // }> {
+  //   const userId = String(matchData.user_id);
+  //   const match = await this.matchHistoryModel
+  //     .findById(matchData.match_id, { game_mode: 1 })
+  //     .lean();
+  //   if (!match) throw new NotFoundException('Match not found.');
 
-    const language = await this.getUserLanguage(userId);
-    const userAchieved: CompletedAchievement[] = [];
-    const updateTask = async (
-      requiredTask: string,
-      amount: number,
-      increment: boolean,
-    ) => {
-      if (amount <= 0) return;
-      const achievements = await this.achievementModel
-        .find({ 'requiredTask.en': requiredTask })
-        .lean();
+  //   const language = await this.getUserLanguage(userId);
+  //   const userAchieved: CompletedAchievement[] = [];
+  //   const updateTask = async (
+  //     requiredTask: string,
+  //     amount: number,
+  //     increment: boolean,
+  //   ) => {
+  //     if (amount <= 0) return;
+  //     const achievements = await this.achievementModel
+  //       .find({ 'requiredTask.en': requiredTask })
+  //       .lean();
 
-      await Promise.all(
-        achievements.map(async (achievement) => {
-          const progress =
-            await this.achievementProgressRepository.findByUserAndAchievement(
-              userId,
-              String(achievement._id),
-            );
-          if (!progress || progress.completedAt) return;
+  //     await Promise.all(
+  //       achievements.map(async (achievement) => {
+  //         const progress =
+  //           await this.achievementProgressRepository.findByUserAndAchievement(
+  //             userId,
+  //             String(achievement._id),
+  //           );
 
-          const nextAmount = Math.min(
-            achievement.requiredAmount,
-            increment ? progress.progress + amount : amount,
-          );
-          const updated = await this.updateById(String(progress._id), {
-            progress: nextAmount,
-            completedAt:
-              nextAmount >= achievement.requiredAmount ? new Date() : null,
-          });
+  //         if (!progress || progress.completedAt) return;
 
-          if (updated.completedAt) {
-            const reward = await this.getRewardAsset(
-              String(achievement.rewardId),
-              language,
-            );
-            userAchieved.push({
-              achievementName: this.localize(achievement.name, language),
-              task: this.localize(achievement.requiredTask, language),
-              requiredAmount: achievement.requiredAmount,
-              assetName: reward.assetName,
-              assetType: reward.assetType,
-              assetId: reward.assetId,
-            });
-          }
-        }),
-      );
-    };
+  //         const nextAmount = Math.min(
+  //           achievement.requiredAmount,
+  //           increment ? progress.progress + amount : amount,
+  //         );
 
-    const [driftDuelMode, eliminationMode, freeToPlayMode] = await Promise.all([
-      this.gameModeModel.findOne({ identity: 'DriftDual' }, { _id: 1 }).lean(),
-      this.gameModeModel.findOne({ identity: 'Eliminate' }, { _id: 1 }).lean(),
-      this.gameModeModel.findOne({ identity: 'FreeToPlay' }, { _id: 1 }).lean(),
-    ]);
+  //         const updated = await this.updateById(String(progress._id), {
+  //           progress: nextAmount,
+  //           completedAt:
+  //             nextAmount >= achievement.requiredAmount ? new Date() : null,
+  //         });
 
-    if (
-      driftDuelMode &&
-      String(match.game_mode) === String(driftDuelMode._id)
-    ) {
-      const duelMatches = await this.findUserMatchesForMode(
-        userId,
-        driftDuelMode._id,
-      );
-      if (matchData.position === 1) {
-        await updateTask(
-          'Win Duels',
-          duelMatches.filter((item) => item.position === 1).length,
-          false,
-        );
+  //         if (updated.completedAt) {
+  //           const reward = await this.getRewardAsset(
+  //             String(achievement.rewardId),
+  //             language,
+  //           );
 
-        let winsInRow = 0;
-        for (const item of duelMatches) {
-          if (item.position !== 1) break;
-          winsInRow += 1;
-        }
-        await updateTask('Win in a Row', winsInRow, false);
-      }
-    }
+  //           userAchieved.push({
+  //             achievementName: this.localize(achievement.name, language),
+  //             task: this.localize(achievement.requiredTask, language),
+  //             requiredAmount: achievement.requiredAmount,
+  //             assetName: reward.assetName,
+  //             assetType: reward.assetType,
+  //             assetId: reward.assetId,
+  //           });
+  //         }
+  //       }),
+  //     );
+  //   };
 
-    if (
-      eliminationMode &&
-      String(match.game_mode) === String(eliminationMode._id)
-    ) {
-      if (matchData.position === 1) {
-        const eliminationMatches = await this.findUserMatchesForMode(
-          userId,
-          eliminationMode._id,
-        );
-        await updateTask(
-          'Win Elimination',
-          eliminationMatches.filter((item) => item.position === 1).length,
-          false,
-        );
-      }
-      if (matchData.stayTop2) {
-        await updateTask('Stay Top 2 (full match)', 1, true);
-      }
-    }
+  //   const [driftDuelMode, eliminationMode, freeToPlayMode] = await Promise.all([
+  //     this.gameModeModel.findOne({ identity: 'DriftDual' }, { _id: 1 }).lean(),
+  //     this.gameModeModel.findOne({ identity: 'Eliminate' }, { _id: 1 }).lean(),
+  //     this.gameModeModel.findOne({ identity: 'FreeToPlay' }, { _id: 1 }).lean(),
+  //   ]);
 
-    if (
-      freeToPlayMode &&
-      String(match.game_mode) === String(freeToPlayMode._id)
-    ) {
-      if (matchData.photoSnaps) await updateTask('Photo Snaps', 1, true);
-      await updateTask('Win Micro Challenges', matchData.microChlWon, true);
-      await updateTask('Drift Points', matchData.drift_score, true);
-    }
+  //   if (
+  //     driftDuelMode &&
+  //     String(match.game_mode) === String(driftDuelMode._id)
+  //   ) {
+  //     const duelMatches = await this.findUserMatchesForMode(
+  //       userId,
+  //       driftDuelMode._id,
+  //     );
 
-    await updateTask('Credits Earned (Lifetime)', matchData.coins, true);
-    return { userAchieved };
-  }
+  //     if (matchData.position === 1) {
+  //       await updateTask(
+  //         'Win Duels',
+  //         duelMatches.filter((item) => item.position === 1).length,
+  //         false,
+  //       );
+
+  //       let winsInRow = 0;
+  //       for (const item of duelMatches) {
+  //         if (item.position !== 1) break;
+  //         winsInRow += 1;
+  //       }
+  //       await updateTask('Win in a Row', winsInRow, false);
+  //     }
+  //   }
+
+  //   if (
+  //     eliminationMode &&
+  //     String(match.game_mode) === String(eliminationMode._id)
+  //   ) {
+  //     if (matchData.position === 1) {
+  //       const eliminationMatches = await this.findUserMatchesForMode(
+  //         userId,
+  //         eliminationMode._id,
+  //       );
+  //       await updateTask(
+  //         'Win Elimination',
+  //         eliminationMatches.filter((item) => item.position === 1).length,
+  //         false,
+  //       );
+  //     }
+  //     if (matchData.stayTop2) {
+  //       await updateTask('Stay Top 2 (full match)', 1, true);
+  //     }
+  //   }
+
+  //   if (
+  //     freeToPlayMode &&
+  //     String(match.game_mode) === String(freeToPlayMode._id)
+  //   ) {
+  //     if (matchData.photoSnaps) await updateTask('Photo Snaps', 1, true);
+  //     await updateTask('Win Micro Challenges', matchData.microChlWon, true);
+  //     await updateTask('Drift Points', matchData.drift_score, true);
+  //   }
+
+  //   await updateTask('Credits Earned (Lifetime)', matchData.coins, true);
+  //   return { userAchieved };
+  // }
 
   private async assertReferencesExist(
     userId: string,
@@ -451,15 +455,6 @@ export class AchievementProgressService {
     if (!userExists) throw new NotFoundException('User not found.');
     if (!achievementExists)
       throw new NotFoundException('Achievement not found.');
-  }
-
-  private async getUserLanguage(userId: string): Promise<Language> {
-    try {
-      const setting = await this.gameSettingService.findByUserId(userId);
-      return (setting.data.gameplay?.language as Language) ?? Language.ENGLISH;
-    } catch {
-      return Language.ENGLISH;
-    }
   }
 
   private localize(
@@ -487,10 +482,10 @@ export class AchievementProgressService {
     gameModeId: Types.ObjectId,
   ): Promise<MatchPlayerDataDocument[]> {
     const matchIds = await this.matchHistoryModel.distinct('_id', {
-      game_mode: gameModeId,
+      gameMode: gameModeId,
     });
     return await this.matchPlayerDataModel
-      .find({ user_id: userId, match_id: { $in: matchIds } })
+      .find({ userId, matchId: { $in: matchIds } })
       .sort({ createdAt: -1 });
   }
 

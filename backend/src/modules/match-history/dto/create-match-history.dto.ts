@@ -1,6 +1,8 @@
 import {
+  IsBoolean,
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -19,6 +21,10 @@ export class CreateMatchHistoryDto {
   @IsNotEmpty()
   @IsEnum(RoomType)
   room_type?: RoomType;
+
+  @IsOptional()
+  @IsBoolean()
+  isPrivateRoom?: boolean;
 
   @IsNotEmpty()
   @IsString()
@@ -42,3 +48,31 @@ export class CreateMatchHistoryDto {
 }
 
 export class UpdateMatchHistoryDto extends PartialType(CreateMatchHistoryDto) {}
+
+export class AdminCreateMatchHistoryDto {
+  @IsNotEmpty()
+  @IsString()
+  roomId: string;
+
+  @IsNotEmpty()
+  @IsMongoId()
+  gameMode: string;
+
+  @IsNotEmpty()
+  @Type(() => Date)
+  @IsDate()
+  startedAt: Date;
+
+  @IsOptional()
+  @IsEnum(MatchStatus)
+  status?: MatchStatus;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  endedAt?: Date;
+}
+
+export class AdminUpdateMatchHistoryDto extends PartialType(
+  AdminCreateMatchHistoryDto,
+) {}

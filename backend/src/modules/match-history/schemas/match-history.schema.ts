@@ -2,8 +2,13 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum MatchStatus {
-  OPEN = 0,
-  CLOSED = 1,
+  CREATED = 0,
+  COMPLETED = 1,
+}
+
+export enum DoNotFinishReason {
+  NONE = 0,
+  DISCONNECTED = 1,
   ABORTED = 2,
 }
 
@@ -16,23 +21,23 @@ export class MatchHistory extends Document {
     type: String,
     required: true,
   })
-  room_id: string;
+  roomId: string;
 
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameMode',
     required: true,
   })
-  game_mode: Types.ObjectId;
+  gameMode: Types.ObjectId;
 
-  @Prop({ type: Number, enum: MatchStatus, default: MatchStatus.OPEN })
+  @Prop({ type: Number, enum: MatchStatus, default: MatchStatus.CREATED })
   status: MatchStatus;
 
   @Prop({ type: Date })
-  started_at: Date;
+  startedAt: Date;
 
   @Prop({ type: Date, default: null, nullable: true })
-  ended_at: Date;
+  endedAt: Date;
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -41,3 +46,5 @@ export class MatchHistory extends Document {
 export type MatchHistoryDocument = HydratedDocument<MatchHistory>;
 
 export const MatchHistorySchema = SchemaFactory.createForClass(MatchHistory);
+
+MatchHistorySchema.index({ roomId: 1, status: 1 });

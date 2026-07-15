@@ -1,4 +1,5 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
+import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { GamemodeService } from './gamemode.service';
 import { GamemodeController } from './gamemode.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -14,6 +15,7 @@ import { RedisModule } from '../redis/redis.module';
     ]),
     LocalizationModule,
     RedisModule,
+    forwardRef(() => LeaderboardModule),
   ],
   controllers: [GamemodeController],
   providers: [GamemodeService, GameModeRepository],

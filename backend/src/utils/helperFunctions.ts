@@ -1,4 +1,4 @@
-import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
+import { Language } from '@/types/common.type';
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 
 export function toDotNotation(

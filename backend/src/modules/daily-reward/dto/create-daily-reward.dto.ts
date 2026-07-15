@@ -5,29 +5,26 @@ import {
   IsArray,
   IsBoolean,
   IsDate,
-  IsEnum,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
-  Min,
   ValidateNested,
 } from 'class-validator';
 
 export class BumperRewardDto {
   @IsNotEmpty()
   @IsString()
-  bmp_title_text: string;
+  bmpTitleText: string;
 
   @IsNotEmpty()
   @IsString()
-  bmp_amt_text: string;
+  bmpAmtText: string;
 
   @IsNotEmpty()
   @IsArray()
   @ArrayMinSize(1)
   @IsString({ each: true })
-  bumper_reward_ids?: string[];
+  bumperRewardIds: string[];
 }
 
 export class RewardDayDto {
@@ -40,20 +37,20 @@ export class RewardDayDto {
   @IsArray()
   @ArrayMinSize(1)
   @IsString({ each: true })
-  reward_ids: string[];
+  rewardIds: string[];
 
   @IsOptional()
   @ValidateNested()
   @Type(() => BumperRewardDto)
-  bumper_reward?: BumperRewardDto;
+  bumperReward?: BumperRewardDto;
 
   @IsNotEmpty()
   @IsString()
-  reward_title_text: string;
+  rewardTitleText: string;
 
   @IsNotEmpty()
   @IsString()
-  reward_amt_text: string;
+  rewardAmtText: string;
 }
 
 export class CreateDailyRewardDto {

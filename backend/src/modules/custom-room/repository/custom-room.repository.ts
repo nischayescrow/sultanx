@@ -72,13 +72,13 @@ export class CustomeRoomRepository {
           ...(text !== undefined &&
             isValidObjectId(text) && {
               $or: [
-                { user_id: new Types.ObjectId(text) },
-                { match_id: new Types.ObjectId(text) },
-                { car_id: new Types.ObjectId(text) },
+                { userId: new Types.ObjectId(text) },
+                { matchId: new Types.ObjectId(text) },
+                { carId: new Types.ObjectId(text) },
               ],
             }),
           ...(roomType !== undefined && {
-            room_type: roomType,
+            roomType,
           }),
           ...(finished !== undefined && {
             finished,
@@ -91,7 +91,7 @@ export class CustomeRoomRepository {
       {
         $lookup: {
           from: 'match-history',
-          localField: 'match_id',
+          localField: 'matchId',
           foreignField: '_id',
           as: 'mt',
         },
@@ -106,11 +106,11 @@ export class CustomeRoomRepository {
           }),
           ...(gameMode !== undefined &&
             isValidObjectId(gameMode) && {
-              'mt.game_mode': new Types.ObjectId(gameMode),
+              'mt.gameMode': new Types.ObjectId(gameMode),
             }),
           ...(startDate || endDate
             ? {
-                'mt.started_at': {
+                'mt.startedAt': {
                   ...(startDate && { $gte: new Date(startDate) }),
                   ...(endDate && {
                     $lte: new Date(
@@ -125,7 +125,7 @@ export class CustomeRoomRepository {
       {
         $lookup: {
           from: 'users',
-          localField: 'user_id',
+          localField: 'userId',
           foreignField: '_id',
           as: 'user',
         },
@@ -138,9 +138,9 @@ export class CustomeRoomRepository {
           ...(text !== undefined &&
             !isValidObjectId(text) && {
               $or: [
-                { 'mt.room_id': { $regex: text, $options: 'i' } },
-                { 'user.first_name': { $regex: text, $options: 'i' } },
-                { 'user.last_name': { $regex: text, $options: 'i' } },
+                { 'mt.roomId': { $regex: text, $options: 'i' } },
+                { 'user.firstName': { $regex: text, $options: 'i' } },
+                { 'user.lastName': { $regex: text, $options: 'i' } },
               ],
             }),
         },
@@ -148,7 +148,7 @@ export class CustomeRoomRepository {
       {
         $lookup: {
           from: 'gameModes',
-          localField: 'mt.game_mode',
+          localField: 'mt.gameMode',
           foreignField: '_id',
           as: 'gameMode',
         },
@@ -171,32 +171,31 @@ export class CustomeRoomRepository {
               $project: {
                 _id: 0,
                 id: '$_id',
-                room_id: '$mt.room_id',
-                game_mode_name: '$gameMode.name.en',
-                room_status: '$mt.status',
-                started_at: '$mt.started_at',
-                ended_at: '$mt.ended_at',
-                room_type: 1,
+                roomId: '$mt.roomId',
+                gameModeName: '$gameMode.name.en',
+                roomStatus: '$mt.status',
+                startedAt: '$mt.startedAt',
+                endedAt: '$mt.endedAt',
+                roomType: 1,
                 isPrivateRoom: 1,
-                user_id: 1,
-                first_name: '$user.first_name',
-                last_name: '$user.last_name',
-                match_id: 1,
-                is_master: 1,
-                car_id: 1,
+                userId: 1,
+                firstName: '$user.firstName',
+                lastName: '$user.lastName',
+                matchId: 1,
+                isMaster: 1,
+                carId: 1,
                 position: 1,
                 stayTop2: 1,
                 photoSnaps: 1,
                 microChlWon: 1,
                 finished: 1,
-                finish_time_ms: 1,
-                finishedAt: 1,
-                dnf_reason: 1,
+                finishTimeSec: 1,
+                dnfReason: 1,
                 xp: 1,
                 coins: 1,
-                drift_score: 1,
-                top_speed: 1,
-                nitro_usage: 1,
+                driftScore: 1,
+                topSpeed: 1,
+                nitroUsage: 1,
                 crashes: 1,
                 createdAt: 1,
               },

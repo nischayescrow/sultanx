@@ -1,13 +1,22 @@
 import { Module } from '@nestjs/common';
-import { CarService } from './car.service';
-import { CarController } from './car.controller';
 import { MongooseModule } from '@nestjs/mongoose';
+import { AssetDataModule } from '../asset-data/asset-data.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
+import { CarController } from './car.controller';
+import { CarService } from './car.service';
+import { CarRepository } from './repositories/car.repository';
 import { Car, CarSchema } from './schemas/car.schema';
-import { CarRepository } from './car.repository';
 
 @Module({
-  imports: [MongooseModule.forFeature([{ name: Car.name, schema: CarSchema }])],
+  imports: [
+    MongooseModule.forFeature([{ name: Car.name, schema: CarSchema }]),
+    LocalizationModule,
+    RedisModule,
+    AssetDataModule,
+  ],
   controllers: [CarController],
   providers: [CarService, CarRepository],
+  exports: [CarService],
 })
 export class CarModule {}

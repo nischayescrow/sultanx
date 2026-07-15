@@ -12,10 +12,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { MatchHistoryService } from './match-history.service';
-import {
-  CreateMatchHistoryDto,
-  UpdateMatchHistoryDto,
-} from './dto/create-match-history.dto';
+import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
+import { FrontEndUpdateMatchDto } from './dto/front-end-update-match-history.dto';
 import type { Request } from 'express';
 
 @Controller('match-history')
@@ -30,7 +28,7 @@ export class MatchHistoryController {
 
   @Get('room/:id')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string) {
+  findByRoomId(@Param('id') id: string) {
     return this.matchHistoryService.findByRoomId(id.trim());
   }
 
@@ -51,7 +49,7 @@ export class MatchHistoryController {
   @HttpCode(HttpStatus.OK)
   updateById(
     @Param('id') id: string,
-    @Body() updateMatchHistoryDto: UpdateMatchHistoryDto,
+    @Body() updateMatchHistoryDto: FrontEndUpdateMatchDto,
   ) {
     return this.matchHistoryService.updateById(
       id.trim(),

@@ -1,6 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { GamemodeModule } from '../gamemode/gamemode.module';
 import { UserModule } from '../user/user.module';
 import {
   MatchPlayerData,
@@ -10,10 +9,6 @@ import { MatchPlayerDataController } from './match-player-data.controller';
 import { MatchPlayerDataService } from './match-player-data.service';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
 import { MatchHistoryModule } from '../match-history/match-history.module';
-import { LeaderboardModule } from '../leaderboard/leaderboard.module';
-import { PlayerRankModule } from '../player-rank/player-rank.module';
-import { GameSettingModule } from '../game-setting/game-setting.module';
-import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
 
 @Module({
@@ -21,13 +16,8 @@ import { RedisModule } from '../redis/redis.module';
     MongooseModule.forFeature([
       { name: MatchPlayerData.name, schema: MatchPlayerDataSchema },
     ]),
-    GamemodeModule,
     forwardRef(() => UserModule),
     forwardRef(() => MatchHistoryModule),
-    LeaderboardModule,
-    forwardRef(() => PlayerRankModule),
-    GameSettingModule,
-    LocalizationModule,
     RedisModule,
   ],
   controllers: [MatchPlayerDataController],

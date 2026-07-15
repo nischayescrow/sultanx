@@ -1,5 +1,12 @@
-import { IsEnum, IsNotEmpty, IsNumber, IsString } from 'class-validator';
-import { CarLockedStatus } from '../schemas/car.schema';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+} from 'class-validator';
+import { CarStatus } from '../schemas/car.schema';
+import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateCarDto {
   @IsNotEmpty()
@@ -8,11 +15,7 @@ export class CreateCarDto {
 
   @IsNotEmpty()
   @IsNumber()
-  top_speed: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  engine: number;
+  topSpeed: number;
 
   @IsNotEmpty()
   @IsNumber()
@@ -23,22 +26,16 @@ export class CreateCarDto {
   fuel: number;
 
   @IsNotEmpty()
-  @IsEnum(CarLockedStatus)
-  locked: number;
+  @IsNumber()
+  unlockedAtLevel: number;
 
   @IsNotEmpty()
   @IsNumber()
-  unlocked_at_level: number;
+  assetId: number;
 
-  @IsNotEmpty()
-  @IsNumber()
-  price_in_key: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  price_in_coin: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  offer_percentage: number;
+  @IsOptional()
+  @IsEnum(CarStatus)
+  status?: CarStatus;
 }
+
+export class UpdateCarDto extends PartialType(CreateCarDto) {}

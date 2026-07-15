@@ -37,6 +37,9 @@ import { MatchPlayerDataModule } from './modules/match-player-data/match-player-
 import { AchievementProgressModule } from './modules/achievement-progress/achievement-progress.module';
 import { AssetDataModule } from './modules/asset-data/asset-data.module';
 import { GameDataModule } from './modules/game-data/game-data.module';
+import { GameOpenModule } from './modules/game-open/game-open.module';
+import { DeleteAccReqModule } from './modules/delete-acc-req/delete-acc-req.module';
+import { GameDataTransactionModule } from './modules/game-data-transaction/game-data-transaction.module';
 
 @Module({
   imports: [
@@ -77,6 +80,9 @@ import { GameDataModule } from './modules/game-data/game-data.module';
     AchievementProgressModule,
     AssetDataModule,
     GameDataModule,
+    GameOpenModule,
+    DeleteAccReqModule,
+    GameDataTransactionModule,
     ItemModule,
     RewardModule,
     RewardTransactionModule,

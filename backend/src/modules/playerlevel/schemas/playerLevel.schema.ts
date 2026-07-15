@@ -24,10 +24,10 @@ export class PlayerLevel {
 
   @Prop({
     type: SchemaTypes.ObjectId,
-    ref: 'Reward',
+    ref: 'GameData',
     required: true,
   })
-  reward_id: Types.ObjectId;
+  rewardId: Types.ObjectId;
 
   @Prop({
     type: Number,

@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import {
@@ -18,7 +20,7 @@ import {
   GameModePayload,
   GameModeResDoc,
 } from './types/gamemode.type';
-import { MongoEntity } from '../../types/common.type';
+import { Language, MongoEntity } from '../../types/common.type';
 
 @Injectable()
 export class GamemodeService {
@@ -26,6 +28,8 @@ export class GamemodeService {
     private readonly gameModeRepo: GameModeRepository,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => LeaderboardService))
+    private readonly leaderboardService: LeaderboardService,
   ) {}
 
   async findById(id: string): Promise<{ data: GameModeDoc }> {
@@ -58,6 +62,11 @@ export class GamemodeService {
     }
 
     return gameMode;
+  }
+
+  async findActiveIds(): Promise<string[]> {
+    const gameModeIds = await this.gameModeRepo.findActiveIds();
+    return gameModeIds.map((id) => String(id));
   }
 
   async findAll(
@@ -127,11 +136,15 @@ export class GamemodeService {
       status: createGameModeDto.status ?? GameModeStatus.NOTACTIVE,
     };
 
-    await this.gameModeRepo.create(payload);
+    const created = await this.gameModeRepo.create(payload);
     await this.redisService.delPattern('gameModeData:all:lang:*');
+    await this.leaderboardService.seedGameModeLeaderboards(
+      String(created._id),
+    );
 
     return {
       message: 'Game mode created successfully',
+      id: String(created._id),
     };
   }
 

@@ -6,7 +6,11 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '../../../types/common.type';
-import { GameMode, GameModeDocument } from '../schemas/gameMode.schema';
+import {
+  GameMode,
+  GameModeDocument,
+  GameModeStatus,
+} from '../schemas/gameMode.schema';
 import { GameModePayload } from '../types/gamemode.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 
@@ -57,6 +61,14 @@ export class GameModeRepository {
     return this.gameModeModel
       .findOne({ identity: this.exactRegex(identity) })
       .lean();
+  }
+
+  async findActiveIds(): Promise<Types.ObjectId[]> {
+    const gameModes = await this.gameModeModel
+      .find({ status: GameModeStatus.ACTIVE }, { _id: 1 })
+      .lean();
+
+    return gameModes.map((gameMode) => gameMode._id);
   }
 
   async findAll(

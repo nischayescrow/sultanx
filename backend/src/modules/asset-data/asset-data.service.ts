@@ -25,6 +25,15 @@ export class AssetDataService {
     private readonly redisService: RedisService,
   ) {}
 
+  async existsByTypeAndId(
+    assetType: AssetType,
+    assetId: number,
+  ): Promise<boolean> {
+    return Boolean(
+      await this.assetDataRepo.findByTypeAndId(assetType, assetId),
+    );
+  }
+
   async findById(id: string): Promise<{ data: AssetDataFullDoc }> {
     const assetId = id.trim();
     let asset: MongoEntity<AssetData> | null = null;
@@ -45,6 +54,7 @@ export class AssetDataService {
     all = false,
   ): Promise<AssetDataFindAllResType> {
     const assets = await this.assetDataRepo.findAll(limit, page, all);
+
     return {
       data: assets.data.map((asset) => this.toEnglishDocument(asset)),
       total: assets.total,
@@ -59,6 +69,7 @@ export class AssetDataService {
     page = 0,
   ): Promise<AssetDataFindAllResType> {
     const assets = await this.assetDataRepo.search(text.trim(), limit, page);
+
     return {
       data: assets.data.map((asset) => this.toEnglishDocument(asset)),
       total: assets.total,
@@ -71,6 +82,7 @@ export class AssetDataService {
     this.validateCurrency(dto.assetType, dto.currencyType);
     const assetName = dto.assetName.trim();
     const description = dto.description?.trim();
+
     const existing = await this.assetDataRepo.findByTypeAndId(
       dto.assetType,
       dto.assetId,

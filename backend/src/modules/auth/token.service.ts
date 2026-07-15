@@ -6,33 +6,28 @@ import { TokenPayloadType } from './types/auth.type';
 export class TokenService {
   constructor(private readonly jwtService: JwtService) {}
 
-  async signAccessToken(payload: TokenPayloadType) {
-    const access_token = await this.jwtService.signAsync(payload, {
+  async signAccessToken(payload: TokenPayloadType): Promise<string> {
+    return await this.jwtService.signAsync(payload, {
       secret: process.env.ACCESS_TOKEN_SECRET,
-      expiresIn: process.env.ACCESS_EXPIRES_AT! as any,
+      expiresIn: (process.env.ACCESS_EXPIRES_AT_MS ??
+        process.env.ACCESS_EXPIRES_AT)! as any,
     });
-
-    return access_token;
   }
 
-  async signRefreshToken(payload: TokenPayloadType) {
-    const refresh_token = await this.jwtService.signAsync(payload, {
+  async signRefreshToken(payload: TokenPayloadType): Promise<string> {
+    return await this.jwtService.signAsync(payload, {
       secret: process.env.REFRESH_TOKEN_SECRET,
-      expiresIn: process.env.REFRESH_EXPIRES_AT! as any,
+      expiresIn: (process.env.REFRESH_EXPIRES_AT_MS ??
+        process.env.REFRESH_EXPIRES_AT)! as any,
     });
-
-    return refresh_token;
   }
 
   async verifyAccessToken(token: string): Promise<TokenPayloadType | null> {
     try {
-      const access_token_decoded = await this.jwtService.verifyAsync(token, {
+      return await this.jwtService.verifyAsync(token, {
         secret: process.env.ACCESS_TOKEN_SECRET,
       });
-
-      return access_token_decoded;
     } catch (error) {
-      console.log(error);
       if (
         error instanceof TokenExpiredError ||
         error instanceof JsonWebTokenError
@@ -45,11 +40,9 @@ export class TokenService {
 
   async verifyRefreshToken(token: string): Promise<TokenPayloadType | null> {
     try {
-      const refresh_token_decoded = await this.jwtService.verifyAsync(token, {
+      return await this.jwtService.verifyAsync(token, {
         secret: process.env.REFRESH_TOKEN_SECRET,
       });
-
-      return refresh_token_decoded;
     } catch (error) {
       if (
         error instanceof TokenExpiredError ||

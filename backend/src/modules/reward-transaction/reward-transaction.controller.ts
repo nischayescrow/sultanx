@@ -33,7 +33,7 @@ export class RewardTransactionController {
     @Body() createRewardItemDto: CreateRewardTrxnDto,
     @Req() req: Request,
   ) {
-    if (req.user.id) {
+    if (req.user?.id) {
       createRewardItemDto.user_id = req.user.id;
     }
 

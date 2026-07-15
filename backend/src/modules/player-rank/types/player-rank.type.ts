@@ -1,33 +1,44 @@
+import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import { Types } from 'mongoose';
 import { PlayerRankStatus } from '../schemas/player-rank.schema';
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
-export interface PlayerRankDocType {
+export interface PlayerRankFullDoc {
   id: string;
   rank: number;
   xpToRank: number;
   displayName: LocalizedTextType;
-  reward_id: Types.ObjectId;
+  rewardId: Types.ObjectId | string;
+  rewardName?: LocalizedTextType;
+  quantity?: number;
   status: PlayerRankStatus;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
-export interface PlayerRankResDocType {
+export interface PlayerRankResDoc {
   id: string;
   rank: number;
   xpToRank: number;
   displayName: string;
-  reward_id: Types.ObjectId;
+  rewardId: Types.ObjectId | string;
+  rewardName?: string;
+  quantity?: number;
   status: PlayerRankStatus;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
-export interface PlayerRankPayloadType {
+export interface PlayerRankFindAllResType {
+  data: PlayerRankResDoc[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface PlayerRankPayload {
   rank: number;
   xpToRank: number;
   displayName: LocalizedTextType;
-  reward_id: string;
+  rewardId: string;
   status: PlayerRankStatus;
 }

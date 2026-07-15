@@ -1,48 +1,30 @@
 import {
-  IsBoolean,
   IsEnum,
-  IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
   Max,
 } from 'class-validator';
+import { PartialType } from '@nestjs/mapped-types';
 import {
-  AuthType,
-  PlayerRank,
+  DevicePlatform,
+  PlayerRankNo,
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
-import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateUserDto {
-  @IsNotEmpty()
-  @IsEnum(AuthType)
-  auth_type: AuthType;
-
-  @IsNotEmpty()
-  @IsString()
-  auth_id: string;
-
-  @IsOptional()
-  @IsString()
-  password?: string;
-
   @IsOptional()
   @IsString()
   fcmToken?: string;
 
   @IsOptional()
-  @IsBoolean()
-  auth_id_verified?: boolean;
+  @IsString()
+  firstName?: string;
 
   @IsOptional()
   @IsString()
-  first_name?: string;
-
-  @IsOptional()
-  @IsString()
-  last_name?: string;
+  lastName?: string;
 
   @IsOptional()
   @IsString()
@@ -50,15 +32,19 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsNumber()
-  avatar_id?: number;
+  avatarId?: number;
 
   @IsOptional()
   @IsEnum(UserLiveStatus)
-  live_status?: UserLiveStatus;
+  liveStatus?: UserLiveStatus;
+
+  @IsOptional()
+  @IsEnum(DevicePlatform)
+  primaryPlatform?: DevicePlatform;
 
   @IsOptional()
   @IsEnum(UserAccStatus)
-  acc_status?: UserAccStatus;
+  accStatus?: UserAccStatus;
 
   @IsOptional()
   @IsNumber()
@@ -77,8 +63,8 @@ export class CreateUserDto {
   totalDriftScore?: number;
 
   @IsOptional()
-  @IsEnum(PlayerRank)
-  rank?: PlayerRank;
+  @IsEnum(PlayerRankNo)
+  rank?: PlayerRankNo;
 
   @IsOptional()
   @IsNumber()
@@ -87,7 +73,11 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsNumber()
-  tutorial_progress?: number;
+  levelTarget?: number;
+
+  @IsOptional()
+  @IsNumber()
+  tutorialProgress?: number;
 }
 
 export class UpdateUserDto extends PartialType(CreateUserDto) {}

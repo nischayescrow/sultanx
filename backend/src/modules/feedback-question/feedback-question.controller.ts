@@ -14,7 +14,7 @@ import { FeedbackQuestionService } from './feedback-question.service';
 import {
   CreateFeedbackQuestionDto,
   UpdateFeedbackQuestionDto,
-} from './dto/createFeedbackQue.dto';
+} from './dto/create-feedback-question.dto';
 
 @Controller('admin/feedback-question')
 export class FeedbackQuestionController {
@@ -24,55 +24,57 @@ export class FeedbackQuestionController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  createGameMode(@Body() createFeedbackQuestionDto: CreateFeedbackQuestionDto) {
+  createFeedbackQuestion(
+    @Body() createFeedbackQuestionDto: CreateFeedbackQuestionDto,
+  ) {
     return this.feedbackQuestionService.create(createFeedbackQuestionDto);
   }
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllGameMode(
+  findAllFeedbackQuestions(
     @Query('limit') limit: number,
     @Query('page') page: number,
-    @Query('fulldoc') fulldoc: boolean,
+    @Query('all') all: boolean,
   ) {
-    return this.feedbackQuestionService.findAll(limit, page, fulldoc);
+    return this.feedbackQuestionService.findAll(limit, page, all);
   }
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findOneGameMode(@Param('id') id: string) {
-    return this.feedbackQuestionService.findById(id);
+  findOneFeedbackQuestion(@Param('id') id: string) {
+    return this.feedbackQuestionService.findById(id.trim());
   }
 
   @Get('search')
   @HttpCode(HttpStatus.OK)
-  searchUser(
+  searchFeedbackQuestions(
     @Query('text') text: string,
     @Query('limit') limit: number,
     @Query('page') page: number,
   ) {
     if (!text || text.length < 1) {
-      return this.feedbackQuestionService.findAll(limit, page, true);
-    } else {
-      return this.feedbackQuestionService.search(text, limit, page);
+      return this.feedbackQuestionService.findAll(limit, page, false);
     }
+
+    return this.feedbackQuestionService.search(text.trim(), limit, page);
   }
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateGameMode(
+  updateFeedbackQuestion(
     @Param('id') id: string,
     @Body() updateFeedbackQuestionDto: UpdateFeedbackQuestionDto,
   ) {
     return this.feedbackQuestionService.updateById(
-      id,
+      id.trim(),
       updateFeedbackQuestionDto,
     );
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  removeGameMode(@Param('id') id: string) {
-    return this.feedbackQuestionService.deleteById(id);
+  removeFeedbackQuestion(@Param('id') id: string) {
+    return this.feedbackQuestionService.deleteById(id.trim());
   }
 }

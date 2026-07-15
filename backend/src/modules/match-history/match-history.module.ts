@@ -1,5 +1,6 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { MatchHistoryService } from './match-history.service';
+import { MatchHistoryAdminController } from './match-history-admin.controller';
 import { MatchHistoryController } from './match-history.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
@@ -22,7 +23,7 @@ import { RedisModule } from '../redis/redis.module';
     forwardRef(() => MatchPlayerDataModule),
     RedisModule,
   ],
-  controllers: [MatchHistoryController],
+  controllers: [MatchHistoryController, MatchHistoryAdminController],
   providers: [MatchHistoryService, MatchHistoryRepository],
   exports: [MatchHistoryService],
 })

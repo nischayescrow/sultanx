@@ -1,20 +1,20 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { UpdateClientConfigDto } from './dto/update-config.dto';
-import { CreateClientConfigDto } from './dto/create-config.dto';
-import { ClientConfigRepository } from './repositories/client-config.repository';
-import {
-  ClientConfigDataType,
-  ClientConfigPayloadType,
-  ClientConfigResType,
-} from './types/client-config.type';
-import { LocalizationService } from '../localization/localization.service';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { LocalizedTextType } from '../localization/types/localized.type';
 import { RedisService } from '../redis/redis.service';
+import { MongoEntity } from '../../types/common.type';
+import { CreateClientConfigDto } from './dto/create-config.dto';
+import { UpdateClientConfigDto } from './dto/update-config.dto';
+import { ClientConfigRepository } from './repositories/client-config.repository';
+import { ClientConfig } from './schemas/client-config.schema';
+import {
+  ClientConfigDoc,
+  ClientConfigFindAllResType,
+  ClientConfigFullDoc,
+  ClientConfigPayload,
+  UnderMaintenancePayload,
+} from './types/client-config.type';
 
 @Injectable()
 export class ClientConfigService {
@@ -22,424 +22,281 @@ export class ClientConfigService {
     private readonly clientConfigRepo: ClientConfigRepository,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
-  ) {
-    console.log('Client configed initialized!!');
-  }
+  ) {}
 
-  async findById(id: string) {
-    try {
-      //Get user from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `masterClientConfig:id:${id}`,
-      );
+  async findById(id: string): Promise<{ data: ClientConfigFullDoc }> {
+    const configId = id.trim();
+    let config: MongoEntity<ClientConfig> | null = null;
+    const cached = await this.redisService.get(
+      `masterClientConfig:id:${configId}`,
+    );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
-      }
-
-      const findConfig = await this.clientConfigRepo.findById(id);
-
-      // console.log('findById', findConfig);
-
-      if (!findConfig) {
-        throw new NotFoundException('Client Config do not found!');
-      }
-
-      const data: ClientConfigDataType = {
-        id: findConfig.id,
-        clientBuildVersion: findConfig.clientBuildVersion,
-        updateRequired: findConfig.updateRequired,
-        underMaintenance: findConfig.underMaintenance,
-      };
-
-      //Store config data in redis for 4 hr
-      await this.redisService.set(`masterClientConfig:id:${id}`, data);
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (cached) config = JSON.parse(cached) as MongoEntity<ClientConfig>;
+    if (!config) {
+      config = await this.clientConfigRepo.findById(configId);
+      await this.redisService.set(`masterClientConfig:id:${configId}`, config);
     }
+
+    return { data: this.toFullDocument(config) };
   }
 
-  async findByVersion(version: number) {
-    try {
-      //Get user from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `masterClientConfig:version:${version}`,
-      );
+  async findByVersion(version: number): Promise<{ data: ClientConfigFullDoc }> {
+    let config: MongoEntity<ClientConfig> | null = null;
+    const cached = await this.redisService.get(
+      `masterClientConfig:${version}`,
+    );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data = JSON.parse(getDataFromRedis);
-
-        return {
-          data,
-        };
+    if (cached) config = JSON.parse(cached) as MongoEntity<ClientConfig>;
+    if (!config) {
+      config = await this.clientConfigRepo.findByBuildVer(version);
+      if (!config) {
+        throw new NotFoundException('Client config not found!');
       }
-
-      const findConfig = await this.clientConfigRepo.findByBuildVer(version);
-
-      // console.log('findById', findConfig);
-
-      if (!findConfig) {
-        throw new NotFoundException('Client config do not found!');
-      }
-
-      const data: ClientConfigDataType = {
-        id: findConfig.id,
-        clientBuildVersion: findConfig.clientBuildVersion,
-        updateRequired: findConfig.updateRequired,
-        underMaintenance: findConfig.underMaintenance,
-      };
-
-      //Store config data in redis for 4 hr
-      await this.redisService.set(
-        `masterClientConfig:version:${version}`,
-        data,
-      );
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+      await this.redisService.set(`masterClientConfig:${version}`, config);
     }
+
+    return { data: this.toFullDocument(config) };
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
-    try {
-      const findConfigs = await this.clientConfigRepo.findAll(limit, page);
-
-      // console.log(findConfigs);
-
-      if (!findConfigs.data || findConfigs.data.length <= 0) {
-        return { data: [], total: 0, page, limit };
-      }
-
-      const data: ClientConfigResType[] = findConfigs.data.map((config) => {
-        return {
-          id: config.id,
-          clientBuildVersion: config.clientBuildVersion,
-          updateRequired: config.updateRequired,
-          underMaintenance: {
-            currentStatus: config.underMaintenance.currentStatus,
-            upcomingStatus: config.underMaintenance.upcomingStatus,
-            message: config.underMaintenance.message.en,
-          },
-          createdAt: config.createdAt,
-          updatedAt: config.updatedAt,
-        };
-      });
-
-      return {
-        data,
-        total: findConfigs.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  async findAll(
+    limit = 10,
+    page = 0,
+  ): Promise<ClientConfigFindAllResType> {
+    const configs = await this.clientConfigRepo.findAll(limit, page);
+    return {
+      data: configs.data.map((config) => this.toEnglishDocument(config)),
+      total: configs.total,
+      page,
+      limit,
+    };
   }
 
-  async search(text: string, limit: number = 10, page: number = 0) {
-    try {
-      const findConfigs = await this.clientConfigRepo.search(text, limit, page);
-
-      // console.log('findConfigs: ', findConfigs);
-
-      if (!findConfigs.data || findConfigs.data.length <= 0) {
-        return { data: [], total: 0, page, limit };
-      }
-
-      const data: ClientConfigResType[] = findConfigs.data.map((config) => {
-        return {
-          id: String(config._id),
-          clientBuildVersion: config.clientBuildVersion,
-          updateRequired: config.updateRequired,
-          underMaintenance: {
-            currentStatus: config.underMaintenance.currentStatus,
-            upcomingStatus: config.underMaintenance.upcomingStatus,
-            message: config.underMaintenance.message.en,
-          },
-          createdAt: config.createdAt,
-          updatedAt: config.updatedAt,
-        };
-      });
-
-      return {
-        data,
-        total: findConfigs.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<ClientConfigFindAllResType> {
+    const configs = await this.clientConfigRepo.search(
+      text.trim(),
+      limit,
+      page,
+    );
+    return {
+      data: configs.data.map((config) => this.toEnglishDocument(config)),
+      total: configs.total,
+      page,
+      limit,
+    };
   }
 
-  async create(createClientConfigDto: CreateClientConfigDto) {
-    try {
-      const findConfig = await this.clientConfigRepo.findByBuildVer(
-        createClientConfigDto.clientBuildVersion,
+  async create(dto: CreateClientConfigDto) {
+    const duplicate = await this.clientConfigRepo.findByBuildVer(
+      dto.clientBuildVersion,
+    );
+    if (duplicate) {
+      throw new BadRequestException(
+        'Config with that build version already exist!',
       );
+    }
 
-      // console.log('findConfig: ', findConfig);
+    const payload: ClientConfigPayload = {
+      clientBuildVersion: dto.clientBuildVersion,
+      updateRequired: dto.updateRequired,
+      underMaintenance: {
+        currentStatus: dto.underMaintenance.currentStatus,
+        upcomingStatus: dto.underMaintenance.upcomingStatus,
+        message: await this.localize(dto.underMaintenance.message),
+      },
+    };
 
-      if (findConfig) {
+    const created = await this.clientConfigRepo.create(payload);
+    const createdId = String(created._id);
+
+    await this.invalidateCaches(createdId, created.clientBuildVersion);
+
+    if (created.underMaintenance.currentStatus) {
+      await this.triggerMaintenance(created.clientBuildVersion, true);
+    }
+
+    return { message: 'Config created successfully' };
+  }
+
+  async updateById(id: string, dto: UpdateClientConfigDto) {
+    const configId = id.trim();
+    const current = await this.clientConfigRepo.findById(configId);
+    const oldVersion = current.clientBuildVersion;
+    const oldMaintenanceStatus = current.underMaintenance.currentStatus;
+
+    if (dto.clientBuildVersion !== undefined) {
+      const duplicate = await this.clientConfigRepo.findByBuildVer(
+        dto.clientBuildVersion,
+      );
+      if (duplicate && String(duplicate._id) !== configId) {
         throw new BadRequestException(
-          'Config with that build version already exist!',
+          'Client config with same model already exist!',
         );
       }
+    }
 
-      const payload: ClientConfigPayloadType = {
-        clientBuildVersion: createClientConfigDto.clientBuildVersion,
-        updateRequired: createClientConfigDto.updateRequired,
-        underMaintenance: {
-          currentStatus: createClientConfigDto.underMaintenance.currentStatus,
-          upcomingStatus: createClientConfigDto.underMaintenance.upcomingStatus,
-          message: {
-            en: createClientConfigDto.underMaintenance.message,
-            ar: await this.localService.translateText(
-              createClientConfigDto.underMaintenance.message,
-              Language.ARABIC,
-            ),
-          },
-        },
+    const payload: Partial<ClientConfigPayload> = {
+      clientBuildVersion: dto.clientBuildVersion,
+      updateRequired: dto.updateRequired,
+    };
+
+    if (dto.underMaintenance !== undefined) {
+      const { message, ...rest } = dto.underMaintenance;
+      const underMaintenance: UnderMaintenancePayload = {
+        currentStatus:
+          rest.currentStatus ?? current.underMaintenance.currentStatus,
+        upcomingStatus:
+          rest.upcomingStatus ?? current.underMaintenance.upcomingStatus,
+        message: current.underMaintenance.message as LocalizedTextType,
       };
 
-      const created = await this.clientConfigRepo.create(payload);
+      if (message !== undefined) {
+        underMaintenance.message = await this.localize(message);
+      }
 
-      if (created && created.underMaintenance.currentStatus) {
-        await this.redisService.sadd(
+      payload.underMaintenance = underMaintenance;
+    }
+
+    const updated = await this.clientConfigRepo.update(configId, payload);
+
+    await this.invalidateCaches(configId, oldVersion);
+    if (updated.clientBuildVersion !== oldVersion) {
+      await this.invalidateCaches(configId, updated.clientBuildVersion);
+    }
+
+    if (updated.underMaintenance) {
+      if (updated.underMaintenance.currentStatus && !oldMaintenanceStatus) {
+        const isAlreadyInMaintenance = await this.redisService.sismember(
           `undermaintainance:list`,
-          String(created.clientBuildVersion),
+          String(updated.clientBuildVersion),
         );
 
-        const maintainancePayload = {
-          clientBuildVersion: created.clientBuildVersion,
-          isUnderMaintainance: true,
-          appliedAt: Date.now(),
-          isBroadcatedOnce: false,
-        };
-
-        await this.redisService.hset(
-          `undermaintainance:version:${created.clientBuildVersion}`,
-          maintainancePayload,
-        );
-
-        console.log('UnderMaintainance triggered!!');
-
-        this.redisService.publish(
-          'under-maintenance:changed',
-          JSON.stringify(maintainancePayload),
-        );
+        if (isAlreadyInMaintenance === 0) {
+          await this.triggerMaintenance(updated.clientBuildVersion, true);
+        }
       }
 
-      return {
-        message: 'Config created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+      if (!updated.underMaintenance.currentStatus) {
+        await this.triggerMaintenance(updated.clientBuildVersion, false);
+      }
     }
-  }
 
-  async updateById(id: string, updateClientConfigDto: UpdateClientConfigDto) {
-    try {
-      const findConfig = await this.findById(id);
-
-      const oldMaintainanceStatus =
-        findConfig.data.underMaintenance.currentStatus;
-
-      // console.log('findConfig: ', findConfig);
-
-      const payload: Partial<ClientConfigPayloadType> = {};
-
-      if (updateClientConfigDto.clientBuildVersion !== undefined) {
-        const dubConfig = await this.clientConfigRepo.findByBuildVer(
-          updateClientConfigDto.clientBuildVersion,
-        );
-
-        if (dubConfig && dubConfig.id !== findConfig.data.id) {
-          throw new BadRequestException(
-            'Client config with same model already exist!',
-          );
-        }
-
-        payload.clientBuildVersion = updateClientConfigDto.clientBuildVersion;
-      }
-
-      if (updateClientConfigDto.updateRequired !== undefined) {
-        payload.updateRequired = updateClientConfigDto.updateRequired;
-      }
-
-      if (updateClientConfigDto.underMaintenance !== undefined) {
-        const { message, ...rest } = updateClientConfigDto.underMaintenance;
-
-        if (message) {
-          const translatedMessage = await this.localService.translateText(
-            message,
-            Language.ARABIC,
-          );
-
-          payload.underMaintenance = Object.assign(
-            findConfig.data.underMaintenance,
-            {
-              ...rest,
-              message: {
-                en: message,
-                ar: translatedMessage,
-              },
-            },
-          );
-        } else {
-          payload.underMaintenance = Object.assign(
-            findConfig.data.underMaintenance,
-            {
-              ...rest,
-            },
-          );
-        }
-      }
-
-      const updated = await this.clientConfigRepo.update(id, payload);
-
-      // Remove old value from redis
-      this.redisService.del(
-        `masterClientConfig:version:${findConfig.data.clientBuildVersion}`,
-      );
-      this.redisService.del(`masterClientConfig:id:${findConfig.data.id}`);
-
-      // Under maintenance redis pub/sub event trigger
-      if (updated && updated.underMaintenance) {
-        if (updated.underMaintenance.currentStatus && !oldMaintainanceStatus) {
-          const isAlreadyInMaintainance = await this.redisService.sismember(
-            `undermaintainance:list`,
-            String(updated.clientBuildVersion),
-          );
-
-          console.log('isAlreadyInMaintainance: ', isAlreadyInMaintainance);
-
-          if (isAlreadyInMaintainance === 0) {
-            await this.redisService.sadd(
-              `undermaintainance:list`,
-              String(updated.clientBuildVersion),
-            );
-
-            const maintainancePayload = {
-              clientBuildVersion: updated.clientBuildVersion,
-              isUnderMaintainance: true,
-              appliedAt: Date.now(),
-              isBroadcatedOnce: false,
-            };
-
-            await this.redisService.hset(
-              `undermaintainance:version:${updated.clientBuildVersion}`,
-              maintainancePayload,
-            );
-
-            console.log('UnderMaintainance triggered!!');
-
-            this.redisService.publish(
-              'under-maintenance:changed',
-              JSON.stringify(maintainancePayload),
-            );
-          } else {
-            console.log('Already under maintainance!');
-          }
-        }
-
-        if (!updated.underMaintenance.currentStatus) {
-          await this.redisService.srem(
-            `undermaintainance:list`,
-            String(updated.clientBuildVersion),
-          );
-
-          await this.redisService.del(
-            `undermaintainance:version:${updated.clientBuildVersion}`,
-          );
-
-          const maintainancePayload = {
-            clientBuildVersion: updated.clientBuildVersion,
-            isUnderMaintainance: false,
-            removedAt: Date.now(),
-            isBroadcatedOnce: false,
-          };
-
-          console.log('UnderMaintainance removal triggered!!');
-
-          this.redisService.publish(
-            'under-maintenance:changed',
-            JSON.stringify(maintainancePayload),
-          );
-        }
-      }
-
-      return {
-        message: 'Config updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return { message: 'Config updated successfully' };
   }
 
   async deleteById(id: string) {
-    try {
-      const findConfig = await this.findById(id);
+    const configId = id.trim();
+    const current = await this.clientConfigRepo.findById(configId);
 
-      if (findConfig && findConfig.data.underMaintenance.currentStatus) {
-        await this.redisService.srem(
-          `undermaintainance:list`,
-          String(findConfig.data.clientBuildVersion),
-        );
+    if (current.underMaintenance.currentStatus) {
+      await this.triggerMaintenance(current.clientBuildVersion, false);
+    }
 
-        await this.redisService.del(
-          `undermaintainance:version:${findConfig.data.clientBuildVersion}`,
-        );
+    await this.clientConfigRepo.deleteById(configId);
+    await this.invalidateCaches(configId, current.clientBuildVersion);
 
-        const maintainancePayload = {
-          clientBuildVersion: findConfig.data.clientBuildVersion,
-          isUnderMaintainance: false,
-          removedAt: Date.now(),
-          isBroadcatedOnce: false,
-        };
+    return { message: 'Config deleted successfully' };
+  }
 
-        console.log('UnderMaintainance removal triggered!!');
+  private async localize(text: string): Promise<LocalizedTextType> {
+    return {
+      en: text,
+      ar: await this.localService.translateText(text, Language.ARABIC),
+    };
+  }
 
-        this.redisService.publish(
-          'under-maintenance:changed',
-          JSON.stringify(maintainancePayload),
-        );
-      }
+  private toFullDocument(
+    config: MongoEntity<ClientConfig>,
+  ): ClientConfigFullDoc {
+    return {
+      id: String(config._id),
+      clientBuildVersion: config.clientBuildVersion,
+      updateRequired: config.updateRequired,
+      underMaintenance: {
+        currentStatus: config.underMaintenance.currentStatus,
+        upcomingStatus: config.underMaintenance.upcomingStatus,
+        message: config.underMaintenance.message as LocalizedTextType,
+      },
+      createdAt: config.createdAt,
+      updatedAt: config.updatedAt,
+    };
+  }
 
-      await this.clientConfigRepo.delete(id);
+  private toEnglishDocument(
+    config: MongoEntity<ClientConfig>,
+  ): ClientConfigDoc {
+    const full = this.toFullDocument(config);
+    return {
+      ...full,
+      underMaintenance: {
+        currentStatus: full.underMaintenance.currentStatus,
+        upcomingStatus: full.underMaintenance.upcomingStatus,
+        message: full.underMaintenance.message.en,
+      },
+    };
+  }
 
-      // Remove old value from redis
-      this.redisService.del(
-        `masterClientConfig:version:${findConfig.data.clientBuildVersion}`,
+  private async invalidateCaches(
+    id: string,
+    version: number,
+  ): Promise<void> {
+    await Promise.all([
+      this.redisService.del(`masterClientConfig:${version}`),
+      this.redisService.del(`masterClientConfig:id:${id}`),
+      this.redisService.del(`masterClientConfig:version:${version}`),
+    ]);
+  }
+
+  private async triggerMaintenance(
+    clientBuildVersion: number,
+    isUnderMaintainance: boolean,
+  ): Promise<void> {
+    if (isUnderMaintainance) {
+      await this.redisService.sadd(
+        `undermaintainance:list`,
+        String(clientBuildVersion),
       );
 
-      this.redisService.del(`masterClientConfig:id:${findConfig.data.id}`);
-
-      return {
-        message: 'Config deleted successfully',
+      const maintainancePayload = {
+        clientBuildVersion,
+        isUnderMaintainance: true,
+        appliedAt: Date.now(),
+        isBroadcatedOnce: false,
       };
-    } catch (error) {
-      console.log(error);
-      throw error;
+
+      await this.redisService.hset(
+        `undermaintainance:version:${clientBuildVersion}`,
+        maintainancePayload,
+      );
+
+      this.redisService.publish(
+        'under-maintenance:changed',
+        JSON.stringify(maintainancePayload),
+      );
+      return;
     }
+
+    await this.redisService.srem(
+      `undermaintainance:list`,
+      String(clientBuildVersion),
+    );
+    await this.redisService.del(
+      `undermaintainance:version:${clientBuildVersion}`,
+    );
+
+    const maintainancePayload = {
+      clientBuildVersion,
+      isUnderMaintainance: false,
+      removedAt: Date.now(),
+      isBroadcatedOnce: false,
+    };
+
+    this.redisService.publish(
+      'under-maintenance:changed',
+      JSON.stringify(maintainancePayload),
+    );
   }
 }

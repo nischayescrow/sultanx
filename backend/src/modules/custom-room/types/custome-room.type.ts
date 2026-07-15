@@ -6,31 +6,31 @@ import {
 
 export interface CustomRoomDocType {
   id: string;
-  room_id: string;
-  room_type: RoomType;
+  roomId: string;
+  roomType: RoomType;
   isPrivateRoom: boolean;
-  room_status: MatchStatus;
-  started_at: Date;
-  ended_at: Date;
-  match_id: string;
-  game_mode_name: string;
-  user_id: string;
-  first_name: string;
-  last_name: string;
+  roomStatus: MatchStatus;
+  startedAt: Date;
+  endedAt: Date;
+  matchId: string;
+  gameModeName: string;
+  userId: string;
+  firstName: string;
+  lastName: string;
   position: number;
-  car_id: string;
+  carId: string;
   xp: number;
   coins: number;
-  drift_score: number;
+  driftScore: number;
   finished: boolean;
-  finish_time_ms: number;
-  is_master: boolean;
+  finishTimeSec: number;
+  isMaster: boolean;
   stayTop2: boolean;
   photoSnaps: boolean;
   microChlWon: number;
-  dnf_reason: DoNotFinishReason;
-  top_speed: number;
-  nitro_usage: number;
+  dnfReason: DoNotFinishReason;
+  topSpeed: number;
+  nitroUsage: number;
   crashes: number;
   createdAt: Date;
 }

@@ -1,13 +1,19 @@
-import { CreateUserDto } from '@/modules/user/dto/create-user.dto';
-import { PickType } from '@nestjs/mapped-types';
-import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsString } from 'class-validator';
 
-export class EmailSignupDto extends PickType(CreateUserDto, [
-  'first_name',
-  'last_name',
-  'password',
-]) {
+export class EmailSignupDto {
   @IsNotEmpty()
   @IsEmail()
   email: string;
+
+  @IsNotEmpty()
+  @IsString()
+  password: string;
+
+  @IsNotEmpty()
+  @IsString()
+  first_name: string;
+
+  @IsNotEmpty()
+  @IsString()
+  last_name: string;
 }

@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum LeaderboardScope {
   GLOBAL = 0,
@@ -33,16 +33,16 @@ export class Leaderboard {
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'User',
-    require: true,
+    required: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameMode',
     default: null,
   })
-  game_mode: Types.ObjectId | null;
+  gameMode: Types.ObjectId | null;
 
   @Prop({
     type: Number,
@@ -73,3 +73,12 @@ export class Leaderboard {
 export type LeaderboardDocument = HydratedDocument<Leaderboard>;
 
 export const LeaderboardSchema = SchemaFactory.createForClass(Leaderboard);
+
+LeaderboardSchema.index(
+  { gameMode: 1, period: 1, userId: 1 },
+  { unique: true, name: 'gameMode_1_period_1_userId_1' },
+);
+LeaderboardSchema.index(
+  { gameMode: 1, period: 1, totalDriftScore: -1 },
+  { name: 'gameMode_1_period_1_totalDriftScore_-1' },
+);

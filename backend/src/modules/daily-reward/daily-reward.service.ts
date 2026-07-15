@@ -1,492 +1,352 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DailyRewardRepository } from './repository/daily-reward.repository';
+import { Types } from 'mongoose';
+import { MongoEntity } from '@/types/common.type';
+import { GetUTCDate } from '@/utils/helperFunctions';
+import { GameDataService } from '../game-data/game-data.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { RedisService } from '../redis/redis.service';
 import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
 } from './dto/create-daily-reward.dto';
+import { DailyRewardRepository } from './repositories/daily-reward.repository';
 import {
-  CreateDailyRewardPayloadDto,
-  DailRewardDocResType,
-  RewardDayPayloadType,
-  RewardDayResType,
-  RewardDoc,
+  BumperReward,
+  DailyReward,
+  RewardDay,
+} from './schemas/daily-reward.schema';
+import {
+  BumperRewardDoc,
+  BumperRewardFullDoc,
+  BumperRewardPayload,
+  DailyRewardDoc,
+  DailyRewardFindAllResType,
+  DailyRewardFullDoc,
+  DailyRewardPayload,
+  RewardDayDoc,
+  RewardDayFullDoc,
+  RewardDayPayload,
 } from './types/daily-reward.type';
-import { FormateDate, GetUTCDate } from '@/utils/helperFunctions';
-import { RewardService } from '../reward/reward.service';
-import { DailyRewardDocument, RewardDay } from './schemas/daily-reward.schema';
-import { LocalizationService } from '../localization/localization.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
-import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class DailyRewardService {
   constructor(
     private readonly dailyRewardRepo: DailyRewardRepository,
-    private readonly rewardService: RewardService,
+    private readonly gameDataService: GameDataService,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
   ) {}
 
-  // <====================== Daily rewards ======================>
-  async findById(id: string) {
-    try {
-      const findDoc = await this.dailyRewardRepo.findById(id);
+  async findById(id: string): Promise<{ data: DailyRewardFullDoc }> {
+    const dailyReward = await this.dailyRewardRepo.findById(id.trim());
 
-      // console.log('findById', findDoc);
-
-      if (!findDoc) {
-        throw new NotFoundException('Daily rewards do not found!');
-      }
-      const data: RewardDoc = {
-        id: findDoc.id,
-        isActive: findDoc.isActive,
-        startDate: findDoc.startDate,
-        endDate: findDoc.endDate,
-        displayName: findDoc.displayName,
-        rewards: findDoc.rewards,
-        createdAt: findDoc.createdAt,
-        updatedAt: findDoc.updatedAt,
-      };
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return { data: this.toFullDocument(dailyReward) };
   }
 
-  async getActiveCycle() {
-    try {
-      const findDoc = await this.dailyRewardRepo.getActiveOne();
+  async findAll(
+    limit = 10,
+    page = 0,
+    all = false,
+  ): Promise<DailyRewardFindAllResType> {
+    const dailyRewards = await this.dailyRewardRepo.findAll(limit, page, all);
 
-      // console.log('findById', findDoc);
-
-      if (!findDoc) {
-        throw new NotFoundException('Daily rewards do not found!');
-      }
-
-      const data: RewardDoc = {
-        id: findDoc.id,
-        isActive: findDoc.isActive,
-        startDate: findDoc.startDate,
-        endDate: findDoc.endDate,
-        displayName: findDoc.displayName,
-        rewards: findDoc.rewards,
-        createdAt: findDoc.createdAt,
-        updatedAt: findDoc.updatedAt,
-      };
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: dailyRewards.data.map((dailyReward) =>
+        this.toEnglishDocument(dailyReward),
+      ),
+      total: dailyRewards.total,
+      page,
+      limit,
+    };
   }
 
-  async findAll(limit: number = 10, page: number = 1, all: boolean = false) {
-    try {
-      const findDocs = await this.dailyRewardRepo.findAll(limit, page, all);
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<DailyRewardFindAllResType> {
+    const dailyRewards = await this.dailyRewardRepo.search(
+      text.trim(),
+      limit,
+      page,
+    );
 
-      // console.log('findDocs-findAll: ', findDocs);
-
-      if (!findDocs || !findDocs.data || findDocs.data.length <= 0) {
-        return { data: [], total: 0, page, limit };
-      }
-
-      let data: DailRewardDocResType[] = [];
-
-      findDocs.data.map((doc) => {
-        data.push({
-          id: doc.id,
-          isActive: doc.isActive,
-          startDate: doc.startDate,
-          endDate: doc.endDate,
-          displayName: doc.displayName,
-          rewards: doc.rewards.map((rwd) => {
-            const resData: RewardDayResType = {
-              date: rwd.date,
-              reward_ids: rwd.reward_ids.map((rid) => String(rid)),
-              reward_title_text: rwd.reward_title_text.en,
-              reward_amt_text: rwd.reward_title_text.en,
-            };
-
-            if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
-              resData.bumper_reward = {
-                bmp_amt_text: rwd.bumper_reward.bmp_amt_text.en,
-                bmp_title_text: rwd.bumper_reward.bmp_title_text.en,
-                bumper_reward_ids: rwd.bumper_reward.bumper_reward_ids.map(
-                  (rid) => String(rid),
-                ),
-              };
-            }
-
-            return resData;
-          }),
-          createdAt: doc.createdAt,
-          updatedAt: doc.updatedAt,
-        });
-      });
-
-      return {
-        data,
-        total: findDocs.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: dailyRewards.data.map((dailyReward) =>
+        this.toEnglishDocument(dailyReward),
+      ),
+      total: dailyRewards.total,
+      page,
+      limit,
+    };
   }
 
-  async search(text: string, limit: number = 10, page: number = 0) {
-    try {
-      const findDocs = await this.dailyRewardRepo.search(text, limit, page);
+  async create(dto: CreateDailyRewardDto) {
+    const displayName = dto.displayName.trim();
+    const duplicate = await this.dailyRewardRepo.findByDisplayName(displayName);
 
-      // console.log(findDocs);
-
-      if (!findDocs || !findDocs.data || findDocs.data.length <= 0) {
-        return { data: [], total: 0, page, limit };
-      }
-
-      let data: DailRewardDocResType[] = [];
-
-      findDocs.data.map((doc) => {
-        data.push({
-          id: doc.id,
-          isActive: doc.isActive,
-          startDate: doc.startDate,
-          endDate: doc.endDate,
-          displayName: doc.displayName,
-          rewards: doc.rewards.map((rwd) => {
-            const resData: RewardDayResType = {
-              date: rwd.date,
-              reward_ids: rwd.reward_ids.map((rid) => String(rid)),
-              reward_title_text: rwd.reward_title_text.en,
-              reward_amt_text: rwd.reward_title_text.en,
-            };
-
-            if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
-              resData.bumper_reward = {
-                bmp_amt_text: rwd.bumper_reward.bmp_amt_text.en,
-                bmp_title_text: rwd.bumper_reward.bmp_title_text.en,
-                bumper_reward_ids: rwd.bumper_reward.bumper_reward_ids.map(
-                  (rid) => String(rid),
-                ),
-              };
-            }
-
-            return resData;
-          }),
-          createdAt: doc.createdAt,
-          updatedAt: doc.updatedAt,
-        });
-      });
-
-      return {
-        data,
-        total: findDocs.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async rewardAmtStrIntoArabic(input: string): Promise<string> {
-    console.log('inputString: ', input, input.includes(','));
-
-    let amountStringAr: string[] = [];
-
-    if (input.includes(',')) {
-      const strArr: string[] = input.split(',');
-
-      await Promise.all(
-        strArr.map(async (str) => {
-          const translated = await this.localService.translateText(
-            str,
-            Language.ARABIC,
-          );
-
-          console.log('str: ', str, 'translated: ', translated);
-
-          amountStringAr.push(translated);
-        }),
+    if (duplicate) {
+      throw new BadRequestException(
+        'Reward cycle with given name already exist!',
       );
-
-      console.log('amountStringAr: ', amountStringAr);
-
-      return amountStringAr.join(',');
-    } else {
-      return await this.localService.translateText(input, Language.ARABIC);
     }
+
+    const payload: DailyRewardPayload = {
+      displayName,
+      startDate: dto.startDate,
+      endDate: dto.endDate,
+      rewards: await this.buildRewardDays(dto.rewards),
+      isActive: dto.isActive ?? false,
+    };
+
+    const created = await this.dailyRewardRepo.create(payload);
+
+    if (created.isActive) {
+      await this.dailyRewardRepo.deactiveOthers(String(created._id));
+    }
+
+    await this.invalidateCaches();
+
+    return { message: 'Daily reward created successfully' };
   }
 
-  async create(createDailyRewardDto: CreateDailyRewardDto) {
-    try {
-      const findCycle = await this.dailyRewardRepo.findByDisplayName(
-        createDailyRewardDto.displayName,
-      );
+  async updateById(id: string, dto: UpdateDailyRewardDto) {
+    const dailyRewardId = id.trim();
+    await this.dailyRewardRepo.findById(dailyRewardId);
+    const payload: Partial<DailyRewardPayload> = {};
 
-      if (findCycle) {
+    if (dto.isActive === true) {
+      await this.dailyRewardRepo.deactiveOthers(dailyRewardId);
+    }
+
+    if (dto.isActive !== undefined) {
+      payload.isActive = dto.isActive;
+    }
+
+    if (dto.displayName !== undefined) {
+      const displayName = dto.displayName.trim();
+      const duplicate =
+        await this.dailyRewardRepo.findByDisplayName(displayName);
+
+      if (duplicate && String(duplicate._id) !== dailyRewardId) {
         throw new BadRequestException(
-          'Reward Cycle with given name already exist!',
+          'Daily reward already exist with given display name!',
         );
       }
 
-      const payload: CreateDailyRewardPayloadDto = {
-        displayName: createDailyRewardDto.displayName,
-        startDate: createDailyRewardDto.startDate,
-        endDate: createDailyRewardDto.endDate,
-        rewards: await Promise.all(
-          createDailyRewardDto.rewards.map(async (rwd) => {
-            const rewardDay: RewardDayPayloadType = {
-              date: GetUTCDate(rwd.date),
-              reward_ids: await Promise.all(
-                rwd.reward_ids.map(async (rid) => {
-                  await this.rewardService.findById(rid);
-                  return rid;
-                }),
-              ),
-              reward_title_text: {
-                en: rwd.reward_title_text,
-                ar: await this.localService.translateText(
-                  rwd.reward_title_text,
-                  Language.ARABIC,
-                ),
-              },
-              reward_amt_text: {
-                en: rwd.reward_amt_text,
-                ar: await this.rewardAmtStrIntoArabic(rwd.reward_amt_text),
-              },
-            };
-
-            if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
-              rewardDay.bumper_reward = {
-                bmp_amt_text: {
-                  en: rwd.bumper_reward.bmp_amt_text,
-                  ar: await this.rewardAmtStrIntoArabic(
-                    rwd.bumper_reward.bmp_amt_text,
-                  ),
-                },
-                bmp_title_text: {
-                  en: rwd.bumper_reward.bmp_title_text,
-                  ar: await this.localService.translateText(
-                    rwd.bumper_reward.bmp_title_text,
-                    Language.ARABIC,
-                  ),
-                },
-                bumper_reward_ids: await Promise.all(
-                  rwd.bumper_reward.bumper_reward_ids.map(async (rid) => {
-                    await this.rewardService.findById(rid);
-                    return rid;
-                  }),
-                ),
-              };
-            }
-
-            return rewardDay;
-          }),
-        ),
-        isActive: createDailyRewardDto.isActive ?? false,
-      };
-
-      // console.log('createDailyRewardDto-modified: ', createDailyRewardDto);
-
-      const createdCycle = await this.dailyRewardRepo.create(payload);
-
-      // Deactive other cycles
-      if (createdCycle.isActive) {
-        await this.dailyRewardRepo.deactiveOthers(createdCycle.id);
-      }
-
-      return {
-        message: 'Daily reward created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+      payload.displayName = displayName;
     }
-  }
 
-  async updateById(id: string, updateDailyRewardDto: UpdateDailyRewardDto) {
-    try {
-      const findDoc = await this.findById(id);
-
-      if (!findDoc || !findDoc.data) {
-        throw new NotFoundException('Daily reward do not found!');
-      }
-
-      const payload: Partial<CreateDailyRewardPayloadDto> = {};
-
-      if (updateDailyRewardDto.isActive === true) {
-        await this.dailyRewardRepo.deactiveOthers(id);
-      }
-      payload.isActive = updateDailyRewardDto.isActive;
-
-      if (updateDailyRewardDto.displayName) {
-        const findDailyRewardCycles =
-          await this.dailyRewardRepo.findByDisplayName(
-            updateDailyRewardDto.displayName,
-          );
-
-        if (
-          findDailyRewardCycles &&
-          findDailyRewardCycles.id !== findDoc.data.id
-        ) {
-          throw new NotFoundException(
-            'Daily reward already exist with given display name!',
-          );
-        }
-
-        payload.displayName = updateDailyRewardDto.displayName;
-      }
-
-      if (updateDailyRewardDto.startDate) {
-        payload.startDate = updateDailyRewardDto.startDate;
-      }
-
-      if (updateDailyRewardDto.endDate) {
-        payload.endDate = updateDailyRewardDto.endDate;
-      }
-
-      if (updateDailyRewardDto.rewards) {
-        await Promise.all(
-          updateDailyRewardDto.rewards.map(async (rwd) => {
-            try {
-              await Promise.all(
-                rwd.reward_ids.map(async (rwId) => {
-                  await this.rewardService.findById(rwId);
-                }),
-              );
-            } catch (error) {
-              if (
-                error instanceof NotFoundException ||
-                error instanceof BadRequestException
-              ) {
-                throw new BadRequestException(
-                  `Invalid reward id of Date: ${FormateDate(rwd.date)?.split(' ')[0]}`,
-                );
-              }
-
-              throw error;
-            }
-          }),
-        );
-      }
-
-      if (updateDailyRewardDto.rewards) {
-        payload.rewards = await Promise.all(
-          updateDailyRewardDto.rewards.map(async (rwd) => {
-            try {
-              const rewardDay: RewardDayPayloadType = {
-                date: GetUTCDate(rwd.date),
-                reward_ids: await Promise.all(
-                  rwd.reward_ids.map(async (rid) => {
-                    await this.rewardService.findById(rid);
-
-                    return rid;
-                  }),
-                ),
-                reward_title_text: {
-                  en: rwd.reward_title_text,
-                  ar: await this.localService.translateText(
-                    rwd.reward_title_text,
-                    Language.ARABIC,
-                  ),
-                },
-                reward_amt_text: {
-                  en: rwd.reward_amt_text,
-                  ar: await this.rewardAmtStrIntoArabic(rwd.reward_amt_text),
-                },
-              };
-
-              if (rwd.bumper_reward && rwd.bumper_reward.bumper_reward_ids) {
-                rewardDay.bumper_reward = {
-                  bmp_amt_text: {
-                    en: rwd.bumper_reward.bmp_amt_text,
-                    ar: await this.rewardAmtStrIntoArabic(
-                      rwd.bumper_reward.bmp_amt_text,
-                    ),
-                  },
-                  bmp_title_text: {
-                    en: rwd.bumper_reward.bmp_title_text,
-                    ar: await this.localService.translateText(
-                      rwd.bumper_reward.bmp_title_text,
-                      Language.ARABIC,
-                    ),
-                  },
-                  bumper_reward_ids: await Promise.all(
-                    rwd.bumper_reward.bumper_reward_ids.map(async (rid) => {
-                      await this.rewardService.findById(rid);
-                      return rid;
-                    }),
-                  ),
-                };
-              }
-
-              return rewardDay;
-            } catch (error) {
-              if (
-                error instanceof NotFoundException ||
-                error instanceof BadRequestException
-              ) {
-                throw new BadRequestException(
-                  `Invalid reward id of Date: ${FormateDate(rwd.date)?.split(' ')[0]}`,
-                );
-              }
-
-              throw error;
-            }
-          }),
-        );
-      }
-
-      // console.log('updateDailyRewardDto: ', updateDailyRewardDto);
-
-      await this.dailyRewardRepo.update(id, payload);
-
-      //remove data from redis
-      await this.redisService.delPattern('dailyRewardData:*');
-      await this.redisService.delPattern('getDailyReward:user:*');
-
-      return {
-        status: true,
-        message: 'Daily reward updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (dto.startDate !== undefined) {
+      payload.startDate = dto.startDate;
     }
+
+    if (dto.endDate !== undefined) {
+      payload.endDate = dto.endDate;
+    }
+
+    if (dto.rewards !== undefined) {
+      payload.rewards = await this.buildRewardDays(dto.rewards);
+    }
+
+    await this.dailyRewardRepo.update(dailyRewardId, payload);
+    await this.invalidateCaches(dailyRewardId);
+
+    return { message: 'Daily reward updated successfully' };
   }
 
   async deleteById(id: string) {
-    try {
-      const findDoc = await this.findById(id);
+    const dailyRewardId = id.trim();
+    await this.dailyRewardRepo.deleteById(dailyRewardId);
+    await this.invalidateCaches(dailyRewardId);
 
-      if (!findDoc) {
-        throw new NotFoundException('Daily reward do not found!');
+    return { message: 'Daily reward deleted successfully' };
+  }
+
+  private async buildRewardDays(
+    rewards: CreateDailyRewardDto['rewards'],
+  ): Promise<RewardDayPayload[]> {
+    return Promise.all(
+      rewards.map(async (rewardDay) => {
+        await this.assertGameDataIds(rewardDay.rewardIds, rewardDay.date);
+
+        const payload: RewardDayPayload = {
+          date: GetUTCDate(rewardDay.date),
+          rewardIds: rewardDay.rewardIds.map(
+            (rewardId) => new Types.ObjectId(rewardId.trim()),
+          ),
+          rewardTitleText: await this.localize(rewardDay.rewardTitleText),
+          rewardAmtText: {
+            en: rewardDay.rewardAmtText,
+            ar: await this.rewardAmtStrIntoArabic(rewardDay.rewardAmtText),
+          },
+        };
+
+        if (rewardDay.bumperReward?.bumperRewardIds?.length) {
+          await this.assertGameDataIds(
+            rewardDay.bumperReward.bumperRewardIds,
+            rewardDay.date,
+            true,
+          );
+
+          payload.bumperReward = {
+            bmpTitleText: await this.localize(
+              rewardDay.bumperReward.bmpTitleText,
+            ),
+            bmpAmtText: {
+              en: rewardDay.bumperReward.bmpAmtText,
+              ar: await this.rewardAmtStrIntoArabic(
+                rewardDay.bumperReward.bmpAmtText,
+              ),
+            },
+            bumperRewardIds: rewardDay.bumperReward.bumperRewardIds.map(
+              (rewardId) => new Types.ObjectId(rewardId.trim()),
+            ),
+          };
+        }
+
+        return payload;
+      }),
+    );
+  }
+
+  private async assertGameDataIds(
+    rewardIds: string[],
+    date: Date,
+    isBumper = false,
+  ): Promise<void> {
+    try {
+      await Promise.all(
+        rewardIds.map((rewardId) => this.gameDataService.findById(rewardId)),
+      );
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof BadRequestException
+      ) {
+        const label = isBumper ? 'bumper reward' : 'reward';
+        throw new BadRequestException(
+          `Invalid ${label} id for date: ${GetUTCDate(date).toISOString().split('T')[0]}`,
+        );
       }
 
-      await this.dailyRewardRepo.delete(id);
-
-      return {
-        message: 'Daily reward deleted successfully',
-      };
-    } catch (error) {
-      console.log(error);
       throw error;
     }
+  }
+
+  private toFullDocument(
+    dailyReward: MongoEntity<DailyReward>,
+  ): DailyRewardFullDoc {
+    return {
+      id: String(dailyReward._id),
+      isActive: dailyReward.isActive,
+      startDate: dailyReward.startDate,
+      endDate: dailyReward.endDate,
+      displayName: dailyReward.displayName,
+      rewards: dailyReward.rewards.map((rewardDay) =>
+        this.toFullRewardDay(rewardDay),
+      ),
+      createdAt: dailyReward.createdAt,
+      updatedAt: dailyReward.updatedAt,
+    };
+  }
+
+  private toEnglishDocument(
+    dailyReward: MongoEntity<DailyReward>,
+  ): DailyRewardDoc {
+    return {
+      id: String(dailyReward._id),
+      isActive: dailyReward.isActive,
+      startDate: dailyReward.startDate,
+      endDate: dailyReward.endDate,
+      displayName: dailyReward.displayName,
+      rewards: dailyReward.rewards.map((rewardDay) =>
+        this.toEnglishRewardDay(rewardDay),
+      ),
+      createdAt: dailyReward.createdAt,
+      updatedAt: dailyReward.updatedAt,
+    };
+  }
+
+  private toFullRewardDay(rewardDay: RewardDay): RewardDayFullDoc {
+    const doc: RewardDayFullDoc = {
+      date: rewardDay.date,
+      rewardIds: rewardDay.rewardIds.map((rewardId) => String(rewardId)),
+      rewardTitleText: rewardDay.rewardTitleText,
+      rewardAmtText: rewardDay.rewardAmtText,
+    };
+
+    if (rewardDay.bumperReward) {
+      doc.bumperReward = this.toFullBumperReward(rewardDay.bumperReward);
+    }
+
+    return doc;
+  }
+
+  private toEnglishRewardDay(rewardDay: RewardDay): RewardDayDoc {
+    const doc: RewardDayDoc = {
+      date: rewardDay.date,
+      rewardIds: rewardDay.rewardIds.map((rewardId) => String(rewardId)),
+      rewardTitleText: rewardDay.rewardTitleText.en,
+      rewardAmtText: rewardDay.rewardAmtText.en,
+    };
+
+    if (rewardDay.bumperReward) {
+      doc.bumperReward = this.toEnglishBumperReward(rewardDay.bumperReward);
+    }
+
+    return doc;
+  }
+
+  private toFullBumperReward(bumperReward: BumperReward): BumperRewardFullDoc {
+    return {
+      bmpTitleText: bumperReward.bmpTitleText,
+      bmpAmtText: bumperReward.bmpAmtText,
+      bumperRewardIds:
+        bumperReward.bumperRewardIds?.map((rewardId) => String(rewardId)) ?? [],
+    };
+  }
+
+  private toEnglishBumperReward(bumperReward: BumperReward): BumperRewardDoc {
+    return {
+      bmpTitleText: bumperReward.bmpTitleText.en,
+      bmpAmtText: bumperReward.bmpAmtText.en,
+      bumperRewardIds:
+        bumperReward.bumperRewardIds?.map((rewardId) => String(rewardId)) ?? [],
+    };
+  }
+
+  private async localize(text: string) {
+    return {
+      en: text,
+      ar: await this.localService.translateText(text, Language.ARABIC),
+    };
+  }
+
+  private async rewardAmtStrIntoArabic(input: string): Promise<string> {
+    if (input.includes(',')) {
+      const translatedParts = await Promise.all(
+        input.split(',').map((part) =>
+          this.localService.translateText(part, Language.ARABIC),
+        ),
+      );
+
+      return translatedParts.join(',');
+    }
+
+    return this.localService.translateText(input, Language.ARABIC);
+  }
+
+  private async invalidateCaches(id?: string): Promise<void> {
+    await Promise.all([
+      id ? this.redisService.del(`dailyRewardData:${id}`) : Promise.resolve(),
+      this.redisService.del('dailyRewardData:currentCycle'),
+      this.redisService.delPattern('getDailyReward:user:*'),
+    ]);
   }
 }

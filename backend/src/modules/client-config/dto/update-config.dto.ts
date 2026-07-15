@@ -1,13 +1,6 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { UnderMaintenanceDto } from './create-config.dto';
-import {
-  IsBoolean,
-  IsEnum,
-  IsNumber,
-  IsOptional,
-  IsString,
-  ValidateNested,
-} from 'class-validator';
+import { IsEnum, IsNumber, IsOptional, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import { UpdateRequired } from '../schemas/client-config.schema';
 

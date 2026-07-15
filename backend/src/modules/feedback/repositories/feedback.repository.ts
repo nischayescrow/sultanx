@@ -1,9 +1,14 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { Feedback, FeedbackDocument } from '../schemas/feedback.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { removeUndefined, toDotNotation } from '@/utils/helperFunctions';
 import { UpdateFeedbackDto } from '../dto/create-feedback.dto';
-import { toDotNotation } from '@/utils/helperFunctions';
+import { Feedback, FeedbackDocument } from '../schemas/feedback.schema';
 
 @Injectable()
 export class FeedbackRepository {
@@ -14,95 +19,135 @@ export class FeedbackRepository {
 
   async create(data: Partial<FeedbackDocument>): Promise<FeedbackDocument> {
     const feedback = new this.feedbackModel(data);
-    return await feedback.save();
+    return feedback.save();
   }
 
-  async findById(id: string): Promise<FeedbackDocument | null> {
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Feedback>> {
     const isObjectId = isObjectIdOrHexString(id);
 
     if (!isObjectId) {
       throw new BadRequestException('Invalid feedback id!');
     }
 
-    // console.log('findById: ', id);
+    const query = this.feedbackModel.findOne({ _id: id });
 
-    return await this.feedbackModel.findOne({ _id: id });
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Feedback do not found!');
+    }
+
+    return findDoc;
   }
 
-  async findByUserId(id: string): Promise<FeedbackDocument[] | null> {
-    const isObjectId = isObjectIdOrHexString(id);
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Feedback>[]> {
+    const isObjectId = isObjectIdOrHexString(userId);
 
     if (!isObjectId) {
       throw new BadRequestException('Invalid user id!');
     }
 
-    // console.log('findById: ', id);
+    const query = this.feedbackModel
+      .find({ userId })
+      .sort({ updatedAt: -1, _id: -1 });
 
-    return await this.feedbackModel
-      .find({ user_id: id })
-      .sort({ updatedAt: -1 });
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
   }
 
   async search(
     text: string,
-    limit: number = 10,
-    page: number = 0,
-  ): Promise<{ data: FeedbackDocument[]; total: number }> {
+    limit = 10,
+    page = 0,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Feedback>[]; total: number }> {
     const skip = page * limit;
-
-    const findQuery: any[] = [];
+    const findQuery: Record<string, unknown>[] = [];
 
     if (Types.ObjectId.isValid(text)) {
-      findQuery.push({ _id: new Types.ObjectId(text) });
-      findQuery.push({ user_id: new Types.ObjectId(text) });
+      findQuery.push(
+        { _id: new Types.ObjectId(text) },
+        { userId: new Types.ObjectId(text) },
+      );
     } else {
       findQuery.push({ description: { $regex: text, $options: 'i' } });
     }
 
-    const feedbacks = await this.feedbackModel
+    const query = this.feedbackModel
       .find({ $or: findQuery })
+      .sort({ updatedAt: -1, _id: -1 })
       .limit(limit)
       .skip(skip);
 
-    const totalFeedbacks = await this.feedbackModel.countDocuments({
-      $or: findQuery,
-    });
+    if (projection) {
+      query.select(projection);
+    }
 
-    return {
-      data: feedbacks,
-      total: totalFeedbacks,
-    };
+    const [data, total] = await Promise.all([
+      query.lean(),
+      this.feedbackModel.countDocuments({ $or: findQuery }),
+    ]);
+
+    return { data, total };
   }
 
   async findAll(
-    limit: number = 10,
-    page: number = 0,
-  ): Promise<{
-    data: FeedbackDocument[];
-    total: number;
-  }> {
+    limit = 10,
+    page = 0,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Feedback>[]; total: number }> {
     const skip = page * limit;
 
-    const feedbacks = await this.feedbackModel.find({}).limit(limit).skip(skip);
+    const query = this.feedbackModel
+      .find({})
+      .sort({ updatedAt: -1, _id: -1 })
+      .limit(limit)
+      .skip(skip);
 
-    const totalFeedbacks = await this.feedbackModel.countDocuments({});
+    if (projection) {
+      query.select(projection);
+    }
 
-    return {
-      data: feedbacks,
-      total: totalFeedbacks,
-    };
+    const [data, total] = await Promise.all([
+      query.lean(),
+      this.feedbackModel.countDocuments({}),
+    ]);
+
+    return { data, total };
   }
 
-  async update(
-    id: string,
-    data: UpdateFeedbackDto,
-  ): Promise<UpdateFeedbackDto | null> {
-    const updatedData = toDotNotation(data);
+  async update(id: string, data: UpdateFeedbackDto): Promise<FeedbackDocument> {
+    const updated = await this.feedbackModel.findByIdAndUpdate(
+      id,
+      { $set: toDotNotation(data as Record<string, unknown>) },
+      { returnDocument: 'after' },
+    );
 
-    return await this.feedbackModel.findByIdAndUpdate(id, updatedData);
+    if (!updated) {
+      throw new NotFoundException('Feedback do not found!');
+    }
+
+    return updated;
   }
 
-  async delete(id: string): Promise<FeedbackDocument | null> {
-    return await this.feedbackModel.findByIdAndDelete(id);
+  async deleteById(id: string): Promise<FeedbackDocument | null> {
+    return this.feedbackModel.findByIdAndDelete(id);
+  }
+
+  async deleteByUserId(userId: string) {
+    return this.feedbackModel.deleteMany({ userId });
   }
 }

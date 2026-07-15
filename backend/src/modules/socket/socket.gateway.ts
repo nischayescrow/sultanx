@@ -117,7 +117,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
       // update user live_status
       await this.userService.updateById(client.data.user, {
-        live_status: UserLiveStatus.ONLINE,
+        liveStatus: UserLiveStatus.ONLINE,
       });
 
       //Add socket id into Map
@@ -138,7 +138,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       if (user_id) {
         // update user live_status
         await this.userService.updateById(user_id, {
-          live_status: UserLiveStatus.OFFLINE,
+          liveStatus: UserLiveStatus.OFFLINE,
         });
 
         //Clear Redis:userData
@@ -201,7 +201,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
             if (!isConnected) {
               // update user live_status
               await this.userService.updateById(usr, {
-                live_status: UserLiveStatus.OFFLINE,
+                liveStatus: UserLiveStatus.OFFLINE,
               });
 
               //Clear Redis:userData
