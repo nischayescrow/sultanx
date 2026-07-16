@@ -48,75 +48,17 @@ export class MatchPlayerDataService {
 
     if (!playerData) {
       playerData = await this.matchPlayerDataRepo.findById(playerDataId);
-      await this.redisService.set(`matchPlayersData:${playerDataId}`, playerData);
+      await this.redisService.set(
+        `matchPlayersData:${playerDataId}`,
+        playerData,
+      );
     }
 
     return { data: this.toFullDocument(playerData) };
   }
 
-  async findByUserId(
-    userId: string,
-  ): Promise<MatchPlayerDataFindByUserIdResType> {
-    const playerDataList = await this.matchPlayerDataRepo.findByUserIdAll(
-      userId.trim(),
-    );
-
-    return {
-      data: playerDataList.map((playerData) => this.toDocument(playerData)),
-    };
-  }
-
-  async findByMatchId(matchId: string): Promise<{ data: MatchPlayerDataDoc[] }> {
-    const normalizedMatchId = matchId.trim();
-    let playerDataList: MongoEntity<MatchPlayerData>[] | null = null;
-    const cached = await this.redisService.get(
-      `matchPlayersData:match:${normalizedMatchId}`,
-    );
-
-    if (cached) {
-      playerDataList = JSON.parse(cached) as MongoEntity<MatchPlayerData>[];
-    }
-
-    if (!playerDataList) {
-      playerDataList =
-        await this.matchPlayerDataRepo.findByMatchId(normalizedMatchId);
-      await this.redisService.set(
-        `matchPlayersData:match:${normalizedMatchId}`,
-        playerDataList,
-      );
-    }
-
-    return {
-      data: playerDataList.map((playerData) => this.toDocument(playerData)),
-    };
-  }
-
-  async findAllByUserId(
-    userId: string,
-  ): Promise<MongoEntity<MatchPlayerData>[]> {
-    return this.matchPlayerDataRepo.findByUserIdAll(userId.trim());
-  }
-
-  async findByUserAndModeId(
-    userId: string,
-    gameMode: string,
-  ): Promise<MongoEntity<MatchPlayerData>[]> {
-    return this.matchPlayerDataRepo.findByUserIdAndModeId(
-      userId.trim(),
-      gameMode.trim(),
-    );
-  }
-
-  async findAll(
-    limit = 10,
-    page = 0,
-    all = false,
-  ): Promise<MatchPlayerDataFindAllResType> {
-    const playerDataList = await this.matchPlayerDataRepo.findAll(
-      limit,
-      page,
-      all,
-    );
+  async findAll(limit = 10, page = 0): Promise<MatchPlayerDataFindAllResType> {
+    const playerDataList = await this.matchPlayerDataRepo.findAll(limit, page);
 
     return {
       data: playerDataList.data.map((playerData) =>
@@ -150,11 +92,6 @@ export class MatchPlayerDataService {
   }
 
   async create(
-    userId: string,
-    dto: Omit<CreateMatchPlayerDataDto, 'userId'>,
-  ): Promise<{ message: string }>;
-  async create(dto: CreateMatchPlayerDataDto): Promise<{ message: string }>;
-  async create(
     userIdOrDto: string | CreateMatchPlayerDataDto,
     dto?: Omit<CreateMatchPlayerDataDto, 'userId'>,
   ): Promise<{ message: string }> {
@@ -169,8 +106,8 @@ export class MatchPlayerDataService {
     await this.assertUserExists(normalizedUserId);
     await this.assertMatchExists(normalizedMatchId);
 
-    const payload = this.buildPayload(normalizedDto);
-    await this.matchPlayerDataRepo.create(payload);
+    const payload = this.toPayload(normalizedDto);
+    await this.matchPlayerDataRepo.create(payload as MatchPlayerDataPayload);
     await this.invalidateMatchCaches(normalizedMatchId, normalizedUserId);
 
     return { message: 'Match player data created successfully' };
@@ -178,64 +115,38 @@ export class MatchPlayerDataService {
 
   async updateById(id: string, dto: UpdateMatchPlayerDataDto) {
     const playerDataId = id.trim();
+    const normalizedDto = removeUndefined(dto);
     const current = await this.matchPlayerDataRepo.findById(playerDataId, {
       userId: 1,
       matchId: 1,
     });
 
-    if (dto.userId !== undefined) {
-      await this.assertUserExists(dto.userId);
-    }
-
-    if (dto.matchId !== undefined) {
-      await this.assertMatchExists(dto.matchId);
-    }
-
-    const payload: Partial<MatchPlayerDataPayload> = {};
-
-    if (dto.userId !== undefined) {
-      payload.userId = new Types.ObjectId(dto.userId.trim());
-    }
-
-    if (dto.matchId !== undefined) {
-      payload.matchId = new Types.ObjectId(dto.matchId.trim());
-    }
-
-    if (dto.roomType !== undefined) payload.roomType = dto.roomType;
-    if (dto.isPrivateRoom !== undefined) payload.isPrivateRoom = dto.isPrivateRoom;
-    if (dto.isMaster !== undefined) payload.isMaster = dto.isMaster;
-    if (dto.carId !== undefined) {
-      payload.carId = dto.carId ? new Types.ObjectId(dto.carId.trim()) : null;
-    }
-    if (dto.position !== undefined) payload.position = dto.position;
-    if (dto.stayTop2 !== undefined) payload.stayTop2 = dto.stayTop2;
-    if (dto.photoSnaps !== undefined) payload.photoSnaps = dto.photoSnaps;
-    if (dto.microChlWon !== undefined) payload.microChlWon = dto.microChlWon;
-    if (dto.finished !== undefined) payload.finished = dto.finished;
-    if (dto.finishTimeSec !== undefined) payload.finishTimeSec = dto.finishTimeSec;
-    if (dto.dnfReason !== undefined) payload.dnfReason = dto.dnfReason;
-    if (dto.xp !== undefined) payload.xp = dto.xp;
-    if (dto.coins !== undefined) payload.coins = dto.coins;
-    if (dto.driftScore !== undefined) payload.driftScore = dto.driftScore;
-    if (dto.topSpeed !== undefined) payload.topSpeed = dto.topSpeed;
-    if (dto.nitroUsage !== undefined) payload.nitroUsage = dto.nitroUsage;
-    if (dto.crashes !== undefined) payload.crashes = dto.crashes;
+    await Promise.all([
+      normalizedDto.userId !== undefined
+        ? this.assertUserExists(normalizedDto.userId)
+        : Promise.resolve(),
+      normalizedDto.matchId !== undefined
+        ? this.assertMatchExists(normalizedDto.matchId)
+        : Promise.resolve(),
+    ]);
 
     const updated = await this.matchPlayerDataRepo.update(
       playerDataId,
-      removeUndefined(payload),
+      this.toPayload(normalizedDto),
     );
 
-    await this.invalidateCaches(
-      playerDataId,
-      String(updated.userId),
-      String(updated.matchId),
-    );
-    await this.invalidateCaches(
-      playerDataId,
-      String(current.userId),
-      String(current.matchId),
-    );
+    await Promise.all([
+      this.invalidateCaches(
+        playerDataId,
+        String(updated.userId),
+        String(updated.matchId),
+      ),
+      this.invalidateCaches(
+        playerDataId,
+        String(current.userId),
+        String(current.matchId),
+      ),
+    ]);
 
     return { message: 'Match player data updated successfully' };
   }
@@ -281,33 +192,23 @@ export class MatchPlayerDataService {
     return { message: 'Match player data deleted successfully' };
   }
 
-  private buildPayload(dto: CreateMatchPlayerDataDto): MatchPlayerDataPayload {
-    const payload: MatchPlayerDataPayload = {
-      userId: new Types.ObjectId(dto.userId.trim()),
-      matchId: new Types.ObjectId(dto.matchId.trim()),
-      isMaster: dto.isMaster,
-      position: dto.position,
-      finished: dto.finished,
-      finishTimeSec: dto.finishTimeSec,
-      xp: dto.xp,
-      coins: dto.coins,
-      driftScore: dto.driftScore,
-      topSpeed: dto.topSpeed,
-      nitroUsage: dto.nitroUsage,
-      crashes: dto.crashes,
+  private toPayload(
+    dto: CreateMatchPlayerDataDto | UpdateMatchPlayerDataDto,
+  ): Partial<MatchPlayerDataPayload> {
+    const { userId, matchId, carId, ...rest } = removeUndefined(dto);
+
+    return {
+      ...rest,
+      ...(userId !== undefined && {
+        userId: new Types.ObjectId(userId.trim()),
+      }),
+      ...(matchId !== undefined && {
+        matchId: new Types.ObjectId(matchId.trim()),
+      }),
+      ...(carId !== undefined && {
+        carId: carId ? new Types.ObjectId(carId.trim()) : null,
+      }),
     };
-
-    if (dto.roomType !== undefined) payload.roomType = dto.roomType;
-    if (dto.isPrivateRoom !== undefined) payload.isPrivateRoom = dto.isPrivateRoom;
-    if (dto.carId !== undefined) {
-      payload.carId = new Types.ObjectId(dto.carId.trim());
-    }
-    if (dto.stayTop2 !== undefined) payload.stayTop2 = dto.stayTop2;
-    if (dto.photoSnaps !== undefined) payload.photoSnaps = dto.photoSnaps;
-    if (dto.microChlWon !== undefined) payload.microChlWon = dto.microChlWon;
-    if (dto.dnfReason !== undefined) payload.dnfReason = dto.dnfReason;
-
-    return payload;
   }
 
   private toFullDocument(

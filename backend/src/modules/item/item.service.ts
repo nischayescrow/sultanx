@@ -3,11 +3,11 @@ import { ItemRepository } from './repositories/item.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import { removeUndefined } from '@/utils/helperFunctions';
 import Redis from 'ioredis';
+import { Language } from '@/types/common.type';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { ItemDoc, ItemFullDoc, ItemPayload } from './types/item.type';
 import { CreateItemDto, UpdateItemDto } from './dto/item.dto';
 import { LocalizationService } from '../localization/localization.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 
 @Injectable()

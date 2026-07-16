@@ -76,20 +76,14 @@ export class AuthService {
 
     const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
 
-    await Promise.all([
-      this.redisService.hset(`sessions:${user_id}`, {
-        session_id: createdSession,
-        user_id,
-        hashedToken: refresh_token_hashed,
-        status: SessionStatus.ACTIVE,
-        createdAt: new Date(),
-        expiresAt: new Date(Date.now() + this.refreshTokenTtlMs),
-      }),
-      this.redisService.pexpire(
-        `sessions:${user_id}`,
-        this.refreshTokenTtlMs,
-      ),
-    ]);
+    await this.persistSession(user_id, {
+      session_id: createdSession,
+      user_id,
+      hashedToken: refresh_token_hashed,
+      status: SessionStatus.ACTIVE,
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + this.refreshTokenTtlMs),
+    });
 
     return {
       session_id: createdSession,
@@ -142,7 +136,9 @@ export class AuthService {
       throw new UnauthorizedException('Incorrect credentials!');
     }
 
-    const findUser = await this.userService.findById(String(authProvider.userId));
+    const findUser = await this.userService.findById(
+      String(authProvider.userId),
+    );
 
     if (!findUser?.data) {
       throw new UnauthorizedException('Incorrect credentials!');
@@ -152,7 +148,9 @@ export class AuthService {
       throw new BadRequestException('User account is not active');
     }
 
-    const hashedPassword = authProvider.metaData?.password as string | undefined;
+    const hashedPassword = authProvider.metaData?.password as
+      | string
+      | undefined;
 
     if (!hashedPassword) {
       throw new UnauthorizedException('Incorrect credentials!');
@@ -198,9 +196,7 @@ export class AuthService {
     const findSession = await this.getActiveSession(tokenDecoded.user_id);
 
     if (!findSession || findSession.session_id !== tokenDecoded.session_id) {
-      throw new UnauthorizedException(
-        'No active session, please login again!',
-      );
+      throw new UnauthorizedException('No active session, please login again!');
     }
 
     const isMatch = await bcrypt.compare(
@@ -216,9 +212,7 @@ export class AuthService {
     const findUser = await this.userService.findById(findSession.user_id);
 
     if (!findUser?.data || findUser.data.accStatus !== UserAccStatus.ACTIVE) {
-      throw new UnauthorizedException(
-        'No active session, please login again!',
-      );
+      throw new UnauthorizedException('No active session, please login again!');
     }
 
     const [new_access_token, new_refresh_token] = await Promise.all([
@@ -234,16 +228,10 @@ export class AuthService {
 
     const new_refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
 
-    await Promise.all([
-      this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
-        hashedToken: new_refresh_token_hashed,
-        expiresAt: new Date(Date.now() + this.refreshTokenTtlMs),
-      }),
-      this.redisService.pexpire(
-        `sessions:${tokenDecoded.user_id}`,
-        this.refreshTokenTtlMs,
-      ),
-    ]);
+    await this.persistSession(tokenDecoded.user_id, {
+      hashedToken: new_refresh_token_hashed,
+      expiresAt: new Date(Date.now() + this.refreshTokenTtlMs),
+    });
 
     return {
       message: 'You have logged in successfully',
@@ -262,9 +250,17 @@ export class AuthService {
     ]);
   }
 
-  private async getActiveSession(
+  private async persistSession(
     user_id: string,
-  ): Promise<SessionHash | null> {
+    sessionData: Record<string, unknown>,
+  ): Promise<void> {
+    const sessionKey = `sessions:${user_id}`;
+
+    await this.redisService.hset(sessionKey, sessionData);
+    await this.redisService.pexpire(sessionKey, this.refreshTokenTtlMs);
+  }
+
+  private async getActiveSession(user_id: string): Promise<SessionHash | null> {
     const rawSession = await this.redisService.hgetall(`sessions:${user_id}`);
 
     if (!rawSession || Object.keys(rawSession).length === 0) {
@@ -279,7 +275,7 @@ export class AuthService {
       return null;
     }
 
-    if (this.isSessionExpired(findSession)) {
+    if (findSession.expiresAt < new Date()) {
       await this.revokeSession(user_id);
       return null;
     }
@@ -299,10 +295,6 @@ export class AuthService {
       socketStatus: raw.socketStatus,
       lastSeen: raw.lastSeen ? new Date(raw.lastSeen) : undefined,
     };
-  }
-
-  private isSessionExpired(session: SessionHash): boolean {
-    return new Date(session.expiresAt).getTime() < Date.now();
   }
 
   private toAuthUserDoc(user: UserFullDoc): UserDoc {

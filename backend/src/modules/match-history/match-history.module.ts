@@ -1,17 +1,14 @@
-import { forwardRef, Module } from '@nestjs/common';
-import { MatchHistoryService } from './match-history.service';
-import { MatchHistoryAdminController } from './match-history-admin.controller';
-import { MatchHistoryController } from './match-history.controller';
+import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { GamemodeModule } from '../gamemode/gamemode.module';
+import { RedisModule } from '../redis/redis.module';
+import { MatchHistoryController } from './match-history.controller';
+import { MatchHistoryService } from './match-history.service';
+import { MatchHistoryRepository } from './repositories/match-history.repository';
 import {
   MatchHistory,
   MatchHistorySchema,
 } from './schemas/match-history.schema';
-import { MatchHistoryRepository } from './repositories/match-history.repository';
-import { GamemodeModule } from '../gamemode/gamemode.module';
-import { UserModule } from '../user/user.module';
-import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
-import { RedisModule } from '../redis/redis.module';
 
 @Module({
   imports: [
@@ -19,11 +16,9 @@ import { RedisModule } from '../redis/redis.module';
       { name: MatchHistory.name, schema: MatchHistorySchema },
     ]),
     GamemodeModule,
-    forwardRef(() => UserModule),
-    forwardRef(() => MatchPlayerDataModule),
     RedisModule,
   ],
-  controllers: [MatchHistoryController, MatchHistoryAdminController],
+  controllers: [MatchHistoryController],
   providers: [MatchHistoryService, MatchHistoryRepository],
   exports: [MatchHistoryService],
 })

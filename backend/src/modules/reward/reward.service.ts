@@ -3,6 +3,7 @@ import { RewardRepository } from './repositories/reward.repository';
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateRewardDto, UpdateRewardDto } from './dto/reward.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { Language } from '@/types/common.type';
 import {
   RewardDocPayload,
   RewardDocType,
@@ -14,7 +15,6 @@ import Redis from 'ioredis';
 import { REDIS_CLIENT } from '../redis/redis.constant';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class RewardService {

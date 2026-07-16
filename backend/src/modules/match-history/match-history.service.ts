@@ -1,25 +1,17 @@
 import {
   BadRequestException,
-  forwardRef,
-  Inject,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { RedisService } from '../redis/redis.service';
-import { UserService } from '../user/user.service';
-import { UserLiveStatus } from '../user/schemas/user.schema';
 import {
-  AdminCreateMatchHistoryDto,
-  AdminUpdateMatchHistoryDto,
   CreateMatchHistoryDto,
+  UpdateMatchHistoryDto,
 } from './dto/create-match-history.dto';
-import { FrontEndUpdateMatchDto } from './dto/front-end-update-match-history.dto';
 import { MatchHistoryRepository } from './repositories/match-history.repository';
 import {
   MatchHistory,
@@ -37,10 +29,6 @@ export class MatchHistoryService {
   constructor(
     private readonly matchHistoryRepo: MatchHistoryRepository,
     private readonly gameModeService: GamemodeService,
-    @Inject(forwardRef(() => MatchPlayerDataService))
-    private readonly matchPlayerDataService: MatchPlayerDataService,
-    @Inject(forwardRef(() => UserService))
-    private readonly userService: UserService,
     private readonly redisService: RedisService,
   ) {}
 
@@ -132,99 +120,7 @@ export class MatchHistoryService {
     };
   }
 
-  async create(user_id: string, createMatchHistoryDto: CreateMatchHistoryDto) {
-    try {
-      let createdMatch: MatchHistoryDocument | null = null;
-      let findmatch: { data: MatchHistoryFullDoc } | null = null;
-
-      try {
-        findmatch = await this.findByRoomId(createMatchHistoryDto.room_id);
-      } catch (error) {
-        if (!(error instanceof NotFoundException)) {
-          throw error;
-        }
-
-        findmatch = null;
-      }
-
-      if (!findmatch) {
-        const findGameMode = await this.gameModeService.findById(
-          createMatchHistoryDto.game_mode,
-        );
-
-        if (!findGameMode?.data?.players) {
-          throw new NotFoundException('Game mode do not found!');
-        }
-
-        await new Promise((resolve) => {
-          setTimeout(resolve, 50);
-        });
-
-        createdMatch = await this.matchHistoryRepo.create(
-          removeUndefined<MatchHistoryPayload>({
-            roomId: createMatchHistoryDto.room_id,
-            gameMode: createMatchHistoryDto.game_mode,
-            status: createMatchHistoryDto.status,
-            startedAt: createMatchHistoryDto.started_at,
-            endedAt: createMatchHistoryDto.ended_at,
-          }),
-        );
-
-        if (!createdMatch) {
-          throw new InternalServerErrorException(
-            'Error occured while creating the match!!',
-          );
-        }
-      }
-
-      const matchId = findmatch
-        ? findmatch.data.id
-        : createdMatch
-          ? createdMatch.id
-          : undefined;
-
-      if (!matchId) {
-        throw new InternalServerErrorException(
-          'Error occured while creating match!',
-        );
-      }
-
-      await Promise.all([
-        this.matchPlayerDataService.create(user_id, {
-          matchId,
-          roomType: createMatchHistoryDto.room_type,
-          isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
-          isMaster: false,
-          position: 0,
-          stayTop2: false,
-          photoSnaps: false,
-          microChlWon: 0,
-          finished: false,
-          finishTimeSec: 0,
-          dnfReason: 0,
-          xp: 0,
-          coins: 0,
-          driftScore: 0,
-          topSpeed: 0,
-          nitroUsage: 0,
-          crashes: 0,
-        }),
-        this.userService.updateById(user_id, {
-          liveStatus: UserLiveStatus.IN_GAME,
-        }),
-      ]);
-
-      return {
-        message: 'Match created successfully',
-        match_id: matchId,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async createAdmin(dto: AdminCreateMatchHistoryDto) {
+  async create(dto: CreateMatchHistoryDto) {
     const findGameMode = await this.gameModeService.findById(dto.gameMode);
 
     if (!findGameMode?.data?.players) {
@@ -255,23 +151,7 @@ export class MatchHistoryService {
     };
   }
 
-  async updateById(id: string, updateMatchHistoryDto: FrontEndUpdateMatchDto) {
-    const updated = await this.matchHistoryRepo.update(id.trim(), {
-      status: updateMatchHistoryDto.status ?? undefined,
-      endedAt: updateMatchHistoryDto.ended_at
-        ? new Date(updateMatchHistoryDto.ended_at)
-        : undefined,
-    });
-
-    await this.invalidateCaches(String(updated._id), updated.roomId);
-
-    return {
-      status: true,
-      message: 'Match history updated successfully',
-    };
-  }
-
-  async updateByIdAdmin(id: string, dto: AdminUpdateMatchHistoryDto) {
+  async updateById(id: string, dto: UpdateMatchHistoryDto) {
     const matchId = id.trim();
     const match = await this.matchHistoryRepo.findById(matchId);
     const updatePayload: {

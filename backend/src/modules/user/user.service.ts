@@ -9,7 +9,6 @@ import { isObjectIdOrHexString } from 'mongoose';
 import { Language, MongoEntity } from '@/types/common.type';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
-import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -17,11 +16,7 @@ import { RedisService } from '../redis/redis.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserRepository } from './repositories/user.repository';
 import { User, UserAccStatus } from './schemas/user.schema';
-import {
-  UserDoc,
-  UserFindAllResType,
-  UserFullDoc,
-} from './types/user.type';
+import { UserDoc, UserFindAllResType, UserFullDoc } from './types/user.type';
 
 @Injectable()
 export class UserService {
@@ -113,7 +108,7 @@ export class UserService {
     const userId = String(created._id);
 
     await Promise.all([
-      this.gameSettingService.create(userId, DefaultGameSetting),
+      this.gameSettingService.createDefaultForUser(userId),
       this.leaderBoardService.createUserLeaderBoards(userId),
       this.rewardProgressService.create({ userId }),
       this.achievementProgressService.createUserAchievements(userId),
@@ -148,26 +143,6 @@ export class UserService {
     return { message: 'User deleted successfully' };
   }
 
-  async getUserLiveStatus(userId: string) {
-    if (!isObjectIdOrHexString(userId)) {
-      throw new BadRequestException('Invalid user id!');
-    }
-
-    const [user, socketId] = await Promise.all([
-      this.userRepo.findById(userId, { liveStatus: 1 }),
-      this.redisService.hget(`sessions:${userId}`, 'socket_id'),
-    ]);
-
-    if (!user) {
-      throw new NotFoundException('User do not found!');
-    }
-
-    return {
-      socket_id: socketId,
-      live_status: user.liveStatus,
-    };
-  }
-
   async getUserFcmToken(id: string): Promise<string | null> {
     if (!isObjectIdOrHexString(id)) {
       throw new BadRequestException('Invalid user id!');
@@ -186,8 +161,7 @@ export class UserService {
     user: MongoEntity<User> & { rankText?: string },
   ): Promise<UserFullDoc> {
     const rankText =
-      user.rankText ??
-      (await this.getRankText(user.rank, Language.ENGLISH));
+      user.rankText ?? (await this.getRankText(user.rank, Language.ENGLISH));
 
     return {
       id: String(user._id),
@@ -213,9 +187,7 @@ export class UserService {
     };
   }
 
-  private async toEnglishDocument(
-    user: MongoEntity<User>,
-  ): Promise<UserDoc> {
+  private async toEnglishDocument(user: MongoEntity<User>): Promise<UserDoc> {
     const rankText = await this.getRankText(user.rank, Language.ENGLISH);
 
     return {
@@ -239,10 +211,7 @@ export class UserService {
     };
   }
 
-  private async getRankText(
-    rank: number,
-    lang: Language,
-  ): Promise<string> {
+  private async getRankText(rank: number, lang: Language): Promise<string> {
     const playerRank = await this.playerRankService.findByRank(rank, lang);
     return playerRank.displayName ?? '';
   }

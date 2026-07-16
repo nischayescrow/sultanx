@@ -4,7 +4,6 @@ import {
   Achievement,
   AchievementSchema,
 } from '../achievement/schemas/achievement.schema';
-import { GameSettingModule } from '../game-setting/game-setting.module';
 import { GameMode, GameModeSchema } from '../gamemode/schemas/gameMode.schema';
 import {
   MatchHistory,
@@ -35,7 +34,6 @@ import {
       { name: MatchHistory.name, schema: MatchHistorySchema },
       { name: MatchPlayerData.name, schema: MatchPlayerDataSchema },
     ]),
-    GameSettingModule,
     GameDataModule,
     RedisModule,
   ],

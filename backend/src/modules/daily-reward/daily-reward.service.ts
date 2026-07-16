@@ -4,10 +4,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { MongoEntity } from '@/types/common.type';
+import { Language, MongoEntity } from '@/types/common.type';
 import { GetUTCDate } from '@/utils/helperFunctions';
 import { GameDataService } from '../game-data/game-data.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import {

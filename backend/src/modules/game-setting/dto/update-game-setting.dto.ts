@@ -32,7 +32,7 @@ export class UpdateControlSettingDto {
   @IsOptional()
   @IsNotEmpty()
   @IsEnum(AccelerationPaddle)
-  acceleration_paddle?: AccelerationPaddle;
+  accelerationPaddle?: AccelerationPaddle;
 
   @IsOptional()
   @IsNotEmpty()
@@ -51,24 +51,24 @@ export class UpdateControlSettingDto {
   @IsNumber()
   @Min(10)
   @Max(100)
-  char_look_sensitivity?: number;
+  charLookSensitivity?: number;
 
   @IsOptional()
   @IsNotEmpty()
   @IsNumber()
   @Min(10)
   @Max(100)
-  char_camera_sensitivity?: number;
+  charCameraSensitivity?: number;
 
   @IsOptional()
   @IsNotEmpty()
   @IsEnum(GameControlType)
-  game_control_type?: GameControlType;
+  gameControlType?: GameControlType;
 
   @IsOptional()
   @ValidateNested()
   @Type(() => UpdateDriftTunningSettingDto)
-  drift_tunning?: UpdateDriftTunningSettingDto;
+  driftTunning?: UpdateDriftTunningSettingDto;
 }
 
 export class UpdateGameSettingDto {

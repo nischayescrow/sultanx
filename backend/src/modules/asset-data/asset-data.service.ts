@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Language } from '../game-setting/schemas/game-setting.schema';
+import { Language } from '@/types/common.type';
 import { LocalizationService } from '../localization/localization.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
 import { RedisService } from '../redis/redis.service';

@@ -1,5 +1,9 @@
 import { MongoEntity } from '@/types/common.type';
-import { AuthProviderStatus, AuthType } from '../schemas/user-auth-provider.schema';
+import {
+  AuthProviderStatus,
+  AuthType,
+  UserAuthProvider,
+} from '../schemas/user-auth-provider.schema';
 
 export interface UserAuthProviderDoc {
   id: string;
@@ -15,6 +19,12 @@ export interface UserAuthProviderDoc {
 }
 
 export type UserAuthProviderPayload = Pick<
-  MongoEntity<import('../schemas/user-auth-provider.schema').UserAuthProvider>,
-  'userId' | 'authType' | 'authId' | 'email' | 'metaData' | 'linkedAt' | 'status'
+  MongoEntity<UserAuthProvider>,
+  | 'userId'
+  | 'authType'
+  | 'authId'
+  | 'email'
+  | 'metaData'
+  | 'linkedAt'
+  | 'status'
 >;

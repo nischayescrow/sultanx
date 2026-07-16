@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Language } from '@/types/common.type';
 import { LocalizedText } from './schema/localizedText.schema';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { Credentials, Translator } from '@translated/lara';
 import { I18nService } from 'nestjs-i18n';
 

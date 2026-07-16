@@ -25,8 +25,8 @@ export interface UserFullDoc {
   level: number;
   levelTarget: number;
   tutorialProgress: number;
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface UserDoc {
@@ -46,7 +46,7 @@ export interface UserDoc {
   rankText: string;
   level: number;
   tutorialProgress: number;
-  createdAt?: Date;
+  createdAt: Date;
 }
 
 export interface UserFindAllResType {

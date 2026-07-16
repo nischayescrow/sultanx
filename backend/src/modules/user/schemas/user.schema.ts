@@ -89,8 +89,8 @@ export class User {
   @Prop({ type: Number, default: 0 })
   tutorialProgress: number;
 
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export type UserDocument = HydratedDocument<User>;

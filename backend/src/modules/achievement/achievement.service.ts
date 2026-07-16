@@ -1,8 +1,8 @@
 import { Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
+import { Language } from '@/types/common.type';
 import { AchievementProgressRepository } from '../achievement-progress/repositories/achievement-progress.repository';
 import { GameDataService } from '../game-data/game-data.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { UserRepository } from '../user/repositories/user.repository';

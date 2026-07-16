@@ -6,60 +6,74 @@ import {
   Patch,
   Param,
   Delete,
-  HttpStatus,
   HttpCode,
-  Req,
-  UnauthorizedException,
+  HttpStatus,
+  Query,
 } from '@nestjs/common';
+import {
+  CreateMatchHistoryDto,
+  UpdateMatchHistoryDto,
+} from './dto/create-match-history.dto';
 import { MatchHistoryService } from './match-history.service';
-import { CreateMatchHistoryDto } from './dto/create-match-history.dto';
-import { FrontEndUpdateMatchDto } from './dto/front-end-update-match-history.dto';
-import type { Request } from 'express';
 
-@Controller('match-history')
+@Controller('admin/match-history')
 export class MatchHistoryController {
   constructor(private readonly matchHistoryService: MatchHistoryService) {}
 
+  @Post('create')
+  @HttpCode(HttpStatus.CREATED)
+  createMatchHistory(@Body() dto: CreateMatchHistoryDto) {
+    return this.matchHistoryService.create(dto);
+  }
+
+  @Get('findall')
+  @HttpCode(HttpStatus.OK)
+  findAllMatchHistories(
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+    @Query('all') all?: string,
+  ) {
+    return this.matchHistoryService.findAll(limit, page, all === 'true');
+  }
+
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
+  findMatchHistoryById(@Param('id') id: string) {
     return this.matchHistoryService.findById(id.trim());
   }
 
   @Get('room/:id')
   @HttpCode(HttpStatus.OK)
-  findByRoomId(@Param('id') id: string) {
+  findMatchHistoryByRoomId(@Param('id') id: string) {
     return this.matchHistoryService.findByRoomId(id.trim());
   }
 
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(
-    @Body() createMatchHistoryDto: CreateMatchHistoryDto,
-    @Req() req: Request,
+  @Get('search')
+  @HttpCode(HttpStatus.OK)
+  searchMatchHistories(
+    @Query('text') text: string,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
   ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
+    if (!text || text.length < 1) {
+      return this.matchHistoryService.findAll(limit, page, false);
     }
 
-    return this.matchHistoryService.create(req.user.id, createMatchHistoryDto);
+    return this.matchHistoryService.search(text.trim(), limit, page);
   }
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateById(
+  updateMatchHistory(
     @Param('id') id: string,
-    @Body() updateMatchHistoryDto: FrontEndUpdateMatchDto,
+    @Body() dto: UpdateMatchHistoryDto,
   ) {
-    return this.matchHistoryService.updateById(
-      id.trim(),
-      updateMatchHistoryDto,
-    );
+    return this.matchHistoryService.updateById(id.trim(), dto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
+  removeMatchHistory(@Param('id') id: string) {
     return this.matchHistoryService.deleteById(id.trim());
   }
 }
