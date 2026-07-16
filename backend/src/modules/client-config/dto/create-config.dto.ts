@@ -32,6 +32,7 @@ export class CreateClientConfigDto {
   @IsEnum(UpdateRequired)
   updateRequired: UpdateRequired;
 
+  @IsNotEmpty()
   @ValidateNested()
   @Type(() => UnderMaintenanceDto)
   underMaintenance: UnderMaintenanceDto;

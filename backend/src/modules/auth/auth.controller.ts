@@ -85,7 +85,7 @@ export class AuthController {
       throw new UnauthorizedException('Session expired, Please login again!');
     }
 
-    const logoutRes = await this.authService.logout(req.user.id);
+    const logoutRes = await this.authService.logout(req.user);
 
     this.clearRefreshTokenCookie(res);
 

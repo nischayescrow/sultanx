@@ -40,7 +40,7 @@ export class FeedbackService {
     }
 
     feedback = await this.feedbackRepo.findById(feedbackId);
-    const data = await this.toFullDocument(feedback);
+    const data = await this.toFullDocument(feedback, true);
 
     await this.redisService.set(`userFeedbackData:${feedbackId}`, data);
 
@@ -64,7 +64,7 @@ export class FeedbackService {
     }
 
     const data = await Promise.all(
-      feedbacks.map((feedback) => this.toFullDocument(feedback)),
+      feedbacks.map((feedback) => this.toFullDocument(feedback, false)),
     );
 
     await this.redisService.set(`userFeedbackData:user:${normalizedUserId}`, data);
@@ -149,17 +149,17 @@ export class FeedbackService {
 
   private async toFullDocument(
     feedback: MongoEntity<Feedback>,
+    requireUser: boolean,
   ): Promise<FeedbackFullDoc> {
-    const user = await this.userService.findById(String(feedback.userId));
-
-    if (!user?.data) {
-      throw new NotFoundException('User do not found!');
-    }
+    const userName = await this.resolveUserName(
+      String(feedback.userId),
+      requireUser,
+    );
 
     return {
       id: String(feedback._id),
       userId: String(feedback.userId),
-      userName: this.formatUserName(user.data.firstName, user.data.lastName),
+      userName,
       rating: feedback.rating,
       description: feedback.description,
       questions: await this.expandQuestionsFull(feedback.questions),
@@ -171,22 +171,44 @@ export class FeedbackService {
   private async toEnglishDocument(
     feedback: MongoEntity<Feedback>,
   ): Promise<FeedbackDoc> {
-    const user = await this.userService.findById(String(feedback.userId));
-
-    if (!user?.data) {
-      throw new NotFoundException('User do not found!');
-    }
+    const userName = await this.resolveUserName(
+      String(feedback.userId),
+      false,
+    );
 
     return {
       id: String(feedback._id),
       userId: String(feedback.userId),
-      userName: this.formatUserName(user.data.firstName, user.data.lastName),
+      userName,
       rating: feedback.rating,
       description: feedback.description,
       questions: await this.expandQuestionsEnglish(feedback.questions),
       createdAt: feedback.createdAt,
       updatedAt: feedback.updatedAt,
     };
+  }
+
+  private async resolveUserName(
+    userId: string,
+    requireUser: boolean,
+  ): Promise<string> {
+    try {
+      const user = await this.userService.findById(userId);
+
+      if (!user?.data) {
+        if (requireUser) {
+          throw new NotFoundException('User do not found!');
+        }
+        return 'Unknown user';
+      }
+
+      return this.formatUserName(user.data.firstName, user.data.lastName);
+    } catch (error) {
+      if (requireUser) {
+        throw error;
+      }
+      return 'Unknown user';
+    }
   }
 
   private async expandQuestionsFull(

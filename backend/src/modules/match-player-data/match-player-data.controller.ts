@@ -14,6 +14,7 @@ import {
   CreateMatchPlayerDataDto,
   UpdateMatchPlayerDataDto,
 } from './dto/create-match-player-data.dto';
+import { SearchCustomRoomQueryDto } from './dto/search-custom-room.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 
 @Controller('admin/match-player-data')
@@ -24,7 +25,9 @@ export class MatchPlayerDataController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  createMatchPlayerData(@Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto) {
+  createMatchPlayerData(
+    @Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto,
+  ) {
     return this.matchPlayerDataService.create(createMatchPlayerDataDto);
   }
 
@@ -35,25 +38,13 @@ export class MatchPlayerDataController {
     @Query('page') page: number,
     @Query('all') all?: string,
   ) {
-    return this.matchPlayerDataService.findAll(limit, page, all === 'true');
+    return this.matchPlayerDataService.findAll(limit, page);
   }
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findMatchPlayerDataById(@Param('id') id: string) {
     return this.matchPlayerDataService.findById(id.trim());
-  }
-
-  @Get('user/:id')
-  @HttpCode(HttpStatus.OK)
-  findMatchPlayerDataByUserId(@Param('id') id: string) {
-    return this.matchPlayerDataService.findByUserId(id.trim());
-  }
-
-  @Get('match/:id')
-  @HttpCode(HttpStatus.OK)
-  findMatchPlayerDataByMatchId(@Param('id') id: string) {
-    return this.matchPlayerDataService.findByMatchId(id.trim());
   }
 
   @Get('search')
@@ -64,10 +55,27 @@ export class MatchPlayerDataController {
     @Query('page') page: number,
   ) {
     if (!text || text.length < 1) {
-      return this.matchPlayerDataService.findAll(limit, page, false);
+      return this.matchPlayerDataService.findAll(limit, page);
     }
 
     return this.matchPlayerDataService.search(text.trim(), limit, page);
+  }
+
+  @Get('search-rooms')
+  @HttpCode(HttpStatus.OK)
+  searchCustomRooms(@Query() query: SearchCustomRoomQueryDto) {
+    return this.matchPlayerDataService.searchCustomRooms({
+      limit: query.limit,
+      page: query.page,
+      text: query.text,
+      gameMode: query.gameMode,
+      status: query.status,
+      roomType: query.roomType,
+      isPrivateRoom: query.isPrivateRoom,
+      finished: query.finished,
+      startDate: query.startDate ? new Date(query.startDate) : undefined,
+      endDate: query.endDate ? new Date(query.endDate) : undefined,
+    });
   }
 
   @Patch('update/:id')

@@ -14,7 +14,7 @@ export const searchRooms = async (data: {
   endDate?: Date;
 }) => {
   try {
-    let searchUrl = `/admin/custom-room/search`;
+    let searchUrl = `/admin/match-player-data/search-rooms`;
 
     Object.entries(data).map(([key, value], inx) => {
       if (value !== undefined && value !== "all" && value !== "") {

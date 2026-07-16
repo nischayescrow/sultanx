@@ -19,9 +19,10 @@ import { MatchPlayerData } from './schemas/match-players-data.schema';
 import {
   MatchPlayerDataDoc,
   MatchPlayerDataFindAllResType,
-  MatchPlayerDataFindByUserIdResType,
   MatchPlayerDataFullDoc,
   MatchPlayerDataPayload,
+  CustomRoomSearchParams,
+  CustomRoomSearchResult,
 } from './types/match-player-data.types';
 
 @Injectable()
@@ -86,6 +87,25 @@ export class MatchPlayerDataService {
         this.toDocument(playerData),
       ),
       total: playerDataList.total,
+      page,
+      limit,
+    };
+  }
+
+  async searchCustomRooms(
+    params: CustomRoomSearchParams,
+  ): Promise<CustomRoomSearchResult> {
+    const page = params.page ?? 0;
+    const limit = params.limit ?? 20;
+    const rooms = await this.matchPlayerDataRepo.searchCustomRooms({
+      ...params,
+      page,
+      limit,
+    });
+
+    return {
+      data: rooms.data,
+      total: rooms.total,
       page,
       limit,
     };

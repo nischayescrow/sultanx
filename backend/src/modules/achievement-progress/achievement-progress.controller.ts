@@ -33,14 +33,6 @@ export class AchievementProgressController {
     return this.achievementProgressService.findById(id);
   }
 
-  @Get('user')
-  @HttpCode(HttpStatus.OK)
-  findByUserId(@Query('id') id: string | undefined, @Req() request: Request) {
-    const userId = id ?? request.user?.id;
-    if (!userId) throw new BadRequestException('User id is required.');
-    return this.achievementProgressService.getUserAchmts(userId);
-  }
-
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   create(@Body() dto: CreateAchievementProgressDto) {

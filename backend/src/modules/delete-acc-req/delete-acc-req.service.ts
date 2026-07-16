@@ -33,7 +33,7 @@ export class DeleteAccReqService {
   async findById(id: string): Promise<{ data: DeleteAccReqFullDoc }> {
     const request = await this.deleteAccReqRepo.findById(id.trim());
 
-    return { data: await this.toDocument(request) };
+    return { data: await this.toDocument(request, true) };
   }
 
   async findByUserId(userId: string): Promise<DeleteAccReqFindByUserIdResType> {
@@ -41,7 +41,7 @@ export class DeleteAccReqService {
 
     return {
       data: await Promise.all(
-        requests.map((request) => this.toDocument(request)),
+        requests.map((request) => this.toDocument(request, false)),
       ),
     };
   }
@@ -55,7 +55,7 @@ export class DeleteAccReqService {
 
     return {
       data: await Promise.all(
-        requests.data.map((request) => this.toDocument(request)),
+        requests.data.map((request) => this.toDocument(request, false)),
       ),
       total: requests.total,
       page,
@@ -76,7 +76,7 @@ export class DeleteAccReqService {
 
     return {
       data: await Promise.all(
-        requests.data.map((request) => this.toDocument(request)),
+        requests.data.map((request) => this.toDocument(request, false)),
       ),
       total: requests.total,
       page,
@@ -168,8 +168,12 @@ export class DeleteAccReqService {
 
   private async toDocument(
     request: MongoEntity<DeleteAccReq>,
+    requireUser: boolean,
   ): Promise<DeleteAccReqDoc> {
-    const userName = await this.getUserName(String(request.userId));
+    const userName = await this.getUserName(
+      String(request.userId),
+      requireUser,
+    );
 
     return {
       id: String(request._id),
@@ -183,14 +187,27 @@ export class DeleteAccReqService {
     };
   }
 
-  private async getUserName(userId: string): Promise<string> {
-    const user = await this.userService.findById(userId);
+  private async getUserName(
+    userId: string,
+    requireUser: boolean,
+  ): Promise<string> {
+    try {
+      const user = await this.userService.findById(userId);
 
-    if (!user?.data) {
-      throw new NotFoundException('User not found!');
+      if (!user?.data) {
+        if (requireUser) {
+          throw new NotFoundException('User not found!');
+        }
+        return 'Unknown user';
+      }
+
+      return this.formatUserName(user.data.firstName, user.data.lastName);
+    } catch (error) {
+      if (requireUser) {
+        throw error;
+      }
+      return 'Unknown user';
     }
-
-    return this.formatUserName(user.data.firstName, user.data.lastName);
   }
 
   private formatUserName(

@@ -20,6 +20,7 @@ import {
 } from './types/achievement.type';
 import { MongoEntity } from '../../types/common.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
+import { UserService } from '../user/user.service';
 
 @Injectable()
 export class AchievementService {
@@ -29,7 +30,7 @@ export class AchievementService {
     private readonly gameDataService: GameDataService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
-    private readonly userRepo: UserRepository,
+    private readonly userService: UserService,
     private readonly achievementProgressRepo: AchievementProgressRepository,
   ) {}
 
@@ -95,7 +96,7 @@ export class AchievementService {
     };
 
     const created = await this.achievementRepo.create(payload);
-    const userIds = await this.userRepo.findAllIds();
+    const userIds = await this.userService.findAllIds();
     await this.achievementProgressRepo.seedBatch(
       userIds.map((userId) => ({
         userId,

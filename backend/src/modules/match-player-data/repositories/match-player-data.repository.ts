@@ -10,12 +10,20 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import {
   MatchPlayerData,
   MatchPlayerDataDocument,
-  RoomType,
 } from '../schemas/match-players-data.schema';
-import { MatchPlayerDataPayload } from '../types/match-player-data.types';
+import {
+  CustomRoomSearchDoc,
+  CustomRoomSearchParams,
+  MatchPlayerDataPayload,
+} from '../types/match-player-data.types';
 
 interface MatchPlayerDataListResult {
   data: MongoEntity<MatchPlayerData>[];
+  total: number;
+}
+
+interface CustomRoomSearchListResult {
+  data: CustomRoomSearchDoc[];
   total: number;
 }
 
@@ -180,5 +188,179 @@ export class MatchPlayerDataRepository {
 
     const result = await this.matchPlayerDataModel.deleteMany({ userId });
     return result.deletedCount;
+  }
+
+  async searchCustomRooms(
+    params: CustomRoomSearchParams,
+  ): Promise<CustomRoomSearchListResult> {
+    const {
+      limit = 20,
+      page = 0,
+      text,
+      gameMode,
+      status,
+      roomType,
+      isPrivateRoom,
+      finished,
+      startDate,
+    } = params;
+
+    let endDate = params.endDate;
+    if (endDate) {
+      const date = new Date(endDate);
+      date.setHours(23, 59, 59, 999);
+      endDate = date;
+    }
+
+    const skip = page * limit;
+
+    const results = await this.matchPlayerDataModel.aggregate([
+      {
+        $match: {
+          ...(text !== undefined &&
+            isValidObjectId(text) && {
+              $or: [
+                { userId: new Types.ObjectId(text) },
+                { matchId: new Types.ObjectId(text) },
+                { carId: new Types.ObjectId(text) },
+              ],
+            }),
+          ...(roomType !== undefined && {
+            roomType,
+          }),
+          ...(finished !== undefined && {
+            finished,
+          }),
+          ...(isPrivateRoom !== undefined && {
+            isPrivateRoom,
+          }),
+        },
+      },
+      {
+        $lookup: {
+          from: 'match-history',
+          localField: 'matchId',
+          foreignField: '_id',
+          as: 'mt',
+        },
+      },
+      {
+        $unwind: '$mt',
+      },
+      {
+        $match: {
+          ...(status !== undefined && {
+            'mt.status': status,
+          }),
+          ...(gameMode !== undefined &&
+            isValidObjectId(gameMode) && {
+              'mt.gameMode': new Types.ObjectId(gameMode),
+            }),
+          ...(startDate || endDate
+            ? {
+                'mt.startedAt': {
+                  ...(startDate && { $gte: new Date(startDate) }),
+                  ...(endDate && {
+                    $lte: new Date(
+                      new Date(endDate).setUTCHours(23, 59, 59, 999),
+                    ),
+                  }),
+                },
+              }
+            : {}),
+        },
+      },
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'user',
+        },
+      },
+      {
+        $unwind: '$user',
+      },
+      {
+        $match: {
+          ...(text !== undefined &&
+            !isValidObjectId(text) && {
+              $or: [
+                { 'mt.roomId': { $regex: text, $options: 'i' } },
+                { 'user.firstName': { $regex: text, $options: 'i' } },
+                { 'user.lastName': { $regex: text, $options: 'i' } },
+              ],
+            }),
+        },
+      },
+      {
+        $lookup: {
+          from: 'gameModes',
+          localField: 'mt.gameMode',
+          foreignField: '_id',
+          as: 'gameMode',
+        },
+      },
+      {
+        $unwind: {
+          path: '$gameMode',
+          preserveNullAndEmptyArrays: true,
+        },
+      },
+      {
+        $sort: {
+          createdAt: -1,
+        },
+      },
+      {
+        $facet: {
+          data: [
+            {
+              $project: {
+                _id: 0,
+                id: '$_id',
+                roomId: '$mt.roomId',
+                gameModeName: '$gameMode.name.en',
+                roomStatus: '$mt.status',
+                startedAt: '$mt.startedAt',
+                endedAt: '$mt.endedAt',
+                roomType: 1,
+                isPrivateRoom: 1,
+                userId: 1,
+                firstName: '$user.firstName',
+                lastName: '$user.lastName',
+                matchId: 1,
+                isMaster: 1,
+                carId: 1,
+                position: 1,
+                stayTop2: 1,
+                photoSnaps: 1,
+                microChlWon: 1,
+                finished: 1,
+                finishTimeSec: 1,
+                dnfReason: 1,
+                xp: 1,
+                coins: 1,
+                driftScore: 1,
+                topSpeed: 1,
+                nitroUsage: 1,
+                crashes: 1,
+                createdAt: 1,
+              },
+            },
+            {
+              $skip: skip,
+            },
+            { $limit: limit },
+          ],
+          totalCount: [{ $count: 'count' }],
+        },
+      },
+    ]);
+
+    return {
+      total: results[0].totalCount[0]?.count ?? 0,
+      data: results[0].data,
+    };
   }
 }

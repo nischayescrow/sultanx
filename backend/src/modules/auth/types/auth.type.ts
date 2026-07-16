@@ -31,11 +31,6 @@ export interface SessionHash {
   lastSeen?: Date | number;
 }
 
-export interface verifySessionRes {
-  session: SessionHash;
-  user: UserDoc;
-}
-
 export interface NewSessionResType {
   session_id: string;
   access_token: string;

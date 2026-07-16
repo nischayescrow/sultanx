@@ -15,7 +15,7 @@ import { PlayerRankService } from '../player-rank/player-rank.service';
 import { RedisService } from '../redis/redis.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserRepository } from './repositories/user.repository';
-import { User, UserAccStatus } from './schemas/user.schema';
+import { User, UserAccStatus, UserLiveStatus } from './schemas/user.schema';
 import { UserDoc, UserFindAllResType, UserFullDoc } from './types/user.type';
 
 @Injectable()
@@ -123,7 +123,17 @@ export class UserService {
     const userId = id.trim();
     await this.userRepo.findById(userId);
 
-    const updated = await this.userRepo.update(userId, dto);
+    const payload: UpdateUserDto = { ...dto };
+
+    if (
+      dto.accStatus !== undefined &&
+      dto.accStatus !== UserAccStatus.ACTIVE
+    ) {
+      payload.liveStatus = UserLiveStatus.OFFLINE;
+      await this.redisService.del(`sessions:${userId}`);
+    }
+
+    const updated = await this.userRepo.update(userId, payload);
     await this.invalidateCaches(userId);
 
     return {

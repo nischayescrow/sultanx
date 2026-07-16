@@ -20,17 +20,12 @@ import { CarModule } from './modules/car/car.module';
 import { ClientConfigModule } from './modules/client-config/client-config.module';
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
 import { GameSettingModule } from './modules/game-setting/game-setting.module';
-import { SocketModule } from './modules/socket/socket.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
 import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
 import { AchievementModule } from './modules/achievement/achievement.module';
-import { ItemModule } from './modules/item/item.module';
-import { RewardModule } from './modules/reward/reward.module';
-import { RewardTransactionModule } from './modules/reward-transaction/reward-transaction.module';
 import { PlayerRankModule } from './modules/player-rank/player-rank.module';
 import { I18nModule } from 'nestjs-i18n';
-import { CustomRoomModule } from './modules/custom-room/custom-room.module';
 import path from 'path';
 import { MatchHistoryModule } from './modules/match-history/match-history.module';
 import { MatchPlayerDataModule } from './modules/match-player-data/match-player-data.module';
@@ -72,7 +67,6 @@ import { GameDataTransactionModule } from './modules/game-data-transaction/game-
     ClientConfigModule,
     LeaderboardModule,
     GameSettingModule,
-    SocketModule,
     DailyRewardModule,
     FeedbackQuestionModule,
     FeedbackModule,
@@ -83,13 +77,9 @@ import { GameDataTransactionModule } from './modules/game-data-transaction/game-
     GameOpenModule,
     DeleteAccReqModule,
     GameDataTransactionModule,
-    ItemModule,
-    RewardModule,
-    RewardTransactionModule,
     PlayerRankModule,
     MatchHistoryModule,
     MatchPlayerDataModule,
-    CustomRoomModule,
   ],
   controllers: [AppController],
   providers: [AppService],
@@ -104,8 +94,6 @@ export class AppModule implements NestModule {
         { path: 'admin/auth/signup/{*splat}', method: RequestMethod.ALL },
         { path: 'admin/auth/login/{*splat}', method: RequestMethod.ALL },
         { path: 'admin/auth/refresh', method: RequestMethod.GET },
-        { path: 'admin/feedback-question/findall', method: RequestMethod.ALL },
-        { path: 'admin/feedback/create', method: RequestMethod.ALL },
       )
       .forRoutes('*');
   }

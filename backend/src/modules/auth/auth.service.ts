@@ -20,7 +20,6 @@ import {
   REFRESH_TOKEN_TTL_MS,
   SessionHash,
   SessionStatus,
-  verifySessionRes,
 } from './types/auth.type';
 
 @Injectable()
@@ -38,26 +37,10 @@ export class AuthService {
     return this.refreshTokenTtlMs;
   }
 
-  async verifySession(
-    session_id: string,
-    user_id: string,
-  ): Promise<verifySessionRes | null> {
+  async verifySession(session_id: string, user_id: string): Promise<boolean> {
     const findSession = await this.getActiveSession(user_id);
 
-    if (!findSession || findSession.session_id !== session_id) {
-      return null;
-    }
-
-    const findUser = await this.userService.findById(findSession.user_id);
-
-    if (!findUser?.data || findUser.data.accStatus !== UserAccStatus.ACTIVE) {
-      return null;
-    }
-
-    return {
-      session: findSession,
-      user: this.toAuthUserDoc(findUser.data),
-    };
+    return !!findSession && findSession.session_id === session_id;
   }
 
   async createSession(user_id: string): Promise<NewSessionResType> {

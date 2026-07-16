@@ -45,7 +45,7 @@ export class LeaderboardController {
       filter,
       limit,
       page,
-      req.user.id,
+      req.user,
     );
   }
 }
