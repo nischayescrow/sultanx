@@ -15,7 +15,7 @@ import UserFeedback from "../pages/UserFeedback";
 import Reward from "../pages/Reward";
 import PlayerRank from "../pages/PlayerRank";
 import Achievement from "../pages/Achievement";
-import Item from "../pages/Item";
+import AssetData from "../pages/AssetData";
 import CustomRoom from "../pages/CustomRoom";
 
 const AppRouter = createBrowserRouter([
@@ -112,10 +112,10 @@ const AppRouter = createBrowserRouter([
         ),
       },
       {
-        path: "/item",
+        path: "/asset-data",
         element: (
           <DashboardLayout>
-            <Item />
+            <AssetData />
           </DashboardLayout>
         ),
       },

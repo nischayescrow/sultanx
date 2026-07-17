@@ -12,7 +12,7 @@ import { IoEye, IoEyeOff } from "react-icons/io5";
 import { useState } from "react";
 import { login } from "../features/auth/services/auth.service";
 import { useDispatch } from "react-redux";
-import { setUser } from "../features/user/user.slice";
+import { mapAuthSessionUser, setUser } from "../features/user/user.slice";
 import toast from "react-hot-toast";
 import {
   startLoading,
@@ -30,32 +30,21 @@ const Login = () => {
   } = useForm<LoginSchemaType>({
     resolver: zodResolver(LoginSchema),
     defaultValues: {
-      email: "admin21.escrow@gmail.com",
-      password: "admin@2026",
+      email: import.meta.env.VITE_DEFAULT_ADMIN_EMAIL!,
+      password: import.meta.env.VITE_DEFAULT_ADMIN_PASSWORD!,
     },
   });
 
-  const handleLogin = async (data: any) => {
-    console.log(data);
+  const handleLogin = async (data: LoginSchemaType) => {
     dispatch(startLoading());
     const loginRes = await login(data);
     setTimeout(() => dispatch(stopLoading()), 500);
-
-    console.log("loginRes: ", loginRes);
 
     if (loginRes && loginRes.status === 200) {
       dispatch(
         setUser({
           access_token: loginRes.data.access_token,
-          data: {
-            id: loginRes.data.data.id,
-            first_name: loginRes.data.data.first_name,
-            last_name: loginRes.data.data.last_name,
-            auth_id: loginRes.data.data.auth_id,
-            auth_id_verified: loginRes.data.data.auth_id_verified,
-            picture: loginRes.data.data.picture,
-            acc_status: loginRes.data.data.acc_status,
-          },
+          data: mapAuthSessionUser(loginRes.data.data),
         }),
       );
       toast.success(loginRes.data?.message);

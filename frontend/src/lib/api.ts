@@ -1,7 +1,11 @@
 import axios from "axios";
 import AppStore from "../store/store";
 import { refreshToken } from "../features/auth/services/auth.service";
-import { removeUser, setUser } from "../features/user/user.slice";
+import {
+  mapAuthSessionUser,
+  removeUser,
+  setUser,
+} from "../features/user/user.slice";
 import AppRouter from "../router/AppRouter";
 import toast from "react-hot-toast";
 
@@ -97,25 +101,19 @@ api.interceptors.response.use(
         return Promise.reject(error);
       }
 
+      const accessToken = refresh.data.access_token as string;
+
       AppStore.dispatch(
         setUser({
-          access_token: refresh.data.access_token,
-          data: {
-            id: refresh.data.data.id,
-            first_name: refresh.data.data.first_name,
-            last_name: refresh.data.data.last_name,
-            auth_id: refresh.data.data.auth_id,
-            auth_id_verified: refresh.data.data.auth_id_verified,
-            picture: refresh.data.data.picture,
-            acc_status: refresh.data.data.acc_status,
-          },
+          access_token: accessToken,
+          data: mapAuthSessionUser(refresh.data.data),
         }),
       );
 
-      processQueue(null);
+      processQueue(null, accessToken);
 
       originalRequest.headers = originalRequest.headers ?? {};
-      originalRequest.headers.Authorization = `Bearer ${refresh.data.access_token}`;
+      originalRequest.headers.Authorization = `Bearer ${accessToken}`;
       return api(originalRequest);
     } catch (error) {
       console.log(error);

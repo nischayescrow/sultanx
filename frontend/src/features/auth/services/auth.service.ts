@@ -46,7 +46,7 @@ export const verifyUser = async () => {
   }
 };
 
-export const refreshToken = async () => {
+export const refreshToken = async (options?: { silent?: boolean }) => {
   try {
     const refreshTokenRes = await api.get("/admin/auth/refresh");
 
@@ -54,13 +54,13 @@ export const refreshToken = async () => {
 
     return refreshTokenRes;
   } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
+    const status = error.response?.status ?? error.status;
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (status !== 401 && !options?.silent) {
       toast.error(error.response ? error.response.data.message : error.message);
-    } else {
-      return false;
     }
+
+    return false;
   }
 };
 

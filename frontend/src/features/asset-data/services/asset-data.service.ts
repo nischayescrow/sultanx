@@ -1,14 +1,14 @@
 import toast from "react-hot-toast";
 import api from "../../../lib/api";
 import type {
-  AddItemSchemaType,
-  EditItemSchemaType,
-} from "../schemas/item.schema";
+  AddAssetDataSchemaType,
+  EditAssetDataSchemaType,
+} from "../schemas/asset-data.schema";
 
-export const fetchAllItem = async (limit: number, page: number) => {
+export const fetchAllAssetData = async (limit: number, page: number) => {
   try {
     const fetchAllRes = await api.get(
-      `/admin/item/findall?limit=${limit}&page=${page}`,
+      `/admin/asset-data/findall?limit=${limit}&page=${page}`,
     );
 
     return fetchAllRes;
@@ -21,14 +21,14 @@ export const fetchAllItem = async (limit: number, page: number) => {
   }
 };
 
-export const searchItems = async (
+export const searchAssetData = async (
   text: string,
   limit: number,
   page: number,
 ) => {
   try {
     const searchRes = await api.get(
-      `/admin/item/search?text=${text}&limit=${limit}&page=${page}`,
+      `/admin/asset-data/search?text=${text}&limit=${limit}&page=${page}`,
     );
 
     return searchRes;
@@ -41,9 +41,9 @@ export const searchItems = async (
   }
 };
 
-export const fetchItemId = async (item_id: string) => {
+export const fetchAssetDataById = async (id: string) => {
   try {
-    const fetchRes = await api.get(`/admin/item/find/${item_id}?all=true`);
+    const fetchRes = await api.get(`/admin/asset-data/find/${id}`);
 
     return fetchRes;
   } catch (error: any) {
@@ -55,9 +55,9 @@ export const fetchItemId = async (item_id: string) => {
   }
 };
 
-export const addItem = async (data: AddItemSchemaType) => {
+export const addAssetData = async (data: AddAssetDataSchemaType) => {
   try {
-    const addRes = await api.post(`/admin/item/create`, data);
+    const addRes = await api.post(`/admin/asset-data/create`, data);
 
     return addRes;
   } catch (error: any) {
@@ -69,11 +69,14 @@ export const addItem = async (data: AddItemSchemaType) => {
   }
 };
 
-export const editItem = async (item_id: string, data: EditItemSchemaType) => {
+export const editAssetData = async (
+  id: string,
+  data: EditAssetDataSchemaType,
+) => {
   try {
-    const editItemRes = await api.patch(`/admin/item/update/${item_id}`, data);
+    const editRes = await api.patch(`/admin/asset-data/update/${id}`, data);
 
-    return editItemRes;
+    return editRes;
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
@@ -83,9 +86,9 @@ export const editItem = async (item_id: string, data: EditItemSchemaType) => {
   }
 };
 
-export const deleteItem = async (item_id: string) => {
+export const deleteAssetData = async (id: string) => {
   try {
-    const deleteRes = await api.delete(`/admin/item/delete/${item_id}`);
+    const deleteRes = await api.delete(`/admin/asset-data/delete/${id}`);
 
     return deleteRes;
   } catch (error: any) {
