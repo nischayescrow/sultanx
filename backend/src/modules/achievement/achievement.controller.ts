@@ -58,6 +58,6 @@ export class AchievementController {
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
   disableById(@Param('id') id: string) {
-    return this.achievementService.disableById(id.trim());
+    return this.achievementService.deleteById(id.trim());
   }
 }

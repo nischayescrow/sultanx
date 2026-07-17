@@ -5,8 +5,8 @@ export interface GameModeDoc {
   name: string;
   identity: string;
   purpose: string;
-  map: string;
-  players: string;
+  map?: string;
+  players: number;
   status: number;
   createdAt: string;
   updatedAt: string;
@@ -17,8 +17,8 @@ export interface GameModeFullDoc {
   name: LocalizedTextType;
   identity: string;
   purpose: LocalizedTextType;
-  map: string;
-  players: string;
+  map?: string;
+  players: number;
   status: number;
   createdAt: string;
   updatedAt: string;

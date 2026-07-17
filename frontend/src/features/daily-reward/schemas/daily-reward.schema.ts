@@ -5,14 +5,14 @@ const TODAY = new Date();
 TODAY.setUTCHours(0, 0, 0, 0);
 
 export const BumperRewardSchema = z.object({
-  bumper_reward_ids: z.array(
+  bumperRewardIds: z.array(
     z.string().trim().min(1, "Bumper Reward ID is required!"),
   ),
-  bmp_title_text: z
+  bmpTitleText: z
     .string()
     .trim()
     .min(1, "Bumper Reward title ID is required!"),
-  bmp_amt_text: z
+  bmpAmtText: z
     .string()
     .trim()
     .min(1, "Bumper Reward Reward amount text is required!"),
@@ -22,15 +22,31 @@ export type BumperRewardSchemaType = z.infer<typeof BumperRewardSchema>;
 
 export const RewardDaySchema = z.object({
   date: z.coerce.date(),
-  reward_ids: z
+  rewardIds: z
     .array(z.string().trim().min(1, "Reward ID is required!"))
     .min(1, "At least one reward ID is required"),
-  reward_title_text: z.string().trim().min(1, "Reward title ID is required!"),
-  reward_amt_text: z.string().trim().min(1, "Reward amount text is required!"),
-  bumper_reward: BumperRewardSchema.optional(),
+  rewardTitleText: z.string().trim().min(1, "Reward title ID is required!"),
+  rewardAmtText: z.string().trim().min(1, "Reward amount text is required!"),
+  bumperReward: BumperRewardSchema.optional(),
 });
 
 export type RewardDaySchemaType = z.infer<typeof RewardDaySchema>;
+
+const refineRewardsCycleLength = (
+  rewards: RewardDaySchemaType[] | undefined,
+  ctx: z.RefinementCtx,
+) => {
+  if (!rewards) return;
+
+  if (rewards.length < 7 || rewards.length % 7 !== 0) {
+    ctx.addIssue({
+      code: "custom",
+      message:
+        "Rewards must be a full 7-day cycle (7, 14, 21, … days). Add or remove rows to complete the cycle.",
+      path: ["rewards", "root"],
+    });
+  }
+};
 
 // Add Mode schema
 export const AddRewardSchema = z
@@ -42,9 +58,10 @@ export const AddRewardSchema = z
     rewards: z.array(RewardDaySchema),
   })
   .superRefine((values, ctx) => {
+    refineRewardsCycleLength(values.rewards, ctx);
+
     //Check if endDate is before startDate
     if (new Date(values.endDate) <= new Date(values.startDate)) {
-      console.log("yesssss");
       ctx.addIssue({
         code: "custom",
         message: "End date can not earlier then Start date!",
@@ -63,21 +80,16 @@ export const AddRewardSchema = z
           const date2 = new Date(doc.date);
 
           if (date1.getTime() === date2.getTime() && inx !== dInx) {
-            console.log(date1.getTime(), date2.getTime(), inx, dInx);
             acc.push(inx);
           }
           return acc;
         }, []);
-
-        // console.log("isDuplicateExist-filtered: ", filtered);
 
         if (filtered && filtered.length > 0) {
           dupIndex = filtered;
           return true;
         } else return false;
       });
-
-      // console.log("isDuplicateExist: ", isDuplicateExist);
 
       if (isDuplicateExist && dupIndex.length > 0) {
         dupIndex.map((n) => {
@@ -120,6 +132,8 @@ export const EditRewardSchema = z
     rewards: z.array(RewardDaySchema).optional(),
   })
   .superRefine((values, ctx) => {
+    refineRewardsCycleLength(values.rewards, ctx);
+
     //Check if endDate is before startDate
     if (
       values.startDate &&
@@ -149,15 +163,11 @@ export const EditRewardSchema = z
           return acc;
         }, []);
 
-        // console.log("isDuplicateExist-filtered: ", filtered);
-
         if (filtered && filtered.length > 0) {
           dupIndex = filtered;
           return true;
         } else return false;
       });
-
-      // console.log("isDuplicateExist: ", isDuplicateExist);
 
       if (isDuplicateExist && dupIndex.length > 0) {
         dupIndex.map((n) => {
@@ -175,18 +185,12 @@ export const EditRewardSchema = z
       const start = new Date(values.startDate);
       const end = new Date(values.endDate);
 
-      console.log("start", start);
-      console.log("end", end);
-      console.log("values.rewards", values.rewards);
-
       const isExist = values.rewards.findIndex((doc) => {
         return (
           SetUTCAtStart(doc.date).getTime() < SetUTCAtStart(start).getTime() ||
           SetUTCAtStart(doc.date).getTime() > SetUTCAtStart(end).getTime()
         );
       });
-
-      console.log("isExist: ", isExist);
 
       if (isExist !== -1) {
         ctx.addIssue({

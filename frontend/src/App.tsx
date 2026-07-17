@@ -9,7 +9,10 @@ import {
   refreshToken,
   verifyUser,
 } from "./features/auth/services/auth.service";
-import { AuthRoutes } from "./lib/constants/ProtectedRoutes";
+import {
+  isAuthRoute,
+  isProtectedRoute,
+} from "./lib/constants/ProtectedRoutes";
 import {
   startLoading,
   stopLoading,
@@ -29,7 +32,8 @@ function App() {
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
 
-  const isAuthRoute = AuthRoutes.includes(location.pathname);
+  const onAuthPage = isAuthRoute(location.pathname);
+  const onProtectedPage = isProtectedRoute(location.pathname);
 
   const restoreSession = async () => {
     dispatch(startLoading());
@@ -58,15 +62,17 @@ function App() {
       if (!authenticated) {
         dispatch(removeUser());
 
-        if (!isAuthRoute) {
+        if (onProtectedPage || !onAuthPage) {
           navigate("/", { replace: true });
         }
+      } else if (onAuthPage) {
+        navigate("/dashboard", { replace: true });
       }
     } catch (error) {
       console.log(error);
       dispatch(removeUser());
 
-      if (!isAuthRoute) {
+      if (onProtectedPage || !onAuthPage) {
         navigate("/", { replace: true });
       }
     } finally {
@@ -78,6 +84,27 @@ function App() {
   useEffect(() => {
     void restoreSession();
   }, []);
+
+  // Keep auth gate in sync on client-side navigations after the initial restore.
+  useEffect(() => {
+    if (!isAuthReady) return;
+
+    if (!accessToken && onProtectedPage) {
+      navigate("/", { replace: true });
+      return;
+    }
+
+    if (accessToken && onAuthPage) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [
+    isAuthReady,
+    accessToken,
+    onProtectedPage,
+    onAuthPage,
+    location.pathname,
+    navigate,
+  ]);
 
   useEffect(() => {
     setPageLoading(true);

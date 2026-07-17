@@ -400,19 +400,6 @@ const AssetData = () => {
           <button
             type="button"
             className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <LuFilter />
-            <span>Filter</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
             onClick={openAddDialog}
           >
             <FiPlus />
@@ -980,16 +967,13 @@ const AssetData = () => {
         headerText="Delete Asset Data"
       >
         <div className="w-lg p-7">
-          <p className="mb-7 text-lg font-semibold">Are you sure?</p>
+          <p className="mb-4 text-lg font-semibold">Are you sure?</p>
 
-          <p className="mb-7 text-sm">
-            <span className="font-semibold">Note:</span> This action is
-            irreversible!
-          </p>
-          <p className="mb-7 text-sm">
-            <span className="font-semibold">Warning:</span> If any game data
-            linked to this asset and user has that asset then deleting assetdata
-            game might break the game!
+          <p className="mb-7 text-sm text-red-600">
+            <span className="font-semibold mr-2">Warning:</span>
+            This action is irreversible! If any game data is linked to this
+            asset and user has that asset then deleting assetdata will break the
+            game!
           </p>
 
           <div className=" flex gap-7">

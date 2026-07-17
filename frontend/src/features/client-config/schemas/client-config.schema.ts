@@ -1,6 +1,5 @@
 import * as z from "zod";
 
-// Add Mode schema
 export const AddConfigSchema = z.object({
   clientBuildVersion: z.coerce
     .number()
@@ -17,7 +16,6 @@ export const AddConfigSchema = z.object({
 
 export type AddConfigSchemaType = z.infer<typeof AddConfigSchema>;
 
-// Edit user schema
 export const EditConfigSchema = z.object({
   clientBuildVersion: z.coerce
     .number()
@@ -35,3 +33,15 @@ export const EditConfigSchema = z.object({
 });
 
 export type EditConfigSchemaType = z.infer<typeof EditConfigSchema>;
+
+export const toClientConfigPayload = (
+  data: AddConfigSchemaType | EditConfigSchemaType,
+) => ({
+  clientBuildVersion: data.clientBuildVersion,
+  updateRequired: data.updateRequired ? 1 : 0,
+  underMaintenance: {
+    currentStatus: data.currentStatus,
+    upcomingStatus: data.upcomingStatus,
+    message: data.message,
+  },
+});

@@ -44,13 +44,12 @@ export class CarRepository {
   }
 
   async findAll(limit = 10, page = 0, all = false): Promise<CarListResult> {
-    const filter = all ? {} : { status: { $ne: CarStatus.DELETED } };
-    const query = this.carModel.find(filter);
+    const query = this.carModel.find({});
     if (!all) query.limit(limit).skip(page * limit);
 
     const [data, total] = await Promise.all([
       query.sort({ createdAt: -1 }).lean(),
-      this.carModel.countDocuments(filter),
+      this.carModel.countDocuments({}),
     ]);
 
     return { data, total };
@@ -110,21 +109,15 @@ export class CarRepository {
     }
   }
 
-  async deleteById(id: string): Promise<MongoEntity<Car>> {
+  async deleteById(id: string): Promise<boolean> {
     if (!isValidObjectId(id)) {
       throw new BadRequestException('Invalid car id!');
     }
 
-    const car = await this.carModel
-      .findByIdAndUpdate(
-        id,
-        { $set: { status: CarStatus.DELETED } },
-        { returnDocument: 'after' },
-      )
-      .lean();
+    const result = await this.carModel.deleteOne({ _id: id });
 
-    if (!car) throw new NotFoundException('Car not found!');
-    return car;
+    if (!result.deletedCount) throw new NotFoundException('Car not found!');
+    return result.acknowledged;
   }
 
   private handleDuplicate(error: unknown): void {

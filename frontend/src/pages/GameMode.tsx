@@ -129,10 +129,6 @@ const GameMode = () => {
           {value === 1 && (
             <p className="text-green-600 font-semibold">Active</p>
           )}
-
-          {value === 2 && (
-            <p className="text-orange-600 font-semibold">Deleted</p>
-          )}
         </>
       ),
     },
@@ -150,26 +146,28 @@ const GameMode = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchMode = async (text: string = "") => {
     setLoading(true);
-    const getAllModesRes = await searchModes(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    try {
+      const getAllModesRes = await searchModes(
+        text,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
 
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-
-    console.log("getAllModesRes: ", getAllModesRes);
-
-    if (getAllModesRes) {
       setTotalModes(getAllModesRes.data.total);
       setModes(getAllModesRes.data.data);
-    } else {
+    } catch (error: any) {
       setModes([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -215,20 +213,25 @@ const GameMode = () => {
   };
 
   const handleAddMode = async (data: AddModeSchemaType) => {
-    console.log(data);
     setAdding(true);
-    const addModeRes = await addMode(data);
-    setTimeout(() => {
-      setAdding(false);
-
-      console.log(addModeRes);
-
-      if (addModeRes && addModeRes.status === 201) {
+    try {
+      const addModeRes = await addMode(data);
+      if (addModeRes.status === 201) {
         toast.success(addModeRes.data.message);
         handleModeSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setAdding(false);
+      }, 300);
+    }
   };
 
   // <==================== Edit Mode ====================>
@@ -251,24 +254,31 @@ const GameMode = () => {
   });
 
   const openEditDialog = async (mode_id: string) => {
-    console.log("mode_id: ", mode_id);
     setFetchingMode(true);
-    if (mode_id) {
-      const fetchMode = await fetchModeById(mode_id);
+    try {
+      if (mode_id) {
+        const fetchMode = await fetchModeById(mode_id);
 
-      console.log("fetchMode: ", fetchMode);
-      if (fetchMode && fetchMode.data) {
-        setFetchedDoc(fetchMode.data.data);
+        if (fetchMode?.data?.data) {
+          setFetchedDoc(fetchMode.data.data);
 
-        editModeSetVal("name", fetchMode.data.data.name.en);
-        editModeSetVal("identity", fetchMode.data.data.identity);
-        editModeSetVal("purpose", fetchMode.data.data.purpose.en);
-        editModeSetVal("map", fetchMode.data.data.map);
-        editModeSetVal("players", fetchMode.data.data.players);
-        editModeSetVal("status", fetchMode.data.data.status);
+          editModeSetVal("name", fetchMode.data.data.name.en);
+          editModeSetVal("identity", fetchMode.data.data.identity);
+          editModeSetVal("purpose", fetchMode.data.data.purpose.en);
+          editModeSetVal("map", fetchMode.data.data.map ?? "");
+          editModeSetVal("players", fetchMode.data.data.players);
+          editModeSetVal("status", fetchMode.data.data.status);
+        }
       }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setFetchingMode(false);
     }
-    setFetchingMode(false);
   };
 
   const closeEditDialog = () => {
@@ -284,41 +294,51 @@ const GameMode = () => {
 
   const handleSaveMode = async (data: EditModeSchemaType) => {
     if (!editDialog.id) {
-      toast.error("User id do not found!");
-      throw new Error("User id do not found!");
+      toast.error("Mode id not found!");
+      return;
     }
 
-    console.log(data);
     setAdding(true);
-    const editUserRes = await editMode(editDialog.id, data);
-    setAdding(false);
-
-    console.log(editUserRes);
-
-    if (editUserRes && editUserRes.status === 200) {
-      toast.success(editUserRes.data.message);
-      handleModeSearch(searchText);
-      closeEditDialog();
+    try {
+      const editUserRes = await editMode(editDialog.id, data);
+      if (editUserRes.status === 200) {
+        toast.success(editUserRes.data.message);
+        handleModeSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
-  // <==================== Delete user ====================>
   const handleDeleteMode = async () => {
     if (!editDialog.id) {
-      toast.error("Mode id do not found!");
-      throw new Error("Mode id do not found!");
+      toast.error("Mode id not found!");
+      return;
     }
 
     setAdding(true);
-    const delModeRes = await deleteMode(editDialog.id);
-    setAdding(false);
-
-    console.log(delModeRes);
-
-    if (delModeRes && delModeRes.status === 200) {
-      toast.success(delModeRes.data.message);
-      handleModeSearch(searchText);
-      closeEditDialog();
+    try {
+      const delModeRes = await deleteMode(editDialog.id);
+      if (delModeRes.status === 200) {
+        toast.success(delModeRes.data.message);
+        handleModeSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -351,19 +371,6 @@ const GameMode = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <LuFilter />
-            <span>Filter</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
           <button
             type="button"
             className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
@@ -798,12 +805,6 @@ const GameMode = () => {
                         </MenuItem>
                         <MenuItem value={1}>
                           <p className="text-green-600 font-semibold">Active</p>
-                        </MenuItem>
-
-                        <MenuItem value={2}>
-                          <p className="text-orange-600 font-semibold">
-                            Deleted
-                          </p>
                         </MenuItem>
                       </Select>
                       <p className="min-h-5 text-sm text-red-600">

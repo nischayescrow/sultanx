@@ -1,4 +1,4 @@
-import { createBrowserRouter } from "react-router-dom";
+import { createBrowserRouter, Navigate } from "react-router-dom";
 import Login from "../pages/Login";
 import App from "../App";
 import AuthLayout from "../components/layouts/AuthLayout";
@@ -12,7 +12,7 @@ import ClientConfig from "../pages/ClientConfig";
 import DailyReward from "../pages/DailyRewards";
 import FeedbackQuestion from "../pages/FeedbackQuestion";
 import UserFeedback from "../pages/UserFeedback";
-import Reward from "../pages/Reward";
+import GameData from "../pages/GameData";
 import PlayerRank from "../pages/PlayerRank";
 import Achievement from "../pages/Achievement";
 import AssetData from "../pages/AssetData";
@@ -31,14 +31,9 @@ const AppRouter = createBrowserRouter([
           </AuthLayout>
         ),
       },
-      // {
-      //   path: "/signup",
-      //   element: (
-      //     <AuthLayout>
-      //       <Signup />
-      //     </AuthLayout>
-      //   ),
-      // },
+      // Legacy renames (Item → AssetData, Reward → GameData)
+      { path: "/item", element: <Navigate to="/asset-data" replace /> },
+      { path: "/reward", element: <Navigate to="/game-data" replace /> },
       {
         path: "/dashboard",
         element: (
@@ -120,10 +115,10 @@ const AppRouter = createBrowserRouter([
         ),
       },
       {
-        path: "/reward",
+        path: "/game-data",
         element: (
           <DashboardLayout>
-            <Reward />
+            <GameData />
           </DashboardLayout>
         ),
       },

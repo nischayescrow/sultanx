@@ -1,4 +1,3 @@
-import toast from "react-hot-toast";
 import api from "../../../lib/api";
 import type {
   AddRankSchemaType,
@@ -6,19 +5,11 @@ import type {
 } from "../schemas/playerrank.schema";
 
 export const fetchAllRank = async (limit: number, page: number) => {
-  try {
-    const fetchAllRes = await api.get(
-      `/admin/playerrank/findall?limit=${limit}&page=${page}`,
-    );
+  const fetchAllRes = await api.get(
+    `/admin/playerrank/findall?limit=${limit}&page=${page}`,
+  );
 
-    return fetchAllRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return fetchAllRes;
 };
 
 export const searchRanks = async (
@@ -26,90 +17,33 @@ export const searchRanks = async (
   limit: number,
   page: number,
 ) => {
-  try {
-    const searchRes = await api.get(
-      `/admin/playerrank/search?text=${text}&limit=${limit}&page=${page}`,
-    );
+  const searchRes = await api.get(
+    `/admin/playerrank/search?text=${text}&limit=${limit}&page=${page}`,
+  );
 
-    return searchRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return searchRes;
 };
 
-export const fetchRankById = async (mode_id: string) => {
-  try {
-    const fetchRes = await api.get(`/admin/playerrank/find/${mode_id}`);
+export const fetchRankById = async (id: string) => {
+  const fetchRes = await api.get(`/admin/playerrank/find/${id}`);
 
-    return fetchRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
-};
-
-export const fetchRewardById = async (reward_id: string) => {
-  try {
-    const fetchRes = await api.get(`/admin/reward/find/${reward_id}`);
-
-    return fetchRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return fetchRes;
 };
 
 export const addRank = async (data: AddRankSchemaType) => {
-  try {
-    const addRes = await api.post(`/admin/playerrank/create`, data);
+  const addRes = await api.post(`/admin/playerrank/create`, data);
 
-    return addRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return addRes;
 };
 
-export const editRank = async (level_id: string, data: EditRankSchemaType) => {
-  try {
-    const editLevelRes = await api.patch(
-      `/admin/playerrank/update/${level_id}`,
-      data,
-    );
+export const editRank = async (id: string, data: EditRankSchemaType) => {
+  const editLevelRes = await api.patch(`/admin/playerrank/update/${id}`, data);
 
-    return editLevelRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return editLevelRes;
 };
 
-export const deleteRank = async (level_id: string) => {
-  try {
-    const deleteRes = await api.delete(`/admin/playerrank/delete/${level_id}`);
+export const deleteRank = async (id: string) => {
+  const deleteRes = await api.delete(`/admin/playerrank/delete/${id}`);
 
-    return deleteRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return deleteRes;
 };

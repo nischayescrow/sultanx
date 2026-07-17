@@ -1,13 +1,13 @@
 export interface QuestionsType {
-  question_id: string;
+  questionId: string;
   question: string;
   answer: string;
 }
 
 export interface FeedbackDocType {
   id: string;
-  user_id: string;
-  user_name: string;
+  userId: string;
+  userName: string;
   rating: number;
   description: string;
   questions: QuestionsType[];

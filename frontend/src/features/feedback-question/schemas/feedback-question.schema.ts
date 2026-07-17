@@ -1,9 +1,10 @@
 import * as z from "zod";
 
-// Add question schema
 export const AddQuestionSchema = z.object({
   question: z.string().trim().min(1, "Question is required!"),
-  question_type: z.coerce.number().min(0, "Question type is required!"),
+  questionType: z.coerce
+    .number()
+    .refine((val) => [0, 1, 2].includes(val), "Question type is required!"),
   options: z
     .record(z.coerce.number(), z.string().min(1, "Option text is required!"))
     .optional(),
@@ -11,12 +12,11 @@ export const AddQuestionSchema = z.object({
 
 export type AddQuestionSchemaType = z.infer<typeof AddQuestionSchema>;
 
-// Edit question schema
 export const EditQuestionSchema = z.object({
   question: z.string().trim().min(1, "Question is required!").optional(),
-  question_type: z.coerce
+  questionType: z.coerce
     .number()
-    .min(0, "Question type is required!")
+    .refine((val) => [0, 1, 2].includes(val), "Question type is required!")
     .optional(),
   options: z
     .record(z.coerce.number(), z.string().min(1, "Option text is required!"))

@@ -1,22 +1,26 @@
 import * as z from "zod";
 
-// Add Mode schema
+export const PlayerRankStatusOptions = [
+  { value: 0, label: "Not Active" },
+  { value: 1, label: "Active" },
+  { value: 2, label: "Deleted" },
+] as const;
+
 export const AddRankSchema = z.object({
-  rank: z.coerce.number().min(0, "Rank is required!"),
+  rank: z.coerce.number().min(1, "Rank must be greater than 0!"),
   xpToRank: z.coerce.number().min(0, "XP to Rank is required!"),
   displayName: z
     .string()
     .trim()
     .min(1, "Display name is required!")
     .min(3, "Display name must have minimum 3 characters"),
-  reward_id: z.string().min(1, "Reward id is required!"),
+  rewardId: z.string().min(1, "Reward id is required!"),
 });
 
 export type AddRankSchemaType = z.infer<typeof AddRankSchema>;
 
-// Edit user schema
 export const EditRankSchema = z.object({
-  rank: z.coerce.number().min(0, "Rank no. is required!").optional(),
+  rank: z.coerce.number().min(1, "Rank no. is required!").optional(),
   xpToRank: z.coerce.number().min(0, "XP to Rank is required!").optional(),
   displayName: z
     .string()
@@ -24,10 +28,12 @@ export const EditRankSchema = z.object({
     .min(1, "Display name is required!")
     .min(3, "Display name must have minimum 3 characters")
     .optional(),
-  reward_id: z.string().optional(),
+  rewardId: z.string().min(1, "Reward id is required!").optional(),
   status: z.coerce
     .number()
-    .refine((val) => [0, 1, 2].includes(val))
+    .refine((val) => [0, 1, 2].includes(val), {
+      message: "Status is required!",
+    })
     .optional(),
 });
 

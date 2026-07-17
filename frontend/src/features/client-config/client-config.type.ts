@@ -7,6 +7,19 @@ export interface ClientConfigDoc {
   underMaintenance: {
     currentStatus: boolean;
     upcomingStatus: boolean;
+    message: string;
+  };
+  createdAt: string;
+  updatedAt?: string;
+}
+
+export interface ClientConfigFullDoc {
+  id: string;
+  clientBuildVersion: number;
+  updateRequired: number;
+  underMaintenance: {
+    currentStatus: boolean;
+    upcomingStatus: boolean;
     message: LocalizedTextType;
   };
   createdAt: string;

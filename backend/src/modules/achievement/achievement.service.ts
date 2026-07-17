@@ -161,14 +161,12 @@ export class AchievementService {
     return { message: 'Achievement updated successfully' };
   }
 
-  async disableById(id: string) {
+  async deleteById(id: string) {
     const achievementId = id.trim();
-    await this.achievementRepo.update(achievementId, {
-      status: AchievementStatus.INACTIVE,
-    });
+    await this.achievementRepo.deleteById(achievementId);
     await this.invalidateCaches(achievementId);
 
-    return { message: 'Achievement disabled successfully' };
+    return { message: 'Achievement deleted successfully' };
   }
 
   private async toListResponse(

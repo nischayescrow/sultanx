@@ -47,7 +47,7 @@ const CustomRoom = () => {
       width: 210,
     },
     {
-      field: "room_id",
+      field: "roomId",
       headerName: "Room Id",
       type: "string",
       headerAlign: "left",
@@ -55,7 +55,7 @@ const CustomRoom = () => {
       width: 210,
     },
     {
-      field: "room_type",
+      field: "roomType",
       headerName: "Room Type",
       type: "number",
       headerAlign: "left",
@@ -71,7 +71,7 @@ const CustomRoom = () => {
       ),
     },
     {
-      field: "room_status",
+      field: "roomStatus",
       headerName: "Room status",
       type: "number",
       headerAlign: "center",
@@ -118,7 +118,7 @@ const CustomRoom = () => {
       ),
     },
     {
-      field: "started_at",
+      field: "startedAt",
       headerName: "Start Date",
       type: "string",
       width: 180,
@@ -128,7 +128,7 @@ const CustomRoom = () => {
         `${new Date(params.value).toLocaleString("en-IN")}`,
     },
     {
-      field: "ended_at",
+      field: "endedAt",
       headerName: "End Date",
       type: "string",
       width: 180,
@@ -138,7 +138,7 @@ const CustomRoom = () => {
         `${new Date(params.value).toLocaleString("en-IN")}`,
     },
     {
-      field: "match_id",
+      field: "matchId",
       headerName: "Match Id",
       type: "string",
       headerAlign: "left",
@@ -146,7 +146,7 @@ const CustomRoom = () => {
       width: 210,
     },
     {
-      field: "game_mode_name",
+      field: "gameModeName",
       headerName: "Game Mode",
       type: "string",
       headerAlign: "left",
@@ -154,7 +154,7 @@ const CustomRoom = () => {
       width: 210,
     },
     {
-      field: "user_id",
+      field: "userId",
       headerName: "User Id",
       type: "string",
       headerAlign: "left",
@@ -162,7 +162,7 @@ const CustomRoom = () => {
       width: 210,
     },
     {
-      field: "first_name",
+      field: "firstName",
       headerName: "First name",
       type: "string",
       headerAlign: "left",
@@ -170,7 +170,7 @@ const CustomRoom = () => {
       width: 210,
     },
     {
-      field: "last_name",
+      field: "lastName",
       headerName: "Last name",
       type: "string",
       headerAlign: "left",
@@ -207,7 +207,7 @@ const CustomRoom = () => {
       ),
     },
     {
-      field: "finish_time_ms",
+      field: "finishTimeSec",
       headerName: "Play Time",
       type: "number",
       headerAlign: "left",
@@ -216,8 +216,8 @@ const CustomRoom = () => {
       renderCell: ({ value }) => <p className="">{ConvertSeconds(value)}</p>,
     },
     {
-      field: "car_id",
-      headerName: "User Id",
+      field: "carId",
+      headerName: "Car Id",
       type: "string",
       headerAlign: "left",
       align: "left",
@@ -240,7 +240,7 @@ const CustomRoom = () => {
       width: 80,
     },
     {
-      field: "drift_score",
+      field: "driftScore",
       headerName: "Drift score",
       type: "number",
       headerAlign: "left",
@@ -248,7 +248,7 @@ const CustomRoom = () => {
       width: 120,
     },
     {
-      field: "is_master",
+      field: "isMaster",
       headerName: "Is Master",
       headerAlign: "left",
       align: "left",
@@ -319,7 +319,7 @@ const CustomRoom = () => {
       width: 200,
     },
     {
-      field: "dnf_reason",
+      field: "dnfReason",
       headerName: "Do not finish Reason",
       type: "number",
       headerAlign: "left",
@@ -334,7 +334,7 @@ const CustomRoom = () => {
       ),
     },
     {
-      field: "top_speed",
+      field: "topSpeed",
       headerName: "Top speed",
       type: "number",
       headerAlign: "left",
@@ -342,7 +342,7 @@ const CustomRoom = () => {
       width: 120,
     },
     {
-      field: "nitro_usage",
+      field: "nitroUsage",
       headerName: "Nitro usage",
       type: "number",
       headerAlign: "left",
@@ -369,27 +369,28 @@ const CustomRoom = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchRoom = async (text?: string) => {
     setLoading(true);
-    const getAllRes = await searchRooms({
-      limit: paginationModel.pageSize,
-      page: paginationModel.page,
-      text: text && text.length > 1 ? text : undefined,
-      ...filters,
-    });
-
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-
-    // console.log("getAllRes: ", getAllRes);
-
-    if (getAllRes) {
+    try {
+      const getAllRes = await searchRooms({
+        limit: paginationModel.pageSize,
+        page: paginationModel.page,
+        text: text && text.length > 1 ? text : undefined,
+        ...filters,
+      });
       setTotalRooms(getAllRes.data.total);
       setRooms(getAllRes.data.data);
-    } else {
+    } catch (error: any) {
       setRooms([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -406,15 +407,21 @@ const CustomRoom = () => {
   };
 
   const fetchGameModes = async () => {
-    const modeRes = await fetchAllMode(10, 0);
-
-    if (modeRes && modeRes.data.data) {
-      const modeArr = modeRes.data.data.map((md: Record<string, string>) => ({
-        id: md.id,
-        name: md.name,
-      }));
-
-      setGameModes(modeArr);
+    try {
+      const modeRes = await fetchAllMode(10, 0);
+      if (modeRes?.data?.data) {
+        const modeArr = modeRes.data.data.map((md: Record<string, string>) => ({
+          id: md.id,
+          name: md.name,
+        }));
+        setGameModes(modeArr);
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
     }
   };
 

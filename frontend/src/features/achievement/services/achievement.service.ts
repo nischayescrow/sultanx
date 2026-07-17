@@ -1,8 +1,8 @@
-import toast from "react-hot-toast";
 import api from "../../../lib/api";
-import type {
-  AddAchmSchemaType,
-  EditAchmSchemaType,
+import {
+  toAchmPayload,
+  type AddAchmSchemaType,
+  type EditAchmSchemaType,
 } from "../schemas/achievement.schema";
 
 export const searchAchms = async (
@@ -10,78 +10,39 @@ export const searchAchms = async (
   limit: number,
   page: number,
 ) => {
-  try {
-    const searchRes = await api.get(
-      `/admin/achievement/search?text=${text}&limit=${limit}&page=${page}`,
-    );
+  const searchRes = await api.get(
+    `/admin/achievement/search?text=${text}&limit=${limit}&page=${page}`,
+  );
 
-    return searchRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return searchRes;
 };
 
-export const fetchAchmById = async (mode_id: string) => {
-  try {
-    const fetchRes = await api.get(
-      `/admin/achievement/find/${mode_id}?all=true`,
-    );
+export const fetchAchmById = async (id: string) => {
+  const fetchRes = await api.get(`/admin/achievement/find/${id}`);
 
-    return fetchRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return fetchRes;
 };
 
 export const addAchm = async (data: AddAchmSchemaType) => {
-  try {
-    const addRes = await api.post(`/admin/achievement/create`, data);
+  const addRes = await api.post(
+    `/admin/achievement/create`,
+    toAchmPayload(data),
+  );
 
-    return addRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return addRes;
 };
 
-export const editAchm = async (level_id: string, data: EditAchmSchemaType) => {
-  try {
-    const editRes = await api.patch(
-      `/admin/achievement/update/${level_id}`,
-      data,
-    );
+export const editAchm = async (id: string, data: EditAchmSchemaType) => {
+  const editRes = await api.patch(
+    `/admin/achievement/update/${id}`,
+    toAchmPayload(data),
+  );
 
-    return editRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return editRes;
 };
 
-export const deleteAchm = async (level_id: string) => {
-  try {
-    const deleteRes = await api.delete(`/admin/achievement/delete/${level_id}`);
+export const deleteAchm = async (id: string) => {
+  const deleteRes = await api.delete(`/admin/achievement/delete/${id}`);
 
-    return deleteRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return deleteRes;
 };

@@ -132,4 +132,11 @@ export class AchievementRepository {
 
     return updated;
   }
+
+  async deleteById(id: string): Promise<boolean> {
+    const result = await this.achievementModel.deleteOne({ _id: id });
+    if (!result.acknowledged)
+      throw new NotFoundException('Achievement not found');
+    return result.deletedCount === 1;
+  }
 }

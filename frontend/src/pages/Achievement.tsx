@@ -1,6 +1,5 @@
 import toast from "react-hot-toast";
 import { FiPlus } from "react-icons/fi";
-import { LuFilter } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
@@ -8,6 +7,10 @@ import { useEffect, useRef, useState } from "react";
 import BlockLoader from "../components/common/loader/BlockLoader";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
+import MenuItem from "@mui/material/MenuItem";
+import InputLabel from "@mui/material/InputLabel";
+import FormControl from "@mui/material/FormControl";
+import Select from "@mui/material/Select";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
@@ -23,13 +26,18 @@ import {
 } from "../features/achievement/services/achievement.service";
 import {
   AddAchmSchema,
+  AchievementStatusOptions,
   EditAchmSchema,
+  RequiredTaskOptions,
   type AddAchmSchemaType,
   type EditAchmSchemaType,
 } from "../features/achievement/schemas/achievement.schema";
 import { searchModes } from "../features/gamemode/services/gameMode.service";
-import { searchRewardDocs } from "../features/reward/services/reward.service";
-import type { AchmDocType } from "../features/achievement/achievement.type";
+import { searchGameDataDocs } from "../features/game-data/services/game-data.service";
+import type {
+  AchmDoc,
+  AchmFullDoc,
+} from "../features/achievement/achievement.type";
 import TranslationsBox from "../components/ui/TranslationsBox";
 
 const Achievement = () => {
@@ -46,7 +54,7 @@ const Achievement = () => {
     page: 0,
     pageSize: 5,
   });
-  const [achms, setAchms] = useState<AchmDocType[]>([]);
+  const [achms, setAchms] = useState<AchmDoc[]>([]);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
@@ -57,7 +65,7 @@ const Achievement = () => {
     actionType: null,
     id: null,
   });
-  const [fetchedDoc, setFetchedDoc] = useState<AchmDocType | null>(null);
+  const [fetchedDoc, setFetchedDoc] = useState<AchmFullDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -77,7 +85,15 @@ const Achievement = () => {
       width: 200,
     },
     {
-      field: "game_mode",
+      field: "gameMode",
+      headerName: "Game Mode Id",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 150,
+    },
+    {
+      field: "gameModeName",
       headerName: "Game Mode",
       type: "string",
       headerAlign: "left",
@@ -101,7 +117,7 @@ const Achievement = () => {
       width: 150,
     },
     {
-      field: "reward_id",
+      field: "rewardId",
       headerName: "Reward Id",
       type: "string",
       headerAlign: "left",
@@ -109,7 +125,7 @@ const Achievement = () => {
       width: 210,
     },
     {
-      field: "reward_name",
+      field: "rewardName",
       headerName: "Reward Name",
       type: "string",
       headerAlign: "left",
@@ -123,6 +139,24 @@ const Achievement = () => {
       headerAlign: "left",
       align: "left",
       width: 100,
+    },
+    {
+      field: "status",
+      headerName: "Status",
+      type: "number",
+      width: 110,
+      headerAlign: "center",
+      align: "center",
+      renderCell: ({ value }) => (
+        <>
+          {value === 0 && (
+            <p className="text-slate-500 font-semibold">Inactive</p>
+          )}
+          {value === 1 && (
+            <p className="text-green-600 font-semibold">Active</p>
+          )}
+        </>
+      ),
     },
     {
       field: "createdAt",
@@ -158,27 +192,24 @@ const Achievement = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchAchievement = async (text: string = "") => {
+    setLoading(true);
     try {
-      setLoading(true);
       const getAllRes = await searchAchms(
         text,
         paginationModel.pageSize,
         paginationModel.page,
       );
 
-      console.log("getAllRes: ", getAllRes);
-
-      if (getAllRes) {
-        setTotalAchms(getAllRes.data.total);
-        setAchms(getAllRes.data.data);
-      } else {
-        setAchms([]);
+      setTotalAchms(getAllRes.data.total);
+      setAchms(getAllRes.data.data);
+    } catch (error: any) {
+      setAchms([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
       }
-    } catch (error) {
-      console.log(error);
-      throw error;
     } finally {
       setTimeout(() => {
         setLoading(false);
@@ -209,42 +240,58 @@ const Achievement = () => {
     resolver: zodResolver(AddAchmSchema),
     defaultValues: {
       name: "",
-      requiredTask: "",
-      requiredAmount: "",
-      reward_id: "",
+      gameMode: "",
+      requiredTask: "" as AddAchmSchemaType["requiredTask"],
+      requiredAmount: "" as unknown as number,
+      rewardId: "",
     },
   });
 
-  const watchGmInAddForm = addAchmWatch("game_mode");
-  const watchRwdInAddForm = addAchmWatch("reward_id");
+  const watchGmInAddForm = addAchmWatch("gameMode");
+  const watchRwdInAddForm = addAchmWatch("rewardId");
 
-  const fetchReward = async (reward_id: string) => {
-    console.log("reward_id: ", reward_id);
+  const fetchReward = async (rewardId: string) => {
+    if (rewardId) {
+      try {
+        const fetchRewardRes = await searchGameDataDocs(rewardId, 10, 0);
 
-    if (reward_id) {
-      const fetchReward = await searchRewardDocs(reward_id, 10, 0);
-
-      if (fetchReward?.data.data[0]) {
-        setReward(
-          fetchReward?.data.data[0].item_name ??
-            fetchReward?.data.data[0].currency_name,
-        );
+        if (fetchRewardRes?.data.data[0]) {
+          setReward(fetchRewardRes.data.data[0].assetName ?? null);
+        } else {
+          setReward(null);
+        }
+      } catch {
+        setReward(null);
       }
+    } else {
+      setReward(null);
     }
   };
 
-  const fetchGameMode = async (mode_id: string) => {
-    if (mode_id) {
-      const fetchMode = await searchModes(mode_id, 10, 0);
+  const fetchGameMode = async (modeId: string) => {
+    if (modeId) {
+      try {
+        const fetchMode = await searchModes(modeId, 10, 0);
 
-      if (fetchMode?.data.data[0]) {
-        setGameMode(fetchMode?.data.data[0].name);
+        if (fetchMode?.data.data[0]) {
+          setGameMode(fetchMode.data.data[0].name);
+        } else {
+          setGameMode(null);
+        }
+      } catch {
+        setGameMode(null);
       }
+    } else {
+      setGameMode(null);
     }
   };
 
   useEffect(() => {
-    if (watchGmInAddForm) fetchGameMode(watchGmInAddForm);
+    if (typeof watchGmInAddForm === "string" && watchGmInAddForm) {
+      fetchGameMode(watchGmInAddForm);
+    } else {
+      setGameMode(null);
+    }
   }, [watchGmInAddForm]);
 
   useEffect(() => {
@@ -265,20 +312,26 @@ const Achievement = () => {
   };
 
   const handleAddAchm = async (data: AddAchmSchemaType) => {
-    console.log(data);
     setAdding(true);
-    const addRes = await addAchm(data);
-    setTimeout(() => {
-      setAdding(false);
-
-      console.log(addRes);
+    try {
+      const addRes = await addAchm(data);
 
       if (addRes && addRes.status === 201) {
         toast.success(addRes.data.message);
         handleSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setAdding(false);
+      }, 300);
+    }
   };
 
   // <==================== Edit Mode ====================>
@@ -293,38 +346,59 @@ const Achievement = () => {
     resolver: zodResolver(EditAchmSchema),
     defaultValues: {
       name: "",
-      game_mode: "",
-      requiredTask: "",
-      requiredAmount: "",
-      reward_id: "",
+      gameMode: "",
+      requiredTask: "" as EditAchmSchemaType["requiredTask"],
+      requiredAmount: 0,
+      rewardId: "",
+      status: 1,
     },
   });
 
-  const watchGmInEditForm = editAchmWatch("game_mode");
-  const watchRwdInEditForm = editAchmWatch("reward_id");
+  const watchGmInEditForm = editAchmWatch("gameMode");
+  const watchRwdInEditForm = editAchmWatch("rewardId");
 
-  const openEditDialog = async (level_id: string) => {
-    console.log("level_id: ", level_id);
+  const openEditDialog = async (achmId: string) => {
     setFetchingAchm(true);
-    if (level_id) {
-      const fetchAchm = await fetchAchmById(level_id);
+    try {
+      if (achmId) {
+        const fetchAchm = await fetchAchmById(achmId);
 
-      console.log("fetchAchm: ", fetchAchm);
-      if (fetchAchm && fetchAchm.data.data) {
-        setFetchedDoc(fetchAchm.data.data);
-        editAchmSetVal("name", fetchAchm.data.data.name.en);
-        editAchmSetVal("game_mode", fetchAchm.data.data.game_mode);
-        editAchmSetVal("requiredTask", fetchAchm.data.data.requiredTask.en);
-        editAchmSetVal("requiredAmount", fetchAchm.data.data.requiredAmount);
-        editAchmSetVal("reward_id", fetchAchm.data.data.reward_id);
+        if (fetchAchm && fetchAchm.data.data) {
+          const doc: AchmFullDoc = fetchAchm.data.data;
+          setFetchedDoc(doc);
+          editAchmSetVal(
+            "name",
+            typeof doc.name === "string" ? doc.name : doc.name.en,
+          );
+          editAchmSetVal("gameMode", doc.gameMode ? String(doc.gameMode) : "");
+          editAchmSetVal(
+            "requiredTask",
+            (typeof doc.requiredTask === "string"
+              ? doc.requiredTask
+              : doc.requiredTask.en) as EditAchmSchemaType["requiredTask"],
+          );
+          editAchmSetVal("requiredAmount", doc.requiredAmount);
+          editAchmSetVal("rewardId", String(doc.rewardId));
+          editAchmSetVal("status", doc.status);
+        }
       }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setFetchingAchm(false);
     }
-    setFetchingAchm(false);
   };
 
   useEffect(() => {
-    console.log(watchGmInEditForm);
-    if (watchGmInEditForm) fetchGameMode(watchGmInEditForm);
+    if (typeof watchGmInEditForm === "string" && watchGmInEditForm) {
+      fetchGameMode(watchGmInEditForm);
+    } else {
+      setGameMode(null);
+    }
   }, [watchGmInEditForm]);
 
   useEffect(() => {
@@ -347,42 +421,53 @@ const Achievement = () => {
 
   const handleSaveAchm = async (data: EditAchmSchemaType) => {
     if (!editDialog.id) {
-      toast.error("Achievement id do not found!");
-      throw new Error("Achievement id do not found!");
+      toast.error("Achievement id not found!");
+      return;
     }
 
-    // console.log(data);
-
     setAdding(true);
-    const editRes = await editAchm(editDialog.id, data);
-    setAdding(false);
+    try {
+      const editRes = await editAchm(editDialog.id, data);
 
-    // console.log(editRes);
-
-    if (editRes && editRes.status === 200) {
-      toast.success(editRes.data.message);
-      handleSearch(searchText);
-      closeEditDialog();
+      if (editRes && editRes.status === 200) {
+        toast.success(editRes.data.message);
+        handleSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
-  // <==================== Delete user ====================>
   const handleDeleteAchm = async () => {
     if (!editDialog.id) {
-      toast.error("Achiement id do not found!");
-      throw new Error("Achiement id do not found!");
+      toast.error("Achievement id not found!");
+      return;
     }
 
     setAdding(true);
-    const delRes = await deleteAchm(editDialog.id);
-    setAdding(false);
+    try {
+      const delRes = await deleteAchm(editDialog.id);
 
-    console.log(delRes);
-
-    if (delRes && delRes.status === 200) {
-      toast.success(delRes.data.message);
-      handleSearch(searchText);
-      closeEditDialog();
+      if (delRes && delRes.status === 200) {
+        toast.success(delRes.data.message);
+        handleSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -415,19 +500,6 @@ const Achievement = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <LuFilter />
-            <span>Filter</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
           <button
             type="button"
             className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
@@ -532,7 +604,7 @@ const Achievement = () => {
             {/* Game mode Id */}
             <div className="mb-3">
               <Controller
-                name="game_mode"
+                name="gameMode"
                 control={addAchmControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -543,14 +615,14 @@ const Achievement = () => {
                       label="Game mode Id"
                       variant="outlined"
                       name={name}
-                      value={value}
+                      value={value ?? ""}
                       onChange={onChange}
                       disabled={adding}
                     />
                     {gameMode && <p className="text-xs">{gameMode}</p>}
                     <p className="min-h-5 text-sm text-red-600">
-                      {addAchmError.game_mode
-                        ? addAchmError.game_mode.message
+                      {addAchmError.gameMode
+                        ? addAchmError.gameMode.message
                         : ""}
                     </p>
                   </>
@@ -564,24 +636,31 @@ const Achievement = () => {
                 name="requiredTask"
                 control={addAchmControl}
                 render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="text"
-                      fullWidth
-                      size="small"
-                      label="Required Task"
-                      variant="outlined"
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="add-required-task-label">
+                      Required Task
+                    </InputLabel>
+                    <Select
                       name={name}
+                      labelId="add-required-task-label"
+                      id="add-required-task"
                       value={value}
+                      label="Required Task"
                       onChange={onChange}
                       disabled={adding}
-                    />
+                    >
+                      {RequiredTaskOptions.map((opt) => (
+                        <MenuItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
                     <p className="min-h-5 text-sm text-red-600">
                       {addAchmError.requiredTask
                         ? addAchmError.requiredTask.message
                         : ""}
                     </p>
-                  </>
+                  </FormControl>
                 )}
               />
             </div>
@@ -617,7 +696,7 @@ const Achievement = () => {
             {/* Reward Id */}
             <div className="mb-3">
               <Controller
-                name="reward_id"
+                name="rewardId"
                 control={addAchmControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -625,7 +704,7 @@ const Achievement = () => {
                       type="text"
                       fullWidth
                       size="small"
-                      label="Reward Id"
+                      label="Reward Id (GameData)"
                       variant="outlined"
                       name={name}
                       value={value}
@@ -634,8 +713,8 @@ const Achievement = () => {
                     />
                     {reward && <p className="text-xs">{reward}</p>}
                     <p className="min-h-5 text-sm text-red-600">
-                      {addAchmError.reward_id
-                        ? addAchmError.reward_id.message
+                      {addAchmError.rewardId
+                        ? addAchmError.rewardId.message
                         : ""}
                     </p>
                   </>
@@ -726,7 +805,7 @@ const Achievement = () => {
               {/* Game mode Id */}
               <div className="mb-3">
                 <Controller
-                  name="game_mode"
+                  name="gameMode"
                   control={editAchmControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
@@ -737,14 +816,14 @@ const Achievement = () => {
                         label="Game mode Id"
                         variant="outlined"
                         name={name}
-                        value={value}
+                        value={value ?? ""}
                         onChange={onChange}
                         disabled={adding}
                       />
                       {gameMode && <p className="text-xs">{gameMode}</p>}
                       <p className="min-h-5 text-sm text-red-600">
-                        {editAchmError.game_mode
-                          ? editAchmError.game_mode.message
+                        {editAchmError.gameMode
+                          ? editAchmError.gameMode.message
                           : ""}
                       </p>
                     </>
@@ -758,28 +837,34 @@ const Achievement = () => {
                   name="requiredTask"
                   control={editAchmControl}
                   render={({ field: { onChange, value, name } }) => (
-                    <>
-                      <TextField
-                        type="text"
-                        fullWidth
-                        size="small"
-                        label="Required Task"
-                        variant="outlined"
+                    <FormControl fullWidth size="small">
+                      <InputLabel id="edit-required-task-label">
+                        Required Task
+                      </InputLabel>
+                      <Select
                         name={name}
-                        value={value}
+                        labelId="edit-required-task-label"
+                        id="edit-required-task"
+                        value={value ?? ""}
+                        label="Required Task"
                         onChange={onChange}
                         disabled={adding}
-                      />
+                      >
+                        {RequiredTaskOptions.map((opt) => (
+                          <MenuItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </MenuItem>
+                        ))}
+                      </Select>
                       <p className="text-sm text-red-600">
                         {editAchmError.requiredTask
                           ? editAchmError.requiredTask.message
                           : ""}
                       </p>
-
                       <TranslationsBox
                         data={fetchedDoc ? fetchedDoc.requiredTask : null}
                       />
-                    </>
+                    </FormControl>
                   )}
                 />
               </div>
@@ -815,7 +900,7 @@ const Achievement = () => {
               {/* Reward Id */}
               <div className="mb-3">
                 <Controller
-                  name="reward_id"
+                  name="rewardId"
                   control={editAchmControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
@@ -823,7 +908,7 @@ const Achievement = () => {
                         type="text"
                         fullWidth
                         size="small"
-                        label="Reward Id"
+                        label="Reward Id (GameData)"
                         variant="outlined"
                         name={name}
                         value={value}
@@ -832,11 +917,46 @@ const Achievement = () => {
                       />
                       {reward && <p className="text-xs">{reward}</p>}
                       <p className="min-h-5 text-sm text-red-600">
-                        {editAchmError.reward_id
-                          ? editAchmError.reward_id.message
+                        {editAchmError.rewardId
+                          ? editAchmError.rewardId.message
                           : ""}
                       </p>
                     </>
+                  )}
+                />
+              </div>
+
+              {/* Status */}
+              <div className="mb-3">
+                <Controller
+                  name="status"
+                  control={editAchmControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <FormControl fullWidth size="small">
+                      <InputLabel id="achm-status-select-label">
+                        Status
+                      </InputLabel>
+                      <Select
+                        name={name}
+                        labelId="achm-status-select-label"
+                        id="achm-status-select"
+                        value={value}
+                        label="Status"
+                        onChange={onChange}
+                        disabled={adding}
+                      >
+                        {AchievementStatusOptions.map((opt) => (
+                          <MenuItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                      <p className="min-h-5 text-sm text-red-600">
+                        {editAchmError.status
+                          ? editAchmError.status.message
+                          : ""}
+                      </p>
+                    </FormControl>
                   )}
                 />
               </div>
@@ -870,7 +990,7 @@ const Achievement = () => {
                         }}
                       />
                     )}
-                    {adding ? "Saving..." : "Save Level"}
+                    {adding ? "Saving..." : "Save Achievement"}
                   </div>
                 </Button>
               </div>
@@ -885,7 +1005,12 @@ const Achievement = () => {
           headerText="Delete Achievement"
         >
           <div className="w-lg p-7">
-            <p className="mb-7 text-lg font-semibold">Are you sure?</p>
+            <p className="mb-4 text-lg font-semibold">Are you sure?</p>
+            <p className="mb-7 text-sm text-red-600">
+              <span className="font-semibold mr-2">Note:</span> This action is
+              irreversible. If users have achieved this achievement then it
+              might break the game.
+            </p>
 
             {/* Action buttons */}
             <div className=" flex gap-7">

@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { Language } from '@/types/common.type';
 import { AssetDataService } from '../asset-data/asset-data.service';
 import { AssetType } from '../asset-data/schemas/assetData.schema';
@@ -87,16 +91,6 @@ export class CarService {
     const carId = id.trim();
     const current = await this.carRepo.findById(carId);
 
-    if (dto.assetId !== undefined) {
-      await this.validateAssetId(dto.assetId);
-      const duplicate = await this.carRepo.findByAssetId(dto.assetId);
-      if (duplicate && String(duplicate._id) !== carId) {
-        throw new BadRequestException(
-          'A car with this asset id already exists!',
-        );
-      }
-    }
-
     const payload: Partial<CarPayload> = {
       topSpeed: dto.topSpeed,
       breaking: dto.breaking,
@@ -119,7 +113,8 @@ export class CarService {
   async deleteById(id: string) {
     const carId = id.trim();
     const current = await this.carRepo.findById(carId);
-    await this.carRepo.deleteById(carId);
+    const deleted = await this.carRepo.deleteById(carId);
+    if (!deleted) throw new NotFoundException('Car not found!');
     await this.invalidateCaches(carId, current.assetId);
 
     return { message: 'Car deleted successfully' };
