@@ -1,78 +1,41 @@
-import toast from "react-hot-toast";
 import api from "../../../lib/api";
+import type { EditFeedbackPayload } from "../types/feedback.type";
 
 export const searchFeedbacks = async (
   text: string,
   limit: number,
   page: number,
 ) => {
-  try {
-    const searchRes = await api.get(
-      `/admin/feedback/search?text=${text}&limit=${limit}&page=${page}`,
-    );
+  const searchRes = await api.get(
+    `/admin/feedback/search?text=${text}&limit=${limit}&page=${page}`,
+  );
 
-    return searchRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return searchRes;
 };
 
-export const fetchFeedbackById = async (mode_id: string) => {
-  try {
-    const fetchRes = await api.get(`/admin/feedback/find/${mode_id}`);
+export const fetchFeedbackById = async (id: string) => {
+  const fetchRes = await api.get(`/admin/feedback/find/${id}`);
 
-    return fetchRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return fetchRes;
 };
 
-export const addFeedback = async (data: any) => {
-  try {
-    const addRes = await api.post(`/admin/feedback/create`, data);
+export const addFeedback = async (data: unknown) => {
+  const addRes = await api.post(`/admin/feedback/create`, data);
 
-    return addRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return addRes;
 };
 
-export const editFeedback = async (level_id: string, data: any) => {
-  try {
-    const editRes = await api.patch(`/admin/feedback/update/${level_id}`, data);
+export const editFeedback = async (
+  id: string,
+  data: EditFeedbackPayload,
+) => {
+  const editRes = await api.patch(`/admin/feedback/update/${id}`, data);
 
-    return editRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return editRes;
 };
 
-export const deleteFeedback = async (level_id: string) => {
-  try {
-    const deleteRes = await api.delete(`/admin/feedback/delete/${level_id}`);
+export const deleteFeedback = async (id: string) => {
+  const deleteRes = await api.delete(`/admin/feedback/delete/${id}`);
 
-    return deleteRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return deleteRes;
 };

@@ -81,7 +81,7 @@ const FeedbackQuestion = () => {
       ),
     },
     {
-      field: "question_type",
+      field: "questionType",
       headerName: "Question Type",
       headerAlign: "left",
       width: 150,
@@ -192,26 +192,28 @@ const FeedbackQuestion = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchQuestion = async (text: string = "") => {
     setLoading(true);
-    const getRes = await searchQuestions(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    try {
+      const getRes = await searchQuestions(
+        text,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
 
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-
-    // console.log("getRes: ", getRes);
-
-    if (getRes) {
-      setTotalQue(getRes.data.data.length);
+      setTotalQue(getRes.data.total);
       setQuestions(getRes.data.data);
-    } else {
+    } catch (error: any) {
       setQuestions([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -240,7 +242,7 @@ const FeedbackQuestion = () => {
     resolver: zodResolver(AddQuestionSchema),
     defaultValues: {
       question: "",
-      question_type: -1,
+      questionType: -1,
       options: {},
     },
   });
@@ -258,11 +260,9 @@ const FeedbackQuestion = () => {
   };
 
   const handleAddQuestion = async (data: AddQuestionSchemaType) => {
-    // console.log(data);
-
     let payload: AddQuestionSchemaType = {
       question: data.question,
-      question_type: data.question_type,
+      questionType: data.questionType,
       options: {},
     };
 
@@ -270,26 +270,29 @@ const FeedbackQuestion = () => {
       let key = 1;
       for (let op in data.options) {
         payload.options = { ...payload.options, [key]: data.options[op] };
-
         key++;
       }
-
-      // console.log(payload);
     }
 
     setAdding(true);
-    const addLevelRes = await addQuestion(payload);
-    setTimeout(() => {
-      setAdding(false);
-
-      // console.log(addLevelRes);
-
-      if (addLevelRes && addLevelRes.status === 201) {
+    try {
+      const addLevelRes = await addQuestion(payload);
+      if (addLevelRes.status === 201) {
         toast.success(addLevelRes.data.message);
         handleQueSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setAdding(false);
+      }, 300);
+    }
   };
 
   // <==================== Edit Mode ====================>
@@ -305,44 +308,49 @@ const FeedbackQuestion = () => {
     defaultValues: {
       isActive: false,
       question: "",
-      question_type: -1,
+      questionType: -1,
       options: {},
     },
   });
 
   const openEditDialog = async (question_id: string) => {
-    // console.log("question_id: ", question_id);
     setFetchingQue(true);
+    try {
+      if (question_id) {
+        const fetchQuestion = await fetchQuestionById(question_id);
 
-    if (question_id) {
-      const fetchQuestion = await fetchQuestionById(question_id);
+        if (fetchQuestion?.data?.data) {
+          const Options: Record<number, string> = {};
 
-      // console.log("fetchQuestion: ", fetchQuestion);
+          if (fetchQuestion.data.data.options !== undefined) {
+            Object.entries(
+              fetchQuestion.data.data.options as Record<
+                number,
+                LocalizedTextType
+              >,
+            ).forEach(([key, val]) => {
+              Options[parseInt(key)] = val.en;
+            });
+          }
 
-      if (fetchQuestion && fetchQuestion.data.data) {
-        const Options: Record<number, string> = {};
+          setFetchedDoc(fetchQuestion.data.data);
 
-        if (fetchQuestion.data.data.options !== undefined) {
-          Object.entries(
-            fetchQuestion.data.data.options as Record<
-              number,
-              LocalizedTextType
-            >,
-          ).map(([key, val]) => {
-            Options[parseInt(key)] = val.en;
-          });
+          editQueSetVal("question", fetchQuestion.data.data.question.en);
+          editQueSetVal("isActive", fetchQuestion.data.data.isActive);
+          editQueSetVal("questionType", fetchQuestion.data.data.questionType);
+          editQueSetVal("options", Options);
+          setFbOptions(Options);
         }
-
-        setFetchedDoc(fetchQuestion.data.data);
-
-        editQueSetVal("question", fetchQuestion.data.data.question.en);
-        editQueSetVal("isActive", fetchQuestion.data.data.isActive);
-        editQueSetVal("question_type", fetchQuestion.data.data.question_type);
-        editQueSetVal("options", Options);
-        setFbOptions(Options);
       }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setFetchingQue(false);
     }
-    setFetchingQue(false);
   };
 
   const closeEditDialog = () => {
@@ -359,21 +367,26 @@ const FeedbackQuestion = () => {
 
   const handleSaveQuetion = async (data: any) => {
     if (!editDialog.id) {
-      toast.error("Level id do not found!");
-      throw new Error("Level id do not found!");
+      toast.error("Question id not found!");
+      return;
     }
 
-    // console.log(data);
     setAdding(true);
-    const editLevelRes = await editQuestion(editDialog.id, data);
-    setAdding(false);
-
-    // console.log(editLevelRes);
-
-    if (editLevelRes && editLevelRes.status === 200) {
-      toast.success(editLevelRes.data.message);
-      handleQueSearch(searchText);
-      closeEditDialog();
+    try {
+      const editLevelRes = await editQuestion(editDialog.id, data);
+      if (editLevelRes.status === 200) {
+        toast.success(editLevelRes.data.message);
+        handleQueSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -420,23 +433,28 @@ const FeedbackQuestion = () => {
       editQueSetVal(`options.${key}`, fbOptions[key]);
     }
   }, [fbOptions]);
-  // <==================== Delete user ====================>
   const handleDeleteQuestion = async () => {
     if (!editDialog.id) {
-      toast.error("Level id do not found!");
-      throw new Error("Level id do not found!");
+      toast.error("Question id not found!");
+      return;
     }
 
     setAdding(true);
-    const delLevelRes = await deleteQuestion(editDialog.id);
-    setAdding(false);
-
-    // console.log(delLevelRes);
-
-    if (delLevelRes && delLevelRes.status === 200) {
-      toast.success(delLevelRes.data.message);
-      handleQueSearch(searchText);
-      closeEditDialog();
+    try {
+      const delLevelRes = await deleteQuestion(editDialog.id);
+      if (delLevelRes.status === 200) {
+        toast.success(delLevelRes.data.message);
+        handleQueSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -469,19 +487,6 @@ const FeedbackQuestion = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <LuFilter />
-            <span>Filter</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
           <button
             type="button"
             className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
@@ -561,7 +566,7 @@ const FeedbackQuestion = () => {
           {/* Question Type */}
           <div className="mb-3">
             <Controller
-              name="question_type"
+              name="questionType"
               control={addQueControl}
               render={({ field: { onChange, value, name } }) => (
                 <FormControl fullWidth size="small">
@@ -591,8 +596,8 @@ const FeedbackQuestion = () => {
                     </MenuItem>
                   </Select>
                   <p className="min-h-5 text-sm text-red-600">
-                    {addQueError.question_type
-                      ? addQueError.question_type.message
+                    {addQueError.questionType
+                      ? addQueError.questionType.message
                       : ""}
                   </p>
                 </FormControl>
@@ -734,7 +739,7 @@ const FeedbackQuestion = () => {
             {/* Question Type */}
             <div className="mb-3">
               <Controller
-                name="question_type"
+                name="questionType"
                 control={editQueControl}
                 render={({ field: { onChange, value, name } }) => (
                   <FormControl fullWidth size="small">
@@ -765,8 +770,8 @@ const FeedbackQuestion = () => {
                       </MenuItem>
                     </Select>
                     <p className="min-h-5 text-sm text-red-600">
-                      {editQueError.question_type
-                        ? editQueError.question_type.message
+                      {editQueError.questionType
+                        ? editQueError.questionType.message
                         : ""}
                     </p>
                   </FormControl>
@@ -847,9 +852,7 @@ const FeedbackQuestion = () => {
                               </p>
                               <TranslationsBox
                                 data={
-                                  fetchedDoc
-                                    ? fetchedDoc.options[parseInt(op)]
-                                    : null
+                                  fetchedDoc?.options?.[parseInt(op)] ?? null
                                 }
                               />
                             </div>
@@ -939,9 +942,9 @@ const FeedbackQuestion = () => {
       >
         <div className="w-lg p-7">
           <p className="mb-4 text-lg font-semibold">Are you sure?</p>
-          <p className="mb-4 font-semibold text-red-600">
-            Note: If users have given the answer of this question then it might
-            break the game!!
+          <p className="mb-4 text-sm text-red-600">
+            <span className="font-semibold mr-2">Note:</span> If users have
+            given the answer of this question then it might break the game!!
           </p>
 
           {/* Action buttons */}

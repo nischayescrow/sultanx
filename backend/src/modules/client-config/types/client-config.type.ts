@@ -1,30 +1,39 @@
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
-import { UnderMaintenance, UpdateRequired } from '../schemas/client-config.schema';
+import { LocalizedTextType } from '../../localization/types/localized.type';
+import { UpdateRequired } from '../schemas/client-config.schema';
 
-export interface ClientConfigDataType {
-  id: string;
-  clientBuildVersion: number;
-  updateRequired: number;
-  underMaintenance: UnderMaintenance;
+export interface UnderMaintenancePayload {
+  currentStatus: boolean;
+  upcomingStatus: boolean;
+  message: LocalizedTextType;
 }
 
-export interface ClientConfigPayloadType {
+export interface ClientConfigPayload {
   clientBuildVersion: number;
   updateRequired: UpdateRequired;
-  underMaintenance: {
-    currentStatus: boolean;
-    upcomingStatus: boolean;
-    message: LocalizedTextType;
-  };
+  underMaintenance: UnderMaintenancePayload;
 }
 
-export interface ClientConfigResType {
+export interface ClientConfigFullDoc {
   id: string;
   clientBuildVersion: number;
   updateRequired: number;
+  underMaintenance: UnderMaintenancePayload;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface ClientConfigDoc
+  extends Omit<ClientConfigFullDoc, 'underMaintenance'> {
   underMaintenance: {
     currentStatus: boolean;
     upcomingStatus: boolean;
     message: string;
   };
+}
+
+export interface ClientConfigFindAllResType {
+  data: ClientConfigDoc[];
+  total: number;
+  page: number;
+  limit: number;
 }

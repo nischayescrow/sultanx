@@ -17,7 +17,6 @@ import ActionButtons from "../components/ui/ActionButtons";
 import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
-import type { PlayerLevelDoc } from "../features/playerlevel/playerLevel.type";
 import {
   addCar,
   deleteCar,
@@ -27,14 +26,17 @@ import {
 } from "../features/car/services/car.service";
 import {
   AddCarSchema,
+  CarStatusOptions,
   EditCarSchema,
   type AddCarSchemaType,
   type EditCarSchemaType,
 } from "../features/car/schemas/car.schema";
+import type { CarDoc, CarFullDoc } from "../features/car/car.type";
 import { PaginationOption } from "../components/common/Constants";
+import TranslationsBox from "../components/ui/TranslationsBox";
 
 const Car = () => {
-  let debounceTimerRef = useRef<number | null>(null);
+  const debounceTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [fetchingCar, setFetchingCar] = useState(false);
@@ -45,7 +47,7 @@ const Car = () => {
     page: 0,
     pageSize: 5,
   });
-  const [cars, setCars] = useState<PlayerLevelDoc[]>([]);
+  const [cars, setCars] = useState<CarDoc[]>([]);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
@@ -56,6 +58,7 @@ const Car = () => {
     actionType: null,
     id: null,
   });
+  const [fetchedDoc, setFetchedDoc] = useState<CarFullDoc | null>(null);
 
   const columns: GridColDef[] = [
     {
@@ -75,22 +78,21 @@ const Car = () => {
       width: 210,
     },
     {
-      field: "top_speed",
+      field: "assetId",
+      headerName: "Asset Id",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 110,
+    },
+    {
+      field: "topSpeed",
       headerName: "Top speed",
       type: "number",
       headerAlign: "left",
       align: "left",
       width: 130,
     },
-    {
-      field: "engine",
-      headerName: "Engine",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 130,
-    },
-
     {
       field: "breaking",
       headerName: "Breaking",
@@ -108,55 +110,12 @@ const Car = () => {
       width: 130,
     },
     {
-      field: "locked",
-      headerName: "Locked",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 130,
-      renderCell: ({ value }) => (
-        <>
-          {value === 0 && (
-            <p className="text-slate-500 font-semibold">Locked</p>
-          )}
-
-          {value === 1 && (
-            <p className="text-green-600 font-semibold">Unlocked</p>
-          )}
-        </>
-      ),
-    },
-    {
-      field: "unlocked_at_level",
+      field: "unlockedAtLevel",
       headerName: "Unlocked at level",
       type: "number",
       headerAlign: "left",
       align: "left",
-      width: 130,
-    },
-    {
-      field: "price_in_key",
-      headerName: "Price in key",
-      type: "string",
-      headerAlign: "left",
-      align: "left",
-      width: 200,
-    },
-    {
-      field: "price_in_coin",
-      headerName: "Price in coin",
-      type: "string",
-      headerAlign: "left",
-      align: "left",
-      width: 200,
-    },
-    {
-      field: "offer_percentage",
-      headerName: "Offer (%)",
-      type: "string",
-      headerAlign: "left",
-      align: "left",
-      width: 130,
+      width: 150,
     },
     {
       field: "status",
@@ -170,16 +129,38 @@ const Car = () => {
           {value === 0 && (
             <p className="text-slate-500 font-semibold">Not Active</p>
           )}
-
           {value === 1 && (
             <p className="text-green-600 font-semibold">Active</p>
           )}
-
           {value === 2 && (
             <p className="text-orange-600 font-semibold">Deleted</p>
           )}
         </>
       ),
+    },
+    {
+      field: "createdAt",
+      headerName: "Created At",
+      type: "string",
+      width: 180,
+      headerAlign: "left",
+      align: "left",
+      renderCell: (params) =>
+        params.value
+          ? `${new Date(params.value).toLocaleString("en-IN")}`
+          : "-",
+    },
+    {
+      field: "updatedAt",
+      headerName: "Updated At",
+      type: "string",
+      width: 180,
+      headerAlign: "left",
+      align: "left",
+      renderCell: (params) =>
+        params.value
+          ? `${new Date(params.value).toLocaleString("en-IN")}`
+          : "-",
     },
     {
       field: "actions",
@@ -195,26 +176,28 @@ const Car = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchCar = async (text: string = "") => {
     setLoading(true);
-    const getAllCarsRes = await searchCars(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    try {
+      const getAllCarsRes = await searchCars(
+        text,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
 
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-
-    console.log("getAllCarsRes: ", getAllCarsRes);
-
-    if (getAllCarsRes) {
       setTotalCars(getAllCarsRes.data.total);
       setCars(getAllCarsRes.data.data);
-    } else {
+    } catch (error: any) {
       setCars([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -230,9 +213,7 @@ const Car = () => {
     handleCarSearch(searchText);
   }, [paginationModel, searchText]);
 
-  // // <==================== Add user ====================>
-  const random = Math.ceil(Math.random() * 1000);
-  let {
+  const {
     control: addCarControl,
     handleSubmit: addCarSubmit,
     reset: addCarReset,
@@ -240,16 +221,12 @@ const Car = () => {
   } = useForm({
     resolver: zodResolver(AddCarSchema),
     defaultValues: {
-      name: `car ${random}`,
-      top_speed: random,
-      engine: random,
-      breaking: random,
-      fuel: random,
-      locked: 1,
-      unlocked_at_level: Math.ceil(random / 100),
-      price_in_key: random,
-      price_in_coin: random * 100,
-      offer_percentage: random / 10,
+      name: "",
+      topSpeed: "" as unknown as number,
+      breaking: "" as unknown as number,
+      fuel: "" as unknown as number,
+      unlockedAtLevel: "" as unknown as number,
+      assetId: "" as unknown as number,
     },
   });
 
@@ -265,24 +242,29 @@ const Car = () => {
   };
 
   const handleAddCar = async (data: AddCarSchemaType) => {
-    console.log(data);
     setAdding(true);
-    const addLevelRes = await addCar(data);
-    setTimeout(() => {
-      setAdding(false);
+    try {
+      const addRes = await addCar(data);
 
-      console.log(addLevelRes);
-
-      if (addLevelRes && addLevelRes.status === 201) {
-        toast.success(addLevelRes.data.message);
+      if (addRes && addRes.status === 201) {
+        toast.success(addRes.data.message);
         handleCarSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setAdding(false);
+      }, 300);
+    }
   };
 
-  // <==================== Edit Mode ====================>
-  let {
+  const {
     control: editCarControl,
     handleSubmit: editCarSubmit,
     reset: editCarReset,
@@ -292,44 +274,46 @@ const Car = () => {
     resolver: zodResolver(EditCarSchema),
     defaultValues: {
       name: "",
-      top_speed: 0,
-      engine: 0,
+      topSpeed: 0,
       breaking: 0,
       fuel: 0,
-      locked: 1,
-      unlocked_at_level: 0,
-      price_in_key: 0,
-      price_in_coin: 0,
-      offer_percentage: 0,
-      status: 0,
+      unlockedAtLevel: 0,
+      assetId: 0,
+      status: 1,
     },
   });
 
-  const openEditDialog = async (car_id: string) => {
-    console.log("car_id: ", car_id);
+  const openEditDialog = async (carId: string) => {
     setFetchingCar(true);
-    if (car_id) {
-      const fetchCar = await fetchCarById(car_id);
+    try {
+      if (carId) {
+        const fetchCar = await fetchCarById(carId);
 
-      console.log("fetchCar: ", fetchCar);
-      if (fetchCar && fetchCar.data.data) {
-        editCarSetVal("name", fetchCar.data.data.name);
-        editCarSetVal("top_speed", fetchCar.data.data.top_speed);
-        editCarSetVal("engine", fetchCar.data.data.engine);
-        editCarSetVal("breaking", fetchCar.data.data.breaking);
-        editCarSetVal("fuel", fetchCar.data.data.fuel);
-        editCarSetVal("locked", fetchCar.data.data.locked);
-        editCarSetVal(
-          "unlocked_at_level",
-          fetchCar.data.data.unlocked_at_level,
-        );
-        editCarSetVal("price_in_key", fetchCar.data.data.price_in_key);
-        editCarSetVal("price_in_coin", fetchCar.data.data.price_in_coin);
-        editCarSetVal("offer_percentage", fetchCar.data.data.offer_percentage);
-        editCarSetVal("status", fetchCar.data.data.status);
+        if (fetchCar && fetchCar.data.data) {
+          const doc: CarFullDoc = fetchCar.data.data;
+          setFetchedDoc(doc);
+
+          editCarSetVal(
+            "name",
+            typeof doc.name === "string" ? doc.name : doc.name.en,
+          );
+          editCarSetVal("topSpeed", doc.topSpeed);
+          editCarSetVal("breaking", doc.breaking);
+          editCarSetVal("fuel", doc.fuel);
+          editCarSetVal("unlockedAtLevel", doc.unlockedAtLevel);
+          editCarSetVal("assetId", doc.assetId);
+          editCarSetVal("status", doc.status);
+        }
       }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setFetchingCar(false);
     }
-    setFetchingCar(false);
   };
 
   const closeEditDialog = () => {
@@ -340,46 +324,59 @@ const Car = () => {
         id: null,
       });
       editCarReset();
+      setFetchedDoc(null);
     }
   };
 
   const handleSaveCar = async (data: EditCarSchemaType) => {
     if (!editDialog.id) {
-      toast.error("CAr id do not found!");
-      throw new Error("Car id do not found!");
+      toast.error("Car id not found!");
+      return;
     }
 
-    console.log(data);
     setAdding(true);
-    const editCarRes = await editCar(editDialog.id, data);
-    setAdding(false);
+    try {
+      const editCarRes = await editCar(editDialog.id, data);
 
-    console.log(editCarRes);
-
-    if (editCarRes && editCarRes.status === 200) {
-      toast.success(editCarRes.data.message);
-      handleCarSearch(searchText);
-      closeEditDialog();
+      if (editCarRes && editCarRes.status === 200) {
+        toast.success(editCarRes.data.message);
+        handleCarSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
-  // <==================== Delete user ====================>
   const handleDeleteCar = async () => {
     if (!editDialog.id) {
-      toast.error("Car do not found!");
-      throw new Error("Car do not found!");
+      toast.error("Car id not found!");
+      return;
     }
 
     setAdding(true);
-    const delCarRes = await deleteCar(editDialog.id);
-    setAdding(false);
+    try {
+      const delCarRes = await deleteCar(editDialog.id);
 
-    console.log(delCarRes);
-
-    if (delCarRes && delCarRes.status === 200) {
-      toast.success(delCarRes.data.message);
-      handleCarSearch(searchText);
-      closeEditDialog();
+      if (delCarRes && delCarRes.status === 200) {
+        toast.success(delCarRes.data.message);
+        handleCarSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -399,7 +396,7 @@ const Car = () => {
 
   return (
     <div className="flex-1 flex flex-col">
-      {/* header */}
+      {/* Header Section */}
       <div
         className="m-6 p-4 flex items-center justify-between mb-5 rounded-sm"
         style={{
@@ -415,19 +412,6 @@ const Car = () => {
           <button
             type="button"
             className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <LuFilter />
-            <span>Filter</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
             onClick={openAddDialog}
           >
             <FiPlus />
@@ -436,9 +420,8 @@ const Car = () => {
         </div>
       </div>
 
-      {/* Car Table */}
+      {/* Search Section */}
       <div className={`flex-1 flex flex-col px-6 pb-6`}>
-        {/* Search level.. */}
         <div className="relative m-4 ms-0">
           <input
             type="text"
@@ -458,7 +441,6 @@ const Car = () => {
           </button>
         </div>
 
-        {/* Player level Data grid */}
         <div className="relative flex flex-1 border border-slate-200 rounded-sm">
           {loading ? (
             <BlockLoader />
@@ -490,13 +472,12 @@ const Car = () => {
         </div>
       </div>
 
-      {/* Add car dialog */}
+      {/* Add Car Dialog */}
       <MyDialog onClose={closeAddDialog} open={addDialog} headerText="Add Car">
         <form
           className="w-lg p-7 bg-white rounded-sm shadow-md"
           onSubmit={addCarSubmit(handleAddCar)}
         >
-          {/* Name */}
           <div className="mb-3">
             <Controller
               name="name"
@@ -511,7 +492,7 @@ const Car = () => {
                     variant="outlined"
                     name={name}
                     value={value}
-                    onChange={(ele) => onChange(ele.target.value)}
+                    onChange={onChange}
                     disabled={adding}
                   />
                   <p className="min-h-5 text-sm text-red-600">
@@ -522,10 +503,35 @@ const Car = () => {
             />
           </div>
 
-          {/* Top speed */}
           <div className="mb-3">
             <Controller
-              name="top_speed"
+              name="assetId"
+              control={addCarControl}
+              render={({ field: { onChange, value, name } }) => (
+                <>
+                  <TextField
+                    type="number"
+                    fullWidth
+                    size="small"
+                    label="Asset Id"
+                    variant="outlined"
+                    name={name}
+                    value={value}
+                    onChange={onChange}
+                    disabled={adding}
+                    helperText="Must match an AssetData with type car_model"
+                  />
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addCarError.assetId ? addCarError.assetId.message : ""}
+                  </p>
+                </>
+              )}
+            />
+          </div>
+
+          <div className="mb-3">
+            <Controller
+              name="topSpeed"
               control={addCarControl}
               render={({ field: { onChange, value, name } }) => (
                 <>
@@ -537,44 +543,17 @@ const Car = () => {
                     variant="outlined"
                     name={name}
                     value={value}
-                    onChange={(ele) => onChange(ele.target.value)}
+                    onChange={onChange}
                     disabled={adding}
                   />
                   <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.top_speed ? addCarError.top_speed.message : ""}
+                    {addCarError.topSpeed ? addCarError.topSpeed.message : ""}
                   </p>
                 </>
               )}
             />
           </div>
 
-          {/* Engine */}
-          <div className="mb-3">
-            <Controller
-              name="engine"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Engine"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.engine ? addCarError.engine.message : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Breaking */}
           <div className="mb-3">
             <Controller
               name="breaking"
@@ -589,7 +568,7 @@ const Car = () => {
                     variant="outlined"
                     name={name}
                     value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
+                    onChange={onChange}
                     disabled={adding}
                   />
                   <p className="min-h-5 text-sm text-red-600">
@@ -600,7 +579,6 @@ const Car = () => {
             />
           </div>
 
-          {/* Fuel */}
           <div className="mb-3">
             <Controller
               name="fuel"
@@ -615,7 +593,7 @@ const Car = () => {
                     variant="outlined"
                     name={name}
                     value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
+                    onChange={onChange}
                     disabled={adding}
                   />
                   <p className="min-h-5 text-sm text-red-600">
@@ -626,42 +604,9 @@ const Car = () => {
             />
           </div>
 
-          {/* Locked Status */}
           <div className="mb-3">
             <Controller
-              name="locked"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <FormControl fullWidth>
-                  <InputLabel id="car-locked-select-label">Locked</InputLabel>
-                  <Select
-                    name={name}
-                    labelId="car-locked-select-label"
-                    value={value}
-                    label="Locked"
-                    size="small"
-                    onChange={onChange}
-                    disabled={adding}
-                  >
-                    <MenuItem value={0}>
-                      <p className="text-slate-500 font-semibold">Locked</p>
-                    </MenuItem>
-                    <MenuItem value={1}>
-                      <p className="text-green-600 font-semibold">Unlocked</p>
-                    </MenuItem>
-                  </Select>
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.locked ? addCarError.locked.message : ""}
-                  </p>
-                </FormControl>
-              )}
-            />
-          </div>
-
-          {/* Unlocked at level */}
-          <div className="mb-3">
-            <Controller
-              name="unlocked_at_level"
+              name="unlockedAtLevel"
               control={addCarControl}
               render={({ field: { onChange, value, name } }) => (
                 <>
@@ -673,96 +618,12 @@ const Car = () => {
                     variant="outlined"
                     name={name}
                     value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
+                    onChange={onChange}
                     disabled={adding}
                   />
                   <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.unlocked_at_level
-                      ? addCarError.unlocked_at_level.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Price in key */}
-          <div className="mb-3">
-            <Controller
-              name="price_in_key"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Price in key"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.price_in_key
-                      ? addCarError.price_in_key.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Price in coin */}
-          <div className="mb-3">
-            <Controller
-              name="price_in_coin"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Price in coin"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.price_in_coin
-                      ? addCarError.price_in_coin.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Offer percentage */}
-          <div className="mb-3">
-            <Controller
-              name="offer_percentage"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Offer (%)"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.offer_percentage
-                      ? addCarError.offer_percentage.message
+                    {addCarError.unlockedAtLevel
+                      ? addCarError.unlockedAtLevel.message
                       : ""}
                   </p>
                 </>
@@ -806,375 +667,264 @@ const Car = () => {
         </form>
       </MyDialog>
 
-      {/* Edit car dialog */}
+      {/* Edit Car Dialog */}
       <MyDialog
         onClose={closeEditDialog}
         open={editDialog.status && editDialog.actionType === "edit"}
         headerText="Edit Car"
       >
-        {fetchingCar && <BlockLoader />}
+        <div className="relative">
+          {fetchingCar && <BlockLoader />}
 
-        <form
-          className="w-lg p-7 bg-white rounded-sm shadow-md"
-          onSubmit={editCarSubmit(handleSaveCar)}
-        >
-          {/* Name */}
-          <div className="mb-3">
-            <Controller
-              name="name"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="string"
-                    fullWidth
-                    size="small"
-                    label="Name"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(ele.target.value)}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.name ? editCarError.name.message : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Top speed */}
-          <div className="mb-3">
-            <Controller
-              name="top_speed"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Top speed"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.top_speed
-                      ? editCarError.top_speed.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Engine */}
-          <div className="mb-3">
-            <Controller
-              name="engine"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Engine"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.engine ? editCarError.engine.message : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Breaking */}
-          <div className="mb-3">
-            <Controller
-              name="breaking"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Breaking"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.breaking ? editCarError.breaking.message : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Fuel */}
-          <div className="mb-3">
-            <Controller
-              name="fuel"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Fuel"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.fuel ? editCarError.fuel.message : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Locked Status */}
-          <div className="mb-3">
-            <Controller
-              name="locked"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <FormControl fullWidth>
-                  <InputLabel id="car-locked-select-label">Locked</InputLabel>
-                  <Select
-                    name={name}
-                    labelId="car-locked-select-label"
-                    value={value}
-                    label="Locked"
-                    size="small"
-                    onChange={onChange}
-                    disabled={adding}
-                  >
-                    <MenuItem value={0}>
-                      <p className="text-slate-500 font-semibold">Locked</p>
-                    </MenuItem>
-                    <MenuItem value={1}>
-                      <p className="text-green-600 font-semibold">Unlocked</p>
-                    </MenuItem>
-                  </Select>
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.locked ? editCarError.locked.message : ""}
-                  </p>
-                </FormControl>
-              )}
-            />
-          </div>
-
-          {/* Unlocked at level */}
-          <div className="mb-3">
-            <Controller
-              name="unlocked_at_level"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Unlocked at level"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.unlocked_at_level
-                      ? editCarError.unlocked_at_level.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Price in key */}
-          <div className="mb-3">
-            <Controller
-              name="price_in_key"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Price in key"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.price_in_key
-                      ? editCarError.price_in_key.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Price in coin */}
-          <div className="mb-3">
-            <Controller
-              name="price_in_coin"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Price in coin"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.price_in_coin
-                      ? editCarError.price_in_coin.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Offer percentage */}
-          <div className="mb-3">
-            <Controller
-              name="offer_percentage"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Offer (%)"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={(ele) => onChange(Number(ele.target.value))}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.offer_percentage
-                      ? editCarError.offer_percentage.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          {/* Status */}
-          <div className="mb-3">
-            <Controller
-              name="status"
-              control={editCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <FormControl fullWidth>
-                  <InputLabel id="car-locked-select-label">Status</InputLabel>
-                  <Select
-                    name={name}
-                    labelId="car-locked-select-label"
-                    value={value}
-                    label="Locked"
-                    size="small"
-                    onChange={onChange}
-                    disabled={adding}
-                  >
-                    <MenuItem value={0}>
-                      <p className="text-slate-500 font-semibold">Not Active</p>
-                    </MenuItem>
-                    <MenuItem value={1}>
-                      <p className="text-green-600 font-semibold">Active</p>
-                    </MenuItem>
-                    <MenuItem value={2}>
-                      <p className="text-red-600 font-semibold">Deleted</p>
-                    </MenuItem>
-                  </Select>
-                  <p className="min-h-5 text-sm text-red-600">
-                    {editCarError.locked ? editCarError.locked.message : ""}
-                  </p>
-                </FormControl>
-              )}
-            />
-          </div>
-
-          <div className="mb-7 flex gap-7">
-            <Button
-              fullWidth
-              type="button"
-              variant="contained"
-              color="error"
-              onClick={closeEditDialog}
-              disabled={adding}
-            >
-              Cancel
-            </Button>
-            <Button
-              fullWidth
-              type="submit"
-              variant="contained"
-              disabled={adding}
-            >
-              <div className="flex items-center gap-2">
-                {adding && (
-                  <CircularProgress
-                    size="20px"
-                    sx={{
-                      "&.MuiCircularProgress-root": {
-                        animationDuration: "500ms",
-                        color: "white",
-                      },
-                    }}
-                  />
+          <form
+            className="w-lg p-7 bg-white rounded-sm shadow-md"
+            onSubmit={editCarSubmit(handleSaveCar)}
+          >
+            <div className="mb-3">
+              <Controller
+                name="name"
+                control={editCarControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="string"
+                      fullWidth
+                      size="small"
+                      label="Name"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editCarError.name ? editCarError.name.message : ""}
+                    </p>
+                    <TranslationsBox
+                      data={
+                        fetchedDoc && typeof fetchedDoc.name !== "string"
+                          ? fetchedDoc.name
+                          : null
+                      }
+                    />
+                  </>
                 )}
-                {adding ? "Saving..." : "Save Car"}
-              </div>
-            </Button>
-          </div>
-        </form>
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="assetId"
+                control={editCarControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Asset Id"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                      helperText="Must match an AssetData with type car_model"
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editCarError.assetId ? editCarError.assetId.message : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="topSpeed"
+                control={editCarControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Top speed"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editCarError.topSpeed
+                        ? editCarError.topSpeed.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="breaking"
+                control={editCarControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Breaking"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editCarError.breaking
+                        ? editCarError.breaking.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="fuel"
+                control={editCarControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Fuel"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editCarError.fuel ? editCarError.fuel.message : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="unlockedAtLevel"
+                control={editCarControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Unlocked at level"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editCarError.unlockedAtLevel
+                        ? editCarError.unlockedAtLevel.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="status"
+                control={editCarControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="car-status-select-label">Status</InputLabel>
+                    <Select
+                      name={name}
+                      labelId="car-status-select-label"
+                      value={value}
+                      label="Status"
+                      onChange={onChange}
+                      disabled={adding}
+                    >
+                      {CarStatusOptions.map((opt) => (
+                        <MenuItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editCarError.status ? editCarError.status.message : ""}
+                    </p>
+                  </FormControl>
+                )}
+              />
+            </div>
+
+            <div className="mb-7 flex gap-7">
+              <Button
+                fullWidth
+                type="button"
+                variant="contained"
+                color="error"
+                onClick={closeEditDialog}
+                disabled={adding}
+              >
+                Cancel
+              </Button>
+              <Button
+                fullWidth
+                type="submit"
+                variant="contained"
+                disabled={adding}
+              >
+                <div className="flex items-center gap-2">
+                  {adding && (
+                    <CircularProgress
+                      size="20px"
+                      sx={{
+                        "&.MuiCircularProgress-root": {
+                          animationDuration: "500ms",
+                          color: "white",
+                        },
+                      }}
+                    />
+                  )}
+                  {adding ? "Saving..." : "Save Car"}
+                </div>
+              </Button>
+            </div>
+          </form>
+        </div>
       </MyDialog>
 
-      {/* Delete Car confirmation */}
+      {/* Delete Car Dialog */}
       <MyDialog
         onClose={closeEditDialog}
         open={editDialog.status && editDialog.actionType === "delete"}
         headerText="Delete Car"
       >
         <div className="w-lg p-7">
-          <p className="mb-7 text-lg font-semibold">Are you sure?</p>
+          <p className="mb-4 text-lg font-semibold">Are you sure?</p>
 
-          {/* Action buttons */}
+          <p className="mb-7 text-sm text-red-600">
+            <span className="font-semibold text-red-600 mr-2">Warning:</span>
+            This action is irreversible. If user own this car or AssetData with
+            type car_model is in use, it will break the game.
+          </p>
+
           <div className=" flex gap-7">
             <Button
               fullWidth

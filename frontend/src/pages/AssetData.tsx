@@ -1,0 +1,1019 @@
+import MenuItem from "@mui/material/MenuItem";
+import toast from "react-hot-toast";
+import { FiPlus } from "react-icons/fi";
+import { LuFilter } from "react-icons/lu";
+import { DataGrid, type GridColDef } from "@mui/x-data-grid";
+import Paper from "@mui/material/Paper";
+import { IoSearch } from "react-icons/io5";
+import { useEffect, useRef, useState } from "react";
+import BlockLoader from "../components/common/loader/BlockLoader";
+import Button from "@mui/material/Button";
+import TextField from "@mui/material/TextField";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import CircularProgress from "@mui/material/CircularProgress";
+import MyDialog from "../components/ui/MyDialog";
+import ActionButtons from "../components/ui/ActionButtons";
+import InputLabel from "@mui/material/InputLabel";
+import FormControl from "@mui/material/FormControl";
+import Select from "@mui/material/Select";
+import {
+  addAssetData,
+  deleteAssetData,
+  editAssetData,
+  fetchAssetDataById,
+  searchAssetData,
+} from "../features/asset-data/services/asset-data.service";
+import {
+  AddAssetDataSchema,
+  AssetRarity,
+  AssetType,
+  CurrencyTypeOptions,
+  EditAssetDataSchema,
+  type AddAssetDataSchemaType,
+  type EditAssetDataSchemaType,
+} from "../features/asset-data/schemas/asset-data.schema";
+import { CapitalizeIt } from "../utils/helperFunctions";
+import Switch from "@mui/material/Switch";
+import type {
+  AssetDataDoc,
+  AssetDataFullDoc,
+} from "../features/asset-data/asset-data.type";
+import { PaginationOption } from "../components/common/Constants";
+import TranslationsBox from "../components/ui/TranslationsBox";
+
+const formatCurrencyType = (assetType: string, currencyType?: number) => {
+  if (assetType !== "currency") return "-";
+  if (currencyType === 0) return "Coin";
+  if (currencyType === 1) return "Ticket";
+  return "-";
+};
+
+const AssetData = () => {
+  const debounceTimerRef = useRef<number | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [adding, setAdding] = useState(false);
+  const [fetchingAsset, setFetchingAsset] = useState(false);
+  const [searchText, setSearchText] = useState("");
+
+  const [totalAssets, setTotalAssets] = useState<number>(0);
+  const [paginationModel, setPaginationModel] = useState({
+    page: 0,
+    pageSize: 5,
+  });
+  const [assets, setAssets] = useState<AssetDataDoc[]>([]);
+  const [addDialog, setAddDialog] = useState(false);
+  const [editDialog, setEditDialog] = useState<{
+    status: boolean;
+    actionType: "view" | "edit" | "delete" | null;
+    id: string | null;
+  }>({
+    status: false,
+    actionType: null,
+    id: null,
+  });
+  const [fetchedDoc, setFetchedDoc] = useState<AssetDataFullDoc | null>(null);
+
+  const columns: GridColDef[] = [
+    {
+      field: "id",
+      headerName: "Id",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 210,
+    },
+    {
+      field: "assetName",
+      headerName: "Asset Name",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 250,
+    },
+    {
+      field: "assetType",
+      headerName: "Asset Type",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 130,
+      renderCell: (params) =>
+        CapitalizeIt(String(params.value).replaceAll("_", " ")),
+    },
+    {
+      field: "assetId",
+      headerName: "Asset ID",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 100,
+    },
+    {
+      field: "currencyType",
+      headerName: "Currency",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 100,
+      renderCell: (params) =>
+        formatCurrencyType(params.row.assetType, params.value),
+    },
+    {
+      field: "rarity",
+      headerName: "Rarity",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 100,
+      renderCell: (params) =>
+        params.value ? CapitalizeIt(String(params.value)) : "-",
+    },
+    {
+      field: "description",
+      headerName: "Description",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 250,
+    },
+    {
+      field: "createdAt",
+      headerName: "Created At",
+      type: "string",
+      width: 180,
+      headerAlign: "left",
+      align: "left",
+      renderCell: (params) =>
+        `${new Date(params.value).toLocaleString("en-IN")}`,
+    },
+    {
+      field: "updatedAt",
+      headerName: "Updated At",
+      type: "string",
+      width: 180,
+      headerAlign: "left",
+      align: "left",
+      renderCell: (params) =>
+        `${new Date(params.value).toLocaleString("en-IN")}`,
+    },
+    {
+      field: "isActive",
+      headerName: "Status",
+      type: "boolean",
+      width: 130,
+      headerAlign: "center",
+      align: "center",
+      renderCell: ({ value }) => (
+        <>
+          {!value && <p className="text-red-600 font-semibold">Not Active</p>}
+          {value && <p className="text-green-600 font-semibold">Active</p>}
+        </>
+      ),
+    },
+    {
+      field: "actions",
+      headerName: "Actions",
+      width: 70,
+      headerAlign: "center",
+      align: "center",
+      sortable: false,
+      filterable: false,
+      renderCell: (params) => {
+        return <ActionButtons rowId={params.row.id} method={setEditDialog} />;
+      },
+    },
+  ];
+
+  const searchAsset = async (text: string = "") => {
+    setLoading(true);
+    const searchRes = await searchAssetData(
+      text,
+      paginationModel.pageSize,
+      paginationModel.page,
+    );
+
+    setTimeout(() => {
+      setLoading(false);
+    }, 300);
+
+    if (searchRes) {
+      setTotalAssets(searchRes.data.total);
+      setAssets(searchRes.data.data);
+    } else {
+      setAssets([]);
+    }
+  };
+
+  const handleAssetSearch = (text: string = "") => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+
+    debounceTimerRef.current = setTimeout(async () => {
+      await searchAsset(text);
+    }, 500);
+  };
+
+  useEffect(() => {
+    handleAssetSearch(searchText);
+  }, [paginationModel, searchText]);
+
+  const {
+    control: addAssetControl,
+    handleSubmit: addAssetSubmit,
+    reset: addAssetReset,
+    setValue: addAssetSetVal,
+    formState: { errors: addAssetError },
+  } = useForm({
+    resolver: zodResolver(AddAssetDataSchema),
+    defaultValues: {
+      assetName: "",
+      assetType: "",
+      assetId: 0,
+      rarity: "",
+      description: "",
+    },
+  });
+
+  const addAssetType = useWatch({
+    control: addAssetControl,
+    name: "assetType",
+  });
+
+  useEffect(() => {
+    if (addAssetType !== "currency") {
+      addAssetSetVal("currencyType", undefined);
+    }
+  }, [addAssetType, addAssetSetVal]);
+
+  const openAddDialog = () => {
+    setAddDialog(true);
+  };
+
+  const closeAddDialog = () => {
+    if (!adding) {
+      setAddDialog(false);
+      addAssetReset();
+    }
+  };
+
+  const handleAddAsset = async (data: AddAssetDataSchemaType) => {
+    setAdding(true);
+    const addRes = await addAssetData(data);
+    setTimeout(() => {
+      setAdding(false);
+
+      if (addRes && addRes.status === 201) {
+        toast.success(addRes.data.message);
+        handleAssetSearch(searchText);
+        closeAddDialog();
+      }
+    }, 300);
+  };
+
+  const {
+    control: editAssetControl,
+    handleSubmit: editAssetSubmit,
+    reset: editAssetReset,
+    setValue: editAssetSetVal,
+    formState: { errors: editAssetError },
+  } = useForm({
+    resolver: zodResolver(EditAssetDataSchema),
+    defaultValues: {
+      assetName: "",
+      assetType: "",
+      assetId: 0,
+      rarity: "",
+      description: "",
+    },
+  });
+
+  const editAssetType = useWatch({
+    control: editAssetControl,
+    name: "assetType",
+  });
+
+  useEffect(() => {
+    if (editAssetType && editAssetType !== "currency") {
+      editAssetSetVal("currencyType", undefined);
+    }
+  }, [editAssetType, editAssetSetVal]);
+
+  const openEditDialog = async (assetDataId: string) => {
+    setFetchingAsset(true);
+    if (assetDataId) {
+      const fetchRes = await fetchAssetDataById(assetDataId);
+
+      if (fetchRes && fetchRes.data.data) {
+        const doc = fetchRes.data.data;
+        setFetchedDoc(doc);
+
+        editAssetSetVal("assetName", doc.assetName.en);
+        editAssetSetVal("assetType", doc.assetType);
+        editAssetSetVal("assetId", doc.assetId);
+        editAssetSetVal(
+          "currencyType",
+          doc.assetType === "currency" ? doc.currencyType : undefined,
+        );
+        editAssetSetVal("rarity", doc.rarity ?? "");
+        editAssetSetVal("description", doc.description?.en ?? "");
+        editAssetSetVal("isActive", doc.isActive);
+      }
+    }
+    setFetchingAsset(false);
+  };
+
+  const closeEditDialog = () => {
+    if (!adding) {
+      setEditDialog({
+        status: false,
+        actionType: null,
+        id: null,
+      });
+      setFetchedDoc(null);
+      editAssetReset();
+    }
+  };
+
+  const handleSaveAsset = async (data: EditAssetDataSchemaType) => {
+    if (!editDialog.id) {
+      toast.error("Asset id not found!");
+      throw new Error("Asset id not found!");
+    }
+
+    setAdding(true);
+    const editRes = await editAssetData(editDialog.id, data);
+    setAdding(false);
+
+    if (editRes && editRes.status === 200) {
+      toast.success(editRes.data.message);
+      handleAssetSearch(searchText);
+      closeEditDialog();
+    }
+  };
+
+  const handleDeleteAsset = async () => {
+    if (!editDialog.id) {
+      toast.error("Asset id not found!");
+      throw new Error("Asset id not found!");
+    }
+
+    setAdding(true);
+    const delRes = await deleteAssetData(editDialog.id);
+    setAdding(false);
+
+    if (delRes && delRes.status === 200) {
+      toast.success(delRes.data.message);
+      handleAssetSearch(searchText);
+      closeEditDialog();
+    }
+  };
+
+  useEffect(() => {
+    if (editDialog && editDialog.status && editDialog.id) {
+      switch (editDialog.actionType) {
+        case "edit": {
+          openEditDialog(editDialog.id);
+          break;
+        }
+        case "delete": {
+          break;
+        }
+      }
+    }
+  }, [editDialog]);
+
+  return (
+    <div className="flex-1 flex flex-col">
+      {/* Header Section */}
+      <div
+        className="m-6 p-4 flex items-center justify-between mb-5 rounded-sm"
+        style={{
+          boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)",
+        }}
+      >
+        <div>
+          <p className="text-xl font-bold">Asset Data</p>
+          <p>Manage game asset definitions</p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
+            onClick={openAddDialog}
+          >
+            <FiPlus />
+            <span>Add Asset</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Search Section */}
+      <div className="flex-1 flex flex-col px-6 pb-6">
+        <div className="relative m-4 ms-0">
+          <input
+            type="text"
+            value={searchText}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+              setSearchText(event.target.value)
+            }
+            className=" border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
+            placeholder="Search assets..."
+          />
+
+          <button
+            type="button"
+            className="h-full px-2.5 rounded-sm absolute left-0 top-1/2 -translate-y-1/2 cursor-pointer hover:scale-105"
+          >
+            <IoSearch className="text-lg" />
+          </button>
+        </div>
+
+        <div className="relative flex flex-1 border border-slate-200 rounded-sm">
+          {loading ? (
+            <BlockLoader />
+          ) : (
+            <Paper
+              sx={{
+                "&.MuiPaper-root": {
+                  flex: 1,
+                  boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)",
+                  maxWidth: "100%",
+                  overflowX: "auto",
+                },
+              }}
+            >
+              <DataGrid
+                rows={assets}
+                rowCount={totalAssets}
+                columns={columns}
+                paginationMode="server"
+                paginationModel={paginationModel}
+                onPaginationModelChange={setPaginationModel}
+                pageSizeOptions={PaginationOption}
+                disableRowSelectionOnClick
+                checkboxSelection
+                sx={{ border: 0 }}
+              />
+            </Paper>
+          )}
+        </div>
+      </div>
+
+      {/* Add Asset Dialog */}
+      <MyDialog
+        onClose={closeAddDialog}
+        open={addDialog}
+        headerText="Add Asset Data"
+      >
+        <form
+          className="w-lg p-7 bg-white rounded-sm shadow-md"
+          onSubmit={addAssetSubmit(handleAddAsset)}
+        >
+          <div className="mb-3">
+            <Controller
+              name="assetName"
+              control={addAssetControl}
+              render={({ field: { onChange, value, name } }) => (
+                <>
+                  <TextField
+                    type="text"
+                    fullWidth
+                    size="small"
+                    label="Asset Name"
+                    variant="outlined"
+                    name={name}
+                    value={value}
+                    onChange={onChange}
+                    disabled={adding}
+                  />
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addAssetError.assetName
+                      ? addAssetError.assetName.message
+                      : ""}
+                  </p>
+                </>
+              )}
+            />
+          </div>
+
+          <div className="mb-3">
+            <Controller
+              name="assetType"
+              control={addAssetControl}
+              render={({ field: { onChange, value, name } }) => (
+                <FormControl fullWidth size="small">
+                  <InputLabel id="asset-type-select-label">
+                    Asset Type
+                  </InputLabel>
+                  <Select
+                    name={name}
+                    labelId="asset-type-select-label"
+                    id="asset-type-select"
+                    value={value}
+                    label="Asset Type"
+                    onChange={onChange}
+                    disabled={adding}
+                  >
+                    {AssetType.map((typ) => (
+                      <MenuItem key={typ} value={typ}>
+                        {CapitalizeIt(typ.replaceAll("_", " "))}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addAssetError.assetType
+                      ? addAssetError.assetType.message
+                      : ""}
+                  </p>
+                </FormControl>
+              )}
+            />
+          </div>
+
+          <div className="mb-3">
+            <Controller
+              name="assetId"
+              control={addAssetControl}
+              render={({ field: { onChange, value, name } }) => (
+                <>
+                  <TextField
+                    type="number"
+                    fullWidth
+                    size="small"
+                    label="Asset ID"
+                    variant="outlined"
+                    name={name}
+                    value={value}
+                    onChange={onChange}
+                    disabled={adding}
+                  />
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addAssetError.assetId ? addAssetError.assetId.message : ""}
+                  </p>
+                </>
+              )}
+            />
+          </div>
+
+          {addAssetType === "currency" && (
+            <div className="mb-3">
+              <Controller
+                name="currencyType"
+                control={addAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="currency-type-select-label">
+                      Currency Type
+                    </InputLabel>
+                    <Select
+                      name={name}
+                      labelId="currency-type-select-label"
+                      id="currency-type-select"
+                      value={value ?? ""}
+                      label="Currency Type"
+                      onChange={onChange}
+                      disabled={adding}
+                    >
+                      {CurrencyTypeOptions.map((option) => (
+                        <MenuItem key={option.value} value={option.value}>
+                          {option.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                    <p className="min-h-5 text-sm text-red-600">
+                      {addAssetError.currencyType
+                        ? addAssetError.currencyType.message
+                        : ""}
+                    </p>
+                  </FormControl>
+                )}
+              />
+            </div>
+          )}
+
+          <div className="mb-3">
+            <Controller
+              name="rarity"
+              control={addAssetControl}
+              render={({ field: { onChange, value, name } }) => (
+                <FormControl fullWidth size="small">
+                  <InputLabel id="asset-rarity-select-label">Rarity</InputLabel>
+                  <Select
+                    name={name}
+                    labelId="asset-rarity-select-label"
+                    id="asset-rarity-select"
+                    value={value}
+                    label="Rarity"
+                    onChange={onChange}
+                    disabled={adding}
+                  >
+                    <MenuItem value="">
+                      <em>None</em>
+                    </MenuItem>
+                    {AssetRarity.map((rrt) => (
+                      <MenuItem key={rrt} value={rrt}>
+                        {CapitalizeIt(rrt)}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addAssetError.rarity ? addAssetError.rarity.message : ""}
+                  </p>
+                </FormControl>
+              )}
+            />
+          </div>
+
+          <div className="mb-3">
+            <Controller
+              name="description"
+              control={addAssetControl}
+              render={({ field: { onChange, value, name } }) => (
+                <>
+                  <TextField
+                    type="text"
+                    fullWidth
+                    multiline
+                    minRows={3}
+                    size="small"
+                    label="Description"
+                    variant="outlined"
+                    name={name}
+                    value={value}
+                    onChange={onChange}
+                    disabled={adding}
+                  />
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addAssetError.description
+                      ? addAssetError.description.message
+                      : ""}
+                  </p>
+                </>
+              )}
+            />
+          </div>
+
+          <div className="mb-7 flex gap-7">
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              color="error"
+              onClick={closeAddDialog}
+              disabled={adding}
+            >
+              Cancel
+            </Button>
+            <Button
+              fullWidth
+              type="submit"
+              variant="contained"
+              disabled={adding}
+            >
+              <div className="flex items-center gap-2">
+                {adding && (
+                  <CircularProgress
+                    size="20px"
+                    sx={{
+                      "&.MuiCircularProgress-root": {
+                        animationDuration: "500ms",
+                        color: "white",
+                      },
+                    }}
+                  />
+                )}
+                {adding ? "Adding..." : "Add Asset"}
+              </div>
+            </Button>
+          </div>
+        </form>
+      </MyDialog>
+
+      {/* Edit Asset Dialog */}
+      <MyDialog
+        onClose={closeEditDialog}
+        open={editDialog.status && editDialog.actionType === "edit"}
+        headerText="Edit Asset Data"
+      >
+        <div className="relative">
+          {fetchingAsset && <BlockLoader />}
+
+          <form
+            className="w-lg p-7 bg-white rounded-sm shadow-md"
+            onSubmit={editAssetSubmit(handleSaveAsset)}
+          >
+            <div className="mb-3">
+              <Controller
+                name="assetName"
+                control={editAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="text"
+                      fullWidth
+                      size="small"
+                      label="Asset Name"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="text-sm text-red-600">
+                      {editAssetError.assetName
+                        ? editAssetError.assetName.message
+                        : ""}
+                    </p>
+                    <TranslationsBox
+                      data={fetchedDoc ? fetchedDoc.assetName : null}
+                    />
+                  </>
+                )}
+              />
+            </div>
+
+            <div className="mb-5 flex items-center gap-3">
+              <p>IsActive:</p>
+              <Controller
+                name="isActive"
+                control={editAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <Switch
+                      checked={value ? true : false}
+                      name={name}
+                      onChange={onChange}
+                      slotProps={{ input: { "aria-label": "controlled" } }}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editAssetError.isActive
+                        ? editAssetError.isActive.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="assetType"
+                control={editAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="edit-asset-type-select-label">
+                      Asset Type
+                    </InputLabel>
+                    <Select
+                      name={name}
+                      labelId="edit-asset-type-select-label"
+                      id="edit-asset-type-select"
+                      value={value}
+                      label="Asset Type"
+                      onChange={onChange}
+                      disabled={adding}
+                    >
+                      {AssetType.map((typ) => (
+                        <MenuItem key={typ} value={typ}>
+                          {CapitalizeIt(typ.replaceAll("_", " "))}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editAssetError.assetType
+                        ? editAssetError.assetType.message
+                        : ""}
+                    </p>
+                  </FormControl>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="assetId"
+                control={editAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Asset ID"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editAssetError.assetId
+                        ? editAssetError.assetId.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
+            {editAssetType === "currency" && (
+              <div className="mb-3">
+                <Controller
+                  name="currencyType"
+                  control={editAssetControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <FormControl fullWidth size="small">
+                      <InputLabel id="edit-currency-type-select-label">
+                        Currency Type
+                      </InputLabel>
+                      <Select
+                        name={name}
+                        labelId="edit-currency-type-select-label"
+                        id="edit-currency-type-select"
+                        value={value ?? ""}
+                        label="Currency Type"
+                        onChange={onChange}
+                        disabled={adding}
+                      >
+                        {CurrencyTypeOptions.map((option) => (
+                          <MenuItem key={option.value} value={option.value}>
+                            {option.label}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                      <p className="min-h-5 text-sm text-red-600">
+                        {editAssetError.currencyType
+                          ? editAssetError.currencyType.message
+                          : ""}
+                      </p>
+                    </FormControl>
+                  )}
+                />
+              </div>
+            )}
+
+            <div className="mb-3">
+              <Controller
+                name="rarity"
+                control={editAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="edit-asset-rarity-select-label">
+                      Rarity
+                    </InputLabel>
+                    <Select
+                      name={name}
+                      labelId="edit-asset-rarity-select-label"
+                      id="edit-asset-rarity-select"
+                      value={value}
+                      label="Rarity"
+                      onChange={onChange}
+                      disabled={adding}
+                    >
+                      <MenuItem value="">
+                        <em>None</em>
+                      </MenuItem>
+                      {AssetRarity.map((rrt) => (
+                        <MenuItem key={rrt} value={rrt}>
+                          {CapitalizeIt(rrt)}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editAssetError.rarity
+                        ? editAssetError.rarity.message
+                        : ""}
+                    </p>
+                  </FormControl>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="description"
+                control={editAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="text"
+                      fullWidth
+                      multiline
+                      minRows={3}
+                      size="small"
+                      label="Description"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="text-sm text-red-600">
+                      {editAssetError.description
+                        ? editAssetError.description.message
+                        : ""}
+                    </p>
+                    <TranslationsBox
+                      data={fetchedDoc ? fetchedDoc.description : null}
+                    />
+                  </>
+                )}
+              />
+            </div>
+
+            <div className="mb-7 flex gap-7">
+              <Button
+                fullWidth
+                type="button"
+                variant="contained"
+                color="error"
+                onClick={closeEditDialog}
+                disabled={adding}
+              >
+                Cancel
+              </Button>
+              <Button
+                fullWidth
+                type="submit"
+                variant="contained"
+                disabled={adding}
+              >
+                <div className="flex items-center gap-2">
+                  {adding && (
+                    <CircularProgress
+                      size="20px"
+                      sx={{
+                        "&.MuiCircularProgress-root": {
+                          animationDuration: "500ms",
+                          color: "white",
+                        },
+                      }}
+                    />
+                  )}
+                  {adding ? "Saving..." : "Save Asset"}
+                </div>
+              </Button>
+            </div>
+          </form>
+        </div>
+      </MyDialog>
+
+      {/* Delete Asset Dialog */}
+      <MyDialog
+        onClose={closeEditDialog}
+        open={editDialog.status && editDialog.actionType === "delete"}
+        headerText="Delete Asset Data"
+      >
+        <div className="w-lg p-7">
+          <p className="mb-4 text-lg font-semibold">Are you sure?</p>
+
+          <p className="mb-7 text-sm text-red-600">
+            <span className="font-semibold mr-2">Warning:</span>
+            This action is irreversible! If any game data is linked to this
+            asset and user has that asset then deleting assetdata will break the
+            game!
+          </p>
+
+          <div className=" flex gap-7">
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              color="error"
+              onClick={closeEditDialog}
+              disabled={adding}
+            >
+              Cancel
+            </Button>
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              disabled={adding}
+              onClick={handleDeleteAsset}
+            >
+              <div className="flex items-center gap-2">
+                {adding && (
+                  <CircularProgress
+                    size="20px"
+                    sx={{
+                      "&.MuiCircularProgress-root": {
+                        animationDuration: "500ms",
+                        color: "white",
+                      },
+                    }}
+                  />
+                )}
+                {adding ? "Deleting..." : "Delete Asset"}
+              </div>
+            </Button>
+          </div>
+        </div>
+      </MyDialog>
+    </div>
+  );
+};
+
+export default AssetData;

@@ -1,4 +1,5 @@
-import { LeaderboardPeriod } from '@/modules/leaderboard/schemas/leaderboard.schema';
+import { Language } from '@/types/common.type';
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 
 export function toDotNotation(
   obj: Record<string, any>,
@@ -7,14 +8,15 @@ export function toDotNotation(
   const result: Record<string, any> = {};
 
   for (const [key, value] of Object.entries(obj)) {
-    const newKey = prefix ? `${prefix}.${key}` : key;
+    const path = prefix ? `${prefix}.${key}` : key;
 
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      Object.assign(result, toDotNotation(value, newKey));
-    } else {
-      result[newKey] = value;
+    if (value !== null && typeof value === 'object' && !Array.isArray(value)) {
+      Object.assign(result, toDotNotation(value, path));
+    } else if (value !== undefined) {
+      result[path] = value;
     }
   }
+
   return result;
 }
 
@@ -55,11 +57,13 @@ export function ConvertMiliseconds(ms: number) {
   return `${hours}:${minutes}:${seconds}`;
 }
 
-export const removeUndefined = (data: Record<string, any>) => {
-  Object.keys(data).filter((key) => data[key] !== undefined);
-
-  return data;
-};
+export function removeUndefined<T extends Record<string, any>>(
+  data: T,
+): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(data).filter(([, value]) => value !== undefined),
+  ) as Partial<T>;
+}
 
 export function ConvertSeconds(s: number) {
   if (!s || s < 0) return '00:00:00';
@@ -69,4 +73,8 @@ export function ConvertSeconds(s: number) {
   const seconds = String(Math.floor(s % 60)).padStart(2, '0');
 
   return `${hours}:${minutes}:${seconds}`;
+}
+
+export function translate(fieldName: LocalizedText, lang: Language) {
+  return fieldName[lang] ?? fieldName[process.env.DEFAULT_LANGUAGE!];
 }

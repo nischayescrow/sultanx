@@ -18,7 +18,6 @@ import { UpdateCarDto } from './dto/update-car.dto';
 export class CarController {
   constructor(private readonly carService: CarService) {}
 
-  // <============== GameMode ==============>
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   createCar(@Body() createCarDto: CreateCarDto) {
@@ -27,8 +26,12 @@ export class CarController {
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllCar(@Query('limit') limit: number, @Query('page') page: number) {
-    return this.carService.findAll(limit, page);
+  findAllCar(
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+    @Query('all') all?: string,
+  ) {
+    return this.carService.findAll(limit, page, all === 'true');
   }
 
   @Get('find/:id')

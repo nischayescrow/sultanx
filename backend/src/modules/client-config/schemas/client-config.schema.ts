@@ -1,4 +1,4 @@
-import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
+import { LocalizedText } from '../../localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument } from 'mongoose';
 
@@ -37,8 +37,8 @@ export class ClientConfig extends Document {
   @Prop({ type: UnderMaintenance })
   underMaintenance: UnderMaintenance;
 
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export type ClientConfigDocument = HydratedDocument<ClientConfig>;

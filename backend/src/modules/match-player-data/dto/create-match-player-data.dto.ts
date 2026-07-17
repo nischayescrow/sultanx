@@ -1,28 +1,32 @@
+import { PartialType } from '@nestjs/mapped-types';
+import { Type } from 'class-transformer';
 import {
   IsBoolean,
-  IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
   Min,
 } from 'class-validator';
 import {
   DoNotFinishReason,
   RoomType,
 } from '../schemas/match-players-data.schema';
-import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateMatchPlayerDataDto {
   @IsNotEmpty()
-  @IsString()
-  match_id: string;
+  @IsMongoId()
+  userId: string;
+
+  @IsNotEmpty()
+  @IsMongoId()
+  matchId: string;
 
   @IsOptional()
-  @IsNotEmpty()
+  @Type(() => Number)
   @IsEnum(RoomType)
-  room_type?: RoomType;
+  roomType?: RoomType;
 
   @IsOptional()
   @IsBoolean()
@@ -30,13 +34,14 @@ export class CreateMatchPlayerDataDto {
 
   @IsNotEmpty()
   @IsBoolean()
-  is_master: boolean;
+  isMaster: boolean;
 
   @IsOptional()
-  @IsString()
-  car_id?: string;
+  @IsMongoId()
+  carId?: string;
 
   @IsNotEmpty()
+  @Type(() => Number)
   @IsNumber()
   position: number;
 
@@ -49,6 +54,7 @@ export class CreateMatchPlayerDataDto {
   photoSnaps?: boolean;
 
   @IsOptional()
+  @Type(() => Number)
   @IsNumber()
   microChlWon?: number;
 
@@ -57,39 +63,46 @@ export class CreateMatchPlayerDataDto {
   finished: boolean;
 
   @IsNotEmpty()
+  @Type(() => Number)
   @IsNumber()
-  finish_time_ms: number;
+  finishTimeSec: number;
 
   @IsOptional()
-  @IsNotEmpty()
+  @Type(() => Number)
   @IsEnum(DoNotFinishReason)
-  dnf_reason?: number;
+  dnfReason?: number;
 
   @IsNotEmpty()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   xp: number;
 
   @IsNotEmpty()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   coins: number;
 
   @IsNotEmpty()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
-  drift_score: number;
+  driftScore: number;
 
   @IsNotEmpty()
+  @Type(() => Number)
   @IsNumber()
-  top_speed: number;
+  topSpeed: number;
 
   @IsNotEmpty()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
-  nitro_usage: number;
+  nitroUsage: number;
 
   @IsNotEmpty()
+  @Type(() => Number)
   @IsNumber()
   @Min(0)
   crashes: number;

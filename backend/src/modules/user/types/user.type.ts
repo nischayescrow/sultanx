@@ -1,42 +1,79 @@
 import {
-  AuthType,
-  PlayerRank,
+  DevicePlatform,
+  PlayerRankNo,
+  User,
   UserAccStatus,
   UserLiveStatus,
 } from '../schemas/user.schema';
 
-export interface UserDocType {
+export interface UserFullDoc {
   id: string;
-  first_name: string;
-  last_name: string;
-  auth_type?: AuthType;
-  auth_id: string;
-  auth_id_verified?: boolean;
-  password?: string;
-  picture?: string;
-  avatar_id?: number;
-  totalCoins?: number;
-  totalTickets?: number;
-  totalXp?: number;
-  totalDriftScore?: number;
-  rank?: PlayerRank;
-  level?: number;
-  acc_status?: UserAccStatus;
-  live_status?: UserLiveStatus;
-  tutorial_progress?: number;
-  createdAt?: Date;
-  updatedAt?: Date;
+  fcmToken: string | null;
+  firstName: string | null;
+  lastName: string | null;
+  picture: string | null;
+  avatarId: number;
+  liveStatus: UserLiveStatus;
+  accStatus: UserAccStatus;
+  primaryPlatform: DevicePlatform | null;
+  totalCoins: number;
+  totalTickets: number;
+  totalXp: number;
+  totalDriftScore: number;
+  rank: PlayerRankNo;
+  rankText: string;
+  level: number;
+  levelTarget: number;
+  tutorialProgress: number;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
-export interface SearchUserDocType {
+export interface UserDoc {
   id: string;
-  first_name: string;
-  last_name: string;
-  auth_type?: AuthType;
-  auth_id: string;
-  auth_id_verified: boolean;
-  picture: string;
-  avatar_id: number;
-  acc_status: UserAccStatus;
-  live_status: UserLiveStatus;
+  firstName: string | null;
+  lastName: string | null;
+  picture: string | null;
+  avatarId: number;
+  liveStatus: UserLiveStatus;
+  accStatus: UserAccStatus;
+  primaryPlatform: DevicePlatform | null;
+  totalCoins: number;
+  totalTickets: number;
+  totalXp: number;
+  totalDriftScore: number;
+  rank: PlayerRankNo;
+  rankText: string;
+  level: number;
+  tutorialProgress: number;
+  createdAt: Date;
 }
+
+export interface UserFindAllResType {
+  data: UserDoc[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export type UserPayload = Partial<
+  Pick<
+    User,
+    | 'fcmToken'
+    | 'firstName'
+    | 'lastName'
+    | 'picture'
+    | 'avatarId'
+    | 'liveStatus'
+    | 'accStatus'
+    | 'primaryPlatform'
+    | 'totalCoins'
+    | 'totalTickets'
+    | 'totalXp'
+    | 'totalDriftScore'
+    | 'rank'
+    | 'level'
+    | 'levelTarget'
+    | 'tutorialProgress'
+  >
+>;

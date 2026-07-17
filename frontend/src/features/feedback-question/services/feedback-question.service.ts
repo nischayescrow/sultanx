@@ -1,4 +1,3 @@
-import toast from "react-hot-toast";
 import api from "../../../lib/api";
 import type {
   AddQuestionSchemaType,
@@ -10,83 +9,36 @@ export const searchQuestions = async (
   limit: number,
   page: number,
 ) => {
-  try {
-    const searchLevelRes = await api.get(
-      `/admin/feedback-question/search?text=${text}&limit=${limit}&page=${page}`,
-    );
+  const searchRes = await api.get(
+    `/admin/feedback-question/search?text=${text}&limit=${limit}&page=${page}`,
+  );
 
-    return searchLevelRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return searchRes;
 };
 
-export const fetchQuestionById = async (mode_id: string) => {
-  try {
-    const fetchLevelRes = await api.get(
-      `/admin/feedback-question/find/${mode_id}?all=true`,
-    );
+export const fetchQuestionById = async (id: string) => {
+  const fetchRes = await api.get(`/admin/feedback-question/find/${id}`);
 
-    return fetchLevelRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return fetchRes;
 };
 
 export const addQuestion = async (data: AddQuestionSchemaType) => {
-  try {
-    const addRes = await api.post(`/admin/feedback-question/create`, data);
+  const addRes = await api.post(`/admin/feedback-question/create`, data);
 
-    return addRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return addRes;
 };
 
 export const editQuestion = async (
-  level_id: string,
+  id: string,
   data: EditQuestionSchemaType,
 ) => {
-  try {
-    const editLevelRes = await api.patch(
-      `/admin/feedback-question/update/${level_id}`,
-      data,
-    );
+  const editRes = await api.patch(`/admin/feedback-question/update/${id}`, data);
 
-    return editLevelRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return editRes;
 };
 
-export const deleteQuestion = async (level_id: string) => {
-  try {
-    const deleteRes = await api.delete(
-      `/admin/feedback-question/delete/${level_id}`,
-    );
+export const deleteQuestion = async (id: string) => {
+  const deleteRes = await api.delete(`/admin/feedback-question/delete/${id}`);
 
-    return deleteRes;
-  } catch (error: any) {
-    console.log(error.status, error.response ? error.response.status : error);
-
-    if (error.status !== 401 || error.response.status !== 401) {
-      toast.error(error.response ? error.response.data.message : error.message);
-    }
-  }
+  return deleteRes;
 };

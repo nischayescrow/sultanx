@@ -5,7 +5,6 @@ import { LocalizedText } from '../../localization/schema/localizedText.schema';
 export enum GameModeStatus {
   NOTACTIVE = 0,
   ACTIVE = 1,
-  DELETED = 2,
 }
 
 @Schema({

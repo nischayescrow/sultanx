@@ -4,7 +4,10 @@ import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
 import { useEffect, useRef, useState } from "react";
 import BlockLoader from "../components/common/loader/BlockLoader";
-import type { ClientConfigDoc } from "../features/client-config/client-config.type";
+import type {
+  ClientConfigDoc,
+  ClientConfigFullDoc,
+} from "../features/client-config/client-config.type";
 import ActionButtons from "../components/ui/ActionButtons";
 import {
   addConfig,
@@ -41,7 +44,13 @@ const ClientConfig = () => {
     page: 0,
     pageSize: 5,
   });
-  const [configs, setConfig] = useState<ClientConfigDoc[]>([]);
+  const [configs, setConfig] = useState<
+    (ClientConfigDoc & {
+      currentStatus: boolean;
+      upcomingStatus: boolean;
+      message: string;
+    })[]
+  >([]);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
@@ -52,7 +61,9 @@ const ClientConfig = () => {
     actionType: null,
     id: null,
   });
-  const [fetchedDoc, setFetchedDoc] = useState<ClientConfigDoc | null>(null);
+  const [fetchedDoc, setFetchedDoc] = useState<ClientConfigFullDoc | null>(
+    null,
+  );
 
   const columns: GridColDef[] = [
     {
@@ -92,7 +103,7 @@ const ClientConfig = () => {
     },
     {
       field: "currentStatus",
-      headerName: "Current Status",
+      headerName: "Under Maintenance",
       type: "boolean",
       width: 180,
       headerAlign: "center",
@@ -111,9 +122,9 @@ const ClientConfig = () => {
     },
     {
       field: "upcomingStatus",
-      headerName: "Upcoming Status",
+      headerName: "Upcoming Under Maintenance",
       type: "boolean",
-      width: 180,
+      width: 250,
       headerAlign: "center",
       align: "center",
       renderCell: ({ value }) => (
@@ -150,39 +161,41 @@ const ClientConfig = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchAllConfig = async (txt: string) => {
     setLoading(true);
-    const getAllConfigRes = await searchConfig(
-      txt,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    try {
+      const getAllConfigRes = await searchConfig(
+        txt,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
 
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-
-    console.log("getAllConfigRes: ", getAllConfigRes);
-
-    if (getAllConfigRes) {
-      const fetchedModes: ClientConfigDoc[] = getAllConfigRes.data.data.map(
-        (cnf: ClientConfigDoc) => {
-          return {
-            id: cnf.id,
-            clientBuildVersion: cnf.clientBuildVersion,
-            updateRequired: cnf.updateRequired,
-            underMaintenance: cnf.underMaintenance,
-            currentStatus: cnf.underMaintenance.currentStatus,
-            upcomingStatus: cnf.underMaintenance.upcomingStatus,
-            message: cnf.underMaintenance.message,
-          };
-        },
+      const fetchedModes = getAllConfigRes.data.data.map(
+        (cnf: ClientConfigDoc) => ({
+          id: cnf.id,
+          clientBuildVersion: cnf.clientBuildVersion,
+          updateRequired: cnf.updateRequired,
+          underMaintenance: cnf.underMaintenance,
+          currentStatus: cnf.underMaintenance.currentStatus,
+          upcomingStatus: cnf.underMaintenance.upcomingStatus,
+          message: cnf.underMaintenance.message,
+          createdAt: cnf.createdAt,
+          updatedAt: cnf.updatedAt,
+        }),
       );
       setTotalConfigs(getAllConfigRes.data.total);
       setConfig(fetchedModes);
-    } else {
+    } catch (error: any) {
       setConfig([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -228,20 +241,25 @@ const ClientConfig = () => {
   };
 
   const handleAddConfig = async (data: AddConfigSchemaType) => {
-    console.log(data);
     setAdding(true);
-    const addLevelRes = await addConfig(data);
-    setTimeout(() => {
-      setAdding(false);
-
-      console.log(addLevelRes);
-
-      if (addLevelRes && addLevelRes.status === 201) {
+    try {
+      const addLevelRes = await addConfig(data);
+      if (addLevelRes.status === 201) {
         toast.success(addLevelRes.data.message);
         handleConfigSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setAdding(false);
+      }, 300);
+    }
   };
 
   // <==================== Edit Mode ====================>
@@ -263,14 +281,12 @@ const ClientConfig = () => {
   });
 
   const openEditDialog = async (config_id: string) => {
+    setFetchingLevel(true);
     try {
-      console.log("config_id: ", config_id);
-      setFetchingLevel(true);
       if (config_id) {
         const fetchConfig = await fetchConfigById(config_id);
 
-        console.log("fetchConfig: ", fetchConfig);
-        if (fetchConfig && fetchConfig.data.data) {
+        if (fetchConfig?.data?.data) {
           setFetchedDoc(fetchConfig.data.data);
           editConfigSetVal(
             "clientBuildVersion",
@@ -278,7 +294,7 @@ const ClientConfig = () => {
           );
           editConfigSetVal(
             "updateRequired",
-            fetchConfig.data.data.updateRequired === 1 ? true : false,
+            fetchConfig.data.data.updateRequired === 1,
           );
           editConfigSetVal(
             "currentStatus",
@@ -295,9 +311,7 @@ const ClientConfig = () => {
         }
       }
     } catch (error: any) {
-      console.log(error.status, error.response ? error.response.status : error);
-
-      if (error.status !== 401 || error.response.status !== 401) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
         toast.error(
           error.response ? error.response.data.message : error.message,
         );
@@ -320,43 +334,51 @@ const ClientConfig = () => {
 
   const handleSaveConfig = async (data: EditConfigSchemaType) => {
     if (!editDialog.id) {
-      toast.error("Config id do not found!");
-      throw new Error("Config id do not found!");
+      toast.error("Config id not found!");
+      return;
     }
 
-    data = { ...data };
-
-    console.log(data);
     setAdding(true);
-    const editLevelRes = await editConfig(editDialog.id, data);
-    setAdding(false);
-
-    console.log(editLevelRes);
-
-    if (editLevelRes && editLevelRes.status === 200) {
-      toast.success(editLevelRes.data.message);
-      handleConfigSearch(searchText);
-      closeEditDialog();
+    try {
+      const editLevelRes = await editConfig(editDialog.id, data);
+      if (editLevelRes.status === 200) {
+        toast.success(editLevelRes.data.message);
+        handleConfigSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
-  // <==================== Delete user ====================>
   const handleDeleteConfig = async () => {
     if (!editDialog.id) {
-      toast.error("COnfig id do not found!");
-      throw new Error("COnfig id do not found!");
+      toast.error("Config id not found!");
+      return;
     }
 
     setAdding(true);
-    const delLevelRes = await deleteConfig(editDialog.id);
-    setAdding(false);
-
-    console.log(delLevelRes);
-
-    if (delLevelRes && delLevelRes.status === 200) {
-      toast.success(delLevelRes.data.message);
-      handleConfigSearch(searchText);
-      closeEditDialog();
+    try {
+      const delLevelRes = await deleteConfig(editDialog.id);
+      if (delLevelRes.status === 200) {
+        toast.success(delLevelRes.data.message);
+        handleConfigSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 

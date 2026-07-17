@@ -1,17 +1,19 @@
-import { Module } from '@nestjs/common';
-import { DailyRewardService } from './daily-reward.service';
-import { DailyRewardController } from './daily-reward.controller';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { GameDataModule } from '../game-data/game-data.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
+import { UserModule } from '../user/user.module';
+import { DailyRewardController } from './daily-reward.controller';
+import { DailyRewardService } from './daily-reward.service';
+import { DailyRewardRepository } from './repositories/daily-reward.repository';
+import { RewardProgressRepository } from './repositories/reward-progress.repository';
+import { RewardProgressService } from './reward-progress.service';
 import { DailyReward, DailyRewardSchema } from './schemas/daily-reward.schema';
 import {
   RewardProgress,
   RewardProgressSchema,
-} from './schemas/reward-progress.schema copy';
-import { DailyRewardRepository } from './repository/daily-reward.repository';
-import { RewardProgressRepository } from './repository/reward-progress.repository copy';
-import { RewardProgressService } from './reward-progress.service';
-import { RewardModule } from '../reward/reward.module';
-import { LocalizationModule } from '../localization/localization.module';
+} from './schemas/reward-progress.schema';
 
 @Module({
   imports: [
@@ -19,8 +21,10 @@ import { LocalizationModule } from '../localization/localization.module';
       { name: DailyReward.name, schema: DailyRewardSchema },
       { name: RewardProgress.name, schema: RewardProgressSchema },
     ]),
-    RewardModule,
-    LocalizationModule
+    GameDataModule,
+    LocalizationModule,
+    RedisModule,
+    forwardRef(() => UserModule),
   ],
   controllers: [DailyRewardController],
   providers: [

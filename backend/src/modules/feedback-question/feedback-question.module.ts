@@ -6,7 +6,7 @@ import {
   FeedbackQuestion,
   FeedbackQuestionSchema,
 } from './schemas/feedbackQue.schema';
-import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
+import { FeedbackQuestionRepository } from './repositories/feedback-question.repository';
 import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
 
@@ -16,10 +16,10 @@ import { RedisModule } from '../redis/redis.module';
       { name: FeedbackQuestion.name, schema: FeedbackQuestionSchema },
     ]),
     LocalizationModule,
-    RedisModule
+    RedisModule,
   ],
   controllers: [FeedbackQuestionController],
-  providers: [FeedbackQuestionService, FeedbackQuetionRepository],
+  providers: [FeedbackQuestionService, FeedbackQuestionRepository],
   exports: [FeedbackQuestionService],
 })
 export class FeedbackQuestionModule {}

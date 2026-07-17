@@ -1,5 +1,4 @@
 import {
-  BadGatewayException,
   BadRequestException,
   Body,
   Controller,
@@ -12,10 +11,10 @@ import {
   Post,
   Query,
 } from '@nestjs/common';
+import { isObjectIdOrHexString } from 'mongoose';
 import { ClientConfigService } from './client-config.service';
 import { CreateClientConfigDto } from './dto/create-config.dto';
 import { UpdateClientConfigDto } from './dto/update-config.dto';
-import { isObjectIdOrHexString } from 'mongoose';
 
 @Controller('admin/client-config')
 export class ClientConfigController {
@@ -51,11 +50,11 @@ export class ClientConfigController {
   @HttpCode(HttpStatus.OK)
   findByBuildVersion(@Param('version') version: string) {
     if (version.trim().length <= 0) {
-      throw new BadGatewayException('Version is required!');
+      throw new BadRequestException('Version is required!');
     }
 
-    if (/^\d+$/.test(version.trim())) {
-      throw new BadGatewayException('Version must be number!');
+    if (!/^\d+$/.test(version.trim())) {
+      throw new BadRequestException('Version must be number!');
     }
 
     return this.clientConfigService.findByVersion(Number(version.trim()));

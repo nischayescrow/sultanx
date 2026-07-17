@@ -1,62 +1,37 @@
 import {
   Controller,
-  Get,
   Post,
   Body,
-  Patch,
   Param,
   Delete,
   HttpCode,
   HttpStatus,
-  UnauthorizedException,
-  Req,
 } from '@nestjs/common';
 import { GameSettingService } from './game-setting.service';
-import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
-import type { Request } from 'express';
 
-@Controller('game-setting')
+@Controller('admin/game-setting')
 export class GameSettingController {
   constructor(private readonly gameSettingService: GameSettingService) {}
 
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.gameSettingService.findById(id.trim());
-  }
-
-  @Get('user/:id')
-  @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string) {
-    return this.gameSettingService.findByUserId(id.trim());
-  }
-
-  @Post('create')
+  @Post('create/:userId')
   @HttpCode(HttpStatus.CREATED)
   create(
+    @Param('userId') userId: string,
     @Body() createGameSettingDto: CreateGameSettingDto,
-    @Req() req: Request,
   ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-
-    return this.gameSettingService.create(req.user.id, createGameSettingDto);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updateGameSettingDto: UpdateGameSettingDto,
-  ) {
-    return this.gameSettingService.updateById(id.trim(), updateGameSettingDto);
+    return this.gameSettingService.create(userId, createGameSettingDto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
   deleteById(@Param('id') id: string) {
     return this.gameSettingService.deleteById(id.trim());
+  }
+
+  @Delete('delete/user/:userId')
+  @HttpCode(HttpStatus.OK)
+  deleteByUserId(@Param('userId') userId: string) {
+    return this.gameSettingService.deleteByUserId(userId.trim());
   }
 }

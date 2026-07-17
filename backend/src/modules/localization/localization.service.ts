@@ -1,6 +1,6 @@
 import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Language } from '@/types/common.type';
 import { LocalizedText } from './schema/localizedText.schema';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { Credentials, Translator } from '@translated/lara';
 import { I18nService } from 'nestjs-i18n';
 
@@ -17,10 +17,6 @@ export class LocalizationService implements OnModuleInit {
     );
 
     this.lara = new Translator(credentials);
-  }
-
-  async translate(fieldName: LocalizedText, lang: Language) {
-    return fieldName[lang] ?? fieldName[process.env.DEFAULT_LANGUAGE!];
   }
 
   async translateText(text: string, lang: Language) {

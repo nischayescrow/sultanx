@@ -1,0 +1,161 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
+import { MongoEntity, MongoProjection } from '../../../types/common.type';
+import { removeUndefined } from '../../../utils/helperFunctions';
+import {
+  AssetData,
+  AssetDataDocument,
+  AssetType,
+} from '../schemas/assetData.schema';
+import { AssetDataPayload } from '../types/assetData.type';
+
+interface AssetDataListResult {
+  data: MongoEntity<AssetData>[];
+  total: number;
+}
+
+@Injectable()
+export class AssetDataRepository {
+  constructor(
+    @InjectModel(AssetData.name)
+    private readonly assetDataModel: Model<AssetDataDocument>,
+  ) {}
+
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid asset data id!');
+    }
+
+    const query = this.assetDataModel.findById(id);
+    if (projection) query.select(projection);
+
+    const asset = await query.lean();
+    if (!asset) throw new NotFoundException('Asset data not found!');
+
+    return asset;
+  }
+
+  async findByTypeAndId(
+    assetType: AssetType,
+    assetId: number,
+  ): Promise<MongoEntity<AssetData> | null> {
+    return this.assetDataModel.findOne({ assetType, assetId }).lean();
+  }
+
+  async findAll(
+    limit = 10,
+    page = 0,
+    all = false,
+  ): Promise<AssetDataListResult> {
+    const query = this.assetDataModel.find({});
+    if (!all) query.limit(limit).skip(page * limit);
+
+    const [data, total] = await Promise.all([
+      query.sort({ createdAt: -1 }).lean(),
+      this.assetDataModel.countDocuments({}),
+    ]);
+
+    return { data, total };
+  }
+
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<AssetDataListResult> {
+    const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const or: Record<string, unknown>[] = [
+      { 'assetName.en': { $regex: escapedText, $options: 'i' } },
+      { assetType: { $regex: escapedText, $options: 'i' } },
+    ];
+
+    if (isValidObjectId(text)) or.push({ _id: new Types.ObjectId(text) });
+    const numericText = Number(text);
+    if (Number.isInteger(numericText)) or.push({ assetId: numericText });
+
+    const filter = { $or: or };
+    const query = this.assetDataModel
+      .find(filter)
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .skip(page * limit);
+
+    const [data, total] = await Promise.all([
+      query.lean(),
+      this.assetDataModel.countDocuments(filter),
+    ]);
+
+    return { data, total };
+  }
+
+  async create(data: AssetDataPayload): Promise<AssetDataDocument> {
+    try {
+      return await new this.assetDataModel(data).save();
+    } catch (error: any) {
+      this.handleDuplicate(error);
+      throw error;
+    }
+  }
+
+  async update(
+    id: string,
+    data: Partial<AssetDataPayload>,
+  ): Promise<MongoEntity<AssetData>> {
+    try {
+      const update: Record<string, unknown> = {
+        $set: removeUndefined(data),
+      };
+      if (
+        data.assetType !== undefined &&
+        data.assetType !== AssetType.CURRENCY
+      ) {
+        update.$unset = { currencyType: 1 };
+      }
+
+      const asset = await this.assetDataModel
+        .findByIdAndUpdate(id, update, {
+          returnDocument: 'after',
+          runValidators: true,
+        })
+        .lean();
+
+      if (!asset) throw new NotFoundException('Asset data not found!');
+      return asset;
+    } catch (error: any) {
+      this.handleDuplicate(error);
+      throw error;
+    }
+  }
+
+  async deleteById(id: string): Promise<MongoEntity<AssetData>> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid asset data id!');
+    }
+
+    const asset = await this.assetDataModel.findByIdAndDelete(id).lean();
+    if (!asset) throw new NotFoundException('Asset data not found!');
+
+    return asset;
+  }
+
+  private handleDuplicate(error: unknown): void {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === 11000
+    ) {
+      throw new BadRequestException(
+        'An asset with this asset type and asset id already exists!',
+      );
+    }
+  }
+}

@@ -1,355 +1,211 @@
-import {
-  BadRequestException,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { FeedbackQuetionRepository } from './repository/feedbackQue.repository';
-import {
-  FeedbackQueDoc,
-  FeedbackQueLocalDoc,
-  FeedbackQuePayload,
-} from './types/feedbackQue.type';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Language } from '@/types/common.type';
+import { LocalizationService } from '../localization/localization.service';
+import { LocalizedTextType } from '../localization/types/localized.type';
+import { RedisService } from '../redis/redis.service';
+import { MongoEntity } from '@/types/common.type';
 import {
   CreateFeedbackQuestionDto,
   UpdateFeedbackQuestionDto,
-} from './dto/createFeedbackQue.dto';
-import { FeedbackQuestionDocument } from './schemas/feedbackQue.schema';
-import { LocalizationService } from '../localization/localization.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
-import { LocalizedTextType } from '../localization/types/localized.type';
-import { FeedbackDocType } from '../feedback/types/feedback.type';
-import { RedisService } from '../redis/redis.service';
+} from './dto/create-feedback-question.dto';
+import { FeedbackQuestionRepository } from './repositories/feedback-question.repository';
+import { FeedbackQuestion } from './schemas/feedbackQue.schema';
+import {
+  FeedbackQuestionDoc,
+  FeedbackQuestionFindAllResType,
+  FeedbackQuestionFullDoc,
+  FeedbackQuestionPayload,
+} from './types/feedback-question.type';
 
 @Injectable()
 export class FeedbackQuestionService {
   constructor(
-    private readonly feedbackQuestionRepo: FeedbackQuetionRepository,
+    private readonly feedbackQuestionRepo: FeedbackQuestionRepository,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string) {
-    try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `feedbackQueData:${id}`,
-      );
+  async findById(id: string): Promise<{ data: FeedbackQuestionFullDoc }> {
+    const questionId = id.trim();
+    let question: MongoEntity<FeedbackQuestion> | null = null;
+    const cached = await this.redisService.get(`feedbackQueData:${questionId}`);
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: FeedbackQueDoc = JSON.parse(getDataFromRedis);
-
-        return { data };
-      }
-
-      const findQuestion = await this.feedbackQuestionRepo.findById(id);
-
-      // console.log('findById', findConfig);
-
-      if (!findQuestion) {
-        throw new NotFoundException('Feedback Question do not found!');
-      }
-
-      const data: FeedbackQueDoc = {
-        id: findQuestion.id,
-        question: findQuestion.question,
-        question_type: findQuestion.question_type,
-        options: findQuestion.options,
-        isActive: findQuestion.isActive,
-        createdAt: findQuestion.createdAt,
-        updatedAt: findQuestion.updatedAt,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`feedbackQueData:${id}`, data);
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (cached) {
+      question = JSON.parse(cached) as MongoEntity<FeedbackQuestion>;
     }
+
+    if (!question) {
+      question = await this.feedbackQuestionRepo.findById(questionId);
+      await this.redisService.set(`feedbackQueData:${questionId}`, question);
+    }
+
+    return { data: this.toFullDocument(question) };
   }
 
-  // User side api
   async findAll(
-    limit: number = 10,
-    page: number = 0,
-    fulldoc: boolean = false,
-  ) {
-    try {
-      let findQuestion: { data: FeedbackQuestionDocument[]; total: number } = {
-        data: [],
-        total: 0,
-      };
+    limit = 10,
+    page = 0,
+    all = false,
+  ): Promise<FeedbackQuestionFindAllResType> {
+    const questions = await this.feedbackQuestionRepo.findAll(limit, page, all);
 
-      if (!fulldoc) {
-        findQuestion = await this.feedbackQuestionRepo.findAll(
-          limit,
-          page,
-          false,
-        );
-      } else {
-        findQuestion = await this.feedbackQuestionRepo.findAll(10, 1, true);
-      }
-
-      // console.log('findQuestion', findQuestion);
-
-      if (!findQuestion || findQuestion.total <= 0) {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      } else {
-        if (fulldoc) {
-          const data: FeedbackQueLocalDoc[] = findQuestion.data.map(
-            (que: FeedbackQueDoc) => {
-              const options: Record<string, string> = {};
-
-              const feedbackQueData: FeedbackQueLocalDoc = {
-                id: que.id,
-                question: que.question.en,
-                question_type: que.question_type,
-                isActive: que.isActive,
-                createdAt: que.createdAt,
-                updatedAt: que.updatedAt,
-              };
-
-              if (que.options) {
-                Object.entries(que.options).map(([key, val]) => {
-                  options[key] = val.en;
-                });
-
-                feedbackQueData.options = options;
-              }
-
-              return feedbackQueData;
-            },
-          );
-
-          return {
-            data,
-          };
-        } else {
-          const data: FeedbackQueLocalDoc[] = findQuestion.data.map((que) => {
-            const options: Record<string, string> = {};
-
-            Object.entries(que.options).map(([key, val]) => {
-              options[key] = val.en;
-            });
-
-            return {
-              id: que.id,
-              question: que.question.en,
-              question_type: que.question_type,
-              options,
-            };
-          });
-
-          return {
-            data,
-            total: findQuestion.total,
-            page,
-            limit,
-          };
-        }
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: questions.data.map((question) => this.toEnglishDocument(question)),
+      total: questions.total,
+      page,
+      limit,
+    };
   }
 
-  async search(text: string, limit: number = 10, page: number = 1) {
-    try {
-      const findQuestion = await this.feedbackQuestionRepo.search(
-        text,
-        limit,
-        page,
-      );
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<FeedbackQuestionFindAllResType> {
+    const questions = await this.feedbackQuestionRepo.search(
+      text.trim(),
+      limit,
+      page,
+    );
 
-      if (!findQuestion || findQuestion.total <= 0) {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      } else {
-        const data: FeedbackQueLocalDoc[] = findQuestion.data.map((que) => {
-          const options: Record<string, string> = {};
-
-          Object.entries(que.options).map(([key, val]) => {
-            options[key] = val.en;
-          });
-
-          return {
-            id: que.id,
-            question: que.question.en,
-            question_type: que.question_type,
-            options,
-            isActive: que.isActive,
-            createdAt: que.createdAt,
-            updatedAt: que.updatedAt,
-          };
-        });
-
-        return {
-          data,
-          total: findQuestion.total,
-          page,
-          limit,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: questions.data.map((question) => this.toEnglishDocument(question)),
+      total: questions.total,
+      page,
+      limit,
+    };
   }
 
-  async create(CreateFeedbackQuestionDto: CreateFeedbackQuestionDto) {
-    try {
-      const findQuestion = await this.feedbackQuestionRepo.findByQuestion(
-        CreateFeedbackQuestionDto.question,
-      );
+  async create(dto: CreateFeedbackQuestionDto) {
+    const questionText = dto.question.trim();
+    const duplicate =
+      await this.feedbackQuestionRepo.findByQuestion(questionText);
 
-      if (findQuestion) {
-        throw new BadRequestException('Question already exist!');
-      }
-
-      const payload: FeedbackQuePayload = {
-        isActive: CreateFeedbackQuestionDto.isActive ?? true,
-        question: {
-          en: CreateFeedbackQuestionDto.question,
-          ar: await this.localService.translateText(
-            CreateFeedbackQuestionDto.question,
-            Language.ARABIC,
-          ),
-        },
-        question_type: CreateFeedbackQuestionDto.question_type,
-        options: {},
-      };
-
-      if (CreateFeedbackQuestionDto.options) {
-        await Promise.all(
-          Object.entries(CreateFeedbackQuestionDto.options).map(
-            async ([key, value]) => {
-              payload.options[key] = {
-                en: value,
-                ar: await this.localService.translateText(
-                  value,
-                  Language.ARABIC,
-                ),
-              };
-            },
-          ),
-        );
-      }
-
-      await this.feedbackQuestionRepo.create(payload);
-
-      //remove data in redis
-      await this.redisService.del(`feedbackQueData:all`);
-
-      return {
-        message: 'Feedback Question created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (duplicate) {
+      throw new BadRequestException('Question already exist!');
     }
+
+    const payload: FeedbackQuestionPayload = {
+      isActive: dto.isActive ?? true,
+      question: await this.localize(questionText),
+      questionType: dto.questionType,
+      options: {},
+    };
+
+    if (dto.options) {
+      payload.options = await this.localizeOptions(dto.options);
+    }
+
+    await this.feedbackQuestionRepo.create(payload);
+    await this.invalidateCaches();
+
+    return { message: 'Feedback Question created successfully' };
   }
 
-  async updateById(
-    id: string,
-    updateFeedbackQuestionDto: UpdateFeedbackQuestionDto,
-  ) {
-    const payload: Partial<FeedbackQuePayload> = {};
+  async updateById(id: string, dto: UpdateFeedbackQuestionDto) {
+    const questionId = id.trim();
+    await this.feedbackQuestionRepo.findById(questionId);
+    const payload: Partial<FeedbackQuestionPayload> = {};
 
-    try {
-      const findQuestion = await this.findById(id);
+    if (dto.question !== undefined) {
+      const questionText = dto.question.trim();
+      const duplicate =
+        await this.feedbackQuestionRepo.findByQuestion(questionText);
 
-      if (updateFeedbackQuestionDto.question) {
-        const findDoc = await this.feedbackQuestionRepo.findByQuestion(
-          updateFeedbackQuestionDto.question,
-        );
-
-        if (findDoc && findDoc.id !== findQuestion.data.id) {
-          throw new BadRequestException('Feedback question already exist!');
-        }
-
-        payload.question = {
-          en: updateFeedbackQuestionDto.question,
-          ar: await this.localService.translateText(
-            updateFeedbackQuestionDto.question,
-            Language.ARABIC,
-          ),
-        };
+      if (duplicate && String(duplicate._id) !== questionId) {
+        throw new BadRequestException('Feedback question already exist!');
       }
 
-      if (updateFeedbackQuestionDto.question_type) {
-        payload.question_type = updateFeedbackQuestionDto.question_type;
-      }
-
-      if (updateFeedbackQuestionDto.isActive !== undefined) {
-        payload.isActive = updateFeedbackQuestionDto.isActive;
-      }
-
-      if (updateFeedbackQuestionDto.options) {
-        const Options: Record<number, LocalizedTextType> = {};
-
-        await Promise.all(
-          Object.entries(updateFeedbackQuestionDto.options).map(
-            async ([key, value]) => {
-              Options[key] = {
-                en: value,
-                ar: await this.localService.translateText(
-                  value,
-                  Language.ARABIC,
-                ),
-              };
-            },
-          ),
-        );
-
-        payload.options = Options;
-      }
-
-      await this.feedbackQuestionRepo.update(id, payload);
-
-      //remove data in redis
-      await this.redisService.del(`feedbackQueData:all`);
-      await this.redisService.del(`feedbackQueData:${findQuestion.data.id}`);
-
-      return {
-        message: 'Feedback question updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+      payload.question = await this.localize(questionText);
     }
+
+    if (dto.questionType !== undefined) {
+      payload.questionType = dto.questionType;
+    }
+
+    if (dto.isActive !== undefined) {
+      payload.isActive = dto.isActive;
+    }
+
+    if (dto.options !== undefined) {
+      payload.options = await this.localizeOptions(dto.options);
+    }
+
+    await this.feedbackQuestionRepo.update(questionId, payload);
+    await this.invalidateCaches(questionId);
+
+    return { message: 'Feedback question updated successfully' };
   }
 
   async deleteById(id: string) {
-    try {
-      const findQuestion = await this.findById(id);
+    const questionId = id.trim();
+    await this.feedbackQuestionRepo.deleteById(questionId);
+    await this.invalidateCaches(questionId);
 
-      await this.feedbackQuestionRepo.delete(id);
+    return { message: 'Feedback question deleted successfully' };
+  }
 
-      //remove data in redis
-      await this.redisService.del(`feedbackQueData:all`);
-      await this.redisService.del(`feedbackQueData:${findQuestion.data.id}`);
+  private toFullDocument(
+    question: MongoEntity<FeedbackQuestion>,
+  ): FeedbackQuestionFullDoc {
+    return {
+      id: String(question._id),
+      question: question.question,
+      questionType: question.questionType,
+      options: question.options ?? {},
+      isActive: question.isActive,
+      createdAt: question.createdAt,
+      updatedAt: question.updatedAt,
+    };
+  }
 
-      return {
-        message: 'Feedback question deleted successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+  private toEnglishDocument(
+    question: MongoEntity<FeedbackQuestion>,
+  ): FeedbackQuestionDoc {
+    const options: Record<number, string> = {};
+
+    if (question.options) {
+      Object.entries(question.options).forEach(([key, value]) => {
+        options[Number(key)] = value.en;
+      });
     }
+
+    return {
+      id: String(question._id),
+      question: question.question.en,
+      questionType: question.questionType,
+      options,
+      isActive: question.isActive,
+      createdAt: question.createdAt,
+      updatedAt: question.updatedAt,
+    };
+  }
+
+  private async localize(text: string): Promise<LocalizedTextType> {
+    return {
+      en: text,
+      ar: await this.localService.translateText(text, Language.ARABIC),
+    };
+  }
+
+  private async localizeOptions(
+    options: Record<number, string>,
+  ): Promise<Record<number, LocalizedTextType>> {
+    const localizedOptions: Record<number, LocalizedTextType> = {};
+
+    await Promise.all(
+      Object.entries(options).map(async ([key, value]) => {
+        localizedOptions[Number(key)] = await this.localize(value);
+      }),
+    );
+
+    return localizedOptions;
+  }
+
+  private async invalidateCaches(id?: string): Promise<void> {
+    await Promise.all([
+      id ? this.redisService.del(`feedbackQueData:${id}`) : Promise.resolve(),
+      this.redisService.delPattern('feedbackQueData:all:lang:*'),
+    ]);
   }
 }

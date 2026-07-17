@@ -17,9 +17,7 @@ import type { UserDoc } from "../features/user/user.type";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import { Controller, useForm } from "react-hook-form";
-
 import {
-  AuthType,
   SignUpSchema,
   type SignUpSchemaType,
 } from "../features/auth/schemas/auth.schema";
@@ -38,22 +36,11 @@ import {
   EditUserSchema,
   type EditUserSchemaType,
 } from "../features/user/schemas/user.schema";
-import Switch from "@mui/material/Switch";
-import { connectSocket, socket } from "../socket/socket";
-import { useSelector } from "react-redux";
-import type { RootState } from "../store/store";
 import { FaCircle } from "react-icons/fa";
 import { PaginationOption } from "../components/common/Constants";
 
 const Users = () => {
-  //redux state
-  const access_token = useSelector(
-    (state: RootState) => state.user.access_token,
-  );
-
-  // component state
   let debounceTimerRef = useRef<number | null>(null);
-  let liveStatusTimerRef: number | null = null;
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [fetchingUser, setFetchingUser] = useState(false);
@@ -76,9 +63,7 @@ const Users = () => {
     id: null,
   });
   const [passEye, setPassEye] = useState(true);
-  const [isConnected, setIsConnected] = useState(false);
 
-  // User MUI table columns
   const columns: GridColDef[] = [
     { field: "id", headerName: "Id", width: 210 },
     {
@@ -100,75 +85,61 @@ const Users = () => {
         </div>
       ),
     },
-
-    { field: "first_name", headerName: "First name", width: 130 },
-    { field: "last_name", headerName: "Last name", width: 130 },
+    { field: "firstName", headerName: "First name", width: 130 },
+    { field: "lastName", headerName: "Last name", width: 130 },
     {
-      field: "auth_id",
-      headerName: "Auth Id",
-      type: "string",
-      width: 200,
-    },
-    {
-      field: "auth_type",
-      headerName: "Auth Type",
-      width: 150,
-      headerAlign: "left",
-      align: "left",
-      renderCell: ({ value }) => (
-        <>
-          {value === AuthType.GOOGLE && <p className="">Google Signup</p>}
-          {value === AuthType.FACEBOOK && <p className="">Facebook Signup</p>}
-          {value === AuthType.EMAIL && <p className="">Email Signup</p>}
-        </>
-      ),
-    },
-    {
-      field: "auth_id_verified",
-      headerName: "Auth Id verified",
-      width: 130,
-      renderCell: ({ value }) => (
-        <>
-          {value && <p className="text-green-600 font-semibold">Verified</p>}
-          {!value && <p className="text-red-600 font-semibold">Not Verified</p>}
-        </>
-      ),
+      field: "avatarId",
+      headerName: "Avatar Id",
+      type: "number",
+      width: 100,
     },
     {
       field: "totalCoins",
       headerName: "Coins",
-      type: "string",
-      width: 150,
+      type: "number",
+      width: 100,
+    },
+    {
+      field: "totalTickets",
+      headerName: "Tickets",
+      type: "number",
+      width: 100,
     },
     {
       field: "totalXp",
       headerName: "XP",
-      type: "string",
-      width: 150,
+      type: "number",
+      width: 100,
     },
     {
       field: "totalDriftScore",
       headerName: "Drift Score",
-      type: "string",
-      width: 150,
+      type: "number",
+      width: 120,
     },
     {
       field: "rank",
       headerName: "Rank",
+      type: "number",
+      width: 70,
+    },
+    {
+      field: "rankText",
+      headerName: "Rank Text",
       type: "string",
-      width: 50,
+      width: 120,
     },
     {
       field: "level",
       headerName: "Level",
-      type: "string",
-      width: 50,
+      type: "number",
+      width: 70,
     },
     {
-      field: "live_status",
+      field: "liveStatus",
       headerName: "Live status",
       type: "number",
-      width: 130,
+      width: 150,
       align: "center",
       headerAlign: "center",
       renderCell: ({ value }) => (
@@ -179,21 +150,18 @@ const Users = () => {
               <span>Offline</span>
             </p>
           )}
-
           {value === 1 && (
             <p className="text-green-600 font-semibold flex justify-center items-center gap-1.5">
               <FaCircle className="w-3 h-3 text-sm text-green-600" />
               <span>Online</span>
             </p>
           )}
-
           {value === 2 && (
             <p className="text-blue-600 font-semibold flex justify-center items-center gap-1.5">
               <FaCircle className="w-3 h-3 text-sm text-blue-600" />
               <span>In Game</span>
             </p>
           )}
-
           {value === 3 && (
             <p className="text-orange-600 font-semibold flex justify-center items-center gap-1.5">
               <FaCircle className="w-3 h-3 text-sm text-orange-600" />
@@ -204,7 +172,7 @@ const Users = () => {
       ),
     },
     {
-      field: "acc_status",
+      field: "accStatus",
       headerName: "Account status",
       type: "number",
       width: 130,
@@ -212,11 +180,9 @@ const Users = () => {
       renderCell: ({ value }) => (
         <>
           {value === 0 && <p className="text-red-600 font-semibold">Blocked</p>}
-
           {value === 1 && (
             <p className="text-green-600 font-semibold">Active</p>
           )}
-
           {value === 2 && (
             <p className="text-orange-600 font-semibold">Deleted</p>
           )}
@@ -236,24 +202,27 @@ const Users = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchUser = async (text: string = "") => {
     setLoading(true);
-    const getAllUsersRes = await searchUsers(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-    console.log("getAllUsersRes: ", getAllUsersRes);
-
-    if (getAllUsersRes) {
+    try {
+      const getAllUsersRes = await searchUsers(
+        text,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
       setTotalUsers(getAllUsersRes.data.total);
       setUsers(getAllUsersRes.data.data);
-    } else {
+    } catch (error: any) {
       setUsers([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -265,103 +234,11 @@ const Users = () => {
     }, 500);
   };
 
-  const updateUsersStatus = (response: {
-    data: { user_id: string; live_status: number }[];
-  }) => {
-    // console.log("updateUsersStatus: ", response.data);
-
-    setUsers((prev) => {
-      let temp = [...prev];
-
-      for (let usr of temp) {
-        const usrStatus = response.data.filter((u) => u.user_id === usr.id);
-        if (usrStatus && usrStatus.length > 0) {
-          usr.live_status = usrStatus[0].live_status;
-        }
-      }
-
-      return temp;
-    });
-  };
-
-  useEffect(() => {
-    console.log("Socket try to connect....");
-    connectSocket(access_token as string);
-
-    function onConnect() {
-      console.log("Socket connected");
-      setIsConnected(true);
-    }
-    function onDisconnect() {
-      console.log("Socket disconnected");
-      setIsConnected(false);
-    }
-    function onConnError(err: any) {
-      console.log("Socket connection error: ", err);
-      setIsConnected(false);
-    }
-    function onReconnFailed(err: any) {
-      console.log("Socket re-connection error: ", err);
-      setIsConnected(false);
-    }
-
-    if (socket) {
-      socket.on("connect", onConnect);
-      socket.on("disconnect", onDisconnect);
-      socket.on("connect_error", onConnError);
-      socket.on("reconnect_failed", onReconnFailed);
-      socket.on("user:status:response", updateUsersStatus);
-    }
-
-    return () => {
-      if (socket) {
-        socket.off("connect", onConnect);
-        socket.off("disconnect", onDisconnect);
-        socket.off("connect_error", onConnError);
-        socket.off("reconnect_failed", onReconnFailed);
-        socket.off("user:status:response", updateUsersStatus);
-        socket.disconnect();
-      }
-
-      if (liveStatusTimerRef) {
-        clearInterval(liveStatusTimerRef);
-      }
-    };
-  }, []);
-
   useEffect(() => {
     handleUserSearch(searchText);
   }, [paginationModel, searchText]);
 
-  useEffect(() => {
-    if (liveStatusTimerRef) {
-      clearInterval(liveStatusTimerRef);
-    }
-
-    console.log("isConnected: ", isConnected);
-
-    if (users.length > 0 && isConnected) {
-      liveStatusTimerRef = setInterval(() => {
-        if (socket) {
-          const userIds = users.map((u) => u.id);
-          socket.emit("user:status", {
-            users: userIds,
-          });
-        } else {
-          console.log("Socket-Error: ", users.length, isConnected);
-        }
-      }, 5000);
-    }
-
-    return () => {
-      if (liveStatusTimerRef) {
-        clearInterval(liveStatusTimerRef);
-      }
-    };
-  }, [users, isConnected]);
-
-  // <==================== Add user ====================>
-  let {
+  const {
     control: addUserControl,
     handleSubmit: addUserSubmit,
     reset: addUserReset,
@@ -371,8 +248,7 @@ const Users = () => {
     defaultValues: {
       first_name: "",
       last_name: "",
-      auth_type: -1,
-      auth_id: "",
+      email: "",
       password: "",
     },
   });
@@ -393,24 +269,28 @@ const Users = () => {
   };
 
   const handleAddUser = async (data: SignUpSchemaType) => {
-    console.log(data);
     setAdding(true);
-    const addUserRes = await addUser(data);
-    setTimeout(() => {
-      setAdding(false);
-
-      console.log(addUserRes);
-
-      if (addUserRes && addUserRes.status === 201) {
+    try {
+      const addUserRes = await addUser(data);
+      if (addUserRes.status === 201) {
         toast.success(addUserRes.data.message);
         handleUserSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setAdding(false);
+      }, 300);
+    }
   };
 
-  // <==================== Edit user ====================>
-  let {
+  const {
     control: editUserControl,
     handleSubmit: editUserSubmit,
     reset: editUserReset,
@@ -419,36 +299,33 @@ const Users = () => {
   } = useForm<EditUserSchemaType>({
     resolver: zodResolver(EditUserSchema),
     defaultValues: {
-      first_name: "",
-      last_name: "",
-      auth_type: -1,
-      auth_id: "",
-      password: "",
-      acc_status: 0,
+      firstName: "",
+      lastName: "",
+      accStatus: 1,
     },
   });
 
-  const openEditDialog = async (user_id: string) => {
-    console.log("user_id: ", user_id);
+  const openEditDialog = async (userId: string) => {
     setFetchingUser(true);
-    if (user_id) {
-      const fetchUser = await fetchUserById(user_id);
-
-      console.log("fetchUser: ", fetchUser);
-      if (fetchUser && fetchUser.data) {
-        editUserSetVal("first_name", fetchUser.data.data.first_name);
-        editUserSetVal("last_name", fetchUser.data.data.last_name);
-        editUserSetVal("auth_id", fetchUser.data.data.auth_id);
-        editUserSetVal("auth_type", fetchUser.data.data.auth_type);
-        editUserSetVal("password", fetchUser.data.data.password);
-        editUserSetVal(
-          "auth_id_verified",
-          fetchUser.data.data.auth_id_verified,
-        );
-        editUserSetVal("acc_status", fetchUser.data.data.acc_status);
+    try {
+      if (userId) {
+        const fetchUser = await fetchUserById(userId);
+        if (fetchUser?.data?.data) {
+          const doc = fetchUser.data.data;
+          editUserSetVal("firstName", doc.firstName ?? "");
+          editUserSetVal("lastName", doc.lastName ?? "");
+          editUserSetVal("accStatus", doc.accStatus);
+        }
       }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setFetchingUser(false);
     }
-    setFetchingUser(false);
   };
 
   const closeEditDialog = () => {
@@ -462,43 +339,53 @@ const Users = () => {
     }
   };
 
-  const handleSaveUser = async (data: any) => {
+  const handleSaveUser = async (data: EditUserSchemaType) => {
     if (!editDialog.id) {
       toast.error("User id do not found!");
-      throw new Error("User id do not found!");
+      return;
     }
 
-    console.log(data);
     setAdding(true);
-    const editUserRes = await editUser(editDialog.id, data);
-    setAdding(false);
-
-    console.log(editUserRes);
-
-    if (editUserRes && editUserRes.status === 200) {
-      toast.success(editUserRes.data.message);
-      handleUserSearch(searchText);
-      closeEditDialog();
+    try {
+      const editUserRes = await editUser(editDialog.id, data);
+      if (editUserRes.status === 200) {
+        toast.success(editUserRes.data.message);
+        handleUserSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
-  // <==================== Delete user ====================>
   const handleDeleteUser = async () => {
     if (!editDialog.id) {
       toast.error("User id do not found!");
-      throw new Error("User id do not found!");
+      return;
     }
 
     setAdding(true);
-    const delUserRes = await deleteUser(editDialog.id);
-    setAdding(false);
-
-    console.log(delUserRes);
-
-    if (delUserRes && delUserRes.status === 200) {
-      toast.success(delUserRes.data.message);
-      handleUserSearch(searchText);
-      closeEditDialog();
+    try {
+      const delUserRes = await deleteUser(editDialog.id);
+      if (delUserRes.status === 200) {
+        toast.success(delUserRes.data.message);
+        handleUserSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -521,7 +408,6 @@ const Users = () => {
 
   return (
     <div className="flex-1 flex flex-col">
-      {/* header */}
       <div
         className="m-6 p-4 flex items-center justify-between mb-5 rounded-sm"
         style={{
@@ -558,9 +444,7 @@ const Users = () => {
         </div>
       </div>
 
-      {/* User Table */}
       <div className={`flex-1 flex flex-col px-6 pb-6`}>
-        {/* Search */}
         <div className="relative m-4 ms-0">
           <input
             type="text"
@@ -580,7 +464,6 @@ const Users = () => {
           </button>
         </div>
 
-        {/* User Data grid */}
         <div className="relative flex flex-1 border border-slate-200 rounded-sm">
           {loading ? (
             <BlockLoader />
@@ -612,13 +495,11 @@ const Users = () => {
         </div>
       </div>
 
-      {/* Add User dialog */}
       <MyDialog onClose={closeAddDialog} open={addDialog} headerText="Add User">
         <form
           className="w-lg p-7 bg-white rounded-sm shadow-md"
           onSubmit={addUserSubmit(handleAddUser)}
         >
-          {/* First name */}
           <div className="mb-3">
             <Controller
               name="first_name"
@@ -646,7 +527,6 @@ const Users = () => {
             />
           </div>
 
-          {/* Last name */}
           <div className="mb-3">
             <Controller
               name="last_name"
@@ -674,52 +554,17 @@ const Users = () => {
             />
           </div>
 
-          {/* Auth Type */}
           <div className="mb-3">
             <Controller
-              name="auth_type"
-              control={addUserControl}
-              render={({ field: { onChange, value, name } }) => (
-                <FormControl fullWidth size="small">
-                  <InputLabel id="auth-type-select-label">Auth Type</InputLabel>
-                  <Select
-                    name={name}
-                    labelId="auth-type-select-label"
-                    id="auth-type-select"
-                    value={value}
-                    label="Auth Type"
-                    onChange={onChange}
-                    disabled={adding}
-                  >
-                    <MenuItem value={-1}>None</MenuItem>
-                    <MenuItem value={AuthType.GOOGLE}>Google Signup</MenuItem>
-                    <MenuItem value={AuthType.FACEBOOK}>
-                      Facebook Signup
-                    </MenuItem>
-                    <MenuItem value={AuthType.EMAIL}>Email Signup</MenuItem>
-                  </Select>
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addUserError.auth_type
-                      ? addUserError.auth_type.message
-                      : ""}
-                  </p>
-                </FormControl>
-              )}
-            />
-          </div>
-
-          {/* Auth Id */}
-          <div className="mb-3">
-            <Controller
-              name="auth_id"
+              name="email"
               control={addUserControl}
               render={({ field: { onChange, value, name } }) => (
                 <>
                   <TextField
-                    type="text"
+                    type="email"
                     fullWidth
                     size="small"
-                    label="Auth Id"
+                    label="Email"
                     variant="outlined"
                     name={name}
                     value={value}
@@ -727,14 +572,13 @@ const Users = () => {
                     disabled={adding}
                   />
                   <p className="min-h-5 text-sm text-red-600">
-                    {addUserError.auth_id ? addUserError.auth_id.message : ""}
+                    {addUserError.email ? addUserError.email.message : ""}
                   </p>
                 </>
               )}
             />
           </div>
 
-          {/* Password */}
           <div className="mb-5">
             <Controller
               name="password"
@@ -818,7 +662,6 @@ const Users = () => {
         </form>
       </MyDialog>
 
-      {/* Edit User dialog */}
       <MyDialog
         onClose={closeEditDialog}
         open={editDialog.status && editDialog.actionType === "edit"}
@@ -831,10 +674,9 @@ const Users = () => {
             className="w-lg p-7 bg-white rounded-sm shadow-md"
             onSubmit={editUserSubmit(handleSaveUser)}
           >
-            {/* First name */}
             <div className="mb-3">
               <Controller
-                name="first_name"
+                name="firstName"
                 control={editUserControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -850,8 +692,8 @@ const Users = () => {
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.first_name
-                        ? editUserError.first_name.message
+                      {editUserError.firstName
+                        ? editUserError.firstName.message
                         : ""}
                     </p>
                   </>
@@ -859,10 +701,9 @@ const Users = () => {
               />
             </div>
 
-            {/* Last name */}
             <div className="mb-3">
               <Controller
-                name="last_name"
+                name="lastName"
                 control={editUserControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -878,8 +719,8 @@ const Users = () => {
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.last_name
-                        ? editUserError.last_name.message
+                      {editUserError.lastName
+                        ? editUserError.lastName.message
                         : ""}
                     </p>
                   </>
@@ -887,147 +728,9 @@ const Users = () => {
               />
             </div>
 
-            {/* Auth Type */}
             <div className="mb-3">
               <Controller
-                name="auth_type"
-                control={editUserControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <FormControl fullWidth size="small">
-                    <InputLabel id="auth-type-select-label">
-                      Auth Type
-                    </InputLabel>
-                    <Select
-                      name={name}
-                      labelId="auth-type-select-label"
-                      id="auth-type-select"
-                      value={value}
-                      label="Auth Type"
-                      onChange={onChange}
-                      disabled={adding}
-                    >
-                      <MenuItem value={-1}>None</MenuItem>
-                      <MenuItem value={AuthType.GOOGLE}>Google Signup</MenuItem>
-                      <MenuItem value={AuthType.FACEBOOK}>
-                        Facebook Signup
-                      </MenuItem>
-                      <MenuItem value={AuthType.EMAIL}>Email Signup</MenuItem>
-                    </Select>
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.auth_type
-                        ? editUserError.auth_type.message
-                        : ""}
-                    </p>
-                  </FormControl>
-                )}
-              />
-            </div>
-
-            {/* Auth Id */}
-            <div className="mb-3">
-              <Controller
-                name="auth_id"
-                control={editUserControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="text"
-                      fullWidth
-                      size="small"
-                      label="Auth Id"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addUserError.auth_id ? addUserError.auth_id.message : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Password */}
-            <div className="mb-2">
-              <Controller
-                name="password"
-                control={editUserControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      fullWidth
-                      size="small"
-                      label="Password"
-                      type={passEye ? "text" : "password"}
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                      autoComplete="new-password"
-                      slotProps={{
-                        input: {
-                          endAdornment: (
-                            <InputAdornment position="start">
-                              <button
-                                type="button"
-                                className="block p-2 text-xl text-black cursor-pointer disabled:text-[#e0e0e0]"
-                                onClick={handlePassEye}
-                                disabled={adding}
-                              >
-                                {passEye ? <IoEyeOff /> : <IoEye />}
-                              </button>
-                            </InputAdornment>
-                          ),
-                        },
-                      }}
-                      sx={{
-                        "& .MuiOutlinedInput-root": {
-                          paddingRight: 0,
-                        },
-                      }}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.password
-                        ? editUserError.password.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Auth id Verified */}
-            <div className="mb-5 flex items-center gap-3">
-              <p className="">Auth id verification:</p>
-              <Controller
-                name="auth_id_verified"
-                control={editUserControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <Switch
-                      checked={value ? true : false}
-                      name={name}
-                      onChange={onChange}
-                      slotProps={{ input: { "aria-label": "controlled" } }}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.auth_id_verified
-                        ? editUserError.auth_id_verified.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Account Status */}
-            <div className="mb-3">
-              <Controller
-                name="acc_status"
+                name="accStatus"
                 control={editUserControl}
                 render={({ field: { onChange, value, name } }) => (
                   <FormControl fullWidth size="small">
@@ -1054,8 +757,8 @@ const Users = () => {
                       </MenuItem>
                     </Select>
                     <p className="min-h-5 text-sm text-red-600">
-                      {editUserError.acc_status
-                        ? editUserError.acc_status.message
+                      {editUserError.accStatus
+                        ? editUserError.accStatus.message
                         : ""}
                     </p>
                   </FormControl>
@@ -1063,7 +766,6 @@ const Users = () => {
               />
             </div>
 
-            {/* Action buttons */}
             <div className="mb-7 flex gap-7">
               <Button
                 fullWidth
@@ -1101,7 +803,6 @@ const Users = () => {
         </div>
       </MyDialog>
 
-      {/* Delete confirmation */}
       <MyDialog
         onClose={closeEditDialog}
         open={editDialog.status && editDialog.actionType === "delete"}
@@ -1110,7 +811,6 @@ const Users = () => {
         <div className="w-lg p-7">
           <p className="mb-7 text-lg font-semibold">Are you sure?</p>
 
-          {/* Action buttons */}
           <div className=" flex gap-7">
             <Button
               fullWidth

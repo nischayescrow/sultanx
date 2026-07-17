@@ -1,14 +1,27 @@
-export interface PlayerLevelDoc {
+import type { LocalizedTextType } from "../../types/common.type";
+
+export interface CarDoc {
   id: string;
   name: string;
-  top_speed: number;
-  engine: number;
+  topSpeed: number;
   breaking: number;
   fuel: number;
-  locked: number;
-  unlocked_at_level: number;
-  price_in_key: number;
-  price_in_coin: number;
-  offer_percentage: number;
+  unlockedAtLevel: number;
+  assetId: number;
   status: number;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export interface CarFullDoc {
+  id: string;
+  name: LocalizedTextType;
+  topSpeed: number;
+  breaking: number;
+  fuel: number;
+  unlockedAtLevel: number;
+  assetId: number;
+  status: number;
+  createdAt?: Date;
+  updatedAt?: Date;
 }

@@ -30,17 +30,18 @@ export class MatchPlayerData {
     ref: 'User',
     required: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'MatchHistory',
     required: true,
+    index: true,
   })
-  match_id: Types.ObjectId;
+  matchId: Types.ObjectId;
 
   @Prop({ type: Number, enum: RoomType })
-  room_type: RoomType;
+  roomType: RoomType;
 
   @Prop({ type: Boolean, default: false })
   isPrivateRoom: boolean;
@@ -50,14 +51,14 @@ export class MatchPlayerData {
     required: true,
     default: false,
   })
-  is_master: boolean;
+  isMaster: boolean;
 
   @Prop({
     type: SchemaTypes.ObjectId,
-    // ref: 'User',
+    ref: 'Car',
     default: null,
   })
-  car_id: Types.ObjectId;
+  carId: Types.ObjectId;
 
   @Prop({
     type: Number,
@@ -97,7 +98,7 @@ export class MatchPlayerData {
     type: Number,
     required: true,
   })
-  finish_time_ms: number;
+  finishTimeSec: number;
 
   @Prop({
     type: Number,
@@ -105,7 +106,7 @@ export class MatchPlayerData {
     enum: DoNotFinishReason,
     default: DoNotFinishReason.NONE,
   })
-  dnf_reason: number;
+  dnfReason: number;
 
   @Prop({ type: Number, required: true, default: 0 })
   xp: number;
@@ -114,13 +115,13 @@ export class MatchPlayerData {
   coins: number;
 
   @Prop({ type: Number, required: true, default: 0 })
-  drift_score: number;
+  driftScore: number;
 
   @Prop({ type: Number, required: true, default: 0 })
-  top_speed: number;
+  topSpeed: number;
 
   @Prop({ type: Number, required: true, default: 0 })
-  nitro_usage: number;
+  nitroUsage: number;
 
   @Prop({ type: Number, required: true, default: 0 })
   crashes: number;
@@ -133,3 +134,6 @@ export type MatchPlayerDataDocument = HydratedDocument<MatchPlayerData>;
 
 export const MatchPlayerDataSchema =
   SchemaFactory.createForClass(MatchPlayerData);
+
+MatchPlayerDataSchema.index({ userId: 1, matchId: 1 });
+MatchPlayerDataSchema.index({ userId: 1, roomType: 1 });

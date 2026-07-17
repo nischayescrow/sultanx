@@ -1,20 +1,20 @@
 export interface UserDoc {
   id: string;
-  first_name: string;
-  last_name: string;
-  auth_type?: number;
-  auth_id: string;
-  auth_id_verified?: boolean;
-  password?: string;
-  picture?: string;
-  avatar_id?: number;
-  totalCoins?: number;
-  totalXp?: number;
-  totalDriftScore?: number;
-  rank?: number;
-  level?: number;
-  acc_status?: number;
-  live_status?: number;
+  firstName: string | null;
+  lastName: string | null;
+  picture: string | null;
+  avatarId: number;
+  liveStatus: number;
+  accStatus: number;
+  primaryPlatform?: number | null;
+  totalCoins: number;
+  totalTickets: number;
+  totalXp: number;
+  totalDriftScore: number;
+  rank: number;
+  rankText: string;
+  level: number;
+  tutorialProgress?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }

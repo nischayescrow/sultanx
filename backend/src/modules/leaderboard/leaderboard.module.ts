@@ -1,11 +1,14 @@
 import { forwardRef, Module } from '@nestjs/common';
-import { LeaderboardService } from './leaderboard.service';
-import { LeaderboardController } from './leaderboard.controller';
 import { MongooseModule } from '@nestjs/mongoose';
-import { Leaderboard, LeaderboardSchema } from './schemas/leaderboard.schema';
-import { UserModule } from '../user/user.module';
-import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { GamemodeModule } from '../gamemode/gamemode.module';
+import { UserModule } from '../user/user.module';
+import {
+  AdminLeaderboardController,
+  LeaderboardController,
+} from './leaderboard.controller';
+import { LeaderboardService } from './leaderboard.service';
+import { LeaderboardRepository } from './repositories/leaderboard.repository';
+import { Leaderboard, LeaderboardSchema } from './schemas/leaderboard.schema';
 
 @Module({
   imports: [
@@ -13,10 +16,10 @@ import { GamemodeModule } from '../gamemode/gamemode.module';
       { name: Leaderboard.name, schema: LeaderboardSchema },
     ]),
     forwardRef(() => UserModule),
-    GamemodeModule,
+    forwardRef(() => GamemodeModule),
   ],
-  controllers: [LeaderboardController],
+  controllers: [LeaderboardController, AdminLeaderboardController],
   providers: [LeaderboardService, LeaderboardRepository],
-  exports: [LeaderboardService],
+  exports: [LeaderboardService, LeaderboardRepository],
 })
 export class LeaderboardModule {}

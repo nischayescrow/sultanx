@@ -18,7 +18,7 @@ import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
 import { PaginationOption } from "../components/common/Constants";
-import { searchRewardDocs } from "../features/reward/services/reward.service";
+import { searchGameDataDocs } from "../features/game-data/services/game-data.service";
 import {
   addRank,
   deleteRank,
@@ -96,7 +96,7 @@ const PlayerRank = () => {
       width: 210,
     },
     {
-      field: "reward_id",
+      field: "rewardId",
       headerName: "Reward id",
       type: "string",
       headerAlign: "left",
@@ -104,7 +104,7 @@ const PlayerRank = () => {
       width: 210,
     },
     {
-      field: "reward_name",
+      field: "rewardName",
       headerName: "Reward Name",
       type: "string",
       headerAlign: "left",
@@ -141,7 +141,7 @@ const PlayerRank = () => {
     },
     {
       field: "status",
-      headerName: "Level status",
+      headerName: "Rank status",
       type: "number",
       width: 130,
       headerAlign: "center",
@@ -176,26 +176,28 @@ const PlayerRank = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchRank = async (text: string = "") => {
     setLoading(true);
-    const getAllRes = await searchRanks(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    try {
+      const getAllRes = await searchRanks(
+        text,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
 
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-
-    console.log("getAllRes: ", getAllRes);
-
-    if (getAllRes) {
       setTotalRanks(getAllRes.data.total);
       setRanks(getAllRes.data.data);
-    } else {
+    } catch (error: any) {
       setRanks([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -224,29 +226,31 @@ const PlayerRank = () => {
       rank: 0,
       xpToRank: 0,
       displayName: "",
-      reward_id: "",
+      rewardId: "",
     },
   });
 
-  const watchRewardInAddForm = addRankWatch("reward_id");
+  const watchRewardInAddForm = addRankWatch("rewardId");
 
-  const fetchReward = async (reward_id: string) => {
-    console.log("reward_id: ", reward_id);
+  const fetchReward = async (rewardId: string) => {
+    if (rewardId) {
+      try {
+        const fetchRewardRes = await searchGameDataDocs(rewardId, 10, 0);
 
-    if (reward_id) {
-      const fetchReward = await searchRewardDocs(reward_id, 10, 0);
-
-      if (fetchReward?.data.data[0]) {
-        setReward(
-          fetchReward?.data.data[0].item_name ??
-            fetchReward?.data.data[0].currency_name,
-        );
+        if (fetchRewardRes?.data.data[0]) {
+          setReward(fetchRewardRes.data.data[0].assetName ?? null);
+        } else {
+          setReward(null);
+        }
+      } catch {
+        setReward(null);
       }
+    } else {
+      setReward(null);
     }
   };
 
   useEffect(() => {
-    console.log(watchRewardInAddForm);
     fetchReward(watchRewardInAddForm);
   }, [watchRewardInAddForm]);
 
@@ -263,20 +267,26 @@ const PlayerRank = () => {
   };
 
   const handleAddRank = async (data: AddRankSchemaType) => {
-    console.log(data);
     setAdding(true);
-    const addLevelRes = await addRank(data);
-    setTimeout(() => {
-      setAdding(false);
-
-      console.log(addLevelRes);
+    try {
+      const addLevelRes = await addRank(data);
 
       if (addLevelRes && addLevelRes.status === 201) {
         toast.success(addLevelRes.data.message);
         handleSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setAdding(false);
+      }, 300);
+    }
   };
 
   // <==================== Edit Mode ====================>
@@ -293,34 +303,46 @@ const PlayerRank = () => {
       rank: 0,
       xpToRank: 0,
       displayName: "",
-      reward_id: "",
-      status: "",
+      rewardId: "",
+      status: 0,
     },
   });
 
-  const watchRewardInEditForm = editRankWatch("reward_id");
+  const watchRewardInEditForm = editRankWatch("rewardId");
 
-  const openEditDialog = async (rank_id: string) => {
-    console.log("rank_id: ", rank_id);
+  const openEditDialog = async (rankId: string) => {
     setFetching(true);
-    if (rank_id) {
-      const fetchRank = await fetchRankById(rank_id);
+    try {
+      if (rankId) {
+        const fetchRank = await fetchRankById(rankId);
 
-      console.log("fetchRank: ", fetchRank);
-      if (fetchRank && fetchRank.data.data) {
-        setFetchedDoc(fetchRank.data.data);
-        editRankSetVal("rank", fetchRank.data.data.rank);
-        editRankSetVal("xpToRank", fetchRank.data.data.xpToRank);
-        editRankSetVal("displayName", fetchRank.data.data.displayName.en);
-        editRankSetVal("reward_id", fetchRank.data.data.reward_id);
-        editRankSetVal("status", fetchRank.data.data.status);
+        if (fetchRank && fetchRank.data.data) {
+          const doc: PlayerRankFullDoc = fetchRank.data.data;
+          setFetchedDoc(doc);
+          editRankSetVal("rank", doc.rank);
+          editRankSetVal("xpToRank", doc.xpToRank);
+          editRankSetVal(
+            "displayName",
+            typeof doc.displayName === "string"
+              ? doc.displayName
+              : doc.displayName.en,
+          );
+          editRankSetVal("rewardId", String(doc.rewardId));
+          editRankSetVal("status", doc.status);
+        }
       }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setFetching(false);
     }
-    setFetching(false);
   };
 
   useEffect(() => {
-    console.log(watchRewardInEditForm);
     if (watchRewardInEditForm) fetchReward(watchRewardInEditForm);
   }, [watchRewardInEditForm]);
 
@@ -338,41 +360,53 @@ const PlayerRank = () => {
 
   const handleSaveRank = async (data: any) => {
     if (!editDialog.id) {
-      toast.error("Rank id do not found!");
-      throw new Error("Rank id do not found!");
+      toast.error("Rank id not found!");
+      return;
     }
 
-    console.log(data);
     setAdding(true);
-    const editRankRes = await editRank(editDialog.id, data);
-    setAdding(false);
+    try {
+      const editRankRes = await editRank(editDialog.id, data);
 
-    console.log(editRankRes);
-
-    if (editRankRes && editRankRes.status === 200) {
-      toast.success(editRankRes.data.message);
-      handleSearch(searchText);
-      closeEditDialog();
+      if (editRankRes && editRankRes.status === 200) {
+        toast.success(editRankRes.data.message);
+        handleSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
-  // <==================== Delete user ====================>
   const handleDeleteRank = async () => {
     if (!editDialog.id) {
-      toast.error("Rank id do not found!");
-      throw new Error("Rank id do not found!");
+      toast.error("Rank id not found!");
+      return;
     }
 
     setAdding(true);
-    const delRankRes = await deleteRank(editDialog.id);
-    setAdding(false);
+    try {
+      const delRankRes = await deleteRank(editDialog.id);
 
-    console.log(delRankRes);
-
-    if (delRankRes && delRankRes.status === 200) {
-      toast.success(delRankRes.data.message);
-      handleSearch(searchText);
-      closeEditDialog();
+      if (delRankRes && delRankRes.status === 200) {
+        toast.success(delRankRes.data.message);
+        handleSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -405,19 +439,6 @@ const PlayerRank = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <LuFilter />
-            <span>Filter</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
           <button
             type="button"
             className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
@@ -577,7 +598,7 @@ const PlayerRank = () => {
             {/* Reward Id */}
             <div className="mb-3">
               <Controller
-                name="reward_id"
+                name="rewardId"
                 control={addRankControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -585,7 +606,7 @@ const PlayerRank = () => {
                       type="text"
                       fullWidth
                       size="small"
-                      label="Reward Id"
+                      label="Reward Id (GameData)"
                       variant="outlined"
                       name={name}
                       value={value}
@@ -594,8 +615,8 @@ const PlayerRank = () => {
                     />
                     {reward && <p className="text-xs">{reward}</p>}
                     <p className="min-h-5 text-sm text-red-600">
-                      {addRankError.reward_id
-                        ? addRankError.reward_id.message
+                      {addRankError.rewardId
+                        ? addRankError.rewardId.message
                         : ""}
                     </p>
                   </>
@@ -741,7 +762,7 @@ const PlayerRank = () => {
               {/* Reward Id */}
               <div className="mb-3">
                 <Controller
-                  name="reward_id"
+                  name="rewardId"
                   control={editRankControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
@@ -749,7 +770,7 @@ const PlayerRank = () => {
                         type="text"
                         fullWidth
                         size="small"
-                        label="Reward Id"
+                        label="Reward Id (GameData)"
                         variant="outlined"
                         name={name}
                         value={value}
@@ -758,8 +779,8 @@ const PlayerRank = () => {
                       />
                       {reward && <p className="text-xs">{reward}</p>}
                       <p className="min-h-5 text-sm text-red-600">
-                        {editRankError.reward_id
-                          ? editRankError.reward_id.message
+                        {editRankError.rewardId
+                          ? editRankError.rewardId.message
                           : ""}
                       </p>
                     </>

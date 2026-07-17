@@ -298,15 +298,15 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Player Ranks</span>}
               </NavLink>
             </li>
-            {/* Rewards */}
+            {/* Game Data */}
             <li>
               <NavLink
-                to="/reward"
+                to="/game-data"
                 className={({ isActive }) =>
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
               >
-                <Tooltip title="Rewards" placement="right" arrow>
+                <Tooltip title="Game Data" placement="right" arrow>
                   <FaGift
                     className="text-xl min-w-5 min-h-5"
                     style={{
@@ -315,18 +315,18 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                     }}
                   />
                 </Tooltip>
-                {openSideBar && <span>Rewards</span>}
+                {openSideBar && <span>Game Data</span>}
               </NavLink>
             </li>
-            {/* Items */}
+            {/* Asset Data */}
             <li>
               <NavLink
-                to="/item"
+                to="/asset-data"
                 className={({ isActive }) =>
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
               >
-                <Tooltip title="Items" placement="right" arrow>
+                <Tooltip title="Asset Data" placement="right" arrow>
                   <FaGift
                     className="text-xl min-w-5 min-h-5"
                     style={{
@@ -335,7 +335,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                     }}
                   />
                 </Tooltip>
-                {openSideBar && <span>Items</span>}
+                {openSideBar && <span>Asset Data</span>}
               </NavLink>
             </li>
             {/* User Feedback */}
@@ -433,12 +433,15 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
               onClick={openUserMenu}
               className="h-full px-2 cursor-pointer flex items-center gap-2 text-sm"
             >
-              <Avatar alt="Admin photo" src="" sx={{ width: 30, height: 30 }} />
+              <Avatar
+                alt="Admin photo"
+                src={userData?.picture ?? undefined}
+                sx={{ width: 30, height: 30 }}
+              />
               <p className="font-semibold flex items-center gap-1">
                 <span className="capitalize">
-                  {userData?.first_name ?? "Admin"}
+                  {userData?.firstName ?? "Admin"}
                 </span>
-                {/* <span>{userData?.last_name ?? "Escrow"}</span> */}
               </p>
               <IoIosArrowDown className="" />
             </button>

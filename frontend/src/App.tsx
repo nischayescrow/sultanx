@@ -5,58 +5,106 @@ import Loader from "./components/common/loader/Loader";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "./store/store";
 import { useEffect, useState } from "react";
-import { logout, verifyUser } from "./features/auth/services/auth.service";
-import { AuthRoutes, ProtectedRoutes } from "./lib/constants/ProtectedRoutes";
+import {
+  refreshToken,
+  verifyUser,
+} from "./features/auth/services/auth.service";
+import {
+  isAuthRoute,
+  isProtectedRoute,
+} from "./lib/constants/ProtectedRoutes";
 import {
   startLoading,
   stopLoading,
 } from "./components/common/loader/loader.slice";
-import { removeUser } from "./features/user/user.slice";
+import {
+  mapAuthSessionUser,
+  removeUser,
+  setUser,
+} from "./features/user/user.slice";
 
 function App() {
   const isLoading = useSelector((state: RootState) => state.loader.isLoading);
+  const accessToken = useSelector((state: RootState) => state.user.access_token);
   const [isPageLoading, setPageLoading] = useState(true);
+  const [isAuthReady, setAuthReady] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
   const dispatch = useDispatch<AppDispatch>();
 
-  const verifyMe = async () => {
+  const onAuthPage = isAuthRoute(location.pathname);
+  const onProtectedPage = isProtectedRoute(location.pathname);
+
+  const restoreSession = async () => {
+    dispatch(startLoading());
+
     try {
-      dispatch(startLoading());
-      const verifyMeRes = await verifyUser();
-      dispatch(stopLoading());
-      // console.log(
-      //   "verifyMeRes: ",
-      //   verifyMeRes,
-      //   "location: ",
-      //   location.pathname,
-      // );
+      let authenticated = false;
 
-      if (!verifyMeRes && ProtectedRoutes.includes(location.pathname)) {
-        console.log("Navigate to login page!!");
-
-        dispatch(startLoading());
-        await logout();
-        setTimeout(() => dispatch(stopLoading()), 500);
-        // console.log("logoutRes: ", logoutRes);
-
-        dispatch(removeUser());
-        navigate("/", { replace: true });
+      if (accessToken) {
+        authenticated = await verifyUser();
       }
 
-      if (verifyMeRes && AuthRoutes.includes(location.pathname)) {
-        navigate("/dashboard");
+      if (!authenticated) {
+        const refreshRes = await refreshToken({ silent: true });
+
+        if (refreshRes && refreshRes.data?.access_token) {
+          dispatch(
+            setUser({
+              access_token: refreshRes.data.access_token,
+              data: mapAuthSessionUser(refreshRes.data.data),
+            }),
+          );
+          authenticated = true;
+        }
+      }
+
+      if (!authenticated) {
+        dispatch(removeUser());
+
+        if (onProtectedPage || !onAuthPage) {
+          navigate("/", { replace: true });
+        }
+      } else if (onAuthPage) {
+        navigate("/dashboard", { replace: true });
       }
     } catch (error) {
       console.log(error);
+      dispatch(removeUser());
+
+      if (onProtectedPage || !onAuthPage) {
+        navigate("/", { replace: true });
+      }
     } finally {
       dispatch(stopLoading());
+      setAuthReady(true);
     }
   };
 
   useEffect(() => {
-    (async () => await verifyMe())();
+    void restoreSession();
   }, []);
+
+  // Keep auth gate in sync on client-side navigations after the initial restore.
+  useEffect(() => {
+    if (!isAuthReady) return;
+
+    if (!accessToken && onProtectedPage) {
+      navigate("/", { replace: true });
+      return;
+    }
+
+    if (accessToken && onAuthPage) {
+      navigate("/dashboard", { replace: true });
+    }
+  }, [
+    isAuthReady,
+    accessToken,
+    onProtectedPage,
+    onAuthPage,
+    location.pathname,
+    navigate,
+  ]);
 
   useEffect(() => {
     setPageLoading(true);
@@ -67,14 +115,13 @@ function App() {
 
     return () => clearTimeout(delay);
   }, []);
+
   return (
     <div className="max-w-screen overflow-hidden min-h-screen max-h-screen flex flex-col">
-      {/* Loader */}
-      {(isLoading || isPageLoading) && <Loader />}
+      {(isLoading || isPageLoading || !isAuthReady) && <Loader />}
 
-      {/* Toaster */}
       <Toaster position="top-center" />
-      <Outlet />
+      {isAuthReady && <Outlet />}
     </div>
   );
 }

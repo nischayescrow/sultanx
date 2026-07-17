@@ -3,22 +3,20 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
-import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
-import { UserAccStatus } from './schemas/user.schema';
-import * as bcrypt from 'bcrypt';
-import { SearchUserDocType, UserDocType } from './types/user.type';
-import { UserRepository } from './repositories/user.repository';
-import Redis from 'ioredis';
 import { isObjectIdOrHexString } from 'mongoose';
-import { REDIS_CLIENT } from '../redis/redis.constant';
-import { LeaderboardService } from '../leaderboard/leaderboard.service';
-import { GameSettingService } from '../game-setting/game-setting.service';
-import { DefaultGameSetting } from '../game-setting/schemas/game-setting.schema';
+import { Language, MongoEntity } from '@/types/common.type';
+import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LeaderboardService } from '../leaderboard/leaderboard.service';
+import { PlayerRankService } from '../player-rank/player-rank.service';
 import { RedisService } from '../redis/redis.service';
+import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
+import { UserRepository } from './repositories/user.repository';
+import { User, UserAccStatus, UserLiveStatus } from './schemas/user.schema';
+import { UserDoc, UserFindAllResType, UserFullDoc } from './types/user.type';
 
 @Injectable()
 export class UserService {
@@ -30,315 +28,208 @@ export class UserService {
     private readonly leaderBoardService: LeaderboardService,
     @Inject(forwardRef(() => RewardProgressService))
     private readonly rewardProgressService: RewardProgressService,
+    @Inject(forwardRef(() => AchievementProgressService))
+    private readonly achievementProgressService: AchievementProgressService,
+    private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
   ) {}
 
-  async findById(id: string): Promise<{ data: UserDocType | null }> {
-    try {
-      // console.log('findUser-findById-Id:', id);
-      const isObjectId = isObjectIdOrHexString(id);
+  async findById(id: string): Promise<{ data: UserFullDoc }> {
+    const userId = id.trim();
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid user id!');
-      }
-
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(`userData:${id}`);
-
-      if (getDataFromRedis) {
-        const data: UserDocType = JSON.parse(getDataFromRedis);
-        console.log('From redis: ', data);
-
-        return { data };
-      }
-
-      const findUser = await this.userRepo.findById(id);
-
-      // console.log('findUser-findById', findUser);
-
-      if (!findUser) {
-        return { data: null };
-      }
-
-      let data: UserDocType = {
-        id: findUser.id,
-        first_name: findUser.first_name,
-        last_name: findUser.last_name,
-        auth_type: findUser.auth_type,
-        auth_id: findUser.auth_id,
-        auth_id_verified: findUser.auth_id_verified,
-        picture: findUser.picture,
-        avatar_id: findUser.avatar_id,
-        totalCoins: findUser.totalCoins,
-        totalTickets: findUser.totalTickets,
-        totalXp: findUser.totalXp,
-        totalDriftScore: findUser.totalDriftScore,
-        rank: findUser.rank,
-        level: findUser.level,
-        tutorial_progress: findUser.tutorial_progress,
-        acc_status: findUser.acc_status,
-        live_status: findUser.live_status,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`userData:${findUser.id}`, data);
-
-      return { data };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (!isObjectIdOrHexString(userId)) {
+      throw new BadRequestException('Invalid user id!');
     }
-  }
 
-  async findByAuthId(auth_id: string, pass: boolean = false) {
-    try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `userData:auth_id:${auth_id}`,
-      );
+    let user: MongoEntity<User> | null = null;
+    const cached = await this.redisService.get(
+      `userData:${userId}:full:lang:${Language.ENGLISH}`,
+    );
 
-      if (getDataFromRedis) {
-        const data: UserDocType = JSON.parse(getDataFromRedis);
-        console.log('From redis: ', data);
-
-        return { data };
-      }
-
-      const findUser = await this.userRepo.findByAuthId(auth_id);
-
-      if (!findUser) {
-        return { data: null };
-      }
-
-      // console.log('findUser', findUser);
-
-      let data: UserDocType = {
-        id: findUser.id,
-        first_name: findUser.first_name,
-        last_name: findUser.last_name,
-        auth_id: findUser.auth_id,
-        auth_id_verified: findUser.auth_id_verified,
-        picture: findUser.picture,
-        avatar_id: findUser.avatar_id,
-        totalCoins: findUser.totalCoins,
-        totalTickets: findUser.totalTickets,
-        totalXp: findUser.totalXp,
-        totalDriftScore: findUser.totalDriftScore,
-        rank: findUser.rank,
-        level: findUser.level,
-        tutorial_progress: findUser.tutorial_progress,
-        acc_status: findUser.acc_status,
-        live_status: findUser.live_status,
-      };
-
-      //Store user data in redis for 4 hr
-      await this.redisService.set(`userData:auth_id:${findUser.id}`, data);
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`userData:${findUser.id}`, {
-        ...data,
-        auth_type: findUser.auth_type,
-      });
-
-      if (pass) data.password = findUser.password;
-
-      return { data };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (cached) {
+      user = JSON.parse(cached) as MongoEntity<User> & { rankText?: string };
     }
-  }
 
-  async search(text: string, limit: number = 10, page: number = 1) {
-    try {
-      const findUsers = await this.userRepo.search(text, limit, page);
-
-      // console.log(findUsers);
-
-      if (!findUsers.users || findUsers.users.length <= 0) {
-        return { data: [], total: 0, page, limit };
-      }
-
-      const data: SearchUserDocType[] = findUsers.users.map((usr) => {
-        return {
-          id: usr.id,
-          first_name: usr.first_name,
-          last_name: usr.last_name,
-          auth_type: usr.auth_type,
-          auth_id: usr.auth_id,
-          auth_id_verified: usr.auth_id_verified,
-          picture: usr.picture,
-          avatar_id: usr.avatar_id,
-          totalCoins: usr.totalCoins,
-          totalTickets: usr.totalTickets,
-          totalXp: usr.totalXp,
-          totalDriftScore: usr.totalDriftScore,
-          rank: usr.rank,
-          level: usr.level,
-          acc_status: usr.acc_status,
-          live_status: usr.live_status,
-          createdAt: usr.createdAt,
-        };
-      });
-
-      return {
-        data,
-        total: findUsers.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (!user) {
+      user = await this.userRepo.findById(userId);
     }
-  }
 
-  async create(createUserDto: CreateUserDto) {
-    try {
-      const findUser = await this.findByAuthId(createUserDto.auth_id, true);
-
-      if (findUser.data) {
-        throw new BadRequestException('User already registered!');
-      }
-
-      if (createUserDto.password) {
-        createUserDto.password = await bcrypt.hash(createUserDto.password, 10);
-      }
-
-      createUserDto.acc_status = UserAccStatus.ACTIVE;
-
-      const created = await this.userRepo.create(createUserDto);
-
-      // console.log('Created-USer: ', created);
-
-      // create user default Game settings
-      await this.gameSettingService.create(created.id, DefaultGameSetting);
-
-      // create user default leaderboards
-      await this.leaderBoardService.createUserLeaderBoards(created.id);
-
-      // create user default daily-reward-progress
-      await this.rewardProgressService.create({ user_id: created.id });
-
-      return {
-        message: 'User created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async updateById(id: string, updateUserDto: UpdateUserDto) {
-    try {
-      await this.findById(id);
-
-      if (updateUserDto.password) {
-        updateUserDto.password = await bcrypt.hash(updateUserDto.password, 10);
-      }
-
-      // console.log('updateUserDto: ', updateUserDto);
-
-      const updated = await this.userRepo.update(id, updateUserDto);
-
-      if (!updated) {
-        throw new InternalServerErrorException(
-          'Error occured while updating user!',
-        );
-      }
-
-      const data: UserDocType = {
-        id: updated.id,
-        first_name: updated.first_name,
-        last_name: updated.last_name,
-        auth_id: updated.auth_id,
-        auth_id_verified: updated.auth_id_verified,
-        picture: updated.picture,
-        avatar_id: updated.avatar_id,
-        totalCoins: updated.totalCoins,
-        totalTickets: updated.totalTickets,
-        totalXp: updated.totalXp,
-        totalDriftScore: updated.totalDriftScore,
-        rank: updated.rank,
-        level: updated.level,
-        tutorial_progress: updated.tutorial_progress,
-        acc_status: updated.acc_status,
-        live_status: updated.live_status,
-      };
-
-      //remove data from redis
-      await this.redisService.del(`userData:${updated.id}`);
-      await this.redisService.del(`userData:auth_id:${updated.auth_id}`);
-
-      return {
-        message: 'User updated successfully',
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async deleteById(id: string) {
-    try {
-      // console.log('UpdateId: ', id);
-      const findUser = await this.findById(id);
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      await this.updateById(findUser.data.id, {
-        acc_status: UserAccStatus.DELETED,
-      });
-
-      return {
-        message: 'User deleted successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async getUserLiveStatus(user_id: string) {
-    const user = await this.findById(user_id);
-
-    if (!user || !user.data) {
+    if (!user) {
       throw new NotFoundException('User do not found!');
     }
 
-    const socket = await this.redisService.hget(
-      `sessions:${user.data.id}`,
-      'socket_id',
-    );
+    return { data: await this.toFullDocument(user) };
+  }
+
+  async findAll(
+    limit = 10,
+    page = 0,
+    all = false,
+  ): Promise<UserFindAllResType> {
+    const users = await this.userRepo.findAll(limit, page, all);
 
     return {
-      socket_id: socket,
-      live_status: user.data.live_status,
+      data: await Promise.all(
+        users.data.map((user) => this.toEnglishDocument(user)),
+      ),
+      total: users.total,
+      page,
+      limit,
     };
   }
 
-  async getUserFcmToken(id: string): Promise<string | null> {
-    try {
-      const isObjectId = isObjectIdOrHexString(id);
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<UserFindAllResType> {
+    const users = await this.userRepo.search(text.trim(), limit, page);
 
-      if (!isObjectId) {
-        throw new BadRequestException('Invalid user id!');
-      }
+    return {
+      data: await Promise.all(
+        users.data.map((user) => this.toEnglishDocument(user)),
+      ),
+      total: users.total,
+      page,
+      limit,
+    };
+  }
 
-      const findUser = await this.userRepo.findById(id);
+  async findAllIds(): Promise<string[]> {
+    const userIds = await this.userRepo.findAllIds();
+    return userIds.map((id) => String(id));
+  }
 
-      // console.log('findUser-findById', findUser);
+  async create(dto: CreateUserDto) {
+    const created = await this.userRepo.create({
+      ...dto,
+      accStatus: dto.accStatus ?? UserAccStatus.ACTIVE,
+    });
+    const userId = String(created._id);
 
-      if (!findUser) {
-        throw new NotFoundException('User do not found!');
-      }
-      return findUser.fcmToken;
-    } catch (error) {
-      console.log(error);
-      throw error;
+    await Promise.all([
+      this.gameSettingService.createDefaultForUser(userId),
+      this.leaderBoardService.createUserLeaderBoards(userId),
+      this.rewardProgressService.create({ userId }),
+      this.achievementProgressService.createUserAchievements(userId),
+    ]);
+
+    await this.invalidateCaches(userId);
+
+    return { message: 'User created successfully', userId };
+  }
+
+  async updateById(id: string, dto: UpdateUserDto) {
+    const userId = id.trim();
+    await this.userRepo.findById(userId);
+
+    const payload: UpdateUserDto = { ...dto };
+
+    if (
+      dto.accStatus !== undefined &&
+      dto.accStatus !== UserAccStatus.ACTIVE
+    ) {
+      payload.liveStatus = UserLiveStatus.OFFLINE;
+      await this.redisService.del(`sessions:${userId}`);
     }
+
+    const updated = await this.userRepo.update(userId, payload);
+    await this.invalidateCaches(userId);
+
+    return {
+      message: 'User updated successfully',
+      data: await this.toFullDocument(updated),
+    };
+  }
+
+  async deleteById(id: string) {
+    const userId = id.trim();
+    await this.findById(userId);
+
+    await this.updateById(userId, {
+      accStatus: UserAccStatus.DELETED,
+    });
+
+    return { message: 'User deleted successfully' };
+  }
+
+  async getUserFcmToken(id: string): Promise<string | null> {
+    if (!isObjectIdOrHexString(id)) {
+      throw new BadRequestException('Invalid user id!');
+    }
+
+    const user = await this.userRepo.findById(id, { fcmToken: 1 });
+
+    if (!user) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    return user.fcmToken ?? null;
+  }
+
+  private async toFullDocument(
+    user: MongoEntity<User> & { rankText?: string },
+  ): Promise<UserFullDoc> {
+    const rankText =
+      user.rankText ?? (await this.getRankText(user.rank, Language.ENGLISH));
+
+    return {
+      id: String(user._id),
+      fcmToken: user.fcmToken ?? null,
+      firstName: user.firstName ?? null,
+      lastName: user.lastName ?? null,
+      picture: user.picture ?? null,
+      avatarId: user.avatarId ?? 0,
+      liveStatus: user.liveStatus,
+      accStatus: user.accStatus,
+      primaryPlatform: user.primaryPlatform ?? null,
+      totalCoins: user.totalCoins ?? 0,
+      totalTickets: user.totalTickets ?? 0,
+      totalXp: user.totalXp ?? 0,
+      totalDriftScore: user.totalDriftScore ?? 0,
+      rank: user.rank,
+      rankText,
+      level: user.level ?? 1,
+      levelTarget: user.levelTarget ?? 0,
+      tutorialProgress: user.tutorialProgress ?? 0,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
+  }
+
+  private async toEnglishDocument(user: MongoEntity<User>): Promise<UserDoc> {
+    const rankText = await this.getRankText(user.rank, Language.ENGLISH);
+
+    return {
+      id: String(user._id),
+      firstName: user.firstName ?? null,
+      lastName: user.lastName ?? null,
+      picture: user.picture ?? null,
+      avatarId: user.avatarId ?? 0,
+      liveStatus: user.liveStatus,
+      accStatus: user.accStatus,
+      primaryPlatform: user.primaryPlatform ?? null,
+      totalCoins: user.totalCoins ?? 0,
+      totalTickets: user.totalTickets ?? 0,
+      totalXp: user.totalXp ?? 0,
+      totalDriftScore: user.totalDriftScore ?? 0,
+      rank: user.rank,
+      rankText,
+      level: user.level ?? 1,
+      tutorialProgress: user.tutorialProgress ?? 0,
+      createdAt: user.createdAt,
+    };
+  }
+
+  private async getRankText(rank: number, lang: Language): Promise<string> {
+    const playerRank = await this.playerRankService.findByRank(rank, lang);
+    return playerRank.displayName ?? '';
+  }
+
+  private async invalidateCaches(userId: string): Promise<void> {
+    await Promise.all([
+      this.redisService.delPattern(`userData:${userId}:*`),
+      this.redisService.delPattern(`userData:${userId}:full:*`),
+    ]);
   }
 }

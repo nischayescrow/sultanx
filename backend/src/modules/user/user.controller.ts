@@ -7,10 +7,8 @@ import {
   Param,
   Delete,
   Query,
-  Req,
   HttpCode,
   HttpStatus,
-  NotFoundException,
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
@@ -21,14 +19,18 @@ export class UserController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  async findById(@Param('id') id: string) {
-    const findUser = await this.userService.findById(id.trim());
+  findById(@Param('id') id: string) {
+    return this.userService.findById(id.trim());
+  }
 
-    if (!findUser || !findUser.data) {
-      throw new NotFoundException('User do not found!');
-    }
-
-    return findUser;
+  @Get('findAll')
+  @HttpCode(HttpStatus.OK)
+  findAll(
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+    @Query('all') all: boolean,
+  ) {
+    return this.userService.findAll(limit, page, all);
   }
 
   @Get('search')

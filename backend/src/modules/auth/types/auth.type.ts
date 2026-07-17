@@ -1,8 +1,8 @@
-import { UserDocType } from '@/modules/user/types/user.type';
+import { UserDoc } from '@/modules/user/types/user.type';
 
 export interface LoginUserRes {
   message: string;
-  data: UserDocType;
+  data: UserDoc;
   access_token: string;
   refresh_token: string;
 }
@@ -22,15 +22,13 @@ export enum SessionStatus {
 export interface SessionHash {
   session_id: string;
   user_id: string;
+  socket_id?: string;
+  socketStatus?: string;
   hashedToken: string;
   status: number;
-  createdAt: number;
-  lastSeen?: number;
-}
-
-export interface verifySessionRes {
-  session: SessionHash;
-  user: UserDocType;
+  createdAt: Date;
+  expiresAt: Date;
+  lastSeen?: Date | number;
 }
 
 export interface NewSessionResType {
@@ -38,3 +36,5 @@ export interface NewSessionResType {
   access_token: string;
   refresh_token: string;
 }
+
+export const REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;

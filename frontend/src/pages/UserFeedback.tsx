@@ -64,7 +64,7 @@ const UserFeedback = () => {
       width: 210,
     },
     {
-      field: "user_id",
+      field: "userId",
       headerName: "User Id",
       type: "string",
       headerAlign: "left",
@@ -72,7 +72,7 @@ const UserFeedback = () => {
       width: 210,
     },
     {
-      field: "user_name",
+      field: "userName",
       headerName: "User Name",
       type: "string",
       headerAlign: "left",
@@ -167,26 +167,27 @@ const UserFeedback = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchFeedback = async (text: string = "") => {
     setLoading(true);
-    const getRes = await searchFeedbacks(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
-
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-
-    console.log("getRes: ", getRes);
-
-    if (getRes) {
+    try {
+      const getRes = await searchFeedbacks(
+        text,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
       setTotalFB(getRes.data.total);
       setFeedbacks(getRes.data.data);
-    } else {
+    } catch (error: any) {
       setFeedbacks([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -254,31 +255,35 @@ const UserFeedback = () => {
   } = useForm({
     resolver: zodResolver(EditFeedbackSchema),
     defaultValues: {
-      user_id: "",
+      userId: "",
       rating: 0,
       description: "",
       questions: [],
     },
   });
 
-  const openEditDialog = async (feedback_id: string) => {
-    console.log("feedback_id: ", feedback_id);
+  const openEditDialog = async (feedbackId: string) => {
     setFetchingFB(true);
-
-    if (feedback_id) {
-      const fetchQuestion = await fetchFeedbackById(feedback_id);
-
-      console.log("fetchQuestion: ", fetchQuestion);
-
-      if (fetchQuestion && fetchQuestion.data.data) {
-        setFetchedDoc(fetchQuestion.data.data);
-        editSetVal("user_id", fetchQuestion.data.data.user_id);
-        editSetVal("rating", fetchQuestion.data.data.rating);
-        editSetVal("description", fetchQuestion.data.data.description);
-        editSetVal("questions", fetchQuestion.data.data.questions);
+    try {
+      if (feedbackId) {
+        const fetchQuestion = await fetchFeedbackById(feedbackId);
+        if (fetchQuestion?.data?.data) {
+          setFetchedDoc(fetchQuestion.data.data);
+          editSetVal("userId", fetchQuestion.data.data.userId);
+          editSetVal("rating", fetchQuestion.data.data.rating);
+          editSetVal("description", fetchQuestion.data.data.description);
+          editSetVal("questions", fetchQuestion.data.data.questions);
+        }
       }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setFetchingFB(false);
     }
-    setFetchingFB(false);
   };
 
   const closeEditDialog = () => {
@@ -295,55 +300,62 @@ const UserFeedback = () => {
   const handleSaveFeedback = async (data: EditFeedbackSchemaType) => {
     if (!editDialog.id) {
       toast.error("Feedback do not found!");
-      throw new Error("Feedback do not found!");
+      return;
     }
 
-    // console.log(data);
-
-    let playload: EditFeedbackPayload = {
+    const playload: EditFeedbackPayload = {
       rating: data.rating as number,
       description: data.description,
       questions: {},
     };
 
     if (data.questions && data.questions.length > 0) {
-      data.questions.map((q) => {
-        playload.questions[q.question_id] = q.answer;
+      data.questions.forEach((q) => {
+        playload.questions[q.questionId] = q.answer;
       });
     }
 
-    // console.log("edit-playload: ", playload);
-
     setAdding(true);
-    const editLevelRes = await editFeedback(editDialog.id, playload);
-    setAdding(false);
-
-    console.log(editLevelRes);
-
-    if (editLevelRes && editLevelRes.status === 200) {
-      toast.success(editLevelRes.data.message);
-      handleQueSearch(searchText);
-      closeEditDialog();
+    try {
+      const editLevelRes = await editFeedback(editDialog.id, playload);
+      if (editLevelRes.status === 200) {
+        toast.success(editLevelRes.data.message);
+        handleQueSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
-  // <==================== Delete user ====================>
   const handleDeleteFeedback = async () => {
     if (!editDialog.id) {
       toast.error("Feedback id do not found!");
-      throw new Error("Feedback id do not found!");
+      return;
     }
 
     setAdding(true);
-    const delLevelRes = await deleteFeedback(editDialog.id);
-    setAdding(false);
-
-    console.log(delLevelRes);
-
-    if (delLevelRes && delLevelRes.status === 200) {
-      toast.success(delLevelRes.data.message);
-      handleQueSearch(searchText);
-      closeEditDialog();
+    try {
+      const delLevelRes = await deleteFeedback(editDialog.id);
+      if (delLevelRes.status === 200) {
+        toast.success(delLevelRes.data.message);
+        handleQueSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -453,7 +465,7 @@ const UserFeedback = () => {
             {/* User Id */}
             <div className="mb-3">
               <Controller
-                name="user_id"
+                name="userId"
                 control={editControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -469,13 +481,13 @@ const UserFeedback = () => {
                       disabled={adding}
                     />
 
-                    {editError.user_id ? (
+                    {editError.userId ? (
                       <p className="min-h-5 text-sm text-red-600">
-                        {editError.user_id.message}
+                        {editError.userId.message}
                       </p>
                     ) : fetchedDoc ? (
                       <p className="min-h-5 text-sm text-blue-600 capitalize">
-                        User name: {fetchedDoc.user_name}
+                        User name: {fetchedDoc.userName}
                       </p>
                     ) : (
                       <p className="min-h-5 text-sm"></p>
@@ -532,7 +544,9 @@ const UserFeedback = () => {
                       disabled={adding}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {editError.user_id ? editError.user_id.message : ""}
+                      {editError.description
+                        ? editError.description.message
+                        : ""}
                     </p>
                   </>
                 )}

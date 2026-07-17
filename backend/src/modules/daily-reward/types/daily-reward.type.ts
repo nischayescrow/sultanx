@@ -1,87 +1,100 @@
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
-import { RewardDay } from '../schemas/daily-reward.schema';
+import { Types } from 'mongoose';
 
-export type RewardDayDoc = {
+export interface BumperRewardFullDoc {
+  bmpTitleText: LocalizedTextType;
+  bmpAmtText: LocalizedTextType;
+  bumperRewardIds: string[];
+}
+
+export interface RewardDayFullDoc {
   date: Date;
-  reward_id: string | null;
-};
+  rewardIds: string[];
+  rewardTitleText: LocalizedTextType;
+  rewardAmtText: LocalizedTextType;
+  bumperReward?: BumperRewardFullDoc;
+}
 
-export type RewardDoc = {
+export interface DailyRewardFullDoc {
   id: string;
   isActive: boolean;
   startDate: Date;
   endDate: Date;
-  displayName: string | null;
-  rewards: RewardDay[];
+  displayName: string;
+  rewards: RewardDayFullDoc[];
   createdAt: Date;
   updatedAt: Date;
-};
-
-export interface RewardProgressClaimState {
-  day1: boolean;
-  day2: boolean;
-  day3: boolean;
-  day4: boolean;
-  day5: boolean;
-  day6: boolean;
-  day7: boolean;
 }
 
-export type RewardProgressDoc = {
-  id: string;
-  user_id: string;
-  cycle_id: string;
-  claimState: RewardProgressClaimState;
-  currentDay: number;
-  lastClaimedAt: Date;
-  claimedToday: boolean;
-  createdAt?: Date;
-  updatedAt?: Date;
-};
-
-export interface BmpRewardPayloadType {
-  bmp_title_text: LocalizedTextType;
-  bmp_amt_text: LocalizedTextType;
-  bumper_reward_ids?: string[];
+export interface BumperRewardDoc {
+  bmpTitleText: string;
+  bmpAmtText: string;
+  bumperRewardIds: string[];
 }
 
-export interface RewardDayPayloadType {
+export interface RewardDayDoc {
   date: Date;
-  reward_ids: string[];
-  bumper_reward?: BmpRewardPayloadType;
-  reward_title_text: LocalizedTextType;
-  reward_amt_text: LocalizedTextType;
+  rewardIds: string[];
+  rewardTitleText: string;
+  rewardAmtText: string;
+  bumperReward?: BumperRewardDoc;
 }
 
-export interface CreateDailyRewardPayloadDto {
+export interface DailyRewardDoc {
+  id: string;
+  isActive: boolean;
+  startDate: Date;
+  endDate: Date;
+  displayName: string;
+  rewards: RewardDayDoc[];
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface DailyRewardFindAllResType {
+  data: DailyRewardDoc[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface BumperRewardPayload {
+  bmpTitleText: LocalizedTextType;
+  bmpAmtText: LocalizedTextType;
+  bumperRewardIds: Types.ObjectId[];
+}
+
+export interface RewardDayPayload {
+  date: Date;
+  rewardIds: Types.ObjectId[];
+  bumperReward?: BumperRewardPayload;
+  rewardTitleText: LocalizedTextType;
+  rewardAmtText: LocalizedTextType;
+}
+
+export interface DailyRewardPayload {
   isActive?: boolean;
   startDate: Date;
   endDate: Date;
   displayName: string;
-  rewards: RewardDayPayloadType[];
+  rewards: RewardDayPayload[];
 }
 
-export interface BmpRewardResType {
-  bmp_title_text: string;
-  bmp_amt_text: string;
-  bumper_reward_ids?: string[];
-}
-
-export interface RewardDayResType {
-  date: Date;
-  reward_ids: string[];
-  bumper_reward?: BmpRewardResType;
-  reward_title_text: string;
-  reward_amt_text: string;
-}
-
-export type DailRewardDocResType = {
+export interface RewardProgressDoc {
   id: string;
-  isActive: boolean;
-  startDate: Date;
-  endDate: Date;
-  displayName: string | null;
-  rewards: RewardDayResType[];
-  createdAt: Date;
-  updatedAt: Date;
-};
+  userId: string;
+  claimStateMask: number;
+  bumperRewardClaimed: boolean;
+  currentDay: number;
+  lastClaimedAt: Date | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export interface RewardProgressPayload {
+  userId: Types.ObjectId;
+  claimStateMask?: number;
+  bumperRewardClaimed?: boolean;
+  currentDay?: number;
+  lastClaimedAt?: Date | null;
+}

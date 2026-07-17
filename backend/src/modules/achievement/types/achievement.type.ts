@@ -1,28 +1,39 @@
 import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import { Types } from 'mongoose';
+import { AchievementStatus } from '../schemas/achievement.schema';
 
 export interface AchmFullDocType {
   id: string;
   name: LocalizedTextType;
-  game_mode?: Types.ObjectId | string | null;
+  gameMode: Types.ObjectId | string | null;
   requiredTask: LocalizedTextType;
   requiredAmount: number;
-  reward_id: Types.ObjectId | string;
-  reward_name?: string;
+  rewardId: Types.ObjectId | string;
+  rewardName?: LocalizedTextType;
   quantity?: number;
-  createdAt?: Date;
-  updatedAt?: Date;
+  status: AchievementStatus;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface AchmDocType {
   id: string;
   name: string;
-  game_mode?: Types.ObjectId | string | null;
+  gameMode: Types.ObjectId | string | null;
+  gameModeName?: string;
   requiredTask: string;
   requiredAmount: number;
-  reward_id: Types.ObjectId | string;
-  reward_name?: string;
+  rewardId: Types.ObjectId | string;
+  rewardName?: string;
   quantity?: number;
-  createdAt?: Date;
-  updatedAt?: Date;
+  status: AchievementStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface AchievementFindAllResType {
+  data: AchmDocType[];
+  total: number;
+  page: number;
+  limit: number;
 }

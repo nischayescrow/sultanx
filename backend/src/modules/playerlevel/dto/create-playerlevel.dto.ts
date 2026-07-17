@@ -1,34 +1,36 @@
+import { PartialType } from '@nestjs/mapped-types';
+import { Type } from 'class-transformer';
 import {
-  IsBoolean,
-  IsEmail,
   IsEnum,
+  IsInt,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
+  Min,
 } from 'class-validator';
 import { PlayerLevelStatus } from '../schemas/playerLevel.schema';
-import { Types } from 'mongoose';
-import { PartialType } from '@nestjs/mapped-types';
 
 export class CreatePlayerlevelDto {
-  @IsNotEmpty()
-  @IsNumber()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
   level: number;
 
-  @IsNotEmpty()
-  @IsNumber()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
   xpToLevel: number;
 
-  @IsNotEmpty()
   @IsString()
+  @IsNotEmpty()
   displayName: string;
 
-  @IsNotEmpty()
   @IsString()
-  reward_id: string;
+  @IsNotEmpty()
+  rewardId: string;
 
   @IsOptional()
+  @Type(() => Number)
   @IsEnum(PlayerLevelStatus)
   status?: PlayerLevelStatus;
 }

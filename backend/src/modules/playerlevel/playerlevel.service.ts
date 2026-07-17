@@ -1,255 +1,221 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { Types } from 'mongoose';
+import { Language, MongoEntity } from '../../types/common.type';
+import { GameDataService } from '../game-data/game-data.service';
+import { LocalizationService } from '../localization/localization.service';
+import { RedisService } from '../redis/redis.service';
 import {
   CreatePlayerlevelDto,
   UpdatePlayerlevelDto,
 } from './dto/create-playerlevel.dto';
-import { PlayerLevelStatus } from './schemas/playerLevel.schema';
-import { PlayerLevelRepository } from './repository/playerlevel.repository';
+import { PlayerLevelRepository } from './repositories/playerlevel.repository';
+import { PlayerLevel, PlayerLevelStatus } from './schemas/playerLevel.schema';
 import {
-  PlayerLevelDocType,
-  PlayerLevelFullDocType,
-  PlayerLevelPayloadType,
+  PlayerLevelDoc,
+  PlayerLevelFindAllResType,
+  PlayerLevelPayload,
+  PlayerLevelResDoc,
 } from './types/playerLevel.type';
-import { RewardService } from '../reward/reward.service';
-import { ItemService } from '../item/item.service';
-import { RedisService } from '../redis/redis.service';
-import { LocalizationService } from '../localization/localization.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
-import { Types } from 'mongoose';
 
 @Injectable()
 export class PlayerlevelService {
   constructor(
     private readonly playerLevelRepo: PlayerLevelRepository,
-    private readonly rewardService: RewardService,
-    private readonly itemService: ItemService,
+    private readonly gameDataService: GameDataService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
   ) {}
 
-  async findById(id: string) {
-    try {
-      const findPlayerLevel = await this.playerLevelRepo.findById(id);
+  async findById(id: string): Promise<{ data: PlayerLevelDoc }> {
+    const playerLevel = await this.playerLevelRepo.findById(id.trim());
 
-      // console.log('findById', findConfig);
-
-      if (!findPlayerLevel) {
-        throw new NotFoundException('Player level do not found!');
-      }
-
-      const data: PlayerLevelFullDocType = {
-        id: findPlayerLevel.id,
-        level: findPlayerLevel.level,
-        displayName: findPlayerLevel.displayName,
-        xpToLevel: findPlayerLevel.xpToLevel,
-        reward_id: findPlayerLevel.reward_id,
-        status: findPlayerLevel.status,
-      };
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: this.toFullDocument(playerLevel),
+    };
   }
 
-  async search(text: string, limit: number = 10, page: number = 0) {
-    try {
-      const findPlayerLevel = await this.playerLevelRepo.search(
-        text,
-        limit,
-        page,
-      );
+  async findAll(
+    limit = 10,
+    page = 0,
+    all = false,
+  ): Promise<PlayerLevelFindAllResType> {
+    const playerLevels = await this.playerLevelRepo.findAll(limit, page, all);
 
-      const data: PlayerLevelDocType[] = await Promise.all(
-        findPlayerLevel.data.map(async (doc) => {
-          const findReward = await this.rewardService.search(
-            String(doc.reward_id),
-          );
-
-          return {
-            id: doc.id,
-            level: doc.level,
-            displayName: doc.displayName.en,
-            xpToLevel: doc.xpToLevel,
-            reward_id: String(doc.reward_id),
-            reward_name: (findReward.data[0].item_name ??
-              findReward.data[0].currency_name) as string,
-            quantity: findReward.data[0].quantity,
-            status: doc.status,
-            createdAt: doc.createdAt,
-            updatedAt: doc.updatedAt,
-          };
-        }),
-      );
-
-      return {
-        data,
-        total: findPlayerLevel.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: await Promise.all(
+        playerLevels.data.map((playerLevel) =>
+          this.toEnglishDocument(playerLevel),
+        ),
+      ),
+      total: playerLevels.total,
+      page,
+      limit,
+    };
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
-    try {
-      const findPlayerLevel = await this.playerLevelRepo.findAll(limit, page);
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<PlayerLevelFindAllResType> {
+    const playerLevels = await this.playerLevelRepo.search(
+      text.trim(),
+      limit,
+      page,
+    );
 
-      const data: PlayerLevelDocType[] = await Promise.all(
-        findPlayerLevel.data.map(async (doc) => {
-          const findReward = await this.rewardService.search(
-            String(doc.reward_id),
-          );
-
-          return {
-            id: doc.id,
-            level: doc.level,
-            displayName: doc.displayName.en,
-            xpToLevel: doc.xpToLevel,
-            reward_id: String(doc.reward_id),
-            reward_name: (findReward.data[0].item_name ??
-              findReward.data[0].currency_name) as string,
-            quantity: findReward.data[0].quantity,
-            status: doc.status,
-            createdAt: doc.createdAt,
-            updatedAt: doc.updatedAt,
-          };
-        }),
-      );
-
-      return {
-        data,
-        total: findPlayerLevel.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return {
+      data: await Promise.all(
+        playerLevels.data.map((playerLevel) =>
+          this.toEnglishDocument(playerLevel),
+        ),
+      ),
+      total: playerLevels.total,
+      page,
+      limit,
+    };
   }
 
   async create(createPlayerlevelDto: CreatePlayerlevelDto) {
-    try {
-      const findPlayerLevel = await this.playerLevelRepo.findByLevelNo(
-        createPlayerlevelDto.level,
-      );
+    const level = createPlayerlevelDto.level;
+    const existingLevel = await this.playerLevelRepo.findByLevelNo(level);
 
-      // console.log('findPlayerLevel: ', findPlayerLevel);
-
-      if (findPlayerLevel) {
-        throw new BadRequestException('Player level already exist!');
-      }
-
-      const findReward = await this.rewardService.findById(
-        String(createPlayerlevelDto.reward_id),
-      );
-
-      createPlayerlevelDto.status = PlayerLevelStatus.ACTIVE;
-
-      await this.playerLevelRepo.create({
-        ...createPlayerlevelDto,
-        reward_id: new Types.ObjectId(createPlayerlevelDto.reward_id),
-        displayName: {
-          en: createPlayerlevelDto.displayName,
-          ar: await this.localService.translateText(
-            createPlayerlevelDto.displayName,
-            Language.ARABIC,
-          ),
-        },
-      });
-
-      return {
-        message: 'Player level created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (existingLevel) {
+      throw new BadRequestException('Player level already exists!');
     }
+
+    await this.gameDataService.findById(createPlayerlevelDto.rewardId.trim());
+
+    const displayName = createPlayerlevelDto.displayName.trim();
+    const payload: PlayerLevelPayload = {
+      level,
+      xpToLevel: createPlayerlevelDto.xpToLevel,
+      displayName: {
+        en: displayName,
+        ar: await this.localService.translateText(displayName, Language.ARABIC),
+      },
+      rewardId: new Types.ObjectId(createPlayerlevelDto.rewardId.trim()),
+      status: createPlayerlevelDto.status ?? PlayerLevelStatus.NOTACTIVE,
+    };
+
+    await this.playerLevelRepo.create(payload);
+    await this.invalidateCaches();
+
+    return {
+      message: 'Player level created successfully',
+    };
   }
 
   async updateById(id: string, updatePlayerlevelDto: UpdatePlayerlevelDto) {
-    try {
-      const { displayName, ...rest } = updatePlayerlevelDto;
-      const payload: Partial<PlayerLevelPayloadType> = { ...rest };
+    const playerLevelId = id.trim();
+    const current = await this.playerLevelRepo.findById(playerLevelId);
+    const payload: Partial<PlayerLevelPayload> = {};
 
-      const findLevel = await this.findById(id);
-
-      if (updatePlayerlevelDto.level) {
-        const findLevel = await this.playerLevelRepo.findByLevelNo(
-          updatePlayerlevelDto.level,
-        );
-
-        if (findLevel && findLevel.id !== id) {
-          throw new BadRequestException('Player level already exist!');
-        }
-      }
-
-      if (updatePlayerlevelDto.reward_id) {
-        const findReward = await this.rewardService.findById(
-          String(updatePlayerlevelDto.reward_id),
-        );
-      }
-
-      if (updatePlayerlevelDto.displayName) {
-        payload.displayName = {
-          en: updatePlayerlevelDto.displayName,
-          ar: await this.localService.translateText(
-            updatePlayerlevelDto.displayName,
-            Language.ARABIC,
-          ),
-        };
-      }
-
-      await this.playerLevelRepo.update(id, payload);
-
-      //Remove data from redis
-      await this.redisService.del(`playerLevelData:${id}`);
-      await this.redisService.del(
-        `playerLevelData:level:${findLevel.data.level}`,
+    if (updatePlayerlevelDto.level !== undefined) {
+      const existingLevel = await this.playerLevelRepo.findByLevelNo(
+        updatePlayerlevelDto.level,
       );
-      await this.redisService.delPattern(`playerLevelData:all:lang:*`);
 
-      return {
-        message: 'Player level updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+      if (existingLevel && String(existingLevel._id) !== playerLevelId) {
+        throw new BadRequestException('Player level already exists!');
+      }
+
+      payload.level = updatePlayerlevelDto.level;
     }
+
+    if (updatePlayerlevelDto.xpToLevel !== undefined) {
+      payload.xpToLevel = updatePlayerlevelDto.xpToLevel;
+    }
+
+    if (updatePlayerlevelDto.rewardId !== undefined) {
+      await this.gameDataService.findById(updatePlayerlevelDto.rewardId.trim());
+      payload.rewardId = new Types.ObjectId(updatePlayerlevelDto.rewardId.trim());
+    }
+
+    if (updatePlayerlevelDto.displayName !== undefined) {
+      const displayName = updatePlayerlevelDto.displayName.trim();
+      payload.displayName = {
+        en: displayName,
+        ar: await this.localService.translateText(displayName, Language.ARABIC),
+      };
+    }
+
+    if (updatePlayerlevelDto.status !== undefined) {
+      payload.status = updatePlayerlevelDto.status;
+    }
+
+    await this.playerLevelRepo.update(playerLevelId, payload);
+    await this.invalidateCaches(playerLevelId, current.level);
+
+    return {
+      message: 'Player level updated successfully',
+    };
   }
 
   async deleteById(id: string) {
-    try {
-      //   console.log('deleteById: ', id);
-      const findLevel = await this.findById(id);
+    const playerLevelId = id.trim();
+    const current = await this.playerLevelRepo.findById(playerLevelId);
+    await this.playerLevelRepo.deleteById(playerLevelId);
+    await this.invalidateCaches(playerLevelId, current.level);
 
-      await this.playerLevelRepo.delete(id);
+    return {
+      message: 'Player level deleted successfully',
+    };
+  }
 
-      //Remove data from redis
-      await this.redisService.del(`playerLevelData:${id}`);
-      await this.redisService.del(
-        `playerLevelData:level:${findLevel.data.level}`,
-      );
-      await this.redisService.delPattern(`playerLevelData:all:lang:*`);
+  private toFullDocument(playerLevel: MongoEntity<PlayerLevel>): PlayerLevelDoc {
+    return {
+      id: String(playerLevel._id),
+      level: playerLevel.level,
+      displayName: playerLevel.displayName,
+      xpToLevel: playerLevel.xpToLevel,
+      rewardId: String(playerLevel.rewardId),
+      status: playerLevel.status,
+      createdAt: playerLevel.createdAt,
+      updatedAt: playerLevel.updatedAt,
+    };
+  }
 
-      return {
-        message: 'Player level deleted successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  private async toEnglishDocument(
+    playerLevel: MongoEntity<PlayerLevel>,
+  ): Promise<PlayerLevelResDoc> {
+    const reward = await this.getRewardDetails(String(playerLevel.rewardId));
+
+    return {
+      id: String(playerLevel._id),
+      level: playerLevel.level,
+      displayName: playerLevel.displayName.en,
+      xpToLevel: playerLevel.xpToLevel,
+      rewardId: String(playerLevel.rewardId),
+      rewardName: reward.rewardName,
+      quantity: reward.quantity,
+      status: playerLevel.status,
+      createdAt: playerLevel.createdAt,
+      updatedAt: playerLevel.updatedAt,
+    };
+  }
+
+  private async getRewardDetails(
+    rewardId: string,
+  ): Promise<{ rewardName: string; quantity: number }> {
+    const gameData = await this.gameDataService.findById(rewardId);
+
+    return {
+      rewardName: gameData.data.assetData.assetName.en,
+      quantity: gameData.data.quantity,
+    };
+  }
+
+  private async invalidateCaches(id?: string, level?: number): Promise<void> {
+    await Promise.all([
+      id ? this.redisService.del(`playerLevelData:${id}`) : Promise.resolve(),
+      level !== undefined
+        ? this.redisService.delPattern(`playerLevelData:level:${level}:lang:*`)
+        : Promise.resolve(),
+      this.redisService.delPattern('playerLevelData:all:lang:*'),
+    ]);
   }
 }

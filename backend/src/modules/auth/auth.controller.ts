@@ -11,7 +11,7 @@ import {
   Res,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import type { Request, Response } from 'express';
+import type { CookieOptions, Request, Response } from 'express';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import { EmailSignupDto } from './dto/emailSignup.dto';
 
@@ -30,7 +30,7 @@ export class AuthController {
   @Post('signup/email')
   @HttpCode(HttpStatus.CREATED)
   async signupWithEmail(@Body() emailSignupDto: EmailSignupDto) {
-    return this.authService.singupWithEmail(emailSignupDto);
+    return this.authService.signupWithEmail(emailSignupDto);
   }
 
   @Post('login/email')
@@ -41,23 +41,11 @@ export class AuthController {
   ) {
     const loginRes = await this.authService.loginWithEmail(emailLoginDto);
 
-    // console.log('loginRes: ', loginRes);
-
-    if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+    if (!loginRes?.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login!');
     }
 
-    const refresh_token_expires = new Date(
-      Date.now() + 7 * 24 * 60 * 60 * 1000,
-    );
-
-    res.cookie('refresh_token', loginRes.refresh_token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV! === 'production',
-      sameSite: process.env.NODE_ENV! === 'production' ? 'none' : 'strict',
-      path: '/',
-      expires: refresh_token_expires,
-    });
+    this.setRefreshTokenCookie(res, loginRes.refresh_token);
 
     return res.json({
       message: loginRes.message,
@@ -77,23 +65,11 @@ export class AuthController {
 
     const refreshRes = await this.authService.refreshToken(refresh_token);
 
-    // console.log('refreshRes: ', refreshRes);
-
-    if (!refreshRes || !refreshRes.access_token || !refreshRes.refresh_token) {
+    if (!refreshRes?.access_token || !refreshRes.refresh_token) {
       throw new InternalServerErrorException('Failed to refresh!');
     }
 
-    const refresh_token_expires = new Date(
-      Date.now() + 7 * 24 * 60 * 60 * 1000,
-    );
-
-    res.cookie('refresh_token', refreshRes.refresh_token, {
-      httpOnly: true,
-      secure: process.env.NODE_ENV! === 'production',
-      sameSite: process.env.NODE_ENV! === 'production' ? 'none' : 'strict',
-      path: '/',
-      expires: refresh_token_expires,
-    });
+    this.setRefreshTokenCookie(res, refreshRes.refresh_token);
 
     return res.json({
       message: refreshRes.message,
@@ -109,22 +85,37 @@ export class AuthController {
       throw new UnauthorizedException('Session expired, Please login again!');
     }
 
-    const logoutRes = await this.authService.logout(req.user.id);
+    const logoutRes = await this.authService.logout(req.user);
 
-    if (!logoutRes || !logoutRes.status) {
-      throw new InternalServerErrorException('Error occured while logout!');
-    }
-
-    res.cookie('refresh_token', '', {
-      httpOnly: true,
-      secure: process.env.NODE_ENV! === 'production',
-      sameSite: process.env.NODE_ENV! === 'production' ? 'none' : 'strict',
-      path: '/',
-      maxAge: 0,
-    });
+    this.clearRefreshTokenCookie(res);
 
     return res.json({
       message: logoutRes.message,
+    });
+  }
+
+  private getRefreshTokenCookieOptions(): CookieOptions {
+    const refreshTokenExpires = new Date(
+      Date.now() + this.authService.getRefreshTokenTtlMs(),
+    );
+
+    return {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'strict',
+      path: '/',
+      expires: refreshTokenExpires,
+    };
+  }
+
+  private setRefreshTokenCookie(res: Response, refreshToken: string): void {
+    res.cookie('refresh_token', refreshToken, this.getRefreshTokenCookieOptions());
+  }
+
+  private clearRefreshTokenCookie(res: Response): void {
+    res.cookie('refresh_token', '', {
+      ...this.getRefreshTokenCookieOptions(),
+      maxAge: 0,
     });
   }
 }

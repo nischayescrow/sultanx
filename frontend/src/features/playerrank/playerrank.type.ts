@@ -1,23 +1,29 @@
 import type { LocalizedTextType } from "../../types/common.type";
 
+/** English-only list/search row */
 export interface PlayerRankDoc {
   id: string;
-  level: number;
+  rank: number;
   displayName: string;
-  xpToLevel: number;
-  reward_id: string;
+  xpToRank: number;
+  rewardId: string;
+  rewardName?: string;
+  quantity?: number;
   status: number;
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
+/** Full localized find-by-id doc */
 export interface PlayerRankFullDoc {
   id: string;
-  level: number;
+  rank: number;
   displayName: LocalizedTextType;
-  xpToLevel: number;
-  reward_id: string;
+  xpToRank: number;
+  rewardId: string;
+  rewardName?: LocalizedTextType;
+  quantity?: number;
   status: number;
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt?: string;
+  updatedAt?: string;
 }

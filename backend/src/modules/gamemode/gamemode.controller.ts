@@ -1,23 +1,25 @@
 import {
-  Controller,
-  Get,
-  Post,
   Body,
-  Patch,
-  Param,
+  Controller,
   Delete,
-  Query,
+  Get,
   HttpCode,
   HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
 } from '@nestjs/common';
 import { GamemodeService } from './gamemode.service';
-import { CreateGameModeDto, UpdateGameModeDto } from './dto/createGameMode.dto';
+import {
+  CreateGameModeDto,
+  UpdateGameModeDto,
+} from './dto/create-gamemode.dto';
 
 @Controller('admin/gamemode')
 export class GamemodeController {
   constructor(private readonly gamemodeService: GamemodeService) {}
 
-  // <============== GameMode ==============>
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   createGameMode(@Body() createGameModeDto: CreateGameModeDto) {
@@ -37,12 +39,12 @@ export class GamemodeController {
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findOneGameMode(@Param('id') id: string) {
-    return this.gamemodeService.findById(id);
+    return this.gamemodeService.findById(id.trim());
   }
 
   @Get('search')
   @HttpCode(HttpStatus.OK)
-  searchUser(
+  searchGameModes(
     @Query('text') text: string,
     @Query('limit') limit: number,
     @Query('page') page: number,
@@ -51,7 +53,7 @@ export class GamemodeController {
       return this.gamemodeService.findAll(limit, page, false);
     }
 
-    return this.gamemodeService.search(text, limit, page);
+    return this.gamemodeService.search(text.trim(), limit, page);
   }
 
   @Patch('update/:id')
@@ -60,12 +62,12 @@ export class GamemodeController {
     @Param('id') id: string,
     @Body() updateGameModeDto: UpdateGameModeDto,
   ) {
-    return this.gamemodeService.updateById(id, updateGameModeDto);
+    return this.gamemodeService.updateById(id.trim(), updateGameModeDto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
   removeGameMode(@Param('id') id: string) {
-    return this.gamemodeService.deleteById(id);
+    return this.gamemodeService.deleteById(id.trim());
   }
 }

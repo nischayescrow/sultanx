@@ -7,7 +7,7 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 })
 export class Feedback {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true, trim: true })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({ type: Number, required: true, min: 0, max: 5, trim: true })
   rating: number;

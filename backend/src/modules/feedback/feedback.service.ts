@@ -1,19 +1,25 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { FeedbackRepository } from './repositories/feedback.repository';
-import { FeedbackDocType, QuestionsType } from './types/feedback.type';
-import { CreateFeedbackDto } from './dto/create-feedback.dto';
-import { UpdateFeedbackDto } from './dto/create-feedback.dto';
-import { FeedbackQuestionService } from '../feedback-question/feedback-question.service';
 import { Types } from 'mongoose';
+import { MongoEntity } from '@/types/common.type';
 import { FeedabackQuestionTypes } from '../feedback-question/schemas/feedbackQue.schema';
+import { FeedbackQuestionService } from '../feedback-question/feedback-question.service';
 import { RedisService } from '../redis/redis.service';
 import { UserService } from '../user/user.service';
-import { UserDocType } from '../user/types/user.type';
+import { CreateFeedbackDto, UpdateFeedbackDto } from './dto/create-feedback.dto';
+import { FeedbackRepository } from './repositories/feedback.repository';
+import { Feedback } from './schemas/feedback.schema';
+import {
+  FeedbackDoc,
+  FeedbackFindAllResType,
+  FeedbackFindByUserIdResType,
+  FeedbackFullDoc,
+  FeedbackQuestionItem,
+  FeedbackQuestionItemFull,
+} from './types/feedback.type';
 
 @Injectable()
 export class FeedbackService {
@@ -24,430 +30,287 @@ export class FeedbackService {
     private readonly userService: UserService,
   ) {}
 
-  async findById(id: string) {
-    try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `userFeedbackData:${id}`,
-      );
+  async findById(id: string): Promise<{ data: FeedbackFullDoc }> {
+    const feedbackId = id.trim();
+    let feedback: MongoEntity<Feedback> | null = null;
+    const cached = await this.redisService.get(`userFeedbackData:${feedbackId}`);
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: FeedbackDocType = JSON.parse(getDataFromRedis);
-
-        return { data };
-      }
-
-      const findFeedback = await this.feedbackRepo.findById(id);
-
-      // console.log('findById', findFeedback);
-
-      if (!findFeedback) {
-        throw new NotFoundException('Feedback do not found!');
-      }
-
-      let questions: QuestionsType[] = [];
-
-      if (Object.keys(findFeedback.questions).length > 0) {
-        for (let q in findFeedback.questions) {
-          const findQuestion = await this.feedbackQuestionService.findById(q);
-
-          if (
-            findQuestion.data.question_type !== FeedabackQuestionTypes.STRING
-          ) {
-            let answers: string[] = [];
-            findFeedback.questions[q].split(',').map((opt) => {
-              answers.push(findQuestion.data.options[opt].en);
-            });
-
-            questions.push({
-              question_id: q,
-              question: findQuestion.data.question.en,
-              answer: answers.join(','),
-            });
-          } else {
-            questions.push({
-              question_id: q,
-              question: findQuestion.data.question.en,
-              answer: findFeedback.questions[q],
-            });
-          }
-        }
-      }
-
-      const findUser = await this.userService.findById(
-        String(findFeedback.user_id),
-      );
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      const data: FeedbackDocType = {
-        id: findFeedback.id,
-        user_id: String(findFeedback.user_id),
-        user_name:
-          findUser.data.first_name +
-          (findUser.data.last_name ? ` ${findUser.data.last_name}` : ''),
-        rating: findFeedback.rating,
-        description: findFeedback.description,
-        questions,
-        createdAt: findFeedback.createdAt,
-        updatedAt: findFeedback.updatedAt,
-      };
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`userFeedbackData:${id}`, data);
-
-      console.log('data: ', data);
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (cached) {
+      return { data: JSON.parse(cached) as FeedbackFullDoc };
     }
+
+    feedback = await this.feedbackRepo.findById(feedbackId);
+    const data = await this.toFullDocument(feedback, true);
+
+    await this.redisService.set(`userFeedbackData:${feedbackId}`, data);
+
+    return { data };
   }
 
-  async findByUserId(user_id: string) {
-    try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `userFeedbackData:user:${user_id}`,
-      );
+  async findByUserId(userId: string): Promise<FeedbackFindByUserIdResType> {
+    const normalizedUserId = userId.trim();
+    const cached = await this.redisService.get(
+      `userFeedbackData:user:${normalizedUserId}`,
+    );
 
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: FeedbackDocType[] = JSON.parse(getDataFromRedis);
-
-        return { data };
-      }
-
-      let data: FeedbackDocType[] = [];
-
-      const findFeedback = await this.feedbackRepo.findByUserId(user_id);
-
-      const findUser = await this.userService.findById(String(user_id));
-
-      if (!findUser || !findUser.data) {
-        throw new NotFoundException('User do not found!');
-      }
-
-      // console.log('findById', findFeedback);
-
-      if (!findFeedback || findFeedback.length <= 0) {
-        data = [];
-      } else {
-        data = await Promise.all(
-          findFeedback.map(async (fb) => {
-            let questions: QuestionsType[] = [];
-
-            if (Object.keys(fb.questions).length > 0) {
-              for (let q in fb.questions) {
-                const findQuestion =
-                  await this.feedbackQuestionService.findById(q);
-
-                if (
-                  findQuestion.data.question_type !==
-                  FeedabackQuestionTypes.STRING
-                ) {
-                  let answers: string[] = [];
-                  fb.questions[q].split(',').map((opt) => {
-                    answers.push(findQuestion.data.options[opt]);
-                  });
-
-                  questions.push({
-                    question_id: q,
-                    question: findQuestion.data.question.en,
-                    answer: answers.join(','),
-                  });
-                } else {
-                  questions.push({
-                    question_id: q,
-                    question: findQuestion.data.question.en,
-                    answer: fb.questions[q],
-                  });
-                }
-              }
-            }
-
-            return {
-              id: fb.id,
-              user_id: String(fb.user_id),
-              user_name:
-                (findUser.data as UserDocType).first_name +
-                ((findUser.data as UserDocType).last_name ?? ''),
-              rating: fb.rating,
-              description: fb.description,
-              questions,
-              createdAt: fb.createdAt,
-              updatedAt: fb.updatedAt,
-            };
-          }),
-        );
-      }
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(`userFeedbackData:user:${user_id}`, data);
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (cached) {
+      return { data: JSON.parse(cached) as FeedbackFullDoc[] };
     }
+
+    const feedbacks = await this.feedbackRepo.findByUserId(normalizedUserId);
+
+    if (!feedbacks.length) {
+      return { data: [] };
+    }
+
+    const data = await Promise.all(
+      feedbacks.map((feedback) => this.toFullDocument(feedback, false)),
+    );
+
+    await this.redisService.set(`userFeedbackData:user:${normalizedUserId}`, data);
+
+    return { data };
   }
 
-  async findAll(limit: number = 10, page: number = 0) {
-    try {
-      const findFeedback = await this.feedbackRepo.findAll(limit, page);
-
-      let data: FeedbackDocType[] = [];
-
-      // console.log('findQuestion', findQuestion);
-      if (
-        !findFeedback ||
-        !findFeedback.data ||
-        findFeedback.data.length <= 0
-      ) {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      } else {
-        data = await Promise.all(
-          findFeedback.data.map(async (fb) => {
-            let questions: QuestionsType[] = [];
-
-            if (Object.keys(fb.questions).length > 0) {
-              for (let q in fb.questions) {
-                const findQuestion =
-                  await this.feedbackQuestionService.findById(q);
-
-                if (
-                  findQuestion.data.question_type !==
-                  FeedabackQuestionTypes.STRING
-                ) {
-                  let answers: string[] = [];
-                  fb.questions[q].split(',').map((opt) => {
-                    answers.push(findQuestion.data.options[opt]);
-                  });
-
-                  questions.push({
-                    question_id: q,
-                    question: findQuestion.data.question.en,
-                    answer: answers.join(','),
-                  });
-                } else {
-                  questions.push({
-                    question_id: q,
-                    question: findQuestion.data.question.en,
-                    answer: fb.questions[q],
-                  });
-                }
-              }
-            }
-
-            const findUser = await this.userService.findById(
-              String(fb.user_id),
-            );
-
-            if (!findUser || !findUser.data) {
-              throw new NotFoundException('User do not found!');
-            }
-
-            return {
-              id: fb.id,
-              user_id: String(fb.user_id),
-              user_name:
-                findUser.data.first_name +
-                (findUser.data.last_name ? ` ${findUser.data.last_name}` : ''),
-              rating: fb.rating,
-              description: fb.description,
-              questions,
-              createdAt: fb.createdAt,
-              updatedAt: fb.updatedAt,
-            };
-          }),
-        );
-
-        return {
-          data,
-          total: findFeedback.total,
-          page,
-          limit,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  async findAll(limit = 10, page = 0): Promise<FeedbackFindAllResType> {
+    const feedbacks = await this.feedbackRepo.findAll(limit, page);
+    return this.toListResponse(feedbacks, limit, page);
   }
 
-  async search(text: string, limit: number = 10, page: number = 0) {
-    try {
-      const findFeedback = await this.feedbackRepo.search(text, limit, page);
-
-      let data: FeedbackDocType[] = [];
-
-      // console.log('findQuestion', findQuestion);
-      if (
-        !findFeedback ||
-        !findFeedback.data ||
-        findFeedback.data.length <= 0
-      ) {
-        return {
-          data: [],
-          total: 0,
-          page,
-          limit,
-        };
-      } else {
-        data = await Promise.all(
-          findFeedback.data.map(async (fb) => {
-            let questions: QuestionsType[] = [];
-
-            if (Object.keys(fb.questions).length > 0) {
-              for (let q in fb.questions) {
-                const findQuestion =
-                  await this.feedbackQuestionService.findById(q);
-
-                if (
-                  findQuestion.data.question_type !==
-                  FeedabackQuestionTypes.STRING
-                ) {
-                  let answers: string[] = [];
-                  fb.questions[q].split(',').map((opt) => {
-                    answers.push(findQuestion.data.options[opt]);
-                  });
-
-                  questions.push({
-                    question_id: q,
-                    question: findQuestion.data.question.en,
-                    answer: answers.join(','),
-                  });
-                } else {
-                  questions.push({
-                    question_id: q,
-                    question: findQuestion.data.question.en,
-                    answer: fb.questions[q],
-                  });
-                }
-              }
-            }
-
-            const findUser = await this.userService.findById(
-              String(fb.user_id),
-            );
-
-            if (!findUser || !findUser.data) {
-              throw new NotFoundException('User do not found!');
-            }
-
-            return {
-              id: fb.id,
-              user_id: String(fb.user_id),
-              user_name:
-                findUser.data.first_name +
-                (findUser.data.last_name ? ` ${findUser.data.last_name}` : ''),
-              rating: fb.rating,
-              description: fb.description,
-              questions,
-              createdAt: fb.createdAt,
-              updatedAt: fb.updatedAt,
-            };
-          }),
-        );
-
-        return {
-          data,
-          total: findFeedback.total,
-          page,
-          limit,
-        };
-      }
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<FeedbackFindAllResType> {
+    const feedbacks = await this.feedbackRepo.search(text.trim(), limit, page);
+    return this.toListResponse(feedbacks, limit, page);
   }
 
-  async create(user_id: string, createFeedbackDto: CreateFeedbackDto) {
-    try {
-      const questions = createFeedbackDto.questions
-        ? Object.keys(createFeedbackDto.questions)
-        : [];
+  async create(userId: string, createFeedbackDto: CreateFeedbackDto) {
+    const normalizedUserId = userId.trim();
+    await this.validateQuestions(createFeedbackDto.questions);
 
-      if (questions.length > 0) {
-        questions.map(async (que) => {
-          const findQuestion = await this.feedbackQuestionService.findById(que);
+    await this.feedbackRepo.create({
+      ...createFeedbackDto,
+      userId: new Types.ObjectId(normalizedUserId),
+    });
 
-          if (!findQuestion) {
-            throw new BadRequestException('Invalid question Id!');
-          }
-        });
-      }
+    await this.invalidateCaches(undefined, normalizedUserId);
 
-      await this.feedbackRepo.create({
-        ...createFeedbackDto,
-        user_id: new Types.ObjectId(user_id),
-      });
-
-      //Remove data in redis
-      await this.redisService.del(`userFeedbackData:user:${user_id}`);
-
-      return {
-        message: 'Feedback created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return { message: 'Feedback created successfully' };
   }
 
   async updateById(id: string, updateFeedbackDto: UpdateFeedbackDto) {
-    try {
-      const findFeedBack = await this.findById(id);
+    const feedbackId = id.trim();
+    const current = await this.feedbackRepo.findById(feedbackId);
 
-      await this.feedbackRepo.update(id, updateFeedbackDto);
-
-      //Remove data in redis
-      await this.redisService.del(`userFeedbackData:${findFeedBack.data.id}`);
-      await this.redisService.del(
-        `userFeedbackData:user:${findFeedBack.data.user_id}`,
-      );
-
-      return {
-        message: 'Feedback updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (updateFeedbackDto.questions) {
+      await this.validateQuestions(updateFeedbackDto.questions);
     }
+
+    await this.feedbackRepo.update(feedbackId, updateFeedbackDto);
+    await this.invalidateCaches(feedbackId, String(current.userId));
+
+    return { message: 'Feedback updated successfully' };
   }
 
   async deleteById(id: string) {
+    const feedbackId = id.trim();
+    const current = await this.feedbackRepo.findById(feedbackId);
+
+    await this.feedbackRepo.deleteById(feedbackId);
+    await this.invalidateCaches(feedbackId, String(current.userId));
+
+    return { message: 'Feedback deleted successfully' };
+  }
+
+  async deleteByUserId(userId: string): Promise<{ status: boolean }> {
+    const normalizedUserId = userId.trim();
+    await this.feedbackRepo.deleteByUserId(normalizedUserId);
+    await this.invalidateCaches(undefined, normalizedUserId);
+
+    return { status: true };
+  }
+
+  private async toListResponse(
+    feedbacks: { data: MongoEntity<Feedback>[]; total: number },
+    limit: number,
+    page: number,
+  ): Promise<FeedbackFindAllResType> {
+    return {
+      data: await Promise.all(
+        feedbacks.data.map((feedback) => this.toEnglishDocument(feedback)),
+      ),
+      total: feedbacks.total,
+      page,
+      limit,
+    };
+  }
+
+  private async toFullDocument(
+    feedback: MongoEntity<Feedback>,
+    requireUser: boolean,
+  ): Promise<FeedbackFullDoc> {
+    const userName = await this.resolveUserName(
+      String(feedback.userId),
+      requireUser,
+    );
+
+    return {
+      id: String(feedback._id),
+      userId: String(feedback.userId),
+      userName,
+      rating: feedback.rating,
+      description: feedback.description,
+      questions: await this.expandQuestionsFull(feedback.questions),
+      createdAt: feedback.createdAt,
+      updatedAt: feedback.updatedAt,
+    };
+  }
+
+  private async toEnglishDocument(
+    feedback: MongoEntity<Feedback>,
+  ): Promise<FeedbackDoc> {
+    const userName = await this.resolveUserName(
+      String(feedback.userId),
+      false,
+    );
+
+    return {
+      id: String(feedback._id),
+      userId: String(feedback.userId),
+      userName,
+      rating: feedback.rating,
+      description: feedback.description,
+      questions: await this.expandQuestionsEnglish(feedback.questions),
+      createdAt: feedback.createdAt,
+      updatedAt: feedback.updatedAt,
+    };
+  }
+
+  private async resolveUserName(
+    userId: string,
+    requireUser: boolean,
+  ): Promise<string> {
     try {
-      const findFeedBack = await this.findById(id);
+      const user = await this.userService.findById(userId);
 
-      await this.feedbackRepo.delete(id);
+      if (!user?.data) {
+        if (requireUser) {
+          throw new NotFoundException('User do not found!');
+        }
+        return 'Unknown user';
+      }
 
-      //Remove data in redis
-      await this.redisService.del(`userFeedbackData:${findFeedBack.data.id}`);
-      await this.redisService.del(
-        `userFeedbackData:user:${findFeedBack.data.user_id}`,
-      );
-
-      return {
-        message: 'Feedback deleted successfully',
-      };
+      return this.formatUserName(user.data.firstName, user.data.lastName);
     } catch (error) {
-      console.log(error);
-      throw error;
+      if (requireUser) {
+        throw error;
+      }
+      return 'Unknown user';
     }
+  }
+
+  private async expandQuestionsFull(
+    questions: Record<string, string>,
+  ): Promise<FeedbackQuestionItemFull[]> {
+    if (!questions || Object.keys(questions).length === 0) {
+      return [];
+    }
+
+    return Promise.all(
+      Object.entries(questions).map(async ([questionId, rawAnswer]) => {
+        const findQuestion =
+          await this.feedbackQuestionService.findById(questionId);
+        const questionData = findQuestion.data;
+
+        if (questionData.questionType !== FeedabackQuestionTypes.STRING) {
+          const optionKeys = rawAnswer.split(',').filter(Boolean);
+          const answersEn = optionKeys
+            .map((opt) => questionData.options[opt]?.en ?? '')
+            .filter(Boolean);
+          const answersAr = optionKeys
+            .map((opt) => questionData.options[opt]?.ar ?? '')
+            .filter(Boolean);
+
+          return {
+            questionId,
+            question: questionData.question,
+            answer: {
+              en: answersEn.join(','),
+              ar: answersAr.join(','),
+            },
+          };
+        }
+
+        return {
+          questionId,
+          question: questionData.question,
+          answer: rawAnswer,
+        };
+      }),
+    );
+  }
+
+  private async expandQuestionsEnglish(
+    questions: Record<string, string>,
+  ): Promise<FeedbackQuestionItem[]> {
+    const fullQuestions = await this.expandQuestionsFull(questions);
+    return fullQuestions.map((question) => this.toEnglishQuestionItem(question));
+  }
+
+  private toEnglishQuestionItem(
+    question: FeedbackQuestionItemFull,
+  ): FeedbackQuestionItem {
+    return {
+      questionId: question.questionId,
+      question: question.question.en,
+      answer:
+        typeof question.answer === 'string'
+          ? question.answer
+          : question.answer.en,
+    };
+  }
+
+  private formatUserName(
+    firstName?: string | null,
+    lastName?: string | null,
+  ): string {
+    return firstName + (lastName ? ` ${lastName}` : '');
+  }
+
+  private async validateQuestions(
+    questions?: Record<string, string>,
+  ): Promise<void> {
+    const questionIds = questions ? Object.keys(questions) : [];
+
+    if (!questionIds.length) {
+      return;
+    }
+
+    await Promise.all(
+      questionIds.map(async (questionId) => {
+        const findQuestion =
+          await this.feedbackQuestionService.findById(questionId);
+
+        if (!findQuestion?.data) {
+          throw new BadRequestException('Invalid question Id!');
+        }
+      }),
+    );
+  }
+
+  private async invalidateCaches(
+    feedbackId?: string,
+    userId?: string,
+  ): Promise<void> {
+    await Promise.all([
+      feedbackId
+        ? this.redisService.del(`userFeedbackData:${feedbackId}`)
+        : Promise.resolve(),
+      userId
+        ? this.redisService.del(`userFeedbackData:user:${userId}`)
+        : Promise.resolve(),
+    ]);
   }
 }

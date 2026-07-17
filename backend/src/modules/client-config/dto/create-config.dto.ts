@@ -1,10 +1,8 @@
 import {
   IsBoolean,
-  IsEmail,
   IsEnum,
   IsNotEmpty,
   IsNumber,
-  IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
@@ -34,6 +32,7 @@ export class CreateClientConfigDto {
   @IsEnum(UpdateRequired)
   updateRequired: UpdateRequired;
 
+  @IsNotEmpty()
   @ValidateNested()
   @Type(() => UnderMaintenanceDto)
   underMaintenance: UnderMaintenanceDto;

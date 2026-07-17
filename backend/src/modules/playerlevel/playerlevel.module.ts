@@ -1,21 +1,19 @@
 import { Module } from '@nestjs/common';
-import { PlayerlevelService } from './playerlevel.service';
-import { PlayerlevelController } from './playerlevel.controller';
 import { MongooseModule } from '@nestjs/mongoose';
-import { PlayerLevel, PlayerLevelSchema } from './schemas/playerLevel.schema';
-import { PlayerLevelRepository } from './repository/playerlevel.repository';
-import { RewardModule } from '../reward/reward.module';
-import { ItemModule } from '../item/item.module';
-import { RedisModule } from '../redis/redis.module';
+import { GameDataModule } from '../game-data/game-data.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { RedisModule } from '../redis/redis.module';
+import { PlayerlevelController } from './playerlevel.controller';
+import { PlayerlevelService } from './playerlevel.service';
+import { PlayerLevelRepository } from './repositories/playerlevel.repository';
+import { PlayerLevel, PlayerLevelSchema } from './schemas/playerLevel.schema';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: PlayerLevel.name, schema: PlayerLevelSchema },
     ]),
-    RewardModule,
-    ItemModule,
+    GameDataModule,
     RedisModule,
     LocalizationModule,
   ],

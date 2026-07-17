@@ -1,23 +1,24 @@
 import {
-  IsBoolean,
-  IsEmail,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
 } from 'class-validator';
-import { Types } from 'mongoose';
 import { PartialType } from '@nestjs/mapped-types';
 import { PlayerRankStatus } from '../schemas/player-rank.schema';
 
 export class CreatePlayerRankDto {
   @IsNotEmpty()
   @IsNumber()
+  @IsPositive()
   rank: number;
 
   @IsNotEmpty()
   @IsNumber()
+  @IsPositive()
   xpToRank: number;
 
   @IsNotEmpty()
@@ -25,8 +26,8 @@ export class CreatePlayerRankDto {
   displayName: string;
 
   @IsNotEmpty()
-  @IsString()
-  reward_id: string;
+  @IsMongoId()
+  rewardId: string;
 
   @IsOptional()
   @IsEnum(PlayerRankStatus)

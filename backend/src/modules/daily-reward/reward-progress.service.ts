@@ -1,107 +1,164 @@
-import {
-  Injectable,
-  InternalServerErrorException,
-  NotFoundException,
-} from '@nestjs/common';
-import { RewardProgressRepository } from './repository/reward-progress.repository copy';
-import { RewardProgressDocument } from './schemas/reward-progress.schema copy';
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { Types } from 'mongoose';
+import { MongoEntity } from '@/types/common.type';
+import { UserService } from '../user/user.service';
 import {
   CreateRewardProgressDto,
   UpdateRewardProgressDto,
 } from './dto/create-reward-progress.dto';
-import { RewardProgressDoc } from './types/daily-reward.type';
+import { DailyRewardRepository } from './repositories/daily-reward.repository';
+import { RewardProgressRepository } from './repositories/reward-progress.repository';
+import { RewardProgress } from './schemas/reward-progress.schema';
+import { RewardProgressDoc, RewardProgressPayload } from './types/daily-reward.type';
+import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class RewardProgressService {
-  constructor(private readonly rewardProgressRepo: RewardProgressRepository) {}
+  constructor(
+    private readonly rewardProgressRepo: RewardProgressRepository,
+    private readonly dailyRewardRepo: DailyRewardRepository,
+    private readonly userService: UserService,
+    private readonly redisService: RedisService,
+  ) {}
 
-  // <====================== Rewards progress ======================>
-  async findById(id: string) {
-    try {
-      const findDoc = await this.rewardProgressRepo.findById(id);
+  async findById(id: string): Promise<{ data: RewardProgressDoc }> {
+    const rewardProgress = await this.rewardProgressRepo.findById(id.trim());
 
-      if (!findDoc) {
-        throw new NotFoundException('Reward progress document do not found!');
-      }
-
-      const data: RewardProgressDoc = {
-        id: findDoc.id,
-        user_id: String(findDoc.user_id),
-        cycle_id: String(findDoc.cycle_id),
-        claimState: findDoc.claimState,
-        currentDay: findDoc.currentDay,
-        lastClaimedAt: findDoc.lastClaimedAt,
-        claimedToday: findDoc.claimedToday,
-      };
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return { data: this.toDocument(rewardProgress) };
   }
 
-  async create(createRewardProgressDto: CreateRewardProgressDto) {
-    try {
-      await this.rewardProgressRepo.create(createRewardProgressDto);
+  async findByUserId(userId: string): Promise<{ data: RewardProgressDoc }> {
+    const rewardProgress = await this.rewardProgressRepo.findByUserId(
+      userId.trim(),
+    );
 
-      return {
-        message: 'Reward progress document created successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return { data: this.toDocument(rewardProgress) };
   }
 
-  async updateById(
-    id: string,
-    updateRewardProgressDto: UpdateRewardProgressDto,
-  ) {
-    try {
-      const findDoc = await this.findById(id);
+  async create(dto: CreateRewardProgressDto) {
+    const userId = dto.userId.trim();
+    await this.assertUserExists(userId);
 
-      if (!findDoc || !findDoc.data) {
-        throw new NotFoundException('Reward progress document do not found!');
-      }
+    const payload: RewardProgressPayload = {
+      userId: new Types.ObjectId(userId),
+      claimStateMask: dto.claimStateMask ?? 0,
+      bumperRewardClaimed: dto.bumperRewardClaimed ?? false,
+      currentDay: dto.currentDay ?? (await this.resolveCurrentDay()),
+      lastClaimedAt: dto.lastClaimedAt ?? null,
+    };
 
-      const updated = await this.rewardProgressRepo.update(
-        id,
-        updateRewardProgressDto,
-      );
+    await this.rewardProgressRepo.create(payload);
+    await this.invalidateCaches(undefined, userId);
 
-      if (!updated) {
-        throw new InternalServerErrorException('Error occurred while updaing!');
-      }
+    return { message: 'Reward progress created successfully' };
+  }
 
-      return {
-        status: true,
-        message: 'Reward progress document updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+  async updateById(id: string, dto: UpdateRewardProgressDto) {
+    const rewardProgressId = id.trim();
+    const current = await this.rewardProgressRepo.findById(rewardProgressId);
+    const payload: Partial<RewardProgressPayload> = {};
+
+    if (dto.userId !== undefined) {
+      const userId = dto.userId.trim();
+      await this.assertUserExists(userId);
+      payload.userId = new Types.ObjectId(userId);
     }
+
+    if (dto.claimStateMask !== undefined) {
+      payload.claimStateMask = dto.claimStateMask;
+    }
+
+    if (dto.bumperRewardClaimed !== undefined) {
+      payload.bumperRewardClaimed = dto.bumperRewardClaimed;
+    }
+
+    if (dto.currentDay !== undefined) {
+      payload.currentDay = dto.currentDay;
+    }
+
+    if (dto.lastClaimedAt !== undefined) {
+      payload.lastClaimedAt = dto.lastClaimedAt;
+    }
+
+    const updated = await this.rewardProgressRepo.update(
+      rewardProgressId,
+      payload,
+    );
+    await this.invalidateCaches(
+      rewardProgressId,
+      String(updated.userId ?? current.userId),
+    );
+
+    return { message: 'Reward progress updated successfully' };
   }
 
   async deleteById(id: string) {
+    const rewardProgressId = id.trim();
+    const deleted = await this.rewardProgressRepo.deleteById(rewardProgressId);
+    await this.invalidateCaches(
+      rewardProgressId,
+      String(deleted.userId),
+    );
+
+    return { message: 'Reward progress deleted successfully' };
+  }
+
+  private async resolveCurrentDay(): Promise<number> {
     try {
-      const findDoc = await this.findById(id);
+      const activeCycle = await this.dailyRewardRepo.getActiveOne();
+      const today = new Date();
+      today.setUTCHours(0, 0, 0, 0);
 
-      if (!findDoc) {
-        throw new NotFoundException('Reward progress document do not found!');
+      for (let index = 0; index < activeCycle.rewards.length; index += 1) {
+        const rewardDate = new Date(activeCycle.rewards[index].date);
+        rewardDate.setUTCHours(0, 0, 0, 0);
+
+        if (today.getTime() === rewardDate.getTime()) {
+          return index + 1;
+        }
       }
-
-      await this.rewardProgressRepo.delete(id);
-
-      return {
-        message: 'Reward progress document deleted successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    } catch {
+      return 1;
     }
+
+    return 1;
+  }
+
+  private toDocument(
+    rewardProgress: MongoEntity<RewardProgress>,
+  ): RewardProgressDoc {
+    return {
+      id: String(rewardProgress._id),
+      userId: String(rewardProgress.userId),
+      claimStateMask: rewardProgress.claimStateMask,
+      bumperRewardClaimed: rewardProgress.bumperRewardClaimed,
+      currentDay: rewardProgress.currentDay,
+      lastClaimedAt: rewardProgress.lastClaimedAt ?? null,
+      createdAt: rewardProgress.createdAt,
+      updatedAt: rewardProgress.updatedAt,
+    };
+  }
+
+  private async assertUserExists(userId: string): Promise<void> {
+    const user = await this.userService.findById(userId);
+
+    if (!user?.data) {
+      throw new NotFoundException('User not found!');
+    }
+  }
+
+  private async invalidateCaches(
+    id?: string,
+    userId?: string,
+  ): Promise<void> {
+    await Promise.all([
+      id ? this.redisService.del(`dailyRewardProgressData:${id}`) : Promise.resolve(),
+      userId
+        ? this.redisService.del(`dailyRewardProgressData:user:${userId}`)
+        : Promise.resolve(),
+      userId
+        ? this.redisService.delPattern(`getDailyReward:user:${userId}:*`)
+        : Promise.resolve(),
+    ]);
   }
 }

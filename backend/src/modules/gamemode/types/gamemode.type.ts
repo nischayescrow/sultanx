@@ -1,18 +1,28 @@
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
-import { GameModeDocument, GameModeStatus } from '../schemas/gameMode.schema';
+import { LocalizedTextType } from '../../localization/types/localized.type';
+import { GameModeStatus } from '../schemas/gameMode.schema';
 
-export type GameModeDoc = Partial<GameModeDocument> & { id: string };
+export interface GameModeDoc {
+  id: string;
+  name: LocalizedTextType;
+  identity: string;
+  purpose: LocalizedTextType;
+  map?: string;
+  players: number;
+  status: GameModeStatus;
+  createdAt: Date;
+  updatedAt: Date;
+}
 
 export interface GameModeResDoc {
   id: string;
   name: string;
   identity: string;
   purpose: string;
-  map: string;
+  map?: string;
   players: number;
   status: GameModeStatus;
-  createdAt?: Date;
-  updatedAt?: Date;
+  createdAt: Date;
+  updatedAt: Date;
 }
 
 export interface GameModeFindAllResType {

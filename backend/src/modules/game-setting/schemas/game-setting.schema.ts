@@ -1,5 +1,6 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { Language } from '@/types/common.type';
 import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
 
 export enum SwitchStatus {
@@ -10,11 +11,6 @@ export enum SwitchStatus {
 export enum SpeedUnit {
   KMP = 0,
   MPH = 1,
-}
-
-export enum Language {
-  ENGLISH = 'en',
-  ARABIC = 'ar',
 }
 
 export enum AccelerationPaddle {
@@ -51,14 +47,14 @@ export enum TextureResolution {
   LOW = 0,
   MEDIUM = 1,
   HIGH = 2,
+  ULTRA = 3,
 }
 
 export enum ShadowResolution {
-  OFF = 0,
-  LOW = 1,
-  MEDIUM = 2,
-  HIGH = 3,
-  ULTRA = 4,
+  LOW = 0,
+  MEDIUM = 1,
+  HIGH = 2,
+  ULTRA = 3,
 }
 
 @Schema({
@@ -66,13 +62,13 @@ export enum ShadowResolution {
 })
 export class GamePlay {
   @Prop({ type: Number, enum: SpeedUnit, default: SpeedUnit.KMP })
-  speed_unit: number;
+  speedUnit: number;
 
-  @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.OFF })
-  show_minimap: number;
+  @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.ON })
+  showMinimap: number;
 
   @Prop({ type: String, enum: Language, default: Language.ENGLISH })
-  language: string;
+  language: Language;
 }
 
 @Schema({
@@ -80,47 +76,47 @@ export class GamePlay {
 })
 export class DriftTunning {
   @Prop({ type: Number, min: 0, max: 1, default: 0.75 })
-  forward_grip: number;
+  forwardGrip: number;
 
   @Prop({ type: Number, min: 0, max: 1, default: 0.75 })
-  steering_grip: number;
+  steeringGrip: number;
 
   @Prop({ type: Number, min: 0, max: 1, default: 0.75 })
-  steering_angle: number;
+  steeringAngle: number;
 
   @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.OFF })
-  dynamic_steering_grip: number;
+  dynamicSteeringGrip: number;
 }
 
 @Schema({
   _id: false,
 })
 export class Graphics {
-  @Prop({ type: Number, enum: GameQuality, default: GameQuality.MEDIUM })
-  graphics_quality: number;
+  @Prop({ type: Number, enum: GameQuality, default: GameQuality.HIGH })
+  graphicsQuality: number;
 
   @Prop({ type: Number, min: 0, max: 100, default: 50 })
   resolution: number;
 
-  @Prop({ type: Number, enum: GameFPS, default: GameFPS.MEDIUM })
-  game_fps: number;
+  @Prop({ type: Number, enum: GameFPS, default: GameFPS.HIGH })
+  gameFPS: number;
 
   @Prop({
     type: Number,
     enum: TextureResolution,
-    default: TextureResolution.MEDIUM,
+    default: TextureResolution.HIGH,
   })
-  texture_resolution: number;
+  textureResolution: number;
 
   @Prop({
     type: Number,
     enum: ShadowResolution,
-    default: ShadowResolution.MEDIUM,
+    default: ShadowResolution.HIGH,
   })
-  shadow_resolution: number;
+  shadowResolution: number;
 
   @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.OFF })
-  tone_map: number;
+  toneMap: number;
 
   @Prop({ type: Number, enum: SwitchStatus, default: SwitchStatus.OFF })
   lut: number;
@@ -144,7 +140,7 @@ export class Controls {
     enum: AccelerationPaddle,
     default: AccelerationPaddle.STATIC,
   })
-  acceleration_paddle: number;
+  accelerationPaddle: number;
 
   @Prop({ type: Number, enum: Transmission, default: Transmission.AUTOMATIC })
   transmission: number;
@@ -153,20 +149,20 @@ export class Controls {
   sensitivity: number;
 
   @Prop({ type: Number, min: 10, max: 100, default: 75 })
-  char_look_sensitivity: number;
+  charLookSensitivity: number;
 
   @Prop({ type: Number, min: 10, max: 100, default: 75 })
-  char_camera_sensitivity: number;
+  charCameraSensitivity: number;
 
   @Prop({
     type: Number,
     enum: GameControlType,
-    default: GameControlType.STEERING,
+    default: GameControlType.BUTTONS,
   })
-  game_control_type: number;
+  gameControlType: number;
 
   @Prop({ type: DriftTunning })
-  drift_tunning: DriftTunning;
+  driftTunning: DriftTunning;
 }
 
 @Schema({
@@ -197,7 +193,7 @@ export class GameSetting extends Document {
     require: true,
     unique: true,
   })
-  user_id: Types.ObjectId;
+  userId: Types.ObjectId;
 
   @Prop({ type: GamePlay, required: true })
   gameplay: GamePlay;
@@ -221,31 +217,31 @@ export const GameSettingSchema = SchemaFactory.createForClass(GameSetting);
 
 export const DefaultGameSetting: CreateGameSettingDto = {
   gameplay: {
-    speed_unit: 1,
-    show_minimap: 0,
+    speedUnit: 0,
+    showMinimap: 1,
     language: Language.ENGLISH,
   },
   controls: {
-    acceleration_paddle: 1,
+    accelerationPaddle: 1,
     transmission: 0,
     sensitivity: 75,
-    char_look_sensitivity: 75,
-    char_camera_sensitivity: 75,
-    game_control_type: 0,
-    drift_tunning: {
-      forward_grip: 1,
-      steering_grip: 0.75,
-      steering_angle: 0.75,
-      dynamic_steering_grip: 0,
+    charLookSensitivity: 75,
+    charCameraSensitivity: 75,
+    gameControlType: 0,
+    driftTunning: {
+      forwardGrip: 1,
+      steeringGrip: 0.75,
+      steeringAngle: 0.75,
+      dynamicSteeringGrip: 0,
     },
   },
   graphics: {
-    graphics_quality: 0,
+    graphicsQuality: 2,
     resolution: 50,
-    game_fps: 0,
-    texture_resolution: 0,
-    shadow_resolution: 0,
-    tone_map: 0,
+    gameFPS: 2,
+    textureResolution: 2,
+    shadowResolution: 2,
+    toneMap: 0,
     lut: 0,
     bloom: 0,
     vignet: 0,

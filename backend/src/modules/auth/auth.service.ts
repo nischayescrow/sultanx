@@ -1,114 +1,72 @@
 import {
   BadRequestException,
-  Inject,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
+import * as bcrypt from 'bcrypt';
+import { randomUUID } from 'crypto';
 import { UserService } from '../user/user.service';
+import { UserAccStatus, UserLiveStatus } from '../user/schemas/user.schema';
+import { UserDoc, UserFullDoc } from '../user/types/user.type';
+import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
+import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
+import { RedisService } from '../redis/redis.service';
+import { EmailLoginDto } from './dto/emailLogin.dto';
+import { EmailSignupDto } from './dto/emailSignup.dto';
 import { TokenService } from './token.service';
 import {
   LoginUserRes,
   NewSessionResType,
+  REFRESH_TOKEN_TTL_MS,
   SessionHash,
   SessionStatus,
-  verifySessionRes,
 } from './types/auth.type';
-import {
-  AuthType,
-  UserAccStatus,
-  UserLiveStatus,
-} from '../user/schemas/user.schema';
-import { EmailLoginDto } from './dto/emailLogin.dto';
-import * as bcrypt from 'bcrypt';
-import Redis from 'ioredis';
-import { randomUUID } from 'crypto';
-import { EmailSignupDto } from './dto/emailSignup.dto';
-import { UserDocType } from '../user/types/user.type';
-import { RedisService } from '../redis/redis.service';
 
 @Injectable()
 export class AuthService {
+  private readonly refreshTokenTtlMs = REFRESH_TOKEN_TTL_MS;
+
   constructor(
     private readonly userService: UserService,
+    private readonly userAuthProviderService: UserAuthProviderService,
     private readonly tokenService: TokenService,
     private readonly redisService: RedisService,
   ) {}
 
-  async verifySession(
-    session_id: string,
-    user_id: string,
-  ): Promise<verifySessionRes | null> {
-    try {
-      const findSession = (await this.redisService.hgetall(
-        `sessions:${user_id}`,
-      )) as unknown as SessionHash;
+  getRefreshTokenTtlMs(): number {
+    return this.refreshTokenTtlMs;
+  }
 
-      // console.log('verifySession-findSession: ', findSession);
+  async verifySession(session_id: string, user_id: string): Promise<boolean> {
+    const findSession = await this.getActiveSession(user_id);
 
-      if (
-        !findSession ||
-        findSession.session_id !== session_id ||
-        Number(findSession.status) !== SessionStatus.ACTIVE
-      ) {
-        return null;
-      }
-
-      const findUser = await this.userService.findById(findSession.user_id);
-
-      // console.log('verifySession-findUser: ', findUser);
-
-      if (
-        !findUser ||
-        !findUser.data ||
-        findUser.data.acc_status !== UserAccStatus.ACTIVE
-      ) {
-        return null;
-      }
-
-      return {
-        session: findSession,
-        user: findUser.data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return !!findSession && findSession.session_id === session_id;
   }
 
   async createSession(user_id: string): Promise<NewSessionResType> {
     const createdSession = randomUUID();
 
-    const access_token = await this.tokenService.signAccessToken({
-      session_id: createdSession,
-      user_id: user_id,
-    });
-
-    const refresh_token = await this.tokenService.signRefreshToken({
-      session_id: createdSession,
-      user_id: user_id,
-    });
-
-    const refresh_token_expires = new Date(
-      Date.now() + 7 * 24 * 60 * 60 * 1000,
-    );
+    const [access_token, refresh_token] = await Promise.all([
+      this.tokenService.signAccessToken({
+        session_id: createdSession,
+        user_id,
+      }),
+      this.tokenService.signRefreshToken({
+        session_id: createdSession,
+        user_id,
+      }),
+    ]);
 
     const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
-    // console.log('refresh_token_hashed: ', refresh_token_hashed);
 
-    //Store session data in redis
-    await this.redisService.hset(`sessions:${user_id}`, {
+    await this.persistSession(user_id, {
       session_id: createdSession,
-      user_id: user_id,
+      user_id,
       hashedToken: refresh_token_hashed,
       status: SessionStatus.ACTIVE,
-      createdAt: Date.now(),
-      expiresAt: refresh_token_expires,
+      createdAt: new Date(),
+      expiresAt: new Date(Date.now() + this.refreshTokenTtlMs),
     });
-
-    await this.redisService.pexpire(
-      `sessions:${user_id}`,
-      7 * 24 * 60 * 60 * 1000,
-    );
 
     return {
       session_id: createdSession,
@@ -117,184 +75,230 @@ export class AuthService {
     };
   }
 
-  async singupWithEmail(createUserDto: EmailSignupDto) {
-    try {
-      // Create user
-      const createUserRes = await this.userService.create({
-        auth_type: AuthType.EMAIL,
-        auth_id: createUserDto.email,
-        password: createUserDto.password,
-        first_name: createUserDto.first_name,
-        last_name: createUserDto.last_name,
-      });
+  async signupWithEmail(createUserDto: EmailSignupDto) {
+    const existingProvider =
+      await this.userAuthProviderService.findByAuthTypeAndAuthId(
+        AuthType.EMAIL,
+        createUserDto.email,
+      );
 
-      // console.log('createUserRes: ', createUserRes);
-
-      return {
-        message: 'You have signed up successfully',
-      };
-    } catch (error) {
-      console.log('error: ', error);
-      throw error;
+    if (existingProvider) {
+      throw new BadRequestException('User already registered!');
     }
+
+    const createResult = await this.userService.create({
+      firstName: createUserDto.first_name,
+      lastName: createUserDto.last_name,
+    });
+
+    const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
+
+    await this.userAuthProviderService.create({
+      userId: createResult.userId,
+      authType: AuthType.EMAIL,
+      authId: createUserDto.email,
+      email: createUserDto.email,
+      metaData: {
+        password: hashedPassword,
+      },
+    });
+
+    return {
+      message: 'You have signed up successfully',
+    };
   }
 
   async loginWithEmail(emailLoginDto: EmailLoginDto): Promise<LoginUserRes> {
-    try {
-      let findUser = await this.userService.findByAuthId(
+    const authProvider =
+      await this.userAuthProviderService.findByAuthTypeAndAuthId(
+        AuthType.EMAIL,
         emailLoginDto.email,
-        true,
       );
 
-      if (!findUser || !findUser.data) {
-        throw new UnauthorizedException('Incorrect credentials!');
-      }
-
-      // console.log('findUser.data: ', findUser.data);
-
-      if (findUser.data.acc_status !== UserAccStatus.ACTIVE) {
-        throw new BadRequestException('User account is not active');
-      }
-
-      // check password here
-      const isMatch = await bcrypt.compare(
-        emailLoginDto.password,
-        findUser.data.password as string,
-      );
-
-      if (!isMatch) {
-        throw new UnauthorizedException('Incorrect credentials!');
-      }
-
-      const { access_token, refresh_token } = await this.createSession(
-        findUser.data.id,
-      );
-
-      let data: UserDocType = {
-        id: findUser.data.id,
-        first_name: findUser.data.first_name,
-        last_name: findUser.data.last_name,
-        auth_id: findUser.data.auth_id,
-        auth_id_verified: findUser.data.auth_id_verified,
-        picture: findUser.data.picture,
-        avatar_id: findUser.data.avatar_id,
-        totalCoins: findUser.data.totalCoins,
-        totalTickets: findUser.data.totalTickets,
-        totalXp: findUser.data.totalXp,
-        totalDriftScore: findUser.data.totalDriftScore,
-        acc_status: findUser.data.acc_status,
-        live_status: findUser.data.live_status,
-      };
-
-      return {
-        message: 'You have logged in successfully',
-        data,
-        access_token,
-        refresh_token,
-      };
-    } catch (error) {
-      console.log('error: ', error);
-      throw error;
+    if (!authProvider) {
+      throw new UnauthorizedException('Incorrect credentials!');
     }
+
+    const findUser = await this.userService.findById(
+      String(authProvider.userId),
+    );
+
+    if (!findUser?.data) {
+      throw new UnauthorizedException('Incorrect credentials!');
+    }
+
+    if (findUser.data.accStatus !== UserAccStatus.ACTIVE) {
+      throw new BadRequestException('User account is not active');
+    }
+
+    const hashedPassword = authProvider.metaData?.password as
+      | string
+      | undefined;
+
+    if (!hashedPassword) {
+      throw new UnauthorizedException('Incorrect credentials!');
+    }
+
+    const isMatch = await bcrypt.compare(
+      emailLoginDto.password,
+      hashedPassword,
+    );
+
+    if (!isMatch) {
+      throw new UnauthorizedException('Incorrect credentials!');
+    }
+
+    const { access_token, refresh_token } = await this.createSession(
+      findUser.data.id,
+    );
+
+    return {
+      message: 'You have logged in successfully',
+      data: this.toAuthUserDoc(findUser.data),
+      access_token,
+      refresh_token,
+    };
   }
 
   async logout(user_id: string) {
-    try {
-      await this.redisService.del(`sessions:${user_id}`);
+    await this.revokeSession(user_id);
 
-      await this.userService.updateById(user_id, {
-        live_status: UserLiveStatus.OFFLINE,
-      });
-
-      return {
-        status: true,
-        message: 'User logout successfully',
-      };
-    } catch (error) {
-      console.log('error: ', error);
-      throw error;
-    }
+    return {
+      message: 'User logout successfully',
+    };
   }
 
   async refreshToken(refresh_token: string): Promise<LoginUserRes> {
-    try {
-      const tokenDecoded =
-        await this.tokenService.verifyRefreshToken(refresh_token);
+    const tokenDecoded =
+      await this.tokenService.verifyRefreshToken(refresh_token);
 
-      if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
-        throw new UnauthorizedException();
-      }
-
-      // console.log('refresh_tokenDecoded: ', tokenDecoded);
-
-      const userData = await this.verifySession(
-        tokenDecoded.session_id,
-        tokenDecoded.user_id,
-      );
-
-      // console.log('userData: ', userData);
-
-      if (!userData) {
-        throw new UnauthorizedException(
-          'No active session, please login again!',
-        );
-      }
-
-      const isMatch = await bcrypt.compare(
-        refresh_token,
-        userData.session.hashedToken,
-      );
-
-      if (!isMatch) {
-        throw new UnauthorizedException();
-      }
-
-      const new_access_token = await this.tokenService.signAccessToken({
-        session_id: tokenDecoded.session_id,
-        user_id: tokenDecoded.user_id,
-      });
-
-      const new_refresh_token = await this.tokenService.signRefreshToken({
-        session_id: tokenDecoded.session_id,
-        user_id: tokenDecoded.user_id,
-      });
-
-      const refresh_token_expires = new Date(
-        Date.now() + 7 * 24 * 60 * 60 * 1000,
-      );
-
-      const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
-
-      //Store session data in redis
-      await this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
-        hashedToken: refresh_token_hashed,
-      });
-
-      const data: UserDocType = {
-        id: userData.user.id,
-        first_name: userData.user.first_name,
-        last_name: userData.user.last_name,
-        auth_id: userData.user.auth_id,
-        auth_id_verified: userData.user.auth_id_verified,
-        picture: userData.user.picture,
-        avatar_id: userData.user.avatar_id,
-        totalCoins: userData.user.totalCoins,
-        totalTickets: userData.user.totalTickets,
-        totalXp: userData.user.totalXp,
-        totalDriftScore: userData.user.totalDriftScore,
-        acc_status: userData.user.acc_status,
-        live_status: userData.user.live_status,
-      };
-
-      return {
-        message: 'You have logged in successfully',
-        data,
-        access_token: new_access_token,
-        refresh_token: new_refresh_token,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
+    if (!tokenDecoded?.session_id || !tokenDecoded.user_id) {
+      throw new UnauthorizedException();
     }
+
+    const findSession = await this.getActiveSession(tokenDecoded.user_id);
+
+    if (!findSession || findSession.session_id !== tokenDecoded.session_id) {
+      throw new UnauthorizedException('No active session, please login again!');
+    }
+
+    const isMatch = await bcrypt.compare(
+      refresh_token,
+      findSession.hashedToken,
+    );
+
+    if (!isMatch) {
+      await this.revokeSession(tokenDecoded.user_id);
+      throw new UnauthorizedException('Invalid refresh token!');
+    }
+
+    const findUser = await this.userService.findById(findSession.user_id);
+
+    if (!findUser?.data || findUser.data.accStatus !== UserAccStatus.ACTIVE) {
+      throw new UnauthorizedException('No active session, please login again!');
+    }
+
+    const [new_access_token, new_refresh_token] = await Promise.all([
+      this.tokenService.signAccessToken({
+        session_id: tokenDecoded.session_id,
+        user_id: tokenDecoded.user_id,
+      }),
+      this.tokenService.signRefreshToken({
+        session_id: tokenDecoded.session_id,
+        user_id: tokenDecoded.user_id,
+      }),
+    ]);
+
+    const new_refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
+
+    await this.persistSession(tokenDecoded.user_id, {
+      hashedToken: new_refresh_token_hashed,
+      expiresAt: new Date(Date.now() + this.refreshTokenTtlMs),
+    });
+
+    return {
+      message: 'You have logged in successfully',
+      data: this.toAuthUserDoc(findUser.data),
+      access_token: new_access_token,
+      refresh_token: new_refresh_token,
+    };
+  }
+
+  async revokeSession(user_id: string): Promise<void> {
+    await Promise.all([
+      this.userService.updateById(user_id, {
+        liveStatus: UserLiveStatus.OFFLINE,
+      }),
+      this.redisService.del(`sessions:${user_id}`),
+    ]);
+  }
+
+  private async persistSession(
+    user_id: string,
+    sessionData: Record<string, unknown>,
+  ): Promise<void> {
+    const sessionKey = `sessions:${user_id}`;
+
+    await this.redisService.hset(sessionKey, sessionData);
+    await this.redisService.pexpire(sessionKey, this.refreshTokenTtlMs);
+  }
+
+  private async getActiveSession(user_id: string): Promise<SessionHash | null> {
+    const rawSession = await this.redisService.hgetall(`sessions:${user_id}`);
+
+    if (!rawSession || Object.keys(rawSession).length === 0) {
+      return null;
+    }
+
+    const findSession = this.parseSessionHash(
+      rawSession as Record<string, string>,
+    );
+
+    if (Number(findSession.status) !== SessionStatus.ACTIVE) {
+      return null;
+    }
+
+    if (findSession.expiresAt < new Date()) {
+      await this.revokeSession(user_id);
+      return null;
+    }
+
+    return findSession;
+  }
+
+  private parseSessionHash(raw: Record<string, string>): SessionHash {
+    return {
+      session_id: raw.session_id,
+      user_id: raw.user_id,
+      hashedToken: raw.hashedToken,
+      status: Number(raw.status),
+      createdAt: new Date(raw.createdAt),
+      expiresAt: new Date(raw.expiresAt),
+      socket_id: raw.socket_id,
+      socketStatus: raw.socketStatus,
+      lastSeen: raw.lastSeen ? new Date(raw.lastSeen) : undefined,
+    };
+  }
+
+  private toAuthUserDoc(user: UserFullDoc): UserDoc {
+    return {
+      id: user.id,
+      firstName: user.firstName,
+      lastName: user.lastName,
+      picture: user.picture,
+      avatarId: user.avatarId,
+      totalCoins: user.totalCoins,
+      totalTickets: user.totalTickets,
+      totalXp: user.totalXp,
+      totalDriftScore: user.totalDriftScore,
+      rank: user.rank,
+      rankText: user.rankText,
+      level: user.level,
+      tutorialProgress: user.tutorialProgress,
+      accStatus: user.accStatus,
+      liveStatus: user.liveStatus,
+      primaryPlatform: user.primaryPlatform,
+      createdAt: user.createdAt,
+    };
   }
 }

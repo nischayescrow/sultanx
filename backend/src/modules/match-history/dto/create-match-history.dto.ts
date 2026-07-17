@@ -1,6 +1,7 @@
 import {
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -8,37 +9,29 @@ import {
 import { Type } from 'class-transformer';
 import { MatchStatus } from '../schemas/match-history.schema';
 import { PartialType } from '@nestjs/mapped-types';
-import { RoomType } from '@/modules/match-player-data/schemas/match-players-data.schema';
 
 export class CreateMatchHistoryDto {
   @IsNotEmpty()
   @IsString()
-  room_id: string;
-
-  @IsOptional()
-  @IsNotEmpty()
-  @IsEnum(RoomType)
-  room_type?: RoomType;
+  roomId: string;
 
   @IsNotEmpty()
-  @IsString()
-  game_mode: string;
+  @IsMongoId()
+  gameMode: string;
 
   @IsNotEmpty()
-  @IsDate()
   @Type(() => Date)
-  started_at: Date;
+  @IsDate()
+  startedAt: Date;
 
   @IsOptional()
-  @IsNotEmpty()
   @IsEnum(MatchStatus)
   status?: MatchStatus;
 
   @IsOptional()
-  @IsNotEmpty()
-  @IsDate()
   @Type(() => Date)
-  ended_at?: Date;
+  @IsDate()
+  endedAt?: Date;
 }
 
 export class UpdateMatchHistoryDto extends PartialType(CreateMatchHistoryDto) {}

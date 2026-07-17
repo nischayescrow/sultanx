@@ -1,7 +1,6 @@
 import MenuItem from "@mui/material/MenuItem";
 import toast from "react-hot-toast";
 import { FiPlus } from "react-icons/fi";
-import { LuFilter } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
@@ -34,7 +33,7 @@ import {
   type AddLevelSchemaType,
 } from "../features/playerlevel/schemas/playerLevel.schema";
 import { PaginationOption } from "../components/common/Constants";
-import { searchRewardDocs } from "../features/reward/services/reward.service";
+import { searchGameDataDocs } from "../features/game-data/services/game-data.service";
 import TranslationsBox from "../components/ui/TranslationsBox";
 
 const PlayerLevel = () => {
@@ -80,14 +79,14 @@ const PlayerLevel = () => {
       align: "left",
       width: 100,
     },
-    {
-      field: "xpToLevel",
-      headerName: "XP to Level",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 130,
-    },
+    // {
+    //   field: "xpToLevel",
+    //   headerName: "XP to Level",
+    //   type: "number",
+    //   headerAlign: "left",
+    //   align: "left",
+    //   width: 130,
+    // },
     {
       field: "displayName",
       headerName: "Display Name",
@@ -97,7 +96,7 @@ const PlayerLevel = () => {
       width: 210,
     },
     {
-      field: "reward_id",
+      field: "rewardId",
       headerName: "Reward id",
       type: "string",
       headerAlign: "left",
@@ -105,7 +104,7 @@ const PlayerLevel = () => {
       width: 210,
     },
     {
-      field: "reward_name",
+      field: "rewardName",
       headerName: "Reward Name",
       type: "string",
       headerAlign: "left",
@@ -167,26 +166,28 @@ const PlayerLevel = () => {
     },
   ];
 
-  // <==================== GetAllUsers OR SearchUser ====================>
   const searchLevel = async (text: string = "") => {
     setLoading(true);
-    const getAllLevelRes = await searchLevels(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    try {
+      const getAllLevelRes = await searchLevels(
+        text,
+        paginationModel.pageSize,
+        paginationModel.page,
+      );
 
-    setTimeout(() => {
-      setLoading(false);
-    }, 300);
-
-    console.log("getAllLevelRes: ", getAllLevelRes);
-
-    if (getAllLevelRes) {
       setTotalLevels(getAllLevelRes.data.total);
       setLevel(getAllLevelRes.data.data);
-    } else {
+    } catch (error: any) {
       setLevel([]);
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setLoading(false);
+      }, 300);
     }
   };
 
@@ -215,29 +216,31 @@ const PlayerLevel = () => {
       level: 0,
       xpToLevel: 0,
       displayName: "",
-      reward_id: "",
+      rewardId: "",
     },
   });
 
-  const watchRewardInAddForm = addLevelWatch("reward_id");
+  const watchRewardInAddForm = addLevelWatch("rewardId");
 
-  const fetchLevelReward = async (reward_id: string) => {
-    console.log("reward_id: ", reward_id);
+  const fetchLevelReward = async (rewardId: string) => {
+    if (rewardId) {
+      try {
+        const fetchReward = await searchGameDataDocs(rewardId, 10, 0);
 
-    if (reward_id) {
-      const fetchReward = await searchRewardDocs(reward_id, 10, 0);
-
-      if (fetchReward?.data.data[0]) {
-        setReward(
-          fetchReward?.data.data[0].item_name ??
-            fetchReward?.data.data[0].currency_name,
-        );
+        if (fetchReward?.data.data[0]) {
+          setReward(fetchReward.data.data[0].assetName ?? null);
+        } else {
+          setReward(null);
+        }
+      } catch {
+        setReward(null);
       }
+    } else {
+      setReward(null);
     }
   };
 
   useEffect(() => {
-    console.log(watchRewardInAddForm);
     fetchLevelReward(watchRewardInAddForm);
   }, [watchRewardInAddForm]);
 
@@ -254,20 +257,26 @@ const PlayerLevel = () => {
   };
 
   const handleAddLevel = async (data: AddLevelSchemaType) => {
-    console.log(data);
     setAdding(true);
-    const addLevelRes = await addLevel(data);
-    setTimeout(() => {
-      setAdding(false);
-
-      console.log(addLevelRes);
+    try {
+      const addLevelRes = await addLevel(data);
 
       if (addLevelRes && addLevelRes.status === 201) {
         toast.success(addLevelRes.data.message);
         handleLevelSearch(searchText);
         closeAddDialog();
       }
-    }, 300);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setTimeout(() => {
+        setAdding(false);
+      }, 300);
+    }
   };
 
   // <==================== Edit Mode ====================>
@@ -284,35 +293,47 @@ const PlayerLevel = () => {
       level: 0,
       xpToLevel: 0,
       displayName: "",
-      reward_id: "",
+      rewardId: "",
       status: 0,
     },
   });
 
-  const watchRewardInEditForm = editLevelWatch("reward_id");
+  const watchRewardInEditForm = editLevelWatch("rewardId");
 
-  const openEditDialog = async (level_id: string) => {
-    console.log("level_id: ", level_id);
+  const openEditDialog = async (levelId: string) => {
     setFetchingLevel(true);
-    if (level_id) {
-      const fetchLevel = await fetchLevelById(level_id);
+    try {
+      if (levelId) {
+        const fetchLevel = await fetchLevelById(levelId);
 
-      console.log("fetchLevel: ", fetchLevel);
-      if (fetchLevel && fetchLevel.data.data) {
-        setFetchedDoc(fetchLevel.data.data);
+        if (fetchLevel && fetchLevel.data.data) {
+          const doc: PlayerLevelFullDoc = fetchLevel.data.data;
+          setFetchedDoc(doc);
 
-        editLevelSetVal("level", fetchLevel.data.data.level);
-        editLevelSetVal("xpToLevel", fetchLevel.data.data.xpToLevel);
-        editLevelSetVal("displayName", fetchLevel.data.data.displayName.en);
-        editLevelSetVal("reward_id", fetchLevel.data.data.reward_id);
-        editLevelSetVal("status", fetchLevel.data.data.status);
+          editLevelSetVal("level", doc.level);
+          editLevelSetVal("xpToLevel", doc.xpToLevel);
+          editLevelSetVal(
+            "displayName",
+            typeof doc.displayName === "string"
+              ? doc.displayName
+              : doc.displayName.en,
+          );
+          editLevelSetVal("rewardId", String(doc.rewardId));
+          editLevelSetVal("status", doc.status);
+        }
       }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setFetchingLevel(false);
     }
-    setFetchingLevel(false);
   };
 
   useEffect(() => {
-    console.log(watchRewardInEditForm);
     if (watchRewardInEditForm) fetchLevelReward(watchRewardInEditForm);
   }, [watchRewardInEditForm]);
 
@@ -330,41 +351,53 @@ const PlayerLevel = () => {
 
   const handleSaveLevel = async (data: any) => {
     if (!editDialog.id) {
-      toast.error("Level id do not found!");
-      throw new Error("Level id do not found!");
+      toast.error("Level id not found!");
+      return;
     }
 
-    console.log(data);
     setAdding(true);
-    const editLevelRes = await editLevel(editDialog.id, data);
-    setAdding(false);
+    try {
+      const editLevelRes = await editLevel(editDialog.id, data);
 
-    console.log(editLevelRes);
-
-    if (editLevelRes && editLevelRes.status === 200) {
-      toast.success(editLevelRes.data.message);
-      handleLevelSearch(searchText);
-      closeEditDialog();
+      if (editLevelRes && editLevelRes.status === 200) {
+        toast.success(editLevelRes.data.message);
+        handleLevelSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
-  // <==================== Delete user ====================>
   const handleDeleteLevel = async () => {
     if (!editDialog.id) {
-      toast.error("Level id do not found!");
-      throw new Error("Level id do not found!");
+      toast.error("Level id not found!");
+      return;
     }
 
     setAdding(true);
-    const delLevelRes = await deleteLevel(editDialog.id);
-    setAdding(false);
+    try {
+      const delLevelRes = await deleteLevel(editDialog.id);
 
-    console.log(delLevelRes);
-
-    if (delLevelRes && delLevelRes.status === 200) {
-      toast.success(delLevelRes.data.message);
-      handleLevelSearch(searchText);
-      closeEditDialog();
+      if (delLevelRes && delLevelRes.status === 200) {
+        toast.success(delLevelRes.data.message);
+        handleLevelSearch(searchText);
+        closeEditDialog();
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    } finally {
+      setAdding(false);
     }
   };
 
@@ -397,19 +430,6 @@ const PlayerLevel = () => {
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <LuFilter />
-            <span>Filter</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
           <button
             type="button"
             className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
@@ -569,7 +589,7 @@ const PlayerLevel = () => {
             {/* Reward Id */}
             <div className="mb-3">
               <Controller
-                name="reward_id"
+                name="rewardId"
                 control={addLevelControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -577,7 +597,7 @@ const PlayerLevel = () => {
                       type="text"
                       fullWidth
                       size="small"
-                      label="Reward Id"
+                      label="Reward Id (GameData)"
                       variant="outlined"
                       name={name}
                       value={value}
@@ -586,8 +606,8 @@ const PlayerLevel = () => {
                     />
                     {reward && <p className="text-xs">{reward}</p>}
                     <p className="min-h-5 text-sm text-red-600">
-                      {addLevelError.reward_id
-                        ? addLevelError.reward_id.message
+                      {addLevelError.rewardId
+                        ? addLevelError.rewardId.message
                         : ""}
                     </p>
                   </>
@@ -734,7 +754,7 @@ const PlayerLevel = () => {
               {/* Reward Id */}
               <div className="mb-3">
                 <Controller
-                  name="reward_id"
+                  name="rewardId"
                   control={editLevelControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
@@ -742,7 +762,7 @@ const PlayerLevel = () => {
                         type="text"
                         fullWidth
                         size="small"
-                        label="Reward Id"
+                        label="Reward Id (GameData)"
                         variant="outlined"
                         name={name}
                         value={value}
@@ -751,8 +771,8 @@ const PlayerLevel = () => {
                       />
                       {reward && <p className="text-xs">{reward}</p>}
                       <p className="min-h-5 text-sm text-red-600">
-                        {editLevelError.reward_id
-                          ? editLevelError.reward_id.message
+                        {editLevelError.rewardId
+                          ? editLevelError.rewardId.message
                           : ""}
                       </p>
                     </>

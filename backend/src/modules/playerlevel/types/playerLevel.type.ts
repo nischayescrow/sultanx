@@ -1,38 +1,42 @@
 import { Types } from 'mongoose';
+import { LocalizedTextType } from '../../localization/types/localized.type';
 import { PlayerLevelStatus } from '../schemas/playerLevel.schema';
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
-export interface PlayerLevelDocType {
+export interface PlayerLevelDoc {
+  id: string;
+  level: number;
+  displayName: LocalizedTextType;
+  xpToLevel: number;
+  rewardId: string;
+  status: PlayerLevelStatus;
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export interface PlayerLevelResDoc {
   id: string;
   level: number;
   displayName: string;
   xpToLevel: number;
-  reward_id: string;
-  reward_name?: string;
+  rewardId: string;
+  rewardName?: string;
   quantity?: number;
   status: PlayerLevelStatus;
   createdAt?: Date;
   updatedAt?: Date;
 }
 
-export interface PlayerLevelFullDocType {
-  id: string;
-  level: number;
-  displayName: LocalizedTextType;
-  xpToLevel: number;
-  reward_id: Types.ObjectId;
-  reward_name?: string;
-  quantity?: number;
-  status: PlayerLevelStatus;
-  createdAt?: Date;
-  updatedAt?: Date;
+export interface PlayerLevelFindAllResType {
+  data: PlayerLevelResDoc[];
+  total: number;
+  page: number;
+  limit: number;
 }
 
-export interface PlayerLevelPayloadType {
+export interface PlayerLevelPayload {
   level: number;
   displayName: LocalizedTextType;
   xpToLevel: number;
-  reward_id: string;
-  quantity?: number;
-  status: PlayerLevelStatus;
+  rewardId: Types.ObjectId;
+  status?: PlayerLevelStatus;
 }

@@ -1,92 +1,147 @@
 import {
   BadRequestException,
-  forwardRef,
-  Inject,
   Injectable,
+  NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
-import { User, UserAccStatus, UserDocument } from '../schemas/user.schema';
+import { isValidObjectId, Model, Types } from 'mongoose';
+import { Language, MongoEntity, MongoProjection } from '@/types/common.type';
+import { removeUndefined } from '@/utils/helperFunctions';
+import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
+import { User, UserDocument } from '../schemas/user.schema';
+import { UserPayload } from '../types/user.type';
+
+interface UserListResult {
+  data: MongoEntity<User>[];
+  total: number;
+}
 
 @Injectable()
 export class UserRepository {
   constructor(
     @InjectModel(User.name)
-    private userModel: Model<UserDocument>,
+    private readonly userModel: Model<UserDocument>,
   ) {}
 
-  async create(data: Partial<UserDocument>): Promise<UserDocument> {
-    const user = new this.userModel(data);
-    return await user.save();
+  async create(data: CreateUserDto): Promise<MongoEntity<User>> {
+    const user = await this.userModel.create(data);
+    return user.toObject();
   }
 
-  async findByAuthId(auth_id: string) {
-    const findUser = await this.userModel.findOne({ auth_id });
-
-    if (!findUser) {
-      return null;
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid user id!');
     }
 
-    return findUser;
+    const query = this.userModel.findById(id);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
   }
 
-  async findById(id: string) {
-    const findQuery = {
-      _id: id,
-    };
+  async findAll(
+    limit = 10,
+    page = 0,
+    all = false,
+    projection?: MongoProjection,
+  ): Promise<UserListResult> {
+    const query = this.userModel.find({}).sort({ createdAt: -1, _id: -1 });
 
-    const findUser = await this.userModel.findOne(findQuery);
-
-    if (!findUser) {
-      return null;
+    if (!all) {
+      query.limit(limit).skip(page * limit);
     }
 
-    return findUser;
+    if (projection) {
+      query.select(projection);
+    }
+
+    const [data, total] = await Promise.all([
+      query.lean(),
+      this.userModel.countDocuments({}),
+    ]);
+
+    return { data, total };
   }
 
   async search(
     text: string,
-    limit: number = 10,
-    page: number = 0,
-  ): Promise<{ users: UserDocument[]; total: number }> {
-    const findQuery: any[] = [
-      { first_name: { $regex: text, $options: 'i' } },
-      { last_name: { $regex: text, $options: 'i' } },
-      { email: { $regex: text, $options: 'i' } },
-    ];
+    limit = 10,
+    page = 0,
+    projection?: MongoProjection,
+  ): Promise<UserListResult> {
+    const searchText = text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const skip = page * limit;
+    const matchConditions: Record<string, unknown>[] = [];
 
-    if (Types.ObjectId.isValid(text)) {
-      findQuery.push({ _id: new Types.ObjectId(text) });
+    if (isValidObjectId(searchText)) {
+      matchConditions.push({ _id: new Types.ObjectId(searchText) });
+    } else {
+      matchConditions.push(
+        { firstName: { $regex: searchText, $options: 'i' } },
+        { lastName: { $regex: searchText, $options: 'i' } },
+      );
     }
 
-    const skip = page * limit;
-    const totalUsers = await this.userModel.countDocuments({ $or: findQuery });
+    const query = this.userModel
+      .find({ $or: matchConditions })
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(limit)
+      .skip(skip);
 
-    return {
-      users: await this.userModel
-        .find({ $or: findQuery })
-        .limit(limit)
-        .skip(skip),
-      total: totalUsers,
-    };
+    if (projection) {
+      query.select(projection);
+    }
+
+    const [data, total] = await Promise.all([
+      query.lean(),
+      this.userModel.countDocuments({ $or: matchConditions }),
+    ]);
+
+    return { data, total };
   }
 
-  async findAll(): Promise<UserDocument[]> {
-    return await this.userModel.find();
+  async findAllIds(): Promise<Types.ObjectId[]> {
+    const users = await this.userModel.find({}, { _id: 1 }).lean();
+    return users.map((user) => user._id);
   }
 
   async update(
     id: string,
-    data: Partial<UserDocument>,
-  ): Promise<UserDocument | null> {
-    console.log('id', id, 'data: ', data);
+    data: UpdateUserDto,
+  ): Promise<MongoEntity<User>> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid user id!');
+    }
 
-    return await this.userModel.findByIdAndUpdate(id, data, {
-      returnDocument: 'after',
-    });
+    const payload = removeUndefined(data) as UserPayload;
+    const updated = await this.userModel
+      .findByIdAndUpdate(id, payload, { returnDocument: 'after' })
+      .lean();
+
+    if (!updated) {
+      throw new NotFoundException('User not found!');
+    }
+
+    return updated;
   }
 
-  async delete(id: string): Promise<UserDocument | null> {
-    return await this.userModel.findByIdAndDelete(id);
+  async deleteById(id: string): Promise<MongoEntity<User>> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid user id!');
+    }
+
+    const deleted = await this.userModel.findByIdAndDelete(id).lean();
+
+    if (!deleted) {
+      throw new NotFoundException('User not found!');
+    }
+
+    return deleted;
   }
 }

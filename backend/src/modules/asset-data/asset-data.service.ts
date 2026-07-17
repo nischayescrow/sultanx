@@ -1,0 +1,232 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Language } from '@/types/common.type';
+import { LocalizationService } from '../localization/localization.service';
+import { LocalizedTextType } from '../localization/types/localized.type';
+import { RedisService } from '../redis/redis.service';
+import {
+  CreateAssetDataDto,
+  UpdateAssetDataDto,
+} from './dto/create-asset-data.dto';
+import { AssetDataRepository } from './repositories/assetData.repository';
+import { AssetData, AssetType, CurrencyType } from './schemas/assetData.schema';
+import {
+  AssetDataDoc,
+  AssetDataFindAllResType,
+  AssetDataFullDoc,
+  AssetDataPayload,
+} from './types/assetData.type';
+import { MongoEntity } from '../../types/common.type';
+
+@Injectable()
+export class AssetDataService {
+  constructor(
+    private readonly assetDataRepo: AssetDataRepository,
+    private readonly localService: LocalizationService,
+    private readonly redisService: RedisService,
+  ) {}
+
+  async existsByTypeAndId(
+    assetType: AssetType,
+    assetId: number,
+  ): Promise<boolean> {
+    return Boolean(
+      await this.assetDataRepo.findByTypeAndId(assetType, assetId),
+    );
+  }
+
+  async findById(id: string): Promise<{ data: AssetDataFullDoc }> {
+    const assetId = id.trim();
+    let asset: MongoEntity<AssetData> | null = null;
+    const cached = await this.redisService.get(`assetData:${assetId}`);
+
+    if (cached) asset = JSON.parse(cached) as MongoEntity<AssetData>;
+    if (!asset) {
+      asset = await this.assetDataRepo.findById(assetId);
+      await this.redisService.set(`assetData:${assetId}`, asset);
+    }
+
+    return { data: this.toFullDocument(asset) };
+  }
+
+  async findAll(
+    limit = 10,
+    page = 0,
+    all = false,
+  ): Promise<AssetDataFindAllResType> {
+    const assets = await this.assetDataRepo.findAll(limit, page, all);
+
+    return {
+      data: assets.data.map((asset) => this.toEnglishDocument(asset)),
+      total: assets.total,
+      page,
+      limit,
+    };
+  }
+
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<AssetDataFindAllResType> {
+    const assets = await this.assetDataRepo.search(text.trim(), limit, page);
+
+    return {
+      data: assets.data.map((asset) => this.toEnglishDocument(asset)),
+      total: assets.total,
+      page,
+      limit,
+    };
+  }
+
+  async create(dto: CreateAssetDataDto) {
+    this.validateCurrency(dto.assetType, dto.currencyType);
+    const assetName = dto.assetName.trim();
+    const description = dto.description?.trim();
+
+    const existing = await this.assetDataRepo.findByTypeAndId(
+      dto.assetType,
+      dto.assetId,
+    );
+
+    if (existing) {
+      throw new BadRequestException(
+        'An asset with this asset type and asset id already exists!',
+      );
+    }
+
+    const payload: AssetDataPayload = {
+      assetName: await this.localize(assetName),
+      assetType: dto.assetType,
+      assetId: dto.assetId,
+      description: description ? await this.localize(description) : null,
+      rarity: dto.rarity,
+      isActive: dto.isActive ?? false,
+    };
+
+    if (dto.currencyType !== undefined) payload.currencyType = dto.currencyType;
+    await this.assetDataRepo.create(payload);
+    await this.invalidateListCaches();
+
+    return { message: 'Asset data created successfully' };
+  }
+
+  async updateById(id: string, dto: UpdateAssetDataDto) {
+    const assetId = id.trim();
+    const current = await this.assetDataRepo.findById(assetId);
+    const assetType = dto.assetType ?? current.assetType;
+    const currencyType =
+      dto.currencyType !== undefined ? dto.currencyType : current.currencyType;
+    this.validateCurrency(assetType, currencyType);
+
+    if (dto.assetType !== undefined || dto.assetId !== undefined) {
+      const duplicate = await this.assetDataRepo.findByTypeAndId(
+        assetType,
+        dto.assetId ?? current.assetId,
+      );
+      if (duplicate && String(duplicate._id) !== assetId) {
+        throw new BadRequestException(
+          'An asset with this asset type and asset id already exists!',
+        );
+      }
+    }
+
+    const payload: Partial<AssetDataPayload> = {
+      assetType: dto.assetType,
+      assetId: dto.assetId,
+      rarity: dto.rarity,
+      isActive: dto.isActive,
+    };
+
+    if (dto.assetName !== undefined) {
+      payload.assetName = await this.localize(dto.assetName.trim());
+    }
+    if (dto.description !== undefined) {
+      const description = dto.description.trim();
+      payload.description = description
+        ? await this.localize(description)
+        : null;
+    }
+    if (
+      dto.assetType === AssetType.CURRENCY ||
+      dto.currencyType !== undefined
+    ) {
+      payload.currencyType = currencyType;
+    } else if (dto.assetType !== undefined) {
+      payload.currencyType = undefined;
+    }
+
+    await this.assetDataRepo.update(assetId, payload);
+    await this.invalidateCaches(assetId);
+    return { message: 'Asset data updated successfully' };
+  }
+
+  async deleteById(id: string) {
+    const assetId = id.trim();
+    await this.assetDataRepo.deleteById(assetId);
+    await this.invalidateCaches(assetId);
+    return { message: 'Asset data deleted successfully' };
+  }
+
+  private validateCurrency(
+    assetType: AssetType,
+    currencyType?: CurrencyType,
+  ): void {
+    if (assetType === AssetType.CURRENCY && currencyType === undefined) {
+      throw new BadRequestException(
+        'Currency type is required for currency assets!',
+      );
+    }
+    if (assetType !== AssetType.CURRENCY && currencyType !== undefined) {
+      throw new BadRequestException(
+        'Currency type is only allowed for currency assets!',
+      );
+    }
+  }
+
+  private async localize(text: string): Promise<LocalizedTextType> {
+    return {
+      en: text,
+      ar: await this.localService.translateText(text, Language.ARABIC),
+    };
+  }
+
+  private toFullDocument(asset: MongoEntity<AssetData>): AssetDataFullDoc {
+    return {
+      id: String(asset._id),
+      assetName: asset.assetName as LocalizedTextType,
+      assetType: asset.assetType,
+      currencyType: asset.currencyType,
+      assetId: asset.assetId,
+      description: asset.description as LocalizedTextType | null,
+      rarity: asset.rarity,
+      isActive: asset.isActive,
+      createdAt: asset.createdAt,
+      updatedAt: asset.updatedAt,
+    };
+  }
+
+  private toEnglishDocument(asset: MongoEntity<AssetData>): AssetDataDoc {
+    return {
+      ...this.toFullDocument(asset),
+      assetName: asset.assetName.en,
+      description: asset.description?.en ?? null,
+    };
+  }
+
+  private async invalidateListCaches(): Promise<void> {
+    await Promise.all([
+      this.redisService.delPattern('assetData:all:*'),
+      this.redisService.delPattern('gameData:*'),
+    ]);
+  }
+
+  private async invalidateCaches(id: string): Promise<void> {
+    await Promise.all([
+      this.redisService.del(`assetData:${id}`),
+      this.redisService.delPattern(`assetData:${id}:lang:*`),
+      this.redisService.delPattern('assetData:all:*'),
+      this.redisService.delPattern('gameData:*'),
+      this.redisService.delPattern('achievement:*'),
+    ]);
+  }
+}
