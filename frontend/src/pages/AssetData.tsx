@@ -1,7 +1,6 @@
 import MenuItem from "@mui/material/MenuItem";
 import toast from "react-hot-toast";
 import { FiPlus } from "react-icons/fi";
-import { LuFilter } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
