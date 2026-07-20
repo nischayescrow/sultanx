@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -46,7 +46,7 @@ export class PlayerRankRepository {
     const playerRank = await query.lean();
 
     if (!playerRank) {
-      throw new NotFoundException('Player rank not found!');
+      throwNotFoundException('Player rank not found!', id);
     }
 
     return playerRank;
@@ -141,10 +141,23 @@ export class PlayerRankRepository {
       .lean();
 
     if (!playerRank) {
-      throw new NotFoundException('Player rank not found!');
+      throwNotFoundException('Player rank not found!', id);
     }
 
     return playerRank;
+  }
+
+  async findNamesByRewardId(rewardId: string): Promise<string[]> {
+    if (!isValidObjectId(rewardId)) return [];
+
+    const playerRanks = await this.playerRankModel
+      .find({ rewardId: new Types.ObjectId(rewardId) })
+      .select('displayName.en')
+      .lean();
+
+    return playerRanks
+      .map((playerRank) => playerRank.displayName?.en)
+      .filter((name): name is string => Boolean(name));
   }
 
   async deleteById(id: string): Promise<MongoEntity<PlayerRank>> {
@@ -155,7 +168,7 @@ export class PlayerRankRepository {
     const playerRank = await this.playerRankModel.findByIdAndDelete(id).lean();
 
     if (!playerRank) {
-      throw new NotFoundException('Player rank not found!');
+      throwNotFoundException('Player rank not found!', id);
     }
 
     return playerRank;

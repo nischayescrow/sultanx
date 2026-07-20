@@ -1,10 +1,19 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { Types } from 'mongoose';
+import { AchievementService } from '../achievement/achievement.service';
 import { AssetDataService } from '../asset-data/asset-data.service';
 import {
   AssetDataDoc,
   AssetDataFullDoc,
 } from '../asset-data/types/assetData.type';
+import { DailyRewardService } from '../daily-reward/daily-reward.service';
+import { PlayerlevelService } from '../playerlevel/playerlevel.service';
+import { PlayerRankService } from '../player-rank/player-rank.service';
 import { RedisService } from '../redis/redis.service';
 import {
   CreateGameDataDto,
@@ -26,8 +35,17 @@ import { MongoEntity } from '../../types/common.type';
 export class GameDataService {
   constructor(
     private readonly gameDataRepo: GameDataRepository,
+    @Inject(forwardRef(() => AssetDataService))
     private readonly assetDataService: AssetDataService,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => AchievementService))
+    private readonly achievementService: AchievementService,
+    @Inject(forwardRef(() => DailyRewardService))
+    private readonly dailyRewardService: DailyRewardService,
+    @Inject(forwardRef(() => PlayerlevelService))
+    private readonly playerLevelService: PlayerlevelService,
+    @Inject(forwardRef(() => PlayerRankService))
+    private readonly playerRankService: PlayerRankService,
   ) {}
 
   async findById(id: string): Promise<{ data: GameDataFullDoc }> {
@@ -97,6 +115,11 @@ export class GameDataService {
   async updateById(id: string, dto: UpdateGameDataDto) {
     const gameDataId = id.trim();
     const current = await this.gameDataRepo.findById(gameDataId);
+
+    if (dto.isActive === false && current.isActive) {
+      await this.assertNotUsedAsReward(gameDataId);
+    }
+
     if (dto.assetRefId !== undefined || dto.metaData !== undefined) {
       await this.validateRelations(dto.assetRefId, dto.metaData);
     }
@@ -129,9 +152,18 @@ export class GameDataService {
 
   async deleteById(id: string) {
     const gameDataId = id.trim();
+    await this.assertNotUsedAsReward(gameDataId);
     await this.gameDataRepo.deleteById(gameDataId);
     await this.invalidateCaches(gameDataId);
     return { message: 'Game data deleted successfully' };
+  }
+
+  async isLinkedByAssetRefId(assetRefId: string): Promise<boolean> {
+    return this.gameDataRepo.existsByAssetRefId(assetRefId.trim());
+  }
+
+  async isLinkedByCarRefId(carRefId: string): Promise<boolean> {
+    return this.gameDataRepo.existsByCarRefId(carRefId.trim());
   }
 
   async getGameAndAssetData(id: string): Promise<GameDataFullDoc> {
@@ -143,6 +175,29 @@ export class GameDataService {
     return Promise.all(
       documents.map((document) => this.toEnglishDocument(document)),
     );
+  }
+
+  private async assertNotUsedAsReward(gameDataId: string): Promise<void> {
+    const [achievements, dailyRewards, playerLevels, playerRanks] =
+      await Promise.all([
+        this.achievementService.getLinkedRewardNames(gameDataId),
+        this.dailyRewardService.getLinkedGameDataNames(gameDataId),
+        this.playerLevelService.getLinkedRewardNames(gameDataId),
+        this.playerRankService.getLinkedRewardNames(gameDataId),
+      ]);
+
+    const linkedNames = [
+      ...achievements,
+      ...dailyRewards,
+      ...playerLevels,
+      ...playerRanks,
+    ];
+
+    if (linkedNames.length > 0) {
+      throw new BadRequestException(
+        `Game data is used as a reward in other modules. Unlink it first from: ${linkedNames.join(', ')}`,
+      );
+    }
   }
 
   private async validateRelations(

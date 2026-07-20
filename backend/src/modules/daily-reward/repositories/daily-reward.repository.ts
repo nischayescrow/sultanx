@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -46,7 +46,7 @@ export class DailyRewardRepository {
     const dailyReward = await query.lean();
 
     if (!dailyReward) {
-      throw new NotFoundException('Daily reward not found!');
+      throwNotFoundException('Daily reward not found!', id);
     }
 
     return dailyReward;
@@ -64,7 +64,7 @@ export class DailyRewardRepository {
     const dailyReward = await query.lean();
 
     if (!dailyReward) {
-      throw new NotFoundException('Daily reward active cycle not found!');
+      throwNotFoundException('Daily reward active cycle not found!', 'active-cycle');
     }
 
     return dailyReward;
@@ -157,7 +157,7 @@ export class DailyRewardRepository {
       .lean();
 
     if (!dailyReward) {
-      throw new NotFoundException('Daily reward not found!');
+      throwNotFoundException('Daily reward not found!', id);
     }
 
     return dailyReward;
@@ -174,6 +174,25 @@ export class DailyRewardRepository {
     );
   }
 
+  async findDisplayNamesByGameDataId(gameDataId: string): Promise<string[]> {
+    if (!isValidObjectId(gameDataId)) return [];
+
+    const objectId = new Types.ObjectId(gameDataId);
+    const dailyRewards = await this.dailyRewardModel
+      .find({
+        $or: [
+          { 'rewards.rewardIds': objectId },
+          { 'rewards.bumperReward.bumperRewardIds': objectId },
+        ],
+      })
+      .select('displayName')
+      .lean();
+
+    return dailyRewards
+      .map((dailyReward) => dailyReward.displayName)
+      .filter((displayName): displayName is string => Boolean(displayName));
+  }
+
   async deleteById(id: string): Promise<MongoEntity<DailyReward>> {
     if (!isValidObjectId(id)) {
       throw new BadRequestException('Invalid daily reward id!');
@@ -184,7 +203,7 @@ export class DailyRewardRepository {
       .lean();
 
     if (!dailyReward) {
-      throw new NotFoundException('Daily reward not found!');
+      throwNotFoundException('Daily reward not found!', id);
     }
 
     return dailyReward;

@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { Language } from '@/types/common.type';
 import { LocalizationService } from '../localization/localization.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
@@ -50,7 +51,7 @@ export class ClientConfigService {
     if (!config) {
       config = await this.clientConfigRepo.findByBuildVer(version);
       if (!config) {
-        throw new NotFoundException('Client config not found!');
+        throwNotFoundException('Client config not found!', version);
       }
       await this.redisService.set(`masterClientConfig:${version}`, config);
     }

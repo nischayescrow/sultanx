@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
@@ -77,7 +77,7 @@ export class MatchHistoryService {
     );
 
     if (!match) {
-      throw new NotFoundException('Match do not found!');
+      throwNotFoundException('Match do not found!', normalizedRoomId);
     }
 
     if (!projection) {
@@ -124,7 +124,7 @@ export class MatchHistoryService {
     const findGameMode = await this.gameModeService.findById(dto.gameMode);
 
     if (!findGameMode?.data?.players) {
-      throw new NotFoundException('Game mode do not found!');
+      throwNotFoundException('Game mode do not found!', dto.gameMode);
     }
 
     const existing = await this.matchHistoryRepo.findByRoomId(dto.roomId.trim());
@@ -176,7 +176,7 @@ export class MatchHistoryService {
       const findGameMode = await this.gameModeService.findById(dto.gameMode);
 
       if (!findGameMode?.data?.players) {
-        throw new NotFoundException('Game mode do not found!');
+        throwNotFoundException('Game mode do not found!', dto.gameMode);
       }
 
       updatePayload.gameMode = new Types.ObjectId(dto.gameMode);

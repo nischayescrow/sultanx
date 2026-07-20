@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -46,7 +46,7 @@ export class PlayerLevelRepository {
     const playerLevel = await query.lean();
 
     if (!playerLevel) {
-      throw new NotFoundException('Player level not found!');
+      throwNotFoundException('Player level not found!', id);
     }
 
     return playerLevel;
@@ -132,10 +132,23 @@ export class PlayerLevelRepository {
       .lean();
 
     if (!playerLevel) {
-      throw new NotFoundException('Player level not found!');
+      throwNotFoundException('Player level not found!', id);
     }
 
     return playerLevel;
+  }
+
+  async findNamesByRewardId(rewardId: string): Promise<string[]> {
+    if (!Types.ObjectId.isValid(rewardId)) return [];
+
+    const playerLevels = await this.playerLevelModel
+      .find({ rewardId: new Types.ObjectId(rewardId) })
+      .select('displayName.en')
+      .lean();
+
+    return playerLevels
+      .map((playerLevel) => playerLevel.displayName?.en)
+      .filter((name): name is string => Boolean(name));
   }
 
   async deleteById(id: string): Promise<MongoEntity<PlayerLevel>> {
@@ -148,7 +161,7 @@ export class PlayerLevelRepository {
       .lean();
 
     if (!playerLevel) {
-      throw new NotFoundException('Player level not found!');
+      throwNotFoundException('Player level not found!', id);
     }
 
     return playerLevel;

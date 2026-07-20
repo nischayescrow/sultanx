@@ -58,14 +58,14 @@ describe('CarModule (e2e)', () => {
   }, 120_000);
 
   afterAll(async () => {
-    if (createdId) {
-      await request(app.getHttpServer())
-        .delete(`/admin/car/delete/${createdId}`)
-        .set(authHeader(accessToken));
-    }
     if (assetDocId) {
       await request(app.getHttpServer())
         .delete(`/admin/asset-data/delete/${assetDocId}`)
+        .set(authHeader(accessToken));
+    }
+    if (createdId) {
+      await request(app.getHttpServer())
+        .delete(`/admin/car/delete/${createdId}`)
         .set(authHeader(accessToken));
     }
     await closeE2eApp(app);
@@ -259,8 +259,29 @@ describe('CarModule (e2e)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('DELETE /admin/car/delete/:id → 200 soft-deletes (excluded from findAll)', async () => {
+  it('DELETE /admin/car/delete/:id → 400 when linked asset data exists', async () => {
     expect(createdId).toBeDefined();
+
+    const deleteRes = await request(app.getHttpServer())
+      .delete(`/admin/car/delete/${createdId}`)
+      .set(authHeader(accessToken));
+
+    expect(deleteRes.status).toBe(400);
+    expect(deleteRes.body.message).toBe(
+      'Asset data is linked to this car. Delete the linked asset data first, then delete the car.',
+    );
+  });
+
+  it('DELETE /admin/car/delete/:id → 200 after linked asset data is removed', async () => {
+    expect(createdId).toBeDefined();
+    expect(assetDocId).toBeDefined();
+
+    const deleteAssetRes = await request(app.getHttpServer())
+      .delete(`/admin/asset-data/delete/${assetDocId}`)
+      .set(authHeader(accessToken));
+
+    expect(deleteAssetRes.status).toBe(200);
+    assetDocId = '';
 
     const deleteRes = await request(app.getHttpServer())
       .delete(`/admin/car/delete/${createdId}`)
@@ -271,28 +292,11 @@ describe('CarModule (e2e)', () => {
       message: 'Car deleted successfully',
     });
 
-    const listRes = await request(app.getHttpServer())
-      .get('/admin/car/findall')
-      .query({ limit: 50, page: 0, all: false })
-      .set(authHeader(accessToken));
-
-    expect(listRes.status).toBe(200);
-    const inList = listRes.body.data.find(
-      (item: { id: string }) => item.id === createdId,
-    );
-    expect(inList).toBeUndefined();
-
     const findRes = await request(app.getHttpServer())
       .get(`/admin/car/find/${createdId}`)
       .set(authHeader(accessToken));
 
-    expect(findRes.status).toBe(200);
-    expect(findRes.body.data).toEqual(
-      expect.objectContaining({
-        id: createdId,
-        status: CarStatus.DELETED,
-      }),
-    );
+    expect(findRes.status).toBe(404);
 
     createdId = '';
   });

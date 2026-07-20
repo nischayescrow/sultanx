@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { AchievementService } from './achievement.service';
 import { AchievementController } from './achievement.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -16,12 +16,12 @@ import { UserModule } from '../user/user.module';
     MongooseModule.forFeature([
       { name: Achievement.name, schema: AchievementSchema },
     ]),
-    AchievementProgressModule,
-    GameDataModule,
+    forwardRef(() => AchievementProgressModule),
+    forwardRef(() => GameDataModule),
     GamemodeModule,
     RedisModule,
     LocalizationModule,
-    UserModule,
+    forwardRef(() => UserModule),
   ],
   controllers: [AchievementController],
   providers: [AchievementService, AchievementRepository],

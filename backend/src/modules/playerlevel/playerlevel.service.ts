@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
@@ -24,6 +26,7 @@ import {
 export class PlayerlevelService {
   constructor(
     private readonly playerLevelRepo: PlayerLevelRepository,
+    @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
@@ -132,7 +135,9 @@ export class PlayerlevelService {
 
     if (updatePlayerlevelDto.rewardId !== undefined) {
       await this.gameDataService.findById(updatePlayerlevelDto.rewardId.trim());
-      payload.rewardId = new Types.ObjectId(updatePlayerlevelDto.rewardId.trim());
+      payload.rewardId = new Types.ObjectId(
+        updatePlayerlevelDto.rewardId.trim(),
+      );
     }
 
     if (updatePlayerlevelDto.displayName !== undefined) {
@@ -166,7 +171,13 @@ export class PlayerlevelService {
     };
   }
 
-  private toFullDocument(playerLevel: MongoEntity<PlayerLevel>): PlayerLevelDoc {
+  async getLinkedRewardNames(gameDataId: string): Promise<string[]> {
+    return this.playerLevelRepo.findNamesByRewardId(gameDataId.trim());
+  }
+
+  private toFullDocument(
+    playerLevel: MongoEntity<PlayerLevel>,
+  ): PlayerLevelDoc {
     return {
       id: String(playerLevel._id),
       level: playerLevel.level,

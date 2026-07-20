@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '../../../types/common.type';
@@ -34,7 +34,7 @@ export class CarRepository {
     if (projection) query.select(projection);
 
     const car = await query.lean();
-    if (!car) throw new NotFoundException('Car not found!');
+    if (!car) throwNotFoundException('Car not found!', id);
 
     return car;
   }
@@ -101,7 +101,7 @@ export class CarRepository {
         )
         .lean();
 
-      if (!car) throw new NotFoundException('Car not found!');
+      if (!car) throwNotFoundException('Car not found!', id);
       return car;
     } catch (error: any) {
       this.handleDuplicate(error);
@@ -116,7 +116,7 @@ export class CarRepository {
 
     const result = await this.carModel.deleteOne({ _id: id });
 
-    if (!result.deletedCount) throw new NotFoundException('Car not found!');
+    if (!result.deletedCount) throwNotFoundException('Car not found!', id);
     return result.acknowledged;
   }
 

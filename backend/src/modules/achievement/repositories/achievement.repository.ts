@@ -1,4 +1,5 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -34,7 +35,7 @@ export class AchievementRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new NotFoundException('Achievement not found');
+      throwNotFoundException('Achievement not found', id);
     }
 
     return findDoc;
@@ -128,7 +129,7 @@ export class AchievementRepository {
       },
     );
 
-    if (!updated) throw new NotFoundException('Achievement not found');
+    if (!updated) throwNotFoundException('Achievement not found', id);
 
     return updated;
   }
@@ -136,7 +137,20 @@ export class AchievementRepository {
   async deleteById(id: string): Promise<boolean> {
     const result = await this.achievementModel.deleteOne({ _id: id });
     if (!result.acknowledged)
-      throw new NotFoundException('Achievement not found');
+      throwNotFoundException('Achievement not found', id);
     return result.deletedCount === 1;
+  }
+
+  async findNamesByRewardId(rewardId: string): Promise<string[]> {
+    if (!Types.ObjectId.isValid(rewardId)) return [];
+
+    const achievements = await this.achievementModel
+      .find({ rewardId: new Types.ObjectId(rewardId) })
+      .select('name.en')
+      .lean();
+
+    return achievements
+      .map((achievement) => achievement.name?.en)
+      .filter((name): name is string => Boolean(name));
   }
 }

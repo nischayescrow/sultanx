@@ -1,4 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import { UserService } from '../user/user.service';
@@ -9,7 +14,10 @@ import {
 import { DailyRewardRepository } from './repositories/daily-reward.repository';
 import { RewardProgressRepository } from './repositories/reward-progress.repository';
 import { RewardProgress } from './schemas/reward-progress.schema';
-import { RewardProgressDoc, RewardProgressPayload } from './types/daily-reward.type';
+import {
+  RewardProgressDoc,
+  RewardProgressPayload,
+} from './types/daily-reward.type';
 import { RedisService } from '../redis/redis.service';
 
 @Injectable()
@@ -17,6 +25,7 @@ export class RewardProgressService {
   constructor(
     private readonly rewardProgressRepo: RewardProgressRepository,
     private readonly dailyRewardRepo: DailyRewardRepository,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly redisService: RedisService,
   ) {}
@@ -95,10 +104,7 @@ export class RewardProgressService {
   async deleteById(id: string) {
     const rewardProgressId = id.trim();
     const deleted = await this.rewardProgressRepo.deleteById(rewardProgressId);
-    await this.invalidateCaches(
-      rewardProgressId,
-      String(deleted.userId),
-    );
+    await this.invalidateCaches(rewardProgressId, String(deleted.userId));
 
     return { message: 'Reward progress deleted successfully' };
   }
@@ -143,16 +149,15 @@ export class RewardProgressService {
     const user = await this.userService.findById(userId);
 
     if (!user?.data) {
-      throw new NotFoundException('User not found!');
+      throwNotFoundException('User not found!', userId);
     }
   }
 
-  private async invalidateCaches(
-    id?: string,
-    userId?: string,
-  ): Promise<void> {
+  private async invalidateCaches(id?: string, userId?: string): Promise<void> {
     await Promise.all([
-      id ? this.redisService.del(`dailyRewardProgressData:${id}`) : Promise.resolve(),
+      id
+        ? this.redisService.del(`dailyRewardProgressData:${id}`)
+        : Promise.resolve(),
       userId
         ? this.redisService.del(`dailyRewardProgressData:user:${userId}`)
         : Promise.resolve(),

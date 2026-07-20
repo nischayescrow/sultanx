@@ -1,5 +1,12 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { Language } from '@/types/common.type';
+import { CarService } from '../car/car.service';
+import { GameDataService } from '../game-data/game-data.service';
 import { LocalizationService } from '../localization/localization.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
 import { RedisService } from '../redis/redis.service';
@@ -23,6 +30,10 @@ export class AssetDataService {
     private readonly assetDataRepo: AssetDataRepository,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => GameDataService))
+    private readonly gameDataService: GameDataService,
+    @Inject(forwardRef(() => CarService))
+    private readonly carService: CarService,
   ) {}
 
   async existsByTypeAndId(
@@ -94,6 +105,10 @@ export class AssetDataService {
       );
     }
 
+    if (dto.assetType === AssetType.CAR_MODEL) {
+      await this.validateCarModelAssetId(dto.assetId);
+    }
+
     const payload: AssetDataPayload = {
       assetName: await this.localize(assetName),
       assetType: dto.assetType,
@@ -130,6 +145,13 @@ export class AssetDataService {
       }
     }
 
+    if (
+      assetType === AssetType.CAR_MODEL &&
+      (dto.assetId !== undefined || dto.assetType !== undefined)
+    ) {
+      await this.validateCarModelAssetId(dto.assetId ?? current.assetId);
+    }
+
     const payload: Partial<AssetDataPayload> = {
       assetType: dto.assetType,
       assetId: dto.assetId,
@@ -162,9 +184,25 @@ export class AssetDataService {
 
   async deleteById(id: string) {
     const assetId = id.trim();
+
+    if (await this.gameDataService.isLinkedByAssetRefId(assetId)) {
+      throw new BadRequestException(
+        'Game data is linked to this asset. Delete the linked game data first, then delete the asset data.',
+      );
+    }
+
     await this.assetDataRepo.deleteById(assetId);
     await this.invalidateCaches(assetId);
     return { message: 'Asset data deleted successfully' };
+  }
+
+  private async validateCarModelAssetId(assetId: number): Promise<void> {
+    const carExists = await this.carService.existsByAssetId(assetId);
+    if (!carExists) {
+      throw new BadRequestException(
+        'No car exists with the given asset id!',
+      );
+    }
   }
 
   private validateCurrency(

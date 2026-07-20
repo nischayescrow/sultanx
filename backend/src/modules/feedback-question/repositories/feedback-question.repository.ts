@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -48,7 +48,7 @@ export class FeedbackQuestionRepository {
     const question = await query.lean();
 
     if (!question) {
-      throw new NotFoundException('Feedback question not found!');
+      throwNotFoundException('Feedback question not found!', id);
     }
 
     return question;
@@ -142,7 +142,7 @@ export class FeedbackQuestionRepository {
       .lean();
 
     if (!question) {
-      throw new NotFoundException('Feedback question not found!');
+      throwNotFoundException('Feedback question not found!', id);
     }
 
     return question;
@@ -158,7 +158,7 @@ export class FeedbackQuestionRepository {
       .lean();
 
     if (!question) {
-      throw new NotFoundException('Feedback question not found!');
+      throwNotFoundException('Feedback question not found!', id);
     }
 
     return question;

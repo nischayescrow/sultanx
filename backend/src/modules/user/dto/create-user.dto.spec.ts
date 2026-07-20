@@ -131,12 +131,12 @@ describe('CreateUserDto', () => {
       const blocked = await transformDto(CreateUserDto, {
         accStatus: UserAccStatus.BLOCKED,
       });
-      const deleted = await transformDto(CreateUserDto, {
-        accStatus: UserAccStatus.DELETED,
+      const active = await transformDto(CreateUserDto, {
+        accStatus: UserAccStatus.ACTIVE,
       });
 
       expect(blocked.accStatus).toBe(UserAccStatus.BLOCKED);
-      expect(deleted.accStatus).toBe(UserAccStatus.DELETED);
+      expect(active.accStatus).toBe(UserAccStatus.ACTIVE);
     });
 
     it('accepts valid DevicePlatform values', async () => {

@@ -1,8 +1,8 @@
 import {
   Injectable,
   InternalServerErrorException,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -93,7 +93,7 @@ export class UserAuthProviderRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      throw new NotFoundException('User auth provider not found!');
+      throwNotFoundException('User auth provider not found!', id);
     }
 
     return findDoc;

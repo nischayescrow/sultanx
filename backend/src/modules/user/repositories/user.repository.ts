@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { Language, MongoEntity, MongoProjection } from '@/types/common.type';
@@ -125,7 +125,7 @@ export class UserRepository {
       .lean();
 
     if (!updated) {
-      throw new NotFoundException('User not found!');
+      throwNotFoundException('User not found!', id);
     }
 
     return updated;
@@ -139,7 +139,7 @@ export class UserRepository {
     const deleted = await this.userModel.findByIdAndDelete(id).lean();
 
     if (!deleted) {
-      throw new NotFoundException('User not found!');
+      throwNotFoundException('User not found!', id);
     }
 
     return deleted;

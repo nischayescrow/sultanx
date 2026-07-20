@@ -1,5 +1,5 @@
 import toast from "react-hot-toast";
-import { LuFilter } from "react-icons/lu";
+import { LuRefreshCcw } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import { IoSearch } from "react-icons/io5";
@@ -25,8 +25,15 @@ import { FaTrash } from "react-icons/fa";
 import type {
   EditFeedbackPayload,
   FeedbackDocType,
+  FeedbackFullDocType,
+  QuestionsType,
 } from "../features/user-feedback/types/feedback.type";
+import type { LocalizedTextType } from "../types/common.type";
 import { PaginationOption } from "../components/common/Constants";
+
+const toEnglishText = (
+  value: string | LocalizedTextType | null | undefined,
+): string => (typeof value === "string" ? value : (value?.en ?? ""));
 
 const UserFeedback = () => {
   let debounceTimerRef = useRef<number | null>(null);
@@ -52,7 +59,9 @@ const UserFeedback = () => {
     id: null,
   });
 
-  const [fetchedDoc, setFetchedDoc] = useState<FeedbackDocType | null>(null);
+  const [fetchedDoc, setFetchedDoc] = useState<FeedbackFullDocType | null>(
+    null,
+  );
 
   const columns: GridColDef[] = [
     {
@@ -199,6 +208,11 @@ const UserFeedback = () => {
     }, 500);
   };
 
+  const handleRefresh = async () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    await searchFeedback(searchText);
+  };
+
   useEffect(() => {
     handleQueSearch(searchText);
   }, [paginationModel, searchText]);
@@ -268,11 +282,18 @@ const UserFeedback = () => {
       if (feedbackId) {
         const fetchQuestion = await fetchFeedbackById(feedbackId);
         if (fetchQuestion?.data?.data) {
-          setFetchedDoc(fetchQuestion.data.data);
-          editSetVal("userId", fetchQuestion.data.data.userId);
-          editSetVal("rating", fetchQuestion.data.data.rating);
-          editSetVal("description", fetchQuestion.data.data.description);
-          editSetVal("questions", fetchQuestion.data.data.questions);
+          const doc = fetchQuestion.data.data as FeedbackFullDocType;
+          const questions: QuestionsType[] = (doc.questions ?? []).map((q) => ({
+            questionId: q.questionId,
+            question: toEnglishText(q.question),
+            answer: toEnglishText(q.answer),
+          }));
+
+          setFetchedDoc(doc);
+          editSetVal("userId", doc.userId);
+          editSetVal("rating", doc.rating);
+          editSetVal("description", doc.description);
+          editSetVal("questions", questions);
         }
       }
     } catch (error: any) {
@@ -387,10 +408,11 @@ const UserFeedback = () => {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white flex items-center gap-1 text-lg"
+            onClick={handleRefresh}
           >
-            <LuFilter />
-            <span>Filter</span>
+            <LuRefreshCcw />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
@@ -398,20 +420,20 @@ const UserFeedback = () => {
       {/* Question Table */}
       <div className={`flex-1 flex flex-col px-6 pb-6`}>
         {/* Search Question.. */}
-        <div className="relative m-4 ms-0">
+        <div className="relative m-4 ms-0 w-full min-w-[280px] max-w-[480px]">
           <input
             type="text"
             value={searchText}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               setSearchText(event.target.value)
             }
-            className=" border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
+            className="border border-slate-200 rounded-sm h-10 px-10 w-full placeholder:font-semibold placeholder:text-sm"
             placeholder="Search for level..."
           />
 
           <button
             type="button"
-            className="h-full px-2.5 rounded-sm absolute left-0 top-1/2 -translate-y-1/2 cursor-pointer hover:scale-105"
+            className="h-10 px-2.5 rounded-sm absolute left-0 top-0 cursor-pointer hover:scale-105 flex items-center"
           >
             <IoSearch className="text-lg" />
           </button>
@@ -555,7 +577,9 @@ const UserFeedback = () => {
 
             {editGetVal("questions")?.map((que, inx) => (
               <div key={`user-feddback-${inx}`} className="mb-3">
-                <p className="font-semibold mb-3">{que.question}</p>
+                <p className="font-semibold mb-3">
+                  {toEnglishText(que.question)}
+                </p>
                 <Controller
                   name={`questions.${inx}.answer`}
                   control={editControl}

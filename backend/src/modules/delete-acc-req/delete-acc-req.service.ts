@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import { UserService } from '../user/user.service';
@@ -196,7 +196,7 @@ export class DeleteAccReqService {
 
       if (!user?.data) {
         if (requireUser) {
-          throw new NotFoundException('User not found!');
+          throwNotFoundException('User not found!', userId);
         }
         return 'Unknown user';
       }
@@ -221,7 +221,7 @@ export class DeleteAccReqService {
     const user = await this.userService.findById(userId.trim());
 
     if (!user?.data) {
-      throw new NotFoundException('User not found!');
+      throwNotFoundException('User not found!', userId);
     }
   }
 }

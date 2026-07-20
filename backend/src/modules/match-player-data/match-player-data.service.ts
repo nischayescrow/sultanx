@@ -2,8 +2,8 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
@@ -270,7 +270,7 @@ export class MatchPlayerDataService {
     const user = await this.userService.findById(userId.trim());
 
     if (!user?.data) {
-      throw new NotFoundException('User not found!');
+      throwNotFoundException('User not found!', userId);
     }
   }
 
@@ -278,7 +278,7 @@ export class MatchPlayerDataService {
     const match = await this.matchHistoryService.findById(matchId.trim());
 
     if (!match?.data) {
-      throw new NotFoundException('Match not found!');
+      throwNotFoundException('Match not found!', matchId);
     }
   }
 

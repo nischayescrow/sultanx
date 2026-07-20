@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '../../../types/common.type';
@@ -43,7 +43,7 @@ export class GameModeRepository {
     const gameMode = await query.lean();
 
     if (!gameMode) {
-      throw new NotFoundException('Game mode not found!');
+      throwNotFoundException('Game mode not found!', id);
     }
 
     return gameMode;
@@ -149,7 +149,7 @@ export class GameModeRepository {
       .lean();
 
     if (!gameMode) {
-      throw new NotFoundException('Game mode not found!');
+      throwNotFoundException('Game mode not found!', id);
     }
 
     return gameMode;
@@ -163,7 +163,7 @@ export class GameModeRepository {
     const gameMode = await this.gameModeModel.findByIdAndDelete(id).lean();
 
     if (!gameMode) {
-      throw new NotFoundException('Game mode not found!');
+      throwNotFoundException('Game mode not found!', id);
     }
 
     return gameMode;

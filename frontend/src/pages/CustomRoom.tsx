@@ -403,6 +403,7 @@ const CustomRoom = () => {
   };
 
   const handleRefresh = async () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     await searchRoom(searchText);
   };
 
@@ -530,20 +531,20 @@ const CustomRoom = () => {
       <div className={`flex-1 flex flex-col px-6 pb-6`}>
         <div className="">
           {/* Search room.. */}
-          <div className="relative">
+          <div className="relative w-full min-w-[280px] max-w-[480px]">
             <input
               type="text"
               value={searchText ?? ""}
               onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                 setSearchText(event.target.value)
               }
-              className="border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
+              className="border border-slate-200 rounded-sm h-10 px-10 w-full placeholder:font-semibold placeholder:text-sm"
               placeholder="Search for room id/match id/user id..."
             />
 
             <button
               type="button"
-              className="h-full px-2.5 rounded-sm absolute left-0 top-1/2 -translate-y-1/2 cursor-pointer hover:scale-105"
+              className="h-10 px-2.5 rounded-sm absolute left-0 top-0 cursor-pointer hover:scale-105 flex items-center"
             >
               <IoSearch className="text-lg" />
             </button>

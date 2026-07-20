@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { GameDataModule } from '../game-data/game-data.module';
 import { LocalizationModule } from '../localization/localization.module';
@@ -13,7 +13,7 @@ import { PlayerLevel, PlayerLevelSchema } from './schemas/playerLevel.schema';
     MongooseModule.forFeature([
       { name: PlayerLevel.name, schema: PlayerLevelSchema },
     ]),
-    GameDataModule,
+    forwardRef(() => GameDataModule),
     RedisModule,
     LocalizationModule,
   ],

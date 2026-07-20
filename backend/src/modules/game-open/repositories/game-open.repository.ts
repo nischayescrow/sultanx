@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -46,7 +46,7 @@ export class GameOpenLogRepository {
     const log = await query.lean();
 
     if (!log) {
-      throw new NotFoundException('Game open log not found!');
+      throwNotFoundException('Game open log not found!', id);
     }
 
     return log;
@@ -143,7 +143,7 @@ export class GameOpenLogRepository {
       .lean();
 
     if (!log) {
-      throw new NotFoundException('Game open log not found!');
+      throwNotFoundException('Game open log not found!', id);
     }
 
     return log;
@@ -157,7 +157,7 @@ export class GameOpenLogRepository {
     const log = await this.gameOpenLogModel.findByIdAndDelete(id).lean();
 
     if (!log) {
-      throw new NotFoundException('Game open log not found!');
+      throwNotFoundException('Game open log not found!', id);
     }
 
     return log;

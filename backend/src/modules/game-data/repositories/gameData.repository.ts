@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { Car, CarDocument, CarStatus } from '../../car/schemas/car.schema';
@@ -37,7 +37,7 @@ export class GameDataRepository {
     if (projection) query.select(projection);
 
     const gameData = await query.lean();
-    if (!gameData) throw new NotFoundException('Game data not found!');
+    if (!gameData) throwNotFoundException('Game data not found!', id);
 
     return gameData;
   }
@@ -102,7 +102,7 @@ export class GameDataRepository {
       )
       .lean();
 
-    if (!gameData) throw new NotFoundException('Game data not found!');
+    if (!gameData) throwNotFoundException('Game data not found!', id);
     return gameData;
   }
 
@@ -112,7 +112,7 @@ export class GameDataRepository {
     }
 
     const gameData = await this.gameDataModel.findByIdAndDelete(id).lean();
-    if (!gameData) throw new NotFoundException('Game data not found!');
+    if (!gameData) throwNotFoundException('Game data not found!', id);
 
     return gameData;
   }
@@ -121,6 +121,24 @@ export class GameDataRepository {
     if (!isValidObjectId(id)) return false;
     return Boolean(
       await this.carModel.exists({ _id: id, status: CarStatus.ACTIVE }),
+    );
+  }
+
+  async existsByAssetRefId(assetRefId: string): Promise<boolean> {
+    if (!isValidObjectId(assetRefId)) return false;
+    return Boolean(
+      await this.gameDataModel.exists({
+        assetRefId: new Types.ObjectId(assetRefId),
+      }),
+    );
+  }
+
+  async existsByCarRefId(carRefId: string): Promise<boolean> {
+    if (!isValidObjectId(carRefId)) return false;
+    return Boolean(
+      await this.gameDataModel.exists({
+        'metaData.carRefId': new Types.ObjectId(carRefId),
+      }),
     );
   }
 

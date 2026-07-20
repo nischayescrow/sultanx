@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -41,7 +41,7 @@ export class RewardProgressRepository {
     const rewardProgress = await query.lean();
 
     if (!rewardProgress) {
-      throw new NotFoundException('Reward progress not found!');
+      throwNotFoundException('Reward progress not found!', id);
     }
 
     return rewardProgress;
@@ -64,7 +64,7 @@ export class RewardProgressRepository {
     const rewardProgress = await query.lean();
 
     if (!rewardProgress) {
-      throw new NotFoundException('Reward progress not found!');
+      throwNotFoundException('Reward progress not found!', userId);
     }
 
     return rewardProgress;
@@ -81,7 +81,7 @@ export class RewardProgressRepository {
       .lean();
 
     if (!rewardProgress) {
-      throw new NotFoundException('Reward progress not found!');
+      throwNotFoundException('Reward progress not found!', id);
     }
 
     return rewardProgress;
@@ -97,7 +97,7 @@ export class RewardProgressRepository {
       .lean();
 
     if (!rewardProgress) {
-      throw new NotFoundException('Reward progress not found!');
+      throwNotFoundException('Reward progress not found!', id);
     }
 
     return rewardProgress;

@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '../../../types/common.type';
@@ -38,7 +38,7 @@ export class AssetDataRepository {
     if (projection) query.select(projection);
 
     const asset = await query.lean();
-    if (!asset) throw new NotFoundException('Asset data not found!');
+    if (!asset) throwNotFoundException('Asset data not found!', id);
 
     return asset;
   }
@@ -127,7 +127,7 @@ export class AssetDataRepository {
         })
         .lean();
 
-      if (!asset) throw new NotFoundException('Asset data not found!');
+      if (!asset) throwNotFoundException('Asset data not found!', id);
       return asset;
     } catch (error: any) {
       this.handleDuplicate(error);
@@ -141,7 +141,7 @@ export class AssetDataRepository {
     }
 
     const asset = await this.assetDataModel.findByIdAndDelete(id).lean();
-    if (!asset) throw new NotFoundException('Asset data not found!');
+    if (!asset) throwNotFoundException('Asset data not found!', id);
 
     return asset;
   }

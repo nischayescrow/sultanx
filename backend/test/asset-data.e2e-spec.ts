@@ -230,6 +230,46 @@ describe('AssetDataModule (e2e)', () => {
     expect(res.status).toBe(400);
   });
 
+  it('DELETE /admin/asset-data/delete/:id → 400 when linked game data exists', async () => {
+    expect(createdId).toBeDefined();
+
+    const gameDataRes = await request(app.getHttpServer())
+      .post('/admin/game-data/create')
+      .set(authHeader(accessToken))
+      .send({
+        source: 0,
+        assetRefId: createdId,
+        quantity: 1,
+        isActive: true,
+      });
+
+    expect(gameDataRes.status).toBe(201);
+
+    const deleteRes = await request(app.getHttpServer())
+      .delete(`/admin/asset-data/delete/${createdId}`)
+      .set(authHeader(accessToken));
+
+    expect(deleteRes.status).toBe(400);
+    expect(deleteRes.body.message).toBe(
+      'Game data is linked to this asset. Delete the linked game data first, then delete the asset data.',
+    );
+
+    const searchGameData = await request(app.getHttpServer())
+      .get('/admin/game-data/search')
+      .query({ text: createdId, limit: 10, page: 0 })
+      .set(authHeader(accessToken));
+
+    expect(searchGameData.status).toBe(200);
+    const gameDataRow = searchGameData.body.data.find(
+      (item: { assetRefId: string }) => item.assetRefId === createdId,
+    );
+    expect(gameDataRow).toBeDefined();
+
+    await request(app.getHttpServer())
+      .delete(`/admin/game-data/delete/${gameDataRow.id}`)
+      .set(authHeader(accessToken));
+  });
+
   it('DELETE /admin/asset-data/delete/:id → 200', async () => {
     expect(createdId).toBeDefined();
 

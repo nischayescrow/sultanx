@@ -20,7 +20,11 @@ import toast from "react-hot-toast";
 import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { FaGift } from "react-icons/fa";
-import { MdFeedback, MdLeaderboard, MdOutlineMeetingRoom } from "react-icons/md";
+import {
+  MdFeedback,
+  MdLeaderboard,
+  MdOutlineMeetingRoom,
+} from "react-icons/md";
 import { GiAchievement } from "react-icons/gi";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
@@ -87,13 +91,13 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
 
         {/* Links */}
         <div
-          className={`flex-1 overflow-y-auto ${openSideBar ? "p-4" : "px-3 py-4"}`}
+          className={`flex-1 overflow-y-auto hideScrollBar ${openSideBar ? "p-4" : "px-3 py-4"}`}
           style={{
             width: openSideBar ? "255px" : "64px",
             transition: "width 0.5s ease-in-out",
           }}
         >
-          <ul className="flex flex-col gap-2">
+          <ul className="flex flex-col gap-1">
             {/* Dashboard */}
             <li>
               <NavLink

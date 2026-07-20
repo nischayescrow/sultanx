@@ -3,8 +3,8 @@ import {
   ConflictException,
   Injectable,
   InternalServerErrorException,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -64,7 +64,7 @@ export class AchievementProgressRepository {
     const document = await query.lean();
 
     if (!document) {
-      throw new NotFoundException('Achievement progress document not found.');
+      throwNotFoundException('Achievement progress document not found.', id);
     }
 
     return document;
@@ -103,7 +103,7 @@ export class AchievementProgressRepository {
     );
 
     if (!updated) {
-      throw new NotFoundException('Achievement progress document not found.');
+      throwNotFoundException('Achievement progress document not found.', id);
     }
     return updated;
   }
@@ -111,7 +111,7 @@ export class AchievementProgressRepository {
   async delete(id: string): Promise<AchievementProgressDocument> {
     const deleted = await this.achievementProgressModel.findByIdAndDelete(id);
     if (!deleted) {
-      throw new NotFoundException('Achievement progress document not found.');
+      throwNotFoundException('Achievement progress document not found.', id);
     }
     return deleted;
   }

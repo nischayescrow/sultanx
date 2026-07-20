@@ -231,7 +231,7 @@ describe('UserModule (e2e)', () => {
     expect(res.status).toBe(400);
   });
 
-  it('DELETE /admin/user/delete/:id → 200 soft-deletes', async () => {
+  it('DELETE /admin/user/delete/:id → 200 deletes user', async () => {
     expect(createdId).toBeDefined();
 
     const deleteRes = await request(app.getHttpServer())
@@ -247,14 +247,7 @@ describe('UserModule (e2e)', () => {
       .get(`/admin/user/find/${createdId}`)
       .set(authHeader(accessToken));
 
-    expect(findRes.status).toBe(200);
-    expect(findRes.body.data).toEqual(
-      expect.objectContaining({
-        id: createdId,
-        accStatus: UserAccStatus.DELETED,
-        liveStatus: UserLiveStatus.OFFLINE,
-      }),
-    );
+    expect(findRes.status).toBe(404);
 
     createdId = '';
   });

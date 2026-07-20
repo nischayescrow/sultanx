@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '../../../types/common.type';
@@ -37,7 +37,7 @@ export class ClientConfigRepository {
     if (projection) query.select(projection);
 
     const config = await query.lean();
-    if (!config) throw new NotFoundException('Client config not found!');
+    if (!config) throwNotFoundException('Client config not found!', id);
 
     return config;
   }
@@ -123,7 +123,7 @@ export class ClientConfigRepository {
         )
         .lean();
 
-      if (!config) throw new NotFoundException('Client config not found!');
+      if (!config) throwNotFoundException('Client config not found!', id);
       return config;
     } catch (error: unknown) {
       this.handleDuplicate(error);
@@ -137,7 +137,7 @@ export class ClientConfigRepository {
     }
 
     const config = await this.clientConfigModel.findByIdAndDelete(id).lean();
-    if (!config) throw new NotFoundException('Client config not found!');
+    if (!config) throwNotFoundException('Client config not found!', id);
 
     return config;
   }

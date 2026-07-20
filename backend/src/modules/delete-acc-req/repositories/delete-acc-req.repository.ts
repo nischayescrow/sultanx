@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -47,7 +47,7 @@ export class DeleteAccReqRepository {
     const request = await query.lean();
 
     if (!request) {
-      throw new NotFoundException('Delete account request not found!');
+      throwNotFoundException('Delete account request not found!', id);
     }
 
     return request;
@@ -160,7 +160,7 @@ export class DeleteAccReqRepository {
       .lean();
 
     if (!request) {
-      throw new NotFoundException('Delete account request not found!');
+      throwNotFoundException('Delete account request not found!', id);
     }
 
     return request;
@@ -174,7 +174,7 @@ export class DeleteAccReqRepository {
     const request = await this.deleteAccReqModel.findByIdAndDelete(id).lean();
 
     if (!request) {
-      throw new NotFoundException('Delete account request not found!');
+      throwNotFoundException('Delete account request not found!', id);
     }
 
     return request;

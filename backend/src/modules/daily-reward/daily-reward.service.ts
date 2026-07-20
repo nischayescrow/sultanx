@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -36,6 +38,7 @@ import {
 export class DailyRewardService {
   constructor(
     private readonly dailyRewardRepo: DailyRewardRepository,
+    @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
@@ -165,6 +168,10 @@ export class DailyRewardService {
     await this.invalidateCaches(dailyRewardId);
 
     return { message: 'Daily reward deleted successfully' };
+  }
+
+  async getLinkedGameDataNames(gameDataId: string): Promise<string[]> {
+    return this.dailyRewardRepo.findDisplayNamesByGameDataId(gameDataId.trim());
   }
 
   private async buildRewardDays(
@@ -330,9 +337,11 @@ export class DailyRewardService {
   private async rewardAmtStrIntoArabic(input: string): Promise<string> {
     if (input.includes(',')) {
       const translatedParts = await Promise.all(
-        input.split(',').map((part) =>
-          this.localService.translateText(part, Language.ARABIC),
-        ),
+        input
+          .split(',')
+          .map((part) =>
+            this.localService.translateText(part, Language.ARABIC),
+          ),
       );
 
       return translatedParts.join(',');

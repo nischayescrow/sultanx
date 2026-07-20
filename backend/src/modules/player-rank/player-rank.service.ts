@@ -1,6 +1,15 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { GameDataService } from '../game-data/game-data.service';
-import { Language, MongoEntity, MongoProjection } from '../../types/common.type';
+import {
+  Language,
+  MongoEntity,
+  MongoProjection,
+} from '../../types/common.type';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { removeUndefined, translate } from '@/utils/helperFunctions';
@@ -24,6 +33,7 @@ import {
 export class PlayerRankService {
   constructor(
     private readonly playerRankRepo: PlayerRankRepository,
+    @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
@@ -171,10 +181,7 @@ export class PlayerRankService {
       const displayName = updatePlayerRankDto.displayName.trim();
       payload.displayName = {
         en: displayName,
-        ar: await this.localService.translateText(
-          displayName,
-          Language.ARABIC,
-        ),
+        ar: await this.localService.translateText(displayName, Language.ARABIC),
       };
     }
 
@@ -217,14 +224,17 @@ export class PlayerRankService {
 
   async deleteById(id: string) {
     const playerRankId = id.trim();
-    const existingPlayerRank = await this.playerRankRepo.deleteById(
-      playerRankId,
-    );
+    const existingPlayerRank =
+      await this.playerRankRepo.deleteById(playerRankId);
     await this.invalidateCaches(playerRankId, existingPlayerRank.rank);
 
     return {
       message: 'Player rank deleted successfully',
     };
+  }
+
+  async getLinkedRewardNames(gameDataId: string): Promise<string[]> {
+    return this.playerRankRepo.findNamesByRewardId(gameDataId.trim());
   }
 
   private async toFullDocument(
@@ -273,7 +283,9 @@ export class PlayerRankService {
     id?: string,
     ...ranks: Array<number | undefined>
   ): Promise<void> {
-    const uniqueRanks = [...new Set(ranks.filter((rank) => rank !== undefined))];
+    const uniqueRanks = [
+      ...new Set(ranks.filter((rank) => rank !== undefined)),
+    ];
 
     await Promise.all([
       id ? this.redisService.del(`playerRankData:${id}`) : Promise.resolve(),

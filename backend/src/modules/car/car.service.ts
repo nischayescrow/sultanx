@@ -1,10 +1,13 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { Language } from '@/types/common.type';
 import { AssetDataService } from '../asset-data/asset-data.service';
+import { GameDataService } from '../game-data/game-data.service';
 import { AssetType } from '../asset-data/schemas/assetData.schema';
 import { LocalizationService } from '../localization/localization.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
@@ -24,7 +27,10 @@ import { MongoEntity } from '../../types/common.type';
 export class CarService {
   constructor(
     private readonly carRepo: CarRepository,
+    @Inject(forwardRef(() => AssetDataService))
     private readonly assetDataService: AssetDataService,
+    @Inject(forwardRef(() => GameDataService))
+    private readonly gameDataService: GameDataService,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
   ) {}
@@ -63,12 +69,16 @@ export class CarService {
     };
   }
 
-  async create(dto: CreateCarDto) {
-    await this.validateAssetId(dto.assetId);
+  async existsByAssetId(assetId: number): Promise<boolean> {
+    return Boolean(await this.carRepo.findByAssetId(assetId));
+  }
 
+  async create(dto: CreateCarDto) {
     const duplicate = await this.carRepo.findByAssetId(dto.assetId);
     if (duplicate) {
-      throw new BadRequestException('A car with this asset id already exists!');
+      throw new BadRequestException(
+        'A car already exists with the given asset id!',
+      );
     }
 
     const payload: CarPayload = {
@@ -113,23 +123,25 @@ export class CarService {
   async deleteById(id: string) {
     const carId = id.trim();
     const current = await this.carRepo.findById(carId);
+
+    const hasLinkedAsset = await this.assetDataService.existsByTypeAndId(
+      AssetType.CAR_MODEL,
+      current.assetId,
+    );
+    const hasLinkedGameData =
+      await this.gameDataService.isLinkedByCarRefId(carId);
+
+    if (hasLinkedAsset || hasLinkedGameData) {
+      throw new BadRequestException(
+        'Asset data is linked to this car. Delete the linked asset data first, then delete the car.',
+      );
+    }
+
     const deleted = await this.carRepo.deleteById(carId);
-    if (!deleted) throw new NotFoundException('Car not found!');
+    if (!deleted) throwNotFoundException('Car not found!', carId);
     await this.invalidateCaches(carId, current.assetId);
 
     return { message: 'Car deleted successfully' };
-  }
-
-  private async validateAssetId(assetId: number): Promise<void> {
-    const exists = await this.assetDataService.existsByTypeAndId(
-      AssetType.CAR_MODEL,
-      assetId,
-    );
-    if (!exists) {
-      throw new BadRequestException(
-        'Referenced car model asset not found for this asset id!',
-      );
-    }
   }
 
   private async localize(text: string): Promise<LocalizedTextType> {

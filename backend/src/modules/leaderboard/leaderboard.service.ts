@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { isValidObjectId } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
@@ -18,10 +19,7 @@ import {
   LeaderboardRepository,
   LeaderboardSeed,
 } from './repositories/leaderboard.repository';
-import {
-  Leaderboard,
-  LeaderboardPeriod,
-} from './schemas/leaderboard.schema';
+import { Leaderboard, LeaderboardPeriod } from './schemas/leaderboard.schema';
 import {
   GlobalLeaderboardDoc,
   LeaderboardFindAllResType,
@@ -43,6 +41,7 @@ export class LeaderboardService {
     private readonly leaderboardRepo: LeaderboardRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    @Inject(forwardRef(() => GamemodeService))
     private readonly gameModeService: GamemodeService,
   ) {}
 
@@ -155,9 +154,7 @@ export class LeaderboardService {
       )
       .filter(
         (record) =>
-          !existingKeys.has(
-            `${record.gameMode ?? 'global'}-${record.period}`,
-          ),
+          !existingKeys.has(`${record.gameMode ?? 'global'}-${record.period}`),
       );
 
     const upserted = await this.leaderboardRepo.seedBatch(records);
@@ -362,10 +359,7 @@ export class LeaderboardService {
     return {
       id: String(document._id),
       userId: String(document.userId),
-      userName: this.formatUserName(
-        user.data?.firstName,
-        user.data?.lastName,
-      ),
+      userName: this.formatUserName(user.data?.firstName, user.data?.lastName),
       gameMode: document.gameMode ? String(document.gameMode) : null,
       gameModeName: gameMode?.data.name.en ?? null,
       period: document.period,
@@ -394,7 +388,7 @@ export class LeaderboardService {
     const user = await this.userService.findById(userId.trim());
 
     if (!user?.data) {
-      throw new NotFoundException('User not found.');
+      throwNotFoundException('User not found.', userId);
     }
   }
 }

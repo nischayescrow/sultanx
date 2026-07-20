@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import { FeedabackQuestionTypes } from '../feedback-question/schemas/feedbackQue.schema';
@@ -197,7 +197,7 @@ export class FeedbackService {
 
       if (!user?.data) {
         if (requireUser) {
-          throw new NotFoundException('User do not found!');
+          throwNotFoundException('User do not found!', userId);
         }
         return 'Unknown user';
       }

@@ -3,8 +3,8 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
@@ -58,7 +58,7 @@ export class GamemodeService {
     const gameMode = await this.gameModeRepo.findByIdentity(identity.trim());
 
     if (!gameMode) {
-      throw new NotFoundException('Game mode not found');
+      throwNotFoundException('Game mode not found', identity);
     }
 
     return gameMode;

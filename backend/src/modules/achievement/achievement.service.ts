@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { Language } from '@/types/common.type';
 import { AchievementProgressRepository } from '../achievement-progress/repositories/achievement-progress.repository';
@@ -21,17 +21,21 @@ import {
 import { MongoEntity } from '../../types/common.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
+import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 
 @Injectable()
 export class AchievementService {
   constructor(
     private readonly achievementRepo: AchievementRepository,
     private readonly gameModeService: GamemodeService,
+    @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
+    @Inject(forwardRef(() => AchievementProgressService))
+    private readonly achievementProgressService: AchievementProgressRepository,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
-    private readonly achievementProgressRepo: AchievementProgressRepository,
   ) {}
 
   async findById(id: string): Promise<{ data: AchmFullDocType }> {
@@ -97,7 +101,7 @@ export class AchievementService {
 
     const created = await this.achievementRepo.create(payload);
     const userIds = await this.userService.findAllIds();
-    await this.achievementProgressRepo.seedBatch(
+    await this.achievementProgressService.seedBatch(
       userIds.map((userId) => ({
         userId,
         achievementId: created._id,
@@ -167,6 +171,10 @@ export class AchievementService {
     await this.invalidateCaches(achievementId);
 
     return { message: 'Achievement deleted successfully' };
+  }
+
+  async getLinkedRewardNames(gameDataId: string): Promise<string[]> {
+    return this.achievementRepo.findNamesByRewardId(gameDataId.trim());
   }
 
   private async toListResponse(

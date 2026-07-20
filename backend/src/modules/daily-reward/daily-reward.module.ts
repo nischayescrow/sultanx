@@ -21,7 +21,7 @@ import {
       { name: DailyReward.name, schema: DailyRewardSchema },
       { name: RewardProgress.name, schema: RewardProgressSchema },
     ]),
-    GameDataModule,
+    forwardRef(() => GameDataModule),
     LocalizationModule,
     RedisModule,
     forwardRef(() => UserModule),

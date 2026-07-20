@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -55,7 +55,7 @@ export class MatchPlayerDataRepository {
     const playerData = await query.lean();
 
     if (!playerData) {
-      throw new NotFoundException('Match player data not found!');
+      throwNotFoundException('Match player data not found!', id);
     }
 
     return playerData;
@@ -159,7 +159,7 @@ export class MatchPlayerDataRepository {
       .lean();
 
     if (!playerData) {
-      throw new NotFoundException('Match player data not found!');
+      throwNotFoundException('Match player data not found!', id);
     }
 
     return playerData;
@@ -175,7 +175,7 @@ export class MatchPlayerDataRepository {
       .lean();
 
     if (!playerData) {
-      throw new NotFoundException('Match player data not found!');
+      throwNotFoundException('Match player data not found!', id);
     }
 
     return playerData;

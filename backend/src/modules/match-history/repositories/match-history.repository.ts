@@ -2,8 +2,8 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -54,7 +54,7 @@ export class MatchHistoryRepository {
     const match = await query.lean();
 
     if (!match) {
-      throw new NotFoundException('Match not found!');
+      throwNotFoundException('Match not found!', id);
     }
 
     return match;
@@ -162,7 +162,7 @@ export class MatchHistoryRepository {
     const deleted = await this.matchHistoryModel.findByIdAndDelete(id);
 
     if (!deleted) {
-      throw new NotFoundException('Match not found!');
+      throwNotFoundException('Match not found!', id);
     }
 
     return deleted;

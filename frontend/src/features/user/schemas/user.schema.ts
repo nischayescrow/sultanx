@@ -18,7 +18,7 @@ export const EditUserSchema = z.object({
     .optional(),
   accStatus: z
     .number()
-    .refine((val) => [0, 1, 2].includes(val))
+    .refine((val) => [0, 1].includes(val))
     .optional(),
 });
 

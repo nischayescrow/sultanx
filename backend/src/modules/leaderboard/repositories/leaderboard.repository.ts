@@ -2,8 +2,8 @@ import {
   BadRequestException,
   Injectable,
   InternalServerErrorException,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -91,7 +91,7 @@ export class LeaderboardRepository {
     const document = await query.lean();
 
     if (!document) {
-      throw new NotFoundException('Leaderboard document not found.');
+      throwNotFoundException('Leaderboard document not found.', userId);
     }
 
     return document;
@@ -127,7 +127,7 @@ export class LeaderboardRepository {
     const document = await query.lean();
 
     if (!document) {
-      throw new NotFoundException('Leaderboard document not found.');
+      throwNotFoundException('Leaderboard document not found.', id);
     }
 
     return document;
@@ -297,7 +297,7 @@ export class LeaderboardRepository {
     const current = await this.leaderboardModel.findById(id);
 
     if (!current) {
-      throw new NotFoundException('Leaderboard document not found.');
+      throwNotFoundException('Leaderboard document not found.', id);
     }
 
     Object.assign(current, payload);
@@ -332,7 +332,7 @@ export class LeaderboardRepository {
     const deleted = await this.leaderboardModel.findByIdAndDelete(id).lean();
 
     if (!deleted) {
-      throw new NotFoundException('Leaderboard document not found.');
+      throwNotFoundException('Leaderboard document not found.', id);
     }
 
     return deleted;
@@ -419,7 +419,7 @@ export class LeaderboardRepository {
       .lean();
 
     if (!userDoc) {
-      throw new NotFoundException('Leaderboard document not found.');
+      throwNotFoundException('Leaderboard document not found.', userId);
     }
 
     const higherCount = await this.leaderboardModel.countDocuments({

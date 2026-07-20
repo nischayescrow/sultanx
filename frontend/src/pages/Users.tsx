@@ -1,5 +1,5 @@
 import { FiPlus } from "react-icons/fi";
-import { LuFilter } from "react-icons/lu";
+import { LuRefreshCcw } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import Avatar from "@mui/material/Avatar";
@@ -183,9 +183,6 @@ const Users = () => {
           {value === 1 && (
             <p className="text-green-600 font-semibold">Active</p>
           )}
-          {value === 2 && (
-            <p className="text-orange-600 font-semibold">Deleted</p>
-          )}
         </>
       ),
     },
@@ -232,6 +229,11 @@ const Users = () => {
     debounceTimerRef.current = setTimeout(async () => {
       await searchUser(text);
     }, 500);
+  };
+
+  const handleRefresh = async () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    await searchUser(searchText);
   };
 
   useEffect(() => {
@@ -422,45 +424,43 @@ const Users = () => {
         <div className="flex items-center gap-3">
           <button
             type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white flex items-center gap-1 text-lg"
+            onClick={handleRefresh}
           >
-            <LuFilter />
-            <span>Filter</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-          >
-            <span>Import</span>
-          </button>
-          <button
-            type="button"
-            className="bg-primary text-center cursor-pointer p-2 rounded-sm text-white flex items-center gap-1"
-            onClick={openAddDialog}
-          >
-            <FiPlus />
-            <span>Add User</span>
+            <LuRefreshCcw />
+            <span>Refresh</span>
           </button>
         </div>
       </div>
 
       <div className={`flex-1 flex flex-col px-6 pb-6`}>
-        <div className="relative m-4 ms-0">
-          <input
-            type="text"
-            value={searchText}
-            onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-              setSearchText(event.target.value)
-            }
-            className=" border border-slate-200 rounded-sm p-1.5 px-10 w-sm placeholder:font-semibold placeholder:text-sm"
-            placeholder="Search for user..."
-          />
+        <div className="flex items-center justify-between gap-3 m-4 ms-0">
+          <div className="relative w-full min-w-[280px] max-w-[480px]">
+            <input
+              type="text"
+              value={searchText}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                setSearchText(event.target.value)
+              }
+              className="border border-slate-200 rounded-sm h-10 px-10 w-full placeholder:font-semibold placeholder:text-sm"
+              placeholder="Search for user..."
+            />
+
+            <button
+              type="button"
+              className="h-10 px-2.5 rounded-sm absolute left-0 top-0 cursor-pointer hover:scale-105 flex items-center"
+            >
+              <IoSearch className="text-lg" />
+            </button>
+          </div>
 
           <button
             type="button"
-            className="h-full px-2.5 rounded-sm absolute left-0 top-1/2 -translate-y-1/2 cursor-pointer hover:scale-105"
+            className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
+            onClick={openAddDialog}
           >
-            <IoSearch className="text-lg" />
+            <FiPlus />
+            <span>Add User</span>
           </button>
         </div>
 
@@ -751,9 +751,6 @@ const Users = () => {
                       </MenuItem>
                       <MenuItem value={1}>
                         <p className="text-green-600 font-semibold">Active</p>
-                      </MenuItem>
-                      <MenuItem value={2}>
-                        <p className="text-orange-600 font-semibold">Deleted</p>
                       </MenuItem>
                     </Select>
                     <p className="min-h-5 text-sm text-red-600">

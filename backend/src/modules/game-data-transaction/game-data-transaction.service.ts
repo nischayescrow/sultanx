@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Language, MongoEntity } from '@/types/common.type';
@@ -291,7 +291,7 @@ export class GameDataTrxnService {
     const exists = await this.userModel.exists({ _id: userId.trim() });
 
     if (!exists) {
-      throw new NotFoundException('User not found!');
+      throwNotFoundException('User not found!', userId);
     }
   }
 

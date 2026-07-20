@@ -1,8 +1,8 @@
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { Language, MongoEntity, MongoProjection } from '@/types/common.type';
@@ -207,7 +207,7 @@ export class AchievementProgressService {
   async createUserAchievements(userId: string): Promise<{ upserted: number }> {
     const normalizedUserId = userId.trim();
     const userExists = await this.userModel.exists({ _id: normalizedUserId });
-    if (!userExists) throw new NotFoundException('User not found.');
+    if (!userExists) throwNotFoundException('User not found.', normalizedUserId);
 
     const achievements = await this.achievementModel
       .find({}, { _id: 1 })
@@ -235,12 +235,12 @@ export class AchievementProgressService {
       .findById(achievementId, { requiredAmount: 1 })
       .lean();
 
-    if (!achievement) throw new NotFoundException('Achievement not found.');
+    if (!achievement) throwNotFoundException('Achievement not found.', achievementId);
     if (updateAchievementProgressDto.userId) {
       const userExists = await this.userModel.exists({
         _id: updateAchievementProgressDto.userId,
       });
-      if (!userExists) throw new NotFoundException('User not found.');
+      if (!userExists) throwNotFoundException('User not found.', updateAchievementProgressDto.userId);
     }
     if (
       updateAchievementProgressDto.progress !== undefined &&
@@ -452,9 +452,9 @@ export class AchievementProgressService {
       this.userModel.exists({ _id: userId }),
       this.achievementModel.exists({ _id: achievementId }),
     ]);
-    if (!userExists) throw new NotFoundException('User not found.');
+    if (!userExists) throwNotFoundException('User not found.', userId);
     if (!achievementExists)
-      throw new NotFoundException('Achievement not found.');
+      throwNotFoundException('Achievement not found.', achievementId);
   }
 
   private localize(

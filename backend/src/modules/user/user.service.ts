@@ -3,8 +3,8 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
 import { isObjectIdOrHexString } from 'mongoose';
 import { Language, MongoEntity } from '@/types/common.type';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
@@ -55,7 +55,7 @@ export class UserService {
     }
 
     if (!user) {
-      throw new NotFoundException('User do not found!');
+      throwNotFoundException('User do not found!', userId);
     }
 
     return { data: await this.toFullDocument(user) };
@@ -145,10 +145,8 @@ export class UserService {
   async deleteById(id: string) {
     const userId = id.trim();
     await this.findById(userId);
-
-    await this.updateById(userId, {
-      accStatus: UserAccStatus.DELETED,
-    });
+    await this.userRepo.deleteById(userId);
+    await this.invalidateCaches(userId);
 
     return { message: 'User deleted successfully' };
   }
@@ -161,7 +159,7 @@ export class UserService {
     const user = await this.userRepo.findById(id, { fcmToken: 1 });
 
     if (!user) {
-      throw new NotFoundException('User do not found!');
+      throwNotFoundException('User do not found!', id);
     }
 
     return user.fcmToken ?? null;
