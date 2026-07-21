@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -39,6 +36,18 @@ export class GameDataRepository {
     const gameData = await query.lean();
     if (!gameData) throwNotFoundException('Game data not found!', id);
 
+    return gameData;
+  }
+
+  async findByAssetRefId(assetRefId: string): Promise<MongoEntity<GameData>> {
+    if (!isValidObjectId(assetRefId)) {
+      throw new BadRequestException('Invalid asset ref id!');
+    }
+
+    const gameData = await this.gameDataModel
+      .findOne({ assetRefId: new Types.ObjectId(assetRefId) })
+      .lean();
+    if (!gameData) throwNotFoundException('Game data not found!', assetRefId);
     return gameData;
   }
 

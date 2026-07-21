@@ -93,7 +93,7 @@ const ClientConfig = () => {
       renderCell: ({ value }) => (
         <>
           {value === 0 && (
-            <p className="text-green-600 font-semibold">Not required</p>
+            <p className="text-green-600 font-semibold">Not Required</p>
           )}
 
           {value === 1 && (
@@ -112,7 +112,7 @@ const ClientConfig = () => {
       renderCell: ({ value }) => (
         <>
           {value === false && (
-            <p className="text-green-600 font-semibold">Active</p>
+            <p className="text-green-600 font-semibold">Not Active</p>
           )}
 
           {value === true && (
@@ -131,7 +131,7 @@ const ClientConfig = () => {
       renderCell: ({ value }) => (
         <>
           {value === false && (
-            <p className="text-green-600 font-semibold">Active</p>
+            <p className="text-green-600 font-semibold">Not Active</p>
           )}
 
           {value === true && (

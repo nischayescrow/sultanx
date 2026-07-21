@@ -10,7 +10,6 @@ export interface UserAuthProviderDoc {
   userId: string;
   authType: AuthType;
   authId: string;
-  email: string | null;
   metaData: Record<string, any>;
   linkedAt: Date;
   status: AuthProviderStatus;
@@ -23,7 +22,6 @@ export type UserAuthProviderPayload = Pick<
   | 'userId'
   | 'authType'
   | 'authId'
-  | 'email'
   | 'metaData'
   | 'linkedAt'
   | 'status'

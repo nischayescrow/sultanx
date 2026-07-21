@@ -21,7 +21,7 @@ import {
 } from './dto/create-game-data.dto';
 import { GameMetaDataDto } from './dto/game-meta-data.dto';
 import { GameDataRepository } from './repositories/gameData.repository';
-import { GameData } from './schemas/gameData.schema';
+import { GameData, GameDataSource } from './schemas/gameData.schema';
 import {
   GameDataDoc,
   GameDataFindAllResType,
@@ -60,6 +60,13 @@ export class GameDataService {
     }
 
     return { data: await this.toFullDocument(gameData) };
+  }
+
+  async findByAssetRefId(assetRefId: string): Promise<GameDataFullDoc> {
+    const gameData = await this.gameDataRepo.findByAssetRefId(
+      assetRefId.trim(),
+    );
+    return this.toFullDocument(gameData);
   }
 
   async findAll(
@@ -108,7 +115,14 @@ export class GameDataService {
     };
 
     await this.gameDataRepo.create(payload);
-    await this.invalidateCaches();
+
+    await Promise.all([
+      dto.source === GameDataSource.DEFAULT_SYSTEM
+        ? this.redisService.del(`playerInventoryData:defaultInventory`)
+        : Promise.resolve(),
+      this.invalidateCaches(),
+    ]);
+
     return { message: 'Game data created successfully' };
   }
 
@@ -146,14 +160,29 @@ export class GameDataService {
     }
 
     await this.gameDataRepo.update(gameDataId, payload);
-    await this.invalidateCaches(gameDataId);
+
+    await Promise.all([
+      dto.source === GameDataSource.DEFAULT_SYSTEM
+        ? this.redisService.del(`playerInventoryData:defaultInventory`)
+        : Promise.resolve(),
+      this.invalidateCaches(gameDataId),
+    ]);
+
     return { message: 'Game data updated successfully' };
   }
 
   async deleteById(id: string) {
     const gameDataId = id.trim();
     await this.assertNotUsedAsReward(gameDataId);
-    await this.gameDataRepo.deleteById(gameDataId);
+    const gameData = await this.gameDataRepo.deleteById(gameDataId);
+
+    await Promise.all([
+      gameData.source === GameDataSource.DEFAULT_SYSTEM
+        ? this.redisService.del(`playerInventoryData:defaultInventory`)
+        : Promise.resolve(),
+      this.invalidateCaches(gameDataId),
+    ]);
+
     await this.invalidateCaches(gameDataId);
     return { message: 'Game data deleted successfully' };
   }

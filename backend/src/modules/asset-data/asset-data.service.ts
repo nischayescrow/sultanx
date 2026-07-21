@@ -23,6 +23,7 @@ import {
   AssetDataPayload,
 } from './types/assetData.type';
 import { MongoEntity } from '../../types/common.type';
+import { GameDataSource } from '../game-data/schemas/gameData.schema';
 
 @Injectable()
 export class AssetDataService {
@@ -178,6 +179,14 @@ export class AssetDataService {
     }
 
     await this.assetDataRepo.update(assetId, payload);
+
+    const gameData = await this.gameDataService.findByAssetRefId(assetId);
+
+    if (gameData.source === GameDataSource.DEFAULT_SYSTEM) {
+      //Delete data from redis for default inventory
+      await this.redisService.del(`playerInventoryData:defaultInventory`);
+    }
+
     await this.invalidateCaches(assetId);
     return { message: 'Asset data updated successfully' };
   }
@@ -199,9 +208,7 @@ export class AssetDataService {
   private async validateCarModelAssetId(assetId: number): Promise<void> {
     const carExists = await this.carService.existsByAssetId(assetId);
     if (!carExists) {
-      throw new BadRequestException(
-        'No car exists with the given asset id!',
-      );
+      throw new BadRequestException('No car exists with the given asset id!');
     }
   }
 

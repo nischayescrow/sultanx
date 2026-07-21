@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate } from "react-router-dom";
+import { createBrowserRouter } from "react-router-dom";
 import Login from "../pages/Login";
 import App from "../App";
 import AuthLayout from "../components/layouts/AuthLayout";
@@ -31,9 +31,6 @@ const AppRouter = createBrowserRouter([
           </AuthLayout>
         ),
       },
-      // Legacy renames (Item → AssetData, Reward → GameData)
-      { path: "/item", element: <Navigate to="/asset-data" replace /> },
-      { path: "/reward", element: <Navigate to="/game-data" replace /> },
       {
         path: "/dashboard",
         element: (

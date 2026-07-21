@@ -34,9 +34,6 @@ export class UserAuthProvider {
   @Prop({ type: String, required: true, trim: true })
   authId: string;
 
-  @Prop({ type: String, default: null, trim: true })
-  email: string | null;
-
   @Prop({ type: SchemaTypes.Mixed, default: {} })
   metaData: Record<string, any>;
 

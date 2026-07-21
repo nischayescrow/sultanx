@@ -97,7 +97,6 @@ export class AuthService {
       userId: createResult.userId,
       authType: AuthType.EMAIL,
       authId: createUserDto.email,
-      email: createUserDto.email,
       metaData: {
         password: hashedPassword,
       },
