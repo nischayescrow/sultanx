@@ -27,10 +27,6 @@ export class CreateUserAuthProviderDto {
   authId: string;
 
   @IsOptional()
-  @IsString()
-  email?: string | null;
-
-  @IsOptional()
   @IsObject()
   metaData?: Record<string, any>;
 

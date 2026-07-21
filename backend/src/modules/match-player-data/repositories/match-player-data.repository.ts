@@ -41,6 +41,7 @@ export class MatchPlayerDataRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Match data do not found!', id);
       throw new NotFoundException('Match data do not found!');
     }
 
@@ -198,6 +199,7 @@ export class MatchPlayerDataRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Match data do not found!', { userId, matchId });
       throw new NotFoundException('Match data do not found!');
     }
 

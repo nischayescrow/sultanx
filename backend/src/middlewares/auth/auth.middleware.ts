@@ -19,8 +19,12 @@ export class AuthMiddleware implements NestMiddleware {
       const authorization = req.headers.authorization;
       const token = authorization?.split(' ')[1];
 
-      console.log('Middleware-path: ', req.originalUrl);
-      console.log('authorization: ', authorization);
+      console.log(
+        'Middleware-path: ',
+        req.originalUrl,
+        'token: ',
+        token?.slice(0, 10) + '...',
+      );
 
       if (
         !authorization ||
@@ -48,7 +52,6 @@ export class AuthMiddleware implements NestMiddleware {
       }
 
       req.user = tokenDecoded.user_id;
-      req.session = tokenDecoded.session_id;
 
       next();
     } catch (error) {

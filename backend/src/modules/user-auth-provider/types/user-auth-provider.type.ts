@@ -6,7 +6,6 @@ export interface UserAuthProviderDoc {
   userId: string | Types.ObjectId;
   authType: AuthType;
   authId: string;
-  email: string | null;
   metaData: Record<string, any>;
   linkedAt: Date;
   createdAt?: Date;

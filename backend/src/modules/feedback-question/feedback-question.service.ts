@@ -35,12 +35,14 @@ export class FeedbackQuestionService {
 
       const findQuestion = await this.feedbackQuestionRepo.findById(
         id,
+        true,
         projection,
       );
 
       // console.log('findById', findConfig);
 
       if (!findQuestion) {
+        console.log('Feedback Question do not found!', id);
         throw new NotFoundException('Feedback Question do not found!');
       }
 
@@ -78,7 +80,7 @@ export class FeedbackQuestionService {
       const findQuestion = await this.feedbackQuestionRepo.findAll(
         undefined,
         undefined,
-        true,
+        false,
       );
 
       // console.log('findQuestion', findQuestion);

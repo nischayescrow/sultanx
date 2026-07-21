@@ -56,6 +56,7 @@ export class AchmtProgressRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Achievement progress document do not found!', id);
       throw new NotFoundException(
         'Achievement progress document do not found!',
       );
@@ -79,6 +80,7 @@ export class AchmtProgressRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Achievement progress document do not found!', id);
       throw new NotFoundException(
         'Achievement progress document do not found!',
       );

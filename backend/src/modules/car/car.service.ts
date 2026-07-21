@@ -40,6 +40,7 @@ export class CarService {
       // console.log('findById', findConfig);
 
       if (!findCar) {
+        console.log('Car do not found!', id);
         throw new NotFoundException('Car do not found!');
       }
 
@@ -84,6 +85,7 @@ export class CarService {
       // console.log('findById', findConfig);
 
       if (!findCar) {
+        console.log('Car do not found!', assetId);
         throw new NotFoundException('Car do not found!');
       }
 

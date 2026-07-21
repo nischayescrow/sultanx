@@ -35,6 +35,7 @@ export class FeedbackRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Feedback do not fonud!', id);
       throw new NotFoundException('Feedback do not fonud!');
     }
 
@@ -56,6 +57,7 @@ export class FeedbackRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Feedback do not fonud!', id);
       throw new NotFoundException('Feedback do not fonud!');
     }
 

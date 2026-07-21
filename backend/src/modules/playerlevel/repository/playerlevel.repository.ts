@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import {
   PlayerLevel,
   PlayerLevelDocument,
+  PlayerLevelStatus,
 } from '../schemas/playerLevel.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
@@ -30,6 +31,7 @@ export class PlayerLevelRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Level do not found!', id);
       throw new NotFoundException('Level do not found!');
     }
 
@@ -51,6 +53,7 @@ export class PlayerLevelRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Level do not found!', level);
       throw new NotFoundException('Level do not found!');
     }
 
@@ -73,6 +76,11 @@ export class PlayerLevelRepository {
 
   async findAllWithGameData(lang: Language): Promise<AllLevelDocType[]> {
     const findDocs: AllLevelDocType[] = await this.plLevelModel.aggregate([
+      {
+        $match: {
+          status: PlayerLevelStatus.ACTIVE,
+        },
+      },
       {
         $lookup: {
           from: 'gameData',

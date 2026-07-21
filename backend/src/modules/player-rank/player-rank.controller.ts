@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { PlayerRankService } from './player-rank.service';
 
-@Controller('playerrank')
+@Controller('player-rank')
 export class PlayerRankController {
   constructor(private readonly playerRankService: PlayerRankService) {}
 }

@@ -28,6 +28,7 @@ export class ClientConfigRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Client config do not fonud!', version);
       throw new NotFoundException('Client config do not fonud!');
     }
 

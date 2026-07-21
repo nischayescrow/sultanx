@@ -72,6 +72,7 @@ export class LeaderboardRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Leaderboard do not found!', { userId, gameMode, period });
       throw new NotFoundException('Leaderboard do not found!');
     }
 
@@ -106,6 +107,7 @@ export class LeaderboardRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Leaderboard do not found!', id);
       throw new NotFoundException('Leaderboard do not found!');
     }
 
@@ -238,6 +240,7 @@ export class LeaderboardRepository {
       .lean();
 
     if (!userDoc) {
+      console.log('Leaderboard do not found!', { userId, gameMode, period });
       throw new NotFoundException('Leaderboard do not found!');
     }
 

@@ -95,6 +95,7 @@ export class UserAuthProviderRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('User auth provider not found!', id);
       throw new NotFoundException('User auth provider not found!');
     }
 

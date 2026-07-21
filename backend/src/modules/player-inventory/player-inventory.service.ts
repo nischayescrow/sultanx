@@ -585,13 +585,7 @@ export class PlayerInventoryService implements OnModuleInit {
       }
     }
 
-    const DEFAULT_ASSETS: string[] = process.env.DEFAULT_INVENTORY_ASSETS!
-      ? process.env.DEFAULT_INVENTORY_ASSETS!.split(',')
-      : [];
-
-    if (DEFAULT_ASSETS.length < 1) {
-      return {};
-    }
+    const defaultAssets = await this.gameDataService.getAllDefaultAsset();
 
     let defaultInvPayload: UpdatePlayerInventoryDto = {
       ownAvatarFrames: [],
@@ -607,36 +601,35 @@ export class PlayerInventoryService implements OnModuleInit {
     };
 
     await Promise.all(
-      DEFAULT_ASSETS.map(async (asset) => {
-        const findData =
-          await this.gameDataService.getGameAndAssetFullDoc(asset);
+      defaultAssets.map(async (asset) => {
+        const invOwnField = OwnAssetFieldName[asset.assetRefId.assetType];
 
-        const invOwnField = OwnAssetFieldName[findData.assetData.assetType];
-
-        if (Object.hasOwn(OwnAssetFieldName, findData.assetData.assetType)) {
+        if (Object.hasOwn(OwnAssetFieldName, asset.assetRefId.assetType)) {
           const response: PlayerAssetDto = {
-            assetId: findData.assetData.assetId,
-            assetType: findData.assetData.assetType,
+            assetId: asset.assetRefId.assetId,
+            assetType: asset.assetRefId.assetType,
           };
 
           if (
-            findData.assetData.assetType === AssetType.PLAYER_TITLE ||
-            findData.assetData.assetType === AssetType.BADGE
+            asset.assetRefId.assetType === AssetType.PLAYER_TITLE ||
+            asset.assetRefId.assetType === AssetType.BADGE
           ) {
-            response.assetName = findData.assetData.assetName;
+            response.assetName = asset.assetRefId.assetName;
           }
 
           if (
-            findData.assetData.assetType === AssetType.CAR_SKIN &&
-            Object.keys(findData.gameData.metaData).length
+            asset.assetRefId.assetType === AssetType.CAR_SKIN &&
+            Object.keys(asset.metaData).length
           ) {
-            response.assetMetaData = findData.gameData.metaData;
+            response.assetMetaData = asset.metaData;
           }
 
           defaultInvPayload[invOwnField].push(response);
         }
       }),
     );
+
+    // console.log('defaultInvPayload: ', defaultInvPayload);
 
     await Promise.all([
       (defaultInvPayload.ownAvatarFrames =
@@ -658,7 +651,7 @@ export class PlayerInventoryService implements OnModuleInit {
       ((defaultInvPayload.ownCars = defaultInvPayload.ownCars?.sort(
         (a, b) => a.assetId - b.assetId,
       )),
-      (defaultInvPayload.ownDecals = defaultInvPayload.ownAvatarFrames?.sort(
+      (defaultInvPayload.ownDecals = defaultInvPayload.ownDecals?.sort(
         (a, b) => a.assetId - b.assetId,
       ))),
       ((defaultInvPayload.ownRims = defaultInvPayload.ownRims?.sort(

@@ -43,6 +43,7 @@ export class RewardProgressService {
       }
 
       if (!findDoc) {
+        console.log('Reward progress document do not found!', id);
         throw new NotFoundException('Reward progress document do not found!');
       }
 
@@ -79,6 +80,7 @@ export class RewardProgressService {
       }
 
       if (!findDoc) {
+        console.log('Reward progress document do not found!', user_id);
         throw new NotFoundException('Reward progress document do not found!');
       }
 

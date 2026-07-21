@@ -82,6 +82,7 @@ export class FriendReqService {
       const findReq = await this.friendReqRepo.findById(id, projection);
 
       if (!findReq) {
+        console.log('Request do not found!', id);
         throw new NotFoundException('Request do not found!');
       }
 
@@ -353,6 +354,7 @@ export class FriendReqService {
       );
 
       if (!finRelationdDoc) {
+        console.log('Friend do not found!', { user_id, friend_id });
         throw new NotFoundException('Friend do not found!');
       }
 

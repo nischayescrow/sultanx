@@ -119,6 +119,7 @@ export class UserService {
       const findUser = await this.userRepo.findById(id, all, projection);
 
       if (!findUser) {
+        console.log('User do not found!', id);
         throw new NotFoundException('User do not found!');
       }
 
@@ -617,6 +618,7 @@ export class UserService {
       const findUser = await this.userRepo.findById(id);
 
       if (!findUser) {
+        console.log('User do not found!', id);
         throw new NotFoundException('User do not found!');
       }
 

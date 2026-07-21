@@ -37,16 +37,15 @@ const EnvSchema = z.object({
   FACEBOOK_APP_ID: z.string().min(1, 'Facebook app id is required!'),
   FACEBOOK_APP_SECRET: z.string().min(1, 'Facebook app secret is required!'),
 
+  // #Apple Sign In
+  APPLE_CLIENT_ID: z.string().min(1, 'Apple client id is required!'),
+
   // #Player Level constants
   LEVEL_BASE_XP: z.string().min(1, 'Player Level base is required!'),
   LEVEL_MUTIPLIER: z.string().min(1, 'Player Level multiplier is required!'),
 
   //#Langauge
   DEFAULT_LANGUAGE: z.string().min(1, 'Default langauge is required!'),
-
-  DEFAULT_INVENTORY_ASSETS: z
-    .string()
-    .min(1, 'Default assets ids are required!'),
 });
 
 export type EnvSchemaType = z.infer<typeof EnvSchema>;
@@ -64,10 +63,10 @@ export const validate = (config: Record<string, unknown>) => {
         errs[e] = errors.properties[e].errors.join(',');
       }
 
-      console.error('EnvConfigErrors: ', errs);
+      throw new Error(
+        'Invalid environment configuration: ' + JSON.stringify(errs),
+      );
     }
-
-    throw new Error('Invalid environment configuration');
   }
 
   return result.data as Record<string, any>;

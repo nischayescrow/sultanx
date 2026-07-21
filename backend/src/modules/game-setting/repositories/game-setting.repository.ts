@@ -47,6 +47,7 @@ export class GameSettingRepository {
       const findDoc = await query.lean();
 
       if (!findDoc) {
+        console.log('Game setting do not found!', userId);
         throw new NotFoundException('Game setting do not found!');
       }
 
@@ -91,6 +92,7 @@ export class GameSettingRepository {
       const findDoc = await query.lean();
 
       if (!findDoc) {
+        console.log('Game setting do not found!', id);
         throw new NotFoundException('Game setting do not found!');
       }
 

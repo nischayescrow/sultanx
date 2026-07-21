@@ -12,6 +12,7 @@ import {
 import { AuthService } from './auth.service';
 import type { Request } from 'express';
 import {
+  AppleLoginDto,
   FacebookLoginDto,
   GoogleLoginDto,
   GuestLoginDto,
@@ -93,6 +94,20 @@ export class AuthController {
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
       throw new InternalServerErrorException('Failed to login with facebook!');
+    }
+
+    return loginRes;
+  }
+
+  @Post('login/apple')
+  @HttpCode(HttpStatus.OK)
+  async loginWithApple(@Body() appleLoginDto: AppleLoginDto) {
+    console.log('appleLoginDto: ', appleLoginDto);
+
+    const loginRes = await this.authService.loginWithApple(appleLoginDto);
+
+    if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
+      throw new InternalServerErrorException('Failed to login with apple!');
     }
 
     return loginRes;

@@ -62,6 +62,7 @@ export class MatchHistoryService {
       // console.log('findById', findMatch);
 
       if (!findMatch) {
+        console.log('Match do not found!', id);
         throw new NotFoundException('Match do not found!');
       }
 
@@ -104,6 +105,7 @@ export class MatchHistoryService {
       // console.log('findById', findMatch);
 
       if (!findMatch) {
+        console.log('Match do not found!', id);
         throw new NotFoundException('Match do not found!');
       }
 
@@ -139,9 +141,14 @@ export class MatchHistoryService {
         // Game mode validation
         const findGameMode = await this.gameModeService.findById(
           createMatchHistoryDto.game_mode,
+          true,
         );
 
         if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {
+          console.log(
+            'Game mode do not found!',
+            createMatchHistoryDto.game_mode,
+          );
           throw new NotFoundException('Game mode do not found!');
         }
 
@@ -223,6 +230,7 @@ export class MatchHistoryService {
       });
 
       if (!updated) {
+        console.log('Error occured while updating match history!', id);
         throw new NotFoundException(
           'Error occured while updating match history!',
         );
@@ -269,9 +277,14 @@ export class MatchHistoryService {
       if (updateMatchHistoryDto.game_mode) {
         const findGameMode = await this.gameModeService.findById(
           updateMatchHistoryDto.game_mode,
+          true,
         );
 
         if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {
+          console.log(
+            'Game mode do not found!',
+            updateMatchHistoryDto.game_mode,
+          );
           throw new NotFoundException('Game mode do not found!');
         }
 
@@ -301,6 +314,7 @@ export class MatchHistoryService {
       });
 
       if (!updated) {
+        console.log('Error occured while updating match history!', id);
         throw new NotFoundException(
           'Error occured while updating match history!',
         );

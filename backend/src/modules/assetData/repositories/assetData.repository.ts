@@ -34,6 +34,7 @@ export class AssetDataRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Asset data do not found!', id);
       throw new NotFoundException('Asset data do not found!');
     }
 
@@ -54,6 +55,7 @@ export class AssetDataRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Asset data do not found!', { assetType, assetId });
       throw new NotFoundException('Asset data do not found!');
     }
 

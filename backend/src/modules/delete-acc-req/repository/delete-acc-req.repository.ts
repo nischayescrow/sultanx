@@ -37,6 +37,7 @@ export class DeleteAccReqRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Delete request do not fonud!', id);
       throw new NotFoundException('Delete request do not fonud!');
     }
 
@@ -58,6 +59,7 @@ export class DeleteAccReqRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Delete request do not fonud!', userId);
       throw new NotFoundException('Delete request do not fonud!');
     }
 

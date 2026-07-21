@@ -41,6 +41,7 @@ export class FriendReqRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Friend request do not fonud!', id);
       throw new NotFoundException('Friend request do not fonud!');
     }
 

@@ -54,3 +54,10 @@ export interface GoogleUserData {
   given_name: string;
   family_name?: string;
 }
+
+export interface AppleUserData {
+  sub: string;
+  email?: string;
+  email_verified?: boolean;
+  is_private_email?: boolean;
+}

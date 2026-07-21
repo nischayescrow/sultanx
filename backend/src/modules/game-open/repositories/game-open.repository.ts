@@ -82,6 +82,7 @@ export class GameOpenLogRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Game open log do not found!', id);
       throw new NotFoundException('Game open log do not found!');
     }
 

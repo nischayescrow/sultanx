@@ -15,9 +15,13 @@ export class FeedbackQuetionRepository {
   ) {}
   async findById(
     id: string,
+    all: boolean = true,
     projection?: MongoProjection,
   ): Promise<MongoEntity<FeedbackQuestion>> {
-    const query = this.feedbackQuestionModel.findOne({ _id: id });
+    const query = this.feedbackQuestionModel.findOne({
+      _id: id,
+      isActive: all,
+    });
 
     if (projection) {
       query.select(projection);
@@ -26,6 +30,7 @@ export class FeedbackQuetionRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Question do not fonud!', id);
       throw new NotFoundException('Question do not fonud!');
     }
 

@@ -56,6 +56,7 @@ export class RankProgressRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Rank do not found!', id);
       throw new NotFoundException('Rank do not found!');
     }
 

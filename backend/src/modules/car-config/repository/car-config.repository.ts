@@ -35,6 +35,7 @@ export class CarConfigRepository {
     const findConfig = await query.lean();
 
     if (!findConfig) {
+      console.log('Car config do not found!', id);
       throw new NotFoundException('Car config do not found!');
     }
 
@@ -71,6 +72,7 @@ export class CarConfigRepository {
     });
 
     if (!updated) {
+      console.log('Error occured while updating car config!', id);
       throw new NotFoundException('Error occured while updating car config!');
     }
 
@@ -83,6 +85,7 @@ export class CarConfigRepository {
     });
 
     if (!deleted) {
+      console.log('Error occured while deleting car config!', id);
       throw new NotFoundException('Error occured while deleting car config!');
     }
 

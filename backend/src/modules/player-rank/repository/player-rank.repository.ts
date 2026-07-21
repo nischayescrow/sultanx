@@ -28,6 +28,7 @@ export class PlayerRankRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Rank do not found!', id);
       throw new NotFoundException('Rank do not found!');
     }
 
@@ -47,9 +48,24 @@ export class PlayerRankRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Rank do not found!', rank);
       throw new NotFoundException('Rank do not found!');
     }
 
     return findDoc;
+  }
+
+  async findAll(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerRank>[]> {
+    const query = this.plRankModel.find();
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDocs = await query.lean();
+
+    return findDocs;
   }
 }

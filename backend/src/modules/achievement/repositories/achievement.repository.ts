@@ -33,6 +33,7 @@ export class AchievementRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Achievement do not found!', id);
       throw new NotFoundException('Achievement !');
     }
 

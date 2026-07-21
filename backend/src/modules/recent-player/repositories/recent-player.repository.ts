@@ -39,6 +39,7 @@ export class RecentPlayerRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Recent player do not found!', id);
       throw new NotFoundException('Recent player do not found!');
     }
 
@@ -88,6 +89,7 @@ export class RecentPlayerRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Recent player do not found!', { userId, recentPlayerId });
       throw new NotFoundException('Recent player do not found!');
     }
 

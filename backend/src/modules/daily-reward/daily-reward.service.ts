@@ -62,6 +62,7 @@ export class DailyRewardService {
       }
 
       if (!findDoc) {
+        console.log('Daily rewards do not found!', id);
         throw new NotFoundException('Daily rewards do not found!');
       }
 
@@ -102,6 +103,7 @@ export class DailyRewardService {
       const findDoc = await this.dailyRewardRepo.findById(id, projection);
 
       if (!findDoc) {
+        console.log('Daily reward cycle do not found!', id);
         throw new NotFoundException('Daily reward cycle do not found!');
       }
 
@@ -147,6 +149,7 @@ export class DailyRewardService {
       }
 
       if (!findDoc) {
+        console.log('Daily reward active cycle do not found!');
         throw new NotFoundException('Daily reward active cycle do not found!');
       }
 
@@ -294,6 +297,7 @@ export class DailyRewardService {
       const findDoc = await this.findByIdFullDoc(id);
 
       if (!findDoc) {
+        console.log('Daily reward cycle do not found!', id);
         throw new NotFoundException('Daily reward cycle do not found!');
       }
 

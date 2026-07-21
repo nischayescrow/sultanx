@@ -38,6 +38,7 @@ export class PlayerInventoryRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Player inventory do not found!', id);
       throw new NotFoundException('Player inventory do not found!');
     }
 
@@ -59,6 +60,7 @@ export class PlayerInventoryRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Player inventory do not found!', userId);
       throw new NotFoundException('Player inventory do not found!');
     }
 
@@ -78,6 +80,7 @@ export class PlayerInventoryRepository {
     );
 
     if (!updated) {
+      console.log('Error occured while updating Player inventory!', id);
       throw new NotFoundException(
         'Error occured while updating Player inventory!',
       );
@@ -90,6 +93,7 @@ export class PlayerInventoryRepository {
     const deleted = await this.playerInventoryModel.findByIdAndDelete(id);
 
     if (!deleted) {
+      console.log('Error occured while deleting Player inventory!', id);
       throw new NotFoundException(
         'Error occured while deleting Player inventory!',
       );

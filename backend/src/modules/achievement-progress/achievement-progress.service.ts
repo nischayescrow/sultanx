@@ -229,7 +229,7 @@ export class AchievementProgressService {
     projection?: MongoProjection,
   ): Promise<{ data: MongoEntity<AchievementProgress>[] }> {
     try {
-      if (!projection) {
+      if (!projection && achievementId === undefined) {
         const getDataFromRedis = await this.redisService.get(
           `achievement-progress:userId:${userId}`,
         );
@@ -412,6 +412,7 @@ export class AchievementProgressService {
     return { ok: true };
   }
 
+  /* ===== OLD implementation (kept for reference) =====
   async updateAchievement(matchData: MatchPlayerDataDocument) {
     let userAchieved: CompletedAchmDoc[] = [];
 
@@ -826,6 +827,212 @@ export class AchievementProgressService {
         }),
       );
     }
+
+    console.log('userAchieved: ', userAchieved);
+
+    return {
+      userAchieved,
+    };
+  }
+  ===== END OLD implementation ===== */
+
+  async updateAchievement(matchData: MatchPlayerDataDocument) {
+    const userId = String(matchData.userId);
+
+    // Shared reads in parallel
+    const [
+      getAllAchievements,
+      ,
+      userLang,
+      findMatch,
+      DriftDualMode,
+      EliminationMode,
+      FreeToPlayMode,
+      allUserProgress,
+    ] = await Promise.all([
+      this.achmtService.findAll(),
+      this.userService.findByIdFullDoc(userId, true),
+      this.gameSettService.getUserLang(userId),
+      this.matchHistoryService.findById(String(matchData.matchId), {
+        gameMode: 1,
+      }),
+      this.gamemodeService.findByIdentity('DriftDual', true, { _id: 1 }),
+      this.gamemodeService.findByIdentity('Eliminate', true, { _id: 1 }),
+      this.gamemodeService.findByIdentity('FreeToPlay', true, { _id: 1 }),
+      this.findByUserId(userId),
+    ]);
+
+    // Single progress fetch instead of one per achievement
+    const progressByAchmId = new Map(
+      allUserProgress.data.map((p) => [String(p.achievementId), p]),
+    );
+
+    const achievementsByTask = (taskEn: string) =>
+      getAllAchievements.data.filter((a) => a.requiredTask.en === taskEn);
+
+    const buildCompleted = async (
+      ach: MongoEntity<Achievement>,
+    ): Promise<CompletedAchmDoc> => {
+      const getData = await this.gameDataService.getGameAndAssetData(
+        String(ach.rewardId),
+        userLang,
+      );
+
+      return {
+        achm_name: this.localService.translate(ach.name, userLang),
+        task: this.localService.translate(ach.requiredTask, userLang),
+        requireAmount: ach.requiredAmount,
+        assetName: getData.assetData.assetName,
+        assetId: getData.assetData.assetId,
+        assetType: getData.assetData.assetType,
+      };
+    };
+
+    // Absolute progress (win counts, win streak)
+    const applyAbsolute = async (
+      achms: MongoEntity<Achievement>[],
+      value: number,
+    ): Promise<CompletedAchmDoc[]> => {
+      const results = await Promise.all(
+        achms.map(async (achm) => {
+          const progress = progressByAchmId.get(String(achm._id));
+          if (!progress || progress.completedAt) return null;
+
+          const updated = await this.updateById(String(progress._id), {
+            progress: Math.min(value, achm.requiredAmount),
+            completedAt: value >= achm.requiredAmount ? new Date() : null,
+          });
+
+          return updated.completedAt ? buildCompleted(achm) : null;
+        }),
+      );
+
+      return results.filter(Boolean) as CompletedAchmDoc[];
+    };
+
+    // Incremental progress (stay top 2, snaps, coins, etc.)
+    const applyIncrement = async (
+      achms: MongoEntity<Achievement>[],
+      delta: number,
+    ): Promise<CompletedAchmDoc[]> => {
+      if (delta <= 0) return [];
+
+      const results = await Promise.all(
+        achms.map(async (achm) => {
+          const progress = progressByAchmId.get(String(achm._id));
+          if (!progress || progress.completedAt) return null;
+
+          const newVal = progress.progress + delta;
+
+          const updated = await this.updateById(String(progress._id), {
+            progress: Math.min(newVal, achm.requiredAmount),
+            completedAt: newVal >= achm.requiredAmount ? new Date() : null,
+          });
+
+          return updated.completedAt ? buildCompleted(achm) : null;
+        }),
+      );
+
+      return results.filter(Boolean) as CompletedAchmDoc[];
+    };
+
+    const modeId = String(findMatch.gameMode);
+    const tasks: Promise<CompletedAchmDoc[]>[] = [];
+
+    //<=========== Drift Duel Mode ===========>
+    if (modeId === String(DriftDualMode._id) && matchData.position === 1) {
+      tasks.push(
+        (async () => {
+          const matches = await this.matchPlDataService.findByUserAndModeId(
+            userId,
+            String(DriftDualMode._id),
+          );
+
+          //<========== Win Duels: 1/10/50/200/500 ==========>
+          const wins = matches.filter((m) => m.position === 1).length;
+
+          //<========== Win Row: 2/5/10/20/50 ==========>
+          let streak = 0;
+          for (const m of matches) {
+            if (m.position === 1) streak++;
+            else break;
+          }
+
+          const [duelDone, streakDone] = await Promise.all([
+            applyAbsolute(achievementsByTask('Win Duels'), wins),
+            applyAbsolute(achievementsByTask('Win in a Row'), streak),
+          ]);
+
+          return [...duelDone, ...streakDone];
+        })(),
+      );
+    }
+
+    //<=========== Elimination Mode ===========>
+    if (modeId === String(EliminationMode._id)) {
+      //<=========== Win Elimination 1/10/50/200/500 ===========>
+      if (matchData.position === 1) {
+        tasks.push(
+          (async () => {
+            const matches = await this.matchPlDataService.findByUserAndModeId(
+              userId,
+              String(EliminationMode._id),
+            );
+
+            const wins = matches.filter((m) => m.position === 1).length;
+
+            return applyAbsolute(achievementsByTask('Win Elimination'), wins);
+          })(),
+        );
+      }
+
+      //<=========== Stay Top 2 (full match) ===========>
+      if (matchData.stayTop2) {
+        tasks.push(
+          applyIncrement(achievementsByTask('Stay Top 2 (full match)'), 1),
+        );
+      }
+    }
+
+    //<=========== Free to Play Mode ===========>
+    if (modeId === String(FreeToPlayMode._id)) {
+      //<=========== Photo snaps ===========>
+      if (matchData.photoSnaps) {
+        tasks.push(applyIncrement(achievementsByTask('Photo Snaps'), 1));
+      }
+
+      //<=========== Micro challenges ===========>
+      if (matchData.microChlWon > 0) {
+        tasks.push(
+          applyIncrement(
+            achievementsByTask('Win Micro Challenges'),
+            matchData.microChlWon,
+          ),
+        );
+      }
+
+      //<=========== Drift Points ===========>
+      if (matchData.driftScore > 0) {
+        tasks.push(
+          applyIncrement(
+            achievementsByTask('Drift Points'),
+            matchData.driftScore,
+          ),
+        );
+      }
+    }
+
+    //<=========== Credits Earned (Lifetime) ===========>
+    if (matchData.coins > 0) {
+      tasks.push(
+        applyIncrement(
+          achievementsByTask('Credits Earned (Lifetime)'),
+          matchData.coins,
+        ),
+      );
+    }
+
+    const userAchieved = (await Promise.all(tasks)).flat();
 
     console.log('userAchieved: ', userAchieved);
 

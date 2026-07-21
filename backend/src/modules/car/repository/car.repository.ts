@@ -34,6 +34,7 @@ export class CarRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Car do not found!', id);
       throw new NotFoundException('Car do not found!');
     }
 
@@ -63,6 +64,7 @@ export class CarRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Car do not found!', assetId);
       throw new NotFoundException('Car do not found!');
     }
 

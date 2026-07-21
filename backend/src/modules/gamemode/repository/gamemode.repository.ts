@@ -42,6 +42,7 @@ export class GameModeRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Game mode do not found!', id);
       throw new NotFoundException('Game mode do not found!');
     }
 
@@ -71,6 +72,7 @@ export class GameModeRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Game mode do not found!', identity);
       throw new NotFoundException('Game mode do not found!');
     }
 

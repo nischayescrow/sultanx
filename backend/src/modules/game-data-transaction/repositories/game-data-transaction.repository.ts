@@ -41,6 +41,7 @@ export class GameDataTrxnRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Game Data transaction do not found!', id);
       throw new NotFoundException('Game Data transaction do not found!');
     }
 

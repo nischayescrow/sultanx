@@ -43,6 +43,7 @@ export class RewardProgressRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Daily reward progress document do not found!', id);
       throw new NotFoundException(
         'Daily reward progress document do not found!',
       );
@@ -66,6 +67,7 @@ export class RewardProgressRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Daily reward progress document do not found!', id);
       throw new NotFoundException(
         'Daily reward progress document do not found!',
       );

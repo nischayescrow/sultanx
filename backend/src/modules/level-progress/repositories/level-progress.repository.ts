@@ -75,6 +75,7 @@ export class LevelProgressRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Level progresss do not found!', id);
       throw new NotFoundException('Level progresss do not found!');
     }
 

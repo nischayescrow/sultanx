@@ -18,6 +18,7 @@ export class PushNotificationService {
       // console.log('findUserToken: ', findUserToken);
 
       if (!findUserToken) {
+        console.log('User fcmToken do not found!', user_id);
         throw new NotFoundException('User fcmToken do not found!');
       }
 
@@ -53,6 +54,7 @@ export class PushNotificationService {
       // console.log('findUserTokens: ', findUserTokens);
 
       if (!findUserTokens || !findUserTokens.data) {
+        console.log('No User has fcmToken!');
         throw new NotFoundException('No User has fcmToken!');
       }
 

@@ -5,7 +5,11 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { GameData, GameDataDocument } from '../schemas/gameData.schema';
+import {
+  GameData,
+  GameDataDocument,
+  GameDataSource,
+} from '../schemas/gameData.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameDataPopDocType } from '../types/gameData.type';
 
@@ -83,14 +87,8 @@ export class GameDataRepository {
   async getAllDefaultAssets(
     projection?: MongoProjection,
   ): Promise<GameDataPopDocType[]> {
-    const DEFAULT_ASSETS: string[] = process.env.DEFAULT_INVENTORY_ASSETS
-      ? process.env.DEFAULT_INVENTORY_ASSETS.split(',')
-      : [];
-
     const query = this.gameDataModel
-      .find({
-        _id: { $in: DEFAULT_ASSETS },
-      })
+      .find({ source: GameDataSource.DEFAULT_SYSTEM, isActive: true })
       .populate('assetRefId');
 
     if (projection) {

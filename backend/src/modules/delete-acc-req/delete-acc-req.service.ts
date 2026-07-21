@@ -36,6 +36,7 @@ export class DeleteAccReqService {
       const findDoc = await this.delAccReqRepo.findById(id, projection);
 
       if (!findDoc) {
+        console.log('Request do not found!', id);
         throw new NotFoundException('Request do not found!');
       }
 
@@ -141,6 +142,7 @@ export class DeleteAccReqService {
       );
 
       if (!updated) {
+        console.log('Error occured while updating request!', id);
         throw new NotFoundException('Error occured while updating request!');
       }
 
@@ -158,6 +160,7 @@ export class DeleteAccReqService {
       const deleted = await this.delAccReqRepo.delete(id);
 
       if (!deleted) {
+        console.log('Error occured while deleting request!', id);
         throw new NotFoundException('Error occured while deleting request!');
       }
 

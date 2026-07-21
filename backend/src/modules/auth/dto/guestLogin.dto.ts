@@ -30,3 +30,23 @@ export class FacebookLoginDto {
   @IsEnum(DevicePlatform)
   primaryPlatform?: DevicePlatform;
 }
+
+export class AppleLoginDto {
+  @IsNotEmpty()
+  @IsString()
+  identity_token: string;
+
+  // Apple sends the user's name only on the very first sign-in,
+  // and only client-side (never inside the identity token).
+  @IsOptional()
+  @IsString()
+  first_name?: string;
+
+  @IsOptional()
+  @IsString()
+  last_name?: string;
+
+  @IsOptional()
+  @IsEnum(DevicePlatform)
+  primaryPlatform?: DevicePlatform;
+}

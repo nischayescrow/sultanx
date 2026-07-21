@@ -35,6 +35,7 @@ export class DailyRewardRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Daily reward do not found!', id);
       throw new NotFoundException('Daily reward do not found!');
     }
 
@@ -55,6 +56,7 @@ export class DailyRewardRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
+      console.log('Daily reward active cycle do not found!');
       throw new NotFoundException('Daily reward active cycle do not found!');
     }
 
@@ -88,6 +90,7 @@ export class DailyRewardRepository {
       const findDocs = await query.lean();
 
       if (!findDocs) {
+        console.log('Daily reward do not found!');
         throw new NotFoundException('Daily reward do not found!');
       }
 

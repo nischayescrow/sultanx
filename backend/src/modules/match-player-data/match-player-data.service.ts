@@ -125,6 +125,7 @@ export class MatchPlayerDataService {
         this.gameSettService.getUserLang(id),
         this.gameModeService.findByIdentity(
           MatchDataHistoryGameMode[game_mode],
+          true,
         ),
       ]);
 
@@ -253,6 +254,7 @@ export class MatchPlayerDataService {
       );
 
       if (!findMatch) {
+        console.log('Match do not found!', createMatchPlayerDataDto.match_id);
         throw new NotFoundException('Match do not found!');
       }
 
@@ -305,12 +307,10 @@ export class MatchPlayerDataService {
     userAchieved: CompletedAchmDoc[] | undefined;
   }> {
     try {
-      const findPlayerData = await this.findById(id);
-
-      const updatedMatchData = await this.matchPlayerDataRepo.update(
-        id,
-        updateMatchHistoryDto,
-      );
+      const [findPlayerData, updatedMatchData] = await Promise.all([
+        this.findById(id),
+        this.matchPlayerDataRepo.update(id, updateMatchHistoryDto),
+      ]);
 
       if (!updatedMatchData)
         throw new InternalServerErrorException(
@@ -358,12 +358,14 @@ export class MatchPlayerDataService {
         updateMatchHistoryDto.match_id,
       );
 
-      let findMatchDataDocId =
-        await this.matchPlayerDataRepo.findByUserIdAndMatchId(
+      const [findMatchDataDocId, players] = await Promise.all([
+        this.matchPlayerDataRepo.findByUserIdAndMatchId(
           userId,
           String(findMatch._id),
           { _id: 1 },
-        );
+        ),
+        this.matchPlayerDataRepo.findByMatchId(String(findMatch._id)),
+      ]);
 
       // <==================== Update match data document ===================>
       let payload: Partial<MatchDataPayloadType> = {
@@ -413,23 +415,20 @@ export class MatchPlayerDataService {
           liveStatus: UserLiveStatus.ONLINE,
         };
 
-        await this.userService.updateById(userId, removeUndefined(userPayload));
-
-        if (payload.driftScore || payload.xp) {
+        await Promise.all([
+          this.userService.updateById(userId, removeUndefined(userPayload)),
           //<==================== Update leaderboards ====================>
-          await this.leaderboardService.updateUserLeaderBoards(userId, {
-            gameMode: String(findMatch.gameMode),
-            totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
-            totalXp: updateMatchHistoryDto.xp ?? 0,
-          });
-        }
+          payload.driftScore || payload.xp
+            ? await this.leaderboardService.updateUserLeaderBoards(userId, {
+                gameMode: String(findMatch.gameMode),
+                totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
+                totalXp: updateMatchHistoryDto.xp ?? 0,
+              })
+            : Promise.resolve(),
+        ]);
       }
 
       //<========== Add all other players as recent players who has not finished the race till now ==========>
-      const players = await this.matchPlayerDataRepo.findByMatchId(
-        String(findMatch._id),
-      );
-
       if (players && players.length > 1) {
         await Promise.all(
           players.map(async (ply) => {
