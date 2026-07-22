@@ -17,7 +17,7 @@ import {
   CreateFeedbackDto,
   UpdateFeedbackDto,
 } from './dto/create-feedback.dto';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('feedback')
 export class FeedbackController {
@@ -25,7 +25,7 @@ export class FeedbackController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createFeedbackDto: CreateFeedbackDto, @Req() req: Request) {
+  create(@Body() createFeedbackDto: CreateFeedbackDto, @Req() req: FastifyRequest) {
     if (!req || !req.user) {
       throw new UnauthorizedException();
     }

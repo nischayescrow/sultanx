@@ -12,6 +12,8 @@ import { GameOpenModule } from '../game-open/game-open.module';
 import { SocketModule } from '../socket/socket.module';
 import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
+import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 
 @Module({
   imports: [
@@ -24,6 +26,8 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     forwardRef(() => SocketModule),
     UserAuthProviderModule,
     GameSettingModule,
+    forwardRef(() => DailyRewardModule),
+    forwardRef(() => PlayerInventoryModule),
   ],
   controllers: [AuthController],
   providers: [AuthService, TokenService],

@@ -12,6 +12,7 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import {
   DailyRewardsInfoType,
+  ResolvedCycleAssetsType,
   UserDailyBmpRewardsType,
   UserDailyRewardsType,
 } from './types/daily-reward.type';
@@ -75,11 +76,205 @@ export class UserDailyRewardService {
     };
   }
 
+  // async getDailyReward(user_id: string) {
+  //   try {
+  //     const userLang = await this.gameSettService.getUserLang(user_id);
+  //
+  //     //Get data from redis if exist
+  //     const getDataFromRedis = await this.redisService.get(
+  //       `getDailyReward:user:${user_id}:lang:${userLang}`,
+  //     );
+  //
+  //     if (getDataFromRedis) {
+  //       return JSON.parse(getDataFromRedis);
+  //     }
+  //
+  //     const [dailyRewards, dailyProgress] = await Promise.all([
+  //       this.dailyRewardService.getActiveCycle(userLang),
+  //       this.getUserRewardProgress(user_id),
+  //     ]);
+  //
+  //     let data: UserDailyRewardsType[] = await Promise.all(
+  //       dailyRewards.data.rewards.map(async (rw, inx) => {
+  //         let rewards: DailyRewardsInfoType[] = await Promise.all(
+  //           rw.reward_ids.map(async (r) => {
+  //             const findData = await this.gameDataService.getGameAndAssetData(
+  //               String(r),
+  //               userLang,
+  //             );
+  //
+  //             return {
+  //               assetType: findData.assetData.assetType,
+  //               assetId: findData.assetData.assetId,
+  //             };
+  //           }),
+  //         );
+  //
+  //         if (rewards.length > 1) {
+  //           rewards = [
+  //             {
+  //               assetType: AssetType.COMBO,
+  //               assetId: rewards[0].assetId,
+  //             },
+  //           ];
+  //         }
+  //
+  //         return {
+  //           day: inx + 1,
+  //           reward_title_text: rw.reward_title_text,
+  //           rewards,
+  //           reward_amt_text: rw.reward_amt_text,
+  //           isClaimed: this.isClaimed(
+  //             dailyProgress.data.claimStateMask,
+  //             inx + 1,
+  //           ),
+  //           isCurrentDay: dailyProgress.data.currentDay === inx + 1,
+  //         };
+  //       }),
+  //     );
+  //
+  //     let bumper_rewards: UserDailyBmpRewardsType | null = null;
+  //     const bumperReward =
+  //       dailyRewards.data.rewards[dailyRewards.data.rewards.length - 1]
+  //         .bumper_reward;
+  //
+  //     if (bumperReward) {
+  //       let bumperRewardsInfo: DailyRewardsInfoType[] =
+  //         bumperReward.bumper_reward_ids
+  //           ? await Promise.all(
+  //               bumperReward.bumper_reward_ids.map(async (brw) => {
+  //                 const findData =
+  //                   await this.gameDataService.getGameAndAssetData(
+  //                     String(brw),
+  //                     userLang,
+  //                   );
+  //
+  //                 return {
+  //                   assetType: findData.assetData.assetType,
+  //                   assetId: findData.assetData.assetId,
+  //                 };
+  //               }),
+  //             )
+  //           : [];
+  //
+  //       if (bumperRewardsInfo.length > 1) {
+  //         bumperRewardsInfo = [
+  //           {
+  //             assetType: AssetType.COMBO,
+  //             assetId: bumperRewardsInfo[0].assetId,
+  //           },
+  //         ];
+  //       }
+  //
+  //       bumper_rewards = {
+  //         reward_title_text: bumperReward.bmp_title_text,
+  //         rewards: bumperRewardsInfo,
+  //         reward_amt_text: bumperReward.bmp_amt_text,
+  //         isClaimed: dailyProgress.data.bumperRewardClaimed,
+  //       };
+  //     }
+  //
+  //     await this.redisService.set(
+  //       `getDailyReward:user:${user_id}:lang:${userLang}`,
+  //       {
+  //         data,
+  //         bumper_rewards,
+  //       },
+  //     );
+  //
+  //     return {
+  //       data,
+  //       bumper_rewards,
+  //     };
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
+
+  private mapRewardIdsToAssetInfo(
+    rewardIds: string[],
+    assetByGameDataId: Map<string, { assetType: AssetType; assetId: number }>,
+  ): DailyRewardsInfoType[] {
+    let rewards: DailyRewardsInfoType[] = rewardIds.map((id) => {
+      const info = assetByGameDataId.get(String(id));
+      if (!info) {
+        throw new BadRequestException(`Reward asset not found for id ${id}`);
+      }
+      return {
+        assetType: info.assetType,
+        assetId: info.assetId,
+      };
+    });
+
+    if (rewards.length > 1) {
+      rewards = [
+        {
+          assetType: AssetType.COMBO,
+          assetId: rewards[0].assetId,
+        },
+      ];
+    }
+
+    return rewards;
+  }
+
+  private async getResolvedCycleAssets(
+    lang: Language,
+  ): Promise<ResolvedCycleAssetsType> {
+    const cacheKey = `dailyRewardData:resolvedCycle:lang:${lang}`;
+    const cached = await this.redisService.get(cacheKey);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+
+    const dailyRewards = await this.dailyRewardService.getActiveCycle(lang);
+
+    const allRewardIds: string[] = [];
+    for (const rw of dailyRewards.data.rewards) {
+      allRewardIds.push(...rw.reward_ids.map(String));
+      if (rw.bumper_reward?.bumper_reward_ids?.length) {
+        allRewardIds.push(...rw.bumper_reward.bumper_reward_ids.map(String));
+      }
+    }
+
+    const assetByGameDataId =
+      await this.gameDataService.getAssetInfoByGameDataIds(allRewardIds);
+
+    const days = dailyRewards.data.rewards.map((rw, inx) => ({
+      day: inx + 1,
+      reward_title_text: rw.reward_title_text,
+      reward_amt_text: rw.reward_amt_text,
+      rewards: this.mapRewardIdsToAssetInfo(rw.reward_ids, assetByGameDataId),
+    }));
+
+    let bumper: ResolvedCycleAssetsType['bumper'] = null;
+
+    const bumperReward =
+      dailyRewards.data.rewards[dailyRewards.data.rewards.length - 1]
+        ?.bumper_reward;
+
+    if (bumperReward) {
+      bumper = {
+        reward_title_text: bumperReward.bmp_title_text,
+        reward_amt_text: bumperReward.bmp_amt_text,
+        rewards: this.mapRewardIdsToAssetInfo(
+          bumperReward.bumper_reward_ids ?? [],
+          assetByGameDataId,
+        ),
+      };
+    }
+
+    const resolved = { days, bumper };
+    await this.redisService.set(cacheKey, resolved);
+    return resolved;
+  }
+
   async getDailyReward(user_id: string) {
     try {
       const userLang = await this.gameSettService.getUserLang(user_id);
 
-      //Get data from redis if exist
+      // Per-user response cache
       const getDataFromRedis = await this.redisService.get(
         `getDailyReward:user:${user_id}:lang:${userLang}`,
       );
@@ -88,98 +283,31 @@ export class UserDailyRewardService {
         return JSON.parse(getDataFromRedis);
       }
 
-      const [dailyRewards, dailyProgress] = await Promise.all([
-        this.dailyRewardService.getActiveCycle(userLang),
+      // Shared resolved cycle (assets batched) + user progress in parallel
+      const [resolvedCycle, dailyProgress] = await Promise.all([
+        this.getResolvedCycleAssets(userLang),
         this.getUserRewardProgress(user_id),
       ]);
 
-      let data: UserDailyRewardsType[] = await Promise.all(
-        dailyRewards.data.rewards.map(async (rw, inx) => {
-          let rewards: DailyRewardsInfoType[] = await Promise.all(
-            rw.reward_ids.map(async (r) => {
-              const findData = await this.gameDataService.getGameAndAssetData(
-                String(r),
-                userLang,
-              );
+      const data: UserDailyRewardsType[] = resolvedCycle.days.map((day) => ({
+        day: day.day,
+        reward_title_text: day.reward_title_text,
+        reward_amt_text: day.reward_amt_text,
+        rewards: day.rewards,
+        isClaimed: this.isClaimed(dailyProgress.data.claimStateMask, day.day),
+        isCurrentDay: dailyProgress.data.currentDay === day.day,
+      }));
 
-              return {
-                assetType: findData.assetData.assetType,
-                assetId: findData.assetData.assetId,
-              };
-            }),
-          );
+      const bumper_rewards: UserDailyBmpRewardsType | null =
+        resolvedCycle.bumper
+          ? {
+              reward_title_text: resolvedCycle.bumper.reward_title_text,
+              reward_amt_text: resolvedCycle.bumper.reward_amt_text,
+              rewards: resolvedCycle.bumper.rewards,
+              isClaimed: dailyProgress.data.bumperRewardClaimed,
+            }
+          : null;
 
-          if (rewards.length > 1) {
-            rewards = [
-              {
-                assetType: AssetType.COMBO,
-                assetId: rewards[0].assetId,
-              },
-            ];
-          }
-
-          return {
-            day: inx + 1,
-            reward_title_text: rw.reward_title_text,
-            rewards,
-            reward_amt_text: rw.reward_amt_text,
-            isClaimed: this.isClaimed(
-              dailyProgress.data.claimStateMask,
-              inx + 1,
-            ),
-            isCurrentDay: dailyProgress.data.currentDay === inx + 1,
-          };
-        }),
-      );
-
-      let bumper_rewards: UserDailyBmpRewardsType | null = null;
-      const bumperReward =
-        dailyRewards.data.rewards[dailyRewards.data.rewards.length - 1]
-          .bumper_reward;
-
-      // console.log('bumperReward: ', bumperReward);
-
-      if (bumperReward) {
-        let bumperRewardsInfo: DailyRewardsInfoType[] =
-          bumperReward.bumper_reward_ids
-            ? await Promise.all(
-                bumperReward.bumper_reward_ids.map(async (brw) => {
-                  const findData =
-                    await this.gameDataService.getGameAndAssetData(
-                      String(brw),
-                      userLang,
-                    );
-
-                  return {
-                    assetType: findData.assetData.assetType,
-                    assetId: findData.assetData.assetId,
-                  };
-                }),
-              )
-            : [];
-
-        // console.log('bumperRewardsInfo: ', bumperRewardsInfo);
-
-        if (bumperRewardsInfo.length > 1) {
-          bumperRewardsInfo = [
-            {
-              assetType: AssetType.COMBO,
-              assetId: bumperRewardsInfo[0].assetId,
-            },
-          ];
-        }
-
-        bumper_rewards = {
-          reward_title_text: bumperReward.bmp_title_text,
-          rewards: bumperRewardsInfo,
-          reward_amt_text: bumperReward.bmp_amt_text,
-          isClaimed: dailyProgress.data.bumperRewardClaimed,
-        };
-      }
-
-      // console.log('bumper_rewards: ', bumper_rewards);
-
-      //Store data in redis for 4 hr
       await this.redisService.set(
         `getDailyReward:user:${user_id}:lang:${userLang}`,
         {

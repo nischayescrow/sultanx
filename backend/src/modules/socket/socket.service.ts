@@ -33,7 +33,10 @@ export class SocketService {
     const token =
       client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-    console.log('token: ', token.slice(0, 10) + '...');
+    console.log(
+      'token: ',
+      token ? String(token).slice(0, 10) + '...' : 'missing',
+    );
 
     if (!token) {
       client.emit('message', {

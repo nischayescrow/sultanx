@@ -7,7 +7,7 @@ import {
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import { UserDailyRewardService } from './userDailyRewardService.service';
 
 @Controller('reward')
@@ -18,7 +18,7 @@ export class DailyRewardController {
 
   @Get('daily-reward')
   @HttpCode(HttpStatus.OK)
-  getDailyReward(@Req() req: Request) {
+  getDailyReward(@Req() req: FastifyRequest) {
     if (!req.user) {
       throw new UnauthorizedException();
     }
@@ -28,7 +28,7 @@ export class DailyRewardController {
 
   @Get('reward-progress')
   @HttpCode(HttpStatus.OK)
-  getUserRewardProgress(@Req() req: Request) {
+  getUserRewardProgress(@Req() req: FastifyRequest) {
     if (!req.user) {
       throw new UnauthorizedException();
     }
@@ -39,7 +39,7 @@ export class DailyRewardController {
   @Get('claim')
   @HttpCode(HttpStatus.OK)
   claimReward(
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
     @Query('isBumper') isBumper: boolean = false,
   ) {
     if (!req.user) {

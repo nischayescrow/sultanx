@@ -12,7 +12,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { PlayerlevelService } from './playerlevel.service';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('playerlevel')
 export class PlayerlevelController {
@@ -20,7 +20,7 @@ export class PlayerlevelController {
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllLevel(@Req() req: Request) {
+  findAllLevel(@Req() req: FastifyRequest) {
     return this.playerlevelService.findAllFromRedis(req.user);
   }
 

@@ -11,7 +11,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { LevelProgressService } from './level-progress.service';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import {
   CreateLevelProgressDto,
   UpdateLevelProgressDto,
@@ -23,7 +23,7 @@ export class LevelProgressController {
 
   @Get('user/popup')
   @HttpCode(HttpStatus.OK)
-  recentPopUp(@Req() req: Request) {
+  recentPopUp(@Req() req: FastifyRequest) {
     return this.levelProgressService.getUserLevelPopUp(req.user);
   }
 
@@ -68,7 +68,7 @@ export class LevelProgressController {
 
   @Get('test')
   @HttpCode(HttpStatus.OK)
-  findById(@Req() req: Request) {
+  findById(@Req() req: FastifyRequest) {
     return this.levelProgressService.updatePlayerLevel(req.user);
   }
 }

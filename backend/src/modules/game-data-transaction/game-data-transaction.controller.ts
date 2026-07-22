@@ -10,7 +10,7 @@ import {
   HttpStatus,
   Req,
 } from '@nestjs/common';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import { GameDataTrxnService } from './game-data-transaction.service';
 import {
   CreateGameDataTrxnDto,
@@ -31,7 +31,7 @@ export class GameDataTrxnController {
   @HttpCode(HttpStatus.CREATED)
   create(
     @Body() createGameDataTrxnDto: CreateGameDataTrxnDto,
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
   ) {
     if (req.user) {
       createGameDataTrxnDto.userId = req.user;

@@ -3,7 +3,7 @@ import {
   NestMiddleware,
   UnauthorizedException,
 } from '@nestjs/common';
-import type { Request, Response } from 'express';
+import type { FastifyReply, FastifyRequest } from 'fastify';
 import { AuthService } from '@/modules/auth/auth.service';
 import { TokenService } from '@/modules/auth/token.service';
 
@@ -14,14 +14,14 @@ export class AuthMiddleware implements NestMiddleware {
     private readonly authService: AuthService,
   ) {}
 
-  async use(req: Request, res: Response, next: () => void) {
+  async use(req: FastifyRequest, res: FastifyReply, next: () => void) {
     try {
       const authorization = req.headers.authorization;
       const token = authorization?.split(' ')[1];
 
       console.log(
         'Middleware-path: ',
-        req.originalUrl,
+        req.url,
         'token: ',
         token?.slice(0, 10) + '...',
       );

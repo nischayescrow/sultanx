@@ -8,7 +8,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { GamemodeService } from './gamemode.service';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('gamemode')
 export class GamemodeController {
@@ -19,7 +19,7 @@ export class GamemodeController {
   async findAllGameMode(
     @Query('limit') limit: number,
     @Query('page') page: number,
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
   ) {
     return await this.gamemodeService.findAll(limit, page, false, req.user);
   }

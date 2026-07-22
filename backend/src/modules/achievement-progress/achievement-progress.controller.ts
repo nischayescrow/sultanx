@@ -16,7 +16,7 @@ import {
   CreateAchmtProgressDto,
   UpdateAchmtProgressDto,
 } from './dto/achievement-progress.dto';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('achievement-progress')
 export class AchievementProgressController {
@@ -32,7 +32,7 @@ export class AchievementProgressController {
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
-  async findByUserId(@Query('id') id: string, @Req() req: Request) {
+  async findByUserId(@Query('id') id: string, @Req() req: FastifyRequest) {
     return await this.achmtProgressService.getUserAchmts(id ?? req.user);
   }
 

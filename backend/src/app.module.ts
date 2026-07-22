@@ -1,9 +1,5 @@
-import {
-  MiddlewareConsumer,
-  Module,
-  NestModule,
-  RequestMethod,
-} from '@nestjs/common';
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ConfigModule } from '@nestjs/config';
@@ -12,7 +8,7 @@ import { Connection } from 'mongoose';
 import { AuthModule } from './modules/auth/auth.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { JwtModule } from '@nestjs/jwt';
-import { AuthMiddleware } from './middlewares/auth/auth.middleware';
+import { AuthGuard } from './common/guards/auth.guard';
 import { ClientConfigModule } from './modules/client-config/client-config.module';
 import { SocketModule } from './modules/socket/socket.module';
 import { GameOpenModule } from './modules/game-open/game-open.module';
@@ -110,19 +106,12 @@ import { UserAuthProviderModule } from './modules/user-auth-provider/user-auth-p
     UserAuthProviderModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    {
+      provide: APP_GUARD,
+      useClass: AuthGuard,
+    },
+  ],
 })
-export class AppModule implements NestModule {
-  configure(consumer: MiddlewareConsumer) {
-    consumer
-      .apply(AuthMiddleware)
-      .exclude(
-        { path: 'auth/login/{*splat}', method: RequestMethod.ALL },
-        { path: 'auth/signup/{*splat}', method: RequestMethod.ALL },
-        { path: 'auth/refresh', method: RequestMethod.GET },
-        { path: 'health', method: RequestMethod.GET },
-        { path: 'greet', method: RequestMethod.GET },
-      )
-      .forRoutes('*');
-  }
-}
+export class AppModule {}

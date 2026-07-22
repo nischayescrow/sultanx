@@ -18,7 +18,7 @@ import {
   UpdateMatchPlayerDataDto,
 } from './dto/create-match-player-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import { RoomType } from './schemas/match-players-data.schema';
 
 @Controller('match-player-data')
@@ -36,7 +36,7 @@ export class MatchPlayerDataController {
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
     @Query('room_type') room_type: RoomType,
     @Query('game_mode') game_mode: number,
     @Query('limit') limit: number,
@@ -69,7 +69,7 @@ export class MatchPlayerDataController {
   @HttpCode(HttpStatus.CREATED)
   create(
     @Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto,
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
   ) {
     if (!req.user) {
       throw new UnauthorizedException();
@@ -85,7 +85,7 @@ export class MatchPlayerDataController {
   @HttpCode(HttpStatus.OK)
   addPlayerMatchData(
     @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
   ) {
     if (!req.user) {
       throw new UnauthorizedException();

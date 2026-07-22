@@ -1,16 +1,17 @@
-// main.ts (at the VERY TOP, before imports or NestFactory.create)
-// import { setServers } from 'node:dns/promises';
-
-// Use Cloudflare + Google public DNS (reliable for SRV lookups)
-// setServers(['1.1.1.1', '1.0.0.1', '8.8.8.8', '8.8.4.4']);
-
 import { NestFactory } from '@nestjs/core';
-import { AppModule } from './app.module';
+import {
+  FastifyAdapter,
+  NestFastifyApplication,
+} from '@nestjs/platform-fastify';
 import { ValidationPipe } from '@nestjs/common';
-import cookieParser from 'cookie-parser';
+import cookie from '@fastify/cookie';
+import { AppModule } from './app.module';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestFastifyApplication>(
+    AppModule,
+    new FastifyAdapter(),
+  );
 
   // CORS
   app.enableCors({
@@ -20,8 +21,8 @@ async function bootstrap() {
     credentials: true,
   });
 
-  // Cookie parser
-  app.use(cookieParser());
+  // Cookie parser (Fastify plugin)
+  await app.register(cookie);
 
   // Validation pipe
   app.useGlobalPipes(
@@ -33,6 +34,6 @@ async function bootstrap() {
     }),
   );
 
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }
 bootstrap();
