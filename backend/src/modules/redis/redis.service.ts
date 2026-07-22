@@ -2,13 +2,12 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  InternalServerErrorException,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
 import { REDIS_CLIENT } from './redis.constant';
 import Redis from 'ioredis';
-import { SocketGateway } from '@/common/gateway/socket.gateway';
+import { SocketService } from '@/modules/socket/socket.service';
 import { UnderMaintenanceDoc } from './types/redis.type';
 
 @Injectable()
@@ -18,8 +17,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
-    @Inject(forwardRef(() => SocketGateway))
-    private readonly socketGateway: SocketGateway,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socketService: SocketService,
   ) {
     this.subscriber = new Redis({
       host: process.env.REDIS_HOST!,
@@ -59,11 +58,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
         const payload = JSON.parse(message) as UnderMaintenanceDoc;
         payload.isBroadcatedOnce = true;
 
-        if (!this.socketGateway.server) {
-          throw new InternalServerErrorException('Socket server do not found!');
-        }
-
-        this.socketGateway.server.emit(
+        this.socketService.broadcast(
           'undermaintainance:status',
           JSON.stringify(payload),
         );

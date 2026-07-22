@@ -6,11 +6,19 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
-import { User, UserAccStatus, UserDocument } from '../schemas/user.schema';
+import {
+  User,
+  UserAccStatus,
+  UserDocument,
+  UserRole,
+} from '../schemas/user.schema';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { FriendReqRepository } from '@/modules/friend-req/repository/friend-req.repository';
+
+/** Players omit `role`; admins have `role: ADMIN`. `$ne` matches missing field. */
+const NOT_ADMIN_FILTER = { role: { $ne: UserRole.ADMIN } };
 
 @Injectable()
 export class UserRepository {
@@ -33,10 +41,14 @@ export class UserRepository {
   ): Promise<MongoEntity<User> | null> {
     const findQuery = all
       ? {
-          _id: id,
+          $and: [{ _id: id }, NOT_ADMIN_FILTER],
         }
       : {
-          $and: [{ _id: id }, { accStatus: UserAccStatus.ACTIVE }],
+          $and: [
+            { _id: id },
+            { accStatus: UserAccStatus.ACTIVE },
+            NOT_ADMIN_FILTER,
+          ],
         };
 
     const query = this.userModel.findOne(findQuery);
@@ -87,6 +99,7 @@ export class UserRepository {
           },
         },
         { accStatus: UserAccStatus.ACTIVE },
+        NOT_ADMIN_FILTER,
       ];
 
       const totalUsers = await this.userModel.countDocuments({
@@ -153,6 +166,7 @@ export class UserRepository {
             score: { $gt: 0 },
             _id: { $ne: new Types.ObjectId(user_id), $nin: ignoreUsers },
             accStatus: UserAccStatus.ACTIVE,
+            role: { $ne: UserRole.ADMIN },
           },
         },
         {
@@ -192,7 +206,7 @@ export class UserRepository {
   }
 
   async findAll(projection?: MongoProjection): Promise<MongoEntity<User>[]> {
-    const query = this.userModel.find({});
+    const query = this.userModel.find(NOT_ADMIN_FILTER);
 
     if (projection) {
       query.select(projection);

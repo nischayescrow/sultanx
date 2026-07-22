@@ -244,11 +244,13 @@ export class FriendReqService {
         );
       }
 
-      const data = await Promise.all(
-        friends.map((frn) =>
-          this.userService.getUserWithEqpInventory(frn, userLang),
-        ),
-      );
+      const data = (
+        await Promise.all(
+          friends.map((frn) =>
+            this.userService.getUserWithEqpInventory(frn, userLang),
+          ),
+        )
+      ).filter((frn) => frn !== null);
 
       return { data };
     } catch (error) {
@@ -291,22 +293,28 @@ export class FriendReqService {
         this.gameSettingService.getUserLang(user_id),
       ]);
 
-      const data = await Promise.all(
-        requests.map(async (rq) => {
-          const getReceiver = await this.userService.getUserWithEqpInventory(
-            String(rq.receiverId),
-            userLang,
-          );
+      const data = (
+        await Promise.all(
+          requests.map(async (rq) => {
+            const getReceiver = await this.userService.getUserWithEqpInventory(
+              String(rq.receiverId),
+              userLang,
+            );
 
-          return {
-            id: rq._id,
-            receiver: getReceiver,
-            status: rq.status,
-            createdAt: rq.createdAt,
-            updatedAt: rq.updatedAt,
-          };
-        }),
-      );
+            if (!getReceiver) {
+              return null;
+            }
+
+            return {
+              id: rq._id,
+              receiver: getReceiver,
+              status: rq.status,
+              createdAt: rq.createdAt,
+              updatedAt: rq.updatedAt,
+            };
+          }),
+        )
+      ).filter((rq) => rq !== null);
 
       return { data };
     } catch (error) {
@@ -322,22 +330,28 @@ export class FriendReqService {
         this.gameSettingService.getUserLang(user_id),
       ]);
 
-      const data = await Promise.all(
-        requests.map(async (rq) => {
-          const getSender = await this.userService.getUserWithEqpInventory(
-            String(rq.senderId),
-            userLang,
-          );
+      const data = (
+        await Promise.all(
+          requests.map(async (rq) => {
+            const getSender = await this.userService.getUserWithEqpInventory(
+              String(rq.senderId),
+              userLang,
+            );
 
-          return {
-            id: rq._id,
-            sender: getSender,
-            status: rq.status,
-            createdAt: rq.createdAt,
-            updatedAt: rq.updatedAt,
-          };
-        }),
-      );
+            if (!getSender) {
+              return null;
+            }
+
+            return {
+              id: rq._id,
+              sender: getSender,
+              status: rq.status,
+              createdAt: rq.createdAt,
+              updatedAt: rq.updatedAt,
+            };
+          }),
+        )
+      ).filter((rq) => rq !== null);
 
       return { data };
     } catch (error) {

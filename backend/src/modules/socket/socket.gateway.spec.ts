@@ -1,0 +1,86 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { SocketGateway } from './socket.gateway';
+import { SocketService } from './socket.service';
+import { FriendReqService } from '../friend-req/friend-req.service';
+import { Socket } from 'socket.io';
+
+describe('SocketGateway', () => {
+  let gateway: SocketGateway;
+
+  const mockSocketService = {
+    authenticateClient: jest.fn(),
+    registerConnection: jest.fn(),
+    unregisterConnection: jest.fn(),
+    checkUnderMaintainanceStatus: jest.fn(),
+  };
+
+  const mockFriendService = {
+    sentFriendReq: jest.fn(),
+    friendReqAccepted: jest.fn(),
+    friendReqRejected: jest.fn(),
+    getFriendListReq: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        SocketGateway,
+        { provide: SocketService, useValue: mockSocketService },
+        { provide: FriendReqService, useValue: mockFriendService },
+      ],
+    }).compile();
+
+    gateway = module.get<SocketGateway>(SocketGateway);
+    gateway.server = { emit: jest.fn() } as any;
+  });
+
+  it('should be defined', () => {
+    expect(gateway).toBeDefined();
+  });
+
+  it('handleConnection authenticates then registers', async () => {
+    const client = { id: 'c1', data: {} } as Socket;
+    mockSocketService.authenticateClient.mockResolvedValue('u1');
+
+    await gateway.handleConnection(client);
+
+    expect(mockSocketService.authenticateClient).toHaveBeenCalledWith(client);
+    expect(mockSocketService.registerConnection).toHaveBeenCalledWith(
+      client,
+      'u1',
+    );
+  });
+
+  it('handleConnection skips register when auth fails', async () => {
+    const client = { id: 'c1', data: {} } as Socket;
+    mockSocketService.authenticateClient.mockResolvedValue(null);
+
+    await gateway.handleConnection(client);
+
+    expect(mockSocketService.registerConnection).not.toHaveBeenCalled();
+  });
+
+  it('handleDisconnect delegates unregister', async () => {
+    const client = { id: 'c1', data: {} } as Socket;
+
+    await gateway.handleDisconnect(client);
+
+    expect(mockSocketService.unregisterConnection).toHaveBeenCalledWith(client);
+  });
+
+  it('friend:request:send delegates to FriendReqService', async () => {
+    const client = { id: 'c1', data: { user: 'u1' } } as Socket;
+    const payload = { sender_id: 'u1', receiver_id: 'u2' };
+
+    const result = await gateway.sentFriendReq(client, payload);
+
+    expect(mockFriendService.sentFriendReq).toHaveBeenCalledWith(
+      client,
+      gateway.server,
+      payload,
+    );
+    expect(result).toEqual({ ok: true });
+  });
+});

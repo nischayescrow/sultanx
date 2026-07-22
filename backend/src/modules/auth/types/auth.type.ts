@@ -1,4 +1,4 @@
-import { SocketStatus } from '@/common/gateway/socket.gateway';
+import { SocketStatus } from '@/modules/socket/enums/socket.enum';
 import {
   FindByIdFullUserType,
   UserDocType,

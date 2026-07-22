@@ -4,11 +4,15 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { Server, Socket } from 'socket.io';
+import { Socket } from 'socket.io';
 import { ClientConfigService } from '../client-config/client-config.service';
-import { SocketGateway, SocketStatus } from '@/common/gateway/socket.gateway';
-import { FriendReqService } from '../friend-req/friend-req.service';
+import { SocketGateway } from './socket.gateway';
 import { RedisService } from '../redis/redis.service';
+import { TokenService } from '../auth/token.service';
+import { AuthService } from '../auth/auth.service';
+import { UserService } from '../user/user.service';
+import { UserLiveStatus } from '../user/schemas/user.schema';
+import { SocketStatus } from './enums/socket.enum';
 
 @Injectable()
 export class SocketService {
@@ -16,11 +20,161 @@ export class SocketService {
     private readonly clientConfigService: ClientConfigService,
     @Inject(forwardRef(() => SocketGateway))
     private readonly socketGateway: SocketGateway,
-    @Inject(forwardRef(() => FriendReqService))
-    private readonly friendReqService: FriendReqService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
+    @Inject(TokenService) private readonly tokenService: TokenService,
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
+    @Inject(forwardRef(() => UserService))
+    private readonly userService: UserService,
   ) {}
+
+  async authenticateClient(client: Socket): Promise<string | null> {
+    const token =
+      client.handshake?.auth?.token || client.handshake?.headers?.auth;
+
+    console.log('token: ', token.slice(0, 10) + '...');
+
+    if (!token) {
+      client.emit('message', {
+        status: 401,
+        message: 'Unauthorized request!',
+      });
+      client.disconnect();
+      return null;
+    }
+
+    const tokenDecoded = await this.tokenService.verifyAccessToken(
+      String(token),
+    );
+
+    // console.log('tokenDecoded: ', tokenDecoded);
+
+    if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
+      client.emit('message', {
+        status: 401,
+        message: 'Unauthorized request!',
+      });
+      client.disconnect();
+      return null;
+    }
+
+    const isValidSession = await this.authService.verifySession(
+      tokenDecoded.session_id,
+      tokenDecoded.user_id,
+    );
+
+    // console.log('isValidSession: ', isValidSession);
+
+    if (!isValidSession) {
+      client.emit('message', {
+        status: 401,
+        message: 'No active session, please login again!',
+      });
+      client.disconnect();
+      return null;
+    }
+
+    return String(tokenDecoded.user_id);
+  }
+
+  async registerConnection(client: Socket, userId: string): Promise<void> {
+    client.data.user = userId;
+
+    await Promise.all([
+      (async () => {
+        const oldUserSocket = await this.redisService.hget(
+          `sessions:${userId}`,
+          'socket_id',
+        );
+
+        if (oldUserSocket && oldUserSocket !== client.id) {
+          const targetSocketInst =
+            this.socketGateway.connectedSockets.get(oldUserSocket);
+
+          if (targetSocketInst) targetSocketInst.disconnect(true);
+
+          console.log('Old socket disconnected: ', oldUserSocket);
+        }
+      })(),
+      this.redisService.hset(`sessions:${userId}`, {
+        socket_id: client.id,
+        socketStatus: SocketStatus.CONNECTED,
+        lastSeen: new Date(Date.now()),
+      }),
+      this.userService.updateById(userId, {
+        liveStatus: UserLiveStatus.ONLINE,
+      }),
+      this.socketGateway.connectedSockets.set(client.id, client),
+      this.socketGateway.socketToUser.set(client.id, userId),
+      this.socketGateway.server
+        ? this.userService.broadcastUserStatus(
+            this.socketGateway.server,
+            userId,
+          )
+        : Promise.resolve(),
+    ]);
+
+    console.log(`Client connected:User:${userId} `, 'socketId:', client.id);
+
+    client.emit('message', {
+      status: 202,
+    });
+  }
+
+  async unregisterConnection(client: Socket): Promise<void> {
+    const userId =
+      client.data.user ?? this.socketGateway.socketToUser.get(client.id);
+
+    if (userId) {
+      await Promise.all([
+        this.userService.updateById(userId, {
+          liveStatus: UserLiveStatus.OFFLINE,
+        }),
+        this.redisService.hdel(
+          `sessions:${userId}`,
+          'socket_id',
+          'socketStatus',
+          'lastSeen',
+        ),
+      ]);
+
+      console.log(
+        `Client disconnected:User:${userId} `,
+        'socketId:',
+        client.id,
+      );
+    }
+
+    await Promise.all([
+      this.socketGateway.connectedSockets.delete(client.id),
+      this.socketGateway.socketToUser.delete(client.id),
+      delete client.data.user,
+    ]);
+  }
+
+  async disconnectByUserId(userId: string): Promise<void> {
+    const socketId = await this.redisService.hget(
+      `sessions:${userId}`,
+      'socket_id',
+    );
+
+    if (!socketId) return;
+
+    const targetSocketInst = this.socketGateway.connectedSockets.get(socketId);
+
+    if (targetSocketInst) {
+      targetSocketInst.disconnect(true);
+    }
+  }
+
+  broadcast(event: string, payload: unknown): void {
+    if (!this.socketGateway.server) {
+      throw new InternalServerErrorException('Socket server do not found!');
+    }
+
+    this.socketGateway.server.emit(event, payload);
+  }
 
   async checkUnderMaintainanceStatus(
     client: Socket,

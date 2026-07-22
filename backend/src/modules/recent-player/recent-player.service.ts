@@ -98,26 +98,24 @@ export class RecentPlayerService {
         };
       }
 
-      const data: RecentPlayerResType[] = await Promise.all(
-        findPlayers.map(async (pl) => {
-          let recentPlayerId: string = '';
+      const data: RecentPlayerResType[] = (
+        await Promise.all(
+          findPlayers.map(async (pl) => {
+            let recentPlayerId: string = '';
 
-          if (String(pl.userId) === user_id) {
-            recentPlayerId = String(pl.recentPlayerId);
-          } else {
-            recentPlayerId = String(pl.userId);
-          }
+            if (String(pl.userId) === user_id) {
+              recentPlayerId = String(pl.recentPlayerId);
+            } else {
+              recentPlayerId = String(pl.userId);
+            }
 
-          const data = await this.userService.getUserWithEqpInventory(
-            String(recentPlayerId),
-            userLang,
-          );
-
-          console.log('PlayerData: ', data);
-
-          return data;
-        }),
-      );
+            return this.userService.getUserWithEqpInventory(
+              String(recentPlayerId),
+              userLang,
+            );
+          }),
+        )
+      ).filter((pl): pl is RecentPlayerResType => pl !== null);
 
       return { data };
     } catch (error) {

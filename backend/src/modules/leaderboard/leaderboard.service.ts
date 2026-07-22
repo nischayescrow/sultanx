@@ -233,10 +233,15 @@ export class LeaderboardService {
       if (leaderBoard && leaderBoard.data.length > 0) {
         const result: (Partial<LeaderBaordResDoc> | null)[] = await Promise.all(
           leaderBoard.data.map(async (doc, inx: number) => {
-            const findUser = await this.userService.findByIdFullDoc(
-              String(doc.userId),
-              true,
-            );
+            let findUser;
+            try {
+              findUser = await this.userService.findByIdFullDoc(
+                String(doc.userId),
+                true,
+              );
+            } catch {
+              return null;
+            }
 
             if (!findUser) {
               return null;

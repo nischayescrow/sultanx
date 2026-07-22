@@ -12,6 +12,7 @@ import {
   UserAccStatus,
   UserDocument,
   UserLiveStatus,
+  UserRole,
 } from './schemas/user.schema';
 import {
   FindByIdFullUserType,
@@ -111,6 +112,10 @@ export class UserService {
         if (getDataFromRedis) {
           const data: MongoEntity<User> & { rankText: string } =
             JSON.parse(getDataFromRedis);
+
+          if (data.role === UserRole.ADMIN) {
+            throw new NotFoundException('User do not found!');
+          }
 
           return data;
         }
@@ -233,7 +238,7 @@ export class UserService {
   async getUserWithEqpInventory(
     userId: string,
     lang: Language = Language.ENGLISH,
-  ): Promise<UserWithEqpInvDocType> {
+  ): Promise<UserWithEqpInvDocType | null> {
     try {
       const NoTitleRes = {
         20: this.localService.translateByI18('common.NO_TITLE', lang),
@@ -243,15 +248,26 @@ export class UserService {
         20: this.localService.translateByI18('common.NO_BADGE', lang),
       };
 
-      const [findUser, userInventory] = await Promise.all([
-        this.findByIdFullDoc(userId, true, lang),
-        this.playerInvService.findByUserIdFullDoc(userId, lang, {
+      let findUser: FindByIdFullUserType;
+      try {
+        findUser = await this.findByIdFullDoc(userId, true, lang);
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          return null;
+        }
+        throw error;
+      }
+
+      const userInventory = await this.playerInvService.findByUserIdFullDoc(
+        userId,
+        lang,
+        {
           eqpAvatarFrame: 1,
           eqpNameFrame: 1,
           eqpTitle: 1,
           eqpBadges: 1,
-        }),
-      ]);
+        },
+      );
 
       return {
         id: String(findUser._id),
@@ -335,11 +351,13 @@ export class UserService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data: UserWithEqpInvDocType[] = await Promise.all(
-        findUsers.data.map(async (usr) =>
-          this.getUserWithEqpInventory(String(usr._id), userLang),
-        ),
-      );
+      const data: UserWithEqpInvDocType[] = (
+        await Promise.all(
+          findUsers.data.map(async (usr) =>
+            this.getUserWithEqpInventory(String(usr._id), userLang),
+          ),
+        )
+      ).filter((usr): usr is UserWithEqpInvDocType => usr !== null);
 
       return {
         data,

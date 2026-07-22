@@ -1,3 +1,4 @@
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { Types } from 'mongoose';
 
 export interface AchmDocType {
@@ -9,4 +10,14 @@ export interface AchmDocType {
   reward_id: Types.ObjectId | string;
   createdAt?: Date;
   updatedAt?: Date;
+}
+
+export interface AchievementDocWithAssetType {
+  _id: string;
+  name: string;
+  requiredTask: string;
+  requiredAmount: number;
+  assetName: string;
+  assetId: number;
+  assetType: AssetType;
 }

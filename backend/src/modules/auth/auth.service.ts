@@ -44,7 +44,7 @@ import { PlayerRankService } from '../player-rank/player-rank.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameOpenService } from '../game-open/game-open.service';
-import { SocketGateway } from '@/common/gateway/socket.gateway';
+import { SocketService } from '@/modules/socket/socket.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import {
   AuthProviderStatus,
@@ -63,8 +63,8 @@ export class AuthService {
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
     private readonly gameOpenService: GameOpenService,
-    @Inject(forwardRef(() => SocketGateway))
-    private readonly socketGateway: SocketGateway,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socketService: SocketService,
     private readonly userAuthProviderService: UserAuthProviderService,
     private readonly gameSettingService: GameSettingService,
   ) {}
@@ -953,20 +953,7 @@ export class AuthService {
   }
 
   async revokeSession(user_id: string): Promise<void> {
-    const findSocketId = await this.redisService.hget(
-      `sessions:${user_id}`,
-      'socket_id',
-    );
-
-    if (findSocketId) {
-      const targetSocketInst = this.socketGateway.connectedSockets.get(
-        findSocketId as string,
-      );
-
-      if (targetSocketInst) {
-        targetSocketInst.disconnect(true);
-      }
-    }
+    await this.socketService.disconnectByUserId(user_id);
 
     await Promise.all([
       this.userService.updateById(user_id, {

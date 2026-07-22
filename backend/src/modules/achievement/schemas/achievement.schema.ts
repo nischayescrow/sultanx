@@ -26,7 +26,7 @@ export class Achievement {
 
   @Prop({
     type: SchemaTypes.ObjectId,
-    ref: 'Reward',
+    ref: 'GameData',
     required: true,
   })
   rewardId: Types.ObjectId;

@@ -96,76 +96,189 @@ export class AchievementProgressService {
     }
   }
 
+  // async getUserAchmts(
+  //   userId: string,
+  //   achievementId?: string,
+  // ): Promise<{ data: UserAchivementsType[] }> {
+  //   try {
+  //     const userLang = await this.gameSettService.getUserLang(userId);
+
+  //     if (achievementId === undefined) {
+  //       //Get data from redis if exists
+  //       const getDataFromRedis = await this.redisService.get(
+  //         `achievement-progress:user:${userId}:lang:${userLang}`,
+  //       );
+
+  //       if (getDataFromRedis) {
+  //         let data: UserAchivementsType[] = JSON.parse(getDataFromRedis);
+
+  //         return { data };
+  //       }
+  //     }
+
+  //     let data: UserFullAchivementsType[] = [];
+
+  //     let findDoc = await this.achmtProgressRepo.findByUserId(userId);
+
+  //     if (achievementId && achievementId.length > 1) {
+  //       // await this.achmtService.findById(achievementId);
+  //       findDoc = findDoc.filter(
+  //         (achv) => String(achv.achievementId) === achievementId,
+  //       );
+  //     }
+
+  //     await Promise.all(
+  //       findDoc.map(async (doc) => {
+  //         const findAchmt = await this.achmtService.findById(
+  //           String(doc.achievementId),
+  //         );
+
+  //         const getData = await this.gameDataService.getGameAndAssetData(
+  //           String(findAchmt.data.rewardId),
+  //           userLang,
+  //         );
+
+  //         const isAchmExist = data.findIndex(
+  //           (achm) => achm.name.en === findAchmt.data.name.en,
+  //         );
+
+  //         if (isAchmExist !== -1) {
+  //           data[isAchmExist].achievements.push({
+  //             assetName: getData.assetData.assetName,
+  //             assetId: getData.assetData.assetId,
+  //             progress: doc.progress,
+  //             requireAmount: findAchmt.data.requiredAmount,
+  //             isCompleted: doc.completedAt !== null,
+  //             isCurrent: false,
+  //           });
+  //         } else {
+  //           data.push({
+  //             name: findAchmt.data.name,
+  //             achievements: [
+  //               {
+  //                 assetName: getData.assetData.assetName,
+  //                 assetId: getData.assetData.assetId,
+  //                 progress: doc.progress,
+  //                 requireAmount: findAchmt.data.requiredAmount,
+  //                 isCompleted: doc.progress === findAchmt.data.requiredAmount,
+  //                 isCurrent: false,
+  //               },
+  //             ],
+  //             requiredTask: findAchmt.data.requiredTask,
+  //             achievement_type: getData.assetData.assetType,
+  //           });
+  //         }
+  //       }),
+  //     );
+
+  //     data.map((achm) => {
+  //       const achms = [...achm.achievements];
+
+  //       achms.sort((a, b) => a.requireAmount - b.requireAmount);
+
+  //       achms.some((ach) => {
+  //         if (!ach.isCompleted && ach.progress < ach.requireAmount) {
+  //           ach.isCurrent = true;
+  //           return true;
+  //         }
+  //       });
+
+  //       achm.achievements = [...achms];
+  //     });
+
+  //     // Localization
+  //     const localizedData: UserAchivementsType[] = [];
+
+  //     await Promise.all(
+  //       data.map(async (lAchm: UserFullAchivementsType) => {
+  //         localizedData.push({
+  //           name: this.localService.translate(lAchm.name, userLang),
+  //           achievements: lAchm.achievements.map((ach: SingleAchmType) => ({
+  //             assetName: ach.assetName,
+  //             assetId: ach.assetId,
+  //             progress: ach.progress,
+  //             requireAmount: ach.requireAmount,
+  //             isCompleted: ach.isCompleted,
+  //             isCurrent: ach.isCurrent,
+  //           })),
+  //           requiredTask: this.localService.translate(
+  //             lAchm.requiredTask,
+  //             userLang,
+  //           ),
+  //           achievement_type: lAchm.achievement_type,
+  //         });
+  //       }),
+  //     );
+
+  //     // Store data in redis for 4 hr
+  //     await this.redisService.set(
+  //       `achievement-progress:user:${userId}:lang:${userLang}`,
+  //       localizedData,
+  //     );
+
+  //     return { data: localizedData };
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
+
   async getUserAchmts(
     userId: string,
-    achievementId?: string,
   ): Promise<{ data: UserAchivementsType[] }> {
     try {
       const userLang = await this.gameSettService.getUserLang(userId);
 
-      if (achievementId === undefined) {
-        //Get data from redis if exists
-        const getDataFromRedis = await this.redisService.get(
-          `achievement-progress:user:${userId}:lang:${userLang}`,
-        );
+      //Get data from redis if exists
+      const getDataFromRedis = await this.redisService.get(
+        `achievement-progress:user:${userId}:lang:${userLang}`,
+      );
 
-        if (getDataFromRedis) {
-          let data: UserAchivementsType[] = JSON.parse(getDataFromRedis);
+      if (getDataFromRedis) {
+        let data: UserAchivementsType[] = JSON.parse(getDataFromRedis);
 
-          return { data };
-        }
+        return { data };
       }
 
-      let data: UserFullAchivementsType[] = [];
+      let data: UserAchivementsType[] = [];
 
       let findDoc = await this.achmtProgressRepo.findByUserId(userId);
 
-      if (achievementId && achievementId.length > 1) {
-        // await this.achmtService.findById(achievementId);
-        findDoc = findDoc.filter(
-          (achv) => String(achv.achievementId) === achievementId,
-        );
-      }
-
       await Promise.all(
         findDoc.map(async (doc) => {
-          const findAchmt = await this.achmtService.findById(
+          const findAchmt = await this.achmtService.findByIdWithAssetData(
             String(doc.achievementId),
-          );
-
-          const getData = await this.gameDataService.getGameAndAssetData(
-            String(findAchmt.data.rewardId),
             userLang,
           );
 
           const isAchmExist = data.findIndex(
-            (achm) => achm.name.en === findAchmt.data.name.en,
+            (achm) => achm.name === findAchmt.name,
           );
 
           if (isAchmExist !== -1) {
             data[isAchmExist].achievements.push({
-              assetName: getData.assetData.assetName,
-              assetId: getData.assetData.assetId,
+              assetName: findAchmt.assetName,
+              assetId: findAchmt.assetId,
               progress: doc.progress,
-              requireAmount: findAchmt.data.requiredAmount,
+              requireAmount: findAchmt.requiredAmount,
               isCompleted: doc.completedAt !== null,
               isCurrent: false,
             });
           } else {
             data.push({
-              name: findAchmt.data.name,
+              name: findAchmt.name,
               achievements: [
                 {
-                  assetName: getData.assetData.assetName,
-                  assetId: getData.assetData.assetId,
+                  assetName: findAchmt.assetName,
+                  assetId: findAchmt.assetId,
                   progress: doc.progress,
-                  requireAmount: findAchmt.data.requiredAmount,
-                  isCompleted: doc.progress === findAchmt.data.requiredAmount,
+                  requireAmount: findAchmt.requiredAmount,
+                  isCompleted: doc.progress === findAchmt.requiredAmount,
                   isCurrent: false,
                 },
               ],
-              requiredTask: findAchmt.data.requiredTask,
-              achievement_type: getData.assetData.assetType,
+              requiredTask: findAchmt.requiredTask,
+              achievement_type: findAchmt.assetType,
             });
           }
         }),
@@ -186,37 +299,13 @@ export class AchievementProgressService {
         achm.achievements = [...achms];
       });
 
-      // Localization
-      const localizedData: UserAchivementsType[] = [];
-
-      await Promise.all(
-        data.map(async (lAchm: UserFullAchivementsType) => {
-          localizedData.push({
-            name: this.localService.translate(lAchm.name, userLang),
-            achievements: lAchm.achievements.map((ach: SingleAchmType) => ({
-              assetName: ach.assetName,
-              assetId: ach.assetId,
-              progress: ach.progress,
-              requireAmount: ach.requireAmount,
-              isCompleted: ach.isCompleted,
-              isCurrent: ach.isCurrent,
-            })),
-            requiredTask: this.localService.translate(
-              lAchm.requiredTask,
-              userLang,
-            ),
-            achievement_type: lAchm.achievement_type,
-          });
-        }),
-      );
-
       // Store data in redis for 4 hr
       await this.redisService.set(
         `achievement-progress:user:${userId}:lang:${userLang}`,
-        localizedData,
+        data,
       );
 
-      return { data: localizedData };
+      return { data };
     } catch (error) {
       console.log(error);
       throw error;
