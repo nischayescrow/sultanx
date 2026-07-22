@@ -1,11 +1,12 @@
 import { Controller, Get, HttpCode, HttpStatus, Query } from '@nestjs/common';
 import { AppService } from './app.service';
-import { I18n } from 'nestjs-i18n';
+import { Public } from '@/common/decorators/public.decorator';
 
 @Controller()
 export class AppController {
   constructor(private readonly appService: AppService) {}
 
+  @Public()
   @Get('health')
   @HttpCode(HttpStatus.OK)
   serverHealthCheck() {
@@ -15,6 +16,7 @@ export class AppController {
     };
   }
 
+  @Public()
   @Get('greet')
   @HttpCode(HttpStatus.OK)
   async greet(@Query('lang') lang: 'en' | 'ar') {

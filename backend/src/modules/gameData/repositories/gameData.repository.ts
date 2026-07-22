@@ -1,17 +1,20 @@
 import {
-  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   GameData,
   GameDataDocument,
   GameDataSource,
 } from '../schemas/gameData.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { GameDataPopDocType } from '../types/gameData.type';
+import {
+  GameDataAssetInfoType,
+  GameDataPopDocType,
+} from '../types/gameData.type';
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 
 @Injectable()
 export class GameDataRepository {
@@ -37,6 +40,52 @@ export class GameDataRepository {
     }
 
     return findDoc;
+  }
+
+  /**
+   * Batch-load gameData + assetData for many reward ids in one aggregation
+   * (same pattern as AchievementRepository.findByIdWithAssetData).
+   */
+  async findByIdsWithAssetData(
+    ids: string[],
+  ): Promise<GameDataAssetInfoType[]> {
+    if (!ids.length) return [];
+
+    const objectIds = [
+      ...new Set(ids.filter((id) => Types.ObjectId.isValid(id))),
+    ].map((id) => new Types.ObjectId(id));
+
+    if (!objectIds.length) return [];
+
+    const result: Array<{
+      _id: Types.ObjectId;
+      assetType: AssetType;
+      assetId: number;
+    }> = await this.gameDataModel.aggregate([
+      { $match: { _id: { $in: objectIds } } },
+      {
+        $lookup: {
+          from: 'assetData',
+          localField: 'assetRefId',
+          foreignField: '_id',
+          as: 'assetData',
+        },
+      },
+      { $unwind: '$assetData' },
+      {
+        $project: {
+          _id: 1,
+          assetType: '$assetData.assetType',
+          assetId: '$assetData.assetId',
+        },
+      },
+    ]);
+
+    return result.map((row) => ({
+      gameDataId: String(row._id),
+      assetType: row.assetType,
+      assetId: row.assetId,
+    }));
   }
 
   async findByAssetId(

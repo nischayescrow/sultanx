@@ -5,18 +5,31 @@ import { AppService } from './app.service';
 describe('AppController', () => {
   let appController: AppController;
 
+  const mockAppService = {
+    getHello: jest.fn().mockResolvedValue('Hello'),
+  };
+
   beforeEach(async () => {
     const app: TestingModule = await Test.createTestingModule({
       controllers: [AppController],
-      providers: [AppService],
+      providers: [{ provide: AppService, useValue: mockAppService }],
     }).compile();
 
     appController = app.get<AppController>(AppController);
   });
 
-  describe('root', () => {
-    it('should return "Hello World!"', () => {
-      expect(appController.getHello()).toBe('Hello World!');
+  describe('health', () => {
+    it('should return healthy status payload', () => {
+      const result = appController.serverHealthCheck();
+      expect(result.status).toContain('Healthy');
+      expect(result.timestamp).toBeDefined();
+    });
+  });
+
+  describe('greet', () => {
+    it('should call appService.getHello', async () => {
+      await expect(appController.greet('en')).resolves.toBe('Hello');
+      expect(mockAppService.getHello).toHaveBeenCalledWith('en');
     });
   });
 });

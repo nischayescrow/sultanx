@@ -1,25 +1,47 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { INestApplication } from '@nestjs/common';
+import {
+  FastifyAdapter,
+  NestFastifyApplication,
+} from '@nestjs/platform-fastify';
 import request from 'supertest';
 import { App } from 'supertest/types';
 import { AppModule } from './../src/app.module';
 
 describe('AppController (e2e)', () => {
-  let app: INestApplication<App>;
+  let app: NestFastifyApplication;
 
-  beforeEach(async () => {
+  beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
 
-    app = moduleFixture.createNestApplication();
+    app = moduleFixture.createNestApplication<NestFastifyApplication>(
+      new FastifyAdapter(),
+    );
     await app.init();
+    await app.getHttpAdapter().getInstance().ready();
+  }, 60000);
+
+  afterAll(async () => {
+    await app.close();
   });
 
-  it('/ (GET)', () => {
-    return request(app.getHttpServer())
-      .get('/')
-      .expect(200)
-      .expect('Hello World!');
+  it('/health (GET)', async () => {
+    const res = await request(app.getHttpServer() as App).get('/health');
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBeDefined();
+  });
+
+  it('/greet (GET)', async () => {
+    const res = await request(app.getHttpServer() as App).get('/greet?lang=en');
+    expect(res.status).toBe(200);
+  });
+
+  it('/auth/login/guest (POST)', async () => {
+    const res = await request(app.getHttpServer() as App)
+      .post('/auth/login/guest')
+      .send({ auth_id: `e2e-guest-${Date.now()}` });
+    expect(res.status).toBe(200);
+    expect(res.body.access_token).toBeDefined();
   });
 });

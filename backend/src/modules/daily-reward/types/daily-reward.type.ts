@@ -102,3 +102,17 @@ export interface CreateDailyRewardPayloadDto {
   displayName: string;
   rewards: RewardDayPayloadType[];
 }
+
+export interface ResolvedCycleAssetsType {
+  days: Array<{
+    day: number;
+    reward_title_text: string;
+    reward_amt_text: string;
+    rewards: DailyRewardsInfoType[];
+  }>;
+  bumper: {
+    reward_title_text: string;
+    reward_amt_text: string;
+    rewards: DailyRewardsInfoType[];
+  } | null;
+}

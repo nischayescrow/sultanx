@@ -10,7 +10,7 @@ import {
   HttpStatus,
 } from '@nestjs/common';
 import { AuthService } from './auth.service';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import {
   AppleLoginDto,
   FacebookLoginDto,
@@ -21,6 +21,7 @@ import {
   LinkAuthProviderDto,
   UnlinkAuthProviderDto,
 } from './dto/linkAuthProvider.dto';
+import { Public } from '@/common/decorators/public.decorator';
 
 @Controller('auth')
 export class AuthController {
@@ -34,7 +35,7 @@ export class AuthController {
 
   // @Get('login/google')
   // @HttpCode(HttpStatus.OK)
-  // async loginWithGoogle(@Req() req: Request) {
+  // async loginWithGoogle(@Req() req: FastifyRequest) {
   //   const authorization = req.headers.authorization;
   //   const authCode = authorization?.split(' ')[1];
 
@@ -57,6 +58,7 @@ export class AuthController {
   //   return loginRes;
   // }
 
+  @Public()
   @Post('login/google')
   @HttpCode(HttpStatus.OK)
   async loginWithGoogle(@Body() googleLoginDto: GoogleLoginDto) {
@@ -85,6 +87,7 @@ export class AuthController {
   //   return loginRes;
   // }
 
+  @Public()
   @Post('login/facebook')
   @HttpCode(HttpStatus.OK)
   async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
@@ -99,6 +102,7 @@ export class AuthController {
     return loginRes;
   }
 
+  @Public()
   @Post('login/apple')
   @HttpCode(HttpStatus.OK)
   async loginWithApple(@Body() appleLoginDto: AppleLoginDto) {
@@ -113,6 +117,7 @@ export class AuthController {
     return loginRes;
   }
 
+  @Public()
   @Post('login/guest')
   @HttpCode(HttpStatus.OK)
   async loginAsGuest(@Body() guestLoginDto: GuestLoginDto) {
@@ -129,7 +134,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async linkAuthProvider(
     @Body() linkAuthProviderDto: LinkAuthProviderDto,
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
   ) {
     const userId = req.user;
 
@@ -140,7 +145,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async unlinkAuthProvider(
     @Body() unlinkAuthProviderDto: UnlinkAuthProviderDto,
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
   ) {
     const userId = req.user;
     return this.authService.unlinkAuthProvider(
@@ -149,9 +154,10 @@ export class AuthController {
     );
   }
 
+  @Public()
   @Get('refresh')
   @HttpCode(HttpStatus.OK)
-  async refreshToken(@Req() req: Request) {
+  async refreshToken(@Req() req: FastifyRequest) {
     const authorization = req.headers.authorization;
     const refresh_token = authorization?.split(' ')[1];
 
@@ -174,7 +180,7 @@ export class AuthController {
 
   @Get('logout')
   @HttpCode(HttpStatus.OK)
-  async logoutUser(@Req() req: Request) {
+  async logoutUser(@Req() req: FastifyRequest) {
     return await this.authService.logout(req.user);
   }
 }

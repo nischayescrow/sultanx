@@ -14,7 +14,7 @@ import {
 } from '@nestjs/common';
 import { UserService } from './user.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
 
 @Controller('user')
@@ -23,11 +23,7 @@ export class UserController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  async findById(
-    @Param('id') id: string,
-    @Query('all') all: boolean,
-    @Query('pass') pass: boolean,
-  ) {
+  async findById(@Param('id') id: string, @Query('all') all: boolean) {
     const findUser = await this.userService.findById(id.trim(), all);
 
     if (!findUser || !findUser.data) {
@@ -43,7 +39,7 @@ export class UserController {
     @Query('text') text: string,
     @Query('limit') limit: number,
     @Query('page') page: number,
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
   ) {
     return this.userService.search(req.user, text, limit, page);
   }
@@ -65,7 +61,7 @@ export class UserController {
 
   @Delete('delete/me')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Req() req: Request) {
+  deleteById(@Req() req: FastifyRequest) {
     return this.userService.deleteById(req.user);
   }
 

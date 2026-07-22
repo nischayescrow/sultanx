@@ -51,6 +51,9 @@ import {
   AuthType,
 } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { DailyRewardService } from '../daily-reward/daily-reward.service';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
+import { UserDailyRewardService } from '../daily-reward/userDailyRewardService.service';
 
 @Injectable()
 export class AuthService {
@@ -67,6 +70,10 @@ export class AuthService {
     private readonly socketService: SocketService,
     private readonly userAuthProviderService: UserAuthProviderService,
     private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => UserDailyRewardService))
+    private readonly userDailyRewardService: UserDailyRewardService,
+    @Inject(forwardRef(() => PlayerInventoryService))
+    private readonly playerInventoryService: PlayerInventoryService,
   ) {}
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
@@ -318,6 +325,9 @@ export class AuthService {
         user_id,
         lastOpenedAt: new Date(Date.now()),
       }),
+      this.userService.findById(user_id),
+      this.userDailyRewardService.getDailyReward(user_id),
+      this.playerInventoryService.findByUserId(user_id),
     ]);
 
     return {

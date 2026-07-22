@@ -16,7 +16,7 @@ import {
   CreateMatchHistoryDto,
   UpdateMatchHistoryDto,
 } from './dto/create-match-history.dto';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('match-history')
 export class MatchHistoryController {
@@ -38,7 +38,7 @@ export class MatchHistoryController {
   @HttpCode(HttpStatus.CREATED)
   create(
     @Body() createMatchHistoryDto: CreateMatchHistoryDto,
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
   ) {
     if (!req.user) {
       throw new UnauthorizedException();

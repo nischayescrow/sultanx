@@ -12,7 +12,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { FeedbackQuestionService } from './feedback-question.service';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('feedback-question')
 export class FeedbackQuestionController {
@@ -21,7 +21,7 @@ export class FeedbackQuestionController {
   ) {}
   @Get('findall')
   @HttpCode(HttpStatus.OK)
-  findAllGameMode(@Req() req: Request) {
+  findAllGameMode(@Req() req: FastifyRequest) {
     return this.feedbackQuestionService.findAll(req.user);
   }
 }

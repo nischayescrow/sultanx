@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardPeriod } from './schemas/leaderboard.schema';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('leaderboard')
 export class LeaderboardController {
@@ -18,7 +18,7 @@ export class LeaderboardController {
   @Get('table')
   @HttpCode(HttpStatus.OK)
   getLeaderboardTable(
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
     @Query('limit') limit: number = 50,
     @Query('page') page: number = 1,
     @Query('filter') filter: LeaderboardPeriod = LeaderboardPeriod.ALL_TIME,

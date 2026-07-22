@@ -18,7 +18,7 @@ import {
   CreateRecentPlayerDto,
   UpdateRecentPlayerDto,
 } from './dto/create-recent-player.dto';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('recent-player')
 export class RecentPlayerController {
@@ -26,7 +26,7 @@ export class RecentPlayerController {
 
   @Get('list')
   @HttpCode(HttpStatus.OK)
-  async getRecentPlayers(@Req() req: Request) {
+  async getRecentPlayers(@Req() req: FastifyRequest) {
     if (!req.user || !req.user) {
       throw new UnauthorizedException();
     }
@@ -35,7 +35,7 @@ export class RecentPlayerController {
 
   @Get('seed')
   @HttpCode(HttpStatus.OK)
-  seedPlayers(@Req() req: Request) {
+  seedPlayers(@Req() req: FastifyRequest) {
     if (!req.user) {
       throw new UnauthorizedException();
     }

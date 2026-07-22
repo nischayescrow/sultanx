@@ -16,7 +16,7 @@ import {
 } from '@nestjs/common';
 import { FriendReqService } from './friend-req.service';
 import { UserService } from '../user/user.service';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import {
   CreateFriendReqDto,
   UpdateFriendReqDto,
@@ -63,7 +63,7 @@ export class FriendReqController {
   // Friends
   @Get('friends/status')
   @HttpCode(HttpStatus.OK)
-  async getFriendsLiveStatus(@Req() req: Request) {
+  async getFriendsLiveStatus(@Req() req: FastifyRequest) {
     if (!req.user || !req.user) {
       throw new UnauthorizedException();
     }
@@ -74,7 +74,7 @@ export class FriendReqController {
   @Get('friend/requests')
   @HttpCode(HttpStatus.OK)
   async getUserFriendReqs(
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
     @Query('type') reqType: 'sent' | 'received',
   ) {
     if (!req.user || !req.user) {
@@ -96,7 +96,7 @@ export class FriendReqController {
   @Get('friend/remove/:friend_id')
   @HttpCode(HttpStatus.OK)
   async removeFriend(
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
     @Param('friend_id') friend_id: string,
   ) {
     if (!req.user || !req.user) {

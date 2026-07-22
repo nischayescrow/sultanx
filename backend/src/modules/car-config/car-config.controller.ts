@@ -8,7 +8,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { CarConfigService } from './car-config.service';
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import { UpdateUserCarConfigDto } from './dto/create-car-config.dto';
 
 @Controller('car-config')
@@ -18,7 +18,7 @@ export class CarConfigController {
   @Patch('update/car/:carAssetId')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
     @Param('carAssetId') carAssetId: number,
     @Body() updateCarConfigDto: UpdateUserCarConfigDto,
   ) {

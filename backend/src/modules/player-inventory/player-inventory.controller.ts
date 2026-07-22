@@ -13,7 +13,7 @@ import {
 import { PlayerInventoryService } from './player-inventory.service';
 import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 
-import type { Request } from 'express';
+import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 
 @Controller('inventory')
@@ -30,7 +30,7 @@ export class PlayerInventoryController {
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Req() req: Request) {
+  findByUserId(@Req() req: FastifyRequest) {
     return this.playerInventoryService.findByUserId(req.user);
   }
 
@@ -46,7 +46,7 @@ export class PlayerInventoryController {
   @Patch('user/update')
   @HttpCode(HttpStatus.OK)
   updateByUserId(
-    @Req() req: Request,
+    @Req() req: FastifyRequest,
     @Body() updatePlayerInvByUserDto: UpdatePlayerInvByUserDto,
   ) {
     return this.playerInventoryService.updateByUserId(
@@ -57,7 +57,7 @@ export class PlayerInventoryController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Req() req: Request) {
+  create(@Req() req: FastifyRequest) {
     return this.playerInventoryService.create(req.user);
   }
 

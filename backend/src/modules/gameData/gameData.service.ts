@@ -1,5 +1,6 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import {
+  GameDataAssetInfoType,
   GameDataPopDocType,
   GetGameAssetDataType,
   GetGameAssetFullDataType,
@@ -10,7 +11,6 @@ import { GameDataRepository } from './repositories/gameData.repository';
 import { AssetDataService } from '../assetData/assetData.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameData } from './schemas/gameData.schema';
-import { AssetType } from '../assetData/schemas/assetData.schema';
 
 @Injectable()
 export class GameDataService {
@@ -73,6 +73,24 @@ export class GameDataService {
         gameData: findGameData.data,
         assetData: findAssetData.data,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /**
+   * One aggregation for many gameData ids → assetType/assetId map.
+   * Avoids N+1 getGameAndAssetData calls (daily reward, etc.).
+   */
+  async getAssetInfoByGameDataIds(
+    rewardIds: string[],
+  ): Promise<Map<string, GameDataAssetInfoType>> {
+    try {
+      const uniqueIds = [...new Set(rewardIds.filter(Boolean))];
+      const rows = await this.gameDataRepo.findByIdsWithAssetData(uniqueIds);
+
+      return new Map(rows.map((row) => [row.gameDataId, row]));
     } catch (error) {
       console.log(error);
       throw error;
