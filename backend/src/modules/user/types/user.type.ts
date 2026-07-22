@@ -4,6 +4,7 @@ import {
   User,
   UserAccStatus,
   UserLiveStatus,
+  UserRole,
 } from '../schemas/user.schema';
 
 export interface UserFullDoc {
@@ -15,6 +16,7 @@ export interface UserFullDoc {
   avatarId: number;
   liveStatus: UserLiveStatus;
   accStatus: UserAccStatus;
+  role?: UserRole;
   primaryPlatform: DevicePlatform | null;
   totalCoins: number;
   totalTickets: number;
@@ -37,6 +39,7 @@ export interface UserDoc {
   avatarId: number;
   liveStatus: UserLiveStatus;
   accStatus: UserAccStatus;
+  role?: UserRole;
   primaryPlatform: DevicePlatform | null;
   totalCoins: number;
   totalTickets: number;
@@ -66,6 +69,7 @@ export type UserPayload = Partial<
     | 'avatarId'
     | 'liveStatus'
     | 'accStatus'
+    | 'role'
     | 'primaryPlatform'
     | 'totalCoins'
     | 'totalTickets'

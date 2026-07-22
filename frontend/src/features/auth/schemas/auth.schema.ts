@@ -21,16 +21,9 @@ export const SignUpSchema = z.object({
     .trim()
     .min(1, "First name is required!")
     .min(3, "First name must have minimum 3 characters"),
-  last_name: z
-    .string()
-    .trim()
-    .min(1, "Last name is required!")
-    .min(3, "Last name must have minimum 3 characters"),
+  last_name: z.string().trim().min(1, "Last name is required!").optional(),
   email: z.string().min(1, "Email is required.").email("Invalid email format"),
-  password: z
-    .string("Password is required.")
-    .trim()
-    .min(1, "Password required!"),
+  password: z.string().trim().min(1, "Password required!"),
 });
 
 export type SignUpSchemaType = z.infer<typeof SignUpSchema>;

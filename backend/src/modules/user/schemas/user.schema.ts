@@ -27,12 +27,27 @@ export enum DevicePlatform {
   IOS = 1,
 }
 
+/** Sparse: set only for admin accounts. Players omit this field. */
+export enum UserRole {
+  ADMIN = 1,
+}
+
 @Schema({
   timestamps: true,
 })
 export class User {
   @Prop({ type: String, trim: true, default: null })
   fcmToken: string;
+
+  /** Present only for admin users created via the admin website. */
+  @Prop({
+    type: Number,
+    enum: UserRole,
+    required: false,
+    default: undefined,
+    index: true,
+  })
+  role?: UserRole;
 
   @Prop({ type: String, default: null, index: true, trim: true })
   firstName: string;

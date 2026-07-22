@@ -6,7 +6,7 @@ import {
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import { UserService } from '../user/user.service';
-import { UserAccStatus, UserLiveStatus } from '../user/schemas/user.schema';
+import { UserAccStatus, UserLiveStatus, UserRole } from '../user/schemas/user.schema';
 import { UserDoc, UserFullDoc } from '../user/types/user.type';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
@@ -89,6 +89,7 @@ export class AuthService {
     const createResult = await this.userService.create({
       firstName: createUserDto.first_name,
       lastName: createUserDto.last_name,
+      role: UserRole.ADMIN,
     });
 
     const hashedPassword = await bcrypt.hash(createUserDto.password, 10);
@@ -128,6 +129,10 @@ export class AuthService {
 
     if (findUser.data.accStatus !== UserAccStatus.ACTIVE) {
       throw new BadRequestException('User account is not active');
+    }
+
+    if (findUser.data.role !== UserRole.ADMIN) {
+      throw new UnauthorizedException('Incorrect credentials!');
     }
 
     const hashedPassword = authProvider.metaData?.password as
@@ -194,6 +199,10 @@ export class AuthService {
     const findUser = await this.userService.findById(findSession.user_id);
 
     if (!findUser?.data || findUser.data.accStatus !== UserAccStatus.ACTIVE) {
+      throw new UnauthorizedException('No active session, please login again!');
+    }
+
+    if (findUser.data.role !== UserRole.ADMIN) {
       throw new UnauthorizedException('No active session, please login again!');
     }
 
@@ -295,6 +304,7 @@ export class AuthService {
       level: user.level,
       tutorialProgress: user.tutorialProgress,
       accStatus: user.accStatus,
+      role: user.role,
       liveStatus: user.liveStatus,
       primaryPlatform: user.primaryPlatform,
       createdAt: user.createdAt,

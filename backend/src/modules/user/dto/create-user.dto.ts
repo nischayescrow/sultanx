@@ -5,18 +5,23 @@ import {
   IsString,
   Max,
 } from 'class-validator';
-import { PartialType } from '@nestjs/mapped-types';
+import { OmitType, PartialType } from '@nestjs/mapped-types';
 import {
   DevicePlatform,
   PlayerRankNo,
   UserAccStatus,
   UserLiveStatus,
+  UserRole,
 } from '../schemas/user.schema';
 
 export class CreateUserDto {
   @IsOptional()
   @IsString()
   fcmToken?: string;
+
+  @IsOptional()
+  @IsEnum(UserRole)
+  role?: UserRole;
 
   @IsOptional()
   @IsString()
@@ -80,4 +85,7 @@ export class CreateUserDto {
   tutorialProgress?: number;
 }
 
-export class UpdateUserDto extends PartialType(CreateUserDto) {}
+/** Role cannot be changed via user update APIs. */
+export class UpdateUserDto extends PartialType(
+  OmitType(CreateUserDto, ['role'] as const),
+) {}

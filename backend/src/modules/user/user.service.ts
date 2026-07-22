@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
@@ -15,7 +16,12 @@ import { PlayerRankService } from '../player-rank/player-rank.service';
 import { RedisService } from '../redis/redis.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserRepository } from './repositories/user.repository';
-import { User, UserAccStatus, UserLiveStatus } from './schemas/user.schema';
+import {
+  User,
+  UserAccStatus,
+  UserLiveStatus,
+  UserRole,
+} from './schemas/user.schema';
 import { UserDoc, UserFindAllResType, UserFullDoc } from './types/user.type';
 
 @Injectable()
@@ -33,6 +39,14 @@ export class UserService {
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
   ) {}
+
+  private assertNotSelf(targetUserId: string, currentAdminId?: string) {
+    if (currentAdminId && targetUserId === currentAdminId) {
+      throw new ForbiddenException(
+        'You cannot perform this action on your own account!',
+      );
+    }
+  }
 
   async findById(id: string): Promise<{ data: UserFullDoc }> {
     const userId = id.trim();
@@ -65,8 +79,15 @@ export class UserService {
     limit = 10,
     page = 0,
     all = false,
+    excludeUserId?: string,
   ): Promise<UserFindAllResType> {
-    const users = await this.userRepo.findAll(limit, page, all);
+    const users = await this.userRepo.findAll(
+      limit,
+      page,
+      all,
+      undefined,
+      excludeUserId,
+    );
 
     return {
       data: await Promise.all(
@@ -82,8 +103,15 @@ export class UserService {
     text: string,
     limit = 10,
     page = 0,
+    excludeUserId?: string,
   ): Promise<UserFindAllResType> {
-    const users = await this.userRepo.search(text.trim(), limit, page);
+    const users = await this.userRepo.search(
+      text.trim(),
+      limit,
+      page,
+      undefined,
+      excludeUserId,
+    );
 
     return {
       data: await Promise.all(
@@ -106,21 +134,30 @@ export class UserService {
       accStatus: dto.accStatus ?? UserAccStatus.ACTIVE,
     });
     const userId = String(created._id);
+    const isAdmin = dto.role === UserRole.ADMIN;
 
-    await Promise.all([
+    const sideEffects: Promise<unknown>[] = [
       this.gameSettingService.createDefaultForUser(userId),
-      this.leaderBoardService.createUserLeaderBoards(userId),
-      this.rewardProgressService.create({ userId }),
-      this.achievementProgressService.createUserAchievements(userId),
-    ]);
+    ];
+
+    if (!isAdmin) {
+      sideEffects.push(
+        this.leaderBoardService.createUserLeaderBoards(userId),
+        this.rewardProgressService.create({ userId }),
+        this.achievementProgressService.createUserAchievements(userId),
+      );
+    }
+
+    await Promise.all(sideEffects);
 
     await this.invalidateCaches(userId);
 
     return { message: 'User created successfully', userId };
   }
 
-  async updateById(id: string, dto: UpdateUserDto) {
+  async updateById(id: string, dto: UpdateUserDto, currentAdminId?: string) {
     const userId = id.trim();
+    this.assertNotSelf(userId, currentAdminId);
     await this.userRepo.findById(userId);
 
     const payload: UpdateUserDto = { ...dto };
@@ -142,8 +179,9 @@ export class UserService {
     };
   }
 
-  async deleteById(id: string) {
+  async deleteById(id: string, currentAdminId?: string) {
     const userId = id.trim();
+    this.assertNotSelf(userId, currentAdminId);
     await this.findById(userId);
     await this.userRepo.deleteById(userId);
     await this.invalidateCaches(userId);
@@ -180,6 +218,7 @@ export class UserService {
       avatarId: user.avatarId ?? 0,
       liveStatus: user.liveStatus,
       accStatus: user.accStatus,
+      role: user.role,
       primaryPlatform: user.primaryPlatform ?? null,
       totalCoins: user.totalCoins ?? 0,
       totalTickets: user.totalTickets ?? 0,
@@ -206,6 +245,7 @@ export class UserService {
       avatarId: user.avatarId ?? 0,
       liveStatus: user.liveStatus,
       accStatus: user.accStatus,
+      role: user.role,
       primaryPlatform: user.primaryPlatform ?? null,
       totalCoins: user.totalCoins ?? 0,
       totalTickets: user.totalTickets ?? 0,

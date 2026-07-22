@@ -5,7 +5,7 @@ import {
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
-import { Language, MongoEntity, MongoProjection } from '@/types/common.type';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import { User, UserDocument } from '../schemas/user.schema';
@@ -45,13 +45,25 @@ export class UserRepository {
     return query.lean();
   }
 
+  private excludeSelfFilter(excludeUserId?: string): Record<string, unknown> {
+    if (!excludeUserId || !isValidObjectId(excludeUserId)) {
+      return {};
+    }
+
+    return { _id: { $ne: new Types.ObjectId(excludeUserId) } };
+  }
+
   async findAll(
     limit = 10,
     page = 0,
     all = false,
     projection?: MongoProjection,
+    excludeUserId?: string,
   ): Promise<UserListResult> {
-    const query = this.userModel.find({}).sort({ createdAt: -1, _id: -1 });
+    const filter = this.excludeSelfFilter(excludeUserId);
+    const query = this.userModel
+      .find(filter)
+      .sort({ createdAt: -1, _id: -1 });
 
     if (!all) {
       query.limit(limit).skip(page * limit);
@@ -63,7 +75,7 @@ export class UserRepository {
 
     const [data, total] = await Promise.all([
       query.lean(),
-      this.userModel.countDocuments({}),
+      this.userModel.countDocuments(filter),
     ]);
 
     return { data, total };
@@ -74,10 +86,12 @@ export class UserRepository {
     limit = 10,
     page = 0,
     projection?: MongoProjection,
+    excludeUserId?: string,
   ): Promise<UserListResult> {
     const searchText = text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const skip = page * limit;
     const matchConditions: Record<string, unknown>[] = [];
+    const selfFilter = this.excludeSelfFilter(excludeUserId);
 
     if (isValidObjectId(searchText)) {
       matchConditions.push({ _id: new Types.ObjectId(searchText) });
@@ -88,8 +102,12 @@ export class UserRepository {
       );
     }
 
+    const findQuery = {
+      $and: [{ $or: matchConditions }, selfFilter],
+    };
+
     const query = this.userModel
-      .find({ $or: matchConditions })
+      .find(findQuery)
       .sort({ createdAt: -1, _id: -1 })
       .limit(limit)
       .skip(skip);
@@ -100,7 +118,7 @@ export class UserRepository {
 
     const [data, total] = await Promise.all([
       query.lean(),
-      this.userModel.countDocuments({ $or: matchConditions }),
+      this.userModel.countDocuments(findQuery),
     ]);
 
     return { data, total };

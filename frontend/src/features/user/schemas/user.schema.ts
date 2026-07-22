@@ -9,13 +9,7 @@ export const EditUserSchema = z.object({
     .min(3, "First name must have minimum 3 characters")
     .max(20, "First name must have maximum 20 characters")
     .optional(),
-  lastName: z
-    .string()
-    .trim()
-    .min(1, "Last name is required!")
-    .min(3, "Last name must have minimum 3 characters")
-    .max(20, "Last name must have maximum 20 characters")
-    .optional(),
+  lastName: z.string().trim().optional(),
   accStatus: z
     .number()
     .refine((val) => [0, 1].includes(val))

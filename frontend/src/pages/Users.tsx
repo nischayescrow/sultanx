@@ -4,7 +4,8 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import Avatar from "@mui/material/Avatar";
 import { IoSearch } from "react-icons/io5";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSelector } from "react-redux";
 import {
   addUser,
   deleteUser,
@@ -12,6 +13,7 @@ import {
   fetchUserById,
   searchUsers,
 } from "../features/user/services/user.service";
+import type { RootState } from "../store/store";
 import BlockLoader from "../components/common/loader/BlockLoader";
 import type { UserDoc } from "../features/user/user.type";
 import Button from "@mui/material/Button";
@@ -41,6 +43,7 @@ import { PaginationOption } from "../components/common/Constants";
 
 const Users = () => {
   let debounceTimerRef = useRef<number | null>(null);
+  const currentAdminId = useSelector((state: RootState) => state.user.data?.id);
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
   const [fetchingUser, setFetchingUser] = useState(false);
@@ -64,140 +67,148 @@ const Users = () => {
   });
   const [passEye, setPassEye] = useState(true);
 
-  const columns: GridColDef[] = [
-    { field: "id", headerName: "Id", width: 210 },
-    {
-      field: "picture",
-      headerName: "Picture",
-      type: "string",
-      width: 70,
-      align: "center",
-      renderCell: (params) => (
-        <div className="p-4 w-full h-full flex justify-center items-center">
-          <Avatar
-            alt="User picture"
-            src={params.value}
-            style={{
-              width: 32,
-              height: 32,
-            }}
-          />
-        </div>
-      ),
-    },
-    { field: "firstName", headerName: "First name", width: 130 },
-    { field: "lastName", headerName: "Last name", width: 130 },
-    {
-      field: "avatarId",
-      headerName: "Avatar Id",
-      type: "number",
-      width: 100,
-    },
-    {
-      field: "totalCoins",
-      headerName: "Coins",
-      type: "number",
-      width: 100,
-    },
-    {
-      field: "totalTickets",
-      headerName: "Tickets",
-      type: "number",
-      width: 100,
-    },
-    {
-      field: "totalXp",
-      headerName: "XP",
-      type: "number",
-      width: 100,
-    },
-    {
-      field: "totalDriftScore",
-      headerName: "Drift Score",
-      type: "number",
-      width: 120,
-    },
-    {
-      field: "rank",
-      headerName: "Rank",
-      type: "number",
-      width: 70,
-    },
-    {
-      field: "rankText",
-      headerName: "Rank Text",
-      type: "string",
-      width: 120,
-    },
-    {
-      field: "level",
-      headerName: "Level",
-      type: "number",
-      width: 70,
-    },
-    {
-      field: "liveStatus",
-      headerName: "Live status",
-      type: "number",
-      width: 150,
-      align: "center",
-      headerAlign: "center",
-      renderCell: ({ value }) => (
-        <>
-          {value === 0 && (
-            <p className="text-gray-400 font-semibold flex justify-center items-center gap-1.5">
-              <FaCircle className="w-3 h-3 text-sm text-gray-400" />
-              <span>Offline</span>
-            </p>
-          )}
-          {value === 1 && (
-            <p className="text-green-600 font-semibold flex justify-center items-center gap-1.5">
-              <FaCircle className="w-3 h-3 text-sm text-green-600" />
-              <span>Online</span>
-            </p>
-          )}
-          {value === 2 && (
-            <p className="text-blue-600 font-semibold flex justify-center items-center gap-1.5">
-              <FaCircle className="w-3 h-3 text-sm text-blue-600" />
-              <span>In Game</span>
-            </p>
-          )}
-          {value === 3 && (
-            <p className="text-orange-600 font-semibold flex justify-center items-center gap-1.5">
-              <FaCircle className="w-3 h-3 text-sm text-orange-600" />
-              <span>In Private Room</span>
-            </p>
-          )}
-        </>
-      ),
-    },
-    {
-      field: "accStatus",
-      headerName: "Account status",
-      type: "number",
-      width: 130,
-      align: "center",
-      renderCell: ({ value }) => (
-        <>
-          {value === 0 && <p className="text-red-600 font-semibold">Blocked</p>}
-          {value === 1 && (
-            <p className="text-green-600 font-semibold">Active</p>
-          )}
-        </>
-      ),
-    },
-    {
-      field: "actions",
-      headerName: "Actions",
-      width: 70,
-      align: "center",
-      sortable: false,
-      filterable: false,
-      renderCell: (params) => {
-        return <ActionButtons rowId={params.row.id} method={setEditDialog} />;
+  const columns: GridColDef[] = useMemo(
+    () => [
+      { field: "id", headerName: "Id", width: 210 },
+      {
+        field: "picture",
+        headerName: "Picture",
+        type: "string",
+        width: 70,
+        align: "center",
+        renderCell: (params) => (
+          <div className="p-4 w-full h-full flex justify-center items-center">
+            <Avatar
+              alt="User picture"
+              src={params.value}
+              style={{
+                width: 32,
+                height: 32,
+              }}
+            />
+          </div>
+        ),
       },
-    },
-  ];
+      { field: "firstName", headerName: "First name", width: 130 },
+      { field: "lastName", headerName: "Last name", width: 130 },
+      {
+        field: "avatarId",
+        headerName: "Avatar Id",
+        type: "number",
+        width: 100,
+      },
+      {
+        field: "totalCoins",
+        headerName: "Coins",
+        type: "number",
+        width: 100,
+      },
+      {
+        field: "totalTickets",
+        headerName: "Tickets",
+        type: "number",
+        width: 100,
+      },
+      {
+        field: "totalXp",
+        headerName: "XP",
+        type: "number",
+        width: 100,
+      },
+      {
+        field: "totalDriftScore",
+        headerName: "Drift Score",
+        type: "number",
+        width: 120,
+      },
+      {
+        field: "rank",
+        headerName: "Rank",
+        type: "number",
+        width: 70,
+      },
+      {
+        field: "rankText",
+        headerName: "Rank Text",
+        type: "string",
+        width: 120,
+      },
+      {
+        field: "level",
+        headerName: "Level",
+        type: "number",
+        width: 70,
+      },
+      {
+        field: "liveStatus",
+        headerName: "Live status",
+        type: "number",
+        width: 150,
+        align: "center",
+        headerAlign: "center",
+        renderCell: ({ value }) => (
+          <>
+            {value === 0 && (
+              <p className="text-gray-400 font-semibold flex justify-center items-center gap-1.5">
+                <FaCircle className="w-3 h-3 text-sm text-gray-400" />
+                <span>Offline</span>
+              </p>
+            )}
+            {value === 1 && (
+              <p className="text-green-600 font-semibold flex justify-center items-center gap-1.5">
+                <FaCircle className="w-3 h-3 text-sm text-green-600" />
+                <span>Online</span>
+              </p>
+            )}
+            {value === 2 && (
+              <p className="text-blue-600 font-semibold flex justify-center items-center gap-1.5">
+                <FaCircle className="w-3 h-3 text-sm text-blue-600" />
+                <span>In Game</span>
+              </p>
+            )}
+            {value === 3 && (
+              <p className="text-orange-600 font-semibold flex justify-center items-center gap-1.5">
+                <FaCircle className="w-3 h-3 text-sm text-orange-600" />
+                <span>In Private Room</span>
+              </p>
+            )}
+          </>
+        ),
+      },
+      {
+        field: "accStatus",
+        headerName: "Account status",
+        type: "number",
+        width: 130,
+        align: "center",
+        renderCell: ({ value }) => (
+          <>
+            {value === 0 && (
+              <p className="text-red-600 font-semibold">Blocked</p>
+            )}
+            {value === 1 && (
+              <p className="text-green-600 font-semibold">Active</p>
+            )}
+          </>
+        ),
+      },
+      {
+        field: "actions",
+        headerName: "Actions",
+        width: 70,
+        align: "center",
+        sortable: false,
+        filterable: false,
+        renderCell: (params) => {
+          if (currentAdminId && params.row.id === currentAdminId) {
+            return null;
+          }
+          return <ActionButtons rowId={params.row.id} method={setEditDialog} />;
+        },
+      },
+    ],
+    [currentAdminId],
+  );
 
   const searchUser = async (text: string = "") => {
     setLoading(true);
@@ -208,7 +219,12 @@ const Users = () => {
         paginationModel.page,
       );
       setTotalUsers(getAllUsersRes.data.total);
-      setUsers(getAllUsersRes.data.data);
+      const rows = getAllUsersRes.data.data ?? [];
+      setUsers(
+        currentAdminId
+          ? rows.filter((user: UserDoc) => user.id !== currentAdminId)
+          : rows,
+      );
     } catch (error: any) {
       setUsers([]);
       if (error?.status !== 401 && error?.response?.status !== 401) {
@@ -308,6 +324,12 @@ const Users = () => {
   });
 
   const openEditDialog = async (userId: string) => {
+    if (currentAdminId && userId === currentAdminId) {
+      toast.error("You cannot edit your own account!");
+      closeEditDialog();
+      return;
+    }
+
     setFetchingUser(true);
     try {
       if (userId) {
@@ -347,6 +369,11 @@ const Users = () => {
       return;
     }
 
+    if (currentAdminId && editDialog.id === currentAdminId) {
+      toast.error("You cannot edit your own account!");
+      return;
+    }
+
     setAdding(true);
     try {
       const editUserRes = await editUser(editDialog.id, data);
@@ -369,6 +396,11 @@ const Users = () => {
   const handleDeleteUser = async () => {
     if (!editDialog.id) {
       toast.error("User id do not found!");
+      return;
+    }
+
+    if (currentAdminId && editDialog.id === currentAdminId) {
+      toast.error("You cannot delete your own account!");
       return;
     }
 

@@ -6,6 +6,8 @@ export interface UserDoc {
   avatarId: number;
   liveStatus: number;
   accStatus: number;
+  /** Present only for admin accounts (role = 1). */
+  role?: number;
   primaryPlatform?: number | null;
   totalCoins: number;
   totalTickets: number;

@@ -9,7 +9,9 @@ import {
   Query,
   HttpCode,
   HttpStatus,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
 import { UserService } from './user.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 
@@ -26,21 +28,23 @@ export class UserController {
   @Get('findAll')
   @HttpCode(HttpStatus.OK)
   findAll(
+    @Req() req: Request,
     @Query('limit') limit: number,
     @Query('page') page: number,
     @Query('all') all: boolean,
   ) {
-    return this.userService.findAll(limit, page, all);
+    return this.userService.findAll(limit, page, all, req.user);
   }
 
   @Get('search')
   @HttpCode(HttpStatus.OK)
   searchUser(
+    @Req() req: Request,
     @Query('text') text: string,
     @Query('limit') limit: number,
     @Query('page') page: number,
   ) {
-    return this.userService.search(text, limit, page);
+    return this.userService.search(text, limit, page, req.user);
   }
 
   @Post('create')
@@ -51,13 +55,17 @@ export class UserController {
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateById(@Param('id') id: string, @Body() updateUserDto: UpdateUserDto) {
-    return this.userService.updateById(id.trim(), updateUserDto);
+  updateById(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() updateUserDto: UpdateUserDto,
+  ) {
+    return this.userService.updateById(id.trim(), updateUserDto, req.user);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.userService.deleteById(id.trim());
+  deleteById(@Req() req: Request, @Param('id') id: string) {
+    return this.userService.deleteById(id.trim(), req.user);
   }
 }

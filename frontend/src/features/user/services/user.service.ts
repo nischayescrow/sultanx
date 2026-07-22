@@ -1,5 +1,5 @@
 import api from "../../../lib/api";
-import type { EmailSignUpPayloadType } from "../../auth/auth.type";
+import type { SignUpSchemaType } from "../../auth/schemas/auth.schema";
 import type { EditUserSchemaType } from "../schemas/user.schema";
 
 export const fetchAllUser = async (limit: number, page: number) => {
@@ -28,8 +28,7 @@ export const fetchUserById = async (userId: string) => {
   return fetchUserRes;
 };
 
-/** Admin create user via email signup (EmailSignupDto is still snake_case). */
-export const addUser = async (data: EmailSignUpPayloadType) => {
+export const addUser = async (data: SignUpSchemaType) => {
   const addRes = await api.post(`/admin/auth/signup/email`, data);
 
   return addRes;
