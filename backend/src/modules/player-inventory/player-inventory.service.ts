@@ -42,7 +42,6 @@ import { CarConfigService } from '../car-config/car-config.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
-import { Types } from 'mongoose';
 import { QueueService } from '@/modules/queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
 
@@ -305,11 +304,27 @@ export class PlayerInventoryService implements OnModuleInit {
             ? []
             : await Promise.all(
                 findInvetory.ownCarSkins.map(async (skin) => {
+                  let carAssetRefId = skin.assetMetaData?.carAssetRefId;
+
+                  // Inventory may lack metaData after catalog migration; resolve from AssetData.
+                  if (!carAssetRefId) {
+                    const skinAsset =
+                      await this.assetDataService.findByTypeAndId(
+                        AssetType.CAR_SKIN,
+                        skin.assetId,
+                      );
+                    carAssetRefId = skinAsset.metaData?.carAssetRefId;
+                  }
+
+                  if (!carAssetRefId) {
+                    throw new BadRequestException(
+                      `Car skin assetId=${skin.assetId} is missing metaData.carAssetRefId`,
+                    );
+                  }
+
                   const findAssetData =
                     await this.assetDataService.findByIdFullDoc(
-                      String(
-                        skin.assetMetaData?.carAssetRefId as Types.ObjectId,
-                      ),
+                      String(carAssetRefId),
                     );
 
                   return {
@@ -619,9 +634,10 @@ export class PlayerInventoryService implements OnModuleInit {
 
           if (
             asset.assetRefId.assetType === AssetType.CAR_SKIN &&
-            Object.keys(asset.metaData).length
+            asset.assetRefId.metaData &&
+            Object.keys(asset.assetRefId.metaData).length
           ) {
-            response.assetMetaData = asset.metaData;
+            response.assetMetaData = asset.assetRefId.metaData;
           }
 
           defaultInvPayload[invOwnField].push(response);

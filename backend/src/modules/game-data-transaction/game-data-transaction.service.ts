@@ -26,6 +26,7 @@ import { CarConfigService } from '../car-config/car-config.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { UserService } from '../user/user.service';
+import { AssetDataService } from '../assetData/assetData.service';
 
 @Injectable()
 export class GameDataTrxnService {
@@ -38,6 +39,7 @@ export class GameDataTrxnService {
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
     private readonly gameDataService: GameDataService,
+    private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
@@ -87,14 +89,29 @@ export class GameDataTrxnService {
         created.transactionType === GameDataTrxnType.CREDIT &&
         Object.hasOwn(OwnAssetFieldName, created.assetType)
       ) {
+        const inventoryAsset: PlayerAsset = {
+          assetId: created.assetId,
+          assetType: created.assetType,
+          assetName: created.assetName,
+        };
+
+        if (created.assetType === AssetType.CAR_SKIN) {
+          const skinAsset = await this.assetDataService.findByTypeAndId(
+            created.assetType,
+            created.assetId,
+          );
+          if (
+            skinAsset.metaData &&
+            Object.keys(skinAsset.metaData).length
+          ) {
+            inventoryAsset.assetMetaData = skinAsset.metaData;
+          }
+        }
+
         await this.playerInvService.updateById(String(findInvetory._id), {
           [OwnAssetFieldName[created.assetType]]: [
             ...findInvetory[OwnAssetFieldName[created.assetType]],
-            {
-              assetId: created.assetId,
-              assetType: created.assetType,
-              assetName: created.assetName,
-            },
+            inventoryAsset,
           ],
         });
 

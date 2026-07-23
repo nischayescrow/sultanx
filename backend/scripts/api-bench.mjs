@@ -3,8 +3,11 @@
  * Usage: node --env-file=.env scripts/api-bench.mjs
  */
 import Redis from 'ioredis';
+//Development
+// const BASE = process.env.BENCH_BASE || `http://localhost:${process.env.PORT || 5000}`;
 
-const BASE = process.env.BENCH_BASE || `http://localhost:${process.env.PORT || 5000}`;
+//Production
+const BASE = `http://64.227.171.181:${process.env.PORT || 5000}`;
 
 const redis = new Redis({
   host: process.env.REDIS_HOST,
@@ -59,7 +62,8 @@ async function guestLogin() {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ auth_id }),
   });
-  if (!res.ok) throw new Error(`guest login failed: ${res.status} ${await res.text()}`);
+  if (!res.ok)
+    throw new Error(`guest login failed: ${res.status} ${await res.text()}`);
   return res.json();
 }
 
@@ -113,24 +117,130 @@ async function main() {
       body: { auth_id: `bench-guest-measure-${Date.now()}` },
       skipSecond: true,
     },
-    { name: 'GET /gamemode/findall', path: '/gamemode/findall', auth: true, cached: true, flush: 'gameModeData:*' },
-    { name: 'GET /playerlevel/findall', path: '/playerlevel/findall', auth: true, cached: true, flush: 'playerLevelData:*' },
-    { name: 'GET /car/findall', path: '/car/findall', auth: true, cached: true, flush: 'carData:*' },
-    { name: 'GET /achievement', path: '/achievement', auth: true, cached: true, flush: 'achievement:*' },
-    { name: 'GET /inventory/user', path: '/inventory/user', auth: true, cached: true, flush: `playerInventoryData:user:${userId}:*` },
-    { name: 'GET /game-setting/user/:id', path: `/game-setting/user/${userId}`, auth: true, cached: true, flush: `gameSettingData:user:${userId}` },
-    { name: 'GET /user/find/:id', path: `/user/find/${userId}`, auth: true, cached: true, flush: `userData:${userId}:*` },
-    { name: 'GET /reward/daily-reward', path: '/reward/daily-reward', auth: true, cached: true, flush: `getDailyReward:user:${userId}:*` },
-    { name: 'GET /reward/reward-progress', path: '/reward/reward-progress', auth: true, cached: true, flush: `dailyRewardProgressData:user:${userId}` },
-    { name: 'GET /achievement-progress/user', path: '/achievement-progress/user', auth: true, cached: true, flush: `achievement-progress:user:${userId}:*` },
-    { name: 'GET /feedback-question/findall', path: '/feedback-question/findall', auth: true, cached: true, flush: 'feedbackQueData:*' },
-    { name: 'GET /leaderboard/table', path: '/leaderboard/table?filter=0', auth: true, cached: true, flush: 'leaderboard:*' },
-    { name: 'GET /friend-req/friends/status', path: '/friend-req/friends/status', auth: true, cached: true, flush: `friendReqData:user:friends:${userId}` },
-    { name: 'GET /friend-req/friend/requests?type=received', path: '/friend-req/friend/requests?type=received', auth: true, cached: true, flush: `friendReqData:user:${userId}` },
-    { name: 'GET /recent-player/list', path: '/recent-player/list', auth: true, cached: true, flush: `recentPlayersData:user:${userId}` },
-    { name: 'GET /level-progress/user/popup', path: '/level-progress/user/popup', auth: true, cached: false },
-    { name: 'GET /match-player-data/user', path: '/match-player-data/user', auth: true, cached: false },
-    { name: 'GET /auth/refresh', path: '/auth/refresh', auth: 'refresh', cached: false, skipSecond: true },
+    {
+      name: 'GET /gamemode/findall',
+      path: '/gamemode/findall',
+      auth: true,
+      cached: true,
+      flush: 'gameModeData:*',
+    },
+    {
+      name: 'GET /playerlevel/findall',
+      path: '/playerlevel/findall',
+      auth: true,
+      cached: true,
+      flush: 'playerLevelData:*',
+    },
+    {
+      name: 'GET /car/findall',
+      path: '/car/findall',
+      auth: true,
+      cached: true,
+      flush: 'carData:*',
+    },
+    {
+      name: 'GET /achievement',
+      path: '/achievement',
+      auth: true,
+      cached: true,
+      flush: 'achievement:*',
+    },
+    {
+      name: 'GET /inventory/user',
+      path: '/inventory/user',
+      auth: true,
+      cached: true,
+      flush: `playerInventoryData:user:${userId}:*`,
+    },
+    {
+      name: 'GET /game-setting/user/:id',
+      path: `/game-setting/user/${userId}`,
+      auth: true,
+      cached: true,
+      flush: `gameSettingData:user:${userId}`,
+    },
+    {
+      name: 'GET /user/find/:id',
+      path: `/user/find/${userId}`,
+      auth: true,
+      cached: true,
+      flush: `userData:${userId}:*`,
+    },
+    {
+      name: 'GET /reward/daily-reward',
+      path: '/reward/daily-reward',
+      auth: true,
+      cached: true,
+      flush: `getDailyReward:user:${userId}:*`,
+    },
+    {
+      name: 'GET /reward/reward-progress',
+      path: '/reward/reward-progress',
+      auth: true,
+      cached: true,
+      flush: `dailyRewardProgressData:user:${userId}`,
+    },
+    {
+      name: 'GET /achievement-progress/user',
+      path: '/achievement-progress/user',
+      auth: true,
+      cached: true,
+      flush: `achievement-progress:user:${userId}:*`,
+    },
+    {
+      name: 'GET /feedback-question/findall',
+      path: '/feedback-question/findall',
+      auth: true,
+      cached: true,
+      flush: 'feedbackQueData:*',
+    },
+    {
+      name: 'GET /leaderboard/table',
+      path: '/leaderboard/table?filter=0',
+      auth: true,
+      cached: true,
+      flush: 'leaderboard:*',
+    },
+    {
+      name: 'GET /friend-req/friends/status',
+      path: '/friend-req/friends/status',
+      auth: true,
+      cached: true,
+      flush: `friendReqData:user:friends:${userId}`,
+    },
+    {
+      name: 'GET /friend-req/friend/requests?type=received',
+      path: '/friend-req/friend/requests?type=received',
+      auth: true,
+      cached: true,
+      flush: `friendReqData:user:${userId}`,
+    },
+    {
+      name: 'GET /recent-player/list',
+      path: '/recent-player/list',
+      auth: true,
+      cached: true,
+      flush: `recentPlayersData:user:${userId}`,
+    },
+    {
+      name: 'GET /level-progress/user/popup',
+      path: '/level-progress/user/popup',
+      auth: true,
+      cached: false,
+    },
+    {
+      name: 'GET /match-player-data/user',
+      path: '/match-player-data/user',
+      auth: true,
+      cached: false,
+    },
+    {
+      name: 'GET /auth/refresh',
+      path: '/auth/refresh',
+      auth: 'refresh',
+      cached: false,
+      skipSecond: true,
+    },
   ];
 
   const rows = [];
@@ -139,11 +249,7 @@ async function main() {
     if (ep.flush) await delPattern(ep.flush);
 
     const authToken =
-      ep.auth === 'refresh'
-        ? login.refresh_token
-        : ep.auth
-          ? token
-          : undefined;
+      ep.auth === 'refresh' ? login.refresh_token : ep.auth ? token : undefined;
 
     const cold = await timedFetch(ep.path, {
       method: ep.method || 'GET',
@@ -167,7 +273,7 @@ async function main() {
       warmMs: warm.ms === '-' ? '-' : warm.ms,
       coldStatus: cold.status,
       warmStatus: warm.status === '-' ? '-' : warm.status,
-      ok: cold.ok && (warm.ok !== false),
+      ok: cold.ok && warm.ok !== false,
       err: cold.err || warm.err || '',
     });
   }
@@ -189,7 +295,10 @@ async function main() {
 
   console.log('\nSlow APIs (cold >= 500ms):');
   if (!slow.length) console.log('  (none)');
-  else slow.forEach((r) => console.log(`  ${r.name}: cold=${r.coldMs}ms warm=${r.warmMs}ms`));
+  else
+    slow.forEach((r) =>
+      console.log(`  ${r.name}: cold=${r.coldMs}ms warm=${r.warmMs}ms`),
+    );
 
   // Machine-readable for later
   const out = { base: BASE, userId, rows, slow };

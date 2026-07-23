@@ -1,7 +1,4 @@
-import {
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -15,6 +12,10 @@ import {
   GameDataPopDocType,
 } from '../types/gameData.type';
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import {
+  CreateGameDataDto,
+  UpdateGameDataDto,
+} from '../dto/gameData.dto';
 
 @Injectable()
 export class GameDataRepository {
@@ -22,14 +23,28 @@ export class GameDataRepository {
     @InjectModel(GameData.name)
     private gameDataModel: Model<GameDataDocument>,
   ) {}
+
+  async create(data: CreateGameDataDto): Promise<GameDataDocument> {
+    const doc = new this.gameDataModel(data);
+    return await doc.save();
+  }
+
   async findById(
     id: string,
     projection?: MongoProjection,
+    includeComboItems = false,
   ): Promise<MongoEntity<GameData>> {
     const query = this.gameDataModel.findOne({ _id: id });
 
     if (projection) {
       query.select(projection);
+      const isInclusion = Object.values(projection).some((v) => v === 1);
+      // Inclusion projections already omit comboItems unless listed
+      if (!includeComboItems && !isInclusion) {
+        query.select({ comboItems: 0 });
+      }
+    } else if (!includeComboItems) {
+      query.select({ comboItems: 0 });
     }
 
     const findDoc = await query.lean();
@@ -42,10 +57,6 @@ export class GameDataRepository {
     return findDoc;
   }
 
-  /**
-   * Batch-load gameData + assetData for many reward ids in one aggregation
-   * (same pattern as AchievementRepository.findByIdWithAssetData).
-   */
   async findByIdsWithAssetData(
     ids: string[],
   ): Promise<GameDataAssetInfoType[]> {
@@ -88,30 +99,11 @@ export class GameDataRepository {
     }));
   }
 
-  async findByAssetId(
-    id: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<GameData>> {
-    const query = this.gameDataModel.findOne({ assetRefId: id });
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const findDoc = await query.lean();
-
-    if (!findDoc) {
-      console.log('GameDataId: ', id);
-      throw new NotFoundException('Game data do not found!');
-    }
-
-    return findDoc;
-  }
-
   async findAll(
     limit: number = 10,
     page: number = 0,
     projection?: MongoProjection,
+    includeComboItems = false,
   ): Promise<{
     data: MongoEntity<GameData>[];
     total: number;
@@ -123,6 +115,12 @@ export class GameDataRepository {
 
     if (projection) {
       query.select(projection);
+      const isInclusion = Object.values(projection).some((v) => v === 1);
+      if (!includeComboItems && !isInclusion) {
+        query.select({ comboItems: 0 });
+      }
+    } else if (!includeComboItems) {
+      query.select({ comboItems: 0 });
     }
 
     const findDoc = await query.lean();
@@ -142,10 +140,37 @@ export class GameDataRepository {
 
     if (projection) {
       query.select(projection);
+    } else {
+      query.select({ comboItems: 0 });
     }
 
     const findDocs = await query.lean<GameDataPopDocType[]>();
 
     return findDocs as GameDataPopDocType[];
+  }
+
+  async update(
+    id: string,
+    data: UpdateGameDataDto,
+  ): Promise<GameDataDocument> {
+    const updated = await this.gameDataModel.findByIdAndUpdate(id, data, {
+      returnDocument: 'after',
+    });
+
+    if (!updated) {
+      throw new NotFoundException('Game data do not found!');
+    }
+
+    return updated;
+  }
+
+  async delete(id: string): Promise<GameDataDocument> {
+    const deleted = await this.gameDataModel.findByIdAndDelete(id);
+
+    if (!deleted) {
+      throw new NotFoundException('Game data do not found!');
+    }
+
+    return deleted;
   }
 }

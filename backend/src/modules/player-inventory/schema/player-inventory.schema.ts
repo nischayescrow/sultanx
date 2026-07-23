@@ -1,5 +1,4 @@
-import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
-import { GameMetaData } from '@/modules/gameData/schemas/gameData.schema';
+import { AssetType, AssetMetaData } from '@/modules/assetData/schemas/assetData.schema';
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
@@ -57,8 +56,8 @@ export class PlayerAsset {
   })
   assetName?: LocalizedText;
 
-  @Prop({ type: GameMetaData, default: undefined, required: false })
-  assetMetaData?: GameMetaData;
+  @Prop({ type: AssetMetaData, default: undefined, required: false })
+  assetMetaData?: AssetMetaData;
 }
 
 @Schema({ _id: false, timestamps: false })

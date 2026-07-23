@@ -15,6 +15,7 @@ import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 
 import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
+import { Public } from '@/common/decorators/public.decorator';
 
 @Controller('inventory')
 export class PlayerInventoryController {
@@ -67,6 +68,7 @@ export class PlayerInventoryController {
     return this.playerInventoryService.deleteById(id.trim());
   }
 
+  @Public()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seed() {

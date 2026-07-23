@@ -43,6 +43,9 @@ import { GameDataTrxnModule } from './modules/game-data-transaction/game-data-tr
 import { CarConfigModule } from './modules/car-config/car-config.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { UserAuthProviderModule } from './modules/user-auth-provider/user-auth-provider.module';
+import { StoreModule } from './modules/store/store.module';
+import { MissionModule } from './modules/mission/mission.module';
+import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
 
 @Module({
   imports: [
@@ -100,10 +103,13 @@ import { UserAuthProviderModule } from './modules/user-auth-provider/user-auth-p
     GameDataModule,
     AssetDataModule,
     GameDataTrxnModule,
+    StoreModule,
     LocalizationModule,
     DeleteAccReqModule,
     QueueModule,
     UserAuthProviderModule,
+    MissionModule,
+    MissionProgressModule,
   ],
   controllers: [AppController],
   providers: [

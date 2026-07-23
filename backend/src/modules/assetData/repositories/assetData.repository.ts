@@ -11,8 +11,6 @@ import {
   AssetType,
 } from '../schemas/assetData.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { localizeFields } from '@/modules/localization/localization.service';
-import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class AssetDataRepository {

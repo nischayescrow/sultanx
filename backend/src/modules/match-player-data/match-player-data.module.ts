@@ -32,7 +32,7 @@ import { RedisModule } from '../redis/redis.module';
     forwardRef(() => PlayerRankModule),
     GameSettingModule,
     LocalizationModule,
-    RedisModule
+    RedisModule,
   ],
   controllers: [MatchPlayerDataController],
   providers: [MatchPlayerDataService, MatchPlayerDataRepository],

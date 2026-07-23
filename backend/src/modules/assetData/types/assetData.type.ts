@@ -1,5 +1,5 @@
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 import {
+  AssetMetaData,
   AssetRarity,
   AssetType,
   CurrencyType,
@@ -13,6 +13,7 @@ export interface AssetDataResDoc {
   assetId: number;
   rarity?: AssetRarity;
   description: string | null;
+  metaData?: AssetMetaData;
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;

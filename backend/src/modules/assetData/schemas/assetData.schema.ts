@@ -55,6 +55,24 @@ export enum AssetRarity {
   EPIC = 'epic',
   LEGENDARY = 'legendary',
   MYTHIC = 'mythic',
+  ROYAL = 'royal',
+}
+
+@Schema({ _id: false })
+export class AssetMetaData {
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'Car',
+    default: undefined,
+  })
+  carRefId?: Types.ObjectId;
+
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'AssetData',
+    default: undefined,
+  })
+  carAssetRefId?: Types.ObjectId;
 }
 
 @Schema({
@@ -89,6 +107,9 @@ export class AssetData {
     default: undefined,
   })
   rarity?: AssetRarity;
+
+  @Prop({ type: AssetMetaData, default: undefined, required: false })
+  metaData?: AssetMetaData;
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;

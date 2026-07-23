@@ -83,6 +83,16 @@ export class CreateMatchPlayerDataDto {
   @IsNumber()
   top_speed: number;
 
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  active_drift_time_sec?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  highest_one_drift_score?: number;
+
   @IsNotEmpty()
   @IsNumber()
   @Min(0)

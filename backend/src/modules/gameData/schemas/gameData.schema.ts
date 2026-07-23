@@ -7,28 +7,17 @@ export enum GameDataSource {
   REWARD_SYSTEM = 2,
 }
 
+/** Empty placeholder — catalog relations live on AssetData.metaData. */
 @Schema({ _id: false })
-export class GameMetaData {
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    default: undefined,
-  })
-  carRefId?: Types.ObjectId;
+export class GameMetaData {}
 
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'AssetData',
-    default: undefined,
-  })
-  carAssetRefId?: Types.ObjectId;
+@Schema({ _id: false })
+export class GameDataComboItem {
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'AssetData', required: true })
+  assetRefId: Types.ObjectId;
 
-  @Prop({
-    type: [SchemaTypes.ObjectId],
-    ref: 'AssetData',
-    default: undefined,
-  })
-  decalAssetIds?: Types.ObjectId[];
+  @Prop({ type: Number, required: true, min: 1 })
+  quantity: number;
 }
 
 @Schema({
@@ -56,6 +45,9 @@ export class GameData {
 
   @Prop({ type: GameMetaData, default: {} })
   metaData: GameMetaData;
+
+  @Prop({ type: [GameDataComboItem], default: undefined })
+  comboItems?: GameDataComboItem[];
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;

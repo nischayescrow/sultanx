@@ -120,6 +120,14 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   topSpeed: number;
 
+  /** Active drift time in seconds (excludes idle) — required for mission SR1. */
+  @Prop({ type: Number, required: false, default: 0 })
+  activeDriftTimeSec: number;
+
+  /** Peak unbroken one-drift chain score — required for mission SR3. */
+  @Prop({ type: Number, required: false, default: 0 })
+  highestOneDriftScore: number;
+
   @Prop({ type: Number, required: true, default: 0 })
   nitroUsage: number;
 

@@ -275,4 +275,10 @@ export class MatchPlayerDataRepository {
       userId,
     });
   }
+
+  async countByUserId(userId: string): Promise<number> {
+    return this.matchPlayerDataModel.countDocuments({
+      userId: new Types.ObjectId(userId),
+    });
+  }
 }

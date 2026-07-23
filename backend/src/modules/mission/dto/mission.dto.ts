@@ -1,0 +1,66 @@
+import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
+import { PartialType } from '@nestjs/mapped-types';
+import { Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+import {
+  MissionDifficulty,
+  MissionMatchType,
+  MissionMode,
+  MissionTaskType,
+  MissionType,
+} from '../types/mission.type';
+
+export class CreateMissionDto {
+  @IsNotEmpty()
+  @IsNumber()
+  missionId: number;
+
+  @IsNotEmpty()
+  @IsEnum(MissionType)
+  type: MissionType;
+
+  @IsNotEmpty()
+  @IsEnum(MissionTaskType)
+  taskType: MissionTaskType;
+
+  @IsNotEmpty()
+  @IsEnum(MissionMode)
+  mode: MissionMode;
+
+  @IsNotEmpty()
+  @IsEnum(MissionMatchType)
+  matchType: MissionMatchType;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  target: number;
+
+  @IsNotEmpty()
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  missionText: CreateLocalizedTextDto;
+
+  @IsNotEmpty()
+  @IsString()
+  rewardId: string;
+
+  @IsOptional()
+  @IsEnum(MissionDifficulty)
+  difficulty?: MissionDifficulty;
+
+  @IsOptional()
+  @IsBoolean()
+  isActive?: boolean;
+}
+
+export class UpdateMissionDto extends PartialType(CreateMissionDto) {}

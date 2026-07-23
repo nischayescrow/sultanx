@@ -1,29 +1,67 @@
-import { Controller, Get, HttpCode, HttpStatus, Param } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { GameDataService } from './gameData.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
+import { CreateGameDataDto, UpdateGameDataDto } from './dto/gameData.dto';
 
 @Controller('game-data')
 export class GameDataController {
   constructor(private readonly gameDataService: GameDataService) {}
 
-  // @Get('find/:id')
-  // @HttpCode(HttpStatus.OK)
-  // findById(@Param('id') id: string) {
-  //   return this.gameDataService.findById(id.trim());
-  // }
+  @Get('find/:id')
+  @HttpCode(HttpStatus.OK)
+  findById(
+    @Param('id') id: string,
+    @Query('includeComboItems') includeComboItems?: string,
+  ) {
+    const withCombo =
+      includeComboItems === 'true' || includeComboItems === '1';
+    return this.gameDataService.findById(id.trim(), undefined, withCombo);
+  }
 
-  // @Get('getAsset/:id')
-  // @HttpCode(HttpStatus.OK)
-  // getGameAndAssetData(@Param('id') id: string) {
-  //   return this.gameDataService.getGameAndAssetData(
-  //     id.trim(),
-  //     Language.ENGLISH,
-  //   );
-  // }
+  @Get('findall')
+  @HttpCode(HttpStatus.OK)
+  findAll(
+    @Query('limit') limit?: string,
+    @Query('page') page?: string,
+    @Query('includeComboItems') includeComboItems?: string,
+  ) {
+    const withCombo =
+      includeComboItems === 'true' || includeComboItems === '1';
+    return this.gameDataService.findAll(
+      limit ? Number(limit) : 10,
+      page ? Number(page) : 0,
+      withCombo,
+    );
+  }
 
-  // @Get('getFullAsset/:id')
-  // @HttpCode(HttpStatus.OK)
-  // getGameAndAssetFullDoc(@Param('id') id: string) {
-  //   return this.gameDataService.getGameAndAssetFullDoc(id.trim());
-  // }
+  @Post('create')
+  @HttpCode(HttpStatus.CREATED)
+  create(@Body() createGameDataDto: CreateGameDataDto) {
+    return this.gameDataService.create(createGameDataDto);
+  }
+
+  @Patch('update/:id')
+  @HttpCode(HttpStatus.OK)
+  updateById(
+    @Param('id') id: string,
+    @Body() updateGameDataDto: UpdateGameDataDto,
+  ) {
+    return this.gameDataService.updateById(id.trim(), updateGameDataDto);
+  }
+
+  @Delete('delete/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteById(@Param('id') id: string) {
+    return this.gameDataService.deleteById(id.trim());
+  }
 }

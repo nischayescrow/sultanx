@@ -37,7 +37,6 @@ import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { UpdateUserDto } from '../user/dto/create-user.dto';
-
 @Injectable()
 export class MatchPlayerDataService {
   constructor(
@@ -58,6 +57,10 @@ export class MatchPlayerDataService {
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
   ) {}
+
+  async countByUserId(userId: string): Promise<number> {
+    return this.matchPlayerDataRepo.countByUserId(userId);
+  }
 
   async findById(
     id: string,
@@ -276,6 +279,10 @@ export class MatchPlayerDataService {
         coins: createMatchPlayerDataDto.coins,
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
+        activeDriftTimeSec:
+          createMatchPlayerDataDto.active_drift_time_sec ?? 0,
+        highestOneDriftScore:
+          createMatchPlayerDataDto.highest_one_drift_score ?? 0,
         nitroUsage: createMatchPlayerDataDto.nitro_usage,
         crashes: createMatchPlayerDataDto.crashes,
       };
@@ -386,6 +393,8 @@ export class MatchPlayerDataService {
         coins: updateMatchHistoryDto.coins,
         driftScore: updateMatchHistoryDto.drift_score,
         topSpeed: updateMatchHistoryDto.top_speed,
+        activeDriftTimeSec: updateMatchHistoryDto.active_drift_time_sec,
+        highestOneDriftScore: updateMatchHistoryDto.highest_one_drift_score,
         nitroUsage: updateMatchHistoryDto.nitro_usage,
         crashes: updateMatchHistoryDto.crashes,
       };

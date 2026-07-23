@@ -1,6 +1,5 @@
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { EquippedBadges, PlayerAsset } from '../schema/player-inventory.schema';
-import { GameMetaData } from '@/modules/gameData/schemas/gameData.schema';
 
 export interface PlayerAssetLocalized {
   assetType: AssetType;

@@ -8,7 +8,6 @@ import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { UserTaskService } from './jobs/user-task.service';
 import { UserModule } from '../user/user.module';
 import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
-
 @Module({
   imports: [
     ScheduleModule.forRoot(),

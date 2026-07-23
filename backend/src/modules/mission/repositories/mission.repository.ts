@@ -1,0 +1,111 @@
+import {
+  Injectable,
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { Mission, MissionDocument } from '../schemas/mission.schema';
+import { CreateMissionDto, UpdateMissionDto } from '../dto/mission.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+
+@Injectable()
+export class MissionRepository {
+  constructor(
+    @InjectModel(Mission.name)
+    private readonly missionModel: Model<MissionDocument>,
+  ) {}
+
+  async create(data: CreateMissionDto): Promise<MissionDocument> {
+    const doc = new this.missionModel(data);
+    return await doc.save();
+  }
+
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Mission>> {
+    const query = this.missionModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      throw new NotFoundException('Mission not found!');
+    }
+
+    return findDoc;
+  }
+
+  async findByMissionId(
+    missionId: number,
+  ): Promise<MongoEntity<Mission> | null> {
+    return this.missionModel.findOne({ missionId }).lean();
+  }
+
+  async findActive(
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Mission>[]> {
+    const query = this.missionModel
+      .find({ isActive: true })
+      .sort({ missionId: 1, createdAt: 1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
+
+  async findAll(
+    limit = 10,
+    page = 0,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Mission>[]; total: number }> {
+    const skip = page * limit;
+    const total = await this.missionModel.countDocuments({});
+
+    const query = this.missionModel
+      .find({})
+      .sort({ missionId: 1, createdAt: 1 })
+      .limit(limit)
+      .skip(skip);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const data = await query.lean();
+
+    return { data, total };
+  }
+
+  async update(id: string, data: UpdateMissionDto): Promise<MissionDocument> {
+    const updated = await this.missionModel.findByIdAndUpdate(id, data, {
+      returnDocument: 'after',
+    });
+
+    if (!updated) {
+      throw new InternalServerErrorException(
+        'Error occured while updating mission!',
+      );
+    }
+
+    return updated;
+  }
+
+  async delete(id: string): Promise<MissionDocument> {
+    const deleted = await this.missionModel.findByIdAndDelete(id);
+
+    if (!deleted) {
+      throw new InternalServerErrorException(
+        'Error occured while deleting mission!',
+      );
+    }
+
+    return deleted;
+  }
+}

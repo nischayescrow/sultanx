@@ -1,15 +1,18 @@
 import { PartialType } from '@nestjs/mapped-types';
 import {
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
-  IsObject,
   IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import {
+  AssetMetaData,
+  AssetType,
+} from '@/modules/assetData/schemas/assetData.schema';
 import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
 
 export class PlayerAssetDto {
@@ -27,8 +30,9 @@ export class PlayerAssetDto {
   assetName?: CreateLocalizedTextDto;
 
   @IsOptional()
-  @IsObject()
-  assetMetaData?: Record<string, any>;
+  @ValidateNested()
+  @Type(() => AssetMetaData)
+  assetMetaData?: AssetMetaData;
 }
 
 export class EquippedBadgesDto {

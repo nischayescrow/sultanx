@@ -36,6 +36,8 @@ export interface MatchDataPayloadType {
   coins: number;
   driftScore: number;
   topSpeed: number;
+  activeDriftTimeSec?: number;
+  highestOneDriftScore?: number;
   nitroUsage: number;
   crashes: number;
 }
