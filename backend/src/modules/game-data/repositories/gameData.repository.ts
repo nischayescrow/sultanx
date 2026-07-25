@@ -142,6 +142,16 @@ export class GameDataRepository {
     );
   }
 
+  async existsActiveByAssetRefId(assetRefId: string): Promise<boolean> {
+    if (!isValidObjectId(assetRefId)) return false;
+    return Boolean(
+      await this.gameDataModel.exists({
+        assetRefId: new Types.ObjectId(assetRefId),
+        isActive: true,
+      }),
+    );
+  }
+
   async existsByCarRefId(carRefId: string): Promise<boolean> {
     if (!isValidObjectId(carRefId)) return false;
     return Boolean(

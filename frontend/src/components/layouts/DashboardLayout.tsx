@@ -19,7 +19,7 @@ import { IoMdSettings } from "react-icons/io";
 import toast from "react-hot-toast";
 import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
-import { FaGift } from "react-icons/fa";
+import { FaGift, FaStore } from "react-icons/fa";
 import {
   MdFeedback,
   MdLeaderboard,
@@ -340,6 +340,26 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Asset Data</span>}
+              </NavLink>
+            </li>
+            {/* Store */}
+            <li>
+              <NavLink
+                to="/store"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Store" placement="right" arrow>
+                  <FaStore
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Store</span>}
               </NavLink>
             </li>
             {/* User Feedback */}

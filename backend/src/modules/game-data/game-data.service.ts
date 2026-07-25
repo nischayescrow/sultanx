@@ -15,6 +15,7 @@ import { DailyRewardService } from '../daily-reward/daily-reward.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { RedisService } from '../redis/redis.service';
+import { StoreService } from '../store/store.service';
 import {
   CreateGameDataDto,
   UpdateGameDataDto,
@@ -46,6 +47,8 @@ export class GameDataService {
     private readonly playerLevelService: PlayerlevelService,
     @Inject(forwardRef(() => PlayerRankService))
     private readonly playerRankService: PlayerRankService,
+    @Inject(forwardRef(() => StoreService))
+    private readonly storeService: StoreService,
   ) {}
 
   async findById(id: string): Promise<{ data: GameDataFullDoc }> {
@@ -131,6 +134,12 @@ export class GameDataService {
     const current = await this.gameDataRepo.findById(gameDataId);
 
     if (dto.isActive === false && current.isActive) {
+      if (await this.storeService.hasActiveLinkedByGameDataId(gameDataId)) {
+        throw new BadRequestException(
+          'An active store item is linked to this game data. Deactivate the store item first, then deactivate the game data.',
+        );
+      }
+
       await this.assertNotUsedAsReward(gameDataId);
     }
 
@@ -173,6 +182,13 @@ export class GameDataService {
 
   async deleteById(id: string) {
     const gameDataId = id.trim();
+
+    if (await this.storeService.isLinkedByGameDataId(gameDataId)) {
+      throw new BadRequestException(
+        'A store item is linked to this game data. Delete the linked store item first, then delete the game data.',
+      );
+    }
+
     await this.assertNotUsedAsReward(gameDataId);
     const gameData = await this.gameDataRepo.deleteById(gameDataId);
 
@@ -189,6 +205,10 @@ export class GameDataService {
 
   async isLinkedByAssetRefId(assetRefId: string): Promise<boolean> {
     return this.gameDataRepo.existsByAssetRefId(assetRefId.trim());
+  }
+
+  async hasActiveLinkedByAssetRefId(assetRefId: string): Promise<boolean> {
+    return this.gameDataRepo.existsActiveByAssetRefId(assetRefId.trim());
   }
 
   async isLinkedByCarRefId(carRefId: string): Promise<boolean> {

@@ -134,6 +134,14 @@ export class AssetDataService {
       dto.currencyType !== undefined ? dto.currencyType : current.currencyType;
     this.validateCurrency(assetType, currencyType);
 
+    if (dto.isActive === false && current.isActive) {
+      if (await this.gameDataService.hasActiveLinkedByAssetRefId(assetId)) {
+        throw new BadRequestException(
+          'An active game data is linked to this asset. Deactivate the game data first, then deactivate the asset data.',
+        );
+      }
+    }
+
     if (dto.assetType !== undefined || dto.assetId !== undefined) {
       const duplicate = await this.assetDataRepo.findByTypeAndId(
         assetType,
