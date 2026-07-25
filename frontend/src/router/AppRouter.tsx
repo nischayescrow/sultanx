@@ -17,6 +17,7 @@ import PlayerRank from "../pages/PlayerRank";
 import Achievement from "../pages/Achievement";
 import AssetData from "../pages/AssetData";
 import CustomRoom from "../pages/CustomRoom";
+import Store from "../pages/Store";
 
 const AppRouter = createBrowserRouter([
   {
@@ -116,6 +117,14 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <GameData />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/store",
+        element: (
+          <DashboardLayout>
+            <Store />
           </DashboardLayout>
         ),
       },

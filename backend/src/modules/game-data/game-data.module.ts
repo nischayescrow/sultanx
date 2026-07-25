@@ -7,6 +7,7 @@ import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 import { PlayerRankModule } from '../player-rank/player-rank.module';
 import { RedisModule } from '../redis/redis.module';
+import { StoreModule } from '../store/store.module';
 import { GameDataController } from './game-data.controller';
 import { GameDataService } from './game-data.service';
 import { GameDataRepository } from './repositories/gameData.repository';
@@ -23,6 +24,7 @@ import { GameData, GameDataSchema } from './schemas/gameData.schema';
     forwardRef(() => DailyRewardModule),
     forwardRef(() => PlayerlevelModule),
     forwardRef(() => PlayerRankModule),
+    forwardRef(() => StoreModule),
     RedisModule,
   ],
   controllers: [GameDataController],

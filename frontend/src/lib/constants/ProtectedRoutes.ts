@@ -12,6 +12,7 @@ export const ProtectedRoutes = [
   "/gamemodes",
   "/playerlevels",
   "/playerranks",
+  "/store",
   "/user-feedback",
   "/users",
 ] as const;
