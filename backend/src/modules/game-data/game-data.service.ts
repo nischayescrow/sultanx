@@ -18,17 +18,18 @@ import { RedisService } from '../redis/redis.service';
 import { StoreService } from '../store/store.service';
 import {
   CreateGameDataDto,
+  GameDataComboItemDto,
   UpdateGameDataDto,
 } from './dto/create-game-data.dto';
-import { GameMetaDataDto } from './dto/game-meta-data.dto';
 import { GameDataRepository } from './repositories/gameData.repository';
 import { GameData, GameDataSource } from './schemas/gameData.schema';
 import {
+  GameDataComboItemDoc,
+  GameDataComboItemPayload,
   GameDataDoc,
   GameDataFindAllResType,
   GameDataFullDoc,
   GameDataPayload,
-  GameMetaDataPayload,
 } from './types/gameData.type';
 import { MongoEntity } from '../../types/common.type';
 
@@ -105,7 +106,8 @@ export class GameDataService {
   }
 
   async create(dto: CreateGameDataDto) {
-    await this.validateRelations(dto.assetRefId, dto.metaData);
+    await this.validateRelations(dto.assetRefId, dto.comboItems);
+
     const payload: GameDataPayload = {
       source: dto.source,
       assetRefId: new Types.ObjectId(dto.assetRefId),
@@ -113,9 +115,12 @@ export class GameDataService {
       isConsumable: dto.isConsumable ?? false,
       isTradable: dto.isTradable ?? false,
       expiresAt: dto.expiresAt ? new Date(dto.expiresAt) : null,
-      metaData: this.toMetaDataPayload(dto.metaData),
+      metaData: {},
       isActive: dto.isActive ?? false,
     };
+
+    const comboItems = this.toComboItemsPayload(dto.comboItems);
+    if (comboItems) payload.comboItems = comboItems;
 
     await this.gameDataRepo.create(payload);
 
@@ -143,8 +148,8 @@ export class GameDataService {
       await this.assertNotUsedAsReward(gameDataId);
     }
 
-    if (dto.assetRefId !== undefined || dto.metaData !== undefined) {
-      await this.validateRelations(dto.assetRefId, dto.metaData);
+    if (dto.assetRefId !== undefined || dto.comboItems !== undefined) {
+      await this.validateRelations(dto.assetRefId, dto.comboItems);
     }
 
     const payload: Partial<GameDataPayload> = {
@@ -159,13 +164,8 @@ export class GameDataService {
       isActive: dto.isActive,
     };
 
-    if (dto.metaData !== undefined) {
-      payload.metaData = {
-        carRefId: current.metaData?.carRefId,
-        carAssetRefId: current.metaData?.carAssetRefId,
-        decalAssetIds: current.metaData?.decalAssetIds,
-        ...this.toMetaDataPayload(dto.metaData),
-      };
+    if (dto.comboItems !== undefined) {
+      payload.comboItems = this.toComboItemsPayload(dto.comboItems);
     }
 
     await this.gameDataRepo.update(gameDataId, payload);
@@ -211,10 +211,6 @@ export class GameDataService {
     return this.gameDataRepo.existsActiveByAssetRefId(assetRefId.trim());
   }
 
-  async isLinkedByCarRefId(carRefId: string): Promise<boolean> {
-    return this.gameDataRepo.existsByCarRefId(carRefId.trim());
-  }
-
   async getGameAndAssetData(id: string): Promise<GameDataFullDoc> {
     return (await this.findById(id)).data;
   }
@@ -251,12 +247,11 @@ export class GameDataService {
 
   private async validateRelations(
     assetRefId?: string,
-    metaData?: GameMetaDataDto,
+    comboItems?: GameDataComboItemDto[],
   ): Promise<void> {
     const assetIds = [
       assetRefId,
-      metaData?.carAssetRefId,
-      ...(metaData?.decalAssetIds ?? []),
+      ...(comboItems?.map((item) => item.assetRefId) ?? []),
     ].filter((value): value is string => Boolean(value));
 
     await Promise.all(
@@ -264,28 +259,28 @@ export class GameDataService {
         this.assetDataService.findById(assetId),
       ),
     );
-
-    if (
-      metaData?.carRefId &&
-      !(await this.gameDataRepo.carExists(metaData.carRefId))
-    ) {
-      throw new BadRequestException('Referenced car not found!');
-    }
   }
 
-  private toMetaDataPayload(metaData?: GameMetaDataDto): GameMetaDataPayload {
-    if (!metaData) return {};
-    return {
-      carRefId: metaData.carRefId
-        ? new Types.ObjectId(metaData.carRefId)
-        : undefined,
-      carAssetRefId: metaData.carAssetRefId
-        ? new Types.ObjectId(metaData.carAssetRefId)
-        : undefined,
-      decalAssetIds: metaData.decalAssetIds?.map(
-        (id) => new Types.ObjectId(id),
-      ),
-    };
+  private toComboItemsPayload(
+    comboItems?: GameDataComboItemDto[],
+  ): GameDataComboItemPayload[] | undefined {
+    if (!comboItems?.length) return undefined;
+
+    return comboItems.map((item) => ({
+      assetRefId: new Types.ObjectId(item.assetRefId),
+      quantity: item.quantity,
+    }));
+  }
+
+  private toComboItemsDoc(
+    comboItems?: GameData['comboItems'],
+  ): GameDataComboItemDoc[] | undefined {
+    if (!comboItems?.length) return undefined;
+
+    return comboItems.map((item) => ({
+      assetRefId: String(item.assetRefId),
+      quantity: item.quantity,
+    }));
   }
 
   private async toFullDocument(
@@ -303,11 +298,8 @@ export class GameDataService {
       isConsumable: gameData.isConsumable,
       isTradable: gameData.isTradable,
       expiresAt: gameData.expiresAt,
-      metaData: {
-        carRefId: gameData.metaData?.carRefId?.toString(),
-        carAssetRefId: gameData.metaData?.carAssetRefId?.toString(),
-        decalAssetIds: gameData.metaData?.decalAssetIds?.map(String),
-      },
+      metaData: {},
+      comboItems: this.toComboItemsDoc(gameData.comboItems),
       isActive: gameData.isActive,
       createdAt: gameData.createdAt,
       updatedAt: gameData.updatedAt,

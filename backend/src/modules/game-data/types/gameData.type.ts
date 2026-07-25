@@ -5,10 +5,14 @@ import {
 } from '../../asset-data/types/assetData.type';
 import { GameDataSource } from '../schemas/gameData.schema';
 
-export interface GameMetaDataPayload {
-  carRefId?: Types.ObjectId;
-  carAssetRefId?: Types.ObjectId;
-  decalAssetIds?: Types.ObjectId[];
+export interface GameDataComboItemPayload {
+  assetRefId: Types.ObjectId;
+  quantity: number;
+}
+
+export interface GameDataComboItemDoc {
+  assetRefId: string;
+  quantity: number;
 }
 
 export interface GameDataPayload {
@@ -18,22 +22,18 @@ export interface GameDataPayload {
   isConsumable: boolean;
   isTradable: boolean;
   expiresAt: Date | null;
-  metaData: GameMetaDataPayload;
+  metaData: Record<string, never>;
+  comboItems?: GameDataComboItemPayload[];
   isActive: boolean;
 }
 
-export interface GameDataFullDoc extends Omit<
-  GameDataPayload,
-  'assetRefId' | 'metaData'
-> {
+export interface GameDataFullDoc
+  extends Omit<GameDataPayload, 'assetRefId' | 'metaData' | 'comboItems'> {
   id: string;
   assetRefId: string;
   assetData: AssetDataFullDoc;
-  metaData: {
-    carRefId?: string;
-    carAssetRefId?: string;
-    decalAssetIds?: string[];
-  };
+  metaData: Record<string, never>;
+  comboItems?: GameDataComboItemDoc[];
   createdAt?: Date;
   updatedAt?: Date;
 }

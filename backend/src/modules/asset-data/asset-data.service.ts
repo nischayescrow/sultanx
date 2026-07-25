@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
+import { isValidObjectId, Types } from 'mongoose';
 import { Language } from '@/types/common.type';
 import { CarService } from '../car/car.service';
 import { GameDataService } from '../game-data/game-data.service';
@@ -11,6 +12,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
 import { RedisService } from '../redis/redis.service';
 import {
+  AssetMetaDataDto,
   CreateAssetDataDto,
   UpdateAssetDataDto,
 } from './dto/create-asset-data.dto';
@@ -21,6 +23,8 @@ import {
   AssetDataFindAllResType,
   AssetDataFullDoc,
   AssetDataPayload,
+  AssetMetaDataDoc,
+  AssetMetaDataPayload,
 } from './types/assetData.type';
 import { MongoEntity } from '../../types/common.type';
 import { GameDataSource } from '../game-data/schemas/gameData.schema';
@@ -44,6 +48,10 @@ export class AssetDataService {
     return Boolean(
       await this.assetDataRepo.findByTypeAndId(assetType, assetId),
     );
+  }
+
+  async isLinkedByCarRefId(carRefId: string): Promise<boolean> {
+    return this.assetDataRepo.existsByCarRefId(carRefId.trim());
   }
 
   async findById(id: string): Promise<{ data: AssetDataFullDoc }> {
@@ -92,6 +100,8 @@ export class AssetDataService {
 
   async create(dto: CreateAssetDataDto) {
     this.validateCurrency(dto.assetType, dto.currencyType);
+    await this.validateMetaData(dto.metaData);
+
     const assetName = dto.assetName.trim();
     const description = dto.description?.trim();
 
@@ -120,6 +130,10 @@ export class AssetDataService {
     };
 
     if (dto.currencyType !== undefined) payload.currencyType = dto.currencyType;
+
+    const metaData = this.toMetaDataPayload(dto.metaData);
+    if (metaData) payload.metaData = metaData;
+
     await this.assetDataRepo.create(payload);
     await this.invalidateListCaches();
 
@@ -161,6 +175,10 @@ export class AssetDataService {
       await this.validateCarModelAssetId(dto.assetId ?? current.assetId);
     }
 
+    if (dto.metaData !== undefined) {
+      await this.validateMetaData(dto.metaData);
+    }
+
     const payload: Partial<AssetDataPayload> = {
       assetType: dto.assetType,
       assetId: dto.assetId,
@@ -186,13 +204,17 @@ export class AssetDataService {
       payload.currencyType = undefined;
     }
 
+    if (dto.metaData !== undefined) {
+      payload.metaData = this.toMetaDataPayload(dto.metaData);
+    }
+
     await this.assetDataRepo.update(assetId, payload);
 
-    const gameData = await this.gameDataService.findByAssetRefId(assetId);
-
-    if (gameData.source === GameDataSource.DEFAULT_SYSTEM) {
-      //Delete data from redis for default inventory
-      await this.redisService.del(`playerInventoryData:defaultInventory`);
+    if (await this.gameDataService.isLinkedByAssetRefId(assetId)) {
+      const gameData = await this.gameDataService.findByAssetRefId(assetId);
+      if (gameData.source === GameDataSource.DEFAULT_SYSTEM) {
+        await this.redisService.del(`playerInventoryData:defaultInventory`);
+      }
     }
 
     await this.invalidateCaches(assetId);
@@ -218,6 +240,51 @@ export class AssetDataService {
     if (!carExists) {
       throw new BadRequestException('No car exists with the given asset id!');
     }
+  }
+
+  private async validateMetaData(metaData?: AssetMetaDataDto): Promise<void> {
+    if (!metaData) return;
+
+    if (metaData.carRefId) {
+      if (!isValidObjectId(metaData.carRefId)) {
+        throw new BadRequestException('Invalid car ref id!');
+      }
+      await this.carService.findById(metaData.carRefId);
+    }
+
+    if (metaData.carAssetRefId) {
+      await this.findById(metaData.carAssetRefId);
+    }
+  }
+
+  private toMetaDataPayload(
+    metaData?: AssetMetaDataDto,
+  ): AssetMetaDataPayload | undefined {
+    if (!metaData) return undefined;
+
+    const payload: AssetMetaDataPayload = {};
+    if (metaData.carRefId?.trim()) {
+      payload.carRefId = new Types.ObjectId(metaData.carRefId.trim());
+    }
+    if (metaData.carAssetRefId?.trim()) {
+      payload.carAssetRefId = new Types.ObjectId(metaData.carAssetRefId.trim());
+    }
+
+    return Object.keys(payload).length > 0 ? payload : undefined;
+  }
+
+  private toMetaDataDoc(
+    metaData?: AssetData['metaData'],
+  ): AssetMetaDataDoc | undefined {
+    if (!metaData) return undefined;
+
+    const doc: AssetMetaDataDoc = {};
+    if (metaData.carRefId) doc.carRefId = String(metaData.carRefId);
+    if (metaData.carAssetRefId) {
+      doc.carAssetRefId = String(metaData.carAssetRefId);
+    }
+
+    return Object.keys(doc).length > 0 ? doc : undefined;
   }
 
   private validateCurrency(
@@ -252,6 +319,7 @@ export class AssetDataService {
       assetId: asset.assetId,
       description: asset.description as LocalizedTextType | null,
       rarity: asset.rarity,
+      metaData: this.toMetaDataDoc(asset.metaData),
       isActive: asset.isActive,
       createdAt: asset.createdAt,
       updatedAt: asset.updatedAt,

@@ -20,13 +20,10 @@ const sourceSchema = z.coerce.number().refine(
   { message: "Source is required!" },
 );
 
-const metaDataSchema = z
-  .object({
-    carRefId: z.string().trim().optional().or(z.literal("")),
-    carAssetRefId: z.string().trim().optional().or(z.literal("")),
-    decalAssetIds: z.string().trim().optional().or(z.literal("")),
-  })
-  .optional();
+const comboItemSchema = z.object({
+  assetRefId: z.string().trim().min(1, "Combo asset ref id is required!"),
+  quantity: z.coerce.number().min(1, "Combo quantity must be at least 1!"),
+});
 
 export const AddGameDataSchema = z.object({
   source: sourceSchema,
@@ -39,7 +36,7 @@ export const AddGameDataSchema = z.object({
     .min(TODAY, { message: "Expiry date can not be in past." })
     .nullable()
     .optional(),
-  metaData: metaDataSchema,
+  comboItems: z.array(comboItemSchema).optional(),
 });
 
 export type AddGameDataSchemaType = z.infer<typeof AddGameDataSchema>;
@@ -55,7 +52,7 @@ export const EditGameDataSchema = z.object({
     .min(TODAY, { message: "Expiry date can not be in past." })
     .nullable()
     .optional(),
-  metaData: metaDataSchema,
+  comboItems: z.array(comboItemSchema).optional(),
   isActive: z.boolean().optional(),
 });
 
@@ -64,25 +61,6 @@ export type EditGameDataSchemaType = z.infer<typeof EditGameDataSchema>;
 export const toGameDataPayload = (
   data: AddGameDataSchemaType | EditGameDataSchemaType,
 ) => {
-  const metaData: {
-    carRefId?: string;
-    carAssetRefId?: string;
-    decalAssetIds?: string[];
-  } = {};
-
-  if (data.metaData?.carRefId?.trim()) {
-    metaData.carRefId = data.metaData.carRefId.trim();
-  }
-  if (data.metaData?.carAssetRefId?.trim()) {
-    metaData.carAssetRefId = data.metaData.carAssetRefId.trim();
-  }
-  if (data.metaData?.decalAssetIds?.trim()) {
-    metaData.decalAssetIds = data.metaData.decalAssetIds
-      .split(",")
-      .map((id) => id.trim())
-      .filter(Boolean);
-  }
-
   const payload: Record<string, unknown> = {
     source: data.source,
     assetRefId: data.assetRefId.trim(),
@@ -97,8 +75,11 @@ export const toGameDataPayload = (
     payload.expiresAt = expires.toISOString();
   }
 
-  if (Object.keys(metaData).length > 0) {
-    payload.metaData = metaData;
+  if (data.comboItems && data.comboItems.length > 0) {
+    payload.comboItems = data.comboItems.map((item) => ({
+      assetRefId: item.assetRefId.trim(),
+      quantity: item.quantity,
+    }));
   }
 
   if ("isActive" in data && data.isActive !== undefined) {

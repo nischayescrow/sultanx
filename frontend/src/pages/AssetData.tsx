@@ -236,6 +236,10 @@ const AssetData = () => {
       assetId: 0,
       rarity: "",
       description: "",
+      metaData: {
+        carRefId: "",
+        carAssetRefId: "",
+      },
     },
   });
 
@@ -289,6 +293,10 @@ const AssetData = () => {
       assetId: 0,
       rarity: "",
       description: "",
+      metaData: {
+        carRefId: "",
+        carAssetRefId: "",
+      },
     },
   });
 
@@ -321,6 +329,10 @@ const AssetData = () => {
         );
         editAssetSetVal("rarity", doc.rarity ?? "");
         editAssetSetVal("description", doc.description?.en ?? "");
+        editAssetSetVal("metaData", {
+          carRefId: doc.metaData?.carRefId ?? "",
+          carAssetRefId: doc.metaData?.carAssetRefId ?? "",
+        });
         editAssetSetVal("isActive", doc.isActive);
       }
     }
@@ -679,6 +691,46 @@ const AssetData = () => {
             />
           </div>
 
+          <div className="mb-3">
+            <Controller
+              name="metaData.carRefId"
+              control={addAssetControl}
+              render={({ field: { onChange, value, name } }) => (
+                <TextField
+                  type="text"
+                  fullWidth
+                  size="small"
+                  label="Meta: Car Ref Id (optional)"
+                  variant="outlined"
+                  name={name}
+                  value={value ?? ""}
+                  onChange={onChange}
+                  disabled={adding}
+                />
+              )}
+            />
+          </div>
+
+          <div className="mb-3">
+            <Controller
+              name="metaData.carAssetRefId"
+              control={addAssetControl}
+              render={({ field: { onChange, value, name } }) => (
+                <TextField
+                  type="text"
+                  fullWidth
+                  size="small"
+                  label="Meta: Car Asset Ref Id (optional)"
+                  variant="outlined"
+                  name={name}
+                  value={value ?? ""}
+                  onChange={onChange}
+                  disabled={adding}
+                />
+              )}
+            />
+          </div>
+
           <div className="mb-7 flex gap-7">
             <Button
               fullWidth
@@ -944,6 +996,46 @@ const AssetData = () => {
                       data={fetchedDoc ? fetchedDoc.description : null}
                     />
                   </>
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="metaData.carRefId"
+                control={editAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <TextField
+                    type="text"
+                    fullWidth
+                    size="small"
+                    label="Meta: Car Ref Id (optional)"
+                    variant="outlined"
+                    name={name}
+                    value={value ?? ""}
+                    onChange={onChange}
+                    disabled={adding}
+                  />
+                )}
+              />
+            </div>
+
+            <div className="mb-3">
+              <Controller
+                name="metaData.carAssetRefId"
+                control={editAssetControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <TextField
+                    type="text"
+                    fullWidth
+                    size="small"
+                    label="Meta: Car Asset Ref Id (optional)"
+                    variant="outlined"
+                    name={name}
+                    value={value ?? ""}
+                    onChange={onChange}
+                    disabled={adding}
+                  />
                 )}
               />
             </div>

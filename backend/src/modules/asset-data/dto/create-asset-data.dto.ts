@@ -4,16 +4,28 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
+  IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import {
   AssetRarity,
   AssetType,
   CurrencyType,
 } from '../schemas/assetData.schema';
+
+export class AssetMetaDataDto {
+  @IsOptional()
+  @IsMongoId()
+  carRefId?: string;
+
+  @IsOptional()
+  @IsMongoId()
+  carAssetRefId?: string;
+}
 
 export class CreateAssetDataDto {
   @IsString()
@@ -40,6 +52,11 @@ export class CreateAssetDataDto {
   @IsOptional()
   @IsEnum(AssetRarity)
   rarity?: AssetRarity;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AssetMetaDataDto)
+  metaData?: AssetMetaDataDto;
 
   @IsOptional()
   @IsBoolean()

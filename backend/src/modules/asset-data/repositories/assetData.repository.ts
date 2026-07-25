@@ -113,11 +113,21 @@ export class AssetDataRepository {
       const update: Record<string, unknown> = {
         $set: removeUndefined(data),
       };
+      const unset: Record<string, 1> = {};
+
       if (
         data.assetType !== undefined &&
         data.assetType !== AssetType.CURRENCY
       ) {
-        update.$unset = { currencyType: 1 };
+        unset.currencyType = 1;
+      }
+
+      if ('metaData' in data && data.metaData === undefined) {
+        unset.metaData = 1;
+      }
+
+      if (Object.keys(unset).length > 0) {
+        update.$unset = unset;
       }
 
       const asset = await this.assetDataModel
@@ -144,6 +154,15 @@ export class AssetDataRepository {
     if (!asset) throwNotFoundException('Asset data not found!', id);
 
     return asset;
+  }
+
+  async existsByCarRefId(carRefId: string): Promise<boolean> {
+    if (!isValidObjectId(carRefId)) return false;
+    return Boolean(
+      await this.assetDataModel.exists({
+        'metaData.carRefId': new Types.ObjectId(carRefId),
+      }),
+    );
   }
 
   private handleDuplicate(error: unknown): void {

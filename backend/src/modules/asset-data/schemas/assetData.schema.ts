@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { LocalizedText } from '../../localization/schema/localizedText.schema';
 
 export enum AssetType {
@@ -44,6 +44,16 @@ export enum AssetRarity {
   EPIC = 'epic',
   LEGENDARY = 'legendary',
   MYTHIC = 'mythic',
+  ROYAL = 'royal',
+}
+
+@Schema({ _id: false })
+export class AssetMetaData {
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Car', default: undefined })
+  carRefId?: Types.ObjectId;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'AssetData', default: undefined })
+  carAssetRefId?: Types.ObjectId;
 }
 
 @Schema({ collection: 'assetData', timestamps: true })
@@ -65,6 +75,9 @@ export class AssetData {
 
   @Prop({ type: String, enum: AssetRarity, default: undefined })
   rarity?: AssetRarity;
+
+  @Prop({ type: AssetMetaData, default: undefined, required: false })
+  metaData?: AssetMetaData;
 
   @Prop({ type: Boolean, default: false })
   isActive: boolean;
