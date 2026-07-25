@@ -25,8 +25,22 @@ export class CreateMissionDto {
   missionId: number;
 
   @IsNotEmpty()
+  @IsNumber()
+  seasonId: number;
+
+  @IsNotEmpty()
   @IsEnum(MissionType)
   type: MissionType;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  week?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(1)
+  day?: number | null;
 
   @IsNotEmpty()
   @IsEnum(MissionTaskType)

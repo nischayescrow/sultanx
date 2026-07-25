@@ -8,6 +8,9 @@ import { Model } from 'mongoose';
 import { Store, StoreDocument } from '../schemas/store.schema';
 import { CreateStoreDto, UpdateStoreDto } from '../dto/store.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
+import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
+import { StoreListItemType } from '../types/store.type';
 
 @Injectable()
 export class StoreRepository {
@@ -42,17 +45,51 @@ export class StoreRepository {
   }
 
   async findActive(
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<Store>[]> {
-    const query = this.storeModel
-      .find({ isActive: true })
-      .sort({ sortOrder: 1, createdAt: 1 });
+    assetType: AssetType,
+    lang: Language = Language.ENGLISH,
+  ): Promise<StoreListItemType[]> {
+    const result = await this.storeModel.aggregate([
+      { $match: { isActive: true } },
+      {
+        $lookup: {
+          from: 'gameData',
+          localField: 'gameDataId',
+          foreignField: '_id',
+          as: 'gameData',
+        },
+      },
+      { $unwind: '$gameData' },
+      {
+        $lookup: {
+          from: 'assetData',
+          localField: 'gameData.assetRefId',
+          foreignField: '_id',
+          as: 'assetData',
+        },
+      },
+      { $unwind: '$assetData' },
+      { $match: { 'assetData.assetType': assetType } },
+      {
+        $project: {
+          _id: 0,
+          id: '$_id',
+          rarity: '$assetData.rarity',
+          assetType: '$assetData.assetType',
+          assetId: '$assetData.assetId',
+          assetName: `$assetData.assetName.${lang}`,
+          description: `$assetData.description.${lang}`,
+          rcPrice: '$rcPrice',
+          rgPrice: '$rgPrice',
+          isFree: '$isFree',
+          isLimited: '$isLimited',
+          discountPercent: '$discountPercent',
+          sortOrder: '$sortOrder',
+        },
+      },
+      { $sort: { sortOrder: 1, createdAt: 1 } },
+    ]);
 
-    if (projection) {
-      query.select(projection);
-    }
-
-    return await query.lean();
+    return result;
   }
 
   async findAll(

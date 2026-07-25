@@ -13,11 +13,9 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { Store } from './schemas/store.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
-import {
-  StoreComboAssetInfo,
-  StoreListItemType,
-} from './types/store.type';
+import { StoreComboAssetInfo, StoreListItemType } from './types/store.type';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 
 @Injectable()
 export class StoreService {
@@ -74,15 +72,18 @@ export class StoreService {
     }
   }
 
-  async findActive(): Promise<{ data: MongoEntity<Store>[] }> {
+  async findActive(
+    assetType: AssetType,
+    lang: Language = Language.ENGLISH,
+  ): Promise<{ data: StoreListItemType[] }> {
     try {
-      const cached = await this.redisService.get('store:list:active');
+      const cached = await this.redisService.get(`store:list:${assetType}`);
       if (cached) {
         return { data: JSON.parse(cached) };
       }
 
-      const docs = await this.storeRepo.findActive();
-      await this.redisService.set('store:list:active', docs);
+      const docs = await this.storeRepo.findActive(assetType, lang);
+      await this.redisService.set(`store:list:${assetType}`, docs);
       return { data: docs };
     } catch (error) {
       console.log(error);
@@ -110,78 +111,13 @@ export class StoreService {
     }
   }
 
-  private async mapStoreWithAssets(
-    store: MongoEntity<Store>,
-    lang: Language,
-  ): Promise<StoreListItemType> {
-    const { gameData, assetData } =
-      await this.gameDataService.getGameAndAssetData(
-        String(store.gameDataId),
-        lang,
-        undefined,
-        undefined,
-        true,
-      );
-
-    let includedAssets: StoreComboAssetInfo[] | undefined;
-
-    if (gameData.comboItems?.length) {
-      includedAssets = await Promise.all(
-        gameData.comboItems.map(async (item) => {
-          if (!item.assetRefId) {
-            throw new BadRequestException(
-              `Store combo item is missing assetRefId`,
-            );
-          }
-
-          const asset = await this.assetDataService.findById(
-            String(item.assetRefId),
-            lang,
-          );
-          return {
-            assetRefId: String(item.assetRefId),
-            quantity: item.quantity,
-            assetName: asset.data.assetName,
-            assetType: asset.data.assetType,
-            assetId: asset.data.assetId,
-            rarity: asset.data.rarity,
-          };
-        }),
-      );
-    }
-
-    return {
-      store,
-      gameData,
-      assetData,
-      includedAssets,
-    };
-  }
-
-  async findByIdWithAssets(
-    id: string,
-    userId?: string,
-  ): Promise<{ data: StoreListItemType }> {
-    try {
-      const lang = await this.resolveLang(userId);
-      const { data: store } = await this.findById(id);
-      const mapped = await this.mapStoreWithAssets(store, lang);
-      return { data: mapped };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   async findActiveWithAssets(
-    userId?: string,
+    userId: string,
+    assetType: AssetType,
   ): Promise<{ data: StoreListItemType[] }> {
     try {
       const lang = await this.resolveLang(userId);
-      const { data: stores } = await this.findActive();
-      const data = await Promise.all(
-        stores.map((store) => this.mapStoreWithAssets(store, lang)),
-      );
+      const { data } = await this.findActive(assetType, lang);
       return { data };
     } catch (error) {
       console.log(error);

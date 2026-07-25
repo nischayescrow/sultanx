@@ -1,0 +1,280 @@
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { Test, TestingModule } from '@nestjs/testing';
+import { MissionProgressTransactionService } from './mission-progress-transaction.service';
+import { MissionProgressTransactionRepository } from './repositories/mission-progress-transaction.repository';
+import { MissionProgressService } from '../mission-progress/mission-progress.service';
+import { MissionService } from '../mission/mission.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import {
+  MissionProgressStatus,
+  MissionType,
+} from '../mission/types/mission.type';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+
+describe('MissionProgressTransactionService', () => {
+  let service: MissionProgressTransactionService;
+
+  const mockTrxnRepo = {
+    findById: jest.fn(),
+    findByUserId: jest.fn(),
+    findByUserSeasonMission: jest.fn(),
+    findAll: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    markClaimed: jest.fn(),
+    delete: jest.fn(),
+  };
+
+  const mockProgressService = {
+    findByUserAndSeason: jest.fn(),
+    updateProgressItemStatus: jest.fn(),
+  };
+
+  const mockMissionService = {
+    findBySeasonAndMissionId: jest.fn(),
+  };
+
+  const mockGameDataService = {
+    getGameAndAssetFullDoc: jest.fn(),
+  };
+
+  const mockGameDataTrxnService = {
+    create: jest.fn(),
+  };
+
+  const userId = '507f1f77bcf86cd799439011';
+  const progressId = '507f1f77bcf86cd799439012';
+  const rewardId = '507f1f77bcf86cd799439013';
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        MissionProgressTransactionService,
+        {
+          provide: MissionProgressTransactionRepository,
+          useValue: mockTrxnRepo,
+        },
+        {
+          provide: MissionProgressService,
+          useValue: mockProgressService,
+        },
+        { provide: MissionService, useValue: mockMissionService },
+        { provide: GameDataService, useValue: mockGameDataService },
+        { provide: GameDataTrxnService, useValue: mockGameDataTrxnService },
+      ],
+    }).compile();
+
+    service = module.get(MissionProgressTransactionService);
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('completeMission', () => {
+    it('throws when progress item missing', async () => {
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
+        data: { _id: progressId, progress: [] },
+      });
+
+      await expect(
+        service.completeMission({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+
+    it('throws when mission already completed', async () => {
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
+        data: {
+          _id: progressId,
+          progress: [
+            {
+              missionId: 101,
+              type: MissionType.DAILY,
+              status: MissionProgressStatus.COMPLETED,
+            },
+          ],
+        },
+      });
+
+      await expect(
+        service.completeMission({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('creates ledger and marks progress COMPLETED', async () => {
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
+        data: {
+          _id: progressId,
+          progress: [
+            {
+              missionId: 101,
+              type: MissionType.DAILY,
+              status: MissionProgressStatus.ACTIVE,
+            },
+          ],
+        },
+      });
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce(null);
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId },
+      });
+      mockTrxnRepo.create.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+      });
+      mockProgressService.updateProgressItemStatus.mockResolvedValueOnce({
+        _id: progressId,
+      });
+
+      const result = await service.completeMission({
+        userId,
+        seasonId: 1,
+        missionId: 101,
+      });
+
+      expect(result.message).toContain('completed');
+      expect(mockTrxnRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          seasonId: 1,
+          missionId: 101,
+          rewardId,
+          status: MissionProgressStatus.COMPLETED,
+        }),
+      );
+      expect(mockProgressService.updateProgressItemStatus).toHaveBeenCalledWith(
+        progressId,
+        101,
+        { status: MissionProgressStatus.COMPLETED },
+      );
+    });
+  });
+
+  describe('claimReward', () => {
+    const completedProgress = {
+      data: {
+        _id: progressId,
+        progress: [
+          {
+            missionId: 101,
+            type: MissionType.DAILY,
+            status: MissionProgressStatus.COMPLETED,
+          },
+        ],
+      },
+    };
+
+    it('rejects when not completed', async () => {
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
+        data: {
+          _id: progressId,
+          progress: [
+            {
+              missionId: 101,
+              type: MissionType.DAILY,
+              status: MissionProgressStatus.ACTIVE,
+            },
+          ],
+        },
+      });
+
+      await expect(
+        service.claimReward({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects when ledger missing', async () => {
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce(
+        completedProgress,
+      );
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce(null);
+
+      await expect(
+        service.claimReward({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('grants reward and marks CLAIMED with gameDataTrnxId', async () => {
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce(
+        completedProgress,
+      );
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+      });
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId },
+      });
+      mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
+        assetData: {
+          assetName: { en: 'Coins' },
+          assetType: AssetType.CURRENCY,
+          assetId: 1,
+          description: null,
+        },
+        gameData: {
+          quantity: 100,
+          isConsumable: true,
+          isTradable: false,
+          expiresAt: undefined,
+        },
+      });
+      mockGameDataTrxnService.create.mockResolvedValueOnce({
+        id: 'gdt1',
+        _id: 'gdt1',
+      });
+      mockTrxnRepo.markClaimed.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.CLAIMED,
+        gameDataTrnxId: 'gdt1',
+      });
+      mockProgressService.updateProgressItemStatus.mockResolvedValueOnce({
+        _id: progressId,
+      });
+
+      const result = await service.claimReward({
+        userId,
+        seasonId: 1,
+        missionId: 101,
+      });
+
+      expect(result.message).toContain('claimed');
+      expect(result.gameDataTrnxId).toBe('gdt1');
+      expect(mockGameDataTrxnService.create).toHaveBeenCalled();
+      expect(mockTrxnRepo.markClaimed).toHaveBeenCalledWith(
+        't1',
+        'gdt1',
+        expect.any(Date),
+      );
+      expect(mockProgressService.updateProgressItemStatus).toHaveBeenCalledWith(
+        progressId,
+        101,
+        expect.objectContaining({
+          status: MissionProgressStatus.CLAIMED,
+          gameDataTrnxId: 'gdt1',
+        }),
+      );
+    });
+
+    it('rejects double claim', async () => {
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
+        data: {
+          _id: progressId,
+          progress: [
+            {
+              missionId: 101,
+              type: MissionType.DAILY,
+              status: MissionProgressStatus.CLAIMED,
+            },
+          ],
+        },
+      });
+
+      await expect(
+        service.claimReward({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+  });
+});
