@@ -2,7 +2,6 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
-import { Car, CarDocument, CarStatus } from '../../car/schemas/car.schema';
 import { MongoEntity, MongoProjection } from '../../../types/common.type';
 import { removeUndefined } from '../../../utils/helperFunctions';
 import { GameData, GameDataDocument } from '../schemas/gameData.schema';
@@ -18,8 +17,6 @@ export class GameDataRepository {
   constructor(
     @InjectModel(GameData.name)
     private readonly gameDataModel: Model<GameDataDocument>,
-    @InjectModel(Car.name)
-    private readonly carModel: Model<CarDocument>,
   ) {}
 
   async findById(
@@ -103,12 +100,18 @@ export class GameDataRepository {
     id: string,
     data: Partial<GameDataPayload>,
   ): Promise<MongoEntity<GameData>> {
+    const update: Record<string, unknown> = {
+      $set: removeUndefined(data),
+    };
+
+    if ('comboItems' in data && data.comboItems === undefined) {
+      update.$unset = { comboItems: 1 };
+    }
+
     const gameData = await this.gameDataModel
-      .findByIdAndUpdate(
-        id,
-        { $set: removeUndefined(data) },
-        { returnDocument: 'after' },
-      )
+      .findByIdAndUpdate(id, update, {
+        returnDocument: 'after',
+      })
       .lean();
 
     if (!gameData) throwNotFoundException('Game data not found!', id);
@@ -126,13 +129,6 @@ export class GameDataRepository {
     return gameData;
   }
 
-  async carExists(id: string): Promise<boolean> {
-    if (!isValidObjectId(id)) return false;
-    return Boolean(
-      await this.carModel.exists({ _id: id, status: CarStatus.ACTIVE }),
-    );
-  }
-
   async existsByAssetRefId(assetRefId: string): Promise<boolean> {
     if (!isValidObjectId(assetRefId)) return false;
     return Boolean(
@@ -148,15 +144,6 @@ export class GameDataRepository {
       await this.gameDataModel.exists({
         assetRefId: new Types.ObjectId(assetRefId),
         isActive: true,
-      }),
-    );
-  }
-
-  async existsByCarRefId(carRefId: string): Promise<boolean> {
-    if (!isValidObjectId(carRefId)) return false;
-    return Boolean(
-      await this.gameDataModel.exists({
-        'metaData.carRefId': new Types.ObjectId(carRefId),
       }),
     );
   }

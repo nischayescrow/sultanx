@@ -1,9 +1,20 @@
+import { Types } from 'mongoose';
 import { LocalizedTextType } from '../../localization/types/localized.type';
 import {
   AssetRarity,
   AssetType,
   CurrencyType,
 } from '../schemas/assetData.schema';
+
+export interface AssetMetaDataPayload {
+  carRefId?: Types.ObjectId;
+  carAssetRefId?: Types.ObjectId;
+}
+
+export interface AssetMetaDataDoc {
+  carRefId?: string;
+  carAssetRefId?: string;
+}
 
 export interface AssetDataPayload {
   assetName: LocalizedTextType;
@@ -12,11 +23,14 @@ export interface AssetDataPayload {
   assetId: number;
   description: LocalizedTextType | null;
   rarity?: AssetRarity;
+  metaData?: AssetMetaDataPayload;
   isActive: boolean;
 }
 
-export interface AssetDataFullDoc extends Omit<AssetDataPayload, 'isActive'> {
+export interface AssetDataFullDoc
+  extends Omit<AssetDataPayload, 'isActive' | 'metaData'> {
   id: string;
+  metaData?: AssetMetaDataDoc;
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;

@@ -1,6 +1,8 @@
 import { Type } from 'class-transformer';
 import { PartialType } from '@nestjs/mapped-types';
 import {
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
@@ -11,7 +13,16 @@ import {
   ValidateNested,
 } from 'class-validator';
 import { GameDataSource } from '../schemas/gameData.schema';
-import { GameMetaDataDto } from './game-meta-data.dto';
+
+export class GameDataComboItemDto {
+  @IsMongoId()
+  assetRefId: string;
+
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  quantity: number;
+}
 
 export class CreateGameDataDto {
   @Type(() => Number)
@@ -39,9 +50,11 @@ export class CreateGameDataDto {
   expiresAt?: string;
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => GameMetaDataDto)
-  metaData?: GameMetaDataDto;
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => GameDataComboItemDto)
+  comboItems?: GameDataComboItemDto[];
 
   @IsOptional()
   @IsBoolean()

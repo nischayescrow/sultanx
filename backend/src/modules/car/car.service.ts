@@ -7,7 +7,6 @@ import {
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { Language } from '@/types/common.type';
 import { AssetDataService } from '../asset-data/asset-data.service';
-import { GameDataService } from '../game-data/game-data.service';
 import { AssetType } from '../asset-data/schemas/assetData.schema';
 import { LocalizationService } from '../localization/localization.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
@@ -29,8 +28,6 @@ export class CarService {
     private readonly carRepo: CarRepository,
     @Inject(forwardRef(() => AssetDataService))
     private readonly assetDataService: AssetDataService,
-    @Inject(forwardRef(() => GameDataService))
-    private readonly gameDataService: GameDataService,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
   ) {}
@@ -128,10 +125,10 @@ export class CarService {
       AssetType.CAR_MODEL,
       current.assetId,
     );
-    const hasLinkedGameData =
-      await this.gameDataService.isLinkedByCarRefId(carId);
+    const hasLinkedMeta =
+      await this.assetDataService.isLinkedByCarRefId(carId);
 
-    if (hasLinkedAsset || hasLinkedGameData) {
+    if (hasLinkedAsset || hasLinkedMeta) {
       throw new BadRequestException(
         'Asset data is linked to this car. Delete the linked asset data first, then delete the car.',
       );

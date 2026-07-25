@@ -4,6 +4,7 @@ import type {
   AddAssetDataSchemaType,
   EditAssetDataSchemaType,
 } from "../schemas/asset-data.schema";
+import { toAssetDataPayload } from "../schemas/asset-data.schema";
 
 export const fetchAllAssetData = async (limit: number, page: number) => {
   try {
@@ -57,7 +58,10 @@ export const fetchAssetDataById = async (id: string) => {
 
 export const addAssetData = async (data: AddAssetDataSchemaType) => {
   try {
-    const addRes = await api.post(`/admin/asset-data/create`, data);
+    const addRes = await api.post(
+      `/admin/asset-data/create`,
+      toAssetDataPayload(data),
+    );
 
     return addRes;
   } catch (error: any) {
@@ -74,7 +78,10 @@ export const editAssetData = async (
   data: EditAssetDataSchemaType,
 ) => {
   try {
-    const editRes = await api.patch(`/admin/asset-data/update/${id}`, data);
+    const editRes = await api.patch(
+      `/admin/asset-data/update/${id}`,
+      toAssetDataPayload(data),
+    );
 
     return editRes;
   } catch (error: any) {

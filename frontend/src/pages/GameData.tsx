@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import BlockLoader from "../components/common/loader/BlockLoader";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
-import { Controller, useForm, useWatch } from "react-hook-form";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
@@ -48,10 +48,48 @@ const formatSource = (source: number) => {
   return match?.label ?? "-";
 };
 
-const emptyMetaData = {
-  carRefId: "",
-  carAssetRefId: "",
-  decalAssetIds: "",
+const resolveAssetName = async (assetRefId?: string) => {
+  if (!assetRefId?.trim()) return null;
+
+  const res = await fetchAssetDataById(assetRefId.trim());
+  if (!res?.data?.data) return null;
+
+  const name = res.data.data.assetName;
+  return typeof name === "string" ? name : (name?.en ?? null);
+};
+
+const AssetRefNamePreview = ({ assetRefId }: { assetRefId?: string }) => {
+  const [preview, setPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const loadPreview = async () => {
+      if (!assetRefId?.trim()) {
+        setPreview(null);
+        return;
+      }
+
+      try {
+        const name = await resolveAssetName(assetRefId);
+        if (!cancelled) setPreview(name);
+      } catch {
+        if (!cancelled) setPreview(null);
+      }
+    };
+
+    loadPreview();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [assetRefId]);
+
+  if (!preview) return null;
+
+  return (
+    <p className="text-xs text-slate-600 mt-1 mb-1">Asset: {preview}</p>
+  );
 };
 
 const GameData = () => {
@@ -269,8 +307,17 @@ const GameData = () => {
       isConsumable: false,
       isTradable: false,
       expiresAt: null,
-      metaData: emptyMetaData,
+      comboItems: [],
     },
+  });
+
+  const {
+    fields: addComboFields,
+    append: addComboAppend,
+    remove: addComboRemove,
+  } = useFieldArray({
+    control: addControl,
+    name: "comboItems",
   });
 
   const addAssetRefId = useWatch({ control: addControl, name: "assetRefId" });
@@ -344,9 +391,19 @@ const GameData = () => {
       isConsumable: false,
       isTradable: false,
       expiresAt: null,
-      metaData: emptyMetaData,
+      comboItems: [],
       isActive: false,
     },
+  });
+
+  const {
+    fields: editComboFields,
+    append: editComboAppend,
+    remove: editComboRemove,
+    replace: editComboReplace,
+  } = useFieldArray({
+    control: editControl,
+    name: "comboItems",
   });
 
   const editAssetRefId = useWatch({ control: editControl, name: "assetRefId" });
@@ -395,11 +452,12 @@ const GameData = () => {
             doc.expiresAt ? new Date(doc.expiresAt) : null,
           );
           editSetVal("isActive", doc.isActive);
-          editSetVal("metaData", {
-            carRefId: doc.metaData?.carRefId ?? "",
-            carAssetRefId: doc.metaData?.carAssetRefId ?? "",
-            decalAssetIds: doc.metaData?.decalAssetIds?.join(", ") ?? "",
-          });
+          editComboReplace(
+            (doc.comboItems ?? []).map((item) => ({
+              assetRefId: item.assetRefId,
+              quantity: item.quantity,
+            })),
+          );
         }
       }
     } catch (error: any) {
@@ -748,63 +806,79 @@ const GameData = () => {
           </div>
 
           <div className="mb-3">
-            <Controller
-              name="metaData.carRefId"
-              control={addControl}
-              render={({ field: { onChange, value, name } }) => (
-                <TextField
-                  type="text"
-                  fullWidth
-                  size="small"
-                  label="Meta: Car Ref Id (optional)"
-                  variant="outlined"
-                  name={name}
-                  value={value ?? ""}
-                  onChange={onChange}
-                  disabled={adding}
-                />
-              )}
-            />
-          </div>
-
-          <div className="mb-3">
-            <Controller
-              name="metaData.carAssetRefId"
-              control={addControl}
-              render={({ field: { onChange, value, name } }) => (
-                <TextField
-                  type="text"
-                  fullWidth
-                  size="small"
-                  label="Meta: Car Asset Ref Id (optional)"
-                  variant="outlined"
-                  name={name}
-                  value={value ?? ""}
-                  onChange={onChange}
-                  disabled={adding}
-                />
-              )}
-            />
-          </div>
-
-          <div className="mb-3">
-            <Controller
-              name="metaData.decalAssetIds"
-              control={addControl}
-              render={({ field: { onChange, value, name } }) => (
-                <TextField
-                  type="text"
-                  fullWidth
-                  size="small"
-                  label="Meta: Decal Asset Ids (comma-separated)"
-                  variant="outlined"
-                  name={name}
-                  value={value ?? ""}
-                  onChange={onChange}
-                  disabled={adding}
-                />
-              )}
-            />
+            <div className="flex items-center justify-between mb-2">
+              <p className="font-semibold text-sm">Combo Items (optional)</p>
+              <Button
+                type="button"
+                size="small"
+                variant="outlined"
+                disabled={adding}
+                onClick={() =>
+                  addComboAppend({ assetRefId: "", quantity: 1 })
+                }
+              >
+                Add Item
+              </Button>
+            </div>
+            {addComboFields.map((field, index) => (
+              <div key={field.id} className="mb-3">
+                <div className="flex gap-2 items-start">
+                  <Controller
+                    name={`comboItems.${index}.assetRefId`}
+                    control={addControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <div className="flex-1">
+                        <TextField
+                          type="text"
+                          fullWidth
+                          size="small"
+                          label="Asset Ref Id"
+                          variant="outlined"
+                          name={name}
+                          value={value ?? ""}
+                          onChange={onChange}
+                          disabled={adding}
+                          error={Boolean(
+                            addError.comboItems?.[index]?.assetRefId,
+                          )}
+                          helperText={
+                            addError.comboItems?.[index]?.assetRefId?.message ||
+                            ""
+                          }
+                        />
+                        <AssetRefNamePreview assetRefId={value} />
+                      </div>
+                    )}
+                  />
+                  <Controller
+                    name={`comboItems.${index}.quantity`}
+                    control={addControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <TextField
+                        type="number"
+                        size="small"
+                        label="Qty"
+                        variant="outlined"
+                        name={name}
+                        value={value ?? 1}
+                        onChange={onChange}
+                        disabled={adding}
+                        sx={{ width: 100 }}
+                        error={Boolean(addError.comboItems?.[index]?.quantity)}
+                      />
+                    )}
+                  />
+                  <Button
+                    type="button"
+                    color="error"
+                    disabled={adding}
+                    onClick={() => addComboRemove(index)}
+                  >
+                    Remove
+                  </Button>
+                </div>
+              </div>
+            ))}
           </div>
 
           <div className="mb-3 flex gap-7">
@@ -1040,70 +1114,81 @@ const GameData = () => {
             </div>
 
             <div className="mb-3">
-              <Controller
-                name="metaData.carRefId"
-                control={editControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="text"
-                      fullWidth
-                      size="small"
-                      label="Meta: Car Ref Id (optional)"
-                      variant="outlined"
-                      name={name}
-                      value={value ?? ""}
-                      onChange={onChange}
-                      disabled={adding}
+              <div className="flex items-center justify-between mb-2">
+                <p className="font-semibold text-sm">Combo Items (optional)</p>
+                <Button
+                  type="button"
+                  size="small"
+                  variant="outlined"
+                  disabled={adding}
+                  onClick={() =>
+                    editComboAppend({ assetRefId: "", quantity: 1 })
+                  }
+                >
+                  Add Item
+                </Button>
+              </div>
+              {editComboFields.map((field, index) => (
+                <div key={field.id} className="mb-3">
+                  <div className="flex gap-2 items-start">
+                    <Controller
+                      name={`comboItems.${index}.assetRefId`}
+                      control={editControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <div className="flex-1">
+                          <TextField
+                            type="text"
+                            fullWidth
+                            size="small"
+                            label="Asset Ref Id"
+                            variant="outlined"
+                            name={name}
+                            value={value ?? ""}
+                            onChange={onChange}
+                            disabled={adding}
+                            error={Boolean(
+                              editError.comboItems?.[index]?.assetRefId,
+                            )}
+                            helperText={
+                              editError.comboItems?.[index]?.assetRefId
+                                ?.message || ""
+                            }
+                          />
+                          <AssetRefNamePreview assetRefId={value} />
+                        </div>
+                      )}
                     />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editError.metaData?.carRefId
-                        ? editError.metaData?.carRefId.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            <div className="mb-3">
-              <Controller
-                name="metaData.carAssetRefId"
-                control={editControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <TextField
-                    type="text"
-                    fullWidth
-                    size="small"
-                    label="Meta: Car Asset Ref Id (optional)"
-                    variant="outlined"
-                    name={name}
-                    value={value ?? ""}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                )}
-              />
-            </div>
-
-            <div className="mb-3">
-              <Controller
-                name="metaData.decalAssetIds"
-                control={editControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <TextField
-                    type="text"
-                    fullWidth
-                    size="small"
-                    label="Meta: Decal Asset Ids (comma-separated)"
-                    variant="outlined"
-                    name={name}
-                    value={value ?? ""}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                )}
-              />
+                    <Controller
+                      name={`comboItems.${index}.quantity`}
+                      control={editControl}
+                      render={({ field: { onChange, value, name } }) => (
+                        <TextField
+                          type="number"
+                          size="small"
+                          label="Qty"
+                          variant="outlined"
+                          name={name}
+                          value={value ?? 1}
+                          onChange={onChange}
+                          disabled={adding}
+                          sx={{ width: 100 }}
+                          error={Boolean(
+                            editError.comboItems?.[index]?.quantity,
+                          )}
+                        />
+                      )}
+                    />
+                    <Button
+                      type="button"
+                      color="error"
+                      disabled={adding}
+                      onClick={() => editComboRemove(index)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                </div>
+              ))}
             </div>
 
             <div className="mb-7 flex gap-7">

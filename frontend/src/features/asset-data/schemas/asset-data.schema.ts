@@ -37,6 +37,7 @@ export const AssetRarity = [
   "epic",
   "legendary",
   "mythic",
+  "royal",
 ] as const;
 
 export const CurrencyType = {
@@ -74,6 +75,13 @@ const currencyTypeSchema = z.coerce
     },
   );
 
+const metaDataSchema = z
+  .object({
+    carRefId: z.string().trim().optional().or(z.literal("")),
+    carAssetRefId: z.string().trim().optional().or(z.literal("")),
+  })
+  .optional();
+
 const validateCurrencyType = (
   data: { assetType: string; currencyType?: number },
   ctx: z.RefinementCtx,
@@ -94,25 +102,27 @@ const validateCurrencyType = (
   }
 };
 
+const raritySchema = z
+  .string()
+  .trim()
+  .transform((val) => val || undefined)
+  .refine(
+    (val) => !val || AssetRarity.includes(val as (typeof AssetRarity)[number]),
+    {
+      message: "Invalid asset rarity!",
+    },
+  )
+  .optional();
+
 export const AddAssetDataSchema = z
   .object({
     assetName: z.string().trim().min(1, "Asset name is required!"),
     assetType: assetTypeSchema,
     assetId: assetIdSchema,
     currencyType: currencyTypeSchema.optional(),
-    rarity: z
-      .string()
-      .trim()
-      .transform((val) => val || undefined)
-      .refine(
-        (val) =>
-          !val || AssetRarity.includes(val as (typeof AssetRarity)[number]),
-        {
-          message: "Invalid asset rarity!",
-        },
-      )
-      .optional(),
+    rarity: raritySchema,
     description: z.string().trim().optional(),
+    metaData: metaDataSchema,
   })
   .superRefine(validateCurrencyType);
 
@@ -124,19 +134,9 @@ export const EditAssetDataSchema = z
     assetType: assetTypeSchema.optional(),
     assetId: assetIdSchema.optional(),
     currencyType: currencyTypeSchema.optional(),
-    rarity: z
-      .string()
-      .trim()
-      .transform((val) => val || undefined)
-      .refine(
-        (val) =>
-          !val || AssetRarity.includes(val as (typeof AssetRarity)[number]),
-        {
-          message: "Invalid asset rarity!",
-        },
-      )
-      .optional(),
+    rarity: raritySchema,
     description: z.string().trim().optional(),
+    metaData: metaDataSchema,
     isActive: z.boolean().optional(),
   })
   .superRefine((data, ctx) =>
@@ -147,3 +147,23 @@ export const EditAssetDataSchema = z
   );
 
 export type EditAssetDataSchemaType = z.infer<typeof EditAssetDataSchema>;
+
+export const toAssetDataPayload = (
+  data: AddAssetDataSchemaType | EditAssetDataSchemaType,
+) => {
+  const payload: Record<string, unknown> = { ...data };
+
+  if (data.metaData) {
+    const metaData: { carRefId?: string; carAssetRefId?: string } = {};
+    if (data.metaData.carRefId?.trim()) {
+      metaData.carRefId = data.metaData.carRefId.trim();
+    }
+    if (data.metaData.carAssetRefId?.trim()) {
+      metaData.carAssetRefId = data.metaData.carAssetRefId.trim();
+    }
+    payload.metaData =
+      Object.keys(metaData).length > 0 ? metaData : {};
+  }
+
+  return payload;
+};

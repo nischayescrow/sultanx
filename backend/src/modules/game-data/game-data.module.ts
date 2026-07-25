@@ -2,7 +2,6 @@ import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AchievementModule } from '../achievement/achievement.module';
 import { AssetDataModule } from '../asset-data/asset-data.module';
-import { Car, CarSchema } from '../car/schemas/car.schema';
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 import { PlayerRankModule } from '../player-rank/player-rank.module';
@@ -17,7 +16,6 @@ import { GameData, GameDataSchema } from './schemas/gameData.schema';
   imports: [
     MongooseModule.forFeature([
       { name: GameData.name, schema: GameDataSchema },
-      { name: Car.name, schema: CarSchema },
     ]),
     forwardRef(() => AssetDataModule),
     forwardRef(() => AchievementModule),

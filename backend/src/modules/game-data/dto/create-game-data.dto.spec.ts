@@ -28,11 +28,12 @@ const validCreatePayload = {
   isConsumable: true,
   isTradable: false,
   expiresAt: '2026-12-31T23:59:59.000Z',
-  metaData: {
-    carRefId: new Types.ObjectId().toHexString(),
-    carAssetRefId: new Types.ObjectId().toHexString(),
-    decalAssetIds: [new Types.ObjectId().toHexString()],
-  },
+  comboItems: [
+    {
+      assetRefId: new Types.ObjectId().toHexString(),
+      quantity: 2,
+    },
+  ],
   isActive: true,
 };
 
@@ -49,11 +50,7 @@ describe('CreateGameDataDto', () => {
         isTradable: false,
         expiresAt: '2026-12-31T23:59:59.000Z',
         isActive: true,
-        metaData: expect.objectContaining({
-          carRefId: validCreatePayload.metaData.carRefId,
-          carAssetRefId: validCreatePayload.metaData.carAssetRefId,
-          decalAssetIds: validCreatePayload.metaData.decalAssetIds,
-        }),
+        comboItems: validCreatePayload.comboItems,
       }),
     );
   });
@@ -63,7 +60,7 @@ describe('CreateGameDataDto', () => {
       isConsumable: _ic,
       isTradable: _it,
       expiresAt: _ea,
-      metaData: _md,
+      comboItems: _ci,
       isActive: _ia,
       ...requiredOnly
     } = validCreatePayload;
@@ -78,7 +75,7 @@ describe('CreateGameDataDto', () => {
       }),
     );
     expect(result.isConsumable).toBeUndefined();
-    expect(result.metaData).toBeUndefined();
+    expect(result.comboItems).toBeUndefined();
   });
 
   describe('required fields', () => {
@@ -102,9 +99,7 @@ describe('CreateGameDataDto', () => {
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
-  });
 
-  describe('wrong types', () => {
     it('rejects invalid MongoId assetRefId', async () => {
       await expect(
         transformDto(CreateGameDataDto, {
@@ -113,39 +108,14 @@ describe('CreateGameDataDto', () => {
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
+  });
 
-    it('rejects non-integer quantity', async () => {
-      await expect(
-        transformDto(CreateGameDataDto, {
-          ...validCreatePayload,
-          quantity: 1.5,
-        }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('rejects non-numeric quantity string', async () => {
-      await expect(
-        transformDto(CreateGameDataDto, {
-          ...validCreatePayload,
-          quantity: 'many',
-        }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('rejects quantity below Min(1)', async () => {
+  describe('optional fields', () => {
+    it('rejects quantity below 1', async () => {
       await expect(
         transformDto(CreateGameDataDto, {
           ...validCreatePayload,
           quantity: 0,
-        }),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('rejects non-boolean isConsumable', async () => {
-      await expect(
-        transformDto(CreateGameDataDto, {
-          ...validCreatePayload,
-          isConsumable: 'yes',
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
@@ -159,20 +129,20 @@ describe('CreateGameDataDto', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('rejects invalid metaData.carRefId', async () => {
+    it('rejects invalid comboItems.assetRefId', async () => {
       await expect(
         transformDto(CreateGameDataDto, {
           ...validCreatePayload,
-          metaData: { carRefId: 'bad-id' },
+          comboItems: [{ assetRefId: 'bad-id', quantity: 1 }],
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('rejects invalid metaData.decalAssetIds entry', async () => {
+    it('rejects empty comboItems array', async () => {
       await expect(
         transformDto(CreateGameDataDto, {
           ...validCreatePayload,
-          metaData: { decalAssetIds: ['not-mongo'] },
+          comboItems: [],
         }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });

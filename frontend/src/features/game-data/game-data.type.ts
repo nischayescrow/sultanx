@@ -9,10 +9,9 @@ export const GameDataSource = {
 export type GameDataSourceValue =
   (typeof GameDataSource)[keyof typeof GameDataSource];
 
-export interface GameMetaData {
-  carRefId?: string;
-  carAssetRefId?: string;
-  decalAssetIds?: string[];
+export interface GameDataComboItem {
+  assetRefId: string;
+  quantity: number;
 }
 
 export interface GameDataDoc {
@@ -25,7 +24,8 @@ export interface GameDataDoc {
   isConsumable: boolean;
   isTradable: boolean;
   expiresAt: Date | string | null;
-  metaData: GameMetaData;
+  metaData: Record<string, never>;
+  comboItems?: GameDataComboItem[];
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;
@@ -40,7 +40,8 @@ export interface GameDataFullDoc {
   isConsumable: boolean;
   isTradable: boolean;
   expiresAt: Date | string | null;
-  metaData: GameMetaData;
+  metaData: Record<string, never>;
+  comboItems?: GameDataComboItem[];
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;
