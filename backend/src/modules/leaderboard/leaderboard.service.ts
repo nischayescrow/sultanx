@@ -17,6 +17,7 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class LeaderboardService {
@@ -104,6 +105,7 @@ export class LeaderboardService {
         undefined,
         true,
         userId,
+        Language.ENGLISH,
         { _id: 1 },
       );
 

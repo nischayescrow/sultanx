@@ -16,16 +16,21 @@ export class AchievementService implements OnModuleInit {
   ) {}
 
   async onModuleInit() {
-    // Load all achievements with asset data into redis for 4 hr
-    const data = await this.findAll();
-    await Promise.all(
-      data.data.map(async (doc) =>
-        Promise.all([
-          this.findByIdWithAssetData(doc._id.toString(), Language.ENGLISH),
-          this.findByIdWithAssetData(doc._id.toString(), Language.ARABIC),
-        ]),
-      ),
-    );
+    try {
+      // Load all achievements with asset data into redis for 4 hr
+      const data = await this.findAll();
+      await Promise.all(
+        data.data.map(async (doc) =>
+          Promise.all([
+            this.findByIdWithAssetData(doc._id.toString(), Language.ENGLISH),
+            this.findByIdWithAssetData(doc._id.toString(), Language.ARABIC),
+          ]),
+        ),
+      );
+    } catch (error) {
+      console.log(error);
+      process.exit(1);
+    }
   }
 
   async findById(

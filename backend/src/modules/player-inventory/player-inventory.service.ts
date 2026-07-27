@@ -71,6 +71,49 @@ export class PlayerInventoryService implements OnModuleInit {
     await this.createDeafultInvPayload(false);
   }
 
+  private toCacheDoc(doc: any) {
+    if (!doc) return doc;
+    if (typeof doc.toObject === 'function') {
+      return doc.toObject({ depopulate: true });
+    }
+    return doc;
+  }
+
+  private async invalidateDerivedInventoryCaches(userId: string) {
+    await Promise.all([
+      this.redisService.delPattern(
+        `playerInventoryData:user:full:${userId}:*`,
+      ),
+      this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
+      this.redisService.delPattern(
+        `playerInventoryData:equipped:user:${userId}:lang:*`,
+      ),
+    ]);
+  }
+
+  private async writeThroughCanonicalInventory(doc: any) {
+    const cacheDoc = this.toCacheDoc(doc);
+    const id = String(cacheDoc._id);
+    const userId = String(cacheDoc.userId);
+
+    await Promise.all([
+      this.redisService.set(`playerInventoryData:${id}`, cacheDoc),
+      this.redisService.set(
+        `playerInventoryData:user:mongo:${userId}`,
+        cacheDoc,
+      ),
+      this.invalidateDerivedInventoryCaches(userId),
+    ]);
+  }
+
+  private async deleteInventoryCaches(id: string, userId: string) {
+    await Promise.all([
+      this.redisService.del(`playerInventoryData:${id}`),
+      this.redisService.del(`playerInventoryData:user:mongo:${userId}`),
+      this.invalidateDerivedInventoryCaches(userId),
+    ]);
+  }
+
   //CRUD apis
   async findById(
     id: string,
@@ -450,19 +493,8 @@ export class PlayerInventoryService implements OnModuleInit {
         );
       }
 
-      //clear data in redis
-      await Promise.all([
-        this.redisService.del(`playerInventoryData:${id}`),
-        this.redisService.del(
-          `playerInventoryData:user:mongo:${findInvetory.userId}`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:full:${findInvetory.userId}:*`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${findInvetory.userId}:*`,
-        ),
-      ]);
+      // Write-through canonical inventory docs; invalidate localized/derived views
+      await this.writeThroughCanonicalInventory(updated);
 
       return updated;
     } catch (error) {
@@ -514,25 +546,14 @@ export class PlayerInventoryService implements OnModuleInit {
         ),
       );
 
-      await Promise.all([
-        this.playerInvetoryRepo.update(
-          String(findInvetory._id),
-          updatePlayerInventoryDto,
-        ),
-        this.redisService.del(`playerInventoryData:${findInvetory._id}`),
-        this.redisService.del(
-          `playerInventoryData:user:mongo:${findInvetory.userId}`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:full:${findInvetory.userId}:*`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${findInvetory.userId}:*`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:equipped:user:${user_id}:lang:*`,
-        ),
-      ]);
+      const updated = await this.playerInvetoryRepo.update(
+        String(findInvetory._id),
+        updatePlayerInventoryDto,
+      );
+
+      if (updated) {
+        await this.writeThroughCanonicalInventory(updated);
+      }
 
       return {
         message: 'Inventory updated successfully',
@@ -547,22 +568,11 @@ export class PlayerInventoryService implements OnModuleInit {
     try {
       const findInvetory = await this.findById(id, { _id: 1, userId: 1 });
 
-      await Promise.all([
-        this.playerInvetoryRepo.delete(id),
-        this.redisService.del(`playerInventoryData:${findInvetory._id}`),
-        this.redisService.del(
-          `playerInventoryData:user:mongo:${findInvetory.userId}`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:full:${findInvetory.userId}:*`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${findInvetory.userId}:*`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:equipped:user:${findInvetory.userId}:lang:*`,
-        ),
-      ]);
+      await this.playerInvetoryRepo.delete(id);
+      await this.deleteInventoryCaches(
+        String(findInvetory._id),
+        String(findInvetory.userId),
+      );
 
       return {
         message: 'Player inventory deleted successfully',
@@ -575,7 +585,25 @@ export class PlayerInventoryService implements OnModuleInit {
 
   async deleteByUserId(user_id: string) {
     try {
+      let inventoryId: string | undefined;
+      try {
+        const existing = await this.playerInvetoryRepo.findByUserId(user_id, {
+          _id: 1,
+        });
+        inventoryId = String(existing._id);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        }
+      }
+
       await this.playerInvetoryRepo.deleteByUserId(user_id);
+
+      if (inventoryId) {
+        await this.deleteInventoryCaches(inventoryId, user_id);
+      } else {
+        await this.invalidateDerivedInventoryCaches(user_id);
+      }
 
       return { status: true };
     } catch (error) {
@@ -732,6 +760,8 @@ export class PlayerInventoryService implements OnModuleInit {
           { userId },
         ),
       ]);
+
+      await this.writeThroughCanonicalInventory(createdInventory);
 
       return createdInventory;
     } catch (error) {

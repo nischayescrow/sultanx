@@ -1,6 +1,50 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
-import { MissionProgressStatus } from '../../mission/types/mission.type';
+import {
+  MissionProgressStatus,
+  MissionType,
+} from '../../mission/types/mission.type';
+
+@Schema({ _id: false })
+export class MissionProgressItem {
+  /** Catalog missionId (numeric). */
+  @Prop({ type: Number, required: true })
+  missionId: number;
+
+  @Prop({ type: String, enum: MissionType, required: true })
+  type: MissionType;
+
+  /** Progress toward mission target. */
+  @Prop({ type: Number, default: 0, min: 0 })
+  count: number;
+
+  /** Extra state (e.g. win streak for SR6). */
+  @Prop({ type: Number, default: 0, min: 0 })
+  stateCount: number;
+
+  /** Lifecycle: LOCKED → ACTIVE → COMPLETED → CLAIMED → EXPIRED */
+  @Prop({
+    type: String,
+    enum: MissionProgressStatus,
+    default: MissionProgressStatus.ACTIVE,
+  })
+  status: MissionProgressStatus;
+
+  /** When the mission reward was claimed. */
+  @Prop({ type: Date, default: null })
+  claimedAt: Date | null;
+
+  /** Audit link to the reward GameDataTrxn created on claim. */
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'GameDataTrxn',
+    default: null,
+  })
+  gameDataTrnxId: Types.ObjectId | null;
+}
+
+export const MissionProgressItemSchema =
+  SchemaFactory.createForClass(MissionProgressItem);
 
 @Schema({
   collection: 'mission-progress',
@@ -15,33 +59,12 @@ export class MissionProgress {
   })
   userId: Types.ObjectId;
 
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Mission',
-    required: true,
-    index: true,
-  })
-  missionId: Types.ObjectId;
+  /** Numeric season id (matches Season.seasonId). */
+  @Prop({ type: Number, required: true, index: true })
+  seasonId: number;
 
-  @Prop({ type: Number, default: 0, min: 0 })
-  progress: number;
-
-  @Prop({ type: Number, default: 0, min: 0 })
-  currentStreak: number;
-
-  @Prop({
-    type: String,
-    enum: MissionProgressStatus,
-    default: MissionProgressStatus.ACTIVE,
-    index: true,
-  })
-  status: MissionProgressStatus;
-
-  @Prop({ type: Date, default: null })
-  completedAt: Date | null;
-
-  @Prop({ type: Date, default: null })
-  claimedAt: Date | null;
+  @Prop({ type: [MissionProgressItemSchema], default: [] })
+  progress: MissionProgressItem[];
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -51,5 +74,4 @@ export type MissionProgressDocument = HydratedDocument<MissionProgress>;
 export const MissionProgressSchema =
   SchemaFactory.createForClass(MissionProgress);
 
-MissionProgressSchema.index({ userId: 1, missionId: 1 }, { unique: true });
-MissionProgressSchema.index({ userId: 1, status: 1 });
+MissionProgressSchema.index({ userId: 1, seasonId: 1 }, { unique: true });

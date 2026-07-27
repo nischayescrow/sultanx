@@ -14,11 +14,22 @@ import {
   timestamps: true,
 })
 export class Mission {
-  @Prop({ type: Number, required: true, unique: true, index: true })
+  @Prop({ type: Number, required: true, index: true })
   missionId: number;
+
+  @Prop({ type: Number, required: true, index: true })
+  seasonId: number;
 
   @Prop({ type: String, enum: MissionType, required: true, index: true })
   type: MissionType;
+
+  /** Week within season (1..totalWeeks). Used mainly for WEEKLY missions. */
+  @Prop({ type: Number, default: null, min: 1 })
+  week: number | null;
+
+  /** Day within season (1..seasonDays). Used mainly for DAILY missions. */
+  @Prop({ type: Number, default: null, min: 1 })
+  day: number | null;
 
   @Prop({ type: String, enum: MissionTaskType, required: true })
   taskType: MissionTaskType;
@@ -60,4 +71,6 @@ export class Mission {
 export type MissionDocument = HydratedDocument<Mission>;
 export const MissionSchema = SchemaFactory.createForClass(Mission);
 
-MissionSchema.index({ type: 1, isActive: 1 });
+MissionSchema.index({ seasonId: 1, missionId: 1 }, { unique: true });
+MissionSchema.index({ seasonId: 1, type: 1, isActive: 1 });
+MissionSchema.index({ seasonId: 1, week: 1, day: 1 });

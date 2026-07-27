@@ -1,6 +1,8 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
+  ArrayMinSize,
+  IsArray,
   IsDate,
   IsEnum,
   IsNotEmpty,
@@ -8,27 +10,31 @@ import {
   IsOptional,
   IsString,
   Min,
+  ValidateNested,
 } from 'class-validator';
-import { MissionProgressStatus } from '../../mission/types/mission.type';
+import {
+  MissionProgressStatus,
+  MissionType,
+} from '../../mission/types/mission.type';
 
-export class CreateMissionProgressDto {
+export class MissionProgressItemDto {
   @IsNotEmpty()
-  @IsString()
-  userId: string;
+  @IsNumber()
+  missionId: number;
 
   @IsNotEmpty()
-  @IsString()
-  missionId: string;
+  @IsEnum(MissionType)
+  type: MissionType;
 
   @IsOptional()
   @IsNumber()
   @Min(0)
-  progress?: number;
+  count?: number;
 
   @IsOptional()
   @IsNumber()
   @Min(0)
-  currentStreak?: number;
+  stateCount?: number;
 
   @IsOptional()
   @IsEnum(MissionProgressStatus)
@@ -37,14 +43,45 @@ export class CreateMissionProgressDto {
   @IsOptional()
   @Type(() => Date)
   @IsDate()
-  completedAt?: Date | null;
+  claimedAt?: Date | null;
 
   @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  claimedAt?: Date | null;
+  @IsString()
+  gameDataTrnxId?: string | null;
+}
+
+export class CreateMissionProgressDto {
+  @IsNotEmpty()
+  @IsString()
+  userId: string;
+
+  @IsNotEmpty()
+  @IsNumber()
+  seasonId: number;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MissionProgressItemDto)
+  progress?: MissionProgressItemDto[];
 }
 
 export class UpdateMissionProgressDto extends PartialType(
   CreateMissionProgressDto,
 ) {}
+
+export class UpsertMissionProgressItemDto {
+  @IsNotEmpty()
+  @ValidateNested()
+  @Type(() => MissionProgressItemDto)
+  item: MissionProgressItemDto;
+}
+
+export class ReplaceProgressDto {
+  @IsNotEmpty()
+  @IsArray()
+  @ArrayMinSize(0)
+  @ValidateNested({ each: true })
+  @Type(() => MissionProgressItemDto)
+  progress: MissionProgressItemDto[];
+}

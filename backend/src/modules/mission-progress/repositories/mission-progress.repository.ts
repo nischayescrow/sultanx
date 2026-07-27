@@ -8,12 +8,15 @@ import { Model, Types } from 'mongoose';
 import {
   MissionProgress,
   MissionProgressDocument,
+  MissionProgressItem,
 } from '../schemas/mission-progress.schema';
 import {
   CreateMissionProgressDto,
+  MissionProgressItemDto,
   UpdateMissionProgressDto,
 } from '../dto/mission-progress.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { MissionProgressStatus } from '../../mission/types/mission.type';
 
 @Injectable()
 export class MissionProgressRepository {
@@ -22,13 +25,27 @@ export class MissionProgressRepository {
     private readonly progressModel: Model<MissionProgressDocument>,
   ) {}
 
+  private toProgressItem(item: MissionProgressItemDto): MissionProgressItem {
+    return {
+      missionId: item.missionId,
+      type: item.type,
+      count: item.count ?? 0,
+      stateCount: item.stateCount ?? 0,
+      status: item.status ?? MissionProgressStatus.ACTIVE,
+      claimedAt: item.claimedAt ?? null,
+      gameDataTrnxId: item.gameDataTrnxId
+        ? new Types.ObjectId(item.gameDataTrnxId)
+        : null,
+    };
+  }
+
   async create(
     data: CreateMissionProgressDto,
   ): Promise<MissionProgressDocument> {
     const doc = new this.progressModel({
-      ...data,
       userId: new Types.ObjectId(data.userId),
-      missionId: new Types.ObjectId(data.missionId),
+      seasonId: data.seasonId,
+      progress: (data.progress ?? []).map((item) => this.toProgressItem(item)),
     });
     return await doc.save();
   }
@@ -58,7 +75,7 @@ export class MissionProgressRepository {
   ): Promise<MongoEntity<MissionProgress>[]> {
     const query = this.progressModel
       .find({ userId: new Types.ObjectId(userId) })
-      .sort({ createdAt: 1 });
+      .sort({ seasonId: -1 });
 
     if (projection) {
       query.select(projection);
@@ -67,14 +84,14 @@ export class MissionProgressRepository {
     return await query.lean();
   }
 
-  async findOneByUserAndMission(
+  async findByUserAndSeason(
     userId: string,
-    missionId: string,
+    seasonId: number,
   ): Promise<MongoEntity<MissionProgress> | null> {
     return this.progressModel
       .findOne({
         userId: new Types.ObjectId(userId),
-        missionId: new Types.ObjectId(missionId),
+        seasonId,
       })
       .lean();
   }
@@ -89,7 +106,7 @@ export class MissionProgressRepository {
 
     const query = this.progressModel
       .find({})
-      .sort({ createdAt: 1 })
+      .sort({ createdAt: -1 })
       .limit(limit)
       .skip(skip);
 
@@ -111,8 +128,9 @@ export class MissionProgressRepository {
     if (data.userId) {
       payload.userId = new Types.ObjectId(data.userId);
     }
-    if (data.missionId) {
-      payload.missionId = new Types.ObjectId(data.missionId);
+
+    if (data.progress) {
+      payload.progress = data.progress.map((item) => this.toProgressItem(item));
     }
 
     const updated = await this.progressModel.findByIdAndUpdate(id, payload, {
@@ -122,6 +140,117 @@ export class MissionProgressRepository {
     if (!updated) {
       throw new InternalServerErrorException(
         'Error occured while updating mission progress!',
+      );
+    }
+
+    return updated;
+  }
+
+  async replaceProgress(
+    id: string,
+    progress: MissionProgressItemDto[],
+  ): Promise<MissionProgressDocument> {
+    const updated = await this.progressModel.findByIdAndUpdate(
+      id,
+      { $set: { progress: progress.map((item) => this.toProgressItem(item)) } },
+      { returnDocument: 'after' },
+    );
+
+    if (!updated) {
+      throw new InternalServerErrorException(
+        'Error occured while updating mission progress!',
+      );
+    }
+
+    return updated;
+  }
+
+  async upsertProgressItem(
+    id: string,
+    item: MissionProgressItemDto,
+  ): Promise<MissionProgressDocument> {
+    const existing = await this.progressModel.findOne({
+      _id: id,
+      'progress.missionId': item.missionId,
+    });
+
+    let updated: MissionProgressDocument | null;
+    const mapped = this.toProgressItem(item);
+
+    if (existing) {
+      updated = await this.progressModel.findOneAndUpdate(
+        { _id: id, 'progress.missionId': item.missionId },
+        {
+          $set: {
+            'progress.$.type': mapped.type,
+            'progress.$.count': mapped.count,
+            'progress.$.stateCount': mapped.stateCount,
+            'progress.$.status': mapped.status,
+            'progress.$.claimedAt': mapped.claimedAt,
+            'progress.$.gameDataTrnxId': mapped.gameDataTrnxId,
+          },
+        },
+        { returnDocument: 'after' },
+      );
+    } else {
+      updated = await this.progressModel.findByIdAndUpdate(
+        id,
+        { $push: { progress: mapped } },
+        { returnDocument: 'after' },
+      );
+    }
+
+    if (!updated) {
+      throw new InternalServerErrorException(
+        'Error occured while upserting mission progress item!',
+      );
+    }
+
+    return updated;
+  }
+
+  async updateProgressItemStatus(
+    id: string,
+    missionId: number,
+    fields: {
+      status: MissionProgressStatus;
+      claimedAt?: Date | null;
+      gameDataTrnxId?: string | null;
+      count?: number;
+      stateCount?: number;
+    },
+  ): Promise<MissionProgressDocument> {
+    const $set: Record<string, unknown> = {
+      'progress.$.status': fields.status,
+    };
+
+    if (fields.claimedAt !== undefined) {
+      $set['progress.$.claimedAt'] = fields.claimedAt;
+    }
+
+    if (fields.gameDataTrnxId !== undefined) {
+      $set['progress.$.gameDataTrnxId'] = fields.gameDataTrnxId
+        ? new Types.ObjectId(fields.gameDataTrnxId)
+        : null;
+    }
+
+    if (fields.count !== undefined) {
+      $set['progress.$.count'] = fields.count;
+    }
+
+    if (fields.stateCount !== undefined) {
+      $set['progress.$.stateCount'] = fields.stateCount;
+    }
+
+    const updated = await this.progressModel.findOneAndUpdate(
+      { _id: id, 'progress.missionId': missionId },
+      { $set },
+      { returnDocument: 'after' },
+    );
+
+    if (!updated) {
+      throw new NotFoundException(
+        `Mission progress item "${missionId}" not found!`,
       );
     }
 

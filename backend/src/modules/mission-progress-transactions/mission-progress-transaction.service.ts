@@ -1,0 +1,346 @@
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { MissionProgressTransactionRepository } from './repositories/mission-progress-transaction.repository';
+import { MissionProgressService } from '../mission-progress/mission-progress.service';
+import { MissionService } from '../mission/mission.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import {
+  ClaimMissionRewardDto,
+  CompleteMissionDto,
+  CreateMissionProgressTransactionDto,
+  UpdateMissionProgressTransactionDto,
+} from './dto/mission-progress-transaction.dto';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { MissionProgressTransaction } from './schemas/mission-progress-transaction.schema';
+import { MissionProgressStatus } from '../mission/types/mission.type';
+import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
+import { GameDataSource } from '../gameData/schemas/gameData.schema';
+import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
+import { removeUndefined } from '@/utils/helperFunctions';
+
+@Injectable()
+export class MissionProgressTransactionService {
+  constructor(
+    private readonly trxnRepo: MissionProgressTransactionRepository,
+    private readonly missionProgressService: MissionProgressService,
+    private readonly missionService: MissionService,
+    private readonly gameDataService: GameDataService,
+    private readonly gameDataTrxnService: GameDataTrxnService,
+  ) {}
+
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<MissionProgressTransaction> }> {
+    try {
+      const findDoc = await this.trxnRepo.findById(id, projection);
+      return { data: findDoc };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByUserId(
+    userId: string,
+  ): Promise<{ data: MongoEntity<MissionProgressTransaction>[] }> {
+    try {
+      const docs = await this.trxnRepo.findByUserId(userId);
+      return { data: docs };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findByUserSeasonMission(
+    userId: string,
+    seasonId: number,
+    missionId: number,
+  ): Promise<{ data: MongoEntity<MissionProgressTransaction> }> {
+    try {
+      const doc = await this.trxnRepo.findByUserSeasonMission(
+        userId,
+        seasonId,
+        missionId,
+      );
+      if (!doc) {
+        throw new NotFoundException(
+          'Mission progress transaction not found for this user/season/mission',
+        );
+      }
+      return { data: doc };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findAll(
+    limit = 10,
+    page = 0,
+  ): Promise<{
+    data: MongoEntity<MissionProgressTransaction>[];
+    total: number;
+  }> {
+    try {
+      return await this.trxnRepo.findAll(limit, page);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async create(createDto: CreateMissionProgressTransactionDto) {
+    try {
+      const existing = await this.trxnRepo.findByUserSeasonMission(
+        createDto.userId,
+        createDto.seasonId,
+        createDto.missionId,
+      );
+      if (existing) {
+        throw new BadRequestException(
+          'Mission progress transaction already exists for this user/season/mission',
+        );
+      }
+
+      return await this.trxnRepo.create(createDto);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async updateById(
+    id: string,
+    updateDto: UpdateMissionProgressTransactionDto,
+  ) {
+    try {
+      const payload =
+        removeUndefined<UpdateMissionProgressTransactionDto>(updateDto);
+      return await this.trxnRepo.update(id, payload);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async deleteById(id: string) {
+    try {
+      return await this.trxnRepo.delete(id);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /**
+   * Marks a mission COMPLETED and creates the completion ledger row.
+   * Sequential: claim eligibility depends on this transaction existing.
+   */
+  async completeMission(dto: CompleteMissionDto) {
+    try {
+      const { data: progress } =
+        await this.missionProgressService.findByUserAndSeason(
+          dto.userId,
+          dto.seasonId,
+        );
+
+      const item = progress.progress.find((p) => p.missionId === dto.missionId);
+      if (!item) {
+        throw new NotFoundException(
+          `Mission "${dto.missionId}" not found in user progress`,
+        );
+      }
+
+      if (item.status === MissionProgressStatus.LOCKED) {
+        throw new BadRequestException('Mission is locked');
+      }
+
+      if (item.status === MissionProgressStatus.EXPIRED) {
+        throw new BadRequestException('Mission has expired');
+      }
+
+      if (
+        item.status === MissionProgressStatus.COMPLETED ||
+        item.status === MissionProgressStatus.CLAIMED
+      ) {
+        throw new BadRequestException(
+          `Mission is already ${item.status.toLowerCase()}`,
+        );
+      }
+
+      const existingTrxn = await this.trxnRepo.findByUserSeasonMission(
+        dto.userId,
+        dto.seasonId,
+        dto.missionId,
+      );
+      if (existingTrxn) {
+        throw new BadRequestException(
+          'Completion transaction already exists for this mission',
+        );
+      }
+
+      const { data: mission } =
+        await this.missionService.findBySeasonAndMissionId(
+          dto.seasonId,
+          dto.missionId,
+        );
+
+      const completedAt = new Date();
+
+      const transaction = await this.trxnRepo.create({
+        userId: dto.userId,
+        seasonId: dto.seasonId,
+        missionId: dto.missionId,
+        missionProgressId: String(progress._id),
+        rewardId: String(mission.rewardId),
+        status: MissionProgressStatus.COMPLETED,
+        completedAt,
+      });
+
+      const updatedProgress =
+        await this.missionProgressService.updateProgressItemStatus(
+          String(progress._id),
+          dto.missionId,
+          { status: MissionProgressStatus.COMPLETED },
+        );
+
+      return {
+        message: 'Mission completed successfully!',
+        transaction,
+        progress: updatedProgress,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /**
+   * Claims mission reward (same grant path as daily reward).
+   * Must be sequential: client needs confirmation and gameDataTrnxId audit link.
+   */
+  async claimReward(dto: ClaimMissionRewardDto) {
+    try {
+      const { data: progress } =
+        await this.missionProgressService.findByUserAndSeason(
+          dto.userId,
+          dto.seasonId,
+        );
+
+      const item = progress.progress.find((p) => p.missionId === dto.missionId);
+      if (!item) {
+        throw new NotFoundException(
+          `Mission "${dto.missionId}" not found in user progress`,
+        );
+      }
+
+      if (item.status === MissionProgressStatus.CLAIMED) {
+        throw new BadRequestException('Mission reward already claimed');
+      }
+
+      if (item.status === MissionProgressStatus.EXPIRED) {
+        throw new BadRequestException('Mission has expired');
+      }
+
+      if (item.status !== MissionProgressStatus.COMPLETED) {
+        throw new BadRequestException(
+          'Mission is not completed; reward cannot be claimed',
+        );
+      }
+
+      const ledger = await this.trxnRepo.findByUserSeasonMission(
+        dto.userId,
+        dto.seasonId,
+        dto.missionId,
+      );
+      if (!ledger) {
+        throw new BadRequestException(
+          'No completion transaction found for this mission',
+        );
+      }
+
+      if (ledger.status === MissionProgressStatus.CLAIMED) {
+        throw new BadRequestException('Mission reward already claimed');
+      }
+
+      if (ledger.status !== MissionProgressStatus.COMPLETED) {
+        throw new BadRequestException(
+          'Mission transaction is not in COMPLETED state',
+        );
+      }
+
+      const { data: mission } =
+        await this.missionService.findBySeasonAndMissionId(
+          dto.seasonId,
+          dto.missionId,
+        );
+
+      const rewardDoc = await this.gameDataService.getGameAndAssetFullDoc(
+        String(mission.rewardId),
+      );
+
+      const payload: CreateGameDataTrxnDto = {
+        userId: dto.userId,
+        source: GameDataSource.REWARD_SYSTEM,
+        assetName: rewardDoc.assetData.assetName,
+        assetType: rewardDoc.assetData.assetType,
+        assetId: rewardDoc.assetData.assetId,
+        assetDescription:
+          rewardDoc.assetData.description !== null
+            ? rewardDoc.assetData.description
+            : undefined,
+        quantity: rewardDoc.gameData.quantity,
+        transactionType: GameDataTrxnType.CREDIT,
+        isConsumable: rewardDoc.gameData.isConsumable,
+        isTradable: rewardDoc.gameData.isTradable,
+        expiresAt: rewardDoc.gameData.expiresAt,
+      };
+
+      if (rewardDoc.assetData.currencyType !== undefined) {
+        payload.currencyType = rewardDoc.assetData.currencyType;
+      }
+
+      if (rewardDoc.assetData.rarity !== undefined) {
+        payload.rarity = rewardDoc.assetData.rarity;
+      }
+
+      // Grant reward first (same as daily reward), then update ledger + progress.
+      const rewardTrxn = await this.gameDataTrxnService.create(payload);
+      const claimedAt = new Date();
+      const gameDataTrnxId = String(rewardTrxn.id ?? rewardTrxn._id);
+
+      const transaction = await this.trxnRepo.markClaimed(
+        String(ledger._id),
+        gameDataTrnxId,
+        claimedAt,
+      );
+
+      const updatedProgress =
+        await this.missionProgressService.updateProgressItemStatus(
+          String(progress._id),
+          dto.missionId,
+          {
+            status: MissionProgressStatus.CLAIMED,
+            claimedAt,
+            gameDataTrnxId,
+          },
+        );
+
+      return {
+        message: 'Mission reward claimed successfully!',
+        transaction,
+        progress: updatedProgress,
+        gameDataTrnxId,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+}

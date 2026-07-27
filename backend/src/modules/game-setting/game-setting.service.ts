@@ -18,7 +18,7 @@ import { UserService } from '../user/user.service';
 import { GameSettDocType } from './types/gameSetting.type';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { removeUndefined, toDotNotation } from '@/utils/helperFunctions';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class GameSettingService {
@@ -29,6 +29,38 @@ export class GameSettingService {
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
   ) {}
+
+  private toCacheDoc(doc: any) {
+    if (!doc) return doc;
+    if (typeof doc.toObject === 'function') {
+      return doc.toObject({ depopulate: true });
+    }
+    return doc;
+  }
+
+  private async writeThroughSetting(doc: any) {
+    const cacheDoc = this.toCacheDoc(doc);
+    const id = String(cacheDoc._id);
+    const userId = String(cacheDoc.userId);
+    const language =
+      cacheDoc?.gameplay?.language ??
+      (process.env.DEFAULT_LANGUAGE as Language) ??
+      Language.ENGLISH;
+
+    await Promise.all([
+      this.redisService.set(`gameSettingData:${id}`, cacheDoc),
+      this.redisService.set(`gameSettingData:user:${userId}`, cacheDoc),
+      this.redisService.set(`userLang:user:${userId}`, language),
+    ]);
+  }
+
+  private async deleteSettingCaches(id: string, userId: string) {
+    await Promise.all([
+      this.redisService.del(`gameSettingData:${id}`),
+      this.redisService.del(`gameSettingData:user:${userId}`),
+      this.redisService.del(`userLang:user:${userId}`),
+    ]);
+  }
 
   async findById(
     id: string,
@@ -127,8 +159,12 @@ export class GameSettingService {
     }
   }
 
-  async getUserLang(user_id: string): Promise<Language> {
+  async getUserLang(user_id?: string): Promise<Language> {
     try {
+      if (!user_id) {
+        return Language.ENGLISH;
+      }
+
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `userLang:user:${user_id}`,
@@ -167,7 +203,11 @@ export class GameSettingService {
         }
       }
 
-      await this.gameSettingRepo.create(id, createGameSettingDto);
+      const created = await this.gameSettingRepo.create(
+        id,
+        createGameSettingDto,
+      );
+      await this.writeThroughSetting(created);
 
       return {
         message: 'Game Setting created successfully',
@@ -191,12 +231,8 @@ export class GameSettingService {
         );
       }
 
-      //remove data from redis
-      await Promise.all([
-        this.redisService.del(`gameSettingData:${updated._id}`),
-        this.redisService.del(`gameSettingData:user:${updated.userId}`),
-        this.redisService.del(`userLang:user:${updated.userId}`),
-      ]);
+      // Write-through: keep canonical setting + language caches warm
+      await this.writeThroughSetting(updated);
 
       return {
         status: true,
@@ -218,12 +254,10 @@ export class GameSettingService {
         );
       }
 
-      //remove data from redis
-      await Promise.all([
-        this.redisService.del(`gameSettingData:${deleted._id}`),
-        this.redisService.del(`gameSettingData:user:${deleted.userId}`),
-        this.redisService.del(`userLang:user:${deleted.userId}`),
-      ]);
+      await this.deleteSettingCaches(
+        String(deleted._id),
+        String(deleted.userId),
+      );
 
       return {
         message: 'Game Setting deleted successfully',
@@ -236,7 +270,28 @@ export class GameSettingService {
 
   async deleteByUserId(user_id: string) {
     try {
+      let settingId: string | undefined;
+      try {
+        const existing = await this.gameSettingRepo.findByUserId(user_id, {
+          _id: 1,
+        });
+        settingId = String(existing._id);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        }
+      }
+
       await this.gameSettingRepo.deleteByUserId(user_id);
+
+      if (settingId) {
+        await this.deleteSettingCaches(settingId, user_id);
+      } else {
+        await Promise.all([
+          this.redisService.del(`gameSettingData:user:${user_id}`),
+          this.redisService.del(`userLang:user:${user_id}`),
+        ]);
+      }
 
       return { status: true };
     } catch (error) {

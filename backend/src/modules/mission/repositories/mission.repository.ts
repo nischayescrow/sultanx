@@ -40,10 +40,26 @@ export class MissionRepository {
     return findDoc;
   }
 
-  async findByMissionId(
+  async findBySeasonAndMissionId(
+    seasonId: number,
     missionId: number,
   ): Promise<MongoEntity<Mission> | null> {
-    return this.missionModel.findOne({ missionId }).lean();
+    return this.missionModel.findOne({ seasonId, missionId }).lean();
+  }
+
+  async findBySeasonId(
+    seasonId: number,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Mission>[]> {
+    const query = this.missionModel
+      .find({ seasonId, isActive: true })
+      .sort({ type: 1, week: 1, day: 1, missionId: 1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
   }
 
   async findActive(
@@ -51,7 +67,7 @@ export class MissionRepository {
   ): Promise<MongoEntity<Mission>[]> {
     const query = this.missionModel
       .find({ isActive: true })
-      .sort({ missionId: 1, createdAt: 1 });
+      .sort({ seasonId: -1, missionId: 1 });
 
     if (projection) {
       query.select(projection);
@@ -70,7 +86,7 @@ export class MissionRepository {
 
     const query = this.missionModel
       .find({})
-      .sort({ missionId: 1, createdAt: 1 })
+      .sort({ seasonId: -1, missionId: 1 })
       .limit(limit)
       .skip(skip);
 

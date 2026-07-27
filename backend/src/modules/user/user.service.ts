@@ -91,6 +91,31 @@ export class UserService {
     private readonly localService: LocalizationService,
   ) {}
 
+  private toCacheDoc(doc: any) {
+    if (!doc) return doc;
+    if (typeof doc.toObject === 'function') {
+      return doc.toObject({ depopulate: true });
+    }
+    return doc;
+  }
+
+  private async writeThroughCanonicalUser(id: string, doc: any) {
+    const cacheDoc = this.toCacheDoc(doc);
+    await Promise.all([
+      this.redisService.set(`userData:${id}:canonical`, cacheDoc),
+      // Derived localized responses still depend on rank/level text
+      this.redisService.delPattern(`userData:${id}:full:*`),
+      this.redisService.delPattern(`userData:${id}:user:*`),
+    ]);
+  }
+
+  private async deleteUserCaches(userId: string) {
+    await Promise.all([
+      this.redisService.del(`userData:${userId}:canonical`),
+      this.redisService.delPattern(`userData:${userId}:*`),
+    ]);
+  }
+
   async findByIdFullDoc(
     id: string,
     all: boolean = false,
@@ -121,7 +146,24 @@ export class UserService {
         }
       }
 
-      const findUser = await this.userRepo.findById(id, all, projection);
+      let findUser: MongoEntity<User> | null = null;
+
+      if (!projection) {
+        const canonical = await this.redisService.get(
+          `userData:${id}:canonical`,
+        );
+        if (canonical) {
+          const cachedUser: MongoEntity<User> = JSON.parse(canonical);
+          // Repo hides admins unless all=true; skip stale/wrong canonical for clients
+          if (cachedUser.role !== UserRole.ADMIN || all) {
+            findUser = cachedUser;
+          }
+        }
+      }
+
+      if (!findUser) {
+        findUser = await this.userRepo.findById(id, all, projection);
+      }
 
       if (!findUser) {
         console.log('User do not found!', id);
@@ -138,11 +180,10 @@ export class UserService {
       };
 
       if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `userData:${id}:full:lang:${userLang}`,
-          data,
-        );
+        await Promise.all([
+          this.redisService.set(`userData:${id}:canonical`, findUser),
+          this.redisService.set(`userData:${id}:full:lang:${userLang}`, data),
+        ]);
       }
 
       return data;
@@ -392,6 +433,8 @@ export class UserService {
         this.playerInvService.create(created.id),
       ]);
 
+      await this.writeThroughCanonicalUser(created.id, created);
+
       return created;
     } catch (error) {
       console.log(error);
@@ -412,11 +455,8 @@ export class UserService {
         );
       }
 
-      //remove data from redis
-      await Promise.all([
-        this.redisService.delPattern(`userData:${id}:*`),
-        this.redisService.delPattern(`userData:${id}:full:*`),
-      ]);
+      // Write-through canonical user doc; invalidate derived localized responses
+      await this.writeThroughCanonicalUser(id, updated);
 
       // Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
@@ -424,6 +464,7 @@ export class UserService {
           await this.levelProgressService.updatePlayerLevel(id);
 
         if (updatedDoc) {
+          await this.writeThroughCanonicalUser(id, updatedDoc);
           return updatedDoc;
         }
       }
@@ -565,10 +606,7 @@ export class UserService {
       ]);
 
       //remove data from redis
-      await Promise.all([
-        this.redisService.delPattern(`userData:${user_id}:*`),
-        this.redisService.delPattern(`userData:${user_id}:full:*`),
-      ]);
+      await this.deleteUserCaches(user_id);
 
       console.log('========> User all data deleted successfully!!<========');
 

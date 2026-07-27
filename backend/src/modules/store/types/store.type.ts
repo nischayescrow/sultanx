@@ -17,8 +17,16 @@ export interface StoreComboAssetInfo {
 }
 
 export interface StoreListItemType {
-  store: MongoEntity<Store>;
-  gameData: MongoEntity<GameData>;
-  assetData: AssetDataResDoc;
-  includedAssets?: StoreComboAssetInfo[];
+  id: string;
+  rarity: AssetRarity;
+  assetType: AssetType;
+  assetId: number;
+  assetName: string;
+  description: string;
+  rcPrice: number;
+  rgPrice: number;
+  isFree: boolean;
+  isLimited: boolean;
+  discountPercent: number;
+  sortOrder: number;
 }

@@ -14,6 +14,7 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { StoreService } from './store.service';
 import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 
 @Controller('store')
 export class StoreController {
@@ -21,23 +22,11 @@ export class StoreController {
 
   @Get('list')
   @HttpCode(HttpStatus.OK)
-  findActiveWithAssets(@Req() req: FastifyRequest) {
-    return this.storeService.findActiveWithAssets(req.user);
-  }
-
-  @Get('findall')
-  @HttpCode(HttpStatus.OK)
-  findAll(@Query('limit') limit?: string, @Query('page') page?: string) {
-    return this.storeService.findAll(
-      limit ? Number(limit) : 10,
-      page ? Number(page) : 0,
-    );
-  }
-
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findByIdWithAssets(@Param('id') id: string, @Req() req: FastifyRequest) {
-    return this.storeService.findByIdWithAssets(id.trim(), req.user);
+  findActiveWithAssets(
+    @Req() req: FastifyRequest,
+    @Query('assetType') assetType: AssetType,
+  ) {
+    return this.storeService.findActiveWithAssets(req.user, assetType);
   }
 
   @Post('create')

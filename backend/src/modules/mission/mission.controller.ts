@@ -1,26 +1,34 @@
-import {
-  Body,
-  Controller,
-  Delete,
-  Get,
-  HttpCode,
-  HttpStatus,
-  Param,
-  Patch,
-  Post,
-  Query,
-} from '@nestjs/common';
+import { Controller } from '@nestjs/common';
 import { MissionService } from './mission.service';
-import { CreateMissionDto, UpdateMissionDto } from './dto/mission.dto';
 
+// FUTURE: restore when re-enabling mission APIs
+// import {
+//   Body, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query,
+// } from '@nestjs/common';
+// import { CreateMissionDto, UpdateMissionDto } from './dto/mission.dto';
+
+/**
+ * Mission HTTP APIs are temporarily disabled (module isolated from AppModule).
+ * Uncomment routes when battle-pass / mission work resumes.
+ */
 @Controller('missions')
 export class MissionController {
-  constructor(private readonly missionService: MissionService) {}
+  // Kept for DI when APIs are re-enabled
+  constructor(private readonly missionService: MissionService) {
+    void this.missionService;
+  }
 
+  /*
   @Get('list')
   @HttpCode(HttpStatus.OK)
   findActive() {
     return this.missionService.findActive();
+  }
+
+  @Get('list/season/:seasonId')
+  @HttpCode(HttpStatus.OK)
+  findBySeasonId(@Param('seasonId') seasonId: string) {
+    return this.missionService.findBySeasonId(Number(seasonId));
   }
 
   @Get('findall')
@@ -58,4 +66,5 @@ export class MissionController {
   deleteById(@Param('id') id: string) {
     return this.missionService.deleteById(id.trim());
   }
+  */
 }
