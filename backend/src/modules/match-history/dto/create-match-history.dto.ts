@@ -2,6 +2,7 @@ import {
   IsBoolean,
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -26,7 +27,7 @@ export class CreateMatchHistoryDto {
   isPrivateRoom?: boolean;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   game_mode: string;
 
   @IsNotEmpty()

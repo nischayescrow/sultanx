@@ -3,16 +3,16 @@ import { Type } from 'class-transformer';
 import {
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
 } from 'class-validator';
 import { MissionProgressStatus } from '../../mission/types/mission.type';
 
 export class CreateMissionProgressTransactionDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsNotEmpty()
@@ -24,11 +24,11 @@ export class CreateMissionProgressTransactionDto {
   missionId: number;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   missionProgressId: string;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   rewardId: string;
 
   @IsOptional()
@@ -46,7 +46,7 @@ export class CreateMissionProgressTransactionDto {
   claimedAt?: Date | null;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   gameDataTrnxId?: string | null;
 }
 
@@ -56,7 +56,7 @@ export class UpdateMissionProgressTransactionDto extends PartialType(
 
 export class CompleteMissionDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsNotEmpty()
@@ -70,7 +70,7 @@ export class CompleteMissionDto {
 
 export class ClaimMissionRewardDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsNotEmpty()

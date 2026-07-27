@@ -6,10 +6,10 @@ import {
   IsBoolean,
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -17,7 +17,7 @@ import { GameDataSource } from '../schemas/gameData.schema';
 
 export class GameDataComboItemDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   assetRefId: string;
 
   @IsNotEmpty()
@@ -32,7 +32,7 @@ export class CreateGameDataDto {
   source: GameDataSource;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   assetRefId: string;
 
   @IsNotEmpty()

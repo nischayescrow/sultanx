@@ -4,10 +4,10 @@ import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -65,7 +65,7 @@ export class CreateMissionDto {
   missionText: CreateLocalizedTextDto;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   rewardId: string;
 
   @IsOptional()

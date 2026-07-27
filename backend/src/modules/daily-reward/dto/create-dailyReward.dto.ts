@@ -6,15 +6,12 @@ import {
   IsArray,
   IsBoolean,
   IsDate,
-  IsEnum,
+  IsMongoId,
   IsNotEmpty,
-  IsNumber,
   IsOptional,
   IsString,
-  Min,
   ValidateNested,
 } from 'class-validator';
-import { Types } from 'mongoose';
 
 export class BumperRewardDto {
   @IsNotEmpty()
@@ -30,7 +27,8 @@ export class BumperRewardDto {
   @IsNotEmpty()
   @IsArray()
   @ArrayMinSize(1)
-  bumperRewardIds?: Types.ObjectId[];
+  @IsMongoId({ each: true })
+  bumperRewardIds: string[];
 }
 
 export class RewardDayDto {

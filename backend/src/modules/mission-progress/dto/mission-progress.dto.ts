@@ -5,10 +5,10 @@ import {
   IsArray,
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -46,13 +46,13 @@ export class MissionProgressItemDto {
   claimedAt?: Date | null;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   gameDataTrnxId?: string | null;
 }
 
 export class CreateMissionProgressDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsNotEmpty()

@@ -1,14 +1,14 @@
 import { PartialType } from '@nestjs/mapped-types';
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEnum, IsMongoId, IsNotEmpty, IsOptional } from 'class-validator';
 import { FriendReqStatus } from '../schemas/friend-req.schema';
 
 export class CreateFriendReqDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   senderId: string;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   receiverId: string;
 
   @IsOptional()

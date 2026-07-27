@@ -1,10 +1,10 @@
 import {
   IsBoolean,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
   Min,
 } from 'class-validator';
 import {
@@ -15,7 +15,7 @@ import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateMatchPlayerDataDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   match_id: string;
 
   @IsOptional()
@@ -32,7 +32,7 @@ export class CreateMatchPlayerDataDto {
   is_master: boolean;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   car_id?: string;
 
   @IsNotEmpty()

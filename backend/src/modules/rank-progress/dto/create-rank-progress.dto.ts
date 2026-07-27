@@ -1,18 +1,16 @@
 import {
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
-  IsOptional,
-  IsString,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
-import { Types } from 'mongoose';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 
 export class CreateRankProgressDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsNotEmpty()
@@ -24,8 +22,8 @@ export class CreateRankProgressDto {
   currentRank: PlayerRankNo;
 
   @IsNotEmpty()
-  @IsString()
-  gameDataTrnxId: Types.ObjectId;
+  @IsMongoId()
+  gameDataTrnxId: string;
 
   @IsNotEmpty()
   @Type(() => Date)

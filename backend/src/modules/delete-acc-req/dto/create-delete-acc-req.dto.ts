@@ -2,16 +2,16 @@ import { PartialType } from '@nestjs/mapped-types';
 import {
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsOptional,
-  IsString,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { DeleteAccReqStatus } from '../schema/delete-acc-req.schema';
 
 export class CreateDeleteAccReqDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsNotEmpty()

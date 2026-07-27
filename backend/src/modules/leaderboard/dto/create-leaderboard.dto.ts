@@ -1,10 +1,10 @@
 import {
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
   Min,
 } from 'class-validator';
 import { LeaderboardPeriod } from '../schemas/leaderboard.schema';
@@ -13,11 +13,11 @@ import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateLeaderboardDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   gameMode?: string;
 
   @IsNotEmpty()

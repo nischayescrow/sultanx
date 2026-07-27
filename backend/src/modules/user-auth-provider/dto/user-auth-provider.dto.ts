@@ -1,6 +1,7 @@
 import {
   IsDate,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsObject,
   IsOptional,
@@ -15,7 +16,7 @@ import {
 
 export class CreateUserAuthProviderDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsNotEmpty()

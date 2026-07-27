@@ -1,20 +1,20 @@
 import {
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsObject,
   IsOptional,
-  IsString,
 } from 'class-validator';
 import { RecentActivityType } from '../schemas/recent-player.schema';
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateRecentPlayerDto {
   @IsOptional()
-  @IsString()
+  @IsMongoId()
   userId?: string;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   recentPlayerId: string;
 
   @IsNotEmpty()

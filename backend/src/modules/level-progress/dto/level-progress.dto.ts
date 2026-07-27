@@ -1,10 +1,10 @@
-import { IsDate, IsNotEmpty, IsNumber, IsString } from 'class-validator';
+import { IsDate, IsMongoId, IsNotEmpty, IsNumber } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 
 export class CreateLevelProgressDto {
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   userId: string;
 
   @IsNotEmpty()
@@ -21,7 +21,7 @@ export class CreateLevelProgressDto {
   changedAt: Date;
 
   @IsNotEmpty()
-  @IsString()
+  @IsMongoId()
   gameDataTrnxId: string;
 }
 

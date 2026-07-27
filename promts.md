@@ -29,3 +29,29 @@ user (only canonical user keys, not every derived localized response)
 -make sure that no stale data goes to user
 
 - after these measure api response what we have achieved after these change give in final summary.
+
+Client - server data validation:
+regarding the client server data validation, in current car game we are using the unity as game engine and photon fusion with shared mode. here there is not dedicated game user where we can simulate the game so simulation of game happend each player own device and photon just pass on that data to other player.
+
+so player can manipulate the data from his device and send false score to backend currently in user backend has no validation for score except dto validation.
+
+how we can build data validation at backend to detect user data munipulation here.
+
+with this unity and backend stack how game industry handle this cheating by player?
+
+if you want to know anything about backend you can scan my project if needed.
+
+Solution:
+
+1. For the actual score problem: with Fusion Shared Mode you cannot prevent cheating, because no authority exists that saw the truth. The industry answer is to change what the client is allowed to assert. Today the client sends conclusions (xp: 4200, coins: 900). It should send raw gameplay evidence (drift time, checkpoint splits, position) and the server should compute the rewards. That single change converts an unbounded exploit into a bounded one and gives you a cheat signal for free.
+
+2. Photon Realtime WebHooks. Fusion runs on Realtime, so you can configure your Photon app to call your backend on room create/join/leave/close.
+
+3. Cross-player consensus: Data validation by other with low/high confidence calulcation in data.
+
+Actions needed in backend:
+
+- remove all reset/seed apis
+- game-data-trxn : remove apis and must be used internally, do not expose to client
+- game-data-trxn : for each trxn add some sourceRef(matchId) to avoid duplicate trxn for same asset
+- add throttler / rate limit
