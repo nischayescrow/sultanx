@@ -24,13 +24,48 @@ export class MissionProgressService {
     private readonly redisService: RedisService,
   ) {}
 
+  private toCacheDoc(doc: any) {
+    if (!doc) return doc;
+    if (typeof doc.toObject === 'function') {
+      return doc.toObject({ depopulate: true });
+    }
+    return doc;
+  }
+
   private async invalidateListCaches() {
     await this.redisService.delPattern('missionProgress:list:all:*');
   }
 
-  private async invalidateUserCaches(userId: string, seasonId?: number) {
+  private async refreshUserListCache(userId: string) {
+    const docs = await this.progressRepo.findByUserId(userId);
+    await this.redisService.set(`missionProgress:user:${userId}`, docs);
+  }
+
+  private async writeThroughProgress(doc: any) {
+    const cacheDoc = this.toCacheDoc(doc);
+    const id = String(cacheDoc._id);
+    const userId = String(cacheDoc.userId);
+    const seasonId = cacheDoc.seasonId;
+
+    await Promise.all([
+      this.redisService.set(`missionProgress:${id}`, cacheDoc),
+      this.redisService.set(
+        `missionProgress:user:${userId}:season:${seasonId}`,
+        cacheDoc,
+      ),
+      this.refreshUserListCache(userId),
+      this.invalidateListCaches(),
+    ]);
+  }
+
+  private async deleteProgressCaches(
+    id: string,
+    userId: string,
+    seasonId?: number,
+  ) {
     const ops: Promise<unknown>[] = [
-      this.redisService.del(`missionProgress:user:${userId}`),
+      this.redisService.del(`missionProgress:${id}`),
+      this.refreshUserListCache(userId),
       this.invalidateListCaches(),
     ];
 
@@ -49,19 +84,6 @@ export class MissionProgressService {
     }
 
     await Promise.all(ops);
-  }
-
-  private async invalidateCache(
-    id: string,
-    userId?: string,
-    seasonId?: number,
-  ) {
-    await Promise.all([
-      this.redisService.del(`missionProgress:${id}`),
-      userId
-        ? this.invalidateUserCaches(userId, seasonId)
-        : this.invalidateListCaches(),
-    ]);
   }
 
   async findById(
@@ -171,7 +193,7 @@ export class MissionProgressService {
       this.assertUniqueMissionIds(createDto.progress);
 
       const created = await this.progressRepo.create(createDto);
-      await this.invalidateUserCaches(createDto.userId, createDto.seasonId);
+      await this.writeThroughProgress(created);
       return created;
     } catch (error) {
       console.log(error);
@@ -206,18 +228,21 @@ export class MissionProgressService {
       }
 
       const updated = await this.progressRepo.update(id, payload);
-      await Promise.all([
-        this.invalidateCache(
-          id,
-          String(current.userId),
-          current.seasonId,
-        ),
-        this.invalidateCache(
-          id,
-          String(updated.userId),
-          updated.seasonId,
-        ),
-      ]);
+
+      // If ownership/season changed, drop the old season key then write-through new
+      if (
+        String(current.userId) !== String(updated.userId) ||
+        current.seasonId !== updated.seasonId
+      ) {
+        await Promise.all([
+          this.redisService.del(
+            `missionProgress:user:${String(current.userId)}:season:${current.seasonId}`,
+          ),
+          this.refreshUserListCache(String(current.userId)),
+        ]);
+      }
+
+      await this.writeThroughProgress(updated);
       return updated;
     } catch (error) {
       console.log(error);
@@ -227,14 +252,9 @@ export class MissionProgressService {
 
   async replaceProgress(id: string, progress: MissionProgressItemDto[]) {
     try {
-      const current = await this.progressRepo.findById(id);
       this.assertUniqueMissionIds(progress);
       const updated = await this.progressRepo.replaceProgress(id, progress);
-      await this.invalidateCache(
-        id,
-        String(current.userId),
-        current.seasonId,
-      );
+      await this.writeThroughProgress(updated);
       return updated;
     } catch (error) {
       console.log(error);
@@ -244,13 +264,8 @@ export class MissionProgressService {
 
   async upsertProgressItem(id: string, item: MissionProgressItemDto) {
     try {
-      const current = await this.progressRepo.findById(id);
       const updated = await this.progressRepo.upsertProgressItem(id, item);
-      await this.invalidateCache(
-        id,
-        String(current.userId),
-        current.seasonId,
-      );
+      await this.writeThroughProgress(updated);
       return updated;
     } catch (error) {
       console.log(error);
@@ -270,17 +285,12 @@ export class MissionProgressService {
     },
   ) {
     try {
-      const current = await this.progressRepo.findById(id);
       const updated = await this.progressRepo.updateProgressItemStatus(
         id,
         missionId,
         fields,
       );
-      await this.invalidateCache(
-        id,
-        String(current.userId),
-        current.seasonId,
-      );
+      await this.writeThroughProgress(updated);
       return updated;
     } catch (error) {
       console.log(error);
@@ -291,7 +301,7 @@ export class MissionProgressService {
   async deleteById(id: string) {
     try {
       const deleted = await this.progressRepo.delete(id);
-      await this.invalidateCache(
+      await this.deleteProgressCaches(
         id,
         String(deleted.userId),
         deleted.seasonId,

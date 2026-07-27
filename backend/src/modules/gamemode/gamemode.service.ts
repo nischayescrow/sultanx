@@ -1,4 +1,9 @@
-import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { GameModeRepository } from './repository/gamemode.repository';
 import {
   GameModeDoc,
@@ -11,15 +16,28 @@ import { LocalizationService } from '../localization/localization.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameMode } from './schemas/gameMode.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
-export class GamemodeService {
+export class GamemodeService implements OnModuleInit {
   constructor(
     private readonly gameModeRepo: GameModeRepository,
     private readonly gamesettService: GameSettingService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
   ) {}
+
+  async onModuleInit() {
+    try {
+      await Promise.all([
+        this.findAll(100, 0, false, undefined, Language.ENGLISH),
+        this.findAll(100, 0, false, undefined, Language.ARABIC),
+      ]);
+    } catch (error) {
+      console.log(error);
+      process.exit(1);
+    }
+  }
 
   async findById(
     id: string,
@@ -84,11 +102,14 @@ export class GamemodeService {
     limit: number = 10,
     page: number = 0,
     all: boolean = false,
-    user_id: string,
+    user_id?: string,
+    lang: Language = Language.ENGLISH,
     projection?: MongoProjection,
   ): Promise<GameModeFindAllResType> {
     try {
-      const userLang = await this.gamesettService.getUserLang(user_id);
+      const userLang = user_id
+        ? await this.gamesettService.getUserLang(user_id)
+        : lang;
 
       if (!projection) {
         //Get data from redis if exist,

@@ -21,6 +21,35 @@ export class RewardProgressService {
     private readonly redisService: RedisService,
   ) {}
 
+  private toCacheDoc(doc: any) {
+    if (!doc) return doc;
+    if (typeof doc.toObject === 'function') {
+      return doc.toObject({ depopulate: true });
+    }
+    return doc;
+  }
+
+  private async writeThroughProgress(doc: any) {
+    const cacheDoc = this.toCacheDoc(doc);
+    const id = String(cacheDoc._id ?? cacheDoc.id);
+    const userId = String(cacheDoc.userId);
+
+    await Promise.all([
+      this.redisService.set(`dailyRewardProgressData:${id}`, cacheDoc),
+      this.redisService.set(`dailyRewardProgressData:user:${userId}`, cacheDoc),
+      // Derived composite response still depends on cycle + localization
+      this.redisService.delPattern(`getDailyReward:user:${userId}:*`),
+    ]);
+  }
+
+  private async deleteProgressCaches(id: string, userId: string) {
+    await Promise.all([
+      this.redisService.del(`dailyRewardProgressData:${id}`),
+      this.redisService.del(`dailyRewardProgressData:user:${userId}`),
+      this.redisService.delPattern(`getDailyReward:user:${userId}:*`),
+    ]);
+  }
+
   // <====================== Rewards progress ======================>
   async findById(id: string, projection?: MongoProjection) {
     try {
@@ -112,7 +141,11 @@ export class RewardProgressService {
         }
       });
 
-      return await this.rewardProgressRepo.create(createRewardProgressDto);
+      const created = await this.rewardProgressRepo.create(
+        createRewardProgressDto,
+      );
+      await this.writeThroughProgress(created);
+      return created;
     } catch (error) {
       console.log(error);
       throw error;
@@ -129,12 +162,8 @@ export class RewardProgressService {
         updateRewardProgressDto,
       );
 
-      // Remove data from redis
-      await Promise.all([
-        this.redisService.del(`dailyRewardProgressData:${id}`),
-        this.redisService.del(`dailyRewardProgressData:user:${updated.userId}`),
-        this.redisService.delPattern(`getDailyReward:user:${updated.userId}:*`),
-      ]);
+      // Write-through canonical progress keys; invalidate derived daily reward UI cache
+      await this.writeThroughProgress(updated);
 
       return updated;
     } catch (error) {
@@ -147,12 +176,7 @@ export class RewardProgressService {
     try {
       const deleted = await this.rewardProgressRepo.delete(id);
 
-      // Remove data from redis
-      await Promise.all([
-        this.redisService.del(`dailyRewardProgressData:${id}`),
-        this.redisService.del(`dailyRewardProgressData:user:${deleted.userId}`),
-        this.redisService.delPattern(`getDailyReward:user:${deleted.userId}:*`),
-      ]);
+      await this.deleteProgressCaches(id, String(deleted.userId));
 
       return {
         message: 'Reward progress document deleted successfully',
@@ -165,7 +189,28 @@ export class RewardProgressService {
 
   async deleteByUserId(user_id: string) {
     try {
+      let progressId: string | undefined;
+      try {
+        const existing = await this.rewardProgressRepo.findByUserId(user_id, {
+          _id: 1,
+        });
+        progressId = String(existing._id);
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) {
+          throw error;
+        }
+      }
+
       await this.rewardProgressRepo.deleteByUserId(user_id);
+
+      if (progressId) {
+        await this.deleteProgressCaches(progressId, user_id);
+      } else {
+        await Promise.all([
+          this.redisService.del(`dailyRewardProgressData:user:${user_id}`),
+          this.redisService.delPattern(`getDailyReward:user:${user_id}:*`),
+        ]);
+      }
 
       return { status: true };
     } catch (error) {

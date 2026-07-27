@@ -96,22 +96,40 @@ describe('MissionProgressService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
-    it('creates and invalidates user caches', async () => {
+    it('creates and write-throughs user caches', async () => {
       mockRepo.findByUserAndSeason.mockResolvedValueOnce(null);
-      mockRepo.create.mockResolvedValueOnce({ _id: 'p1' });
+      mockRepo.create.mockResolvedValueOnce({
+        _id: 'p1',
+        userId: 'u1',
+        seasonId: 1,
+        progress: [],
+      });
+      mockRepo.findByUserId.mockResolvedValueOnce([
+        { _id: 'p1', userId: 'u1', seasonId: 1, progress: [] },
+      ]);
       await service.create({ userId: 'u1', seasonId: 1 });
-      expect(mockRedis.del).toHaveBeenCalledWith('missionProgress:user:u1');
+      expect(mockRedis.set).toHaveBeenCalledWith(
+        'missionProgress:p1',
+        expect.objectContaining({ _id: 'p1' }),
+      );
+      expect(mockRedis.set).toHaveBeenCalledWith(
+        'missionProgress:user:u1:season:1',
+        expect.objectContaining({ _id: 'p1' }),
+      );
     });
   });
 
   describe('updateProgressItemStatus', () => {
-    it('updates status and invalidates caches', async () => {
-      mockRepo.findById.mockResolvedValueOnce({
+    it('updates status and write-throughs caches', async () => {
+      mockRepo.updateProgressItemStatus.mockResolvedValueOnce({
         _id: 'p1',
         userId: 'u1',
         seasonId: 1,
+        progress: [],
       });
-      mockRepo.updateProgressItemStatus.mockResolvedValueOnce({ _id: 'p1' });
+      mockRepo.findByUserId.mockResolvedValueOnce([
+        { _id: 'p1', userId: 'u1', seasonId: 1, progress: [] },
+      ]);
 
       await service.updateProgressItemStatus('p1', 101, {
         status: MissionProgressStatus.CLAIMED,
@@ -120,7 +138,10 @@ describe('MissionProgressService', () => {
       });
 
       expect(mockRepo.updateProgressItemStatus).toHaveBeenCalled();
-      expect(mockRedis.del).toHaveBeenCalledWith('missionProgress:p1');
+      expect(mockRedis.set).toHaveBeenCalledWith(
+        'missionProgress:p1',
+        expect.objectContaining({ _id: 'p1' }),
+      );
     });
   });
 });

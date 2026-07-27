@@ -4,10 +4,10 @@
  */
 import Redis from 'ioredis';
 //Development
-// const BASE = process.env.BENCH_BASE || `http://localhost:${process.env.PORT || 5000}`;
+const BASE = `http://localhost:${process.env.PORT || 5000}`;
 
 //Production
-const BASE = `http://64.227.171.181:${process.env.PORT || 5000}`;
+// const BASE = `http://64.227.171.181:${process.env.PORT || 5000}`;
 
 const redis = new Redis({
   host: process.env.REDIS_HOST,
@@ -76,6 +76,7 @@ async function main() {
   console.log(`Benchmarking ${BASE}`);
 
   const login = await guestLogin();
+  console.log(`Logged in user=${login.data}`);
   const token = login.access_token;
   const userId = login.data.id;
   console.log(`Logged in user=${userId}`);

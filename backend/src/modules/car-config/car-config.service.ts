@@ -3,12 +3,9 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import { CarConfigRepository } from './repository/car-config.repository';
 import { RedisService } from '../redis/redis.service';
-import { isObjectIdOrHexString } from 'mongoose';
-import { CarConfigDocType } from './types/car-confif.type';
 import {
   CreateCarConfigDto,
   UpdateCarConfigDto,
@@ -28,6 +25,51 @@ export class CarConfigService {
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly playerInventoryService: PlayerInventoryService,
   ) {}
+
+  private toCacheDoc(doc: any) {
+    if (!doc) return doc;
+    if (typeof doc.toObject === 'function') {
+      return doc.toObject({ depopulate: true });
+    }
+    return doc;
+  }
+
+  private async invalidateInventoryDerivedCaches(userId: string) {
+    await this.redisService.delPattern(`playerInventoryData:user:${userId}:*`);
+  }
+
+  private async writeThroughConfig(doc: any, userId: string) {
+    const cacheDoc = this.toCacheDoc(doc);
+    const userConfigs = await this.carConfigRepo.findByUserId(userId);
+
+    await Promise.all([
+      this.redisService.set(`carConfigData:${String(cacheDoc._id)}`, cacheDoc),
+      this.redisService.set(`carConfigData:user:${userId}`, userConfigs),
+      this.invalidateInventoryDerivedCaches(userId),
+    ]);
+  }
+
+  private async deleteConfigCaches(
+    id: string,
+    userId: string,
+    refreshUserList = true,
+  ) {
+    const ops: Promise<unknown>[] = [
+      this.redisService.del(`carConfigData:${id}`),
+      this.invalidateInventoryDerivedCaches(userId),
+    ];
+
+    if (refreshUserList) {
+      const userConfigs = await this.carConfigRepo.findByUserId(userId);
+      ops.push(
+        this.redisService.set(`carConfigData:user:${userId}`, userConfigs),
+      );
+    } else {
+      ops.push(this.redisService.del(`carConfigData:user:${userId}`));
+    }
+
+    await Promise.all(ops);
+  }
 
   async findById(
     id: string,
@@ -101,23 +143,18 @@ export class CarConfigService {
         createCarConfigDto.userId,
       );
 
-      const isExist = findUserConfigs.data.map(
+      const alreadyExists = findUserConfigs.data.some(
         (doc) => doc.assetId === createCarConfigDto.assetId,
       );
 
-      if (isExist && isExist.length > 0) {
+      if (alreadyExists) {
         return;
       }
 
-      const [created, _] = await Promise.all([
-        this.carConfigRepo.create(createCarConfigDto),
-        this.redisService.del(
-          `carConfigData:user:${createCarConfigDto.userId}`,
-        ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${createCarConfigDto.userId}:*`,
-        ),
-      ]);
+      const created = await this.carConfigRepo.create(createCarConfigDto);
+
+      // Write-through canonical config keys; invalidate inventory derived views
+      await this.writeThroughConfig(created, createCarConfigDto.userId);
 
       return created;
     } catch (error) {
@@ -136,14 +173,7 @@ export class CarConfigService {
         updateCarConfigDto,
       );
 
-      //remove data from redis
-      await Promise.all([
-        this.redisService.del(`carConfigData:${id}`),
-        this.redisService.del(`carConfigData:user:${updated.userId}`),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${updated.userId}:*`,
-        ),
-      ]);
+      await this.writeThroughConfig(updated, String(updated.userId));
 
       return updated;
     } catch (error) {
@@ -211,12 +241,7 @@ export class CarConfigService {
         updateCarConfigDto,
       );
 
-      //remove data from redis
-      await Promise.all([
-        this.redisService.del(`carConfigData:${updated._id}`),
-        this.redisService.del(`carConfigData:user:${updated.userId}`),
-        this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
-      ]);
+      await this.writeThroughConfig(updated, userId);
 
       return { status: true };
     } catch (error) {
@@ -229,14 +254,7 @@ export class CarConfigService {
     try {
       const deleted = await this.carConfigRepo.deleteById(id);
 
-      //remove data from redis
-      await Promise.all([
-        this.redisService.del(`carConfigData:${id}`),
-        this.redisService.del(`carConfigData:user:${deleted.userId}`),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${deleted.userId}:*`,
-        ),
-      ]);
+      await this.deleteConfigCaches(id, String(deleted.userId), true);
 
       return deleted;
     } catch (error) {
@@ -247,11 +265,18 @@ export class CarConfigService {
 
   async deleteByUserId(userId: string): Promise<{ ok: boolean }> {
     try {
+      const existing = await this.carConfigRepo.findByUserId(userId, {
+        _id: 1,
+      });
+
       await this.carConfigRepo.deleteByUserId(userId);
 
       await Promise.all([
+        ...existing.map((doc) =>
+          this.redisService.del(`carConfigData:${String(doc._id)}`),
+        ),
         this.redisService.del(`carConfigData:user:${userId}`),
-        this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
+        this.invalidateInventoryDerivedCaches(userId),
       ]);
 
       return { ok: true };
