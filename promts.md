@@ -55,3 +55,60 @@ Actions needed in backend:
 - game-data-trxn : remove apis and must be used internally, do not expose to client
 - game-data-trxn : for each trxn add some sourceRef(matchId) to avoid duplicate trxn for same asset
 - add throttler / rate limit
+
+i want to present document to my seniors about this research of each photon fusion:
+
+list network strategy with short description,
+
+benefits
+
+for which application or apps which approach is more suitable based on its featurea + cuurent industry usage
+
+security of this approach
+
+cost
+
+after release maintainance or other things to consider after game release.
+
+chanllenges
+
+solution of above challenges and how we can make more secure that approach if we want to go ahead with that approach.
+
+final recommendation for our AAA car drifting game with client at UNITY and backend in nestjs+mongoDB.
+our all most user going to be mobile users.
+
+at end make sure add that table summary so visually we can see all detail from table.
+
+we have decide to go with Photon fusion shared mode
+now list all challenges this approach has in one place
+
+then give solution of all challenges in brief what change we have to implement in Unity side and backend side.
+
+how we can minimize the cheating or hacking in this approach.
+
+give me the final report to here in chat first.
+
+Our game has stack as given below: multiplayer game in unity for android + ios
+front-end: Unity + Photon fusion(shared topology) + RCC
+back-end: nestjs + mongodb + redis
+
+we want to go ahead with this stack,
+do deep research on internet(no need ask permision to search) and find
+what industry do with stack to make game enviroment more secure or
+minimize the cheating or hacking of game.
+
+also give me list of all games you can find which follow the these stack or similar stack and also any strategy they follow for security.
+
+Issue we have:
+
+- as per earlier your suggestions
+
+1. Observer: this is just another witness which can not prevent or stop cheating, observer can give manupulated data to backend without any validation.
+
+2. Photon Webhook: do this webhooks have any limitation?? do they miss to trigger some time? any latency? because we make match creating or join or leave event do on webhook and if photon give late or no response then we can not store whole data in backend.
+
+3. Cross player consesus : here if cheater share the false data they just got from photon because photon just pass on same data to all player so this also can not help to cache or prevent cheating.
+
+give me suggest amy other way we can valiate data end my client to backend or any other method industry follow for this tech stack.
+
+---
