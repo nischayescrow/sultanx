@@ -13,37 +13,45 @@ import {
 } from './dto/create-player-inventory.dto';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import {
-  PlayerAssetLocalized,
-  PlayerCarData,
-  PlayerCarSkinData,
-  PlayerInventoryDocType,
+  EquippedSlots,
+  EquippedSlotsRes,
+  PlayerAssetRes,
+  PlayerCarRes,
   PlayerInvetoryByUser,
 } from './types/player-inventory.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
 import {
-  EquipAssetField,
-  EquippedBadges,
-  OwnAssetFieldName,
-  OwnedAssetField,
   PlayerAsset,
   PlayerInventory,
   PlayerInventoryDocument,
 } from './schema/player-inventory.schema';
+import {
+  CAR_ACCESSORY_FIELDS,
+  FIELD_BY_EQP_RES_KEY,
+  FIELD_BY_OWN_RES_KEY,
+  FIELD_BY_TYPE,
+  INVENTORY_FIELDS,
+  InventoryField,
+} from './inventory.fields';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { GameDataService } from '../gameData/gameData.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
-import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfigService } from '../car-config/car-config.service';
-import { LocalizedTextType } from '../localization/types/localized.type';
-import { AssetDataService } from '../assetData/assetData.service';
+import { AssetNameIndex, AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { CarConfig } from '../car-config/schema/car-config.schema';
 import { QueueService } from '@/modules/queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
+
+type InventoryFields = Record<string, unknown>;
+
+/** Update payload; keys may be field names or dot-notation slot paths. */
+type InventoryUpdate = Record<string, unknown>;
 
 @Injectable()
 export class PlayerInventoryService implements OnModuleInit {
@@ -59,7 +67,6 @@ export class PlayerInventoryService implements OnModuleInit {
     private readonly gameDataService: GameDataService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
-    private readonly localService: LocalizationService,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => CarConfigService))
@@ -81,9 +88,6 @@ export class PlayerInventoryService implements OnModuleInit {
 
   private async invalidateDerivedInventoryCaches(userId: string) {
     await Promise.all([
-      this.redisService.delPattern(
-        `playerInventoryData:user:full:${userId}:*`,
-      ),
       this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
       this.redisService.delPattern(
         `playerInventoryData:equipped:user:${userId}:lang:*`,
@@ -127,7 +131,6 @@ export class PlayerInventoryService implements OnModuleInit {
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data: MongoEntity<PlayerInventory> =
             JSON.parse(getDataFromRedis);
 
@@ -146,95 +149,6 @@ export class PlayerInventoryService implements OnModuleInit {
       }
 
       return findInvetory;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  getLocalizedAssetInfo = (
-    ast: PlayerAsset,
-    lang: Language,
-  ): PlayerAssetLocalized => {
-    let response: PlayerAssetLocalized = {
-      assetType: ast.assetType,
-      assetId: ast.assetId,
-    };
-
-    if (ast.assetName) {
-      response.assetName = this.localService.translate(ast.assetName, lang);
-    }
-
-    return response;
-  };
-
-  async findByUserIdFullDoc(
-    id: string,
-    lang: Language = Language.ENGLISH,
-    projection?: MongoProjection,
-  ): Promise<Partial<PlayerInventoryDocType>> {
-    try {
-      const userLang =
-        lang !== undefined
-          ? lang
-          : await this.gameSettingService.getUserLang(id);
-
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `playerInventoryData:user:full:${id}:lang:${lang}`,
-        );
-
-        if (getDataFromRedis) {
-          const data: Partial<PlayerInventoryDocType> =
-            JSON.parse(getDataFromRedis);
-
-          return data;
-        }
-      }
-
-      const findInvetory = await this.playerInvetoryRepo.findByUserId(
-        id,
-        projection,
-      );
-
-      let data: Partial<PlayerInventoryDocType> = {};
-
-      let { _id, userId, createdAt, updatedAt, ...rest } = findInvetory;
-
-      Object.entries(rest).map(([key, val]) => {
-        if (val === undefined) data[key] = undefined;
-        if (val === null) data[key] = null;
-
-        if (Array.isArray(val)) {
-          data[key] =
-            val.length < 1
-              ? []
-              : val.map((ast) => this.getLocalizedAssetInfo(ast, userLang));
-        } else if (key !== 'eqpBadges') {
-          data[key] = val
-            ? this.getLocalizedAssetInfo(val as PlayerAsset, userLang)
-            : null;
-        } else if (key === 'eqpBadges') {
-          data[key] = {
-            1: val[1] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
-            2: val[2] ? this.getLocalizedAssetInfo(val[2], userLang) : null,
-            3: val[3] ? this.getLocalizedAssetInfo(val[3], userLang) : null,
-          };
-        }
-      });
-
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `playerInventoryData:user:full:${id}:lang:${lang}`,
-          data,
-        );
-      }
-
-      data = removeUndefined(data);
-
-      return data;
     } catch (error) {
       console.log(error);
       throw error;
@@ -280,180 +194,198 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  private ownedOf(
+    inventory: Partial<PlayerInventory>,
+    field: InventoryField,
+  ): PlayerAsset[] {
+    return ((inventory as InventoryFields)[field.own] as PlayerAsset[]) ?? [];
+  }
+
+  private equippedOf(
+    inventory: Partial<PlayerInventory>,
+    field: InventoryField,
+  ): PlayerAsset | EquippedSlots | null {
+    if (!field.eqp) return null;
+
+    return (
+      ((inventory as InventoryFields)[field.eqp] as
+        | PlayerAsset
+        | EquippedSlots) ?? null
+    );
+  }
+
+  private toAssetRes(
+    asset: PlayerAsset,
+    names: AssetNameIndex,
+  ): PlayerAssetRes {
+    return {
+      assetId: asset.assetId,
+      assetName: names[asset.assetId] ?? '',
+      isNew: Boolean(asset.isNew),
+    };
+  }
+
+  private toCarRes(
+    car: PlayerAsset,
+    names: AssetNameIndex,
+    config?: MongoEntity<CarConfig>,
+  ): PlayerCarRes {
+    const loadout: Record<string, number | number[]> = {};
+
+    for (const accessory of CAR_ACCESSORY_FIELDS) {
+      const slot = accessory.car as string;
+      const stored = config
+        ? (config as unknown as InventoryFields)[slot]
+        : undefined;
+
+      loadout[slot] = (stored ?? (accessory.multi ? [] : 0)) as
+        | number
+        | number[];
+    }
+
+    return {
+      ...this.toAssetRes(car, names),
+      ...loadout,
+    } as PlayerCarRes;
+  }
+
+  /**
+   * Localized names are only needed for categories the player actually has,
+   * so an empty inventory costs no catalog lookups.
+   */
+  private async resolveNameIndexes(
+    inventory: Partial<PlayerInventory>,
+    lang: Language,
+  ): Promise<Map<AssetType, AssetNameIndex>> {
+    const needed = INVENTORY_FIELDS.filter(
+      (field) =>
+        this.ownedOf(inventory, field).length > 0 ||
+        Boolean(this.equippedOf(inventory, field)),
+    );
+
+    const indexes = await Promise.all(
+      needed.map(
+        async (field) =>
+          [
+            field.type,
+            await this.assetDataService.getNameIndex(field.type, lang),
+          ] as const,
+      ),
+    );
+
+    return new Map(indexes);
+  }
+
+  private async toGaragePayload(
+    inventory: Partial<PlayerInventory>,
+    carConfigs: MongoEntity<CarConfig>[],
+    lang: Language,
+  ): Promise<PlayerInvetoryByUser> {
+    const [nameIndexes, skinCompat] = await Promise.all([
+      this.resolveNameIndexes(inventory, lang),
+      this.assetDataService.getCompatIndex(AssetType.CAR_SKIN),
+    ]);
+
+    const configByCar = new Map(
+      carConfigs.map((config) => [config.assetId, config]),
+    );
+
+    const data: PlayerInvetoryByUser = {};
+
+    for (const field of INVENTORY_FIELDS) {
+      const names = nameIndexes.get(field.type) ?? {};
+      const owned = this.ownedOf(inventory, field);
+      const equipped = this.equippedOf(inventory, field);
+
+      if (field.type === AssetType.CAR_MODEL) {
+        const cars = owned.map((car) =>
+          this.toCarRes(car, names, configByCar.get(car.assetId)),
+        );
+
+        data[field.resOwn] = cars;
+        data[field.resEqp as string] = equipped
+          ? (cars.find(
+              (car) => car.assetId === (equipped as PlayerAsset).assetId,
+            ) ??
+            this.toCarRes(
+              equipped as PlayerAsset,
+              names,
+              configByCar.get((equipped as PlayerAsset).assetId),
+            ))
+          : null;
+
+        continue;
+      }
+
+      data[field.resOwn] = owned.map((asset) =>
+        field.carBound
+          ? {
+              ...this.toAssetRes(asset, names),
+              carAssetId: skinCompat[asset.assetId] ?? 0,
+            }
+          : this.toAssetRes(asset, names),
+      );
+
+      if (!field.resEqp) continue;
+
+      if (field.slots) {
+        const slots = (equipped ?? {}) as EquippedSlots;
+
+        data[field.resEqp] = Object.fromEntries(
+          field.slots.map((slot) => [
+            slot,
+            slots[slot] ? this.toAssetRes(slots[slot], names) : null,
+          ]),
+        ) as EquippedSlotsRes;
+      } else {
+        data[field.resEqp] = equipped
+          ? this.toAssetRes(equipped as PlayerAsset, names)
+          : null;
+      }
+    }
+
+    return data;
+  }
+
   async findByUserId(
     id: string,
     lang?: Language,
-    projection?: MongoProjection,
-  ): Promise<{ data: Partial<PlayerInvetoryByUser> }> {
+  ): Promise<{ data: PlayerInvetoryByUser }> {
     try {
       const userLang =
         lang !== undefined
           ? lang
           : await this.gameSettingService.getUserLang(id);
 
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `playerInventoryData:user:${id}:lang:${userLang}`,
-        );
+      //Get data from redis if exist
+      const getDataFromRedis = await this.redisService.get(
+        `playerInventoryData:user:${id}:lang:${userLang}`,
+      );
 
-        if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
+      if (getDataFromRedis) {
+        const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
 
-          return {
-            data,
-          };
-        }
+        return { data };
       }
 
       const [findInvetory, carConfigs] = await Promise.all([
-        this.playerInvetoryRepo.findByUserId(id, projection),
+        this.findByUserIdMongoDoc(id),
         this.carConfigService.findByUserId(id),
       ]);
 
-      let ownCarData: PlayerCarData[] | undefined =
-        findInvetory?.ownCars !== undefined
-          ? findInvetory.ownCars.length < 1
-            ? []
-            : findInvetory.ownCars.map((car) => {
-                const config = carConfigs.data.find(
-                  (c) => c.assetId === car.assetId,
-                );
+      const data = await this.toGaragePayload(
+        findInvetory,
+        carConfigs.data,
+        userLang,
+      );
 
-                if (!config) {
-                  throw new BadRequestException('Car config do not found!');
-                }
-
-                return {
-                  assetId: config.assetId,
-                  eqpDecals: config.eqpDecals,
-                  eqpRims: config.eqpRims,
-                  eqpCarSkins: config.eqpCarSkins,
-                };
-              })
-          : undefined;
-
-      const eqpCarData: PlayerCarData[] | undefined =
-        findInvetory?.eqpCar && ownCarData
-          ? ownCarData.filter(
-              (config) => config.assetId === findInvetory?.eqpCar?.assetId,
-            )
-          : undefined;
-
-      const ownCarSkinData: PlayerCarSkinData[] | undefined =
-        findInvetory?.ownCarSkins !== undefined
-          ? findInvetory.ownCarSkins.length < 1
-            ? []
-            : await Promise.all(
-                findInvetory.ownCarSkins.map(async (skin) => {
-                  let carAssetRefId = skin.assetMetaData?.carAssetRefId;
-
-                  // Inventory may lack metaData after catalog migration; resolve from AssetData.
-                  if (!carAssetRefId) {
-                    const skinAsset =
-                      await this.assetDataService.findByTypeAndId(
-                        AssetType.CAR_SKIN,
-                        skin.assetId,
-                      );
-                    carAssetRefId = skinAsset.metaData?.carAssetRefId;
-                  }
-
-                  if (!carAssetRefId) {
-                    throw new BadRequestException(
-                      `Car skin assetId=${skin.assetId} is missing metaData.carAssetRefId`,
-                    );
-                  }
-
-                  const findAssetData =
-                    await this.assetDataService.findByIdFullDoc(
-                      String(carAssetRefId),
-                    );
-
-                  return {
-                    carAssetId: findAssetData.assetId,
-                    assetId: skin.assetId,
-                  };
-                }),
-              )
-          : undefined;
-
-      let data: Partial<PlayerInvetoryByUser> = {
-        equipped_avatarFrame: findInvetory?.eqpAvatarFrame?.assetId,
-        owned_avatarFrame: findInvetory?.ownAvatarFrames?.map(
-          (ast) => ast.assetId,
-        ),
-        equipped_character: findInvetory?.eqpCharacter?.assetId,
-        owned_character: findInvetory?.ownCharacters?.map((ast) => ast.assetId),
-        equipped_nameFrame: findInvetory?.eqpNameFrame?.assetId,
-        owned_nameFrame: findInvetory?.ownNameFrames?.map((ast) => ast.assetId),
-        equipped_title:
-          findInvetory?.eqpTitle === undefined
-            ? undefined
-            : findInvetory?.eqpTitle === null
-              ? null
-              : {
-                  [findInvetory?.eqpTitle?.assetId]:
-                    this.localService.translate(
-                      findInvetory?.eqpTitle?.assetName as LocalizedTextType,
-                      userLang,
-                    ),
-                },
-        owned_titles: findInvetory?.ownTitles?.map((ast) => ({
-          [ast.assetId]: this.localService.translate(
-            ast.assetName as LocalizedTextType,
-            userLang,
-          ),
-        })),
-        equipped_badges:
-          findInvetory?.eqpBadges === undefined
-            ? undefined
-            : Object.fromEntries(
-                Object.entries(findInvetory?.eqpBadges).map(
-                  ([key, val]: [key: string, val: PlayerAsset | null]) => [
-                    key,
-                    val
-                      ? {
-                          [val.assetId]: this.localService.translate(
-                            val.assetName as LocalizedTextType,
-                            userLang,
-                          ) as string,
-                        }
-                      : null,
-                  ],
-                ),
-              ),
-        owned_badges: findInvetory?.ownBadges?.map((ast) => ({
-          [ast.assetId]: this.localService.translate(
-            ast.assetName as LocalizedTextType,
-            userLang,
-          ) as string,
-        })),
-        equipped_car: eqpCarData ? eqpCarData[0] : undefined,
-        owned_cars: ownCarData,
-        ownDecals:
-          findInvetory?.ownDecals.length > 0
-            ? findInvetory?.ownDecals?.map((ast) => ast.assetId)
-            : [],
-        ownRims: findInvetory?.ownRims?.map((ast) => ast.assetId),
-        ownCarSkins: ownCarSkinData,
-      };
-
-      // console.log('Data: ', data);
-
-      data = removeUndefined(data);
-
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `playerInventoryData:user:${id}:lang:${userLang}`,
-          data,
-        );
-      }
-
-      return {
+      //Store data in redis for 4 hr
+      await this.redisService.set(
+        `playerInventoryData:user:${id}:lang:${userLang}`,
         data,
-      };
+      );
+
+      return { data };
     } catch (error) {
       console.log(error);
       throw error;
@@ -503,52 +435,140 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  private requireOwned(
+    inventory: Partial<PlayerInventory>,
+    field: InventoryField,
+    assetId: number,
+  ): PlayerAsset {
+    const owned = this.ownedOf(inventory, field).find(
+      (asset) => asset.assetId === assetId,
+    );
+
+    if (!owned) {
+      throw new BadRequestException(
+        `User do not own given ${field.resEqp ?? field.resOwn}!`,
+      );
+    }
+
+    return owned;
+  }
+
+  private buildEquipSlots(
+    inventory: Partial<PlayerInventory>,
+    field: InventoryField,
+    requested: Record<string, number | null>,
+  ): EquippedSlots {
+    const current = (this.equippedOf(inventory, field) ?? {}) as EquippedSlots;
+
+    const slots: EquippedSlots = Object.fromEntries(
+      (field.slots ?? []).map((slot) => [slot, current[slot] ?? null]),
+    );
+
+    for (const [slot, assetId] of Object.entries(requested)) {
+      if (assetId === undefined) continue;
+
+      if (!field.slots?.includes(Number(slot))) {
+        throw new BadRequestException(
+          `Slot ${slot} is not available for ${field.resEqp}!`,
+        );
+      }
+
+      slots[slot] =
+        assetId === null ? null : this.requireOwned(inventory, field, assetId);
+    }
+
+    return slots;
+  }
+
+  /** Clears `isNew` on the listed owned assets and on their equipped copies. */
+  private applyMarkSeen(
+    inventory: Partial<PlayerInventory>,
+    markSeen: Record<string, number[]>,
+    target: InventoryUpdate,
+  ) {
+    for (const [resOwn, assetIds] of Object.entries(markSeen)) {
+      const field = FIELD_BY_OWN_RES_KEY.get(resOwn);
+
+      if (!field) {
+        throw new BadRequestException(`Unknown owned field ${resOwn}!`);
+      }
+
+      const seen = new Set(assetIds);
+
+      target[field.own] = this.ownedOf(inventory, field).map((asset) =>
+        seen.has(asset.assetId) && asset.isNew
+          ? { ...asset, isNew: false }
+          : asset,
+      );
+
+      if (!field.eqp) continue;
+
+      const equipped = this.equippedOf(inventory, field);
+      if (!equipped) continue;
+
+      if (field.slots) {
+        const slots = equipped as EquippedSlots;
+
+        for (const slot of field.slots) {
+          const asset = slots[slot];
+
+          if (asset && seen.has(asset.assetId)) {
+            target[`${field.eqp}.${slot}`] = { ...asset, isNew: false };
+          }
+        }
+      } else {
+        const asset = equipped as PlayerAsset;
+
+        if (seen.has(asset.assetId)) {
+          target[field.eqp] = { ...asset, isNew: false };
+        }
+      }
+    }
+  }
+
   async updateByUserId(user_id: string, updateDto: UpdatePlayerInvByUserDto) {
     try {
-      const updatePlayerInventoryDto: UpdatePlayerInventoryDto = {};
-
       const findInvetory = await this.findByUserIdMongoDoc(user_id);
 
-      await Promise.all(
-        Object.entries(updateDto).map(
-          ([key, val]: [key: string, val: number]) => {
-            if (val === undefined) return;
+      const target: InventoryUpdate = {};
 
-            if (key === 'equipped_badges') {
-              Object.entries(val).map(
-                ([bkey, bval]: [bkey: string, bval: number]) => {
-                  const findBadge = findInvetory.ownBadges.find(
-                    (asset) => asset.assetId === bval,
-                  );
+      for (const [key, value] of Object.entries(updateDto)) {
+        if (value === undefined || value === null || key === 'markSeen') {
+          continue;
+        }
 
-                  if (!findBadge) {
-                    throw new BadRequestException(
-                      'User do not given own Badge!',
-                    );
-                  }
-                  findInvetory.eqpBadges[bkey] = findBadge;
-                },
-              );
+        const field = FIELD_BY_EQP_RES_KEY.get(key);
 
-              updatePlayerInventoryDto.eqpBadges = findInvetory.eqpBadges;
-            } else {
-              const findAsset = findInvetory[OwnedAssetField[key]].find(
-                (asset: PlayerAsset) => asset.assetId === val,
-              );
+        if (!field?.eqp) {
+          throw new BadRequestException(`${key} can not be equipped!`);
+        }
 
-              if (!findAsset) {
-                throw new BadRequestException(`User do not own given ${key}!`);
-              }
+        if (field.slots) {
+          const slots = this.buildEquipSlots(
+            findInvetory,
+            field,
+            value as Record<string, number | null>,
+          );
 
-              updatePlayerInventoryDto[EquipAssetField[key]] = findAsset;
-            }
-          },
-        ),
-      );
+          for (const [slot, asset] of Object.entries(slots)) {
+            target[`${field.eqp}.${slot}`] = asset;
+          }
+        } else {
+          target[field.eqp] = this.requireOwned(
+            findInvetory,
+            field,
+            value as number,
+          );
+        }
+      }
+
+      if (updateDto.markSeen) {
+        this.applyMarkSeen(findInvetory, updateDto.markSeen, target);
+      }
 
       const updated = await this.playerInvetoryRepo.update(
         String(findInvetory._id),
-        updatePlayerInventoryDto,
+        target,
       );
 
       if (updated) {
@@ -616,7 +636,6 @@ export class PlayerInventoryService implements OnModuleInit {
     fromCache: boolean = true,
   ): Promise<UpdatePlayerInventoryDto> {
     //Get data from redis if exist
-
     if (fromCache) {
       const getDataFromRedis = await this.redisService.get(
         `playerInventoryData:defaultInventory`,
@@ -630,86 +649,33 @@ export class PlayerInventoryService implements OnModuleInit {
 
     const defaultAssets = await this.gameDataService.getAllDefaultAsset();
 
-    let defaultInvPayload: UpdatePlayerInventoryDto = {
-      ownAvatarFrames: [],
-      ownCharacters: [],
-      ownNameFrames: [],
-      ownTitles: [],
-      eqpBadges: {},
-      ownBadges: [],
-      ownCars: [],
-      ownDecals: [],
-      ownRims: [],
-      ownCarSkins: [],
-    };
+    const defaultInvPayload: UpdatePlayerInventoryDto = {};
+    const payload = defaultInvPayload as InventoryFields;
 
-    await Promise.all(
-      defaultAssets.map(async (asset) => {
-        const invOwnField = OwnAssetFieldName[asset.assetRefId.assetType];
+    for (const field of INVENTORY_FIELDS) {
+      payload[field.own] = [] as PlayerAssetDto[];
+    }
 
-        if (Object.hasOwn(OwnAssetFieldName, asset.assetRefId.assetType)) {
-          const response: PlayerAssetDto = {
-            assetId: asset.assetRefId.assetId,
-            assetType: asset.assetRefId.assetType,
-          };
+    for (const asset of defaultAssets) {
+      const field = FIELD_BY_TYPE.get(asset.assetRefId.assetType);
 
-          if (
-            asset.assetRefId.assetType === AssetType.PLAYER_TITLE ||
-            asset.assetRefId.assetType === AssetType.BADGE
-          ) {
-            response.assetName = asset.assetRefId.assetName;
-          }
+      if (!field) continue;
 
-          if (
-            asset.assetRefId.assetType === AssetType.CAR_SKIN &&
-            asset.assetRefId.metaData &&
-            Object.keys(asset.assetRefId.metaData).length
-          ) {
-            response.assetMetaData = asset.assetRefId.metaData;
-          }
+      (payload[field.own] as PlayerAssetDto[]).push({
+        assetId: asset.assetRefId.assetId,
+        isNew: false,
+      });
+    }
 
-          defaultInvPayload[invOwnField].push(response);
-        }
-      }),
-    );
+    for (const field of INVENTORY_FIELDS) {
+      const owned = (payload[field.own] as PlayerAssetDto[]).sort(
+        (a, b) => a.assetId - b.assetId,
+      );
 
-    // console.log('defaultInvPayload: ', defaultInvPayload);
-
-    await Promise.all([
-      (defaultInvPayload.ownAvatarFrames =
-        defaultInvPayload.ownAvatarFrames?.sort(
-          (a, b) => a.assetId - b.assetId,
-        )),
-      (defaultInvPayload.ownCharacters = defaultInvPayload.ownCharacters?.sort(
-        (a, b) => a.assetId - b.assetId,
-      )),
-      (defaultInvPayload.ownNameFrames = defaultInvPayload.ownNameFrames?.sort(
-        (a, b) => a.assetId - b.assetId,
-      )),
-      (defaultInvPayload.ownTitles = defaultInvPayload.ownTitles?.sort(
-        (a, b) => a.assetId - b.assetId,
-      )),
-      (defaultInvPayload.ownBadges = defaultInvPayload.ownBadges?.sort(
-        (a, b) => a.assetId - b.assetId,
-      )),
-      ((defaultInvPayload.ownCars = defaultInvPayload.ownCars?.sort(
-        (a, b) => a.assetId - b.assetId,
-      )),
-      (defaultInvPayload.ownDecals = defaultInvPayload.ownDecals?.sort(
-        (a, b) => a.assetId - b.assetId,
-      ))),
-      ((defaultInvPayload.ownRims = defaultInvPayload.ownRims?.sort(
-        (a, b) => a.assetId - b.assetId,
-      )),
-      (defaultInvPayload.ownCarSkins = defaultInvPayload.ownCarSkins?.sort(
-        (a, b) => a.assetId - b.assetId,
-      ))),
-    ]);
-
-    defaultInvPayload.eqpAvatarFrame = defaultInvPayload.ownAvatarFrames?.[0];
-    defaultInvPayload.eqpCharacter = defaultInvPayload.ownCharacters?.[0];
-    defaultInvPayload.eqpNameFrame = defaultInvPayload.ownNameFrames?.[0];
-    defaultInvPayload.eqpCar = defaultInvPayload.ownCars?.[0];
+      if (field.eqp && field.defaultEquip && owned.length > 0) {
+        payload[field.eqp] = owned[0];
+      }
+    }
 
     //Store data in redis for 4 hr
     await this.redisService.set(
@@ -746,12 +712,12 @@ export class PlayerInventoryService implements OnModuleInit {
         }),
         defaultInvPayload.ownCars && defaultInvPayload.ownCars.length > 0
           ? Promise.all(
-              defaultInvPayload.ownCars.map((car) => {
+              defaultInvPayload.ownCars.map((car) =>
                 this.carConfigService.create({
                   userId,
                   assetId: car.assetId,
-                });
-              }),
+                }),
+              ),
             )
           : Promise.resolve(),
         this.queueService.addJob(
@@ -788,8 +754,6 @@ export class PlayerInventoryService implements OnModuleInit {
     if (!findUsers) {
       return;
     }
-
-    let i: number = 0;
 
     await Promise.all(
       findUsers.map((usr) =>

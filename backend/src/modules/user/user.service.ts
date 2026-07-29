@@ -48,6 +48,9 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { CarConfigService } from '../car-config/car-config.service';
 
 @Injectable()
 export class UserService {
@@ -87,6 +90,10 @@ export class UserService {
     private readonly gameDataTrxnService: GameDataTrxnService,
     @Inject(forwardRef(() => UserAuthProviderService))
     private readonly userAuthProviderService: UserAuthProviderService,
+    @Inject(forwardRef(() => AssetDataService))
+    private readonly assetDataService: AssetDataService,
+    @Inject(forwardRef(() => CarConfigService))
+    private readonly carConfigService: CarConfigService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
   ) {}
@@ -299,16 +306,17 @@ export class UserService {
         throw error;
       }
 
-      const userInventory = await this.playerInvService.findByUserIdFullDoc(
-        userId,
-        lang,
-        {
-          eqpAvatarFrame: 1,
-          eqpNameFrame: 1,
-          eqpTitle: 1,
-          eqpBadges: 1,
-        },
-      );
+      const [userInventory, titleNames, badgeNames] = await Promise.all([
+        this.playerInvService.findByUserIdMongoDoc(userId),
+        this.assetDataService.getNameIndex(AssetType.PLAYER_TITLE, lang),
+        this.assetDataService.getNameIndex(AssetType.BADGE, lang),
+      ]);
+
+      const badgeRes = (slot: 1 | 2 | 3) => {
+        const badge = userInventory?.eqpBadges?.[slot];
+
+        return badge ? { [badge.assetId]: badgeNames[badge.assetId] } : NoBadgeRes;
+      };
 
       return {
         id: String(findUser._id),
@@ -318,29 +326,14 @@ export class UserService {
         equipped_nameFrame: userInventory?.eqpNameFrame?.assetId ?? 0,
         equipped_title: userInventory?.eqpTitle
           ? {
-              [userInventory?.eqpTitle.assetId]: userInventory?.eqpTitle
-                .assetName as string,
+              [userInventory.eqpTitle.assetId]:
+                titleNames[userInventory.eqpTitle.assetId],
             }
           : NoTitleRes,
         equipped_badges: {
-          1: userInventory?.eqpBadges?.[1]
-            ? {
-                [userInventory?.eqpBadges?.[1].assetId]:
-                  userInventory?.eqpBadges?.[1].assetName,
-              }
-            : NoBadgeRes,
-          2: userInventory?.eqpBadges?.[2]
-            ? {
-                [userInventory?.eqpBadges?.[2].assetId]:
-                  userInventory?.eqpBadges?.[2].assetName,
-              }
-            : NoBadgeRes,
-          3: userInventory?.eqpBadges?.[3]
-            ? {
-                [userInventory?.eqpBadges?.[3].assetId]:
-                  userInventory?.eqpBadges?.[3].assetName,
-              }
-            : NoBadgeRes,
+          1: badgeRes(1),
+          2: badgeRes(2),
+          3: badgeRes(3),
         },
         rank_text: findUser.rankText,
         rank_id: findUser.rank,
@@ -593,6 +586,9 @@ export class UserService {
         // player-inventory
         this.playerInvService.deleteByUserId(user_id),
         // console.log('player-inventory DELETED');
+
+        // car-configs
+        this.carConfigService.deleteByUserId(user_id),
 
         //gameSetting
         this.gameSettingService.deleteByUserId(user_id),

@@ -1,20 +1,52 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import type { FastifyRequest } from 'fastify';
 import { PlayerInventoryController } from './player-inventory.controller';
 import { PlayerInventoryService } from './player-inventory.service';
+
+const USER_ID = '507f1f77bcf86cd799439011';
 
 describe('PlayerInventoryController', () => {
   let controller: PlayerInventoryController;
 
+  const service = {
+    findByUserId: jest.fn().mockResolvedValue({ data: {} }),
+    updateByUserId: jest
+      .fn()
+      .mockResolvedValue({ message: 'Inventory updated successfully' }),
+    seed: jest.fn().mockResolvedValue({ ok: true }),
+    seedEquippedItems: jest.fn().mockResolvedValue({ ok: true }),
+  };
+
+  const req = { user: USER_ID } as unknown as FastifyRequest;
+
   beforeEach(async () => {
+    jest.clearAllMocks();
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PlayerInventoryController],
-      providers: [PlayerInventoryService],
+      providers: [{ provide: PlayerInventoryService, useValue: service }],
     }).compile();
 
-    controller = module.get<PlayerInventoryController>(PlayerInventoryController);
+    controller = module.get<PlayerInventoryController>(
+      PlayerInventoryController,
+    );
   });
 
   it('should be defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  it('reads the garage for the authenticated user', async () => {
+    await controller.findByUserId(req);
+    expect(service.findByUserId).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('forwards the equip payload for the authenticated user', async () => {
+    const dto = { equipped_character: 4 };
+
+    const res = await controller.updateByUserId(req, dto);
+
+    expect(service.updateByUserId).toHaveBeenCalledWith(USER_ID, dto);
+    expect(res.message).toContain('updated');
   });
 });

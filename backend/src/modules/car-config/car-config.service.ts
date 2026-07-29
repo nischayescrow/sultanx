@@ -14,7 +14,12 @@ import {
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfig, CarConfigDocument } from './schema/car-config.schema';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
-import { PlayerAsset } from '../player-inventory/schema/player-inventory.schema';
+import {
+  PlayerAsset,
+  PlayerInventory,
+} from '../player-inventory/schema/player-inventory.schema';
+import { CAR_ACCESSORY_FIELDS } from '../player-inventory/inventory.fields';
+import { AssetDataService } from '../assetData/assetData.service';
 
 @Injectable()
 export class CarConfigService {
@@ -24,6 +29,8 @@ export class CarConfigService {
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly playerInventoryService: PlayerInventoryService,
+    @Inject(forwardRef(() => AssetDataService))
+    private readonly assetDataService: AssetDataService,
   ) {}
 
   private toCacheDoc(doc: any) {
@@ -182,6 +189,58 @@ export class CarConfigService {
     }
   }
 
+  /**
+   * Every requested slot must hold an asset the player owns, and car-bound
+   * assets (car skins) must belong to the car being configured. `0` and `[]`
+   * clear a slot, so they skip validation.
+   */
+  private async validateLoadout(
+    inventory: MongoEntity<PlayerInventory>,
+    carAssetId: number,
+    loadout: UpdateUserCarConfigDto,
+  ) {
+    const owned = inventory as unknown as Record<string, PlayerAsset[]>;
+
+    for (const field of CAR_ACCESSORY_FIELDS) {
+      const requested = (loadout as unknown as Record<string, unknown>)[
+        field.car as string
+      ];
+
+      if (requested === undefined || requested === null) continue;
+
+      const assetIds = (
+        field.multi ? (requested as number[]) : [requested as number]
+      ).filter((assetId) => assetId > 0);
+
+      if (assetIds.length < 1) continue;
+
+      for (const assetId of assetIds) {
+        const isOwned = (owned[field.own] ?? []).some(
+          (asset) => asset.assetId === assetId,
+        );
+
+        if (!isOwned) {
+          throw new BadRequestException(
+            `User do not own given ${field.type} ${assetId}!`,
+          );
+        }
+
+        if (
+          field.carBound &&
+          !(await this.assetDataService.isCompatible(
+            field.type,
+            assetId,
+            carAssetId,
+          ))
+        ) {
+          throw new BadRequestException(
+            `${field.type} ${assetId} is not compatible with car ${carAssetId}!`,
+          );
+        }
+      }
+    }
+  }
+
   async updateByCarAssetId(
     userId: string,
     carAssetId: number,
@@ -201,40 +260,7 @@ export class CarConfigService {
       const findInvetory =
         await this.playerInventoryService.findByUserIdMongoDoc(userId);
 
-      if (updateCarConfigDto.eqpRims) {
-        const findRim = findInvetory.ownRims.find(
-          (asset: PlayerAsset) => asset.assetId === updateCarConfigDto.eqpRims,
-        );
-
-        if (!findRim) {
-          throw new BadRequestException(`User do not own given rim!`);
-        }
-      }
-
-      if (updateCarConfigDto.eqpCarSkins) {
-        const findCarSkin = findInvetory.ownCarSkins.find(
-          (asset: PlayerAsset) =>
-            asset.assetId === updateCarConfigDto.eqpCarSkins,
-        );
-
-        if (!findCarSkin) {
-          throw new BadRequestException(`User do not own given car skin!`);
-        }
-      }
-
-      if (updateCarConfigDto.eqpDecals) {
-        updateCarConfigDto.eqpDecals.map((decal) => {
-          const findDecal = findInvetory.ownDecals.find(
-            (asset: PlayerAsset) => asset.assetId === decal,
-          );
-
-          if (!findDecal) {
-            throw new BadRequestException(
-              `User do not own given decal ${decal}!`,
-            );
-          }
-        });
-      }
+      await this.validateLoadout(findInvetory, carAssetId, updateCarConfigDto);
 
       const updated = await this.carConfigRepo.updateById(
         String(updatedConfig._id),

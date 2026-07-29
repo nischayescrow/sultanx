@@ -112,3 +112,254 @@ Issue we have:
 give me suggest amy other way we can valiate data end my client to backend or any other method industry follow for this tech stack.
 
 ---
+
+i am sharing my car drift game the garage screen structure.
+we have 2 main part here screen
+left part: navigation (1-3 columns)
+right part: Live preview of asset
+
+left side navigation is what i am conser as backend, becuase on navigation by selecting Category => list of category we have to show for user owned aaset in client.
+to list items there there are 1 approach i think we can apply here:
+
+1. Fetch whole garage/invetory for user(current)
+   here we fetch whole garage for user from one api then on navigation side unity side client can
+   filter data as per category and show list to user
+
+2. on navigation by category wise on same api we can with query as category and fetch cached user partial garage data from backend every time.
+
+which approach i should user here for garage as per industry,
+research on internet and find and game have such garage structure what they follow approach for better UI/UX.
+
+---
+
+Inventory plan modifications:
+
+make sure to test whole inventory + car-config + other dependent module apis tests => unit test(DTO) + E2E test after whole modification is done, also measure the api response time too
+highlight what we have improved after this modificaiton achieved here.
+
+i think we need assetMetaData here because some asset are there which are only applicable or equippable on particular category of assetType only for example car_skin this assetData schema has one metaData field in which we store this skin ony applicable to this car or car assetData only that is reason we have added that field so that at time of update we can validate this.
+
+if you have another better way to do it this then suggest the way here.
+
+---
+
+XP Calculation migration to backend
+we are plan to migration current car match XP calculation to backend.
+currently this xp calculation happend at unity side they have configered all pre defined formulas with multipliers
+for example we are giving user xp for different event like
+for each mode it vary like for 500 driftscore we give 1 XP
+for longest drift time =>for 1 sec we can give 0.5 XP
+
+like this for each game mode we have predefined formulas which right now configured at unity side.
+what if we migration to backend
+
+---
+
+lets go with middle path, build the final plan.
+
+we are going to modify the existing the inventory schema by removing the unecessary fields and adding new fields here in inventort and car config too. i have given new fields below must be added with equip & own field for each fields in inventory.
+
+avatar - 'PHOTO'
+nameCard - NAME_CARD
+playerTitle - PLAYER_TITLE, create new field with same asset type because exsisting title we get from achievement and these one we user as different place.
+exhaustFx - EXHAUST_FX
+underglow - NEON_UNDERGLOW
+plateDeco - NUMBER_PLATE_DECORATION
+plateNumber - NUMBER_PLATE_NUMBER
+driftTail - DRIFT_TRAIL
+engineSound - ENGINE_SOUND_PACK
+hornSound - HORN_SOUND
+playerEmote - EMOTE - just like badge user can equipped 5 emotes in any place from 0-4
+victorySpray - POST_MATCH_STAMP
+companian - COMPANION
+
+note above all new fields assetType i have given after field name seperate by dash(-),
+do not create at assetType all are already there.
+
+add above fields with eqp and own fields in schema and also add appropriate fields in car-config.
+
+build plan to migrate inventory schema into new my added above new fields and removing unecessary fields like assetType,assetName and assetMetaData.
+
+Make sure that to handle all inventory module apis or service must be modified accroding to schema as well as other dependent modules too.
+
+in client side apis changes as given below:
+structure stay same but few field added as per schema, client side they mostly need for asset: assetId,assetName, isNew. just follow earliar findById response:
+{
+"data": {
+"equipped_character": { "assetId": 1, "assetName": "Salik", "isNew": false },
+"owned_character": [
+{ "assetId": 1, "assetName": "Salik", "isNew": false },
+{ "assetId": 4, "assetName": "Habeeb", "isNew": true }
+],
+
+    "equipped_nameCard": { "assetId": 1, "assetName": "Desert Card", "isNew": false },
+    "owned_nameCards": [
+      { "assetId": 1, "assetName": "Desert Card", "isNew": false }
+    ],
+
+    "equipped_nameFrame": { "assetId": 2, "assetName": "Chrome Edge", "isNew": false },
+    "owned_nameFrame": [
+      { "assetId": 1, "assetName": "Sand Line", "isNew": false },
+      { "assetId": 2, "assetName": "Chrome Edge", "isNew": false },
+      { "assetId": 3, "assetName": "Royal Trim", "isNew": true }
+    ],
+
+    "equipped_photo": { "assetId": 1, "assetName": "Rider 01", "isNew": false },
+    "owned_photos": [
+      { "assetId": 1, "assetName": "Rider 01", "isNew": false }
+    ],
+
+    "equipped_avatarFrame": { "assetId": 5, "assetName": "Gold Ring", "isNew": false },
+    "owned_avatarFrame": [
+      { "assetId": 1, "assetName": "Basic Ring", "isNew": false },
+      { "assetId": 5, "assetName": "Gold Ring", "isNew": false }
+    ],
+
+    "equipped_title": { "assetId": 7, "assetName": "Desert Rider", "isNew": true },
+    "owned_titles": [
+      { "assetId": 1, "assetName": "Rookie", "isNew": false },
+      { "assetId": 7, "assetName": "Desert Rider", "isNew": true }
+    ],
+
+    "equipped_aura": { "assetId": 2, "assetName": "Amber Glow", "isNew": false },
+    "owned_auras": [
+      { "assetId": 2, "assetName": "Amber Glow", "isNew": false }
+    ],
+
+    "equipped_badges": {
+      "1": { "assetId": 2, "assetName": "Drift King", "isNew": false },
+      "2": { "assetId": 9, "assetName": "Night Owl", "isNew": true },
+      "3": null
+    },
+    "owned_badges": [
+      { "assetId": 1, "assetName": "Starter", "isNew": false },
+      { "assetId": 2, "assetName": "Drift King", "isNew": false },
+      { "assetId": 9, "assetName": "Night Owl", "isNew": true }
+    ],
+
+    "equipped_emotes": {
+      "1": { "assetId": 1, "assetName": "Thumbs Up", "isNew": false },
+      "2": { "assetId": 5, "assetName": "Sand Storm", "isNew": true },
+      "3": null,
+      "4": null
+    },
+    "owned_emotes": [
+      { "assetId": 1, "assetName": "Thumbs Up", "isNew": false },
+      { "assetId": 5, "assetName": "Sand Storm", "isNew": true }
+    ],
+
+    "equipped_postMatchStamp": { "assetId": 2, "assetName": "Victory Seal", "isNew": false },
+    "owned_postMatchStamps": [
+      { "assetId": 2, "assetName": "Victory Seal", "isNew": false }
+    ],
+
+    "equipped_companion": { "assetId": 1, "assetName": "Falcon", "isNew": false },
+    "owned_companions": [
+      { "assetId": 1, "assetName": "Falcon", "isNew": false }
+    ],
+
+    "owned_stickerPacks": [
+      { "assetId": 3, "assetName": "Dune Pack", "isNew": true }
+    ],
+
+    "equipped_car": {
+      "assetId": 5,
+      "assetName": "Falcon GT",
+      "isNew": false,
+      "eqpCarSkins": 9,
+      "eqpRims": 3,
+      "eqpDecals": [1, 2],
+      "eqpExhaustFx": 4,
+      "eqpNeonUnderglow": 0,
+      "eqpNumberPlateDecoration": 1,
+      "eqpNumberPlateNumber": 1,
+      "eqpDriftTrail": 10,
+      "eqpEngineSoundPack": 3,
+      "eqpHornSound": 1,
+      "eqpTireSmoke": 0
+    },
+    "owned_cars": [
+      {
+        "assetId": 5,
+        "assetName": "Falcon GT",
+        "isNew": false,
+        "eqpCarSkins": 9,
+        "eqpRims": 3,
+        "eqpDecals": [1, 2],
+        "eqpExhaustFx": 4,
+        "eqpNeonUnderglow": 0,
+        "eqpNumberPlateDecoration": 1,
+        "eqpNumberPlateNumber": 1,
+        "eqpDriftTrail": 10,
+        "eqpEngineSoundPack": 3,
+        "eqpHornSound": 1,
+        "eqpTireSmoke": 0
+      },
+      {
+        "assetId": 8,
+        "assetName": "Dune Runner",
+        "isNew": false,
+        "eqpCarSkins": 0,
+        "eqpRims": 6,
+        "eqpDecals": [],
+        "eqpExhaustFx": 0,
+        "eqpNeonUnderglow": 2,
+        "eqpNumberPlateDecoration": 0,
+        "eqpNumberPlateNumber": 0,
+        "eqpDriftTrail": 0,
+        "eqpEngineSoundPack": 0,
+        "eqpHornSound": 0,
+        "eqpTireSmoke": 0
+      }
+    ],
+
+    "ownCarSkins": [
+      { "assetId": 9, "assetName": "Sand Storm", "isNew": false, "carAssetId": 5 },
+      { "assetId": 12, "assetName": "Ghost Trace", "isNew": true, "carAssetId": 8 },
+      { "assetId": 21, "assetName": "Royal Fire", "isNew": true, "carAssetId": 14 }
+    ],
+    "ownRims": [
+      { "assetId": 3, "assetName": "Split Five", "isNew": false },
+      { "assetId": 6, "assetName": "Mesh Pro", "isNew": false }
+    ],
+    "ownDecals": [
+      { "assetId": 1, "assetName": "Stripe", "isNew": false },
+      { "assetId": 2, "assetName": "Flame", "isNew": false },
+      { "assetId": 14, "assetName": "Dune Wave", "isNew": true }
+    ],
+    "owned_decalPacks": [
+      { "assetId": 2, "assetName": "Desert Pack", "isNew": true }
+    ],
+
+    "owned_exhaustFx": [
+      { "assetId": 4, "assetName": "Blue Flame", "isNew": false }
+    ],
+    "owned_neonUnderglows": [
+      { "assetId": 2, "assetName": "Amber Under", "isNew": true }
+    ],
+    "owned_numberPlateDecorations": [
+      { "assetId": 1, "assetName": "Basic Trim", "isNew": false }
+    ],
+    "owned_numberPlateNumbers": [
+      { "assetId": 1, "assetName": "Plate 001", "isNew": false }
+    ],
+    "owned_driftTrails": [
+      { "assetId": 10, "assetName": "Falcon Sweep", "isNew": false },
+      { "assetId": 11, "assetName": "Ghost Trace", "isNew": true }
+    ],
+    "owned_engineSoundPacks": [
+      { "assetId": 3, "assetName": "V8 Roar", "isNew": false }
+    ],
+    "owned_hornSounds": [
+      { "assetId": 1, "assetName": "Classic", "isNew": false }
+    ],
+    "owned_tireSmokes": [
+      { "assetId": 7, "assetName": "Amber Smoke", "isNew": true }
+    ]
+
+}
+}
+
+Testing:
+after modification of inventory and car-config module make sure to perform test for these two & all dependent modules too.
+test flow: perform unit test(DTO) + E2E test.

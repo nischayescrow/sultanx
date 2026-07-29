@@ -1,63 +1,13 @@
-import { AssetType, AssetMetaData } from '@/modules/assetData/schemas/assetData.schema';
-import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-export const OwnedAssetField: Record<string, string> = {
-  equipped_avatarFrame: 'ownAvatarFrames',
-  equipped_character: 'ownCharacters',
-  equipped_nameFrame: 'ownNameFrames',
-  equipped_title: 'ownTitles',
-  equipped_badges: 'ownBadges',
-  equipped_car: 'ownCars',
-};
-
-export const EquipAssetField: Record<string, string> = {
-  equipped_avatarFrame: 'eqpAvatarFrame',
-  equipped_character: 'eqpCharacter',
-  equipped_nameFrame: 'eqpNameFrame',
-  equipped_title: 'eqpTitle',
-  equipped_badges: 'eqpBadges',
-  equipped_car: 'eqpCar',
-};
-
-export const OwnAssetFieldName: Record<string, string> = {
-  photo_frame: 'ownAvatarFrames',
-  character: 'ownCharacters',
-  name_frame: 'ownNameFrames',
-  player_title: 'ownTitles',
-  badge: 'ownBadges',
-  car_model: 'ownCars',
-  decal: 'ownDecals',
-  decal_pack: 'ownDecals',
-  rim: 'ownRims',
-  car_skin: 'ownCarSkins',
-};
-
 @Schema({ _id: false, timestamps: false })
 export class PlayerAsset {
-  @Prop({
-    type: String,
-    enum: AssetType,
-    required: true,
-  })
-  assetType: AssetType;
-
-  @Prop({
-    type: Number,
-    required: true,
-  })
+  @Prop({ type: Number, required: true })
   assetId: number;
 
-  @Prop({
-    type: LocalizedText,
-    required: false,
-    default: undefined,
-  })
-  assetName?: LocalizedText;
-
-  @Prop({ type: AssetMetaData, default: undefined, required: false })
-  assetMetaData?: AssetMetaData;
+  @Prop({ type: Boolean, required: false, default: false })
+  isNew: boolean;
 }
 
 @Schema({ _id: false, timestamps: false })
@@ -71,6 +21,27 @@ export class EquippedBadges {
   @Prop({ type: PlayerAsset, required: false, default: null })
   '3': PlayerAsset;
 }
+
+@Schema({ _id: false, timestamps: false })
+export class EquippedPlayerEmotes {
+  @Prop({ type: PlayerAsset, required: false, default: null })
+  '1': PlayerAsset;
+
+  @Prop({ type: PlayerAsset, required: false, default: null })
+  '2': PlayerAsset;
+
+  @Prop({ type: PlayerAsset, required: false, default: null })
+  '3': PlayerAsset;
+
+  @Prop({ type: PlayerAsset, required: false, default: null })
+  '4': PlayerAsset;
+
+  @Prop({ type: PlayerAsset, required: false, default: null })
+  '5': PlayerAsset;
+}
+
+export const EMPTY_BADGE_SLOTS = { 1: null, 2: null, 3: null };
+export const EMPTY_EMOTE_SLOTS = { 1: null, 2: null, 3: null, 4: null, 5: null };
 
 @Schema({
   collection: 'player-inventory',
@@ -86,12 +57,7 @@ export class PlayerInventory {
   })
   userId: Types.ObjectId;
 
-  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
-  eqpAvatarFrame: PlayerAsset;
-
-  @Prop({ type: [PlayerAsset], required: false, default: [] })
-  ownAvatarFrames: PlayerAsset[];
-
+  //Player identity
   @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
   eqpCharacter: PlayerAsset;
 
@@ -99,41 +65,112 @@ export class PlayerInventory {
   ownCharacters: PlayerAsset[];
 
   @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
+  eqpAvatar: PlayerAsset;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownAvatars: PlayerAsset[];
+
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
+  eqpAvatarFrame: PlayerAsset;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownAvatarFrames: PlayerAsset[];
+
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
+  eqpNameCard: PlayerAsset;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownNameCards: PlayerAsset[];
+
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
   eqpNameFrame: PlayerAsset;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownNameFrames: PlayerAsset[];
 
+  //Achievement title
   @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
   eqpTitle: PlayerAsset;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownTitles: PlayerAsset[];
 
+  //Garage title
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
+  eqpPlayerTitle: PlayerAsset;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownPlayerTitles: PlayerAsset[];
+
   @Prop({
     type: EquippedBadges,
     required: false,
-    default: { 1: null, 2: null, 3: null },
+    default: () => ({ ...EMPTY_BADGE_SLOTS }),
   })
   eqpBadges: EquippedBadges;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownBadges: PlayerAsset[];
 
+  @Prop({
+    type: EquippedPlayerEmotes,
+    required: false,
+    default: () => ({ ...EMPTY_EMOTE_SLOTS }),
+  })
+  eqpPlayerEmotes: EquippedPlayerEmotes;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownPlayerEmotes: PlayerAsset[];
+
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
+  eqpVictorySpray: PlayerAsset;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownVictorySprays: PlayerAsset[];
+
+  @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
+  eqpCompanion: PlayerAsset;
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownCompanions: PlayerAsset[];
+
+  //Car
   @Prop({ type: PlayerAsset, required: false, default: null, nullable: true })
   eqpCar: PlayerAsset;
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownCars: PlayerAsset[];
 
+  //Car accessories: owned here, equipped per car in car-config
   @Prop({ type: [PlayerAsset], required: false, default: [] })
-  ownDecals: PlayerAsset[];
+  ownCarSkins: PlayerAsset[];
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownRims: PlayerAsset[];
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
-  ownCarSkins: PlayerAsset[];
+  ownDecals: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownExhaustFx: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownUnderglows: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownPlateDecos: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownPlateNumbers: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownDriftTails: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownEngineSounds: PlayerAsset[];
+
+  @Prop({ type: [PlayerAsset], required: false, default: [] })
+  ownHornSounds: PlayerAsset[];
 
   createdAt: Date;
   updatedAt: Date;

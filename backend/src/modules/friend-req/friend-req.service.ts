@@ -519,7 +519,7 @@ export class FriendReqService {
 
       const [senderInventory, findReceiverSocket, friendRequest] =
         await Promise.all([
-          this.playerInvService.findByUserIdFullDoc(String(sender._id)),
+          this.playerInvService.findByUserIdMongoDoc(String(sender._id)),
           this.redisService.hget(
             `sessions:${payload.receiver_id}`,
             'socket_id',

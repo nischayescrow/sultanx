@@ -11,7 +11,6 @@ import { UserModule } from '../user/user.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
-import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { AssetDataModule } from '../assetData/assetData.module';
@@ -27,7 +26,6 @@ import { QueueModule } from '@/modules/queue/queue.module';
     forwardRef(() => GameDataModule),
     forwardRef(() => AssetDataModule),
     forwardRef(() => RedisModule),
-    forwardRef(() => LocalizationModule),
     forwardRef(() => GameSettingModule),
     CarConfigModule,
     QueueModule,

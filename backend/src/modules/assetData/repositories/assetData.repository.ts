@@ -39,6 +39,19 @@ export class AssetDataRepository {
     return findDoc;
   }
 
+  async findAllByType(
+    assetType: AssetType,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>[]> {
+    const query = this.assetDataModel.find({ assetType });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
+
   async findByTypeAndId(
     assetType: AssetType,
     assetId: number,

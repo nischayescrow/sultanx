@@ -6,6 +6,7 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import {
+  AuthProviderStatus,
   AuthType,
   UserAuthProvider,
   UserAuthProviderDocument,
@@ -73,6 +74,7 @@ export class UserAuthProviderRepository {
     const query = this.userAuthProviderModel.findOne({
       authType,
       authId,
+      status: AuthProviderStatus.ACTIVE,
     });
 
     if (projection) {

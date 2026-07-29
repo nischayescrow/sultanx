@@ -10,6 +10,7 @@ export enum AssetType {
   'PHOTO' = 'photo',
   'PHOTO_FRAME' = 'photo_frame',
   'PLAYER_TITLE' = 'player_title',
+  'TITLE' = 'title',
   'AURA' = 'aura',
   'BADGE' = 'badge',
 
@@ -21,7 +22,6 @@ export enum AssetType {
   'CAR_MODEL' = 'car_model',
   'CAR_SKIN' = 'car_skin',
   'DECAL' = 'decal',
-  'DECAL_PACK' = 'decal_pack',
   'RIM' = 'rim',
   'DRIFT_TRAIL' = 'drift_trail',
   'ENGINE_SOUND_PACK' = 'engine_sound_pack',
@@ -29,12 +29,12 @@ export enum AssetType {
   'TIRE_SMOKE' = 'tire_smoke',
 
   //other assets
-  'EMOTE_2D' = 'emote_2d',
+  'EMOTE' = 'emote',
   'POST_MATCH_STAMP' = 'post_match_stamp',
   'COMPANION' = 'companion',
   'STICKER_PACK' = 'sticker_pack',
 
-  //Combo reward
+  //Combo
   'COMBO' = 'combo',
 
   //Currency
@@ -73,6 +73,10 @@ export class AssetMetaData {
     default: undefined,
   })
   carAssetRefId?: Types.ObjectId;
+
+  /** Numeric mirror of carAssetRefId's assetId, so equip checks need no join. */
+  @Prop({ type: Number, default: undefined })
+  parentAssetId?: number;
 }
 
 @Schema({

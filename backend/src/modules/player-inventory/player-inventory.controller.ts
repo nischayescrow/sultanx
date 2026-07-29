@@ -23,11 +23,11 @@ export class PlayerInventoryController {
     private readonly playerInventoryService: PlayerInventoryService,
   ) {}
 
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.playerInventoryService.findById(id);
-  }
+  // @Get('find/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findById(@Param('id') id: string) {
+  //   return this.playerInventoryService.findById(id);
+  // }
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
@@ -35,14 +35,14 @@ export class PlayerInventoryController {
     return this.playerInventoryService.findByUserId(req.user);
   }
 
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id') id: string,
-    @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
-  ) {
-    return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
-  }
+  // @Patch('update/:id')
+  // @HttpCode(HttpStatus.OK)
+  // updateById(
+  //   @Param('id') id: string,
+  //   @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
+  // ) {
+  //   return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
+  // }
 
   @Patch('user/update')
   @HttpCode(HttpStatus.OK)
@@ -56,17 +56,17 @@ export class PlayerInventoryController {
     );
   }
 
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Req() req: FastifyRequest) {
-    return this.playerInventoryService.create(req.user);
-  }
+  // @Post('create')
+  // @HttpCode(HttpStatus.CREATED)
+  // create(@Req() req: FastifyRequest) {
+  //   return this.playerInventoryService.create(req.user);
+  // }
 
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.playerInventoryService.deleteById(id.trim());
-  }
+  // @Delete('delete/:id')
+  // @HttpCode(HttpStatus.OK)
+  // deleteById(@Param('id') id: string) {
+  //   return this.playerInventoryService.deleteById(id.trim());
+  // }
 
   @Public()
   @Get('seed')

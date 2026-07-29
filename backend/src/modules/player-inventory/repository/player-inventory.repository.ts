@@ -1,10 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import {
-  CreatePlayerInventoryDto,
-  UpdatePlayerInventoryDto,
-} from '../dto/create-player-inventory.dto';
+import { Model, UpdateQuery } from 'mongoose';
+import { CreatePlayerInventoryDto } from '../dto/create-player-inventory.dto';
 import {
   PlayerInventory,
   PlayerInventoryDocument,
@@ -67,9 +64,13 @@ export class PlayerInventoryRepository {
     return findDoc;
   }
 
+  /**
+   * Accepts dot-notation paths (`eqpBadges.1`) because mongoose cannot cast a
+   * whole slot container that holds nested subdocuments in one update.
+   */
   async update(
     id: string,
-    data: UpdatePlayerInventoryDto,
+    data: UpdateQuery<PlayerInventoryDocument>,
   ): Promise<PlayerInventoryDocument | null> {
     const updated = await this.playerInventoryModel.findByIdAndUpdate(
       id,

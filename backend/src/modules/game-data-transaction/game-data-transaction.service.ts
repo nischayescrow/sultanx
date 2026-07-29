@@ -6,10 +6,8 @@ import {
 } from '@nestjs/common';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
-import {
-  OwnAssetFieldName,
-  PlayerAsset,
-} from '../player-inventory/schema/player-inventory.schema';
+import { PlayerAsset } from '../player-inventory/schema/player-inventory.schema';
+import { FIELD_BY_TYPE } from '../player-inventory/inventory.fields';
 import { RedisService } from '../redis/redis.service';
 import { GameDataTrxnRepository } from './repositories/game-data-transaction.repository';
 import {
@@ -85,35 +83,26 @@ export class GameDataTrxnService {
       const created = await this.gameDataTrxnRepo.create(createGameDataTrxnDto);
 
       //assign reward item into player inventory:
-      if (
-        created.transactionType === GameDataTrxnType.CREDIT &&
-        Object.hasOwn(OwnAssetFieldName, created.assetType)
-      ) {
-        const inventoryAsset: PlayerAsset = {
-          assetId: created.assetId,
-          assetType: created.assetType,
-          assetName: created.assetName,
-        };
+      const grantField = FIELD_BY_TYPE.get(created.assetType);
 
-        if (created.assetType === AssetType.CAR_SKIN) {
-          const skinAsset = await this.assetDataService.findByTypeAndId(
-            created.assetType,
-            created.assetId,
-          );
-          if (
-            skinAsset.metaData &&
-            Object.keys(skinAsset.metaData).length
-          ) {
-            inventoryAsset.assetMetaData = skinAsset.metaData;
-          }
+      if (created.transactionType === GameDataTrxnType.CREDIT && grantField) {
+        const owned =
+          ((findInvetory as unknown as Record<string, PlayerAsset[]>)[
+            grantField.own
+          ] ?? []) as PlayerAsset[];
+
+        const alreadyOwned = owned.some(
+          (asset) => asset.assetId === created.assetId,
+        );
+
+        if (!alreadyOwned) {
+          await this.playerInvService.updateById(String(findInvetory._id), {
+            [grantField.own]: [
+              ...owned,
+              { assetId: created.assetId, isNew: true },
+            ],
+          });
         }
-
-        await this.playerInvService.updateById(String(findInvetory._id), {
-          [OwnAssetFieldName[created.assetType]]: [
-            ...findInvetory[OwnAssetFieldName[created.assetType]],
-            inventoryAsset,
-          ],
-        });
 
         if (createGameDataTrxnDto.assetType === AssetType.CAR_MODEL) {
           await this.carConfigService.create({
@@ -178,9 +167,8 @@ export class GameDataTrxnService {
           `playerInventoryData:user:mongo:${updated.userId}`,
         ),
         this.redisService.delPattern(
-          `playerInventoryData:user:full:${updated.userId}:*`,
+          `playerInventoryData:user:${updated.userId}:*`,
         ),
-        this.redisService.del(`playerInventoryData:user:${updated.userId}:*`),
       ]);
 
       return updated;
@@ -209,9 +197,8 @@ export class GameDataTrxnService {
           `playerInventoryData:user:mongo:${findTrnx.userId}`,
         ),
         this.redisService.delPattern(
-          `playerInventoryData:user:full:${findTrnx.userId}:*`,
+          `playerInventoryData:user:${findTrnx.userId}:*`,
         ),
-        this.redisService.del(`playerInventoryData:user:${findTrnx.userId}:*`),
       ]);
 
       return deleted;
