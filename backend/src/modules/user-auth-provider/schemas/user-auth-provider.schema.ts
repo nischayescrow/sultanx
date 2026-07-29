@@ -52,7 +52,7 @@ export type UserAuthProviderDocument = HydratedDocument<UserAuthProvider>;
 export const UserAuthProviderSchema =
   SchemaFactory.createForClass(UserAuthProvider);
 
-UserAuthProviderSchema.index({ authType: 1, authId: 1 }, { unique: true });
+// UserAuthProviderSchema.index({ authType: 1, authId: 1 }, { unique: true });
 UserAuthProviderSchema.index(
   {
     userId: 1,
