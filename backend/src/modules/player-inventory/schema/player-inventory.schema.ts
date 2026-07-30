@@ -41,7 +41,13 @@ export class EquippedPlayerEmotes {
 }
 
 export const EMPTY_BADGE_SLOTS = { 1: null, 2: null, 3: null };
-export const EMPTY_EMOTE_SLOTS = { 1: null, 2: null, 3: null, 4: null, 5: null };
+export const EMPTY_EMOTE_SLOTS = {
+  1: null,
+  2: null,
+  3: null,
+  4: null,
+  5: null,
+};
 
 @Schema({
   collection: 'player-inventory',
