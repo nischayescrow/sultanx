@@ -112,3 +112,181 @@ Issue we have:
 give me suggest amy other way we can valiate data end my client to backend or any other method industry follow for this tech stack.
 
 ---
+
+Friend socket based list feature:
+
+let implement our snap short + delta socket based flow for real time friends feature.
+
+Important issues to fix:
+-MongoDB is used as live-presence storage. Presence should be primarily ephemeral Redis state.
+-Redis session keys have no TTL, so server crashes leave users online.
+-A reconnect race can occur: the old socket disconnect may delete the new socket’s session and mark the user offline.
+-connectedSockets is local memory, so it cannot disconnect or route sockets connected to another backend instance.
+-The current friend-list request returns every friend and loads profile data one friend at a time.
+
+response schema:
+#snap short:
+{
+"version": 1042,
+"onlineCount": 12,
+"totalFriends": 20,
+"friends": [UserWithEqpInvDocType] // use this reponse type as per getUserWithEqpInventory(user service)
+}
+
+#delta response:
+{
+"version": 1043,
+"online": true,
+"friends": [UserWithEqpInvDocType] // use this reponse type as per getUserWithEqpInventory(user service)
+}
+
+Implement the Socket.IO Redis adapter for production level if server is running with multiple instances then
+we must implement this for that.
+
+also refactor the that broadcast event which boracast to user the your friend is online or remove it if it convered by new online friend system.
+
+make sure to implement this flow as per our converseion we have and if you have any question ask first.
+
+Note: consider all user with status except offline(like online/in game/in private room) as online, do not list or send offline friend.
+
+---
+
+Schema mismatch to fix first: go with below schema as per you suggested
+// online delta
+{
+"version": 1043,
+"online": true,
+"friend": { /_ UserWithEqpInvDocType _/ }
+}
+
+// offline delta
+{
+"version": 1044,
+"online": false,
+"friend": { "id": "A" }
+}
+
+Questions before implementation
+Event names
+Use these?
+
+Client → Server: friend:online:get
+Server → Client: friend:online:snapshot
+Server → Client: friend:presence:changed
+
+remove friend:list:get
+friend:list:update: this event unity client currently listening when user unfriend someone on success i have emited so that client remove that friend object from list on successfull undfriend.
+if possible instead of creating new friend:presence:changed event ro detect in change in online friend list we can use it by added new fields in response and not remving exting fields, if possible then do it other wise do not delete this event just add new event as per our need for new flow
+
+Redis adapter now?
+implement this now.
+
+Single session vs multi-device?
+Keep single-session only.
+
+Offline delta payload
+only { id } when online: false
+
+Presence recovery scope
+Redis presence TTL + refresh?
+Reconnect grace period (5–15s)?
+Presence reaper / delayed BullMQ job for crash recovery?
+Or only core connect/disconnect + rooms + snapshot/delta first?
+is it alright to implement after?
+if yes then, do not implement now let me test this flow the we will implement it later.
+but in final summary do explain me what we will do here and build clear plan after this flow implementation for future.
+
+no then ask explain everthing first what we will implement in this then i will decide.
+
+Mongo liveStatus
+Keep writing it asynchronously for UI/analytics, while Redis is source of truth for online checks
+
+version source
+Per-user Redis counter (INCR presence:version:{userId}), or a global/server sequence?
+which one is better for production or at scale??
+
+broadcastUserStatus
+Replace the "X is Online." toast entirely with friend:presence:changed.
+
+Friend list HTTP API
+yes, Leave GET /friend-req/friends/status as full friends (online + offline), and make socket snapshot online(include in game & in private room too)
+
+---
+
+I have listed few functionality or retry mechanism we have left earlier for future so tell me what we gone implement before we start any implementation.
+
+also there few edge case i have listed, so how we can handle them in this flow?
+
+Go through whole socket module or related any thing and find if they are ready for production?
+
+Deferred production hardening:
+Add per-socket Redis lease with 45–60s TTL.
+Refresh lease through heartbeat.
+Add 5–15s reconnect grace period.
+Use BullMQ/reaper to process expired leases.
+Recheck connection ownership before offline emission.
+Unity requests snapshot after reconnect/version inconsistency.
+
+edge case:
+what if user disconnected suddenlt and socket handleDisconnect no fired what we do ?
+
+what if user suddenly disconnected for any reason like low network then again come online then all frined get notification of
+"X is online again!"?
+so we can use grace period of 5-10 seconds as per industry standard use grace period.
+
+---
+
+few term i do not understand here, because this level of socket configuration i have not implemented before.
+
+so first why user version field in all friend:online:\* events??
+
+what is Presence lease??
+
+what is generation, instanceId and revision? why we need that??
+
+explain me grace period in simple language how sudden disconnection and reconnection we can handle without flickering in friend online list at unity side?
+
+what is lease reaper? why we need bullMq for that? what that do?
+
+at unity side how they can detect version gap? how big gap is they should trigger snapshot? do that is needed in this flow?
+
+Please note this answer for future plan build.
+These should be fixed in the same production-hardening phase:
+
+friendReqAccepted and rejection do not verify that the authenticated socket user is the request receiver.
+-add that validation and show appropriate error message there.
+
+Concurrent connection replacement can still disconnect the newest owner because eviction targets a room rather than the exact old socket.
+
+- fix that.
+
+Logout can delete the Redis session before the remote disconnect handler verifies ownership.
+
+- do verification before then deleted session for logout.
+
+Friend-request notifications still use asynchronous Mongo liveStatus instead of authoritative Redis presence.
+
+- swith to redis state
+
+Socket payloads lack DTO validation and rate limits.
+
+- implemente dto and show proper error messages, for that "messsage" event you can use to sent to client.
+
+Socket CORS is unrestricted.
+
+- what you suggest here?
+
+Authentication code logs sensitive Redis session information.
+
+- comment it
+
+No integration tests cover real Redis Lua scripts, multiple backend instances, process crashes or reconnect grace.
+
+- write new test or modify existing to cover every test sceinarios.
+
+Snapshot payload size has no friend-count limit.
+
+- for now we do not add but in future we will so no need this now.
+
+Unity side:
+must trigger snapshot event and fetch latest friends list and replace local state.

@@ -21,7 +21,10 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { FindByIdFullUserType } from '../user/types/user.type';
+import {
+  FindByIdFullUserType,
+  UserWithEqpInvDocType,
+} from '../user/types/user.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
@@ -216,7 +219,6 @@ export class FriendReqService {
 
   async getAllFriend(user_id: string) {
     let friends: string[] = [];
-    let userLang: Language = Language.ENGLISH;
 
     try {
       //Get data from redis if exist
@@ -229,13 +231,7 @@ export class FriendReqService {
 
         friends = data;
       } else {
-        const [getFriends, getUserLang] = await Promise.all([
-          this.friendReqRepo.getAllFriend(user_id),
-          this.gameSettingService.getUserLang(user_id),
-        ]);
-
-        friends = getFriends;
-        userLang = getUserLang;
+        friends = await this.friendReqRepo.getAllFriend(user_id);
 
         //Store data in redis for 4 hr
         await this.redisService.set(
@@ -244,13 +240,11 @@ export class FriendReqService {
         );
       }
 
-      const data = (
-        await Promise.all(
-          friends.map((frn) =>
-            this.userService.getUserWithEqpInventory(frn, userLang),
-          ),
-        )
-      ).filter((frn) => frn !== null);
+      const userLang = await this.gameSettingService.getUserLang(user_id);
+      const data = await this.userService.getUsersWithEqpInventory(
+        friends,
+        userLang,
+      );
 
       return { data };
     } catch (error) {
@@ -284,6 +278,44 @@ export class FriendReqService {
       console.log(error);
       throw error;
     }
+  }
+
+  async getFriendPresenceProfiles(
+    userId: string,
+    friendIds: string[],
+  ): Promise<UserWithEqpInvDocType[]> {
+    const userLanguage = await this.gameSettingService.getUserLang(userId);
+    return await this.userService.getUsersWithEqpInventory(
+      friendIds,
+      userLanguage,
+    );
+  }
+
+  async getPresenceProfile(
+    userId: string,
+    language: Language,
+  ): Promise<UserWithEqpInvDocType | null> {
+    const [profile] = await this.userService.getUsersWithEqpInventory(
+      [userId],
+      language,
+    );
+    return profile ?? null;
+  }
+
+  async groupUserIdsByLanguage(
+    userIds: string[],
+  ): Promise<Map<Language, string[]>> {
+    const languageByUser = await this.gameSettingService.getUsersLang(userIds);
+    const groups = new Map<Language, string[]>();
+
+    userIds.forEach((userId) => {
+      const language = languageByUser.get(userId) ?? Language.ENGLISH;
+      const group = groups.get(language) ?? [];
+      group.push(userId);
+      groups.set(language, group);
+    });
+
+    return groups;
   }
 
   async getUserSentReqs(user_id: string) {
@@ -374,7 +406,6 @@ export class FriendReqService {
 
       await Promise.all([
         this.deleteById(String(finRelationdDoc._id)),
-        this.socketService.emitUnfriend(friend_id),
         //remove data from redis
         this.redisService.del(`friendReqData:${finRelationdDoc._id}`),
         this.redisService.del(
@@ -389,6 +420,12 @@ export class FriendReqService {
         this.redisService.del(
           `friendReqData:user:friends:${String(finRelationdDoc.senderId)}`,
         ),
+      ]);
+
+      // Emitted after invalidation so a client refetch cannot read stale friends
+      await Promise.all([
+        this.socketService.emitUnfriend(friend_id),
+        this.socketService.emitFriendshipRemoved(user_id, friend_id),
       ]);
 
       return {
@@ -644,6 +681,11 @@ export class FriendReqService {
       await this.update(String(payload.requestId), {
         status: FriendReqStatus.ACCEPTED,
       });
+
+      await this.socketService.emitFriendshipAccepted(
+        String(sender._id),
+        String(receiver._id),
+      );
 
       // if friend is in recent player then remove him
       const fetchRecentPlayer =

@@ -31,9 +31,6 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   public server: Server | null = null;
 
-  connectedSockets = new Map<string, Socket>();
-  socketToUser = new Map<string, string>();
-
   async handleConnection(client: Socket) {
     try {
       const userId = await this.socketService.authenticateClient(client);
@@ -96,9 +93,9 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
-  @SubscribeMessage('friend:list:get')
-  async getAllFriendList(client: Socket) {
-    await this.friendService.getFriendListReq(client);
+  @SubscribeMessage('friend:online:get')
+  async getOnlineFriends(client: Socket) {
+    await this.socketService.emitOnlineFriendSnapshot(client);
     return { ok: true };
   }
 }

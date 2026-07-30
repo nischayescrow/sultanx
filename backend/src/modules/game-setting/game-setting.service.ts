@@ -187,6 +187,19 @@ export class GameSettingService {
     }
   }
 
+  async getUsersLang(userIds: string[]): Promise<Map<string, Language>> {
+    const defaultLanguage =
+      (process.env.DEFAULT_LANGUAGE as Language) ?? Language.ENGLISH;
+    const storedLanguages = await this.gameSettingRepo.getUsersLang(userIds);
+
+    return new Map(
+      userIds.map((userId) => [
+        userId,
+        storedLanguages.get(userId) ?? defaultLanguage,
+      ]),
+    );
+  }
+
   async create(id: string, createGameSettingDto: CreateGameSettingDto) {
     try {
       try {

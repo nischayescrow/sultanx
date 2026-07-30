@@ -81,9 +81,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
   private async invalidateDerivedInventoryCaches(userId: string) {
     await Promise.all([
-      this.redisService.delPattern(
-        `playerInventoryData:user:full:${userId}:*`,
-      ),
+      this.redisService.delPattern(`playerInventoryData:user:full:${userId}:*`),
       this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
       this.redisService.delPattern(
         `playerInventoryData:equipped:user:${userId}:lang:*`,
@@ -239,6 +237,42 @@ export class PlayerInventoryService implements OnModuleInit {
       console.log(error);
       throw error;
     }
+  }
+
+  async findEquippedByUserIds(
+    userIds: string[],
+    lang: Language = Language.ENGLISH,
+  ): Promise<Map<string, Partial<PlayerInventoryDocType>>> {
+    if (userIds.length === 0) return new Map();
+
+    const inventories = await this.playerInvetoryRepo.findByUserIds(userIds, {
+      userId: 1,
+      eqpAvatarFrame: 1,
+      eqpNameFrame: 1,
+      eqpTitle: 1,
+      eqpBadges: 1,
+    });
+
+    return new Map(
+      inventories.map((inventory) => {
+        const localize = (asset?: PlayerAsset | null) =>
+          asset ? this.getLocalizedAssetInfo(asset, lang) : null;
+
+        return [
+          String(inventory.userId),
+          {
+            eqpAvatarFrame: localize(inventory.eqpAvatarFrame),
+            eqpNameFrame: localize(inventory.eqpNameFrame),
+            eqpTitle: localize(inventory.eqpTitle),
+            eqpBadges: {
+              1: localize(inventory.eqpBadges?.[1]),
+              2: localize(inventory.eqpBadges?.[2]),
+              3: localize(inventory.eqpBadges?.[3]),
+            },
+          },
+        ];
+      }),
+    );
   }
 
   async findByUserIdMongoDoc(

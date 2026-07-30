@@ -163,4 +163,82 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
 
     return await this.redis.pexpire(key, arg);
   }
+
+  async incr(key: string): Promise<number> {
+    return await this.redis.incr(key);
+  }
+
+  async replaceSocketSession(
+    userId: string,
+    socketId: string,
+  ): Promise<string | null> {
+    const key = `sessions:${userId}`;
+    const previousSocketId = await this.redis.eval(
+      `
+        local previousSocketId = redis.call('HGET', KEYS[1], 'socket_id')
+        redis.call(
+          'HSET',
+          KEYS[1],
+          'socket_id', ARGV[1],
+          'socketStatus', ARGV[2],
+          'lastSeen', ARGV[3]
+        )
+        return previousSocketId
+      `,
+      1,
+      key,
+      socketId,
+      'connected',
+      new Date().toISOString(),
+    );
+
+    return previousSocketId ? String(previousSocketId) : null;
+  }
+
+  async clearSocketSessionIfOwned(
+    userId: string,
+    socketId: string,
+  ): Promise<boolean> {
+    const deleted = await this.redis.eval(
+      `
+        if redis.call('HGET', KEYS[1], 'socket_id') ~= ARGV[1] then
+          return 0
+        end
+
+        redis.call(
+          'HDEL',
+          KEYS[1],
+          'socket_id',
+          'socketStatus',
+          'lastSeen'
+        )
+        return 1
+      `,
+      1,
+      `sessions:${userId}`,
+      socketId,
+    );
+
+    return Number(deleted) === 1;
+  }
+
+  async getConnectedUserIds(userIds: string[]): Promise<string[]> {
+    if (userIds.length === 0) return [];
+
+    const pipeline = this.redis.pipeline();
+
+    userIds.forEach((userId) => {
+      pipeline.hmget(`sessions:${userId}`, 'socket_id', 'socketStatus');
+    });
+
+    const results = await pipeline.exec();
+
+    return userIds.filter((_, index) => {
+      const [error, values] = results?.[index] ?? [];
+      if (error || !Array.isArray(values)) return false;
+
+      const [socketId, socketStatus] = values as Array<string | null>;
+      return Boolean(socketId) && socketStatus === 'connected';
+    });
+  }
 }

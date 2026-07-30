@@ -12,6 +12,7 @@ describe('SocketGateway', () => {
     registerConnection: jest.fn(),
     unregisterConnection: jest.fn(),
     checkUnderMaintainanceStatus: jest.fn(),
+    emitOnlineFriendSnapshot: jest.fn(),
   };
 
   const mockFriendService = {
@@ -80,6 +81,17 @@ describe('SocketGateway', () => {
       client,
       gateway.server,
       payload,
+    );
+    expect(result).toEqual({ ok: true });
+  });
+
+  it('friend:online:get emits a fresh snapshot', async () => {
+    const client = { id: 'c1', data: { user: 'u1' } } as Socket;
+
+    const result = await gateway.getOnlineFriends(client);
+
+    expect(mockSocketService.emitOnlineFriendSnapshot).toHaveBeenCalledWith(
+      client,
     );
     expect(result).toEqual({ ok: true });
   });
