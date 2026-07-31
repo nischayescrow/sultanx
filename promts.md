@@ -321,3 +321,34 @@ becuase current method is working and giving unique names but it do not look pro
 eg. Guest_J6HgbYSb, Guest_1x8E_Sie, Guest_iRtBQlGH...etc.
 
 i thing we should generate seconds part of name a unique portion after \_ is we can generate by combination of characters: 0-9,a-z, A-Z only, what do you think? or any better suggestion?
+
+---
+
+Project info. for reference:
+car drift game (AAA)
+front end: unity + photon
+backend: nestjs + mongoDB + redis + bullMq(current project)
+
+XP calculation integration in Backend:
+now i want to integrate the XP calculation of every match for which user provider us the match-data at end of match for each mode.
+
+so far all xp and coins caculation was done at Unity side and they send us calculated XP and coins and backend just save those data as per match-player-data collection schema store in mongoDB and also update xp, drfitScore and Coin in user schema too, also check level upgrade if any, achievment update also checked. in future we will add if any mission is completed or not but now for now.
+
+Now we have decided to do all calculation of XP and coin will happens in backend only when all required input for that raw dat aprovided by unity.
+
+scan the One pdf file i have given, which contain whole
+Xp calculation formulas and multipiers per game mode.
+
+I also attached the screen shot of score board for refrence which unity will show after backend get raw input and calculate everything and in response send data of score board to show it to user right away.
+
+We also want to do control this formula and multiplier from admin side or panel so that in future if admin want to change any multiplier or formula for xp/coin calculation for any gamemode then can from admin panel without unity app update.
+
+so go through the pdf xp calculation file and scoreboard game screen thourghly and understand our requirement as explain above also research in internet :
+how game industry implement the xp caculation in backend?
+what to do?
+what not do or avoid? is this industry standard or production ready approach?
+what are the challenges here? and what are the solutions?
+
+Make sure before giving any solution or summary you have check that, this approaches are production ready and industry followed way. also give few refrence game examples who follow similiar flow.
+
+after you deep research guild comprehensive plan to implement this flow in user backend + admin side(FE + BE).
