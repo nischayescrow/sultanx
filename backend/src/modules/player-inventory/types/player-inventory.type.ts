@@ -1,5 +1,23 @@
 import { PlayerAsset } from '../schema/player-inventory.schema';
 
+/** Equipped cosmetic with optional catalog name (friend list / profile batch). */
+export interface PlayerAssetLocalized {
+  assetId: number;
+  assetName?: string;
+}
+
+/** Equipped cosmetics used by friend list and profile batch reads. */
+export interface EquippedInventoryDoc {
+  eqpAvatarFrame: PlayerAssetLocalized | null;
+  eqpNameFrame: PlayerAssetLocalized | null;
+  eqpTitle: PlayerAssetLocalized | null;
+  eqpBadges: {
+    1: PlayerAssetLocalized | null;
+    2: PlayerAssetLocalized | null;
+    3: PlayerAssetLocalized | null;
+  };
+}
+
 /** One asset as the client receives it. */
 export interface PlayerAssetRes {
   assetId: number;

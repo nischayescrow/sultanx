@@ -13,8 +13,10 @@ import {
 } from './dto/create-player-inventory.dto';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import {
+  EquippedInventoryDoc,
   EquippedSlots,
   EquippedSlotsRes,
+  PlayerAssetLocalized,
   PlayerAssetRes,
   PlayerCarRes,
   PlayerInvetoryByUser,
@@ -156,128 +158,63 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
-  getLocalizedAssetInfo = (
-    ast: PlayerAsset,
-    lang: Language,
-  ): PlayerAssetLocalized => {
-    let response: PlayerAssetLocalized = {
-      assetType: ast.assetType,
-      assetId: ast.assetId,
+  private toLocalizedAsset(
+    asset: PlayerAsset | null | undefined,
+    names?: AssetNameIndex,
+  ): PlayerAssetLocalized | null {
+    if (!asset) return null;
+
+    return {
+      assetId: asset.assetId,
+      ...(names ? { assetName: names[asset.assetId] ?? '' } : {}),
     };
+  }
 
-    if (ast.assetName) {
-      response.assetName = this.localService.translate(ast.assetName, lang);
-    }
-
-    return response;
-  };
-
+  /**
+   * Full inventory document for callers that only need equipped asset ids
+   * (e.g. friend request realtime payload). Names live in the asset catalog,
+   * so this returns the mongo/cache shape rather than translating embedded text.
+   */
   async findByUserIdFullDoc(
     id: string,
-    lang: Language = Language.ENGLISH,
+    _lang: Language = Language.ENGLISH,
     projection?: MongoProjection,
-  ): Promise<Partial<PlayerInventoryDocType>> {
-    try {
-      const userLang =
-        lang !== undefined
-          ? lang
-          : await this.gameSettingService.getUserLang(id);
-
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `playerInventoryData:user:full:${id}:lang:${lang}`,
-        );
-
-        if (getDataFromRedis) {
-          const data: Partial<PlayerInventoryDocType> =
-            JSON.parse(getDataFromRedis);
-
-          return data;
-        }
-      }
-
-      const findInvetory = await this.playerInvetoryRepo.findByUserId(
-        id,
-        projection,
-      );
-
-      let data: Partial<PlayerInventoryDocType> = {};
-
-      let { _id, userId, createdAt, updatedAt, ...rest } = findInvetory;
-
-      Object.entries(rest).map(([key, val]) => {
-        if (val === undefined) data[key] = undefined;
-        if (val === null) data[key] = null;
-
-        if (Array.isArray(val)) {
-          data[key] =
-            val.length < 1
-              ? []
-              : val.map((ast) => this.getLocalizedAssetInfo(ast, userLang));
-        } else if (key !== 'eqpBadges') {
-          data[key] = val
-            ? this.getLocalizedAssetInfo(val as PlayerAsset, userLang)
-            : null;
-        } else if (key === 'eqpBadges') {
-          data[key] = {
-            1: val[1] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
-            2: val[2] ? this.getLocalizedAssetInfo(val[2], userLang) : null,
-            3: val[3] ? this.getLocalizedAssetInfo(val[3], userLang) : null,
-          };
-        }
-      });
-
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `playerInventoryData:user:full:${id}:lang:${lang}`,
-          data,
-        );
-      }
-
-      data = removeUndefined(data);
-
-      return data;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  ): Promise<MongoEntity<PlayerInventory>> {
+    return this.findByUserIdMongoDoc(id, projection);
   }
 
   async findEquippedByUserIds(
     userIds: string[],
     lang: Language = Language.ENGLISH,
-  ): Promise<Map<string, Partial<PlayerInventoryDocType>>> {
+  ): Promise<Map<string, EquippedInventoryDoc>> {
     if (userIds.length === 0) return new Map();
 
-    const inventories = await this.playerInvetoryRepo.findByUserIds(userIds, {
-      userId: 1,
-      eqpAvatarFrame: 1,
-      eqpNameFrame: 1,
-      eqpTitle: 1,
-      eqpBadges: 1,
-    });
+    const [inventories, titleNames, badgeNames] = await Promise.all([
+      this.playerInvetoryRepo.findByUserIds(userIds, {
+        userId: 1,
+        eqpAvatarFrame: 1,
+        eqpNameFrame: 1,
+        eqpTitle: 1,
+        eqpBadges: 1,
+      }),
+      this.assetDataService.getNameIndex(AssetType.PLAYER_TITLE, lang),
+      this.assetDataService.getNameIndex(AssetType.BADGE, lang),
+    ]);
 
     return new Map(
-      inventories.map((inventory) => {
-        const localize = (asset?: PlayerAsset | null) =>
-          asset ? this.getLocalizedAssetInfo(asset, lang) : null;
-
-        return [
-          String(inventory.userId),
-          {
-            eqpAvatarFrame: localize(inventory.eqpAvatarFrame),
-            eqpNameFrame: localize(inventory.eqpNameFrame),
-            eqpTitle: localize(inventory.eqpTitle),
-            eqpBadges: {
-              1: localize(inventory.eqpBadges?.[1]),
-              2: localize(inventory.eqpBadges?.[2]),
-              3: localize(inventory.eqpBadges?.[3]),
-            },
+      inventories.map((inventory) => [
+        String(inventory.userId),
+        {
+          eqpAvatarFrame: this.toLocalizedAsset(inventory.eqpAvatarFrame),
+          eqpNameFrame: this.toLocalizedAsset(inventory.eqpNameFrame),
+          eqpTitle: this.toLocalizedAsset(inventory.eqpTitle, titleNames),
+          eqpBadges: {
+            1: this.toLocalizedAsset(inventory.eqpBadges?.[1], badgeNames),
+            2: this.toLocalizedAsset(inventory.eqpBadges?.[2], badgeNames),
+            3: this.toLocalizedAsset(inventory.eqpBadges?.[3], badgeNames),
           },
-        ];
-      }),
+        },
+      ]),
     );
   }
 
