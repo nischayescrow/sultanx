@@ -34,6 +34,11 @@ export class UserRepository {
     return await user.save();
   }
 
+  async existsByFirstName(firstName: string): Promise<boolean> {
+    const doc = await this.userModel.exists({ firstName });
+    return doc !== null;
+  }
+
   async findById(
     id: string,
     all: boolean = false,
@@ -64,6 +69,26 @@ export class UserRepository {
     }
 
     return findDoc;
+  }
+
+  async findByIds(
+    ids: string[],
+    all: boolean = false,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User>[]> {
+    if (ids.length === 0) return [];
+
+    const query = this.userModel.find({
+      _id: { $in: ids },
+      ...(all ? {} : { accStatus: UserAccStatus.ACTIVE }),
+      ...NOT_ADMIN_FILTER,
+    });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
   }
 
   async search(

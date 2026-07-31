@@ -27,7 +27,6 @@ import {
   DefaultGameSetting,
   Language,
 } from '../game-setting/schemas/game-setting.schema';
-import { Server } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
@@ -355,6 +354,86 @@ export class UserService {
     }
   }
 
+  async getUsersWithEqpInventory(
+    userIds: string[],
+    lang: Language = Language.ENGLISH,
+  ): Promise<UserWithEqpInvDocType[]> {
+    if (userIds.length === 0) return [];
+
+    const users = await this.userRepo.findByIds(userIds, true);
+    const uniqueRanks = [...new Set(users.map((user) => user.rank))];
+
+    const [inventories, rankEntries] = await Promise.all([
+      this.playerInvService.findEquippedByUserIds(userIds, lang),
+      Promise.all(
+        uniqueRanks.map(
+          async (rank) =>
+            [
+              rank,
+              await this.playerRankService.findByRank(rank, lang),
+            ] as const,
+        ),
+      ),
+    ]);
+
+    const userById = new Map(users.map((user) => [String(user._id), user]));
+    const rankById = new Map(rankEntries);
+    const noTitle = {
+      20: this.localService.translateByI18('common.NO_TITLE', lang),
+    };
+    const noBadge = {
+      20: this.localService.translateByI18('common.NO_BADGE', lang),
+    };
+
+    return userIds.flatMap((userId) => {
+      const user = userById.get(userId);
+      if (!user) return [];
+
+      const inventory = inventories.get(userId);
+      const equippedTitle = inventory?.eqpTitle;
+      const equippedBadges = inventory?.eqpBadges;
+
+      return [
+        {
+          id: userId,
+          first_name: user.firstName,
+          last_name: user.lastName,
+          equipped_avatarFrame: inventory?.eqpAvatarFrame?.assetId ?? 0,
+          equipped_nameFrame: inventory?.eqpNameFrame?.assetId ?? 0,
+          equipped_title: equippedTitle
+            ? { [equippedTitle.assetId]: equippedTitle.assetName as string }
+            : noTitle,
+          equipped_badges: {
+            1: equippedBadges?.[1]
+              ? {
+                  [equippedBadges[1].assetId]: equippedBadges[1]
+                    .assetName as string,
+                }
+              : noBadge,
+            2: equippedBadges?.[2]
+              ? {
+                  [equippedBadges[2].assetId]: equippedBadges[2]
+                    .assetName as string,
+                }
+              : noBadge,
+            3: equippedBadges?.[3]
+              ? {
+                  [equippedBadges[3].assetId]: equippedBadges[3]
+                    .assetName as string,
+                }
+              : noBadge,
+          },
+          rank_text: rankById.get(user.rank)?.displayName ?? '',
+          rank_id: user.rank,
+          level: user.level,
+          picture: user.picture,
+          avatar_id: user.avatarId,
+          live_status: user.liveStatus,
+        },
+      ];
+    });
+  }
+
   async findAll(projection?: MongoProjection): Promise<MongoEntity<User>[]> {
     try {
       const findUsers = await this.userRepo.findAll(projection);
@@ -406,6 +485,15 @@ export class UserService {
         page,
         limit,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async existsByFirstName(firstName: string): Promise<boolean> {
+    try {
+      return await this.userRepo.existsByFirstName(firstName);
     } catch (error) {
       console.log(error);
       throw error;
@@ -510,6 +598,7 @@ export class UserService {
         xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: updated.tutorialProgress,
         live_status: updated.liveStatus,
+        providers: [],
       };
 
       return {
@@ -614,54 +703,6 @@ export class UserService {
     } catch (error) {
       console.log(error);
       throw error;
-    }
-  }
-
-  async getUserLiveStatus(user_id: string) {
-    try {
-      if (!isObjectIdOrHexString(user_id)) {
-        throw new BadRequestException('Invalid user id!');
-      }
-
-      const [findUser, socketId] = await Promise.all([
-        this.findByIdFullDoc(user_id, true, undefined, {
-          liveStatus: 1,
-        }),
-        this.redisService.hget(`sessions:${user_id}`, 'socket_id'),
-      ]);
-
-      return {
-        socket_id: socketId,
-        live_status: findUser.liveStatus,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async broadcastUserStatus(server: Server, user_id: string) {
-    const findUser = await this.userRepo.findById(user_id, false, {
-      firstName: 1,
-    });
-
-    if (!findUser) {
-      return;
-    }
-
-    const getAllFriends = await this.friendReqService.getAllFriendIds(user_id);
-
-    if (getAllFriends && getAllFriends.length > 0) {
-      await Promise.all(
-        getAllFriends.map(async (frn) => {
-          const { live_status, socket_id } = await this.getUserLiveStatus(frn);
-          if (live_status === UserLiveStatus.ONLINE && socket_id) {
-            server.to(socket_id).emit('message', {
-              message: `${findUser.firstName} is Online.`,
-            });
-          }
-        }),
-      );
     }
   }
 

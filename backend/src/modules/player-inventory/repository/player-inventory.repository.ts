@@ -67,6 +67,23 @@ export class PlayerInventoryRepository {
     return findDoc;
   }
 
+  async findByUserIds(
+    userIds: string[],
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerInventory>[]> {
+    if (userIds.length === 0) return [];
+
+    const query = this.playerInventoryModel.find({
+      userId: { $in: userIds },
+    });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
+
   async update(
     id: string,
     data: UpdatePlayerInventoryDto,

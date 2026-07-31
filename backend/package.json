@@ -39,6 +39,7 @@
     "@nestjs/platform-socket.io": "^11.1.14",
     "@nestjs/schedule": "^6.1.1",
     "@nestjs/websockets": "^11.1.14",
+    "@socket.io/redis-adapter": "^8.3.0",
     "apple-signin-auth": "^2.0.0",
     "axios": "^1.13.5",
     "bcrypt": "^6.0.0",

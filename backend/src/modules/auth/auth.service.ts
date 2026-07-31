@@ -27,8 +27,8 @@ import {
   UserLiveStatus,
 } from '../user/schemas/user.schema';
 import * as bcrypt from 'bcrypt';
-import { randomUUID } from 'crypto';
-import { nanoid } from 'nanoid';
+import { randomInt, randomUUID } from 'crypto';
+import { customAlphabet } from 'nanoid';
 import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import {
@@ -55,6 +55,11 @@ import { DailyRewardService } from '../daily-reward/daily-reward.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { UserDailyRewardService } from '../daily-reward/userDailyRewardService.service';
 
+const nanoIdAlnum = customAlphabet(
+  '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
+  8,
+);
+
 @Injectable()
 export class AuthService {
   constructor(
@@ -78,10 +83,30 @@ export class AuthService {
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
 
-  // Generates a unique user name: Guest_xxxxxxxx for guests, Player_xxxxxxxx otherwise
-  generateUniqueUserName(authType: AuthType): string {
+  private async getUserProviderTypes(userId: string): Promise<AuthType[]> {
+    const docs = await this.userAuthProviderService.findByUserId(userId, {
+      authType: 1,
+      status: 1,
+    });
+    return docs
+      .filter((p) => p.status === AuthProviderStatus.ACTIVE)
+      .map((p) => p.authType);
+  }
+
+  // Generates a unique user name: Guest#NNNNNNN / Player#NNNNNNN (7 digits).
+  // Falls back to Guest# / Player# + alphanumeric nanoid after max collisions.
+  async generateUniqueUserName(authType: AuthType): Promise<string> {
     const prefix = authType === AuthType.GUEST ? 'Guest' : 'Player';
-    return `${prefix}_${nanoid(8)}`;
+    const MAX_ATTEMPTS = 10;
+
+    for (let i = 0; i < MAX_ATTEMPTS; i++) {
+      const digits = randomInt(0, 10_000_000).toString().padStart(7, '0');
+      const name = `${prefix}#${digits}`;
+      const taken = await this.userService.existsByFirstName(name);
+      if (!taken) return name;
+    }
+
+    return `${prefix}#${nanoIdAlnum()}`;
   }
 
   // auth helper functions
@@ -268,8 +293,6 @@ export class AuthService {
       const findSession = (await this.redisService.hgetall(
         `sessions:${user_id}`,
       )) as unknown as SessionHash;
-
-      console.log('verifySession-findSession: ', findSession);
 
       if (
         !findSession ||
@@ -481,7 +504,7 @@ export class AuthService {
       if (!findUserAuthProvider) {
         // Create new user and get player rank
         newUser = await this.userService.create({
-          firstName: this.generateUniqueUserName(AuthType.GOOGLE),
+          firstName: await this.generateUniqueUserName(AuthType.GOOGLE),
           // firstName: userData.given_name,
           // lastName: userData.family_name ?? undefined,
           // picture: userData.picture,
@@ -527,12 +550,15 @@ export class AuthService {
         );
       }
 
-      const [{ access_token, refresh_token }, currLevel] = await Promise.all([
-        this.createSession(findUser ? String(findUser._id) : newUser.id),
-        this.playerLevelService.getPlayerLevelInfo(
-          findUser?.level ?? newUser.level,
-        ),
-      ]);
+      const userId = findUser ? String(findUser._id) : newUser.id;
+      const [{ access_token, refresh_token }, currLevel, providers] =
+        await Promise.all([
+          this.createSession(userId),
+          this.playerLevelService.getPlayerLevelInfo(
+            findUser?.level ?? newUser.level,
+          ),
+          this.getUserProviderTypes(userId),
+        ]);
 
       const xpFillImage_Percentage =
         ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
@@ -564,6 +590,7 @@ export class AuthService {
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
         live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        providers,
       };
 
       return {
@@ -599,7 +626,7 @@ export class AuthService {
         // Apple never provides the name inside the token; the client sends it
         // on the first sign-in only.
         newUser = await this.userService.create({
-          firstName: this.generateUniqueUserName(AuthType.APPLE),
+          firstName: await this.generateUniqueUserName(AuthType.APPLE),
           // firstName:
           //   appleLoginDto.first_name ??
           //   `Player_${Math.floor(Math.random() * 10000)}`,
@@ -646,12 +673,15 @@ export class AuthService {
         );
       }
 
-      const [{ access_token, refresh_token }, currLevel] = await Promise.all([
-        this.createSession(findUser ? String(findUser._id) : newUser.id),
-        this.playerLevelService.getPlayerLevelInfo(
-          findUser?.level ?? newUser.level,
-        ),
-      ]);
+      const userId = findUser ? String(findUser._id) : newUser.id;
+      const [{ access_token, refresh_token }, currLevel, providers] =
+        await Promise.all([
+          this.createSession(userId),
+          this.playerLevelService.getPlayerLevelInfo(
+            findUser?.level ?? newUser.level,
+          ),
+          this.getUserProviderTypes(userId),
+        ]);
 
       const xpFillImage_Percentage =
         ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
@@ -683,6 +713,7 @@ export class AuthService {
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
         live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        providers,
       };
 
       return {
@@ -873,7 +904,7 @@ export class AuthService {
 
       if (!findUserAuthProvider) {
         newUser = await this.userService.create({
-          firstName: this.generateUniqueUserName(AuthType.FACEBOOK),
+          firstName: await this.generateUniqueUserName(AuthType.FACEBOOK),
           // firstName: userFbProfile.first_name,
           // lastName: userFbProfile.last_name,
           // picture: userFbProfile.picture?.data?.url ?? null,
@@ -915,12 +946,15 @@ export class AuthService {
         );
       }
 
-      const [{ access_token, refresh_token }, currLevel] = await Promise.all([
-        this.createSession(findUser ? String(findUser._id) : newUser.id),
-        this.playerLevelService.getPlayerLevelInfo(
-          findUser?.level ?? newUser.level,
-        ),
-      ]);
+      const userId = findUser ? String(findUser._id) : newUser.id;
+      const [{ access_token, refresh_token }, currLevel, providers] =
+        await Promise.all([
+          this.createSession(userId),
+          this.playerLevelService.getPlayerLevelInfo(
+            findUser?.level ?? newUser.level,
+          ),
+          this.getUserProviderTypes(userId),
+        ]);
 
       const xpFillImage_Percentage =
         ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
@@ -948,6 +982,7 @@ export class AuthService {
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
         live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        providers,
       };
 
       return {
@@ -963,7 +998,7 @@ export class AuthService {
   }
 
   async revokeSession(user_id: string): Promise<void> {
-    await this.socketService.disconnectByUserId(user_id);
+    await this.socketService.finalizeLogoutPresence(user_id);
 
     await Promise.all([
       this.userService.updateById(user_id, {
@@ -1027,7 +1062,7 @@ export class AuthService {
         findSession.user_id,
       );
 
-      const [new_access_token, new_refresh_token, currLevel, _, __] =
+      const [new_access_token, new_refresh_token, currLevel, _, __, providers] =
         await Promise.all([
           this.tokenService.signAccessToken({
             session_id: tokenDecoded.session_id,
@@ -1045,6 +1080,7 @@ export class AuthService {
             user_id: String(findUser._id),
             lastOpenedAt: new Date(Date.now()),
           }),
+          this.getUserProviderTypes(findSession.user_id),
         ]);
 
       const new_refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
@@ -1082,6 +1118,7 @@ export class AuthService {
         xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: findUser.tutorialProgress,
         live_status: findUser.liveStatus,
+        providers,
       };
 
       return {
@@ -1110,7 +1147,7 @@ export class AuthService {
 
       if (!findUserAuthProvider) {
         newUser = await this.userService.create({
-          firstName: this.generateUniqueUserName(AuthType.GUEST),
+          firstName: await this.generateUniqueUserName(AuthType.GUEST),
           primaryPlatform: guestLoginDto.primaryPlatform,
         });
 
@@ -1142,12 +1179,15 @@ export class AuthService {
         );
       }
 
-      const [{ access_token, refresh_token }, currLevel] = await Promise.all([
-        this.createSession(findUser ? String(findUser._id) : newUser.id),
-        this.playerLevelService.getPlayerLevelInfo(
-          findUser?.level ?? newUser.level,
-        ),
-      ]);
+      const userId = findUser ? String(findUser._id) : newUser.id;
+      const [{ access_token, refresh_token }, currLevel, providers] =
+        await Promise.all([
+          this.createSession(userId),
+          this.playerLevelService.getPlayerLevelInfo(
+            findUser?.level ?? newUser.level,
+          ),
+          this.getUserProviderTypes(userId),
+        ]);
 
       const xpFillImage_Percentage =
         ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
@@ -1175,6 +1215,7 @@ export class AuthService {
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
         live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        providers,
       };
 
       return {
