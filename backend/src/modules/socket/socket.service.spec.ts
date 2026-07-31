@@ -390,6 +390,9 @@ describe('SocketService', () => {
   describe('emitFriendshipAccepted', () => {
     it('sends an online delta to both players when both are connected', async () => {
       mockRedisService.getConnectedUserIds.mockResolvedValue(['u1', 'u2']);
+      mockFriendReqService.getAllFriendIds.mockImplementation((userId: string) =>
+        Promise.resolve(userId === 'u1' ? ['u2', 'u3'] : ['u1']),
+      );
       mockFriendReqService.getFriendPresenceProfiles.mockImplementation(
         (_recipientId: string, [friendId]: string[]) =>
           Promise.resolve([
@@ -414,6 +417,7 @@ describe('SocketService', () => {
           version: 9,
           online: true,
           friend: { id: 'u2', live_status: UserLiveStatus.ONLINE },
+          totalFriends: 2,
         },
       );
       expect(mockGateway.server.emit).toHaveBeenCalledWith(
@@ -422,12 +426,33 @@ describe('SocketService', () => {
           version: 9,
           online: true,
           friend: { id: 'u1', live_status: UserLiveStatus.ONLINE },
+          totalFriends: 1,
         },
       );
     });
 
-    it('emits nothing when the accepting player is the only one connected', async () => {
+    it('still sends totalFriends when the new friend is offline', async () => {
       mockRedisService.getConnectedUserIds.mockResolvedValue(['u1']);
+      mockFriendReqService.getAllFriendIds.mockResolvedValue(['u2', 'u3']);
+      mockRedisService.incr.mockResolvedValue(10);
+
+      await service.emitFriendshipAccepted('u1', 'u2');
+
+      expect(mockGateway.server.to).toHaveBeenCalledWith('user:u1');
+      expect(mockGateway.server.to).not.toHaveBeenCalledWith('user:u2');
+      expect(mockGateway.server.emit).toHaveBeenCalledTimes(1);
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'friend:presence:changed',
+        {
+          version: 10,
+          totalFriends: 2,
+        },
+      );
+      expect(mockFriendReqService.getFriendPresenceProfiles).not.toHaveBeenCalled();
+    });
+
+    it('emits nothing when neither player is connected', async () => {
+      mockRedisService.getConnectedUserIds.mockResolvedValue([]);
 
       await service.emitFriendshipAccepted('u1', 'u2');
 
@@ -438,6 +463,9 @@ describe('SocketService', () => {
   describe('emitFriendshipRemoved', () => {
     it('sends an offline delta to both players so each drops the other', async () => {
       mockRedisService.getConnectedUserIds.mockResolvedValue(['u1', 'u2']);
+      mockFriendReqService.getAllFriendIds.mockImplementation((userId: string) =>
+        Promise.resolve(userId === 'u1' ? ['u3'] : []),
+      );
       mockRedisService.incr.mockResolvedValue(11);
 
       await service.emitFriendshipRemoved('u1', 'u2');
@@ -456,6 +484,7 @@ describe('SocketService', () => {
           version: 11,
           online: false,
           friend: { id: 'u2' },
+          totalFriends: 1,
         },
       );
       expect(mockGateway.server.emit).toHaveBeenCalledWith(
@@ -464,12 +493,14 @@ describe('SocketService', () => {
           version: 11,
           online: false,
           friend: { id: 'u1' },
+          totalFriends: 0,
         },
       );
     });
 
     it('still drops a connected player whose removed friend is offline', async () => {
       mockRedisService.getConnectedUserIds.mockResolvedValue(['u1']);
+      mockFriendReqService.getAllFriendIds.mockResolvedValue(['u3']);
       mockRedisService.incr.mockResolvedValue(12);
 
       await service.emitFriendshipRemoved('u1', 'u2');
@@ -483,8 +514,129 @@ describe('SocketService', () => {
           version: 12,
           online: false,
           friend: { id: 'u2' },
+          totalFriends: 1,
         },
       );
+    });
+  });
+
+  describe('emitFriendProfileChanged', () => {
+    it('sends only id + changed non-localized fields to connected friends', async () => {
+      mockFriendReqService.getAllFriendIds.mockResolvedValue(['f1', 'f2']);
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['f1', 'f2']);
+      mockFriendReqService.getPresenceProfile.mockResolvedValue({
+        id: 'u1',
+        first_name: 'Nova',
+        last_name: 'Drift',
+        equipped_avatarFrame: 3,
+        equipped_nameFrame: 1,
+        equipped_title: { 1: 'Ace' },
+        equipped_badges: {},
+        rank_text: 'Salik',
+        rank_id: 1,
+        level: 12,
+        picture: null,
+        avatar_id: 7,
+        live_status: UserLiveStatus.ONLINE,
+      });
+      mockRedisService.incr.mockResolvedValue(21);
+
+      await service.emitFriendProfileChanged('u1', [
+        'first_name',
+        'avatar_id',
+        'level',
+      ]);
+
+      expect(mockFriendReqService.getPresenceProfile).toHaveBeenCalledWith(
+        'u1',
+        Language.ENGLISH,
+      );
+      expect(mockFriendReqService.groupUserIdsByLanguage).not.toHaveBeenCalled();
+      expect(mockGateway.server.emit).toHaveBeenCalledTimes(2);
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'friend:presence:changed',
+        {
+          version: 21,
+          friend: {
+            id: 'u1',
+            first_name: 'Nova',
+            avatar_id: 7,
+            level: 12,
+          },
+        },
+      );
+    });
+
+    it('localizes title/rank patches per friend language', async () => {
+      mockFriendReqService.getAllFriendIds.mockResolvedValue(['f1', 'f2']);
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['f1', 'f2']);
+      mockFriendReqService.groupUserIdsByLanguage.mockResolvedValue(
+        new Map([
+          [Language.ENGLISH, ['f1']],
+          [Language.ARABIC, ['f2']],
+        ]),
+      );
+      mockFriendReqService.getPresenceProfile.mockImplementation(
+        (_userId: string, language: Language) =>
+          Promise.resolve({
+            id: 'u1',
+            first_name: 'Nova',
+            last_name: '',
+            equipped_avatarFrame: 0,
+            equipped_nameFrame: 0,
+            equipped_title: {
+              2: language === Language.ARABIC ? 'بطل' : 'Champion',
+            },
+            equipped_badges: {},
+            rank_text: language === Language.ARABIC ? 'سالك' : 'Salik',
+            rank_id: 1,
+            level: 5,
+            picture: null,
+            avatar_id: 1,
+            live_status: UserLiveStatus.ONLINE,
+          }),
+      );
+      mockRedisService.incr.mockResolvedValue(22);
+
+      await service.emitFriendProfileChanged('u1', [
+        'equipped_title',
+        'rank_text',
+      ]);
+
+      expect(mockGateway.server.to).toHaveBeenCalledWith('user:f1');
+      expect(mockGateway.server.to).toHaveBeenCalledWith('user:f2');
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'friend:presence:changed',
+        {
+          version: 22,
+          friend: {
+            id: 'u1',
+            equipped_title: { 2: 'Champion' },
+            rank_text: 'Salik',
+          },
+        },
+      );
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'friend:presence:changed',
+        {
+          version: 22,
+          friend: {
+            id: 'u1',
+            equipped_title: { 2: 'بطل' },
+            rank_text: 'سالك',
+          },
+        },
+      );
+    });
+
+    it('emits nothing when the user has no connected friends', async () => {
+      mockFriendReqService.getAllFriendIds.mockResolvedValue(['f1']);
+      mockRedisService.getConnectedUserIds.mockResolvedValue([]);
+
+      await service.emitFriendProfileChanged('u1', ['first_name']);
+
+      expect(mockFriendReqService.getPresenceProfile).not.toHaveBeenCalled();
+      expect(mockGateway.server.emit).not.toHaveBeenCalled();
     });
   });
 

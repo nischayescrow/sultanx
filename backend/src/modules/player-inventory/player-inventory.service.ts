@@ -44,6 +44,15 @@ import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { QueueService } from '@/modules/queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
+import { SocketService } from '../socket/socket.service';
+import { FriendProfileField } from '../user/types/user.type';
+
+const FRIEND_SNAPSHOT_EQUIP_FIELDS = [
+  'equipped_avatarFrame',
+  'equipped_nameFrame',
+  'equipped_title',
+  'equipped_badges',
+] as const satisfies readonly FriendProfileField[];
 
 @Injectable()
 export class PlayerInventoryService implements OnModuleInit {
@@ -65,6 +74,8 @@ export class PlayerInventoryService implements OnModuleInit {
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
     private readonly queueService: QueueService,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socketService: SocketService,
   ) {}
 
   async onModuleInit() {
@@ -587,6 +598,21 @@ export class PlayerInventoryService implements OnModuleInit {
 
       if (updated) {
         await this.writeThroughCanonicalInventory(updated);
+
+        const friendFields = FRIEND_SNAPSHOT_EQUIP_FIELDS.filter(
+          (field) => updateDto[field] !== undefined,
+        );
+
+        if (friendFields.length > 0) {
+          void this.socketService
+            .emitFriendProfileChanged(user_id, [...friendFields])
+            .catch((error) =>
+              console.log(
+                'Failed to notify friends of equip change',
+                error,
+              ),
+            );
+        }
       }
 
       return {

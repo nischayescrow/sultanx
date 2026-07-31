@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { FriendReqRepository } from './repository/friend-req.repository';
 import { UserService } from '../user/user.service';
@@ -459,18 +460,14 @@ export class FriendReqService {
   async sentFriendReq(
     client: Socket,
     server: Server,
-    payload: { sender_id: string; receiver_id: string },
+    payload: { receiver_id: string },
   ) {
     try {
-      if (payload.sender_id !== client.data.user) {
-        client.emit('message', {
-          status: 400,
-          message: 'User himself only send request!',
-        });
-        return;
+      if (!client.data.user) {
+        throw new UnauthorizedException('User not found!');
       }
 
-      if (payload.sender_id === payload.receiver_id) {
+      if (payload.receiver_id === client.data.user) {
         client.emit('message', {
           status: 400,
           message: 'User can not send request himself!',
@@ -505,7 +502,7 @@ export class FriendReqService {
 
       try {
         sender = await this.userService.findByIdFullDoc(
-          payload.sender_id,
+          String(client.data.user),
           false,
           receiverLang,
         );
@@ -558,7 +555,7 @@ export class FriendReqService {
           this.playerInvService.findByUserIdFullDoc(String(sender._id)),
           this.redisService.getConnectedUserIds([payload.receiver_id]),
           this.friendReqRepo.create({
-            senderId: payload.sender_id,
+            senderId: String(client.data.user),
             receiverId: payload.receiver_id,
           }),
         ]);
@@ -712,18 +709,18 @@ export class FriendReqService {
           });
       }
 
-      await this.socketService.emitFriendshipAccepted(
-        String(sender._id),
-        String(receiver._id),
-      );
-
-      // if friend is in recent player then remove him
-      const fetchRecentPlayer =
-        await this.recentPlayerService.findByRecentPlayerId(
+    // if friend is in recent player then remove him
+     const [_, fetchRecentPlayer] = await Promise.all([
+        this.socketService.emitFriendshipAccepted(
           String(sender._id),
           String(receiver._id),
-        );
-
+        ),
+        this.recentPlayerService.findByRecentPlayerId(
+          String(sender._id),
+          String(receiver._id),
+        )
+      ])
+    
       if (fetchRecentPlayer) {
         await this.recentPlayerService.deleteById(
           String(fetchRecentPlayer._id),

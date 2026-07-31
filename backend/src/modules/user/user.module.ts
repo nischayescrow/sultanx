@@ -24,6 +24,7 @@ import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider.module';
+import { SocketModule } from '../socket/socket.module';
 
 @Module({
   imports: [
@@ -45,6 +46,7 @@ import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => GameDataTrxnModule),
     forwardRef(() => UserAuthProviderModule),
+    forwardRef(() => SocketModule),
     RedisModule,
     LocalizationModule,
   ],
