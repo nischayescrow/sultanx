@@ -1,7 +1,13 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-@Schema({ _id: false, timestamps: false })
+@Schema({
+  _id: false,
+  timestamps: false,
+  // `isNew` is reserved on Mongoose Document; we intentionally store a
+  // "newly acquired" flag under the same key for the garage client contract.
+  suppressReservedKeysWarning: true,
+})
 export class PlayerAsset {
   @Prop({ type: Number, required: true })
   assetId: number;
