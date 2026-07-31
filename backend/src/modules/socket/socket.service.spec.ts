@@ -11,6 +11,7 @@ import { UserLiveStatus } from '../user/schemas/user.schema';
 import { Socket } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { PresenceState } from '../redis/presence.constants';
 
 describe('SocketService', () => {
   let service: SocketService;
@@ -44,12 +45,15 @@ describe('SocketService', () => {
   };
 
   const mockRedisService = {
-    hget: jest.fn(),
-    hset: jest.fn(),
-    hdel: jest.fn(),
-    replaceSocketSession: jest.fn(),
-    clearSocketSessionIfOwned: jest.fn(),
+    registerPresence: jest.fn(),
+    beginPresenceGrace: jest.fn(),
+    refreshPresenceLease: jest.fn(),
+    finalizePresenceOffline: jest.fn(),
+    getPresenceOwner: jest.fn(),
     getConnectedUserIds: jest.fn(),
+    listDuePresenceDeadlines: jest.fn(),
+    removePresenceDeadline: jest.fn(),
+    exists: jest.fn(),
     incr: jest.fn(),
   };
 
@@ -70,9 +74,17 @@ describe('SocketService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
-    mockRedisService.replaceSocketSession.mockResolvedValue(null);
-    mockRedisService.clearSocketSessionIfOwned.mockResolvedValue(true);
+    jest.useFakeTimers();
+    mockRedisService.registerPresence.mockResolvedValue({
+      previousSocketId: null,
+      previousState: null,
+      shouldAnnounceOnline: true,
+    });
+    mockRedisService.beginPresenceGrace.mockResolvedValue(true);
+    mockRedisService.refreshPresenceLease.mockResolvedValue(true);
+    mockRedisService.finalizePresenceOffline.mockResolvedValue(true);
     mockRedisService.getConnectedUserIds.mockResolvedValue([]);
+    mockRedisService.listDuePresenceDeadlines.mockResolvedValue([]);
     mockRedisService.incr.mockResolvedValue(1);
     mockUserService.updateById.mockResolvedValue({});
     mockFriendReqService.getAllFriendIds.mockResolvedValue([]);
@@ -93,6 +105,10 @@ describe('SocketService', () => {
     }).compile();
 
     service = module.get<SocketService>(SocketService);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('should be defined', () => {
@@ -162,13 +178,13 @@ describe('SocketService', () => {
   });
 
   describe('registerConnection', () => {
-    it('stores session, joins user room, marks online, and emits snapshot', async () => {
+    it('registers presence, joins room, marks online, and emits snapshot', async () => {
       const client = mockClient();
 
       await service.registerConnection(client, 'u1');
 
       expect(client.data.user).toBe('u1');
-      expect(mockRedisService.replaceSocketSession).toHaveBeenCalledWith(
+      expect(mockRedisService.registerPresence).toHaveBeenCalledWith(
         'u1',
         'socket-1',
       );
@@ -183,60 +199,101 @@ describe('SocketService', () => {
         totalFriends: 0,
         friends: [],
       });
+      expect(mockRedisService.incr).toHaveBeenCalledWith(
+        'friendPresence:version:u1',
+      );
     });
 
-    it('evicts the replaced socket while excluding the new one', async () => {
+    it('evicts the exact previous socket id', async () => {
       const client = mockClient();
-      mockRedisService.replaceSocketSession.mockResolvedValue('old-socket');
+      mockRedisService.registerPresence.mockResolvedValue({
+        previousSocketId: 'old-socket',
+        previousState: PresenceState.ONLINE,
+        shouldAnnounceOnline: false,
+      });
 
       await service.registerConnection(client, 'u1');
 
-      expect(client.join).toHaveBeenCalledWith('user:u1');
-      expect(mockGateway.server.in).toHaveBeenCalledWith('user:u1');
-      expect(mockGateway.server.except).toHaveBeenCalledWith('socket-1');
+      expect(mockGateway.server.in).toHaveBeenCalledWith('old-socket');
       expect(mockGateway.server.disconnectSockets).toHaveBeenCalledWith(true);
+      expect(mockGateway.server.emit).not.toHaveBeenCalledWith(
+        'friend:presence:changed',
+        expect.anything(),
+      );
     });
 
-    it('never evicts sockets when this socket already owns the session', async () => {
+    it('never evicts sockets when this socket already owns presence', async () => {
       const client = mockClient();
-      mockRedisService.replaceSocketSession.mockResolvedValue('socket-1');
+      mockRedisService.registerPresence.mockResolvedValue({
+        previousSocketId: 'socket-1',
+        previousState: PresenceState.ONLINE,
+        shouldAnnounceOnline: false,
+      });
 
       await service.registerConnection(client, 'u1');
 
       expect(mockGateway.server.disconnectSockets).not.toHaveBeenCalled();
     });
+
+    it('skips online fanout when reconnecting during grace', async () => {
+      const client = mockClient();
+      mockRedisService.registerPresence.mockResolvedValue({
+        previousSocketId: null,
+        previousState: PresenceState.GRACE,
+        shouldAnnounceOnline: false,
+      });
+      mockFriendReqService.getAllFriendIds.mockResolvedValue(['u2']);
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['u2']);
+
+      await service.registerConnection(client, 'u1');
+
+      expect(client.emit).toHaveBeenCalledWith(
+        'friend:online:snapshot',
+        expect.anything(),
+      );
+      expect(mockGateway.server.emit).not.toHaveBeenCalledWith(
+        'friend:presence:changed',
+        expect.anything(),
+      );
+    });
   });
 
   describe('unregisterConnection', () => {
-    it('marks offline only when the socket owns the Redis session', async () => {
+    it('enters grace without emitting offline', async () => {
       const client = mockClient();
       client.data.user = 'u1';
 
       await service.unregisterConnection(client);
 
-      expect(mockRedisService.clearSocketSessionIfOwned).toHaveBeenCalledWith(
+      expect(mockRedisService.beginPresenceGrace).toHaveBeenCalledWith(
         'u1',
         'socket-1',
       );
-      expect(mockUserService.updateById).toHaveBeenCalledWith('u1', {
-        liveStatus: UserLiveStatus.OFFLINE,
-      });
+      expect(mockUserService.updateById).not.toHaveBeenCalled();
+      expect(mockGateway.server.emit).not.toHaveBeenCalledWith(
+        'friend:presence:changed',
+        expect.anything(),
+      );
       expect(client.data.user).toBeUndefined();
     });
 
-    it('does not mark a replacement session offline', async () => {
+    it('does not start grace when ownership was already lost', async () => {
       const client = mockClient();
       client.data.user = 'u1';
-      mockRedisService.clearSocketSessionIfOwned.mockResolvedValue(false);
+      mockRedisService.beginPresenceGrace.mockResolvedValue(false);
 
       await service.unregisterConnection(client);
 
       expect(mockUserService.updateById).not.toHaveBeenCalled();
     });
+  });
 
-    it('emits an offline delta to connected friend rooms', async () => {
-      const client = mockClient();
-      client.data.user = 'u1';
+  describe('finalizeLogoutPresence', () => {
+    it('finalizes offline, emits delta, then disconnects', async () => {
+      mockRedisService.getPresenceOwner.mockResolvedValue({
+        socketId: 'socket-1',
+        state: PresenceState.ONLINE,
+      });
       mockFriendReqService.getAllFriendIds.mockResolvedValue(['u2']);
       mockRedisService.getConnectedUserIds.mockResolvedValue(['u2']);
       mockFriendReqService.groupUserIdsByLanguage.mockResolvedValue(
@@ -244,13 +301,48 @@ describe('SocketService', () => {
       );
       mockRedisService.incr.mockResolvedValue(7);
 
-      await service.unregisterConnection(client);
+      await service.finalizeLogoutPresence('u1');
 
-      expect(mockGateway.server.to).toHaveBeenCalledWith(['user:u2']);
+      expect(mockRedisService.finalizePresenceOffline).toHaveBeenCalledWith(
+        'u1',
+        'socket-1',
+      );
+      expect(mockGateway.server.to).toHaveBeenCalledWith('user:u2');
       expect(mockGateway.server.emit).toHaveBeenCalledWith(
         'friend:presence:changed',
         {
           version: 7,
+          online: false,
+          friend: { id: 'u1' },
+        },
+      );
+      expect(mockGateway.server.in).toHaveBeenCalledWith('socket-1');
+      expect(mockGateway.server.in).toHaveBeenCalledWith('user:u1');
+    });
+  });
+
+  describe('processExpiredPresenceDeadlines', () => {
+    it('finalizes grace deadlines and emits offline', async () => {
+      mockRedisService.listDuePresenceDeadlines.mockResolvedValue([
+        { userId: 'u1', socketId: 'socket-1', kind: 'grace' },
+      ]);
+      mockFriendReqService.getAllFriendIds.mockResolvedValue(['u2']);
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['u2']);
+      mockFriendReqService.groupUserIdsByLanguage.mockResolvedValue(
+        new Map([[Language.ENGLISH, ['u2']]]),
+      );
+      mockRedisService.incr.mockResolvedValue(8);
+
+      await service.processExpiredPresenceDeadlines();
+
+      expect(mockRedisService.finalizePresenceOffline).toHaveBeenCalledWith(
+        'u1',
+        'socket-1',
+      );
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'friend:presence:changed',
+        {
+          version: 8,
           online: false,
           friend: { id: 'u1' },
         },
@@ -278,6 +370,9 @@ describe('SocketService', () => {
       expect(
         mockFriendReqService.getFriendPresenceProfiles,
       ).toHaveBeenCalledWith('u1', ['u2']);
+      expect(mockRedisService.incr).toHaveBeenCalledWith(
+        'friendPresence:version:u1',
+      );
       expect(client.emit).toHaveBeenCalledWith('friend:online:snapshot', {
         version: 4,
         onlineCount: 1,
@@ -305,6 +400,12 @@ describe('SocketService', () => {
 
       await service.emitFriendshipAccepted('u1', 'u2');
 
+      expect(mockRedisService.incr).toHaveBeenCalledWith(
+        'friendPresence:version:u1',
+      );
+      expect(mockRedisService.incr).toHaveBeenCalledWith(
+        'friendPresence:version:u2',
+      );
       expect(mockGateway.server.to).toHaveBeenCalledWith('user:u1');
       expect(mockGateway.server.to).toHaveBeenCalledWith('user:u2');
       expect(mockGateway.server.emit).toHaveBeenCalledWith(
@@ -341,6 +442,12 @@ describe('SocketService', () => {
 
       await service.emitFriendshipRemoved('u1', 'u2');
 
+      expect(mockRedisService.incr).toHaveBeenCalledWith(
+        'friendPresence:version:u1',
+      );
+      expect(mockRedisService.incr).toHaveBeenCalledWith(
+        'friendPresence:version:u2',
+      );
       expect(mockGateway.server.to).toHaveBeenCalledWith('user:u1');
       expect(mockGateway.server.to).toHaveBeenCalledWith('user:u2');
       expect(mockGateway.server.emit).toHaveBeenCalledWith(

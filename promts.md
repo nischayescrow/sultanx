@@ -288,5 +288,36 @@ Snapshot payload size has no friend-count limit.
 
 - for now we do not add but in future we will so no need this now.
 
-Unity side:
-must trigger snapshot event and fetch latest friends list and replace local state.
+Recommended Unity flow:
+Register socket listeners before connecting.
+Buffer deltas during connect/reconnect.
+Request friend:online:get.
+Replace the local online list with the snapshot.
+Apply buffered deltas newer than the snapshot.
+Ignore stale or duplicate versions.
+Request another snapshot on any version gap.
+Avoid showing presence notifications during initial synchronization
+
+above all implementation and suggestion you have given all are greate and we can go head with that soon(do not start).
+
+but few thing still confusing to me so i will tell me if i am wrong.
+
+lease here is like we can give every socket connection a 60 second ttl right? so if user do not give ant response then that lease reaper will start the offline user process by emiting the friend:online:change event?
+
+regarding generation & revision field:
+generation is number increase as same user connect or reconnect with new socket id?
+
+revision also show the number how many time user connected and disconnected right? on user status change revision will increase by one. then what difference generation and revision has?
+
+what is this Lua?? why do we need that in this flow?
+how we can use it in this flow?
+
+---
+
+here for every new user we genearte user name by function: generateUniqueUserName. we use nenoId for random string.
+what industry use name pattern for new use as per Game industry, go on internet(no need to ask permission) and research differnt games docs what naming convenstion they follow for new user.
+
+becuase current method is working and giving unique names but it do not look profession or strage name as
+eg. Guest_J6HgbYSb, Guest_1x8E_Sie, Guest_iRtBQlGH...etc.
+
+i thing we should generate seconds part of name a unique portion after \_ is we can generate by combination of characters: 0-9,a-z, A-Z only, what do you think? or any better suggestion?

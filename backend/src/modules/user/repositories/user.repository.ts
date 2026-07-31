@@ -34,6 +34,11 @@ export class UserRepository {
     return await user.save();
   }
 
+  async existsByFirstName(firstName: string): Promise<boolean> {
+    const doc = await this.userModel.exists({ firstName });
+    return doc !== null;
+  }
+
   async findById(
     id: string,
     all: boolean = false,

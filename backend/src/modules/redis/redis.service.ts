@@ -9,6 +9,19 @@ import { REDIS_CLIENT } from './redis.constant';
 import Redis from 'ioredis';
 import { SocketService } from '@/modules/socket/socket.service';
 import { UnderMaintenanceDoc } from './types/redis.type';
+import {
+  getPresenceGraceMs,
+  getPresenceLeaseTtlMs,
+  parsePresenceDeadlineMember,
+  PRESENCE_DEADLINES_KEY,
+  PresenceDeadline,
+  PresenceDeadlineKind,
+  PresenceState,
+  presenceDeadlineMember,
+  presenceLeaseKey,
+  presenceOwnerKey,
+  RegisterPresenceResult,
+} from './presence.constants';
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnModuleDestroy {
@@ -168,58 +181,241 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.redis.incr(key);
   }
 
-  async replaceSocketSession(
+  async exists(key: string): Promise<boolean> {
+    if (!key) return false;
+    return (await this.redis.exists(key)) === 1;
+  }
+
+  /**
+   * Sliding window rate limit. Returns true when the caller is still under the limit.
+   */
+  async checkRateLimit(
+    key: string,
+    limit: number,
+    windowSeconds: number,
+  ): Promise<boolean> {
+    const count = await this.redis.incr(key);
+    if (count === 1) {
+      await this.redis.expire(key, windowSeconds);
+    }
+    return count <= limit;
+  }
+
+  async getPresenceOwner(
+    userId: string,
+  ): Promise<{ socketId: string; state: PresenceState } | null> {
+    const values = await this.redis.hmget(
+      presenceOwnerKey(userId),
+      'socket_id',
+      'state',
+    );
+    const [socketId, state] = values as Array<string | null>;
+    if (
+      !socketId ||
+      (state !== PresenceState.ONLINE && state !== PresenceState.GRACE)
+    ) {
+      return null;
+    }
+    return { socketId, state };
+  }
+
+  async registerPresence(
     userId: string,
     socketId: string,
-  ): Promise<string | null> {
-    const key = `sessions:${userId}`;
-    const previousSocketId = await this.redis.eval(
+  ): Promise<RegisterPresenceResult> {
+    const leaseTtlMs = getPresenceLeaseTtlMs();
+    const now = Date.now();
+    const leaseDeadline = now + leaseTtlMs;
+
+    const result = (await this.redis.eval(
       `
         local previousSocketId = redis.call('HGET', KEYS[1], 'socket_id')
+        local previousState = redis.call('HGET', KEYS[1], 'state')
+
+        if previousSocketId and previousSocketId ~= false and previousSocketId ~= ARGV[1] then
+          redis.call('ZREM', KEYS[3], ARGV[5] .. '|' .. previousSocketId .. '|lease')
+          redis.call('ZREM', KEYS[3], ARGV[5] .. '|' .. previousSocketId .. '|grace')
+        end
+
         redis.call(
           'HSET',
           KEYS[1],
           'socket_id', ARGV[1],
-          'socketStatus', ARGV[2],
-          'lastSeen', ARGV[3]
+          'state', ARGV[6],
+          'grace_until', '',
+          'last_seen', ARGV[4]
         )
-        return previousSocketId
-      `,
-      1,
-      key,
-      socketId,
-      'connected',
-      new Date().toISOString(),
-    );
+        redis.call('SET', KEYS[2], '1', 'PX', ARGV[2])
+        redis.call('ZADD', KEYS[3], ARGV[3], ARGV[5] .. '|' .. ARGV[1] .. '|lease')
+        redis.call('ZREM', KEYS[3], ARGV[5] .. '|' .. ARGV[1] .. '|grace')
 
-    return previousSocketId ? String(previousSocketId) : null;
+        return { previousSocketId or '', previousState or '' }
+      `,
+      3,
+      presenceOwnerKey(userId),
+      presenceLeaseKey(userId, socketId),
+      PRESENCE_DEADLINES_KEY,
+      socketId,
+      String(leaseTtlMs),
+      String(leaseDeadline),
+      new Date(now).toISOString(),
+      userId,
+      PresenceState.ONLINE,
+    )) as [string, string];
+
+    const previousSocketId = result?.[0] ? String(result[0]) : null;
+    const previousStateRaw = result?.[1] ? String(result[1]) : null;
+    const previousState =
+      previousStateRaw === PresenceState.ONLINE ||
+      previousStateRaw === PresenceState.GRACE
+        ? previousStateRaw
+        : null;
+
+    if (previousSocketId && previousSocketId !== socketId) {
+      await this.del(presenceLeaseKey(userId, previousSocketId));
+    }
+
+    return {
+      previousSocketId,
+      previousState,
+      shouldAnnounceOnline: previousState === null,
+    };
   }
 
-  async clearSocketSessionIfOwned(
+  async refreshPresenceLease(
     userId: string,
     socketId: string,
   ): Promise<boolean> {
-    const deleted = await this.redis.eval(
+    const leaseTtlMs = getPresenceLeaseTtlMs();
+    const leaseDeadline = Date.now() + leaseTtlMs;
+
+    const refreshed = await this.redis.eval(
+      `
+        if redis.call('HGET', KEYS[1], 'socket_id') ~= ARGV[1] then
+          return 0
+        end
+        if redis.call('HGET', KEYS[1], 'state') ~= ARGV[5] then
+          return 0
+        end
+
+        redis.call('SET', KEYS[2], '1', 'PX', ARGV[2])
+        redis.call('HSET', KEYS[1], 'last_seen', ARGV[4])
+        redis.call('ZADD', KEYS[3], ARGV[3], ARGV[6] .. '|' .. ARGV[1] .. '|lease')
+        return 1
+      `,
+      3,
+      presenceOwnerKey(userId),
+      presenceLeaseKey(userId, socketId),
+      PRESENCE_DEADLINES_KEY,
+      socketId,
+      String(leaseTtlMs),
+      String(leaseDeadline),
+      new Date().toISOString(),
+      PresenceState.ONLINE,
+      userId,
+    );
+
+    return Number(refreshed) === 1;
+  }
+
+  async beginPresenceGrace(
+    userId: string,
+    socketId: string,
+    graceMs = getPresenceGraceMs(),
+  ): Promise<boolean> {
+    const graceDeadline = Date.now() + graceMs;
+
+    const started = await this.redis.eval(
       `
         if redis.call('HGET', KEYS[1], 'socket_id') ~= ARGV[1] then
           return 0
         end
 
+        local state = redis.call('HGET', KEYS[1], 'state')
+        if state == ARGV[5] then
+          return 1
+        end
+        if state ~= ARGV[4] then
+          return 0
+        end
+
         redis.call(
-          'HDEL',
+          'HSET',
           KEYS[1],
-          'socket_id',
-          'socketStatus',
-          'lastSeen'
+          'state', ARGV[5],
+          'grace_until', ARGV[2]
         )
+        redis.call('DEL', KEYS[2])
+        redis.call('ZREM', KEYS[3], ARGV[3] .. '|' .. ARGV[1] .. '|lease')
+        redis.call('ZADD', KEYS[3], ARGV[2], ARGV[3] .. '|' .. ARGV[1] .. '|grace')
         return 1
       `,
-      1,
-      `sessions:${userId}`,
+      3,
+      presenceOwnerKey(userId),
+      presenceLeaseKey(userId, socketId),
+      PRESENCE_DEADLINES_KEY,
       socketId,
+      String(graceDeadline),
+      userId,
+      PresenceState.ONLINE,
+      PresenceState.GRACE,
     );
 
-    return Number(deleted) === 1;
+    return Number(started) === 1;
+  }
+
+  async finalizePresenceOffline(
+    userId: string,
+    socketId: string,
+  ): Promise<boolean> {
+    const finalized = await this.redis.eval(
+      `
+        if redis.call('HGET', KEYS[1], 'socket_id') ~= ARGV[1] then
+          return 0
+        end
+
+        redis.call('DEL', KEYS[1])
+        redis.call('DEL', KEYS[2])
+        redis.call('ZREM', KEYS[3], ARGV[2] .. '|' .. ARGV[1] .. '|lease')
+        redis.call('ZREM', KEYS[3], ARGV[2] .. '|' .. ARGV[1] .. '|grace')
+        return 1
+      `,
+      3,
+      presenceOwnerKey(userId),
+      presenceLeaseKey(userId, socketId),
+      PRESENCE_DEADLINES_KEY,
+      socketId,
+      userId,
+    );
+
+    return Number(finalized) === 1;
+  }
+
+  async listDuePresenceDeadlines(limit = 100): Promise<PresenceDeadline[]> {
+    const now = Date.now();
+    const members = await this.redis.zrangebyscore(
+      PRESENCE_DEADLINES_KEY,
+      0,
+      now,
+      'LIMIT',
+      0,
+      limit,
+    );
+
+    return members
+      .map((member) => parsePresenceDeadlineMember(String(member)))
+      .filter((entry): entry is PresenceDeadline => entry !== null);
+  }
+
+  async removePresenceDeadline(
+    userId: string,
+    socketId: string,
+    kind: PresenceDeadlineKind,
+  ): Promise<void> {
+    await this.redis.zrem(
+      PRESENCE_DEADLINES_KEY,
+      presenceDeadlineMember(userId, socketId, kind),
+    );
   }
 
   async getConnectedUserIds(userIds: string[]): Promise<string[]> {
@@ -228,7 +424,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     const pipeline = this.redis.pipeline();
 
     userIds.forEach((userId) => {
-      pipeline.hmget(`sessions:${userId}`, 'socket_id', 'socketStatus');
+      pipeline.hmget(presenceOwnerKey(userId), 'socket_id', 'state');
     });
 
     const results = await pipeline.exec();
@@ -237,8 +433,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       const [error, values] = results?.[index] ?? [];
       if (error || !Array.isArray(values)) return false;
 
-      const [socketId, socketStatus] = values as Array<string | null>;
-      return Boolean(socketId) && socketStatus === 'connected';
+      const [socketId, state] = values as Array<string | null>;
+      return (
+        Boolean(socketId) &&
+        (state === PresenceState.ONLINE || state === PresenceState.GRACE)
+      );
     });
   }
 }

@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SocketGateway } from './socket.gateway';
 import { SocketService } from './socket.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
+import { RedisService } from '../redis/redis.service';
 import { Socket } from 'socket.io';
 
 describe('SocketGateway', () => {
@@ -22,14 +23,20 @@ describe('SocketGateway', () => {
     getFriendListReq: jest.fn(),
   };
 
+  const mockRedisService = {
+    checkRateLimit: jest.fn(),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockRedisService.checkRateLimit.mockResolvedValue(true);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SocketGateway,
         { provide: SocketService, useValue: mockSocketService },
         { provide: FriendReqService, useValue: mockFriendService },
+        { provide: RedisService, useValue: mockRedisService },
       ],
     }).compile();
 
@@ -72,21 +79,55 @@ describe('SocketGateway', () => {
   });
 
   it('friend:request:send delegates to FriendReqService', async () => {
-    const client = { id: 'c1', data: { user: 'u1' } } as Socket;
-    const payload = { sender_id: 'u1', receiver_id: 'u2' };
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    const payload = {
+      sender_id: '507f1f77bcf86cd799439011',
+      receiver_id: '507f1f77bcf86cd799439012',
+    };
 
     const result = await gateway.sentFriendReq(client, payload);
 
     expect(mockFriendService.sentFriendReq).toHaveBeenCalledWith(
       client,
       gateway.server,
-      payload,
+      expect.objectContaining(payload),
     );
     expect(result).toEqual({ ok: true });
   });
 
+  it('friend:request:send rejects invalid payloads', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: 'u1' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    const result = await gateway.sentFriendReq(client, {
+      sender_id: 'bad',
+      receiver_id: 'also-bad',
+    });
+
+    expect(result).toEqual({ ok: false });
+    expect(client.emit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({
+        status: 400,
+        code: 'INVALID_SOCKET_PAYLOAD',
+      }),
+    );
+    expect(mockFriendService.sentFriendReq).not.toHaveBeenCalled();
+  });
+
   it('friend:online:get emits a fresh snapshot', async () => {
-    const client = { id: 'c1', data: { user: 'u1' } } as Socket;
+    const client = {
+      id: 'c1',
+      data: { user: 'u1' },
+      emit: jest.fn(),
+    } as unknown as Socket;
 
     const result = await gateway.getOnlineFriends(client);
 
@@ -94,5 +135,23 @@ describe('SocketGateway', () => {
       client,
     );
     expect(result).toEqual({ ok: true });
+  });
+
+  it('friend:online:get rate limits noisy clients', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: 'u1' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    mockRedisService.checkRateLimit.mockResolvedValue(false);
+
+    const result = await gateway.getOnlineFriends(client);
+
+    expect(result).toEqual({ ok: false });
+    expect(client.emit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({ status: 429, code: 'RATE_LIMITED' }),
+    );
+    expect(mockSocketService.emitOnlineFriendSnapshot).not.toHaveBeenCalled();
   });
 });

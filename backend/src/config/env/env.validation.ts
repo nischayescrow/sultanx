@@ -46,6 +46,13 @@ const EnvSchema = z.object({
 
   //#Langauge
   DEFAULT_LANGUAGE: z.string().min(1, 'Default langauge is required!'),
+
+  // #Presence / sockets
+  PRESENCE_LEASE_TTL_MS: z.string().optional().default('60000'),
+  PRESENCE_REFRESH_MS: z.string().optional().default('20000'),
+  PRESENCE_GRACE_MS: z.string().optional().default('10000'),
+  PRESENCE_REAPER_INTERVAL_MS: z.string().optional().default('2000'),
+  SOCKET_ALLOWED_ORIGINS: z.string().optional().default(''),
 });
 
 export type EnvSchemaType = z.infer<typeof EnvSchema>;

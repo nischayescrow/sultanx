@@ -14,9 +14,16 @@ import { UserService } from '../user/user.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { UserWithEqpInvDocType } from '../user/types/user.type';
+import {
+  getPresenceRefreshMs,
+  PresenceDeadlineKind,
+  presenceLeaseKey,
+} from '../redis/presence.constants';
 
 @Injectable()
 export class SocketService {
+  private readonly leaseRefreshTimers = new Map<string, NodeJS.Timeout>();
+
   constructor(
     private readonly clientConfigService: ClientConfigService,
     @Inject(forwardRef(() => SocketGateway))
@@ -36,11 +43,6 @@ export class SocketService {
     const token =
       client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
-    console.log(
-      'token: ',
-      token ? String(token).slice(0, 10) + '...' : 'missing',
-    );
-
     if (!token) {
       client.emit('message', {
         status: 401,
@@ -53,8 +55,6 @@ export class SocketService {
     const tokenDecoded = await this.tokenService.verifyAccessToken(
       String(token),
     );
-
-    // console.log('tokenDecoded: ', tokenDecoded);
 
     if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
       client.emit('message', {
@@ -69,8 +69,6 @@ export class SocketService {
       tokenDecoded.session_id,
       tokenDecoded.user_id,
     );
-
-    // console.log('isValidSession: ', isValidSession);
 
     if (!isValidSession) {
       client.emit('message', {
@@ -94,20 +92,22 @@ export class SocketService {
     const userRoom = this.getUserRoom(userId);
     await client.join(userRoom);
 
-    const previousSocketId = await this.redisService.replaceSocketSession(
+    const registration = await this.redisService.registerPresence(
       userId,
       client.id,
     );
 
-    if (previousSocketId && previousSocketId !== client.id) {
-      // `except` is carried inside the adapter's disconnect request, so the
-      // pub/sub copy that arrives later cannot evict this socket.
+    if (
+      registration.previousSocketId &&
+      registration.previousSocketId !== client.id
+    ) {
       this.socketGateway.server
-        .in(userRoom)
-        .except(client.id)
+        .in(registration.previousSocketId)
         .disconnectSockets(true);
-      console.log('Old socket disconnected: ', previousSocketId);
+      this.clearLeaseRefreshTimer(registration.previousSocketId);
     }
+
+    this.startLeaseRefreshTimer(userId, client.id);
 
     void this.userService
       .updateById(userId, {
@@ -123,10 +123,15 @@ export class SocketService {
       status: 202,
     });
 
-    const presenceResults = await Promise.allSettled([
+    const presenceTasks: Array<Promise<unknown>> = [
       this.emitOnlineFriendSnapshot(client),
-      this.emitFriendPresenceChange(userId, true),
-    ]);
+    ];
+
+    if (registration.shouldAnnounceOnline) {
+      presenceTasks.push(this.emitFriendPresenceChange(userId, true));
+    }
+
+    const presenceResults = await Promise.allSettled(presenceTasks);
 
     presenceResults.forEach((result) => {
       if (result.status === 'rejected') {
@@ -137,14 +142,50 @@ export class SocketService {
 
   async unregisterConnection(client: Socket): Promise<void> {
     const userId = client.data.user;
+    this.clearLeaseRefreshTimer(client.id);
 
     if (userId) {
-      const ownsSession = await this.redisService.clearSocketSessionIfOwned(
+      const enteredGrace = await this.redisService.beginPresenceGrace(
         userId,
         client.id,
       );
 
-      if (ownsSession) {
+      console.log(
+        `Client disconnected:User:${userId}`,
+        'socketId:',
+        client.id,
+        'enteredGrace:',
+        enteredGrace,
+      );
+    }
+
+    delete client.data.user;
+  }
+
+  async disconnectByUserId(userId: string): Promise<void> {
+    this.socketGateway.server
+      ?.in(this.getUserRoom(userId))
+      .disconnectSockets(true);
+  }
+
+  async disconnectBySocketId(socketId: string): Promise<void> {
+    this.socketGateway.server?.in(socketId).disconnectSockets(true);
+    this.clearLeaseRefreshTimer(socketId);
+  }
+
+  /**
+   * Logout/revoke path: commit offline immediately, notify friends, then drop sockets.
+   */
+  async finalizeLogoutPresence(userId: string): Promise<void> {
+    const owner = await this.redisService.getPresenceOwner(userId);
+
+    if (owner) {
+      const finalized = await this.redisService.finalizePresenceOffline(
+        userId,
+        owner.socketId,
+      );
+
+      if (finalized) {
         void this.userService
           .updateById(userId, {
             liveStatus: UserLiveStatus.OFFLINE,
@@ -156,22 +197,68 @@ export class SocketService {
         await this.emitFriendPresenceChange(userId, false);
       }
 
-      console.log(
-        `Client disconnected:User:${userId}`,
-        'socketId:',
-        client.id,
-        'sessionOwner:',
-        ownsSession,
-      );
+      await this.disconnectBySocketId(owner.socketId);
     }
 
-    delete client.data.user;
+    await this.disconnectByUserId(userId);
   }
 
-  async disconnectByUserId(userId: string): Promise<void> {
-    this.socketGateway.server
-      ?.in(this.getUserRoom(userId))
-      .disconnectSockets(true);
+  async processExpiredPresenceDeadlines(): Promise<void> {
+    const deadlines = await this.redisService.listDuePresenceDeadlines(100);
+
+    for (const deadline of deadlines) {
+      if (deadline.kind === PresenceDeadlineKind.LEASE) {
+        const leaseExists = await this.redisService.exists(
+          presenceLeaseKey(deadline.userId, deadline.socketId),
+        );
+
+        if (leaseExists) {
+          await this.redisService.removePresenceDeadline(
+            deadline.userId,
+            deadline.socketId,
+            deadline.kind,
+          );
+          continue;
+        }
+
+        const started = await this.redisService.beginPresenceGrace(
+          deadline.userId,
+          deadline.socketId,
+        );
+
+        if (!started) {
+          await this.redisService.removePresenceDeadline(
+            deadline.userId,
+            deadline.socketId,
+            deadline.kind,
+          );
+        }
+        continue;
+      }
+
+      const finalized = await this.redisService.finalizePresenceOffline(
+        deadline.userId,
+        deadline.socketId,
+      );
+
+      await this.redisService.removePresenceDeadline(
+        deadline.userId,
+        deadline.socketId,
+        deadline.kind,
+      );
+
+      if (!finalized) continue;
+
+      void this.userService
+        .updateById(deadline.userId, {
+          liveStatus: UserLiveStatus.OFFLINE,
+        })
+        .catch((error) =>
+          console.log('Failed to persist user offline status', error),
+        );
+
+      await this.emitFriendPresenceChange(deadline.userId, false);
+    }
   }
 
   broadcast(event: string, payload: unknown): void {
@@ -197,7 +284,7 @@ export class SocketService {
     friends.forEach((friend) => this.markOnline(friend));
 
     const version = await this.redisService.incr(
-      `friendPresence:snapshotVersion:${userId}`,
+      `friendPresence:version:${userId}`,
     );
 
     client.emit('friend:online:snapshot', {
@@ -208,15 +295,12 @@ export class SocketService {
     });
   }
 
-  private async emitFriendPresenceChange(
+  async emitFriendPresenceChange(
     userId: string,
     online: boolean,
   ): Promise<void> {
     if (!this.socketGateway.server) return;
 
-    const version = await this.redisService.incr(
-      `friendPresence:version:${userId}`,
-    );
     const friendIds = await this.friendReqService.getAllFriendIds(userId);
     const onlineFriendIds =
       await this.redisService.getConnectedUserIds(friendIds);
@@ -228,14 +312,22 @@ export class SocketService {
 
     await Promise.all(
       [...languageGroups.entries()].map(async ([language, recipientIds]) => {
-        const rooms = recipientIds.map((id) => this.getUserRoom(id));
-
         if (!online) {
-          this.socketGateway.server?.to(rooms).emit('friend:presence:changed', {
-            version,
-            online: false,
-            friend: { id: userId },
-          });
+          await Promise.all(
+            recipientIds.map(async (recipientId) => {
+              const version = await this.redisService.incr(
+                `friendPresence:version:${recipientId}`,
+              );
+
+              this.socketGateway.server
+                ?.to(this.getUserRoom(recipientId))
+                .emit('friend:presence:changed', {
+                  version,
+                  online: false,
+                  friend: { id: userId },
+                });
+            }),
+          );
           return;
         }
 
@@ -246,11 +338,23 @@ export class SocketService {
 
         if (!profile) return;
 
-        this.socketGateway.server?.to(rooms).emit('friend:presence:changed', {
-          version,
-          online: true,
-          friend: this.markOnline(profile),
-        });
+        const marked = this.markOnline(profile);
+
+        await Promise.all(
+          recipientIds.map(async (recipientId) => {
+            const version = await this.redisService.incr(
+              `friendPresence:version:${recipientId}`,
+            );
+
+            this.socketGateway.server
+              ?.to(this.getUserRoom(recipientId))
+              .emit('friend:presence:changed', {
+                version,
+                online: true,
+                friend: marked,
+              });
+          }),
+        );
       }),
     );
   }
@@ -289,7 +393,7 @@ export class SocketService {
       this.friendReqService.getFriendPresenceProfiles(recipientId, [
         newFriendId,
       ]),
-      this.redisService.incr(`friendPresence:version:${newFriendId}`),
+      this.redisService.incr(`friendPresence:version:${recipientId}`),
     ]);
 
     const [profile] = profiles;
@@ -332,7 +436,7 @@ export class SocketService {
     if (!connected.has(recipientId)) return;
 
     const version = await this.redisService.incr(
-      `friendPresence:version:${removedFriendId}`,
+      `friendPresence:version:${recipientId}`,
     );
 
     this.socketGateway.server
@@ -344,7 +448,7 @@ export class SocketService {
       });
   }
 
-  private getUserRoom(userId: string): string {
+  getUserRoom(userId: string): string {
     return `user:${userId}`;
   }
 
@@ -355,6 +459,32 @@ export class SocketService {
     }
 
     return profile;
+  }
+
+  private startLeaseRefreshTimer(userId: string, socketId: string): void {
+    this.clearLeaseRefreshTimer(socketId);
+
+    const timer = setInterval(() => {
+      void this.redisService
+        .refreshPresenceLease(userId, socketId)
+        .then((refreshed) => {
+          if (!refreshed) {
+            this.clearLeaseRefreshTimer(socketId);
+          }
+        })
+        .catch((error) =>
+          console.log('Failed to refresh presence lease', error),
+        );
+    }, getPresenceRefreshMs());
+
+    this.leaseRefreshTimers.set(socketId, timer);
+  }
+
+  private clearLeaseRefreshTimer(socketId: string): void {
+    const timer = this.leaseRefreshTimers.get(socketId);
+    if (!timer) return;
+    clearInterval(timer);
+    this.leaseRefreshTimers.delete(socketId);
   }
 
   async checkUnderMaintainanceStatus(

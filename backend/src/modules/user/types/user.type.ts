@@ -1,4 +1,5 @@
 import { EquippedBadgesResType } from '@/modules/player-inventory/types/player-inventory.type';
+import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import {
   PlayerRankNo,
   User,
@@ -26,6 +27,7 @@ export interface UserDocType {
   acc_status?: UserAccStatus;
   live_status: UserLiveStatus;
   tutorial_progress: number;
+  providers: AuthType[];
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -491,6 +491,15 @@ export class UserService {
     }
   }
 
+  async existsByFirstName(firstName: string): Promise<boolean> {
+    try {
+      return await this.userRepo.existsByFirstName(firstName);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
       const created = await this.userRepo.create(createUserDto);
@@ -589,6 +598,7 @@ export class UserService {
         xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: updated.tutorialProgress,
         live_status: updated.liveStatus,
+        providers: [],
       };
 
       return {
