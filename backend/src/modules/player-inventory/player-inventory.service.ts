@@ -88,6 +88,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
   private async invalidateDerivedInventoryCaches(userId: string) {
     await Promise.all([
+      this.redisService.delPattern(`playerInventoryData:user:full:${userId}:*`),
       this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
       this.redisService.delPattern(
         `playerInventoryData:equipped:user:${userId}:lang:*`,
@@ -153,6 +154,131 @@ export class PlayerInventoryService implements OnModuleInit {
       console.log(error);
       throw error;
     }
+  }
+
+  getLocalizedAssetInfo = (
+    ast: PlayerAsset,
+    lang: Language,
+  ): PlayerAssetLocalized => {
+    let response: PlayerAssetLocalized = {
+      assetType: ast.assetType,
+      assetId: ast.assetId,
+    };
+
+    if (ast.assetName) {
+      response.assetName = this.localService.translate(ast.assetName, lang);
+    }
+
+    return response;
+  };
+
+  async findByUserIdFullDoc(
+    id: string,
+    lang: Language = Language.ENGLISH,
+    projection?: MongoProjection,
+  ): Promise<Partial<PlayerInventoryDocType>> {
+    try {
+      const userLang =
+        lang !== undefined
+          ? lang
+          : await this.gameSettingService.getUserLang(id);
+
+      if (!projection) {
+        //Get data from redis if exist
+        const getDataFromRedis = await this.redisService.get(
+          `playerInventoryData:user:full:${id}:lang:${lang}`,
+        );
+
+        if (getDataFromRedis) {
+          const data: Partial<PlayerInventoryDocType> =
+            JSON.parse(getDataFromRedis);
+
+          return data;
+        }
+      }
+
+      const findInvetory = await this.playerInvetoryRepo.findByUserId(
+        id,
+        projection,
+      );
+
+      let data: Partial<PlayerInventoryDocType> = {};
+
+      let { _id, userId, createdAt, updatedAt, ...rest } = findInvetory;
+
+      Object.entries(rest).map(([key, val]) => {
+        if (val === undefined) data[key] = undefined;
+        if (val === null) data[key] = null;
+
+        if (Array.isArray(val)) {
+          data[key] =
+            val.length < 1
+              ? []
+              : val.map((ast) => this.getLocalizedAssetInfo(ast, userLang));
+        } else if (key !== 'eqpBadges') {
+          data[key] = val
+            ? this.getLocalizedAssetInfo(val as PlayerAsset, userLang)
+            : null;
+        } else if (key === 'eqpBadges') {
+          data[key] = {
+            1: val[1] ? this.getLocalizedAssetInfo(val[1], userLang) : null,
+            2: val[2] ? this.getLocalizedAssetInfo(val[2], userLang) : null,
+            3: val[3] ? this.getLocalizedAssetInfo(val[3], userLang) : null,
+          };
+        }
+      });
+
+      if (!projection) {
+        //Store data in redis for 4 hr
+        await this.redisService.set(
+          `playerInventoryData:user:full:${id}:lang:${lang}`,
+          data,
+        );
+      }
+
+      data = removeUndefined(data);
+
+      return data;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findEquippedByUserIds(
+    userIds: string[],
+    lang: Language = Language.ENGLISH,
+  ): Promise<Map<string, Partial<PlayerInventoryDocType>>> {
+    if (userIds.length === 0) return new Map();
+
+    const inventories = await this.playerInvetoryRepo.findByUserIds(userIds, {
+      userId: 1,
+      eqpAvatarFrame: 1,
+      eqpNameFrame: 1,
+      eqpTitle: 1,
+      eqpBadges: 1,
+    });
+
+    return new Map(
+      inventories.map((inventory) => {
+        const localize = (asset?: PlayerAsset | null) =>
+          asset ? this.getLocalizedAssetInfo(asset, lang) : null;
+
+        return [
+          String(inventory.userId),
+          {
+            eqpAvatarFrame: localize(inventory.eqpAvatarFrame),
+            eqpNameFrame: localize(inventory.eqpNameFrame),
+            eqpTitle: localize(inventory.eqpTitle),
+            eqpBadges: {
+              1: localize(inventory.eqpBadges?.[1]),
+              2: localize(inventory.eqpBadges?.[2]),
+              3: localize(inventory.eqpBadges?.[3]),
+            },
+          },
+        ];
+      }),
+    );
   }
 
   async findByUserIdMongoDoc(

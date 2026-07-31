@@ -6,12 +6,18 @@ import {
 import { ValidationPipe } from '@nestjs/common';
 import cookie from '@fastify/cookie';
 import { AppModule } from './app.module';
+import { RedisIoAdapter } from './modules/socket/redis-io.adapter';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
     new FastifyAdapter(),
   );
+
+  const redisIoAdapter = new RedisIoAdapter(app);
+  await redisIoAdapter.connectToRedis();
+  app.useWebSocketAdapter(redisIoAdapter);
+  app.enableShutdownHooks();
 
   // CORS
   app.enableCors({

@@ -76,6 +76,22 @@ export class GameSettingRepository {
     }
   }
 
+  async getUsersLang(userIds: string[]): Promise<Map<string, Language>> {
+    if (userIds.length === 0) return new Map();
+
+    const settings = await this.gameSettingModel
+      .find({ userId: { $in: userIds } })
+      .select('userId gameplay.language')
+      .lean();
+
+    return new Map(
+      settings.map((setting) => [
+        String(setting.userId),
+        setting.gameplay.language,
+      ]),
+    );
+  }
+
   async findById(
     id: string,
     projection?: MongoProjection,

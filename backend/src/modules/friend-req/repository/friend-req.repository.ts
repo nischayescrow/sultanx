@@ -177,6 +177,17 @@ export class FriendReqRepository {
     });
   }
 
+  async updateIfPending(
+    id: string,
+    data: UpdateFriendReqDto,
+  ): Promise<FriendReqDocument | null> {
+    return await this.friendReqModel.findOneAndUpdate(
+      { _id: id, status: FriendReqStatus.PENDING },
+      data,
+      { returnDocument: 'after' },
+    );
+  }
+
   async delete(id: string): Promise<FriendReqDocument | null> {
     return await this.friendReqModel.findByIdAndDelete(id);
   }

@@ -13,11 +13,47 @@ import {
 } from '@nestjs/common';
 import { SocketService } from './socket.service';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
+import { RedisService } from '../redis/redis.service';
+import { getSocketAllowedOrigins } from '../redis/presence.constants';
+import { validateSocketPayload } from './socket-payload.util';
+import {
+  FriendRequestRespondDto,
+  FriendRequestSendDto,
+  UnderMaintenanceStatusDto,
+} from './dto/socket-events.dto';
+
+const SOCKET_RATE_LIMITS = {
+  friendRequest: { limit: 20, windowSeconds: 60 },
+  friendOnlineGet: { limit: 30, windowSeconds: 60 },
+} as const;
+
+function buildSocketCors() {
+  return {
+    origin: (
+      origin: string | undefined,
+      callback: (error: Error | null, allow?: boolean) => void,
+    ) => {
+      // Native Unity clients often omit Origin.
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+
+      const allowedOrigins = getSocketAllowedOrigins();
+      if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new Error('Origin not allowed'), false);
+    },
+  };
+}
 
 @WebSocketGateway({
   pingInterval: 8000,
   pingTimeout: 5000,
-  cors: true,
+  cors: buildSocketCors(),
   namespace: '/socket',
 })
 export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
@@ -26,13 +62,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly socketService: SocketService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendService: FriendReqService,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
   ) {}
 
   @WebSocketServer()
   public server: Server | null = null;
-
-  connectedSockets = new Map<string, Socket>();
-  socketToUser = new Map<string, string>();
 
   async handleConnection(client: Socket) {
     try {
@@ -55,31 +90,101 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  private async enforceRateLimit(
+    client: Socket,
+    action: string,
+    limit: number,
+    windowSeconds: number,
+  ): Promise<boolean> {
+    const userId = client.data.user;
+    if (!userId) {
+      client.emit('message', {
+        status: 401,
+        message: 'Unauthorized request!',
+      });
+      return false;
+    }
+
+    const allowed = await this.redisService.checkRateLimit(
+      `socket:rate:${action}:${userId}`,
+      limit,
+      windowSeconds,
+    );
+
+    if (!allowed) {
+      client.emit('message', {
+        status: 429,
+        code: 'RATE_LIMITED',
+        message: 'Too many requests. Please try again later.',
+      });
+    }
+
+    return allowed;
+  }
+
   @SubscribeMessage('undermaintainance:get-status')
-  async checkMaintainanceStatus(client: Socket, payload: { version: number }) {
+  async checkMaintainanceStatus(client: Socket, payload: unknown) {
     if (!client.data.user) {
       return { ok: true };
     }
 
-    await this.socketService.checkUnderMaintainanceStatus(client, payload);
+    const validated = await validateSocketPayload(
+      client,
+      UnderMaintenanceStatusDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    await this.socketService.checkUnderMaintainanceStatus(client, validated);
     return { ok: true };
   }
 
   @SubscribeMessage('friend:request:send')
-  async sentFriendReq(
-    client: Socket,
-    payload: { sender_id: string; receiver_id: string },
-  ) {
+  async sentFriendReq(client: Socket, payload: unknown) {
+    const validated = await validateSocketPayload(
+      client,
+      FriendRequestSendDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'friend-request-send',
+      SOCKET_RATE_LIMITS.friendRequest.limit,
+      SOCKET_RATE_LIMITS.friendRequest.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
     if (this.server) {
-      await this.friendService.sentFriendReq(client, this.server, payload);
+      await this.friendService.sentFriendReq(client, this.server, validated);
     }
     return { ok: true };
   }
 
   @SubscribeMessage('friend:request:accept')
-  async invitationAccepted(client: Socket, payload: { requestId: string }) {
+  async invitationAccepted(client: Socket, payload: unknown) {
+    const validated = await validateSocketPayload(
+      client,
+      FriendRequestRespondDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'friend-request-accept',
+      SOCKET_RATE_LIMITS.friendRequest.limit,
+      SOCKET_RATE_LIMITS.friendRequest.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
     if (this.server) {
-      await this.friendService.friendReqAccepted(client, this.server, payload);
+      await this.friendService.friendReqAccepted(
+        client,
+        this.server,
+        validated,
+      );
     } else {
       throw new InternalServerErrorException('Socket server do not found!');
     }
@@ -87,18 +192,45 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   @SubscribeMessage('friend:request:reject')
-  async invitationRejected(client: Socket, payload: { requestId: string }) {
+  async invitationRejected(client: Socket, payload: unknown) {
+    const validated = await validateSocketPayload(
+      client,
+      FriendRequestRespondDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'friend-request-reject',
+      SOCKET_RATE_LIMITS.friendRequest.limit,
+      SOCKET_RATE_LIMITS.friendRequest.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
     if (this.server) {
-      await this.friendService.friendReqRejected(client, this.server, payload);
+      await this.friendService.friendReqRejected(
+        client,
+        this.server,
+        validated,
+      );
     } else {
       throw new InternalServerErrorException('Socket server do not found!');
     }
     return { ok: true };
   }
 
-  @SubscribeMessage('friend:list:get')
-  async getAllFriendList(client: Socket) {
-    await this.friendService.getFriendListReq(client);
+  @SubscribeMessage('friend:online:get')
+  async getOnlineFriends(client: Socket) {
+    const allowed = await this.enforceRateLimit(
+      client,
+      'friend-online-get',
+      SOCKET_RATE_LIMITS.friendOnlineGet.limit,
+      SOCKET_RATE_LIMITS.friendOnlineGet.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    await this.socketService.emitOnlineFriendSnapshot(client);
     return { ok: true };
   }
 }

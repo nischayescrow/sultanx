@@ -64,10 +64,23 @@ export class PlayerInventoryRepository {
     return findDoc;
   }
 
-  /**
-   * Accepts dot-notation paths (`eqpBadges.1`) because mongoose cannot cast a
-   * whole slot container that holds nested subdocuments in one update.
-   */
+  async findByUserIds(
+    userIds: string[],
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerInventory>[]> {
+    if (userIds.length === 0) return [];
+
+    const query = this.playerInventoryModel.find({
+      userId: { $in: userIds },
+    });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
+
   async update(
     id: string,
     data: UpdateQuery<PlayerInventoryDocument>,
