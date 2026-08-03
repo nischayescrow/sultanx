@@ -17,6 +17,7 @@ import {
   CreateMatchPlayerDataDto,
   UpdateMatchPlayerDataDto,
 } from './dto/create-match-player-data.dto';
+import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { FastifyRequest } from 'fastify';
 import { RoomType } from './schemas/match-players-data.schema';
@@ -83,7 +84,7 @@ export class MatchPlayerDataController {
 
   @Patch('update')
   @HttpCode(HttpStatus.OK)
-  addPlayerMatchData(
+  savePlayerMatchData(
     @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
     @Req() req: FastifyRequest,
   ) {
@@ -91,10 +92,23 @@ export class MatchPlayerDataController {
       throw new UnauthorizedException();
     }
 
-    return this.matchPlayerDataService.addPlayerMatchData(
+    return this.matchPlayerDataService.savePlayerMatchData(
       req.user,
       updateMatchPlayerDataDto,
     );
+  }
+
+  @Post('generate-scoreboard')
+  @HttpCode(HttpStatus.OK)
+  generateScoreBoard(
+    @Body() dto: GenerateScoreBoardDto,
+    @Req() req: FastifyRequest,
+  ) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.matchPlayerDataService.generateScoreBoard(req.user, dto);
   }
 
   @Get('seed')

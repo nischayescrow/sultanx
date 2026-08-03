@@ -17,6 +17,7 @@ import { PlayerRankModule } from '../player-rank/player-rank.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
+import { ScoreConfigModule } from '../score-config/score-config.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { RedisModule } from '../redis/redis.module';
       { name: MatchPlayerData.name, schema: MatchPlayerDataSchema },
     ]),
     GamemodeModule,
+    ScoreConfigModule,
     forwardRef(() => UserModule),
     forwardRef(() => MatchHistoryModule),
     forwardRef(() => RecentPlayerModule),

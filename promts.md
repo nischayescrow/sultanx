@@ -352,3 +352,76 @@ what are the challenges here? and what are the solutions?
 Make sure before giving any solution or summary you have check that, this approaches are production ready and industry followed way. also give few refrence game examples who follow similiar flow.
 
 after you deep research guild comprehensive plan to implement this flow in user backend + admin side(FE + BE).
+
+---
+
+as explain by you earliear scoreConfig collection, let's implement that as per given schema store those varialbes in it and then fetche it from redis/mongo then calculate the each match score board values as given in attached score board screen image, we need to design the response as per given screen too so that after matched completed unity send use raw input and we will calculate date for score board screen and send to back in same api response to show scoreboard to user.
+
+for calculation set default values as given:
+{
+gameMode: 'DriftDual' | 'Eliminate' | 'FreeToPlay' | 'SoloTraining',
+version: 1,
+status: 'published', // for now seed one published row per mode
+
+// multipliers / constants only
+driftPointsPerExp: 500, // FreePlay/Training seed 2500 if you follow PDF
+driftPointExpPerUnit: 1,
+longestDriftBaseSeconds: 1,
+longestDriftExpPerSecond: 0.5,
+speedBaseSpeed: 60,
+speedBaseXp: 2,
+speedExponent: 3,
+speedCapSpeed: 200,
+speedCapXp: 74,
+matchWinExp: 30,
+matchLossExp: 10,
+matchDrawExp: 15,
+winStreakTiers: [{ minWins: 2, exp: 5 }, ...],
+firstMatchOfDayExp: 15,
+playTimeBaseSeconds: 1,
+playTimeExpPerSecond: 0.06,
+softCurrencyRatio: 0.1,
+
+// which lines apply (mirrors Unity mode gates)
+enablePlayTime: false, // true only Eliminate
+enableMatchResult: true,
+enableWinStreak: true,
+enableFirstMatchOfDay: true,
+enableChallengeExp: true,
+
+inputCaps: { maxDriftScore, maxPeakSpeed, maxLongestDriftSec, maxPlayTimeSec }
+}
+
+skip the challenge section in calculation for now but make field in scoreConfig.
+
+for scoreConfig make sure to make basic CRUD apis too for reference any module can take to make CRUD apis follow the same patteren.
+not that when server start it must store current active into redis so we can fetch it from redis instead of mongo and also invalidate redis data when config updated.
+
+for xp calculation do not change in existing match-history or match-player-data module at all, do not change here.
+
+Just make separate function in match-player-data module to generateScoreBoard with inputs and make new api endpoint in match-player-data controller to test this function.
+
+For refrence of caculation you can take Sultan x pdf file earlier i shared.
+
+if you do not have any then build the plan right now.
+
+---
+
+skip the challenge section in calculation for now but make field in scoreConfig.
+also make it off for now challanges calculation we do not consider for now in calculation.
+
+from api response:
+remove : gameMode, configVersion.
+we will just send single object with all as key value pair object,
+it will inncule all fields need in score board screen i have shared.
+
+total xp calculation for each field per mode
+earned XP, COINS
+level info: here we will give user level state before match score added into user profile and any level up happends so data before match user level state.
+
+## so modify response as described above.
+
+scoreConfig schema modifications:
+for fiedls winStreakTiers and inputCaps make small separate schema and use it in main schema
+
+in scoreConfig update mak sure that at time we have only one config as active status if we make other INACTIVE, changes ScoreConfigStatus enum with 2 values only one is active and inactive.

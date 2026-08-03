@@ -37,6 +37,14 @@ import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { UpdateUserDto } from '../user/dto/create-user.dto';
+import { ScoreConfigService } from '../score-config/score-config.service';
+import { calculateMatchScore } from '../score-config/score-calculator';
+import {
+  MatchOutcome,
+  ScoreBoardFlat,
+} from '../score-config/types/score-config.types';
+import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
+
 @Injectable()
 export class MatchPlayerDataService {
   constructor(
@@ -56,6 +64,7 @@ export class MatchPlayerDataService {
     private readonly gameSettService: GameSettingService,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
+    private readonly scoreConfigService: ScoreConfigService,
   ) {}
 
   async countByUserId(userId: string): Promise<number> {
@@ -279,8 +288,7 @@ export class MatchPlayerDataService {
         coins: createMatchPlayerDataDto.coins,
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
-        activeDriftTimeSec:
-          createMatchPlayerDataDto.active_drift_time_sec ?? 0,
+        activeDriftTimeSec: createMatchPlayerDataDto.active_drift_time_sec ?? 0,
         highestOneDriftScore:
           createMatchPlayerDataDto.highest_one_drift_score ?? 0,
         nitroUsage: createMatchPlayerDataDto.nitro_usage,
@@ -350,20 +358,23 @@ export class MatchPlayerDataService {
     }
   }
 
-  async addPlayerMatchData(
+  async savePlayerMatchData(
     userId: string,
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
   ) {
     try {
-      const findUser = await this.userService.findByIdFullDoc(userId);
-
       if (!updateMatchHistoryDto.match_id) {
         throw new BadRequestException('Match id required!');
       }
 
-      const findMatch = await this.matchHistoryService.findById(
-        updateMatchHistoryDto.match_id,
-      );
+      const [findMatch, findUser] = await Promise.all([
+        this.matchHistoryService.findById(updateMatchHistoryDto.match_id),
+        this.userService.findById(userId),
+      ]);
+
+      if (!findUser || !findUser.data) {
+        throw new NotFoundException('User do not found!');
+      }
 
       const [findMatchDataDocId, players] = await Promise.all([
         this.matchPlayerDataRepo.findByUserIdAndMatchId(
@@ -414,12 +425,12 @@ export class MatchPlayerDataService {
         (payload.driftScore && payload.driftScore > 0)
       ) {
         const userPayload: UpdateUserDto = {
-          totalXp: payload.xp ? findUser.totalXp + payload.xp : undefined,
+          totalXp: payload.xp ? findUser.data.totalXp + payload.xp : undefined,
           totalCoins: payload.coins
-            ? findUser.totalCoins + payload.coins
+            ? findUser.data.totalCoins + payload.coins
             : undefined,
           totalDriftScore: payload.driftScore
-            ? findUser.totalDriftScore + payload.driftScore
+            ? findUser.data.totalDriftScore + payload.driftScore
             : undefined,
           liveStatus: UserLiveStatus.ONLINE,
         };
@@ -508,5 +519,73 @@ export class MatchPlayerDataService {
     );
 
     return { ok: true };
+  }
+
+  /**
+   * Calc-only scoreboard preview. Does not credit XP/coins or change settle flow.
+   * Level fields reflect pre-match user profile state.
+   */
+  async generateScoreBoard(
+    userId: string,
+    dto: GenerateScoreBoardDto,
+  ): Promise<ScoreBoardFlat> {
+    try {
+      let gameModeId = dto.game_mode?.trim();
+
+      if (dto.match_id) {
+        const findMatch = await this.matchHistoryService.findById(
+          dto.match_id.trim(),
+        );
+        gameModeId = String(findMatch.gameMode);
+      }
+
+      if (!gameModeId) {
+        throw new BadRequestException(
+          'match_id or game_mode (gameModes _id) is required',
+        );
+      }
+
+      const [config, user] = await Promise.all([
+        this.scoreConfigService.getActive(gameModeId),
+        this.userService.findById(userId),
+      ]);
+
+      if (!config || !user || !user.data) {
+        throw new NotFoundException('User or config do not found!');
+      }
+
+      const outcome: MatchOutcome | undefined =
+        dto.position !== undefined
+          ? dto.position === 1
+            ? MatchOutcome.WIN
+            : MatchOutcome.LOSS
+          : undefined;
+
+      const scored = calculateMatchScore(
+        {
+          driftScore: dto.drift_score,
+          longestDriftSec: dto.longest_drift_sec,
+          peakSpeed: dto.peak_speed,
+          playTimeSec: dto.play_time_sec ?? 0,
+          outcome: outcome,
+          winStreak: dto.win_streak,
+          isFirstMatchOfDay: dto.is_first_match_of_day,
+          isEarlyExit: dto.is_early_exit,
+        },
+        config,
+      );
+
+      return {
+        ...scored,
+        level: user.data.level as number,
+        current_xp: user.data.totalXp as number,
+        level_target: user.data.level_target as number,
+        currentBase_XP: user.data.currentBase_XP as number,
+        xpFillImage_Percentage: user.data.xpFillImage_Percentage as number,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 }

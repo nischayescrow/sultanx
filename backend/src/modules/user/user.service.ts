@@ -201,7 +201,7 @@ export class UserService {
     all: boolean = false,
     lang?: Language,
     projection?: MongoProjection,
-  ): Promise<{ data: Partial<UserDocType> } | null> {
+  ): Promise<{ data: UserDocType } | null> {
     try {
       let data: Partial<UserDocType> = {};
 
@@ -217,7 +217,7 @@ export class UserService {
         );
 
         if (getDataFromRedis) {
-          const cached: Partial<UserDocType> = JSON.parse(getDataFromRedis);
+          const cached: UserDocType = JSON.parse(getDataFromRedis);
 
           return { data: cached };
         }
@@ -272,7 +272,7 @@ export class UserService {
         );
       }
 
-      return { data };
+      return { data: data as UserDocType };
     } catch (error) {
       console.log(error);
       throw error;
