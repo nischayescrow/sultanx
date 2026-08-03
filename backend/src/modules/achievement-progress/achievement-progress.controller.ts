@@ -17,6 +17,7 @@ import {
   UpdateAchmtProgressDto,
 } from './dto/achievement-progress.dto';
 import type { FastifyRequest } from 'fastify';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('achievement-progress')
 export class AchievementProgressController {
@@ -26,8 +27,8 @@ export class AchievementProgressController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.achmtProgressService.findById(id.trim());
+  findById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.achmtProgressService.findById(id);
   }
 
   @Get('user')
@@ -45,7 +46,7 @@ export class AchievementProgressController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateAchmtProgressDto: UpdateAchmtProgressDto,
   ) {
     return this.achmtProgressService.updateById(id, updateAchmtProgressDto);
@@ -53,8 +54,8 @@ export class AchievementProgressController {
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.achmtProgressService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.achmtProgressService.deleteById(id);
   }
 
   @Get('seed')

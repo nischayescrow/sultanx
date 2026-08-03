@@ -1,7 +1,6 @@
 import {
   Controller,
   Get,
-  Post,
   Body,
   Patch,
   Param,
@@ -13,9 +12,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { UserService } from './user.service';
-import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import type { FastifyRequest } from 'fastify';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('user')
 export class UserController {
@@ -23,8 +22,11 @@ export class UserController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  async findById(@Param('id') id: string, @Query('all') all: boolean) {
-    const findUser = await this.userService.findById(id.trim(), all);
+  async findById(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @Query('all') all: boolean,
+  ) {
+    const findUser = await this.userService.findById(id, all);
 
     if (!findUser || !findUser.data) {
       throw new NotFoundException('User do not found!');
@@ -53,10 +55,10 @@ export class UserController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateUserProfile(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateUserDto: UpdateUserByClientDto,
   ) {
-    return this.userService.updateUserProfile(id.trim(), updateUserDto);
+    return this.userService.updateUserProfile(id, updateUserDto);
   }
 
   @Delete('delete/me')

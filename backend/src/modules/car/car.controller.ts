@@ -1,16 +1,12 @@
 import {
   Controller,
   Get,
-  Post,
-  Body,
-  Patch,
   Param,
-  Delete,
   HttpStatus,
   HttpCode,
-  Query,
 } from '@nestjs/common';
 import { CarService } from './car.service';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('car')
 export class CarController {
@@ -24,7 +20,7 @@ export class CarController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findOneCar(@Param('id') id: string) {
+  findOneCar(@Param('id', ParseMongoIdPipe) id: string) {
     return this.carService.findById(id);
   }
 }

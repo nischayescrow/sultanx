@@ -16,6 +16,7 @@ import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { Public } from '@/common/decorators/public.decorator';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('inventory')
 export class PlayerInventoryController {
@@ -25,7 +26,7 @@ export class PlayerInventoryController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
+  findById(@Param('id', ParseMongoIdPipe) id: string) {
     return this.playerInventoryService.findById(id);
   }
 
@@ -38,7 +39,7 @@ export class PlayerInventoryController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
   ) {
     return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
@@ -64,8 +65,8 @@ export class PlayerInventoryController {
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.playerInventoryService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.playerInventoryService.deleteById(id);
   }
 
   @Public()

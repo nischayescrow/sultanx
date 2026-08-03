@@ -16,6 +16,7 @@ import {
   CreateGameDataTrxnDto,
   UpdateGameDataTrxnDto,
 } from './dto/game-data-transaction.dto';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('game-data-trxn')
 export class GameDataTrxnController {
@@ -23,8 +24,8 @@ export class GameDataTrxnController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.gameDataTrxnService.findById(id.trim());
+  findById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.gameDataTrxnService.findById(id);
   }
 
   @Post('create')
@@ -43,7 +44,7 @@ export class GameDataTrxnController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateGameDataTrxnDto: UpdateGameDataTrxnDto,
   ) {
     return this.gameDataTrxnService.updateById(id, updateGameDataTrxnDto);
@@ -51,7 +52,7 @@ export class GameDataTrxnController {
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.gameDataTrxnService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.gameDataTrxnService.deleteById(id);
   }
 }
