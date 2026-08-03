@@ -13,12 +13,23 @@ import { AuthService } from '../auth/auth.service';
 import { UserService } from '../user/user.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { FriendReqService } from '../friend-req/friend-req.service';
-import { UserWithEqpInvDocType } from '../user/types/user.type';
+import {
+  FriendProfileField,
+  FriendProfilePatch,
+  UserWithEqpInvDocType,
+} from '../user/types/user.type';
 import {
   getPresenceRefreshMs,
   PresenceDeadlineKind,
   presenceLeaseKey,
 } from '../redis/presence.constants';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+
+const LOCALIZED_FRIEND_PROFILE_FIELDS = new Set<FriendProfileField>([
+  'equipped_title',
+  'equipped_badges',
+  'rank_text',
+]);
 
 @Injectable()
 export class SocketService {
@@ -360,6 +371,96 @@ export class SocketService {
   }
 
   /**
+   * Push a partial friend snapshot to every connected friend when display
+   * fields change. Only `id` + requested fields are included so Unity can
+   * patch that friend row in place.
+   */
+  async emitFriendProfileChanged(
+    userId: string,
+    fields: FriendProfileField[],
+  ): Promise<void> {
+    try {
+      if (!this.socketGateway.server) return;
+
+      const uniqueFields = [...new Set(fields)].filter(Boolean);
+      if (uniqueFields.length === 0) return;
+
+      const friendIds = await this.friendReqService.getAllFriendIds(userId);
+      const onlineFriendIds =
+        await this.redisService.getConnectedUserIds(friendIds);
+
+      if (onlineFriendIds.length === 0) return;
+
+      const needsLocalization = uniqueFields.some((field) =>
+        LOCALIZED_FRIEND_PROFILE_FIELDS.has(field),
+      );
+
+      if (!needsLocalization) {
+        const profile = await this.friendReqService.getPresenceProfile(
+          userId,
+          Language.ENGLISH,
+        );
+        if (!profile) return;
+
+        const friend = this.pickFriendProfileFields(profile, uniqueFields);
+        await this.emitFriendProfilePatch(onlineFriendIds, friend);
+        return;
+      }
+
+      const languageGroups =
+        await this.friendReqService.groupUserIdsByLanguage(onlineFriendIds);
+
+      await Promise.all(
+        [...languageGroups.entries()].map(async ([language, recipientIds]) => {
+          const profile = await this.friendReqService.getPresenceProfile(
+            userId,
+            language,
+          );
+          if (!profile) return;
+
+          const friend = this.pickFriendProfileFields(profile, uniqueFields);
+          await this.emitFriendProfilePatch(recipientIds, friend);
+        }),
+      );
+    } catch (error) {
+      console.log('Failed to emit friend profile change', error);
+    }
+  }
+
+  private async emitFriendProfilePatch(
+    recipientIds: string[],
+    friend: FriendProfilePatch,
+  ): Promise<void> {
+    await Promise.all(
+      recipientIds.map(async (recipientId) => {
+        const version = await this.redisService.incr(
+          `friendPresence:version:${recipientId}`,
+        );
+
+        this.socketGateway.server
+          ?.to(this.getUserRoom(recipientId))
+          .emit('friend:presence:changed', {
+            version,
+            friend,
+          });
+      }),
+    );
+  }
+
+  private pickFriendProfileFields(
+    profile: UserWithEqpInvDocType,
+    fields: FriendProfileField[],
+  ): FriendProfilePatch {
+    const patch: FriendProfilePatch = { id: profile.id };
+
+    for (const field of fields) {
+      patch[field] = profile[field] as never;
+    }
+
+    return patch;
+  }
+
+  /**
    * A brand new friendship makes each player eligible for the other's online
    * box, so both sides get an online delta instead of waiting for a reconnect.
    */
@@ -387,24 +488,40 @@ export class SocketService {
     connected: Set<string>,
   ): Promise<void> {
     if (!this.socketGateway.server) return;
-    if (!connected.has(recipientId) || !connected.has(newFriendId)) return;
+    if (!connected.has(recipientId)) return;
 
-    const [profiles, version] = await Promise.all([
-      this.friendReqService.getFriendPresenceProfiles(recipientId, [
-        newFriendId,
-      ]),
+    const [friendIds, version] = await Promise.all([
+      this.friendReqService.getAllFriendIds(recipientId),
       this.redisService.incr(`friendPresence:version:${recipientId}`),
     ]);
 
+    const totalFriends = friendIds.length;
+
+    if (!connected.has(newFriendId)) {
+      // Friendship exists, but the new friend is offline — only bump the count.
+      this.socketGateway.server
+        .to(this.getUserRoom(recipientId))
+        .emit('friend:presence:changed', {
+          version,
+          totalFriends,
+        });
+      return;
+    }
+
+    const profiles = await this.friendReqService.getFriendPresenceProfiles(
+      recipientId,
+      [newFriendId],
+    );
     const [profile] = profiles;
-    if (!profile) return;
 
     this.socketGateway.server
       .to(this.getUserRoom(recipientId))
       .emit('friend:presence:changed', {
         version,
-        online: true,
-        friend: this.markOnline(profile),
+        totalFriends,
+        ...(profile
+          ? { online: true, friend: this.markOnline(profile) }
+          : {}),
       });
   }
 
@@ -435,9 +552,10 @@ export class SocketService {
     if (!this.socketGateway.server) return;
     if (!connected.has(recipientId)) return;
 
-    const version = await this.redisService.incr(
-      `friendPresence:version:${recipientId}`,
-    );
+    const [friendIds, version] = await Promise.all([
+      this.friendReqService.getAllFriendIds(recipientId),
+      this.redisService.incr(`friendPresence:version:${recipientId}`),
+    ]);
 
     this.socketGateway.server
       .to(this.getUserRoom(recipientId))
@@ -445,6 +563,7 @@ export class SocketService {
         version,
         online: false,
         friend: { id: removedFriendId },
+        totalFriends: friendIds.length,
       });
   }
 

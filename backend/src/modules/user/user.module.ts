@@ -26,6 +26,7 @@ import { GameDataTrxnModule } from '../game-data-transaction/game-data-transacti
 import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider.module';
 import { AssetDataModule } from '../assetData/assetData.module';
 import { CarConfigModule } from '../car-config/car-config.module';
+import { SocketModule } from '../socket/socket.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { CarConfigModule } from '../car-config/car-config.module';
     forwardRef(() => UserAuthProviderModule),
     forwardRef(() => AssetDataModule),
     forwardRef(() => CarConfigModule),
+    forwardRef(() => SocketModule),
     RedisModule,
     LocalizationModule,
   ],

@@ -61,6 +61,12 @@ export interface UserWithEqpInvDocType {
   live_status: UserLiveStatus;
 }
 
+/** Snapshot fields that can appear in friend:presence:changed.friend patches. */
+export type FriendProfileField = keyof Omit<UserWithEqpInvDocType, 'id'>;
+
+export type FriendProfilePatch = Pick<UserWithEqpInvDocType, 'id'> &
+  Partial<Omit<UserWithEqpInvDocType, 'id'>>;
+
 export type FindByIdFullUserType = MongoEntity<User> & {
   rankText: string;
 };

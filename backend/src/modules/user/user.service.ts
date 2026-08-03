@@ -16,6 +16,7 @@ import {
 } from './schemas/user.schema';
 import {
   FindByIdFullUserType,
+  FriendProfileField,
   UserDocType,
   UserWithEqpInvDocType,
 } from './types/user.type';
@@ -50,6 +51,7 @@ import { UserAuthProviderService } from '../user-auth-provider/user-auth-provide
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
+import { SocketService } from '../socket/socket.service';
 
 @Injectable()
 export class UserService {
@@ -93,6 +95,8 @@ export class UserService {
     private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socketService: SocketService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
   ) {}
@@ -314,7 +318,9 @@ export class UserService {
       const badgeRes = (slot: 1 | 2 | 3) => {
         const badge = userInventory?.eqpBadges?.[slot];
 
-        return badge ? { [badge.assetId]: badgeNames[badge.assetId] } : NoBadgeRes;
+        return badge
+          ? { [badge.assetId]: badgeNames[badge.assetId] }
+          : NoBadgeRes;
       };
 
       return {
@@ -539,6 +545,11 @@ export class UserService {
       // Write-through canonical user doc; invalidate derived localized responses
       await this.writeThroughCanonicalUser(id, updated);
 
+      this.emitFriendSnapshotFields(
+        id,
+        this.friendFieldsFromUserUpdate(updateUserDto),
+      );
+
       // Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
         const updatedDoc =
@@ -602,6 +613,53 @@ export class UserService {
       console.log(error);
       throw error;
     }
+  }
+
+  /** Map user writes onto friend-snapshot field names (profile + level/rank only). */
+  private friendFieldsFromUserUpdate(
+    updateUserDto: UpdateUserDto | UpdateUserByClientDto,
+  ): FriendProfileField[] {
+    const fields: FriendProfileField[] = [];
+
+    if (updateUserDto.firstName !== undefined) {
+      fields.push('first_name');
+    }
+    if (updateUserDto.lastName !== undefined) {
+      fields.push('last_name');
+    }
+    if (updateUserDto.picture !== undefined) {
+      fields.push('picture');
+    }
+    if (updateUserDto.avatarId !== undefined) {
+      fields.push('avatar_id');
+    }
+    if (
+      'level' in updateUserDto &&
+      (updateUserDto as UpdateUserDto).level !== undefined
+    ) {
+      fields.push('level');
+    }
+    if (
+      'rank' in updateUserDto &&
+      (updateUserDto as UpdateUserDto).rank !== undefined
+    ) {
+      fields.push('rank_id', 'rank_text');
+    }
+
+    return fields;
+  }
+
+  private emitFriendSnapshotFields(
+    userId: string,
+    fields: FriendProfileField[],
+  ): void {
+    if (fields.length === 0) return;
+
+    void this.socketService
+      .emitFriendProfileChanged(userId, fields)
+      .catch((error) =>
+        console.log('Failed to notify friends of profile change', error),
+      );
   }
 
   async deleteById(id: string) {
