@@ -1,0 +1,238 @@
+import { Injectable } from '@nestjs/common';
+import { throwNotFoundException } from '@/utils/notFoundException';
+import { removeUndefined } from '@/utils/helperFunctions';
+import { MongoEntity } from '@/types/common.type';
+import { GamemodeService } from '../gamemode/gamemode.service';
+import { RedisService } from '../redis/redis.service';
+import {
+  CreateScoreConfigDto,
+  UpdateScoreConfigDto,
+} from './dto/score-config.dto';
+import { ScoreConfigRepository } from './repositories/score-config.repository';
+import {
+  ScoreConfig,
+  ScoreConfigStatus,
+} from './schemas/score-config.schema';
+import {
+  ScoreConfigConstants,
+  ScoreConfigDoc,
+  ScoreConfigFindAllResType,
+} from './types/score-config.type';
+
+@Injectable()
+export class ScoreConfigService {
+  constructor(
+    private readonly scoreConfigRepo: ScoreConfigRepository,
+    private readonly gameModeService: GamemodeService,
+    private readonly redisService: RedisService,
+  ) {}
+
+  private activeKey(gameModeId: string) {
+    return `scoreConfig:active:${gameModeId}`;
+  }
+
+  private async invalidateCaches() {
+    await this.redisService.delPattern('scoreConfig:*');
+  }
+
+  private toConstants(doc: MongoEntity<ScoreConfig>): ScoreConfigConstants {
+    return {
+      gameMode: String(doc.gameMode),
+      version: doc.version,
+      status: doc.status,
+      driftPointsPerExp: doc.driftPointsPerExp,
+      driftPointExpPerUnit: doc.driftPointExpPerUnit,
+      longestDriftBaseSeconds: doc.longestDriftBaseSeconds,
+      longestDriftExpPerSecond: doc.longestDriftExpPerSecond,
+      speedBaseSpeed: doc.speedBaseSpeed,
+      speedBaseXp: doc.speedBaseXp,
+      speedExponent: doc.speedExponent,
+      speedCapSpeed: doc.speedCapSpeed,
+      speedCapXp: doc.speedCapXp,
+      matchWinExp: doc.matchWinExp,
+      matchLossExp: doc.matchLossExp,
+      matchDrawExp: doc.matchDrawExp,
+      winStreakTiers: doc.winStreakTiers,
+      firstMatchOfDayExp: doc.firstMatchOfDayExp,
+      playTimeBaseSeconds: doc.playTimeBaseSeconds,
+      playTimeExpPerSecond: doc.playTimeExpPerSecond,
+      softCurrencyRatio: doc.softCurrencyRatio,
+      enablePlayTime: doc.enablePlayTime,
+      enableMatchResult: doc.enableMatchResult,
+      enableWinStreak: doc.enableWinStreak,
+      enableFirstMatchOfDay: doc.enableFirstMatchOfDay,
+      enableChallengeExp: doc.enableChallengeExp,
+      inputCaps: doc.inputCaps,
+    };
+  }
+
+  private async toDocument(
+    doc: MongoEntity<ScoreConfig>,
+  ): Promise<ScoreConfigDoc> {
+    const gameMode = await this.gameModeService.findById(String(doc.gameMode));
+
+    return {
+      id: String(doc._id),
+      gameMode: String(doc.gameMode),
+      gameModeName: gameMode.data.name.en,
+      version: doc.version,
+      status: doc.status,
+      driftPointsPerExp: doc.driftPointsPerExp,
+      driftPointExpPerUnit: doc.driftPointExpPerUnit,
+      longestDriftBaseSeconds: doc.longestDriftBaseSeconds,
+      longestDriftExpPerSecond: doc.longestDriftExpPerSecond,
+      speedBaseSpeed: doc.speedBaseSpeed,
+      speedBaseXp: doc.speedBaseXp,
+      speedExponent: doc.speedExponent,
+      speedCapSpeed: doc.speedCapSpeed,
+      speedCapXp: doc.speedCapXp,
+      matchWinExp: doc.matchWinExp,
+      matchLossExp: doc.matchLossExp,
+      matchDrawExp: doc.matchDrawExp,
+      winStreakTiers: doc.winStreakTiers,
+      firstMatchOfDayExp: doc.firstMatchOfDayExp,
+      playTimeBaseSeconds: doc.playTimeBaseSeconds,
+      playTimeExpPerSecond: doc.playTimeExpPerSecond,
+      softCurrencyRatio: doc.softCurrencyRatio,
+      enablePlayTime: doc.enablePlayTime,
+      enableMatchResult: doc.enableMatchResult,
+      enableWinStreak: doc.enableWinStreak,
+      enableFirstMatchOfDay: doc.enableFirstMatchOfDay,
+      enableChallengeExp: doc.enableChallengeExp,
+      inputCaps: doc.inputCaps,
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  private async ensureSingleActive(gameModeId: string, exceptId?: string) {
+    await this.scoreConfigRepo.deactivateOthersByMode(gameModeId, exceptId);
+  }
+
+  async warmActiveCache() {
+    const activeDocs = await this.scoreConfigRepo.findAllActive();
+    await Promise.all(
+      activeDocs.map((doc) =>
+        this.redisService.set(
+          this.activeKey(String(doc.gameMode)),
+          this.toConstants(doc),
+        ),
+      ),
+    );
+  }
+
+  async findById(id: string): Promise<{ data: ScoreConfigDoc }> {
+    const configId = id.trim();
+    let config: MongoEntity<ScoreConfig> | null = null;
+    const cached = await this.redisService.get(`scoreConfig:${configId}`);
+
+    if (cached) {
+      config = JSON.parse(cached) as MongoEntity<ScoreConfig>;
+    }
+
+    if (!config) {
+      config = await this.scoreConfigRepo.findById(configId);
+      await this.redisService.set(`scoreConfig:${configId}`, config);
+    }
+
+    return { data: await this.toDocument(config) };
+  }
+
+  async findAll(limit = 10, page = 0): Promise<ScoreConfigFindAllResType> {
+    const result = await this.scoreConfigRepo.findAll(limit, page);
+    return {
+      data: await Promise.all(result.data.map((doc) => this.toDocument(doc))),
+      total: result.total,
+      page,
+      limit,
+    };
+  }
+
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<ScoreConfigFindAllResType> {
+    const result = await this.scoreConfigRepo.search(text.trim(), limit, page);
+    return {
+      data: await Promise.all(result.data.map((doc) => this.toDocument(doc))),
+      total: result.total,
+      page,
+      limit,
+    };
+  }
+
+  async getActive(gameModeId: string): Promise<{ data: ScoreConfigConstants }> {
+    const modeId = gameModeId.trim();
+    const cached = await this.redisService.get(this.activeKey(modeId));
+    if (cached) {
+      return { data: JSON.parse(cached) as ScoreConfigConstants };
+    }
+
+    const doc = await this.scoreConfigRepo.findActiveByMode(modeId);
+    if (!doc) {
+      throwNotFoundException(
+        `Active score config not found for gameMode ${modeId}`,
+        modeId,
+      );
+    }
+
+    const constants = this.toConstants(doc);
+    await this.redisService.set(this.activeKey(modeId), constants);
+    return { data: constants };
+  }
+
+  async create(createDto: CreateScoreConfigDto) {
+    await this.gameModeService.findById(createDto.gameMode);
+
+    const status = createDto.status ?? ScoreConfigStatus.INACTIVE;
+    if (status === ScoreConfigStatus.ACTIVE) {
+      await this.ensureSingleActive(createDto.gameMode);
+    }
+
+    const created = await this.scoreConfigRepo.create({
+      ...createDto,
+      status,
+    });
+
+    await this.invalidateCaches();
+    await this.warmActiveCache();
+
+    return {
+      message: 'Score config created successfully',
+      id: String(created._id),
+    };
+  }
+
+  async updateById(id: string, updateDto: UpdateScoreConfigDto) {
+    const configId = id.trim();
+    const payload = removeUndefined<UpdateScoreConfigDto>(updateDto);
+    const current = await this.scoreConfigRepo.findById(configId);
+
+    if (payload.gameMode) {
+      await this.gameModeService.findById(payload.gameMode);
+    }
+
+    const nextStatus = payload.status ?? current.status;
+    const nextMode = payload.gameMode ?? String(current.gameMode);
+
+    if (nextStatus === ScoreConfigStatus.ACTIVE) {
+      await this.ensureSingleActive(nextMode, configId);
+    }
+
+    await this.scoreConfigRepo.update(configId, payload);
+    await this.invalidateCaches();
+    await this.warmActiveCache();
+
+    return { message: 'Score config updated successfully' };
+  }
+
+  async deleteById(id: string) {
+    const configId = id.trim();
+    await this.scoreConfigRepo.deleteById(configId);
+    await this.invalidateCaches();
+    await this.warmActiveCache();
+
+    return { message: 'Score config deleted successfully' };
+  }
+}

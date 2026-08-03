@@ -25,7 +25,7 @@ import {
   MdLeaderboard,
   MdOutlineMeetingRoom,
 } from "react-icons/md";
-import { GiAchievement } from "react-icons/gi";
+import { GiAchievement, GiTrophy } from "react-icons/gi";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state
@@ -340,6 +340,26 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Asset Data</span>}
+              </NavLink>
+            </li>
+            {/* Score Config */}
+            <li>
+              <NavLink
+                to="/score-config"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Score Config" placement="right" arrow>
+                  <GiTrophy
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Score Config</span>}
               </NavLink>
             </li>
             {/* Store */}

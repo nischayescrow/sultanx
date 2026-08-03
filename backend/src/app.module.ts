@@ -36,6 +36,7 @@ import { GameOpenModule } from './modules/game-open/game-open.module';
 import { DeleteAccReqModule } from './modules/delete-acc-req/delete-acc-req.module';
 import { GameDataTransactionModule } from './modules/game-data-transaction/game-data-transaction.module';
 import { StoreModule } from './modules/store/store.module';
+import { ScoreConfigModule } from './modules/score-config/score-config.module';
 
 @Module({
   imports: [
@@ -79,6 +80,7 @@ import { StoreModule } from './modules/store/store.module';
     DeleteAccReqModule,
     GameDataTransactionModule,
     StoreModule,
+    ScoreConfigModule,
     PlayerRankModule,
     MatchHistoryModule,
     MatchPlayerDataModule,

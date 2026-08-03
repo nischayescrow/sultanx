@@ -18,6 +18,7 @@ import Achievement from "../pages/Achievement";
 import AssetData from "../pages/AssetData";
 import CustomRoom from "../pages/CustomRoom";
 import Store from "../pages/Store";
+import ScoreConfig from "../pages/ScoreConfig";
 
 const AppRouter = createBrowserRouter([
   {
@@ -125,6 +126,14 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <Store />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/score-config",
+        element: (
+          <DashboardLayout>
+            <ScoreConfig />
           </DashboardLayout>
         ),
       },
