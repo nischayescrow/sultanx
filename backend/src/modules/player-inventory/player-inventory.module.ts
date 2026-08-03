@@ -16,6 +16,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { AssetDataModule } from '../assetData/assetData.module';
 import { QueueModule } from '@/modules/queue/queue.module';
+import { SocketModule } from '../socket/socket.module';
 
 @Module({
   imports: [
@@ -29,6 +30,7 @@ import { QueueModule } from '@/modules/queue/queue.module';
     forwardRef(() => RedisModule),
     forwardRef(() => LocalizationModule),
     forwardRef(() => GameSettingModule),
+    forwardRef(() => SocketModule),
     CarConfigModule,
     QueueModule,
   ],
