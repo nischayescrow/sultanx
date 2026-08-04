@@ -21,33 +21,34 @@ export class PlayerAssetDto {
   isNew?: boolean;
 }
 
+/** Admin/create path: badge slots store assetIds. */
 export class EquippedBadgesDto {
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  1?: PlayerAssetDto | null;
+  @IsNumber()
+  @Min(0)
+  1?: number | null;
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  2?: PlayerAssetDto | null;
+  @IsNumber()
+  @Min(0)
+  2?: number | null;
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  3?: PlayerAssetDto | null;
+  @IsNumber()
+  @Min(0)
+  3?: number | null;
 }
 
 export class EquippedPlayerEmotesDto extends EquippedBadgesDto {
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  4?: PlayerAssetDto | null;
+  @IsNumber()
+  @Min(0)
+  4?: number | null;
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  5?: PlayerAssetDto | null;
+  @IsNumber()
+  @Min(0)
+  5?: number | null;
 }
 
 export class CreatePlayerInventoryDto {
@@ -55,11 +56,12 @@ export class CreatePlayerInventoryDto {
   @IsMongoId()
   userId: string;
 
-  //Player identity
+  // Global equip: assetId pointer into the matching own* list
+
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpCharacter?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpCharacter?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -67,9 +69,9 @@ export class CreatePlayerInventoryDto {
   ownCharacters?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpAvatar?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpAvatar?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -77,9 +79,9 @@ export class CreatePlayerInventoryDto {
   ownAvatars?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpAvatarFrame?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpAvatarFrame?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -87,19 +89,9 @@ export class CreatePlayerInventoryDto {
   ownAvatarFrames?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpNameCard?: PlayerAssetDto;
-
-  @IsOptional()
-  @ValidateNested({ each: true })
-  @Type(() => PlayerAssetDto)
-  ownNameCards?: PlayerAssetDto[];
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpNameFrame?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpNameFrame?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -107,24 +99,14 @@ export class CreatePlayerInventoryDto {
   ownNameFrames?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpTitle?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpTitle?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
   ownTitles?: PlayerAssetDto[];
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpPlayerTitle?: PlayerAssetDto;
-
-  @IsOptional()
-  @ValidateNested({ each: true })
-  @Type(() => PlayerAssetDto)
-  ownPlayerTitles?: PlayerAssetDto[];
 
   @IsOptional()
   @ValidateNested()
@@ -147,9 +129,9 @@ export class CreatePlayerInventoryDto {
   ownPlayerEmotes?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpVictorySpray?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpVictorySpray?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -157,20 +139,19 @@ export class CreatePlayerInventoryDto {
   ownVictorySprays?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpCompanion?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpCompanion?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
   ownCompanions?: PlayerAssetDto[];
 
-  //Car
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpCar?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpCar?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })

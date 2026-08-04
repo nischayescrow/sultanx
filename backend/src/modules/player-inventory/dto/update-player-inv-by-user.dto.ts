@@ -80,22 +80,12 @@ export class UpdatePlayerInvByUserDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  equipped_nameCard?: number;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
   equipped_nameFrame?: number;
 
   @IsOptional()
   @IsNumber()
   @Min(0)
   equipped_title?: number;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  equipped_playerTitle?: number;
 
   @IsOptional()
   @ValidateNested()

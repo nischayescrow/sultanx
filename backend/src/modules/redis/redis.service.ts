@@ -108,6 +108,13 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.redis.get(key);
   }
 
+  /** Batch GET; returns values in the same order as keys (null when missing). */
+  async mget(keys: string[]): Promise<(string | null)[]> {
+    if (!keys.length) return [];
+
+    return await this.redis.mget(...keys);
+  }
+
   async set(key: string, data: any, ttl?: number) {
     if (!key || !data) return null;
 
@@ -117,6 +124,31 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       'EX',
       ttl ?? 4 * 60 * 60,
     );
+  }
+
+  /** Batch SET via pipeline (same JSON + TTL semantics as `set`). */
+  async setMany(
+    entries: { key: string; data: unknown; ttl?: number }[],
+  ): Promise<void> {
+    if (!entries.length) return;
+
+    const pipeline = this.redis.pipeline();
+    const defaultTtl = 4 * 60 * 60;
+
+    for (const entry of entries) {
+      if (!entry.key || entry.data === undefined || entry.data === null) {
+        continue;
+      }
+
+      pipeline.set(
+        entry.key,
+        JSON.stringify(entry.data),
+        'EX',
+        entry.ttl ?? defaultTtl,
+      );
+    }
+
+    await pipeline.exec();
   }
 
   async del(key: string) {

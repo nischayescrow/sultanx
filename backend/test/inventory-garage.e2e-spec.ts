@@ -57,14 +57,14 @@ const garagePayload = {
       eqpHornSound: 0,
     },
   ],
-  ownCarSkins: [{ ...asset(21, 'Blue'), carAssetId: 1 }],
-  ownRims: [asset(31, 'Rim')],
-  ownDecals: [asset(41, 'Decal'), asset(42, 'Decal 2', true)],
+  owned_carSkins: [{ ...asset(21, 'Blue'), carAssetId: 1 }],
+  owned_rims: [asset(31, 'Rim')],
+  owned_decals: [asset(41, 'Decal'), asset(42, 'Decal 2', true)],
   owned_exhaustFx: [asset(81, 'Flame')],
-  owned_playerTitles: [asset(51, 'Rookie')],
+  owned_titles: [asset(51, 'Rookie')],
   owned_playerEmotes: [asset(61, 'Wave')],
-  equipped_car: asset(1, 'Starter'),
-  equipped_playerTitle: asset(51, 'Rookie'),
+  equipped_car: 1,
+  equipped_title: 51,
   equipped_badges: { '1': asset(71, 'Badge'), '2': null, '3': null },
   equipped_playerEmotes: {
     '1': asset(61, 'Wave'),
@@ -148,8 +148,8 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(Object.keys(res.body.data)).toEqual(
         expect.arrayContaining([
           'owned_cars',
-          'ownCarSkins',
-          'owned_playerTitles',
+          'owned_carSkins',
+          'owned_titles',
           'owned_exhaustFx',
           'equipped_car',
           'equipped_badges',
@@ -193,7 +193,7 @@ describe('Garage inventory + car-config (e2e)', () => {
 
     it('tags car skins with the car they fit', async () => {
       const res = await http().get('/inventory/user');
-      expect(res.body.data.ownCarSkins[0].carAssetId).toBe(1);
+      expect(res.body.data.owned_carSkins[0].carAssetId).toBe(1);
     });
 
     it('returns badge and emote slots as keyed containers', async () => {
@@ -218,12 +218,12 @@ describe('Garage inventory + car-config (e2e)', () => {
     it('equips a single-slot asset', async () => {
       const res = await http()
         .patch('/inventory/user/update')
-        .send({ equipped_playerTitle: 51 });
+        .send({ equipped_title: 51 });
 
       expect(res.status).toBe(200);
       expect(lastEquipCall()).toEqual({
         userId: USER_ID,
-        dto: { equipped_playerTitle: 51 },
+        dto: { equipped_title: 51 },
       });
     });
 
@@ -248,12 +248,12 @@ describe('Garage inventory + car-config (e2e)', () => {
     it('accepts a markSeen batch', async () => {
       const res = await http()
         .patch('/inventory/user/update')
-        .send({ markSeen: { ownDecals: [42], owned_playerTitles: [51] } });
+        .send({ markSeen: { owned_decals: [42], owned_titles: [51] } });
 
       expect(res.status).toBe(200);
       expect(lastEquipCall()).toEqual({
         userId: USER_ID,
-        dto: { markSeen: { ownDecals: [42], owned_playerTitles: [51] } },
+        dto: { markSeen: { owned_decals: [42], owned_titles: [51] } },
       });
     });
 
@@ -278,7 +278,7 @@ describe('Garage inventory + car-config (e2e)', () => {
     it('rejects a non-numeric equip value', async () => {
       const res = await http()
         .patch('/inventory/user/update')
-        .send({ equipped_playerTitle: 'gold' });
+        .send({ equipped_title: 'gold' });
 
       expect(res.status).toBe(400);
       expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
@@ -305,7 +305,7 @@ describe('Garage inventory + car-config (e2e)', () => {
     it('rejects a malformed markSeen map', async () => {
       const res = await http()
         .patch('/inventory/user/update')
-        .send({ markSeen: { ownDecals: 'all' } });
+        .send({ markSeen: { owned_decals: 'all' } });
 
       expect(res.status).toBe(400);
       expect(inventoryService.updateByUserId).not.toHaveBeenCalled();

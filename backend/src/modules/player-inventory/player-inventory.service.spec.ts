@@ -10,6 +10,7 @@ import { RedisService } from '../redis/redis.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { CarConfigService } from '../car-config/car-config.service';
 import { QueueService } from '../queue/queue.service';
+import { SocketService } from '../socket/socket.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
@@ -23,11 +24,33 @@ const names: Record<string, Record<number, string>> = {
   [AssetType.CAR_MODEL]: { 5: 'Falcon GT', 8: 'Dune Runner' },
   [AssetType.CAR_SKIN]: { 9: 'Sand Storm Skin', 21: 'Royal Fire' },
   [AssetType.RIM]: { 3: 'Split Five' },
-  [AssetType.TITLE]: { 12: 'Dune Chaser' },
+  [AssetType.PLAYER_TITLE]: { 2: 'Rookie' },
 };
 
 /** car skin assetId -> car assetId it belongs to */
 const skinCompat = { 9: 5, 21: 14 };
+
+const buildCatalogDoc = (type: AssetType, assetId: number) => ({
+  assetType: type,
+  assetId,
+  assetName: { en: names[type]?.[assetId] ?? '' },
+  ...(type === AssetType.CAR_SKIN && skinCompat[assetId]
+    ? { metaData: { parentAssetId: skinCompat[assetId] } }
+    : {}),
+});
+
+const mockFetchFullDocs = async (
+  refs: { assetType: AssetType; assetId: number }[],
+) => {
+  const map = new Map<string, ReturnType<typeof buildCatalogDoc>>();
+  for (const ref of refs) {
+    map.set(
+      `${ref.assetType}:${ref.assetId}`,
+      buildCatalogDoc(ref.assetType, ref.assetId),
+    );
+  }
+  return map;
+};
 
 const baseInventory = () => ({
   _id: INVENTORY_ID,
@@ -36,21 +59,21 @@ const baseInventory = () => ({
     { assetId: 1, isNew: false },
     { assetId: 4, isNew: true },
   ],
-  eqpCharacter: { assetId: 1, isNew: false },
+  eqpCharacter: 1,
   ownBadges: [
     { assetId: 2, isNew: false },
     { assetId: 9, isNew: true },
   ],
-  eqpBadges: { 1: { assetId: 2, isNew: false }, 2: null, 3: null },
+  eqpBadges: { 1: 2, 2: null, 3: null },
   ownPlayerEmotes: [{ assetId: 5, isNew: true }],
   eqpPlayerEmotes: { 1: null, 2: null, 3: null, 4: null, 5: null },
-  ownPlayerTitles: [{ assetId: 12, isNew: false }],
-  eqpPlayerTitle: null,
+  ownTitles: [{ assetId: 2, isNew: false }],
+  eqpTitle: null,
   ownCars: [
     { assetId: 5, isNew: false },
     { assetId: 8, isNew: false },
   ],
-  eqpCar: { assetId: 5, isNew: false },
+  eqpCar: 5,
   ownCarSkins: [
     { assetId: 9, isNew: false },
     { assetId: 21, isNew: true },
@@ -128,10 +151,7 @@ describe('PlayerInventoryService', () => {
         {
           provide: AssetDataService,
           useValue: {
-            getNameIndex: jest
-              .fn()
-              .mockImplementation((type: AssetType) => names[type] ?? {}),
-            getCompatIndex: jest.fn().mockResolvedValue(skinCompat),
+            fetchFullDocs: jest.fn().mockImplementation(mockFetchFullDocs),
           },
         },
         {
@@ -141,6 +161,14 @@ describe('PlayerInventoryService', () => {
           },
         },
         { provide: QueueService, useValue: { addJob: jest.fn() } },
+        {
+          provide: SocketService,
+          useValue: {
+            emitFriendProfileChanged: jest
+              .fn()
+              .mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
@@ -156,14 +184,20 @@ describe('PlayerInventoryService', () => {
       const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
 
       expect(data.owned_character).toEqual([
-        { assetId: 1, assetName: 'Salik', isNew: false },
-        { assetId: 4, assetName: 'Habeeb', isNew: true },
+        {
+          assetId: 1,
+          assetUniqueId: `${AssetType.CHARACTER}1`,
+          assetName: 'Salik',
+          isNew: false,
+        },
+        {
+          assetId: 4,
+          assetUniqueId: `${AssetType.CHARACTER}4`,
+          assetName: 'Habeeb',
+          isNew: true,
+        },
       ]);
-      expect(data.equipped_character).toEqual({
-        assetId: 1,
-        assetName: 'Salik',
-        isNew: false,
-      });
+      expect(data.equipped_character).toBe(1);
     });
 
     it('returns empty categories as [] and null', async () => {
@@ -174,21 +208,25 @@ describe('PlayerInventoryService', () => {
       expect(data.owned_hornSounds).toEqual([]);
     });
 
-    it('keeps garage titles in their own keys', async () => {
+    it('returns player titles under owned_titles', async () => {
       const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
 
-      expect(data.owned_playerTitles).toEqual([
-        { assetId: 12, assetName: 'Dune Chaser', isNew: false },
+      expect(data.owned_titles).toEqual([
+        {
+          assetId: 2,
+          assetUniqueId: `${AssetType.PLAYER_TITLE}2`,
+          assetName: 'Rookie',
+          isNew: false,
+        },
       ]);
-      expect(data.equipped_playerTitle).toBeNull();
-      expect(data.owned_titles).toEqual([]);
+      expect(data.equipped_title).toBeNull();
     });
 
     it('returns badge slots 1-3 and emote slots 1-5', async () => {
       const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
 
       expect(data.equipped_badges).toEqual({
-        1: { assetId: 2, assetName: 'Drift King', isNew: false },
+        1: 2,
         2: null,
         3: null,
       });
@@ -201,33 +239,44 @@ describe('PlayerInventoryService', () => {
       ]);
     });
 
-    it('joins the per-car loadout into owned and equipped cars', async () => {
+    it('joins the per-car loadout into owned cars; equipped car is assetId only', async () => {
       const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
 
-      expect(data.equipped_car).toEqual({
-        assetId: 5,
-        assetName: 'Falcon GT',
-        isNew: false,
-        eqpCarSkins: 9,
-        eqpRims: 3,
-        eqpDecals: [1],
-        eqpExhaustFx: 0,
-        eqpUnderglow: 0,
-        eqpPlateDeco: 0,
-        eqpPlateNumber: 0,
-        eqpDriftTail: 0,
-        eqpEngineSound: 0,
-        eqpHornSound: 0,
-      });
+      expect(data.equipped_car).toBe(5);
+      expect(data.owned_cars).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            assetId: 5,
+            assetUniqueId: `${AssetType.CAR_MODEL}5`,
+            assetName: 'Falcon GT',
+            isNew: false,
+            eqpCarSkins: 9,
+            eqpRims: 3,
+            eqpDecals: [1],
+          }),
+        ]),
+      );
       expect(data.owned_cars).toHaveLength(2);
     });
 
     it('resolves the car each owned skin belongs to', async () => {
       const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
 
-      expect(data.ownCarSkins).toEqual([
-        { assetId: 9, assetName: 'Sand Storm Skin', isNew: false, carAssetId: 5 },
-        { assetId: 21, assetName: 'Royal Fire', isNew: true, carAssetId: 14 },
+      expect(data.owned_carSkins).toEqual([
+        {
+          assetId: 9,
+          assetUniqueId: `${AssetType.CAR_SKIN}9`,
+          assetName: 'Sand Storm Skin',
+          isNew: false,
+          carAssetId: 5,
+        },
+        {
+          assetId: 21,
+          assetUniqueId: `${AssetType.CAR_SKIN}21`,
+          assetName: 'Royal Fire',
+          isNew: true,
+          carAssetId: 14,
+        },
       ]);
     });
 
@@ -255,7 +304,7 @@ describe('PlayerInventoryService', () => {
       await service.updateByUserId(USER_ID, { equipped_character: 4 });
 
       expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
-        eqpCharacter: { assetId: 4, isNew: true },
+        eqpCharacter: 4,
       });
     });
 
@@ -270,8 +319,8 @@ describe('PlayerInventoryService', () => {
       await service.updateByUserId(USER_ID, { equipped_badges: { 2: 9 } });
 
       expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
-        'eqpBadges.1': { assetId: 2, isNew: false },
-        'eqpBadges.2': { assetId: 9, isNew: true },
+        'eqpBadges.1': 2,
+        'eqpBadges.2': 9,
         'eqpBadges.3': null,
       });
     });
@@ -293,7 +342,7 @@ describe('PlayerInventoryService', () => {
       expect(repo.update).toHaveBeenCalledWith(
         INVENTORY_ID,
         expect.objectContaining({
-          'eqpPlayerEmotes.5': { assetId: 5, isNew: true },
+          'eqpPlayerEmotes.5': 5,
         }),
       );
     });
@@ -325,38 +374,44 @@ describe('PlayerInventoryService', () => {
       });
     });
 
-    it('markSeen also clears isNew on the equipped copy', async () => {
+    it('markSeen does not rewrite equipped id fields', async () => {
       repo.findByUserId.mockResolvedValue({
         ...baseInventory(),
-        eqpCharacter: { assetId: 4, isNew: true },
+        eqpCharacter: 4,
       });
 
       await service.updateByUserId(USER_ID, {
         markSeen: { owned_character: [4] },
       });
 
-      expect(repo.update).toHaveBeenCalledWith(
-        INVENTORY_ID,
-        expect.objectContaining({ eqpCharacter: { assetId: 4, isNew: false } }),
-      );
+      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
+        ownCharacters: [
+          { assetId: 1, isNew: false },
+          { assetId: 4, isNew: false },
+        ],
+      });
     });
 
-    it('markSeen clears isNew on an equipped slot', async () => {
+    it('markSeen clears isNew on owned badges only', async () => {
       repo.findByUserId.mockResolvedValue({
         ...baseInventory(),
-        eqpBadges: { 1: { assetId: 9, isNew: true }, 2: null, 3: null },
+        eqpBadges: { 1: 9, 2: null, 3: null },
+        ownBadges: [
+          { assetId: 2, isNew: false },
+          { assetId: 9, isNew: true },
+        ],
       });
 
       await service.updateByUserId(USER_ID, {
         markSeen: { owned_badges: [9] },
       });
 
-      expect(repo.update).toHaveBeenCalledWith(
-        INVENTORY_ID,
-        expect.objectContaining({
-          'eqpBadges.1': { assetId: 9, isNew: false },
-        }),
-      );
+      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
+        ownBadges: [
+          { assetId: 2, isNew: false },
+          { assetId: 9, isNew: false },
+        ],
+      });
     });
 
     it('rejects an unknown owned key in markSeen', async () => {
@@ -384,7 +439,6 @@ describe('PlayerInventoryService', () => {
         defaultAsset(AssetType.CHARACTER, 4),
         defaultAsset(AssetType.CHARACTER, 1),
         defaultAsset(AssetType.PLAYER_TITLE, 2),
-        defaultAsset(AssetType.TITLE, 12),
         defaultAsset(AssetType.CAR_MODEL, 5),
         defaultAsset(AssetType.HORN_SOUND, 1),
         defaultAsset(AssetType.CURRENCY, 0),
@@ -398,14 +452,8 @@ describe('PlayerInventoryService', () => {
         { assetId: 1, isNew: false },
         { assetId: 4, isNew: false },
       ]);
-      expect(payload.ownHornSounds).toEqual([{ assetId: 1, isNew: false }]);
-    });
-
-    it('splits achievement and garage titles', async () => {
-      const payload = await service.createDeafultInvPayload(false);
-
       expect(payload.ownTitles).toEqual([{ assetId: 2, isNew: false }]);
-      expect(payload.ownPlayerTitles).toEqual([{ assetId: 12, isNew: false }]);
+      expect(payload.ownHornSounds).toEqual([{ assetId: 1, isNew: false }]);
     });
 
     it('ignores asset types that are not inventory categories', async () => {
@@ -419,10 +467,9 @@ describe('PlayerInventoryService', () => {
     it('equips identity and car defaults only', async () => {
       const payload = await service.createDeafultInvPayload(false);
 
-      expect(payload.eqpCharacter).toEqual({ assetId: 1, isNew: false });
-      expect(payload.eqpCar).toEqual({ assetId: 5, isNew: false });
-      expect(payload.eqpTitle).toBeUndefined();
-      expect(payload.eqpPlayerTitle).toBeUndefined();
+      expect(payload.eqpCharacter).toBe(1);
+      expect(payload.eqpCar).toBe(5);
+      expect(payload.eqpTitle).toBe(2);
     });
 
     it('creates every owned array even when there are no defaults', async () => {

@@ -1,5 +1,3 @@
-import { PlayerAsset } from '../schema/player-inventory.schema';
-
 /** Equipped cosmetic with optional catalog name (friend list / profile batch). */
 export interface PlayerAssetLocalized {
   assetId: number;
@@ -8,8 +6,8 @@ export interface PlayerAssetLocalized {
 
 /** Equipped cosmetics used by friend list and profile batch reads. */
 export interface EquippedInventoryDoc {
-  eqpAvatarFrame: PlayerAssetLocalized | null;
-  eqpNameFrame: PlayerAssetLocalized | null;
+  eqpAvatarFrame: number;
+  eqpNameFrame: number;
   eqpTitle: PlayerAssetLocalized | null;
   eqpBadges: {
     1: PlayerAssetLocalized | null;
@@ -18,9 +16,10 @@ export interface EquippedInventoryDoc {
   };
 }
 
-/** One asset as the client receives it. */
+/** One owned asset as the client receives it. */
 export interface PlayerAssetRes {
   assetId: number;
+  assetUniqueId: string;
   assetName: string;
   isNew: boolean;
 }
@@ -30,7 +29,7 @@ export interface PlayerCarSkinRes extends PlayerAssetRes {
   carAssetId: number;
 }
 
-/** A car plus its per-car loadout. */
+/** A car plus its per-car loadout (owned list only). */
 export interface PlayerCarRes extends PlayerAssetRes {
   eqpDecals: number[];
   eqpRims: number;
@@ -44,7 +43,8 @@ export interface PlayerCarRes extends PlayerAssetRes {
   eqpHornSound: number;
 }
 
-export type EquippedSlotsRes = Record<string, PlayerAssetRes | null>;
+/** Slot container response: slot -> owned assetId (or null). */
+export type EquippedSlotsRes = Record<string, number | null>;
 
 /** Profile-facing slot shape: `{ [assetId]: assetName }` per slot. */
 export type EquippedBadgesResType = Record<
@@ -53,6 +53,7 @@ export type EquippedBadgesResType = Record<
 >;
 
 export type PlayerInventoryResValue =
+  | number
   | PlayerAssetRes
   | PlayerAssetRes[]
   | PlayerCarRes
@@ -64,5 +65,5 @@ export type PlayerInventoryResValue =
 /** Garage payload: `equipped_*` / `owned_*` keys from the field map. */
 export type PlayerInvetoryByUser = Record<string, PlayerInventoryResValue>;
 
-/** Slot container as stored, keyed by slot number. */
-export type EquippedSlots = Record<string, PlayerAsset | null>;
+/** Slot container as stored: slot -> owned assetId (or null). */
+export type EquippedSlots = Record<string, number | null>;

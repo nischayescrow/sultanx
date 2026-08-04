@@ -48,7 +48,7 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
-import { AssetDataService } from '../assetData/assetData.service';
+import { AssetDataService, assetRefKey } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
 import { SocketService } from '../socket/socket.service';
@@ -312,17 +312,38 @@ export class UserService {
         throw error;
       }
 
-      const [userInventory, titleNames, badgeNames] = await Promise.all([
-        this.playerInvService.findByUserIdMongoDoc(userId),
-        this.assetDataService.getNameIndex(AssetType.PLAYER_TITLE, lang),
-        this.assetDataService.getNameIndex(AssetType.BADGE, lang),
-      ]);
+      const userInventory =
+        await this.playerInvService.findByUserIdMongoDoc(userId);
+
+      const catalogRefs = [
+        userInventory?.eqpTitle != null
+          ? {
+              assetType: AssetType.PLAYER_TITLE,
+              assetId: userInventory.eqpTitle,
+            }
+          : null,
+        ...([1, 2, 3] as const).map((slot) => {
+          const badgeId = userInventory?.eqpBadges?.[slot];
+          return badgeId != null
+            ? { assetType: AssetType.BADGE, assetId: badgeId }
+            : null;
+        }),
+      ].filter((ref): ref is { assetType: AssetType; assetId: number } =>
+        Boolean(ref),
+      );
+
+      const catalog = await this.assetDataService.fetchAssets(catalogRefs, lang);
+
+      const assetName = (assetType: AssetType, assetId: number) =>
+        catalog.get(assetRefKey(assetType, assetId))?.assetName ?? '';
 
       const badgeRes = (slot: 1 | 2 | 3) => {
-        const badge = userInventory?.eqpBadges?.[slot];
+        const badgeId = userInventory?.eqpBadges?.[slot];
 
-        return badge
-          ? { [badge.assetId]: badgeNames[badge.assetId] }
+        return badgeId != null
+          ? {
+              [badgeId]: assetName(AssetType.BADGE, badgeId),
+            }
           : NoBadgeRes;
       };
 
@@ -330,14 +351,17 @@ export class UserService {
         id: String(findUser._id),
         first_name: findUser.firstName,
         last_name: findUser.lastName,
-        equipped_avatarFrame: userInventory?.eqpAvatarFrame?.assetId ?? 0,
-        equipped_nameFrame: userInventory?.eqpNameFrame?.assetId ?? 0,
-        equipped_title: userInventory?.eqpTitle
-          ? {
-              [userInventory.eqpTitle.assetId]:
-                titleNames[userInventory.eqpTitle.assetId],
-            }
-          : NoTitleRes,
+        equipped_avatarFrame: userInventory?.eqpAvatarFrame ?? 0,
+        equipped_nameFrame: userInventory?.eqpNameFrame ?? 0,
+        equipped_title:
+          userInventory?.eqpTitle != null
+            ? {
+                [userInventory.eqpTitle]: assetName(
+                  AssetType.PLAYER_TITLE,
+                  userInventory.eqpTitle,
+                ),
+              }
+            : NoTitleRes,
         equipped_badges: {
           1: badgeRes(1),
           2: badgeRes(2),
@@ -400,8 +424,8 @@ export class UserService {
           id: userId,
           first_name: user.firstName,
           last_name: user.lastName,
-          equipped_avatarFrame: inventory?.eqpAvatarFrame?.assetId ?? 0,
-          equipped_nameFrame: inventory?.eqpNameFrame?.assetId ?? 0,
+          equipped_avatarFrame: inventory?.eqpAvatarFrame ?? 0,
+          equipped_nameFrame: inventory?.eqpNameFrame ?? 0,
           equipped_title: equippedTitle
             ? { [equippedTitle.assetId]: equippedTitle.assetName as string }
             : noTitle,

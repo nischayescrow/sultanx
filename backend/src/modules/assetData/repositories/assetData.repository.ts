@@ -72,4 +72,24 @@ export class AssetDataRepository {
 
     return findDoc;
   }
+
+  /** Bulk load by type + assetId list (missing ids are simply absent from the result). */
+  async findByTypeAndIds(
+    assetType: AssetType,
+    assetIds: number[],
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>[]> {
+    if (!assetIds.length) return [];
+
+    const query = this.assetDataModel.find({
+      assetType,
+      assetId: { $in: [...new Set(assetIds)] },
+    });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
 }

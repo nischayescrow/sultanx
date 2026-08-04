@@ -53,9 +53,9 @@ describe('INVENTORY_FIELDS', () => {
     expect(FIELD_BY_CAR_SLOT.size).toBe(CAR_ACCESSORY_FIELDS.length);
   });
 
-  it('keeps garage titles separate from achievement titles', () => {
+  it('maps player titles to ownTitles / eqpTitle', () => {
     expect(FIELD_BY_TYPE.get(AssetType.PLAYER_TITLE)?.own).toBe('ownTitles');
-    expect(FIELD_BY_TYPE.get(AssetType.TITLE)?.own).toBe('ownPlayerTitles');
+    expect(FIELD_BY_TYPE.get(AssetType.PLAYER_TITLE)?.eqp).toBe('eqpTitle');
   });
 
   it('gives badges 3 slots and emotes 5', () => {
@@ -75,6 +75,7 @@ describe('INVENTORY_FIELDS', () => {
 
   it('does not map removed asset types', () => {
     expect(Object.values(AssetType)).not.toContain('decal_pack');
+    expect(Object.values(AssetType)).not.toContain('title');
     expect(FIELD_BY_TYPE.has(AssetType.CURRENCY)).toBe(false);
     expect(FIELD_BY_TYPE.has(AssetType.XP)).toBe(false);
   });

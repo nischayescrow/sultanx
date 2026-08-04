@@ -30,25 +30,25 @@ export class CarConfig {
   @Prop({ type: Number, required: false, default: 0 })
   eqpCarSkins: number;
 
-  @Prop({ type: Number, required: false, default: 0 })
+  @Prop({ type: Number, required: false, default: null })
   eqpExhaustFx: number;
 
-  @Prop({ type: Number, required: false, default: 0 })
+  @Prop({ type: Number, required: false, default: null })
   eqpUnderglow: number;
 
-  @Prop({ type: Number, required: false, default: 0 })
+  @Prop({ type: Number, required: false, default: null })
   eqpPlateDeco: number;
 
   @Prop({ type: Number, required: false, default: 0 })
   eqpPlateNumber: number;
 
-  @Prop({ type: Number, required: false, default: 0 })
+  @Prop({ type: Number, required: false, default: null })
   eqpDriftTail: number;
 
-  @Prop({ type: Number, required: false, default: 0 })
+  @Prop({ type: Number, required: false, default: null })
   eqpEngineSound: number;
 
-  @Prop({ type: Number, required: false, default: 0 })
+  @Prop({ type: Number, required: false, default: null })
   eqpHornSound: number;
 
   createdAt?: Date;

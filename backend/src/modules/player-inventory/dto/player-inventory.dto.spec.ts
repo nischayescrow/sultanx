@@ -62,9 +62,9 @@ describe('CreatePlayerInventoryDto', () => {
     const errors = await validateDto(CreatePlayerInventoryDto, {
       userId: '507f1f77bcf86cd799439011',
       ownCharacters: [{ assetId: 1, isNew: false }],
-      eqpCharacter: { assetId: 1, isNew: false },
+      eqpCharacter: 1,
       ownPlayerEmotes: [{ assetId: 5, isNew: true }],
-      eqpPlayerEmotes: { 1: { assetId: 5, isNew: true } },
+      eqpPlayerEmotes: { 1: 5 },
       ownHornSounds: [{ assetId: 2, isNew: true }],
     });
     expect(errors).toHaveLength(0);
@@ -98,10 +98,8 @@ describe('UpdatePlayerInvByUserDto', () => {
     'equipped_character',
     'equipped_avatar',
     'equipped_avatarFrame',
-    'equipped_nameCard',
     'equipped_nameFrame',
     'equipped_title',
-    'equipped_playerTitle',
     'equipped_victorySpray',
     'equipped_companion',
     'equipped_car',
@@ -187,7 +185,7 @@ describe('UpdatePlayerInvByUserDto', () => {
   describe('markSeen', () => {
     it('accepts owned response keys mapped to assetIds', async () => {
       const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        markSeen: { owned_character: [1, 2], ownCarSkins: [9] },
+        markSeen: { owned_character: [1, 2], owned_carSkins: [9] },
       });
       expect(errors).toHaveLength(0);
     });

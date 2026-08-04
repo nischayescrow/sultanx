@@ -57,18 +57,6 @@ export class PlayerInventoryController {
     );
   }
 
-  // @Post('create')
-  // @HttpCode(HttpStatus.CREATED)
-  // create(@Req() req: FastifyRequest) {
-  //   return this.playerInventoryService.create(req.user);
-  // }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
-    return this.playerInventoryService.deleteById(id);
-  }
-
   @Public()
   @Get('seed')
   @HttpCode(HttpStatus.OK)

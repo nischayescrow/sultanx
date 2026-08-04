@@ -44,8 +44,12 @@ import { RedisService } from '../redis/redis.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfigService } from '../car-config/car-config.service';
-import { AssetNameIndex, AssetDataService } from '../assetData/assetData.service';
-import { AssetType } from '../assetData/schemas/assetData.schema';
+import {
+  AssetDataService,
+  AssetRef,
+  assetRefKey,
+} from '../assetData/assetData.service';
+import { AssetData, AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfig } from '../car-config/schema/car-config.schema';
 import { QueueService } from '@/modules/queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
@@ -169,15 +173,40 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
-  private toLocalizedAsset(
-    asset: PlayerAsset | null | undefined,
-    names?: AssetNameIndex,
+  private catalogName(
+    catalog: Map<string, MongoEntity<AssetData>>,
+    assetType: AssetType,
+    assetId: number,
+    lang: Language,
+  ): string {
+    const doc = catalog.get(assetRefKey(assetType, assetId));
+    if (!doc?.assetName) return '';
+
+    const names = doc.assetName as unknown as Record<string, string>;
+    return names[lang] ?? names.en ?? '';
+  }
+
+  private parentCarId(
+    catalog: Map<string, MongoEntity<AssetData>>,
+    assetType: AssetType,
+    assetId: number,
+  ): number {
+    return (
+      catalog.get(assetRefKey(assetType, assetId))?.metaData?.parentAssetId ?? 0
+    );
+  }
+
+  private toLocalizedNamed(
+    assetId: number | null | undefined,
+    assetType: AssetType,
+    catalog: Map<string, MongoEntity<AssetData>>,
+    lang: Language,
   ): PlayerAssetLocalized | null {
-    if (!asset) return null;
+    if (assetId === null || assetId === undefined) return null;
 
     return {
-      assetId: asset.assetId,
-      ...(names ? { assetName: names[asset.assetId] ?? '' } : {}),
+      assetId,
+      assetName: this.catalogName(catalog, assetType, assetId, lang),
     };
   }
 
@@ -200,29 +229,63 @@ export class PlayerInventoryService implements OnModuleInit {
   ): Promise<Map<string, EquippedInventoryDoc>> {
     if (userIds.length === 0) return new Map();
 
-    const [inventories, titleNames, badgeNames] = await Promise.all([
-      this.playerInvetoryRepo.findByUserIds(userIds, {
-        userId: 1,
-        eqpAvatarFrame: 1,
-        eqpNameFrame: 1,
-        eqpTitle: 1,
-        eqpBadges: 1,
-      }),
-      this.assetDataService.getNameIndex(AssetType.PLAYER_TITLE, lang),
-      this.assetDataService.getNameIndex(AssetType.BADGE, lang),
-    ]);
+    const inventories = await this.playerInvetoryRepo.findByUserIds(userIds, {
+      userId: 1,
+      eqpAvatarFrame: 1,
+      eqpNameFrame: 1,
+      eqpTitle: 1,
+      eqpBadges: 1,
+    });
+
+    const refs: AssetRef[] = [];
+    for (const inventory of inventories) {
+      if (inventory.eqpTitle != null) {
+        refs.push({
+          assetType: AssetType.PLAYER_TITLE,
+          assetId: inventory.eqpTitle,
+        });
+      }
+      for (const slot of [1, 2, 3] as const) {
+        const badgeId = inventory.eqpBadges?.[slot];
+        if (badgeId != null) {
+          refs.push({ assetType: AssetType.BADGE, assetId: badgeId });
+        }
+      }
+    }
+
+    const catalog = await this.assetDataService.fetchFullDocs(refs);
 
     return new Map(
       inventories.map((inventory) => [
         String(inventory.userId),
         {
-          eqpAvatarFrame: this.toLocalizedAsset(inventory.eqpAvatarFrame),
-          eqpNameFrame: this.toLocalizedAsset(inventory.eqpNameFrame),
-          eqpTitle: this.toLocalizedAsset(inventory.eqpTitle, titleNames),
+          eqpAvatarFrame: inventory.eqpAvatarFrame ?? 0,
+          eqpNameFrame: inventory.eqpNameFrame ?? 0,
+          eqpTitle: this.toLocalizedNamed(
+            inventory.eqpTitle,
+            AssetType.PLAYER_TITLE,
+            catalog,
+            lang,
+          ),
           eqpBadges: {
-            1: this.toLocalizedAsset(inventory.eqpBadges?.[1], badgeNames),
-            2: this.toLocalizedAsset(inventory.eqpBadges?.[2], badgeNames),
-            3: this.toLocalizedAsset(inventory.eqpBadges?.[3], badgeNames),
+            1: this.toLocalizedNamed(
+              inventory.eqpBadges?.[1],
+              AssetType.BADGE,
+              catalog,
+              lang,
+            ),
+            2: this.toLocalizedNamed(
+              inventory.eqpBadges?.[2],
+              AssetType.BADGE,
+              catalog,
+              lang,
+            ),
+            3: this.toLocalizedNamed(
+              inventory.eqpBadges?.[3],
+              AssetType.BADGE,
+              catalog,
+              lang,
+            ),
           },
         },
       ]),
@@ -278,33 +341,36 @@ export class PlayerInventoryService implements OnModuleInit {
   private equippedOf(
     inventory: Partial<PlayerInventory>,
     field: InventoryField,
-  ): PlayerAsset | EquippedSlots | null {
+  ): number | EquippedSlots | null {
     if (!field.eqp) return null;
 
-    return (
-      ((inventory as InventoryFields)[field.eqp] as
-        | PlayerAsset
-        | EquippedSlots) ?? null
-    );
+    const value = (inventory as InventoryFields)[field.eqp];
+    if (value === undefined || value === null) return null;
+
+    return value as number | EquippedSlots;
   }
 
   private toAssetRes(
     asset: PlayerAsset,
-    names: AssetNameIndex,
+    assetType: AssetType,
+    catalog: Map<string, MongoEntity<AssetData>>,
+    lang: Language,
   ): PlayerAssetRes {
     return {
       assetId: asset.assetId,
-      assetName: names[asset.assetId] ?? '',
+      assetUniqueId: `${assetType}${asset.assetId}`,
+      assetName: this.catalogName(catalog, assetType, asset.assetId, lang),
       isNew: Boolean(asset.isNew),
     };
   }
 
   private toCarRes(
     car: PlayerAsset,
-    names: AssetNameIndex,
+    catalog: Map<string, MongoEntity<AssetData>>,
+    lang: Language,
     config?: MongoEntity<CarConfig>,
   ): PlayerCarRes {
-    const loadout: Record<string, number | number[]> = {};
+    const loadout: Record<string, number | number[] | null> = {};
 
     for (const accessory of CAR_ACCESSORY_FIELDS) {
       const slot = accessory.car as string;
@@ -312,42 +378,34 @@ export class PlayerInventoryService implements OnModuleInit {
         ? (config as unknown as InventoryFields)[slot]
         : undefined;
 
-      loadout[slot] = (stored ?? (accessory.multi ? [] : 0)) as
-        | number
-        | number[];
+      loadout[slot] = (stored ?? (accessory.multi ? [] : null)) as
+        number | number[] | null;
     }
 
     return {
-      ...this.toAssetRes(car, names),
+      ...this.toAssetRes(car, AssetType.CAR_MODEL, catalog, lang),
       ...loadout,
     } as PlayerCarRes;
   }
 
   /**
-   * Localized names are only needed for categories the player actually has,
-   * so an empty inventory costs no catalog lookups.
+   * Unique catalog refs for owned assets only.
+   * Equipped slots reference members of the matching own* arrays, so they
+   * do not need a separate catalog fetch.
    */
-  private async resolveNameIndexes(
-    inventory: Partial<PlayerInventory>,
-    lang: Language,
-  ): Promise<Map<AssetType, AssetNameIndex>> {
-    const needed = INVENTORY_FIELDS.filter(
-      (field) =>
-        this.ownedOf(inventory, field).length > 0 ||
-        Boolean(this.equippedOf(inventory, field)),
-    );
+  private collectCatalogRefs(inventory: Partial<PlayerInventory>): AssetRef[] {
+    const byKey = new Map<string, AssetRef>();
 
-    const indexes = await Promise.all(
-      needed.map(
-        async (field) =>
-          [
-            field.type,
-            await this.assetDataService.getNameIndex(field.type, lang),
-          ] as const,
-      ),
-    );
+    for (const field of INVENTORY_FIELDS) {
+      for (const asset of this.ownedOf(inventory, field)) {
+        byKey.set(assetRefKey(field.type, asset.assetId), {
+          assetType: field.type,
+          assetId: asset.assetId,
+        });
+      }
+    }
 
-    return new Map(indexes);
+    return [...byKey.values()];
   }
 
   private async toGaragePayload(
@@ -355,10 +413,11 @@ export class PlayerInventoryService implements OnModuleInit {
     carConfigs: MongoEntity<CarConfig>[],
     lang: Language,
   ): Promise<PlayerInvetoryByUser> {
-    const [nameIndexes, skinCompat] = await Promise.all([
-      this.resolveNameIndexes(inventory, lang),
-      this.assetDataService.getCompatIndex(AssetType.CAR_SKIN),
-    ]);
+    const catalog = await this.assetDataService.fetchFullDocs(
+      this.collectCatalogRefs(inventory),
+    );
+
+    // console.log('catalog', catalog);
 
     const configByCar = new Map(
       carConfigs.map((config) => [config.assetId, config]),
@@ -367,37 +426,25 @@ export class PlayerInventoryService implements OnModuleInit {
     const data: PlayerInvetoryByUser = {};
 
     for (const field of INVENTORY_FIELDS) {
-      const names = nameIndexes.get(field.type) ?? {};
       const owned = this.ownedOf(inventory, field);
       const equipped = this.equippedOf(inventory, field);
 
       if (field.type === AssetType.CAR_MODEL) {
-        const cars = owned.map((car) =>
-          this.toCarRes(car, names, configByCar.get(car.assetId)),
+        data[field.resOwn] = owned.map((car) =>
+          this.toCarRes(car, catalog, lang, configByCar.get(car.assetId)),
         );
-
-        data[field.resOwn] = cars;
-        data[field.resEqp as string] = equipped
-          ? (cars.find(
-              (car) => car.assetId === (equipped as PlayerAsset).assetId,
-            ) ??
-            this.toCarRes(
-              equipped as PlayerAsset,
-              names,
-              configByCar.get((equipped as PlayerAsset).assetId),
-            ))
-          : null;
-
+        data[field.resEqp as string] =
+          typeof equipped === 'number' ? equipped : null;
         continue;
       }
 
       data[field.resOwn] = owned.map((asset) =>
         field.carBound
           ? {
-              ...this.toAssetRes(asset, names),
-              carAssetId: skinCompat[asset.assetId] ?? 0,
+              ...this.toAssetRes(asset, field.type, catalog, lang),
+              carAssetId: this.parentCarId(catalog, field.type, asset.assetId),
             }
-          : this.toAssetRes(asset, names),
+          : this.toAssetRes(asset, field.type, catalog, lang),
       );
 
       if (!field.resEqp) continue;
@@ -406,15 +453,10 @@ export class PlayerInventoryService implements OnModuleInit {
         const slots = (equipped ?? {}) as EquippedSlots;
 
         data[field.resEqp] = Object.fromEntries(
-          field.slots.map((slot) => [
-            slot,
-            slots[slot] ? this.toAssetRes(slots[slot], names) : null,
-          ]),
+          field.slots.map((slot) => [slot, slots[slot] ?? null]),
         ) as EquippedSlotsRes;
       } else {
-        data[field.resEqp] = equipped
-          ? this.toAssetRes(equipped as PlayerAsset, names)
-          : null;
+        data[field.resEqp] = typeof equipped === 'number' ? equipped : null;
       }
     }
 
@@ -513,7 +555,7 @@ export class PlayerInventoryService implements OnModuleInit {
     inventory: Partial<PlayerInventory>,
     field: InventoryField,
     assetId: number,
-  ): PlayerAsset {
+  ): number {
     const owned = this.ownedOf(inventory, field).find(
       (asset) => asset.assetId === assetId,
     );
@@ -524,7 +566,7 @@ export class PlayerInventoryService implements OnModuleInit {
       );
     }
 
-    return owned;
+    return owned.assetId;
   }
 
   private buildEquipSlots(
@@ -554,7 +596,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return slots;
   }
 
-  /** Clears `isNew` on the listed owned assets and on their equipped copies. */
+  /** Clears `isNew` on the listed owned assets only (equip stores ids). */
   private applyMarkSeen(
     inventory: Partial<PlayerInventory>,
     markSeen: Record<string, number[]>,
@@ -574,29 +616,6 @@ export class PlayerInventoryService implements OnModuleInit {
           ? { ...asset, isNew: false }
           : asset,
       );
-
-      if (!field.eqp) continue;
-
-      const equipped = this.equippedOf(inventory, field);
-      if (!equipped) continue;
-
-      if (field.slots) {
-        const slots = equipped as EquippedSlots;
-
-        for (const slot of field.slots) {
-          const asset = slots[slot];
-
-          if (asset && seen.has(asset.assetId)) {
-            target[`${field.eqp}.${slot}`] = { ...asset, isNew: false };
-          }
-        }
-      } else {
-        const asset = equipped as PlayerAsset;
-
-        if (seen.has(asset.assetId)) {
-          target[field.eqp] = { ...asset, isNew: false };
-        }
-      }
     }
   }
 
@@ -624,8 +643,8 @@ export class PlayerInventoryService implements OnModuleInit {
             value as Record<string, number | null>,
           );
 
-          for (const [slot, asset] of Object.entries(slots)) {
-            target[`${field.eqp}.${slot}`] = asset;
+          for (const [slot, assetId] of Object.entries(slots)) {
+            target[`${field.eqp}.${slot}`] = assetId;
           }
         } else {
           target[field.eqp] = this.requireOwned(
@@ -656,10 +675,7 @@ export class PlayerInventoryService implements OnModuleInit {
           void this.socketService
             .emitFriendProfileChanged(user_id, [...friendFields])
             .catch((error) =>
-              console.log(
-                'Failed to notify friends of equip change',
-                error,
-              ),
+              console.log('Failed to notify friends of equip change', error),
             );
         }
       }
@@ -762,7 +778,7 @@ export class PlayerInventoryService implements OnModuleInit {
       );
 
       if (field.eqp && field.defaultEquip && owned.length > 0) {
-        payload[field.eqp] = owned[0];
+        payload[field.eqp] = owned[0].assetId;
       }
     }
 
