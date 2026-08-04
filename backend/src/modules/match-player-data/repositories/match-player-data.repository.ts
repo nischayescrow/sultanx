@@ -185,18 +185,11 @@ export class MatchPlayerDataRepository {
     matchId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchPlayerData>> {
-    const query = this.matchPlayerDataModel
-      .findOne({
-        userId,
-        matchId,
-      })
-      .sort({ createdAt: -1 });
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const findDoc = await query.lean();
+    const findDoc = await this.findLatestByUserAndMatch(
+      userId,
+      matchId,
+      projection,
+    );
 
     if (!findDoc) {
       console.log('Match data do not found!', { userId, matchId });
@@ -204,6 +197,73 @@ export class MatchPlayerDataRepository {
     }
 
     return findDoc;
+  }
+
+  /** Latest row for user+match (any settle state). Null if none. */
+  async findLatestByUserAndMatch(
+    userId: string,
+    matchId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData> | null> {
+    const query = this.matchPlayerDataModel
+      .findOne({
+        userId: new Types.ObjectId(userId),
+        matchId: new Types.ObjectId(matchId),
+      })
+      .sort({ createdAt: -1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
+  }
+
+  /** Latest unsettled attempt for FreeToPlay multi-round under same matchId. */
+  async findLatestUnsettledByUserAndMatch(
+    userId: string,
+    matchId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData> | null> {
+    const query = this.matchPlayerDataModel
+      .findOne({
+        userId: new Types.ObjectId(userId),
+        matchId: new Types.ObjectId(matchId),
+        settled: false,
+      })
+      .sort({ createdAt: -1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
+  }
+
+  /**
+   * Atomic settle claim. Returns updated doc if this request won the race;
+   * null if already settled by another request.
+   */
+  async claimSettle(
+    id: string,
+    data: Partial<MatchDataPayloadType>,
+  ): Promise<MatchPlayerDataDocument | null> {
+    const updated = await this.matchPlayerDataModel.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(id),
+        settled: false,
+      },
+      {
+        $set: {
+          ...data,
+          settled: true,
+          settledAt: new Date(),
+        },
+      },
+      { returnDocument: 'after' },
+    );
+
+    return updated;
   }
 
   async findByMatchId(

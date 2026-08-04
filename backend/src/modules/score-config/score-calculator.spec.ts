@@ -1,7 +1,5 @@
-import {
-  SCORE_CONFIG_DEFAULTS,
-  SCORE_GAME_MODE_IDS,
-} from './score-config.defaults';
+import { ScoreConfigStatus } from './schemas/score-config.schema';
+import { ScoreConfigConstants } from './types/score-config.types';
 import {
   calcDriftPointExp,
   calcLongestDriftExp,
@@ -12,13 +10,52 @@ import {
 } from './score-calculator';
 import { MatchOutcome } from './types/score-config.types';
 
+/** Fixture constants for unit tests only (admin owns live DB config). */
+const baseTestConfig: ScoreConfigConstants = {
+  gameMode: 'test-mode',
+  version: 1,
+  status: ScoreConfigStatus.ACTIVE,
+  driftPointsPerExp: 500,
+  driftPointExpPerUnit: 1,
+  longestDriftBaseSeconds: 1,
+  longestDriftExpPerSecond: 0.5,
+  speedBaseSpeed: 60,
+  speedBaseXp: 2,
+  speedExponent: 3,
+  speedCapSpeed: 200,
+  speedCapXp: 74,
+  matchWinExp: 30,
+  matchLossExp: 10,
+  matchDrawExp: 15,
+  winStreakTiers: [
+    { minWins: 2, exp: 5 },
+    { minWins: 3, exp: 10 },
+    { minWins: 4, exp: 15 },
+    { minWins: 5, exp: 20 },
+  ],
+  firstMatchOfDayExp: 15,
+  playTimeBaseSeconds: 1,
+  playTimeExpPerSecond: 0.06,
+  softCurrencyRatio: 0.1,
+  enableMatchResult: true,
+  enableWinStreak: true,
+  enableFirstMatchOfDay: true,
+  enableChallengeExp: false,
+  enablePlayTime: false,
+  inputCaps: {
+    maxDriftScore: 500000,
+    maxPeakSpeed: 400,
+    maxLongestDriftSec: 600,
+    maxPlayTimeSec: 900,
+  },
+};
+
 describe('score-calculator', () => {
-  const dual = SCORE_CONFIG_DEFAULTS.find(
-    (c) => c.gameMode === SCORE_GAME_MODE_IDS.DriftDual,
-  )!;
-  const eliminate = SCORE_CONFIG_DEFAULTS.find(
-    (c) => c.gameMode === SCORE_GAME_MODE_IDS.Eliminate,
-  )!;
+  const dual = baseTestConfig;
+  const eliminate: ScoreConfigConstants = {
+    ...baseTestConfig,
+    enablePlayTime: true,
+  };
 
   it('awards 10 XP for 5000 drift points (Dual)', () => {
     expect(Math.round(calcDriftPointExp(5000, dual))).toBe(10);
@@ -61,7 +98,7 @@ describe('score-calculator', () => {
     expect(result.play_time_xp).toBe(0);
   });
 
-  it('includes play time only for Eliminate', () => {
+  it('includes play time only when enablePlayTime', () => {
     const result = calculateMatchScore(
       {
         driftScore: 0,

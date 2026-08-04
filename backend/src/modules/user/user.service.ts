@@ -673,8 +673,8 @@ export class UserService {
       await this.delAccReqService.create({
         userId: String(id),
         requestedAt: new Date(Date.now()),
-        // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        deleteAt: new Date(Date.now() + 2 * 60 * 1000),
+        // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24 hours for production
+        deleteAt: new Date(Date.now() + 15 * 1000), // 15 seconds for testing
       });
 
       return {

@@ -425,3 +425,18 @@ scoreConfig schema modifications:
 for fiedls winStreakTiers and inputCaps make small separate schema and use it in main schema
 
 in scoreConfig update mak sure that at time we have only one config as active status if we make other INACTIVE, changes ScoreConfigStatus enum with 2 values only one is active and inactive.
+
+---
+
+let implement the settled approach:
+
+here player can enter into same roomId/matchId mutiple time but each time he get new score which is settled at exit from match each time only one time settlement.
+
+so by addinf one fields in match-player-data schema we can resolve both issues here earlier i have highlighted.
+
+1. duplicated match data for same mathc in driftDual and elimination mode only
+   in theses modes if player match data already settled then ignore other data for same matchId.
+
+2. FreeToPlay player multiple rounds or attempts in same match/room so we can created new match data doc each time and settle is one time at exist of player from match instead of overwrite player previous match data.
+
+implement this settled flag approach.

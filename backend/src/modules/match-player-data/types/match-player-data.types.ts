@@ -40,4 +40,6 @@ export interface MatchDataPayloadType {
   highestOneDriftScore?: number;
   nitroUsage: number;
   crashes: number;
+  settled?: boolean;
+  settledAt?: Date | null;
 }

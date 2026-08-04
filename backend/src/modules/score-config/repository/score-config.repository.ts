@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  InternalServerErrorException,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -10,10 +6,6 @@ import {
   ScoreConfigDocument,
   ScoreConfigStatus,
 } from '../schemas/score-config.schema';
-import {
-  CreateScoreConfigDto,
-  UpdateScoreConfigDto,
-} from '../dto/score-config.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
@@ -22,14 +14,6 @@ export class ScoreConfigRepository {
     @InjectModel(ScoreConfig.name)
     private scoreConfigModel: Model<ScoreConfigDocument>,
   ) {}
-
-  async create(data: CreateScoreConfigDto): Promise<ScoreConfigDocument> {
-    const doc = new this.scoreConfigModel({
-      ...data,
-      gameMode: new Types.ObjectId(data.gameMode),
-    });
-    return await doc.save();
-  }
 
   async findById(
     id: string,
@@ -54,22 +38,6 @@ export class ScoreConfigRepository {
     });
     if (projection) query.select(projection);
     return query.lean();
-  }
-
-  async deactivateOthersByMode(
-    gameModeId: string,
-    exceptId?: string,
-  ): Promise<void> {
-    const filter: Record<string, unknown> = {
-      gameMode: new Types.ObjectId(gameModeId),
-      status: ScoreConfigStatus.ACTIVE,
-    };
-    if (exceptId) {
-      filter._id = { $ne: new Types.ObjectId(exceptId) };
-    }
-    await this.scoreConfigModel.updateMany(filter, {
-      $set: { status: ScoreConfigStatus.INACTIVE },
-    });
   }
 
   async findAllActive(
@@ -97,40 +65,5 @@ export class ScoreConfigRepository {
     if (projection) query.select(projection);
     const data = await query.lean();
     return { data, total };
-  }
-
-  async update(
-    id: string,
-    data: UpdateScoreConfigDto,
-  ): Promise<ScoreConfigDocument> {
-    const { gameMode, ...rest } = data;
-    const updatePayload: Record<string, unknown> = { ...rest };
-    if (gameMode) {
-      updatePayload.gameMode = new Types.ObjectId(gameMode);
-    }
-
-    const updated = await this.scoreConfigModel.findByIdAndUpdate(
-      id,
-      updatePayload,
-      {
-        returnDocument: 'after',
-      },
-    );
-    if (!updated) {
-      throw new InternalServerErrorException(
-        'Error occurred while updating score config!',
-      );
-    }
-    return updated;
-  }
-
-  async delete(id: string): Promise<ScoreConfigDocument> {
-    const deleted = await this.scoreConfigModel.findByIdAndDelete(id);
-    if (!deleted) {
-      throw new InternalServerErrorException(
-        'Error occurred while deleting score config!',
-      );
-    }
-    return deleted;
   }
 }

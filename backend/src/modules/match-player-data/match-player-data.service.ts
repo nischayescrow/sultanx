@@ -45,6 +45,9 @@ import {
 } from '../score-config/types/score-config.types';
 import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
 
+/** Modes that allow multiple unsettled→settled attempts under the same matchId. */
+const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay', 'Training']);
+
 @Injectable()
 export class MatchPlayerDataService {
   constructor(
@@ -293,6 +296,8 @@ export class MatchPlayerDataService {
           createMatchPlayerDataDto.highest_one_drift_score ?? 0,
         nitroUsage: createMatchPlayerDataDto.nitro_usage,
         crashes: createMatchPlayerDataDto.crashes,
+        settled: false,
+        settledAt: null,
       };
 
       const created = await this.matchPlayerDataRepo.create(
@@ -358,6 +363,58 @@ export class MatchPlayerDataService {
     }
   }
 
+  /**
+   * Ensure a join stub exists for the match.
+   * FreeToPlay/Training: always a new unsettled row (multi-round in same room).
+   * DriftDual/Eliminate (+ others): reuse unsettled row; after settle do not create another.
+   */
+  async ensureJoinPlayerRow(
+    userId: string,
+    stub: CreateMatchPlayerDataDto,
+    gameModeIdentity: string,
+  ): Promise<{ created: boolean; playerDataId?: string; reused?: boolean }> {
+    const matchId = stub.match_id;
+    const multiAttempt = MULTI_ATTEMPT_IDENTITIES.has(gameModeIdentity);
+
+    if (!multiAttempt) {
+      const unsettled =
+        await this.matchPlayerDataRepo.findLatestUnsettledByUserAndMatch(
+          userId,
+          matchId,
+          { _id: 1, settled: 1 },
+        );
+
+      if (unsettled) {
+        return {
+          created: false,
+          reused: true,
+          playerDataId: String(unsettled._id),
+        };
+      }
+
+      const latest = await this.matchPlayerDataRepo.findLatestByUserAndMatch(
+        userId,
+        matchId,
+        { _id: 1, settled: 1 },
+      );
+
+      // Already settled competitive match — do not open a second row for same matchId
+      if (latest?.settled) {
+        return {
+          created: false,
+          reused: false,
+          playerDataId: String(latest._id),
+        };
+      }
+    }
+
+    const created = await this.create(userId, stub);
+    return {
+      created: true,
+      playerDataId: String(created._id ?? created.id),
+    };
+  }
+
   async savePlayerMatchData(
     userId: string,
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
@@ -376,16 +433,37 @@ export class MatchPlayerDataService {
         throw new NotFoundException('User do not found!');
       }
 
-      const [findMatchDataDocId, players] = await Promise.all([
-        this.matchPlayerDataRepo.findByUserIdAndMatchId(
-          userId,
-          String(findMatch._id),
-          { _id: 1 },
-        ),
-        this.matchPlayerDataRepo.findByMatchId(String(findMatch._id)),
-      ]);
+      const matchId = String(findMatch._id);
 
-      // <==================== Update match data document ===================>
+      // Prefer latest unsettled attempt (FreeToPlay multi-round); else latest row
+      let playerRow =
+        await this.matchPlayerDataRepo.findLatestUnsettledByUserAndMatch(
+          userId,
+          matchId,
+        );
+
+      if (!playerRow) {
+        playerRow = await this.matchPlayerDataRepo.findLatestByUserAndMatch(
+          userId,
+          matchId,
+        );
+      }
+
+      if (!playerRow) {
+        throw new NotFoundException(
+          'Match player data not found — join match before settling!',
+        );
+      }
+
+      // Idempotent: already settled
+      if (playerRow.settled) {
+        return {
+          status: true,
+          already_settled: true,
+          match_player_data_id: String(playerRow._id),
+        };
+      }
+
       let payload: Partial<MatchDataPayloadType> = {
         userId: userId,
         matchId: updateMatchHistoryDto.match_id,
@@ -411,44 +489,63 @@ export class MatchPlayerDataService {
       };
 
       payload = removeUndefined(payload);
+      // Never trust client settled flags in payload
+      delete (payload as { settled?: boolean }).settled;
+      delete (payload as { settledAt?: Date }).settledAt;
 
-      if (!findMatchDataDocId) {
-        await this.create(userId, payload as CreateMatchPlayerDataDto);
-      } else {
-        await this.updateById(String(findMatchDataDocId._id), payload);
+      const claimed = await this.matchPlayerDataRepo.claimSettle(
+        String(playerRow._id),
+        payload,
+      );
+
+      if (!claimed) {
+        return {
+          status: true,
+          already_settled: true,
+          match_player_data_id: String(playerRow._id),
+        };
       }
 
-      //<==================== Update user profile ====================>
+      // Side-effects only for the request that won claim
+      const achievementsResult = await this.achmProgressService.updateAchievement(
+        claimed,
+      );
+
       if (
         (payload.xp && payload.xp > 0) ||
         (payload.coins && payload.coins > 0) ||
         (payload.driftScore && payload.driftScore > 0)
       ) {
         const userPayload: UpdateUserDto = {
-          totalXp: payload.xp ? findUser.data.totalXp + payload.xp : undefined,
+          totalXp: payload.xp
+            ? (findUser.data.totalXp as number) + payload.xp
+            : undefined,
           totalCoins: payload.coins
-            ? findUser.data.totalCoins + payload.coins
+            ? (findUser.data.totalCoins as number) + payload.coins
             : undefined,
           totalDriftScore: payload.driftScore
-            ? findUser.data.totalDriftScore + payload.driftScore
+            ? (findUser.data.totalDriftScore as number) + payload.driftScore
             : undefined,
           liveStatus: UserLiveStatus.ONLINE,
         };
 
         await Promise.all([
           this.userService.updateById(userId, removeUndefined(userPayload)),
-          //<==================== Update leaderboards ====================>
           payload.driftScore || payload.xp
-            ? await this.leaderboardService.updateUserLeaderBoards(userId, {
+            ? this.leaderboardService.updateUserLeaderBoards(userId, {
                 gameMode: String(findMatch.gameMode),
                 totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
                 totalXp: updateMatchHistoryDto.xp ?? 0,
               })
             : Promise.resolve(),
         ]);
+      } else {
+        await this.userService.updateById(userId, {
+          liveStatus: UserLiveStatus.ONLINE,
+        });
       }
 
-      //<========== Add all other players as recent players who has not finished the race till now ==========>
+      const players = await this.matchPlayerDataRepo.findByMatchId(matchId);
       if (players && players.length > 1) {
         await Promise.all(
           players.map(async (ply) => {
@@ -457,7 +554,7 @@ export class MatchPlayerDataService {
                 recentPlayerId: userId,
                 recentActivity: RecentActivityType.MATCH,
                 metaData: {
-                  match_id: String(findMatch._id),
+                  match_id: matchId,
                 },
               });
             }
@@ -465,7 +562,23 @@ export class MatchPlayerDataService {
         );
       }
 
-      return { status: true };
+      await Promise.all([
+        this.redisService.del(`matchPlayersData:${String(playerRow._id)}`),
+        this.redisService.del(
+          `matchPlayersData:match:${matchId}:${userId}`,
+        ),
+        this.redisService.del(`matchScoreBoardData:match:${matchId}`),
+      ]);
+
+      return {
+        status: true,
+        already_settled: false,
+        match_player_data_id: String(playerRow._id),
+        userAchieved:
+          achievementsResult.userAchieved?.length > 0
+            ? achievementsResult.userAchieved
+            : undefined,
+      };
     } catch (error) {
       console.log(error);
       throw error;

@@ -1,17 +1,8 @@
 import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { ScoreConfigRepository } from './repository/score-config.repository';
 import { RedisService } from '../redis/redis.service';
-import {
-  CreateScoreConfigDto,
-  UpdateScoreConfigDto,
-} from './dto/score-config.dto';
-import {
-  ScoreConfig,
-  ScoreConfigStatus,
-} from './schemas/score-config.schema';
-import { SCORE_CONFIG_DEFAULTS } from './score-config.defaults';
+import { ScoreConfig } from './schemas/score-config.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { removeUndefined } from '@/utils/helperFunctions';
 import { ScoreConfigConstants } from './types/score-config.types';
 
 @Injectable()
@@ -23,7 +14,6 @@ export class ScoreConfigService implements OnModuleInit {
 
   async onModuleInit() {
     try {
-      await this.ensureDefaultsSeeded();
       await this.warmActiveCache();
     } catch (error) {
       console.log(error);
@@ -33,10 +23,6 @@ export class ScoreConfigService implements OnModuleInit {
 
   private activeKey(gameModeId: string) {
     return `scoreConfig:active:${gameModeId}`;
-  }
-
-  private async invalidateAllCaches() {
-    await this.redisService.delPattern('scoreConfig:*');
   }
 
   private toConstants(doc: MongoEntity<ScoreConfig>): ScoreConfigConstants {
@@ -68,25 +54,6 @@ export class ScoreConfigService implements OnModuleInit {
       enableChallengeExp: doc.enableChallengeExp,
       inputCaps: doc.inputCaps,
     };
-  }
-
-  /** Ensure only one ACTIVE config per gameMode. */
-  private async ensureSingleActive(gameModeId: string, exceptId?: string) {
-    await this.scoreConfigRepo.deactivateOthersByMode(gameModeId, exceptId);
-  }
-
-  async ensureDefaultsSeeded() {
-    for (const defaults of SCORE_CONFIG_DEFAULTS) {
-      const existing = await this.scoreConfigRepo.findActiveByMode(
-        defaults.gameMode,
-      );
-      if (!existing) {
-        await this.scoreConfigRepo.create({
-          ...defaults,
-          status: ScoreConfigStatus.ACTIVE,
-        });
-      }
-    }
   }
 
   async warmActiveCache() {
@@ -152,51 +119,5 @@ export class ScoreConfigService implements OnModuleInit {
     const result = await this.scoreConfigRepo.findAll(limit, page);
     await this.redisService.set(cacheKey, result);
     return result;
-  }
-
-  async create(createDto: CreateScoreConfigDto) {
-    const status = createDto.status ?? ScoreConfigStatus.INACTIVE;
-
-    if (status === ScoreConfigStatus.ACTIVE) {
-      await this.ensureSingleActive(createDto.gameMode);
-    }
-
-    const created = await this.scoreConfigRepo.create({
-      ...createDto,
-      status,
-    });
-    await this.invalidateAllCaches();
-    await this.warmActiveCache();
-    return created;
-  }
-
-  async updateById(id: string, updateDto: UpdateScoreConfigDto) {
-    const payload = removeUndefined<UpdateScoreConfigDto>(updateDto);
-    const current = await this.scoreConfigRepo.findById(id);
-    const nextStatus = payload.status ?? current.status;
-    const nextMode = payload.gameMode ?? String(current.gameMode);
-
-    if (nextStatus === ScoreConfigStatus.ACTIVE) {
-      await this.ensureSingleActive(nextMode, id);
-    }
-
-    const updated = await this.scoreConfigRepo.update(id, payload);
-    await this.invalidateAllCaches();
-    await this.warmActiveCache();
-    return updated;
-  }
-
-  async deleteById(id: string) {
-    const deleted = await this.scoreConfigRepo.delete(id);
-    await this.invalidateAllCaches();
-    await this.warmActiveCache();
-    return deleted;
-  }
-
-  async seed() {
-    await this.ensureDefaultsSeeded();
-    await this.invalidateAllCaches();
-    await this.warmActiveCache();
-    return { status: true, message: 'Score configs seeded' };
   }
 }
