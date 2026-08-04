@@ -1,15 +1,12 @@
 import {
   Controller,
   Get,
-  Post,
-  Body,
-  Patch,
   Param,
-  Delete,
   HttpCode,
   HttpStatus,
 } from '@nestjs/common';
 import { AssetDataService } from './assetData.service';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('asset-data')
 export class AssetDataController {
@@ -17,13 +14,13 @@ export class AssetDataController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.assetDataService.findById(id.trim());
+  findById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.assetDataService.findById(id);
   }
 
   @Get('full-doc/:id')
   @HttpCode(HttpStatus.OK)
-  fullDoc(@Param('id') id: string) {
-    return this.assetDataService.findByIdFullDoc(id.trim());
+  fullDoc(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.assetDataService.findByIdFullDoc(id);
   }
 }

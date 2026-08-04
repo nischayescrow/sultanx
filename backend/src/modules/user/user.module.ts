@@ -27,6 +27,7 @@ import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider
 import { AssetDataModule } from '../assetData/assetData.module';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { SocketModule } from '../socket/socket.module';
+import { AuthModule } from '../auth/auth.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { SocketModule } from '../socket/socket.module';
     forwardRef(() => AssetDataModule),
     forwardRef(() => CarConfigModule),
     forwardRef(() => SocketModule),
+    forwardRef(() => AuthModule),
     RedisModule,
     LocalizationModule,
   ],

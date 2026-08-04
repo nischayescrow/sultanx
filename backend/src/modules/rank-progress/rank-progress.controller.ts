@@ -14,6 +14,7 @@ import {
   CreateRankProgressDto,
   UpdateRankProgressDto,
 } from './dto/create-rank-progress.dto';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('rank-progress')
 export class RankProgressController {
@@ -21,13 +22,13 @@ export class RankProgressController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.rankProgressService.findById(id.trim());
+  findById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.rankProgressService.findById(id);
   }
 
   @Get('user/:id')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string) {
+  findByUserId(@Param('id', ParseMongoIdPipe) id: string) {
     return this.rankProgressService.findByUserId(id);
   }
 
@@ -40,7 +41,7 @@ export class RankProgressController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateRankProgressDto: UpdateRankProgressDto,
   ) {
     return this.rankProgressService.updateById(id, updateRankProgressDto);
@@ -48,13 +49,13 @@ export class RankProgressController {
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.rankProgressService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.rankProgressService.deleteById(id);
   }
 
   @Delete('deleteByUser/:id')
   @HttpCode(HttpStatus.OK)
-  deleteByUserId(@Param('id') id: string) {
-    return this.rankProgressService.deleteByUserId(id.trim());
+  deleteByUserId(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.rankProgressService.deleteByUserId(id);
   }
 }

@@ -17,6 +17,7 @@ import {
   UpdateMatchHistoryDto,
 } from './dto/create-match-history.dto';
 import type { FastifyRequest } from 'fastify';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('match-history')
 export class MatchHistoryController {
@@ -24,10 +25,11 @@ export class MatchHistoryController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.matchHistoryService.findById(id.trim());
+  findById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.matchHistoryService.findById(id);
   }
 
+  // roomId is a string business id, not a Mongo ObjectId
   @Get('room/:id')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Param('id') id: string) {
@@ -50,18 +52,15 @@ export class MatchHistoryController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateMatchHistoryDto: UpdateMatchHistoryDto,
   ) {
-    return this.matchHistoryService.updateById(
-      id.trim(),
-      updateMatchHistoryDto,
-    );
+    return this.matchHistoryService.updateById(id, updateMatchHistoryDto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.matchHistoryService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.matchHistoryService.deleteById(id);
   }
 }

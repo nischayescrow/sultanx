@@ -52,6 +52,7 @@ import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
 import { SocketService } from '../socket/socket.service';
+import { AuthService } from '../auth/auth.service';
 
 @Injectable()
 export class UserService {
@@ -99,6 +100,8 @@ export class UserService {
     private readonly socketService: SocketService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
   ) {}
 
   private toCacheDoc(doc: any) {
@@ -575,9 +578,10 @@ export class UserService {
         this.updateById(id, updateUserDto),
       ]);
 
-      const [currLevel, playerRankData] = await Promise.all([
+      const [currLevel, playerRankData, providers] = await Promise.all([
         this.playerLevelService.getPlayerLevelInfo(updated.level),
         this.playerRankService.findByRank(updated.rank, userLang),
+        this.authService.getUserProviderTypes(id),
       ]);
 
       const xpFillImage_Percentage =
@@ -602,7 +606,7 @@ export class UserService {
         xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: updated.tutorialProgress,
         live_status: updated.liveStatus,
-        providers: [],
+        providers,
       };
 
       return {

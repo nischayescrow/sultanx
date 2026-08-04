@@ -519,9 +519,7 @@ export class SocketService {
       .emit('friend:presence:changed', {
         version,
         totalFriends,
-        ...(profile
-          ? { online: true, friend: this.markOnline(profile) }
-          : {}),
+        ...(profile ? { online: true, friend: this.markOnline(profile) } : {}),
       });
   }
 
@@ -608,12 +606,22 @@ export class SocketService {
 
   async checkUnderMaintainanceStatus(
     client: Socket,
-    payload: { version: number },
+    payload: { version: string },
   ) {
     try {
+      const version = Number(payload.version);
+      if (!Number.isFinite(version)) {
+        client.emit('message', {
+          status: 400,
+          code: 'INVALID_SOCKET_PAYLOAD',
+          message: 'version must be a numeric string',
+        });
+        return;
+      }
+
       const findMaintainanceStatus =
         await this.clientConfigService.findByVersion(
-          payload.version,
+          version,
           client.data.user,
         );
 

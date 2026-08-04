@@ -4,9 +4,9 @@ import {
   HttpStatus,
   Param,
   Post,
-  Query,
 } from '@nestjs/common';
 import { PushNotificationService } from './push-notification.service';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('push-notification')
 export class PushNotificationController {
@@ -16,7 +16,7 @@ export class PushNotificationController {
 
   @Post('send/user/:id')
   @HttpCode(HttpStatus.OK)
-  async sentPushNotification(@Param('id') id: string) {
+  async sentPushNotification(@Param('id', ParseMongoIdPipe) id: string) {
     return await this.pushNotificationService.sendToUser(
       id,
       'Drift Game',

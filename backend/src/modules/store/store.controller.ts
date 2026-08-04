@@ -15,6 +15,7 @@ import type { FastifyRequest } from 'fastify';
 import { StoreService } from './store.service';
 import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('store')
 export class StoreController {
@@ -37,13 +38,16 @@ export class StoreController {
 
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
-  updateById(@Param('id') id: string, @Body() updateStoreDto: UpdateStoreDto) {
-    return this.storeService.updateById(id.trim(), updateStoreDto);
+  updateById(
+    @Param('id', ParseMongoIdPipe) id: string,
+    @Body() updateStoreDto: UpdateStoreDto,
+  ) {
+    return this.storeService.updateById(id, updateStoreDto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.storeService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.storeService.deleteById(id);
   }
 }

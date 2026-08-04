@@ -21,6 +21,7 @@ import {
   CreateFriendReqDto,
   UpdateFriendReqDto,
 } from './dto/create-friend-req.dto';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('friend-req')
 export class FriendReqController {
@@ -31,8 +32,8 @@ export class FriendReqController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  async findById(@Param('id') id: string) {
-    const findReq = await this.friendReqService.findById(id.trim());
+  async findById(@Param('id', ParseMongoIdPipe) id: string) {
+    const findReq = await this.friendReqService.findById(id);
 
     if (!findReq) throw new NotFoundException('Request do not found!');
 
@@ -48,16 +49,16 @@ export class FriendReqController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateFriendReqDto: UpdateFriendReqDto,
   ) {
-    return this.friendReqService.update(id.trim(), updateFriendReqDto);
+    return this.friendReqService.update(id, updateFriendReqDto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.friendReqService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.friendReqService.deleteById(id);
   }
 
   // Friends
@@ -97,7 +98,7 @@ export class FriendReqController {
   @HttpCode(HttpStatus.OK)
   async removeFriend(
     @Req() req: FastifyRequest,
-    @Param('friend_id') friend_id: string,
+    @Param('friend_id', ParseMongoIdPipe) friend_id: string,
   ) {
     if (!req.user || !req.user) {
       throw new UnauthorizedException();
