@@ -19,9 +19,9 @@ export interface InventoryField {
   slots?: readonly number[];
   /** The car slot holds a list of assetIds rather than one. */
   multi?: boolean;
-  /** Only equippable on the car declared by the catalog compat index. */
+  /** Only equippable on the car declared by catalog metaData.parentAssetId. */
   carBound?: boolean;
-  /** New inventories equip their first default asset of this category. */
+  /** New inventories auto-equip owned defaults here (skipped for badges/titles). */
   defaultEquip?: boolean;
   /** Response key for the owned list. */
   resOwn: string;
@@ -69,7 +69,6 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     type: AssetType.PLAYER_TITLE,
     own: 'ownTitles',
     eqp: 'eqpTitle',
-    defaultEquip: true,
     resOwn: 'owned_titles',
     resEqp: 'equipped_title',
   },
@@ -86,6 +85,7 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     own: 'ownPlayerEmotes',
     eqp: 'eqpPlayerEmotes',
     slots: EMOTE_SLOTS,
+    defaultEquip: true,
     resOwn: 'owned_playerEmotes',
     resEqp: 'equipped_playerEmotes',
   },
@@ -93,6 +93,7 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     type: AssetType.POST_MATCH_STAMP,
     own: 'ownVictorySprays',
     eqp: 'eqpVictorySpray',
+    defaultEquip: true,
     resOwn: 'owned_victorySprays',
     resEqp: 'equipped_victorySpray',
   },
@@ -100,6 +101,7 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     type: AssetType.COMPANION,
     own: 'ownCompanions',
     eqp: 'eqpCompanion',
+    defaultEquip: true,
     resOwn: 'owned_companions',
     resEqp: 'equipped_companion',
   },
@@ -146,12 +148,6 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     resOwn: 'owned_underglows',
   },
   {
-    type: AssetType.NUMBER_PLATE_DECORATION,
-    own: 'ownPlateDecos',
-    car: 'eqpPlateDeco',
-    resOwn: 'owned_plateDecos',
-  },
-  {
     type: AssetType.NUMBER_PLATE_NUMBER,
     own: 'ownPlateNumbers',
     car: 'eqpPlateNumber',
@@ -164,7 +160,7 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     resOwn: 'owned_driftTails',
   },
   {
-    type: AssetType.ENGINE_SOUND_PACK,
+    type: AssetType.ENGINE_SOUND,
     own: 'ownEngineSounds',
     car: 'eqpEngineSound',
     resOwn: 'owned_engineSounds',
@@ -184,7 +180,15 @@ export const FIELD_BY_TYPE = new Map<AssetType, InventoryField>(
   INVENTORY_FIELDS.map((field) => [field.type, field]),
 );
 
-/** `equipped_*` request key -> field, for the equip DTO. */
+/** Inventory document `eqp*` slot -> field. */
+export const FIELD_BY_EQP = new Map<EqpFieldName, InventoryField>(
+  INVENTORY_FIELDS.filter((field) => field.eqp).map((field) => [
+    field.eqp as EqpFieldName,
+    field,
+  ]),
+);
+
+/** `equipped_*` key -> field (garage GET + user equip PATCH). */
 export const FIELD_BY_EQP_RES_KEY = new Map<string, InventoryField>(
   INVENTORY_FIELDS.filter((field) => field.resEqp).map((field) => [
     field.resEqp as string,
@@ -192,7 +196,7 @@ export const FIELD_BY_EQP_RES_KEY = new Map<string, InventoryField>(
   ]),
 );
 
-/** `owned_*` request key -> field, for markSeen. */
+/** `owned_*` response key -> field. */
 export const FIELD_BY_OWN_RES_KEY = new Map<string, InventoryField>(
   INVENTORY_FIELDS.map((field) => [field.resOwn, field]),
 );
@@ -202,6 +206,9 @@ export const FIELD_BY_CAR_SLOT = new Map<CarSlotName, InventoryField>(
   CAR_ACCESSORY_FIELDS.map((field) => [field.car as CarSlotName, field]),
 );
 
+/** Schema equip keys on the inventory document. */
+export const EQUIP_DOC_KEYS = [...FIELD_BY_EQP.keys()];
+/** Garage equip keys (GET response + UpdatePlayerInvByUserDto). */
 export const EQUIP_RES_KEYS = [...FIELD_BY_EQP_RES_KEY.keys()];
 export const OWN_RES_KEYS = [...FIELD_BY_OWN_RES_KEY.keys()];
 export const CAR_SLOT_NAMES = [...FIELD_BY_CAR_SLOT.keys()];

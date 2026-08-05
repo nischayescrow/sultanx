@@ -31,12 +31,10 @@ import {
 import {
   CAR_ACCESSORY_FIELDS,
   FIELD_BY_EQP_RES_KEY,
-  FIELD_BY_OWN_RES_KEY,
   FIELD_BY_TYPE,
   INVENTORY_FIELDS,
   InventoryField,
 } from './inventory.fields';
-import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { GameDataService } from '../gameData/gameData.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -56,12 +54,15 @@ import { JobName, QueueName } from '../queue/queue.constants';
 import { SocketService } from '../socket/socket.service';
 import { FriendProfileField } from '../user/types/user.type';
 
-const FRIEND_SNAPSHOT_EQUIP_FIELDS = [
+/** DTO equip keys that affect the friend-list snapshot. */
+const FRIEND_SNAPSHOT_EQUIP_KEYS = [
   'equipped_avatarFrame',
   'equipped_nameFrame',
   'equipped_title',
   'equipped_badges',
-] as const satisfies readonly FriendProfileField[];
+] as const satisfies ReadonlyArray<
+  Extract<keyof UpdatePlayerInvByUserDto, FriendProfileField>
+>;
 
 type InventoryFields = Record<string, unknown>;
 
@@ -74,8 +75,6 @@ export class PlayerInventoryService implements OnModuleInit {
     private readonly playerInvetoryRepo: PlayerInventoryRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
-    @Inject(forwardRef(() => GameDataTrxnService))
-    private readonly gameDataTrxnService: GameDataTrxnService,
     @Inject(forwardRef(() => AssetDataService))
     private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => GameDataService))
@@ -104,13 +103,7 @@ export class PlayerInventoryService implements OnModuleInit {
   }
 
   private async invalidateDerivedInventoryCaches(userId: string) {
-    await Promise.all([
-      this.redisService.delPattern(`playerInventoryData:user:full:${userId}:*`),
-      this.redisService.delPattern(`playerInventoryData:user:${userId}:*`),
-      this.redisService.delPattern(
-        `playerInventoryData:equipped:user:${userId}:lang:*`,
-      ),
-    ]);
+    await this.redisService.delPattern(`playerInventoryData:user:${userId}:*`);
   }
 
   private async writeThroughCanonicalInventory(doc: any) {
@@ -208,19 +201,6 @@ export class PlayerInventoryService implements OnModuleInit {
       assetId,
       assetName: this.catalogName(catalog, assetType, assetId, lang),
     };
-  }
-
-  /**
-   * Full inventory document for callers that only need equipped asset ids
-   * (e.g. friend request realtime payload). Names live in the asset catalog,
-   * so this returns the mongo/cache shape rather than translating embedded text.
-   */
-  async findByUserIdFullDoc(
-    id: string,
-    _lang: Language = Language.ENGLISH,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<PlayerInventory>> {
-    return this.findByUserIdMongoDoc(id, projection);
   }
 
   async findEquippedByUserIds(
@@ -370,7 +350,7 @@ export class PlayerInventoryService implements OnModuleInit {
     lang: Language,
     config?: MongoEntity<CarConfig>,
   ): PlayerCarRes {
-    const loadout: Record<string, number | number[] | null> = {};
+    const loadout: Record<string, number | number[]> = {};
 
     for (const accessory of CAR_ACCESSORY_FIELDS) {
       const slot = accessory.car as string;
@@ -378,8 +358,13 @@ export class PlayerInventoryService implements OnModuleInit {
         ? (config as unknown as InventoryFields)[slot]
         : undefined;
 
-      loadout[slot] = (stored ?? (accessory.multi ? [] : null)) as
-        number | number[] | null;
+      if (accessory.multi) {
+        loadout[slot] = Array.isArray(stored) ? stored : [];
+      } else {
+        // Empty slots are 0, never null.
+        loadout[slot] =
+          typeof stored === 'number' && Number.isFinite(stored) ? stored : 0;
+      }
     }
 
     return {
@@ -416,8 +401,6 @@ export class PlayerInventoryService implements OnModuleInit {
     const catalog = await this.assetDataService.fetchFullDocs(
       this.collectCatalogRefs(inventory),
     );
-
-    // console.log('catalog', catalog);
 
     const configByCar = new Map(
       carConfigs.map((config) => [config.assetId, config]),
@@ -560,6 +543,8 @@ export class PlayerInventoryService implements OnModuleInit {
       (asset) => asset.assetId === assetId,
     );
 
+    console.log('owned', owned);
+
     if (!owned) {
       throw new BadRequestException(
         `User do not own given ${field.resEqp ?? field.resOwn}!`,
@@ -596,26 +581,34 @@ export class PlayerInventoryService implements OnModuleInit {
     return slots;
   }
 
-  /** Clears `isNew` on the listed owned assets only (equip stores ids). */
-  private applyMarkSeen(
+  /**
+   * When an owned asset is equipped, clear its `isNew` flag on the own* list.
+   * Writes the full own array only if something actually changed.
+   */
+  private clearIsNewOnEquip(
     inventory: Partial<PlayerInventory>,
-    markSeen: Record<string, number[]>,
+    field: InventoryField,
+    assetIds: number[],
     target: InventoryUpdate,
   ) {
-    for (const [resOwn, assetIds] of Object.entries(markSeen)) {
-      const field = FIELD_BY_OWN_RES_KEY.get(resOwn);
+    const ids = [...new Set(assetIds.filter((id) => typeof id === 'number'))];
+    if (!ids.length) return;
 
-      if (!field) {
-        throw new BadRequestException(`Unknown owned field ${resOwn}!`);
+    const base =
+      (target[field.own] as PlayerAsset[] | undefined) ??
+      this.ownedOf(inventory, field);
+
+    let changed = false;
+    const next = base.map((asset) => {
+      if (ids.includes(asset.assetId) && asset.isNew) {
+        changed = true;
+        return { ...asset, isNew: false };
       }
+      return asset;
+    });
 
-      const seen = new Set(assetIds);
-
-      target[field.own] = this.ownedOf(inventory, field).map((asset) =>
-        seen.has(asset.assetId) && asset.isNew
-          ? { ...asset, isNew: false }
-          : asset,
-      );
+    if (changed) {
+      target[field.own] = next;
     }
   }
 
@@ -626,7 +619,7 @@ export class PlayerInventoryService implements OnModuleInit {
       const target: InventoryUpdate = {};
 
       for (const [key, value] of Object.entries(updateDto)) {
-        if (value === undefined || value === null || key === 'markSeen') {
+        if (value === undefined || value === null) {
           continue;
         }
 
@@ -637,26 +630,26 @@ export class PlayerInventoryService implements OnModuleInit {
         }
 
         if (field.slots) {
-          const slots = this.buildEquipSlots(
-            findInvetory,
-            field,
-            value as Record<string, number | null>,
-          );
+          const requested = value as Record<string, number | null>;
+          const slots = this.buildEquipSlots(findInvetory, field, requested);
 
           for (const [slot, assetId] of Object.entries(slots)) {
             target[`${field.eqp}.${slot}`] = assetId;
           }
+
+          const equippedIds = Object.values(requested).filter(
+            (assetId): assetId is number => typeof assetId === 'number',
+          );
+          this.clearIsNewOnEquip(findInvetory, field, equippedIds, target);
         } else {
-          target[field.eqp] = this.requireOwned(
+          const assetId = this.requireOwned(
             findInvetory,
             field,
             value as number,
           );
+          target[field.eqp] = assetId;
+          this.clearIsNewOnEquip(findInvetory, field, [assetId], target);
         }
-      }
-
-      if (updateDto.markSeen) {
-        this.applyMarkSeen(findInvetory, updateDto.markSeen, target);
       }
 
       const updated = await this.playerInvetoryRepo.update(
@@ -667,8 +660,8 @@ export class PlayerInventoryService implements OnModuleInit {
       if (updated) {
         await this.writeThroughCanonicalInventory(updated);
 
-        const friendFields = FRIEND_SNAPSHOT_EQUIP_FIELDS.filter(
-          (field) => updateDto[field] !== undefined,
+        const friendFields = FRIEND_SNAPSHOT_EQUIP_KEYS.filter(
+          (key) => updateDto[key] !== undefined,
         );
 
         if (friendFields.length > 0) {
@@ -682,25 +675,6 @@ export class PlayerInventoryService implements OnModuleInit {
 
       return {
         message: 'Inventory updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async deleteById(id: string) {
-    try {
-      const findInvetory = await this.findById(id, { _id: 1, userId: 1 });
-
-      await this.playerInvetoryRepo.delete(id);
-      await this.deleteInventoryCaches(
-        String(findInvetory._id),
-        String(findInvetory.userId),
-      );
-
-      return {
-        message: 'Player inventory deleted successfully',
       };
     } catch (error) {
       console.log(error);
@@ -776,10 +750,33 @@ export class PlayerInventoryService implements OnModuleInit {
       const owned = (payload[field.own] as PlayerAssetDto[]).sort(
         (a, b) => a.assetId - b.assetId,
       );
+      payload[field.own] = owned;
 
-      if (field.eqp && field.defaultEquip && owned.length > 0) {
-        payload[field.eqp] = owned[0].assetId;
+      // Defaults stay unequipped for badges and titles.
+      if (
+        !field.eqp ||
+        !field.defaultEquip ||
+        field.type === AssetType.BADGE ||
+        field.type === AssetType.PLAYER_TITLE
+      ) {
+        continue;
       }
+
+      if (owned.length < 1) continue;
+
+      if (field.slots?.length) {
+        // Fill slots left-to-right from owned (e.g. 5 default emotes → 5 slots).
+        payload[field.eqp] = Object.fromEntries(
+          field.slots.map((slot, index) => {
+            owned[index].isNew = false;
+            return [slot, owned[index]?.assetId ?? null];
+          }),
+        );
+        continue;
+      }
+
+      payload[field.eqp] = owned[0].assetId;
+      owned[0].isNew = false;
     }
 
     //Store data in redis for 4 hr
@@ -863,8 +860,9 @@ export class PlayerInventoryService implements OnModuleInit {
     await Promise.all(
       findUsers.map((usr) =>
         this.updateByUserId(String(usr._id), {
+          equipped_character: Math.floor(Math.random() * 2),
+          equipped_avatar: Math.floor(Math.random() * 15),
           equipped_avatarFrame: Math.floor(Math.random() * 10),
-          equipped_character: Math.floor(Math.random() * 1),
           equipped_nameFrame: Math.floor(Math.random() * 10),
           equipped_title: Math.floor(Math.random() * 20),
           equipped_badges: {
@@ -872,6 +870,16 @@ export class PlayerInventoryService implements OnModuleInit {
             '2': Math.floor(Math.random() * 20),
             '3': Math.floor(Math.random() * 20),
           },
+          equipped_playerEmotes: {
+            '1': 0,
+            '2': 1,
+            '3': 2,
+            '4': 3,
+            '5': 4,
+          },
+          equipped_victorySpray: 0,
+          equipped_companion: 0,
+          equipped_car: Math.floor(Math.random() * 4),
         }),
       ),
     );

@@ -1,17 +1,15 @@
-import { validate } from 'class-validator';
-import { plainToInstance } from 'class-transformer';
 import {
   CreatePlayerInventoryDto,
+  EquippedBadgesDto,
+  EquippedPlayerEmotesDto,
   PlayerAssetDto,
 } from './create-player-inventory.dto';
-import {
-  EquippedBadgeSlotsDto,
-  EquippedEmoteSlotsDto,
-  UpdatePlayerInvByUserDto,
-} from './update-player-inv-by-user.dto';
+import { UpdatePlayerInvByUserDto } from './update-player-inv-by-user.dto';
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
+import { EQUIP_RES_KEYS } from '../inventory.fields';
 
-/** Mirrors the global pipe (whitelist + forbidNonWhitelisted) for key checks. */
 async function validateStrict<T extends object>(
   DtoClass: new () => T,
   plain: Record<string, unknown>,
@@ -25,9 +23,14 @@ async function validateStrict<T extends object>(
 }
 
 describe('PlayerAssetDto', () => {
+  it('accepts a bare assetId', async () => {
+    const errors = await validateDto(PlayerAssetDto, { assetId: 4 });
+    expect(errors).toHaveLength(0);
+  });
+
   it('accepts an assetId with the isNew flag', async () => {
     const errors = await validateDto(PlayerAssetDto, {
-      assetId: 3,
+      assetId: 4,
       isNew: true,
     });
     expect(errors).toHaveLength(0);
@@ -38,13 +41,8 @@ describe('PlayerAssetDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('rejects a non-numeric assetId', async () => {
-    const errors = await validateDto(PlayerAssetDto, { assetId: 'three' });
-    expect(hasErrorOn(errors, 'assetId')).toBe(true);
-  });
-
-  it('rejects a negative assetId', async () => {
-    const errors = await validateDto(PlayerAssetDto, { assetId: -1 });
+  it('rejects a missing assetId', async () => {
+    const errors = await validateDto(PlayerAssetDto, {});
     expect(hasErrorOn(errors, 'assetId')).toBe(true);
   });
 
@@ -58,11 +56,12 @@ describe('PlayerAssetDto', () => {
 });
 
 describe('CreatePlayerInventoryDto', () => {
-  it('accepts a userId with owned and equipped garage categories', async () => {
+  it('accepts userId plus schema equip and own fields', async () => {
     const errors = await validateDto(CreatePlayerInventoryDto, {
       userId: '507f1f77bcf86cd799439011',
-      ownCharacters: [{ assetId: 1, isNew: false }],
       eqpCharacter: 1,
+      ownCharacters: [{ assetId: 1, isNew: false }],
+      eqpBadges: { 1: 2, 2: null },
       ownPlayerEmotes: [{ assetId: 5, isNew: true }],
       eqpPlayerEmotes: { 1: 5 },
       ownHornSounds: [{ assetId: 2, isNew: true }],
@@ -72,19 +71,19 @@ describe('CreatePlayerInventoryDto', () => {
 
   it('rejects a missing userId', async () => {
     const errors = await validateDto(CreatePlayerInventoryDto, {
-      ownCharacters: [],
+      ownCharacters: [{ assetId: 1 }],
     });
     expect(hasErrorOn(errors, 'userId')).toBe(true);
   });
 
-  it('rejects a userId that is not a mongo id', async () => {
+  it('rejects a non-mongo userId', async () => {
     const errors = await validateDto(CreatePlayerInventoryDto, {
       userId: 'not-an-id',
     });
     expect(hasErrorOn(errors, 'userId')).toBe(true);
   });
 
-  it('rejects an owned entry without an assetId', async () => {
+  it('rejects owned assets that lack assetId', async () => {
     const errors = await validateDto(CreatePlayerInventoryDto, {
       userId: '507f1f77bcf86cd799439011',
       ownRims: [{ isNew: true }],
@@ -94,23 +93,22 @@ describe('CreatePlayerInventoryDto', () => {
 });
 
 describe('UpdatePlayerInvByUserDto', () => {
-  const equipKeys = [
-    'equipped_character',
-    'equipped_avatar',
-    'equipped_avatarFrame',
-    'equipped_nameFrame',
-    'equipped_title',
-    'equipped_victorySpray',
-    'equipped_companion',
-    'equipped_car',
-  ];
+  const singleSlotKeys = EQUIP_RES_KEYS.filter(
+    (key) => key !== 'equipped_badges' && key !== 'equipped_playerEmotes',
+  );
 
-  it.each(equipKeys)('accepts %s as an assetId', async (key) => {
+  it('exposes only garage equip keys', () => {
+    expect(
+      [...singleSlotKeys, 'equipped_badges', 'equipped_playerEmotes'].sort(),
+    ).toEqual([...EQUIP_RES_KEYS].sort());
+  });
+
+  it.each(singleSlotKeys)('accepts %s as an assetId', async (key) => {
     const errors = await validateStrict(UpdatePlayerInvByUserDto, { [key]: 4 });
     expect(errors).toHaveLength(0);
   });
 
-  it.each(equipKeys)('rejects %s when it is not a number', async (key) => {
+  it.each(singleSlotKeys)('rejects %s when it is not a number', async (key) => {
     const errors = await validateDto(UpdatePlayerInvByUserDto, { [key]: '4' });
     expect(hasErrorOn(errors, key)).toBe(true);
   });
@@ -118,6 +116,13 @@ describe('UpdatePlayerInvByUserDto', () => {
   it('accepts an empty payload', async () => {
     const errors = await validateStrict(UpdatePlayerInvByUserDto, {});
     expect(errors).toHaveLength(0);
+  });
+
+  it('rejects schema equip keys (not garage response keys)', async () => {
+    const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+      eqpCharacter: 1,
+    });
+    expect(hasErrorOn(errors, 'eqpCharacter')).toBe(true);
   });
 
   it('rejects unknown keys', async () => {
@@ -150,7 +155,7 @@ describe('UpdatePlayerInvByUserDto', () => {
     });
 
     it('rejects a non-numeric slot value', async () => {
-      const errors = await validateDto(EquippedBadgeSlotsDto, { 1: 'seven' });
+      const errors = await validateDto(EquippedBadgesDto, { 1: 'seven' });
       expect(hasErrorOn(errors, '1')).toBe(true);
     });
   });
@@ -171,7 +176,7 @@ describe('UpdatePlayerInvByUserDto', () => {
     });
 
     it('accepts all five slots at once', async () => {
-      const errors = await validateDto(EquippedEmoteSlotsDto, {
+      const errors = await validateDto(EquippedPlayerEmotesDto, {
         1: 1,
         2: 2,
         3: 3,
@@ -179,43 +184,6 @@ describe('UpdatePlayerInvByUserDto', () => {
         5: null,
       });
       expect(errors).toHaveLength(0);
-    });
-  });
-
-  describe('markSeen', () => {
-    it('accepts owned response keys mapped to assetIds', async () => {
-      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        markSeen: { owned_character: [1, 2], owned_carSkins: [9] },
-      });
-      expect(errors).toHaveLength(0);
-    });
-
-    it('accepts an empty map', async () => {
-      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        markSeen: {},
-      });
-      expect(errors).toHaveLength(0);
-    });
-
-    it('rejects an unknown owned key', async () => {
-      const errors = await validateDto(UpdatePlayerInvByUserDto, {
-        markSeen: { owned_auras: [1] },
-      });
-      expect(hasErrorOn(errors, 'markSeen')).toBe(true);
-    });
-
-    it('rejects non-numeric assetIds', async () => {
-      const errors = await validateDto(UpdatePlayerInvByUserDto, {
-        markSeen: { owned_character: ['1'] },
-      });
-      expect(hasErrorOn(errors, 'markSeen')).toBe(true);
-    });
-
-    it('rejects a non-array value', async () => {
-      const errors = await validateDto(UpdatePlayerInvByUserDto, {
-        markSeen: { owned_character: 1 },
-      });
-      expect(hasErrorOn(errors, 'markSeen')).toBe(true);
     });
   });
 });

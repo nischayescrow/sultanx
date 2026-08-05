@@ -187,11 +187,6 @@ export class CreatePlayerInventoryDto {
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  ownPlateDecos?: PlayerAssetDto[];
-
-  @IsOptional()
-  @ValidateNested({ each: true })
-  @Type(() => PlayerAssetDto)
   ownPlateNumbers?: PlayerAssetDto[];
 
   @IsOptional()

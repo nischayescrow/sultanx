@@ -16,22 +16,19 @@ export enum AssetType {
   //Car accesories
   EXHAUST_FX = 'exhaust_fx',
   NEON_UNDERGLOW = 'neon_underglow',
-  NUMBER_PLATE_DECORATION = 'number_plate_decoration',
   NUMBER_PLATE_NUMBER = 'number_plate_number',
   CAR_MODEL = 'car_model',
   CAR_SKIN = 'car_skin',
   DECAL = 'decal',
   RIM = 'rim',
   DRIFT_TRAIL = 'drift_trail',
-  ENGINE_SOUND_PACK = 'engine_sound_pack',
+  ENGINE_SOUND = 'engine_sound',
   HORN_SOUND = 'horn_sound',
-  TIRE_SMOKE = 'tire_smoke',
 
   //other assets
   EMOTE = 'emote',
   POST_MATCH_STAMP = 'post_match_stamp',
   COMPANION = 'companion',
-  STICKER_PACK = 'sticker_pack',
 
   //Combo
   COMBO = 'combo',

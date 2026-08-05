@@ -103,19 +103,6 @@ export class PlayerInventoryRepository {
     return updated;
   }
 
-  async delete(id: string): Promise<PlayerInventoryDocument | null> {
-    const deleted = await this.playerInventoryModel.findByIdAndDelete(id);
-
-    if (!deleted) {
-      console.log('Error occured while deleting Player inventory!', id);
-      throw new NotFoundException(
-        'Error occured while deleting Player inventory!',
-      );
-    }
-
-    return deleted;
-  }
-
   async deleteByUserId(userId: string) {
     return await this.playerInventoryModel.deleteMany({
       userId,

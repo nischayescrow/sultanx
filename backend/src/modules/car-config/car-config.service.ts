@@ -158,7 +158,21 @@ export class CarConfigService {
         return;
       }
 
-      const created = await this.carConfigRepo.create(createCarConfigDto);
+      // Numeric equip slots use 0 for empty (never null); multi slot uses [].
+      const payload: CreateCarConfigDto = {
+        ...createCarConfigDto,
+        eqpDecals: createCarConfigDto.eqpDecals ?? [],
+        eqpRims: createCarConfigDto.eqpRims ?? 0,
+        eqpCarSkins: createCarConfigDto.eqpCarSkins ?? 0,
+        eqpExhaustFx: createCarConfigDto.eqpExhaustFx ?? 0,
+        eqpUnderglow: createCarConfigDto.eqpUnderglow ?? 0,
+        eqpPlateNumber: createCarConfigDto.eqpPlateNumber ?? 0,
+        eqpDriftTail: createCarConfigDto.eqpDriftTail ?? 0,
+        eqpEngineSound: createCarConfigDto.eqpEngineSound ?? 0,
+        eqpHornSound: createCarConfigDto.eqpHornSound ?? 0,
+      };
+
+      const created = await this.carConfigRepo.create(payload);
 
       // Write-through canonical config keys; invalidate inventory derived views
       await this.writeThroughConfig(created, createCarConfigDto.userId);

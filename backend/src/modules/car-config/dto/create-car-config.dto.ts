@@ -47,11 +47,6 @@ export class CreateCarConfigDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  eqpPlateDeco?: number;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
   eqpPlateNumber?: number;
 
   @IsOptional()
@@ -78,7 +73,6 @@ export class UpdateUserCarConfigDto extends PickType(CreateCarConfigDto, [
   'eqpCarSkins',
   'eqpExhaustFx',
   'eqpUnderglow',
-  'eqpPlateDeco',
   'eqpPlateNumber',
   'eqpDriftTail',
   'eqpEngineSound',

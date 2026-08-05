@@ -161,9 +161,6 @@ export class PlayerInventory {
   ownUnderglows: PlayerAsset[];
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
-  ownPlateDecos: PlayerAsset[];
-
-  @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownPlateNumbers: PlayerAsset[];
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })

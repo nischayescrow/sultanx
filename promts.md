@@ -705,3 +705,70 @@ gameData structure:
 }
 
 give me the array of all 133 default asset game data docs in single array.
+
+---
+
+i want the asset docs array fot given table below to import in assetData collection:
+Asset Type | no of docs needed
+exhaust_fx 1
+neon_underglow 1
+companion 1
+post_match_stamp 1
+drift_trail 1
+engine_sound 1
+horn_sound 1
+
+AssetData Structure:
+{
+"assetName": {
+"en": "Default ${asset name} ${assetId}",
+      "ar": "Arabic translation of en"
+    },
+    "assetType": "", // take from table
+    "assetId": 0, // take total assetType require then give assetId from 0 to it length
+    "description": {
+     "en": "Default ${asset name} ${assetId}",
+      "ar": "Arabic translation of en"
+    },
+    "rarity": "", // choose this as random from AssetRarity enum
+    "isActive": true, // keep same for all
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z" // keep same for all
+},
+"updatedAt": {
+"$date": "2026-05-14T10:04:03.294Z" // keep same for all
+},
+},
+
+give final array of assetData docs to import in mongoDB
+
+---
+
+i want the array for gameData seed for newly added assetData given in default-asset-data-seed.json all 140 default assets:
+i also look in the default-game-data-seed.json for all existing default asset gameData here created gameData for which assetData there is gameData doc is mission.
+
+only create gameData for which assetData there is no gameData docs.
+new gameData doc do not include \_id mongoDb will create it.
+
+gameData structure:
+{
+"source": 0, // keep same 0 for default assets
+"assetRefId": {
+"$oid": "" // get _id from default-asset-data-seed, one game data doc for each assetData doc
+  },
+  "quantity": 1, // for each one stay same
+  "isConsumable": false, // for each one stay same
+  "isTradable": false, // for each one stay same
+  "expiresAt": null, // for each one stay same
+  "isActive": true, // for each one stay same
+  "createdAt": {
+    "$date": "2026-08-05T10:02:19.723Z" // for each one stay same
+},
+"updatedAt": {
+"$date": "2026-08-05T07:33:05.890Z" // for each one stay same
+}
+}
+
+give me the array of all new default asset game data docs in single array.
+
+---

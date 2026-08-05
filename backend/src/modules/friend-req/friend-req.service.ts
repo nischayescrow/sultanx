@@ -552,7 +552,7 @@ export class FriendReqService {
 
       const [senderInventory, connectedReceivers, friendRequest] =
         await Promise.all([
-          this.playerInvService.findByUserIdFullDoc(String(sender._id)),
+          this.playerInvService.findByUserIdMongoDoc(String(sender._id)),
           this.redisService.getConnectedUserIds([payload.receiver_id]),
           this.friendReqRepo.create({
             senderId: String(client.data.user),

@@ -1,11 +1,9 @@
 import {
   Controller,
   Get,
-  Post,
   Body,
   Patch,
   Param,
-  Delete,
   HttpCode,
   HttpStatus,
   Req,
@@ -24,11 +22,11 @@ export class PlayerInventoryController {
     private readonly playerInventoryService: PlayerInventoryService,
   ) {}
 
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findById(@Param('id', ParseMongoIdPipe) id: string) {
-    return this.playerInventoryService.findById(id);
-  }
+  // @Get('find/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findById(@Param('id', ParseMongoIdPipe) id: string) {
+  //   return this.playerInventoryService.findById(id);
+  // }
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
@@ -36,14 +34,14 @@ export class PlayerInventoryController {
     return this.playerInventoryService.findByUserId(req.user);
   }
 
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id', ParseMongoIdPipe) id: string,
-    @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
-  ) {
-    return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
-  }
+  // @Patch('update/:id')
+  // @HttpCode(HttpStatus.OK)
+  // updateById(
+  //   @Param('id', ParseMongoIdPipe) id: string,
+  //   @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
+  // ) {
+  //   return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
+  // }
 
   @Patch('user/update')
   @HttpCode(HttpStatus.OK)

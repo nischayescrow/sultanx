@@ -21,7 +21,7 @@ export interface PlayerAssetRes {
   assetId: number;
   assetUniqueId: string;
   assetName: string;
-  isNew: boolean;
+  isNew?: boolean;
 }
 
 /** Car skins additionally carry the car they belong to. */
@@ -36,7 +36,6 @@ export interface PlayerCarRes extends PlayerAssetRes {
   eqpCarSkins: number;
   eqpExhaustFx: number;
   eqpUnderglow: number;
-  eqpPlateDeco: number;
   eqpPlateNumber: number;
   eqpDriftTail: number;
   eqpEngineSound: number;

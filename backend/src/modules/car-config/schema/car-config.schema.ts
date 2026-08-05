@@ -20,7 +20,7 @@ export class CarConfig {
   })
   assetId: number;
 
-  //0 and [] mean an empty slot
+  // 0 and [] mean an empty slot (never null on numeric equip fields)
   @Prop({ type: [Number], required: false, default: [] })
   eqpDecals: number[];
 
@@ -30,25 +30,22 @@ export class CarConfig {
   @Prop({ type: Number, required: false, default: 0 })
   eqpCarSkins: number;
 
-  @Prop({ type: Number, required: false, default: null })
+  @Prop({ type: Number, required: false, default: 0 })
   eqpExhaustFx: number;
 
-  @Prop({ type: Number, required: false, default: null })
+  @Prop({ type: Number, required: false, default: 0 })
   eqpUnderglow: number;
-
-  @Prop({ type: Number, required: false, default: null })
-  eqpPlateDeco: number;
 
   @Prop({ type: Number, required: false, default: 0 })
   eqpPlateNumber: number;
 
-  @Prop({ type: Number, required: false, default: null })
+  @Prop({ type: Number, required: false, default: 0 })
   eqpDriftTail: number;
 
-  @Prop({ type: Number, required: false, default: null })
+  @Prop({ type: Number, required: false, default: 0 })
   eqpEngineSound: number;
 
-  @Prop({ type: Number, required: false, default: null })
+  @Prop({ type: Number, required: false, default: 0 })
   eqpHornSound: number;
 
   createdAt?: Date;

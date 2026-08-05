@@ -24,7 +24,6 @@ import { CarConfigService } from '../car-config/car-config.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { UserService } from '../user/user.service';
-import { AssetDataService } from '../assetData/assetData.service';
 
 @Injectable()
 export class GameDataTrxnService {
@@ -37,7 +36,6 @@ export class GameDataTrxnService {
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
     private readonly gameDataService: GameDataService,
-    private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}

@@ -1,66 +1,15 @@
 import { Type } from 'class-transformer';
+import { IsNumber, IsOptional, Min, ValidateNested } from 'class-validator';
 import {
-  IsNumber,
-  IsObject,
-  IsOptional,
-  Min,
-  Validate,
-  ValidateNested,
-  ValidatorConstraint,
-  ValidatorConstraintInterface,
-} from 'class-validator';
-import { OWN_RES_KEYS } from '../inventory.fields';
+  EquippedBadgesDto,
+  EquippedPlayerEmotesDto,
+} from './create-player-inventory.dto';
 
-/** null clears the slot, a number equips that owned asset into it. */
-export class EquippedBadgeSlotsDto {
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  1?: number | null;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  2?: number | null;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  3?: number | null;
-}
-
-export class EquippedEmoteSlotsDto extends EquippedBadgeSlotsDto {
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  4?: number | null;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  5?: number | null;
-}
-
-@ValidatorConstraint({ name: 'markSeenMap', async: false })
-export class MarkSeenMapConstraint implements ValidatorConstraintInterface {
-  validate(value: unknown) {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      return false;
-    }
-
-    return Object.entries(value as Record<string, unknown>).every(
-      ([key, ids]) =>
-        OWN_RES_KEYS.includes(key) &&
-        Array.isArray(ids) &&
-        ids.every((id) => typeof id === 'number' && Number.isFinite(id)),
-    );
-  }
-
-  defaultMessage() {
-    return `markSeen must map owned keys (${OWN_RES_KEYS.join(', ')}) to arrays of assetIds`;
-  }
-}
-
+/**
+ * PATCH /inventory/user/update — only global inventory equip slots.
+ * Keys match garage findByUserId response `equipped_*` fields.
+ * Car accessories equip via car-config, not this DTO.
+ */
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
   @IsNumber()
@@ -89,13 +38,13 @@ export class UpdatePlayerInvByUserDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => EquippedBadgeSlotsDto)
-  equipped_badges?: EquippedBadgeSlotsDto;
+  @Type(() => EquippedBadgesDto)
+  equipped_badges?: EquippedBadgesDto;
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => EquippedEmoteSlotsDto)
-  equipped_playerEmotes?: EquippedEmoteSlotsDto;
+  @Type(() => EquippedPlayerEmotesDto)
+  equipped_playerEmotes?: EquippedPlayerEmotesDto;
 
   @IsOptional()
   @IsNumber()
@@ -111,10 +60,4 @@ export class UpdatePlayerInvByUserDto {
   @IsNumber()
   @Min(0)
   equipped_car?: number;
-
-  /** Owned response key -> assetIds whose `isNew` flag should be cleared. */
-  @IsOptional()
-  @IsObject()
-  @Validate(MarkSeenMapConstraint)
-  markSeen?: Record<string, number[]>;
 }

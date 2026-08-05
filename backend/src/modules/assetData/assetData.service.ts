@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { AssetDataResDoc } from './types/assetData.type';
 import { RedisService } from '../redis/redis.service';
 import { localizeFields } from '../localization/localization.service';
@@ -16,21 +16,12 @@ const CATALOG_TTL_SECONDS = 24 * 60 * 60;
 const LOCALIZE_FIELDS = ['assetName', 'description'] as const;
 
 /** Stable map key for a catalog ref: `badge:5`. */
-export function assetRefKey(
-  assetType: AssetType,
-  assetId: number,
-): string {
+export function assetRefKey(assetType: AssetType, assetId: number): string {
   return `${assetType}:${assetId}`;
 }
 
 @Injectable()
 export class AssetDataService {
-  /**
-   * Full original Mongo catalog docs, keyed by `type:assetId`.
-   * Catalog has no runtime writers; cleared via clearCatalogCaches().
-   */
-  private readonly catalogMemo = new Map<string, MongoEntity<AssetData>>();
-
   constructor(
     private readonly assetDataRepo: AssetDataRepository,
     @Inject(forwardRef(() => RedisService))
@@ -48,43 +39,32 @@ export class AssetDataService {
     return localizeFields(doc, [...LOCALIZE_FIELDS], lang);
   }
 
-  private remember(doc: MongoEntity<AssetData>) {
-    if (doc?.assetType === undefined || doc?.assetId === undefined) return;
-
-    const key = assetRefKey(doc.assetType, doc.assetId);
-    this.catalogMemo.set(key, doc);
-  }
-
   private async cacheFullDocs(docs: MongoEntity<AssetData>[]) {
     if (!docs.length) return;
 
-    for (const doc of docs) {
-      this.remember(doc);
-    }
-
-    await this.redisService.setMany(
-      docs.map((doc) => ({
-        key: this.redisTypeKey(doc.assetType, doc.assetId),
-        data: doc,
-        ttl: CATALOG_TTL_SECONDS,
-      })),
-    );
-
-    // Keep legacy ObjectId keys warm for callers that still load by _id.
-    await this.redisService.setMany(
-      docs
-        .filter((doc) => doc._id)
-        .map((doc) => ({
-          key: `assetData:${String(doc._id)}`,
+    await Promise.all([
+      this.redisService.setMany(
+        docs.map((doc) => ({
+          key: this.redisTypeKey(doc.assetType, doc.assetId),
           data: doc,
           ttl: CATALOG_TTL_SECONDS,
         })),
-    );
+      ),
+      this.redisService.setMany(
+        docs
+          .filter((doc) => doc._id)
+          .map((doc) => ({
+            key: `assetData:${String(doc._id)}`,
+            data: doc,
+            ttl: CATALOG_TTL_SECONDS,
+          })),
+      ),
+    ]);
   }
 
   /**
    * Batch-load full original catalog docs (not language-specific).
-   * Order of resolution: process memo → Redis MGET → Mongo `$in` per type.
+   * Order of resolution: Redis MGET → Mongo `$in` per type → write-through Redis.
    */
   async fetchFullDocs(
     refs: AssetRef[],
@@ -98,26 +78,16 @@ export class AssetDataService {
       unique.set(assetRefKey(ref.assetType, ref.assetId), ref);
     }
 
-    const missingAfterMemo: AssetRef[] = [];
+    if (!unique.size) return result;
 
-    for (const [key, ref] of unique) {
-      const memoized = this.catalogMemo.get(key);
-      if (memoized) {
-        result.set(key, memoized);
-      } else {
-        missingAfterMemo.push(ref);
-      }
-    }
-
-    if (!missingAfterMemo.length) return result;
-
-    const redisKeys = missingAfterMemo.map((ref) =>
+    const uniqueRefs = [...unique.values()];
+    const redisKeys = uniqueRefs.map((ref) =>
       this.redisTypeKey(ref.assetType, ref.assetId),
     );
     const cached = await this.redisService.mget(redisKeys);
     const missingAfterRedis: AssetRef[] = [];
 
-    missingAfterMemo.forEach((ref, index) => {
+    uniqueRefs.forEach((ref, index) => {
       const raw = cached[index];
       const key = assetRefKey(ref.assetType, ref.assetId);
 
@@ -128,7 +98,6 @@ export class AssetDataService {
 
       try {
         const doc: MongoEntity<AssetData> = JSON.parse(raw);
-        this.remember(doc);
         result.set(key, doc);
       } catch {
         missingAfterRedis.push(ref);
@@ -201,23 +170,6 @@ export class AssetDataService {
       : required === parentAssetId;
   }
 
-  /** Drop process memo + Redis catalog entries (seeder / migration). */
-  async clearCatalogCaches() {
-    this.catalogMemo.clear();
-
-    await Promise.all([
-      this.redisService.delPattern('assetData:type:*'),
-      // legacy / by-id / lang-localized keys
-      this.redisService.delPattern('assetData:names:*'),
-      this.redisService.delPattern('assetData:compat:*'),
-    ]);
-  }
-
-  /** @deprecated Use clearCatalogCaches — kept for existing seed/migration call sites. */
-  async clearIndexCaches() {
-    return this.clearCatalogCaches();
-  }
-
   async findById(
     id: string,
     lang: Language = Language.ENGLISH,
@@ -226,36 +178,6 @@ export class AssetDataService {
     try {
       const findDoc = await this.findByIdFullDoc(id, projection);
       return { data: this.localizeDoc(findDoc, lang) };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async findByTypeAndId(
-    assetType: AssetType,
-    assetId: number,
-    lang: Language = Language.ENGLISH,
-    projection?: MongoProjection,
-  ): Promise<AssetDataResDoc> {
-    try {
-      if (projection) {
-        const findDoc = await this.assetDataRepo.findByTypeAndId(
-          assetType,
-          assetId,
-          projection,
-        );
-        return this.localizeDoc(findDoc, lang);
-      }
-
-      const docs = await this.fetchFullDocs([{ assetType, assetId }]);
-      const findDoc = docs.get(assetRefKey(assetType, assetId));
-
-      if (!findDoc) {
-        throw new NotFoundException('Asset data do not found!');
-      }
-
-      return this.localizeDoc(findDoc, lang);
     } catch (error) {
       console.log(error);
       throw error;
@@ -271,9 +193,7 @@ export class AssetDataService {
         const getDataFromRedis = await this.redisService.get(`assetData:${id}`);
 
         if (getDataFromRedis) {
-          const data: MongoEntity<AssetData> = JSON.parse(getDataFromRedis);
-          this.remember(data);
-          return data;
+          return JSON.parse(getDataFromRedis) as MongoEntity<AssetData>;
         }
       }
 

@@ -50,7 +50,6 @@ const garagePayload = {
       eqpDecals: [41, 42],
       eqpExhaustFx: 0,
       eqpUnderglow: 0,
-      eqpPlateDeco: 0,
       eqpPlateNumber: 0,
       eqpDriftTail: 0,
       eqpEngineSound: 0,
@@ -183,7 +182,6 @@ describe('Garage inventory + car-config (e2e)', () => {
         eqpDecals: [41, 42],
         eqpExhaustFx: 0,
         eqpUnderglow: 0,
-        eqpPlateDeco: 0,
         eqpPlateNumber: 0,
         eqpDriftTail: 0,
         eqpEngineSound: 0,
@@ -245,27 +243,6 @@ describe('Garage inventory + car-config (e2e)', () => {
       });
     });
 
-    it('accepts a markSeen batch', async () => {
-      const res = await http()
-        .patch('/inventory/user/update')
-        .send({ markSeen: { owned_decals: [42], owned_titles: [51] } });
-
-      expect(res.status).toBe(200);
-      expect(lastEquipCall()).toEqual({
-        userId: USER_ID,
-        dto: { markSeen: { owned_decals: [42], owned_titles: [51] } },
-      });
-    });
-
-    it('rejects markSeen for a category that does not exist', async () => {
-      const res = await http()
-        .patch('/inventory/user/update')
-        .send({ markSeen: { owned_decals: [42] } });
-
-      expect(res.status).toBe(400);
-      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
-    });
-
     it('rejects unknown keys', async () => {
       const res = await http()
         .patch('/inventory/user/update')
@@ -275,10 +252,28 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
     });
 
+    it('rejects markSeen as an unknown key', async () => {
+      const res = await http()
+        .patch('/inventory/user/update')
+        .send({ markSeen: { owned_decals: [42] } });
+
+      expect(res.status).toBe(400);
+      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
+    });
+
     it('rejects a non-numeric equip value', async () => {
       const res = await http()
         .patch('/inventory/user/update')
         .send({ equipped_title: 'gold' });
+
+      expect(res.status).toBe(400);
+      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
+    });
+
+    it('rejects schema equip keys', async () => {
+      const res = await http()
+        .patch('/inventory/user/update')
+        .send({ eqpTitle: 51 });
 
       expect(res.status).toBe(400);
       expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
@@ -301,15 +296,6 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(res.status).toBe(400);
       expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
     });
-
-    it('rejects a malformed markSeen map', async () => {
-      const res = await http()
-        .patch('/inventory/user/update')
-        .send({ markSeen: { owned_decals: 'all' } });
-
-      expect(res.status).toBe(400);
-      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
-    });
   });
 
   describe('PATCH /car-config/update/car/:carAssetId', () => {
@@ -320,7 +306,6 @@ describe('Garage inventory + car-config (e2e)', () => {
         eqpDecals: [41, 42],
         eqpExhaustFx: 81,
         eqpUnderglow: 82,
-        eqpPlateDeco: 83,
         eqpPlateNumber: 84,
         eqpDriftTail: 85,
         eqpEngineSound: 86,

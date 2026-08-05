@@ -61,7 +61,6 @@ describe('UpdateUserCarConfigDto', () => {
         'eqpEngineSound',
         'eqpExhaustFx',
         'eqpHornSound',
-        'eqpPlateDeco',
         'eqpPlateNumber',
         'eqpRims',
         'eqpUnderglow',

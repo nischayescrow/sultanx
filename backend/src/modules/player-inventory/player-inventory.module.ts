@@ -8,7 +8,6 @@ import {
 } from './schema/player-inventory.schema';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { UserModule } from '../user/user.module';
-import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
@@ -23,7 +22,6 @@ import { SocketModule } from '../socket/socket.module';
       { name: PlayerInventory.name, schema: PlayerInventorySchema },
     ]),
     forwardRef(() => UserModule),
-    forwardRef(() => GameDataTrxnModule),
     forwardRef(() => GameDataModule),
     forwardRef(() => AssetDataModule),
     forwardRef(() => RedisModule),

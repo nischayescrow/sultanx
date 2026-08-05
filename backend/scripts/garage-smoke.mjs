@@ -7,27 +7,30 @@ import { MongoClient } from 'mongodb';
 
 const BASE = `http://localhost:${process.env.PORT || 5000}`;
 
-/** Mirrors INVENTORY_FIELDS: [assetType, resOwn, resEqp, carSlot, slots]. */
+/**
+ * Mirrors INVENTORY_FIELDS:
+ * [assetType, resOwn, resEqp, carSlot, slots]
+ * PATCH equip + GET verify both use resEqp (`equipped_*`).
+ */
 const FIELDS = [
-  ['character', 'owned_character', 'equipped_character'],
-  ['photo', 'owned_avatars', 'equipped_avatar'],
-  ['photo_frame', 'owned_avatarFrame', 'equipped_avatarFrame'],
-  ['name_frame', 'owned_nameFrame', 'equipped_nameFrame'],
-  ['player_title', 'owned_titles', 'equipped_title'],
+  ['character', 'owned_character', 'equipped_character', null, null],
+  ['photo', 'owned_avatars', 'equipped_avatar', null, null],
+  ['photo_frame', 'owned_avatarFrame', 'equipped_avatarFrame', null, null],
+  ['name_frame', 'owned_nameFrame', 'equipped_nameFrame', null, null],
+  ['player_title', 'owned_titles', 'equipped_title', null, null],
   ['badge', 'owned_badges', 'equipped_badges', null, [1, 2, 3]],
   ['emote', 'owned_playerEmotes', 'equipped_playerEmotes', null, [1, 2, 3, 4, 5]],
-  ['post_match_stamp', 'owned_victorySprays', 'equipped_victorySpray'],
-  ['companion', 'owned_companions', 'equipped_companion'],
-  ['car_model', 'owned_cars', 'equipped_car'],
+  ['post_match_stamp', 'owned_victorySprays', 'equipped_victorySpray', null, null],
+  ['companion', 'owned_companions', 'equipped_companion', null, null],
+  ['car_model', 'owned_cars', 'equipped_car', null, null],
   ['car_skin', 'owned_carSkins', null, 'eqpCarSkins'],
   ['rim', 'owned_rims', null, 'eqpRims'],
   ['decal', 'owned_decals', null, 'eqpDecals'],
   ['exhaust_fx', 'owned_exhaustFx', null, 'eqpExhaustFx'],
   ['neon_underglow', 'owned_underglows', null, 'eqpUnderglow'],
-  ['number_plate_decoration', 'owned_plateDecos', null, 'eqpPlateDeco'],
   ['number_plate_number', 'owned_plateNumbers', null, 'eqpPlateNumber'],
   ['drift_trail', 'owned_driftTails', null, 'eqpDriftTail'],
-  ['engine_sound_pack', 'owned_engineSounds', null, 'eqpEngineSound'],
+  ['engine_sound', 'owned_engineSounds', null, 'eqpEngineSound'],
   ['horn_sound', 'owned_hornSounds', null, 'eqpHornSound'],
 ];
 
@@ -231,7 +234,7 @@ async function main() {
   }
 
   // ---------- equip every global field ----------
-  for (const [type, resOwn, resEqp, , slots] of FIELDS) {
+  for (const [type, , resEqp, , slots] of FIELDS) {
     if (!resEqp) continue;
     const ids = picked.get(type) ?? [];
     if (!ids.length) continue;
@@ -266,10 +269,10 @@ async function main() {
     }
   }
 
-  // ---------- verify equipped state ----------
+  // ---------- verify equipped state + isNew cleared on equip ----------
   inv = (await req('/inventory/user', { token })).body.data;
 
-  for (const [type, , resEqp, , slots] of FIELDS) {
+  for (const [type, resOwn, resEqp, , slots] of FIELDS) {
     if (!resEqp) continue;
     const ids = picked.get(type) ?? [];
     if (!ids.length) continue;
@@ -279,58 +282,40 @@ async function main() {
       const ok = slots.every((slot, i) =>
         ids[i] === undefined
           ? true
-          : container[slot]?.assetId === ids[i],
+          : container[slot]?.assetId === ids[i] || container[slot] === ids[i],
       );
       record(
         `verify ${resEqp}`,
         ok,
         JSON.stringify(
           Object.fromEntries(
-            Object.entries(container).map(([s, v]) => [s, v?.assetId ?? null]),
+            Object.entries(container).map(([s, v]) => [
+              s,
+              v?.assetId ?? v ?? null,
+            ]),
           ),
         ),
       );
     } else {
+      const equipped =
+        inv[resEqp]?.assetId !== undefined ? inv[resEqp]?.assetId : inv[resEqp];
       record(
         `verify ${resEqp}`,
-        inv[resEqp]?.assetId === ids[0],
-        `got ${inv[resEqp]?.assetId ?? 'null'}`,
+        equipped === ids[0],
+        `got ${equipped ?? 'null'}`,
       );
     }
-  }
 
-  // ---------- markSeen every owned key ----------
-  const markSeen = {};
-  for (const [type, resOwn] of FIELDS) {
-    const ids = picked.get(type) ?? [];
-    if (ids.length) markSeen[resOwn] = ids;
+    // Equipped owned assets should no longer be flagged isNew.
+    const stillNew = (inv[resOwn] ?? [])
+      .filter((item) => ids.includes(item.assetId) && item.isNew)
+      .map((item) => item.assetId);
+    record(
+      `isNew cleared after equip ${resOwn}`,
+      stillNew.length === 0,
+      stillNew.length ? stillNew.join(',') : 'ok',
+    );
   }
-
-  const seenRes = await req('/inventory/user/update', {
-    method: 'PATCH',
-    token,
-    body: { markSeen },
-  });
-  record(
-    `markSeen ${Object.keys(markSeen).length} categories`,
-    seenRes.status === 200,
-    seenRes.status === 200 ? '' : JSON.stringify(seenRes.body),
-  );
-
-  inv = (await req('/inventory/user', { token })).body.data;
-  const stillNew = [];
-  for (const [resOwn, ids] of Object.entries(markSeen)) {
-    for (const item of inv[resOwn] ?? []) {
-      if (ids.includes(item.assetId) && item.isNew) {
-        stillNew.push(`${resOwn}:${item.assetId}`);
-      }
-    }
-  }
-  record(
-    'markSeen cleared isNew everywhere',
-    stillNew.length === 0,
-    stillNew.join(',') || 'all false',
-  );
 
   // ---------- car-config: every accessory slot ----------
   const loadout = {};

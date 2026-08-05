@@ -3,7 +3,6 @@ import { BadRequestException } from '@nestjs/common';
 import { PlayerInventoryService } from './player-inventory.service';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { UserService } from '../user/user.service';
-import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { AssetDataService } from '../assetData/assetData.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { RedisService } from '../redis/redis.service';
@@ -91,7 +90,6 @@ const carConfig = (assetId: number, overrides = {}) => ({
   eqpCarSkins: 0,
   eqpExhaustFx: 0,
   eqpUnderglow: 0,
-  eqpPlateDeco: 0,
   eqpPlateNumber: 0,
   eqpDriftTail: 0,
   eqpEngineSound: 0,
@@ -147,7 +145,6 @@ describe('PlayerInventoryService', () => {
         { provide: GameDataService, useValue: gameData },
         { provide: CarConfigService, useValue: carConfigService },
         { provide: UserService, useValue: { findAll: jest.fn() } },
-        { provide: GameDataTrxnService, useValue: {} },
         {
           provide: AssetDataService,
           useValue: {
@@ -249,7 +246,6 @@ describe('PlayerInventoryService', () => {
             assetId: 5,
             assetUniqueId: `${AssetType.CAR_MODEL}5`,
             assetName: 'Falcon GT',
-            isNew: false,
             eqpCarSkins: 9,
             eqpRims: 3,
             eqpDecals: [1],
@@ -300,11 +296,23 @@ describe('PlayerInventoryService', () => {
   });
 
   describe('updateByUserId', () => {
-    it('equips an owned asset', async () => {
+    it('equips an owned asset and clears isNew when it was new', async () => {
       await service.updateByUserId(USER_ID, { equipped_character: 4 });
 
       expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
         eqpCharacter: 4,
+        ownCharacters: [
+          { assetId: 1, isNew: false },
+          { assetId: 4, isNew: false },
+        ],
+      });
+    });
+
+    it('equips without rewriting the own list when isNew is already false', async () => {
+      await service.updateByUserId(USER_ID, { equipped_character: 1 });
+
+      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
+        eqpCharacter: 1,
       });
     });
 
@@ -322,6 +330,10 @@ describe('PlayerInventoryService', () => {
         'eqpBadges.1': 2,
         'eqpBadges.2': 9,
         'eqpBadges.3': null,
+        ownBadges: [
+          { assetId: 2, isNew: false },
+          { assetId: 9, isNew: false },
+        ],
       });
     });
 
@@ -334,17 +346,19 @@ describe('PlayerInventoryService', () => {
       );
     });
 
-    it('equips an emote into slot 5', async () => {
+    it('equips an emote into slot 5 and clears isNew', async () => {
       await service.updateByUserId(USER_ID, {
         equipped_playerEmotes: { 5: 5 },
       });
 
-      expect(repo.update).toHaveBeenCalledWith(
-        INVENTORY_ID,
-        expect.objectContaining({
-          'eqpPlayerEmotes.5': 5,
-        }),
-      );
+      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
+        'eqpPlayerEmotes.1': null,
+        'eqpPlayerEmotes.2': null,
+        'eqpPlayerEmotes.3': null,
+        'eqpPlayerEmotes.4': null,
+        'eqpPlayerEmotes.5': 5,
+        ownPlayerEmotes: [{ assetId: 5, isNew: false }],
+      });
     });
 
     it('rejects a badge slot outside 1-3', async () => {
@@ -358,65 +372,6 @@ describe('PlayerInventoryService', () => {
     it('rejects a badge the player does not own', async () => {
       await expect(
         service.updateByUserId(USER_ID, { equipped_badges: { 1: 404 } }),
-      ).rejects.toThrow(BadRequestException);
-    });
-
-    it('markSeen clears isNew on the owned list', async () => {
-      await service.updateByUserId(USER_ID, {
-        markSeen: { owned_character: [4] },
-      });
-
-      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
-        ownCharacters: [
-          { assetId: 1, isNew: false },
-          { assetId: 4, isNew: false },
-        ],
-      });
-    });
-
-    it('markSeen does not rewrite equipped id fields', async () => {
-      repo.findByUserId.mockResolvedValue({
-        ...baseInventory(),
-        eqpCharacter: 4,
-      });
-
-      await service.updateByUserId(USER_ID, {
-        markSeen: { owned_character: [4] },
-      });
-
-      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
-        ownCharacters: [
-          { assetId: 1, isNew: false },
-          { assetId: 4, isNew: false },
-        ],
-      });
-    });
-
-    it('markSeen clears isNew on owned badges only', async () => {
-      repo.findByUserId.mockResolvedValue({
-        ...baseInventory(),
-        eqpBadges: { 1: 9, 2: null, 3: null },
-        ownBadges: [
-          { assetId: 2, isNew: false },
-          { assetId: 9, isNew: true },
-        ],
-      });
-
-      await service.updateByUserId(USER_ID, {
-        markSeen: { owned_badges: [9] },
-      });
-
-      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
-        ownBadges: [
-          { assetId: 2, isNew: false },
-          { assetId: 9, isNew: false },
-        ],
-      });
-    });
-
-    it('rejects an unknown owned key in markSeen', async () => {
-      await expect(
-        service.updateByUserId(USER_ID, { markSeen: { owned_auras: [1] } }),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -439,7 +394,18 @@ describe('PlayerInventoryService', () => {
         defaultAsset(AssetType.CHARACTER, 4),
         defaultAsset(AssetType.CHARACTER, 1),
         defaultAsset(AssetType.PLAYER_TITLE, 2),
+        defaultAsset(AssetType.BADGE, 7),
+        defaultAsset(AssetType.EMOTE, 3),
+        defaultAsset(AssetType.EMOTE, 1),
+        defaultAsset(AssetType.EMOTE, 5),
+        defaultAsset(AssetType.EMOTE, 2),
+        defaultAsset(AssetType.EMOTE, 4),
+        defaultAsset(AssetType.POST_MATCH_STAMP, 1),
+        defaultAsset(AssetType.COMPANION, 1),
         defaultAsset(AssetType.CAR_MODEL, 5),
+        defaultAsset(AssetType.PHOTO, 1),
+        defaultAsset(AssetType.PHOTO_FRAME, 1),
+        defaultAsset(AssetType.NAME_FRAME, 1),
         defaultAsset(AssetType.HORN_SOUND, 1),
         defaultAsset(AssetType.CURRENCY, 0),
       ]);
@@ -464,12 +430,37 @@ describe('PlayerInventoryService', () => {
       );
     });
 
-    it('equips identity and car defaults only', async () => {
+    it('equips all default global slots except badge and title', async () => {
       const payload = await service.createDeafultInvPayload(false);
 
       expect(payload.eqpCharacter).toBe(1);
+      expect(payload.eqpAvatar).toBe(1);
+      expect(payload.eqpAvatarFrame).toBe(1);
+      expect(payload.eqpNameFrame).toBe(1);
+      expect(payload.eqpVictorySpray).toBe(1);
+      expect(payload.eqpCompanion).toBe(1);
       expect(payload.eqpCar).toBe(5);
-      expect(payload.eqpTitle).toBe(2);
+      expect(payload.eqpTitle).toBeUndefined();
+      expect(payload.eqpBadges).toBeUndefined();
+    });
+
+    it('fills all five emote slots from the five default emotes', async () => {
+      const payload = await service.createDeafultInvPayload(false);
+
+      expect(payload.ownPlayerEmotes).toEqual([
+        { assetId: 1, isNew: false },
+        { assetId: 2, isNew: false },
+        { assetId: 3, isNew: false },
+        { assetId: 4, isNew: false },
+        { assetId: 5, isNew: false },
+      ]);
+      expect(payload.eqpPlayerEmotes).toEqual({
+        1: 1,
+        2: 2,
+        3: 3,
+        4: 4,
+        5: 5,
+      });
     });
 
     it('creates every owned array even when there are no defaults', async () => {
@@ -480,6 +471,8 @@ describe('PlayerInventoryService', () => {
       expect(payload.ownCharacters).toEqual([]);
       expect(payload.ownVictorySprays).toEqual([]);
       expect(payload.ownPlateNumbers).toEqual([]);
+      expect(payload.eqpCharacter).toBeUndefined();
+      expect(payload.eqpPlayerEmotes).toBeUndefined();
     });
   });
 });
