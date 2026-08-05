@@ -103,7 +103,7 @@ const ScoreConfigFormFields = ({
   onRemoveTier,
 }: Props) => {
   return (
-    <div className="w-[720px] max-w-[90vw] p-7 bg-white rounded-sm shadow-md space-y-4">
+    <div className="w-[720px] max-w-[90vw] p-7 bg-white space-y-4">
       <section>
         <p className="text-lg font-bold mb-3">General</p>
         <div className="grid grid-cols-2 gap-3">

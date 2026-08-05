@@ -1,0 +1,253 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { removeUndefined } from '@/utils/helperFunctions';
+import { Language, MongoEntity } from '@/types/common.type';
+import { GamemodeService } from '../gamemode/gamemode.service';
+import { LocalizationService } from '../localization/localization.service';
+import { RedisService } from '../redis/redis.service';
+import {
+  CreateChallengeDto,
+  UpdateChallengeDto,
+} from './dto/challenge.dto';
+import {
+  CreateChallengeDocDto,
+  UpdateChallengeDocDto,
+} from './dto/challengeDoc.dto';
+import { ChallengeRepository } from './repositories/challenge.repository';
+import {
+  Challenge,
+  ChallengeStatus,
+} from './schemas/challenge.schema';
+import {
+  ChallengeDoc,
+  ChallengeFindAllResType,
+  ChallengeFullDoc,
+} from './types/challenge.type';
+
+@Injectable()
+export class ChallengeService {
+  constructor(
+    private readonly challengeRepo: ChallengeRepository,
+    private readonly gameModeService: GamemodeService,
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
+  ) {}
+
+  private async invalidateCaches(id?: string) {
+    await Promise.all([
+      id ? this.redisService.del(`challenge:${id}`) : Promise.resolve(),
+      this.redisService.delPattern('challenge:*'),
+    ]);
+  }
+
+  private async toEnglishDocument(
+    doc: MongoEntity<Challenge>,
+  ): Promise<ChallengeDoc> {
+    const gameMode = await this.gameModeService.findById(String(doc.gameMode));
+
+    return {
+      id: String(doc._id),
+      code: doc.code,
+      name: doc.name?.en ?? '',
+      description: doc.description?.en ?? null,
+      gameMode: String(doc.gameMode),
+      gameModeName: gameMode.data.name.en,
+      status: doc.status,
+      metric: doc.metric,
+      iconId: doc.iconId,
+      winExp: doc.winExp,
+      lossExp: doc.lossExp,
+      drawExp: doc.drawExp,
+      maxXpPerMatch: doc.maxXpPerMatch,
+      metaData: doc.metaData ?? {},
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  private async toFullDocument(
+    doc: MongoEntity<Challenge>,
+  ): Promise<ChallengeFullDoc> {
+    const gameMode = await this.gameModeService.findById(String(doc.gameMode));
+
+    return {
+      id: String(doc._id),
+      code: doc.code,
+      name: doc.name,
+      description: doc.description ?? null,
+      gameMode: String(doc.gameMode),
+      gameModeName: gameMode.data.name.en,
+      status: doc.status,
+      metric: doc.metric,
+      iconId: doc.iconId,
+      winExp: doc.winExp,
+      lossExp: doc.lossExp,
+      drawExp: doc.drawExp,
+      maxXpPerMatch: doc.maxXpPerMatch,
+      metaData: doc.metaData ?? {},
+      createdAt: doc.createdAt,
+      updatedAt: doc.updatedAt,
+    };
+  }
+
+  async findById(id: string): Promise<{ data: ChallengeFullDoc }> {
+    const challengeId = id.trim();
+    let challenge: MongoEntity<Challenge> | null = null;
+    const cached = await this.redisService.get(`challenge:${challengeId}`);
+
+    if (cached) {
+      challenge = JSON.parse(cached) as MongoEntity<Challenge>;
+    }
+
+    if (!challenge) {
+      challenge = await this.challengeRepo.findById(challengeId);
+      await this.redisService.set(`challenge:${challengeId}`, challenge);
+    }
+
+    return { data: await this.toFullDocument(challenge) };
+  }
+
+  async findAll(limit = 10, page = 0): Promise<ChallengeFindAllResType> {
+    const result = await this.challengeRepo.findAll(limit, page);
+    return {
+      data: await Promise.all(
+        result.data.map((doc) => this.toEnglishDocument(doc)),
+      ),
+      total: result.total,
+      page,
+      limit,
+    };
+  }
+
+  async search(
+    text: string,
+    limit = 10,
+    page = 0,
+  ): Promise<ChallengeFindAllResType> {
+    const result = await this.challengeRepo.search(text.trim(), limit, page);
+    return {
+      data: await Promise.all(
+        result.data.map((doc) => this.toEnglishDocument(doc)),
+      ),
+      total: result.total,
+      page,
+      limit,
+    };
+  }
+
+  async create(createDto: CreateChallengeDto) {
+    const code = createDto.code.trim().toUpperCase();
+    const existing = await this.challengeRepo.findByCode(code);
+    if (existing) {
+      throw new BadRequestException(`Challenge code "${code}" already exists`);
+    }
+
+    await this.gameModeService.findById(createDto.gameMode);
+
+    const name = createDto.name.trim();
+    const description = createDto.description?.trim();
+
+    const [arabicName, arabicDescription] = await Promise.all([
+      this.localService.translateText(name, Language.ARABIC),
+      description
+        ? this.localService.translateText(description, Language.ARABIC)
+        : Promise.resolve(null),
+    ]);
+
+    const payload: CreateChallengeDocDto = {
+      code,
+      name: { en: name, ar: arabicName },
+      description: description
+        ? { en: description, ar: arabicDescription ?? '' }
+        : null,
+      gameMode: createDto.gameMode,
+      status: createDto.status ?? ChallengeStatus.INACTIVE,
+      metric: createDto.metric,
+      iconId: createDto.iconId,
+      winExp: createDto.winExp,
+      lossExp: createDto.lossExp,
+      drawExp: createDto.drawExp,
+      maxXpPerMatch: createDto.maxXpPerMatch,
+      metaData: createDto.metaData ?? {},
+    };
+
+    const created = await this.challengeRepo.create(payload);
+    await this.invalidateCaches();
+
+    return {
+      message: 'Challenge created successfully',
+      id: String(created._id),
+    };
+  }
+
+  async updateById(id: string, updateDto: UpdateChallengeDto) {
+    const challengeId = id.trim();
+    await this.challengeRepo.findById(challengeId);
+    const cleaned = removeUndefined<UpdateChallengeDto>(updateDto);
+    const payload: UpdateChallengeDocDto = {};
+
+    if (cleaned.code !== undefined) {
+      const code = cleaned.code.trim().toUpperCase();
+      const existing = await this.challengeRepo.findByCode(code);
+      if (existing && String(existing._id) !== challengeId) {
+        throw new BadRequestException(
+          `Challenge code "${code}" already exists`,
+        );
+      }
+      payload.code = code;
+    }
+
+    if (cleaned.gameMode !== undefined) {
+      await this.gameModeService.findById(cleaned.gameMode);
+      payload.gameMode = cleaned.gameMode;
+    }
+
+    if (cleaned.name !== undefined) {
+      const name = cleaned.name.trim();
+      payload.name = {
+        en: name,
+        ar: await this.localService.translateText(name, Language.ARABIC),
+      };
+    }
+
+    if (cleaned.description !== undefined) {
+      const description = cleaned.description?.trim();
+      if (!description) {
+        payload.description = null;
+      } else {
+        payload.description = {
+          en: description,
+          ar: await this.localService.translateText(
+            description,
+            Language.ARABIC,
+          ),
+        };
+      }
+    }
+
+    if (cleaned.status !== undefined) payload.status = cleaned.status;
+    if (cleaned.metric !== undefined) payload.metric = cleaned.metric;
+    if (cleaned.iconId !== undefined) payload.iconId = cleaned.iconId;
+    if (cleaned.winExp !== undefined) payload.winExp = cleaned.winExp;
+    if (cleaned.lossExp !== undefined) payload.lossExp = cleaned.lossExp;
+    if (cleaned.drawExp !== undefined) payload.drawExp = cleaned.drawExp;
+    if (cleaned.maxXpPerMatch !== undefined) {
+      payload.maxXpPerMatch = cleaned.maxXpPerMatch;
+    }
+    if (cleaned.metaData !== undefined) {
+      payload.metaData = cleaned.metaData ?? {};
+    }
+
+    await this.challengeRepo.update(challengeId, payload);
+    await this.invalidateCaches(challengeId);
+
+    return { message: 'Challenge updated successfully' };
+  }
+
+  async deleteById(id: string) {
+    const challengeId = id.trim();
+    await this.challengeRepo.deleteById(challengeId);
+    await this.invalidateCaches(challengeId);
+
+    return { message: 'Challenge deleted successfully' };
+  }
+}

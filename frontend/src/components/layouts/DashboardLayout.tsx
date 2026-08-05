@@ -25,7 +25,7 @@ import {
   MdLeaderboard,
   MdOutlineMeetingRoom,
 } from "react-icons/md";
-import { GiAchievement, GiTrophy } from "react-icons/gi";
+import { GiAchievement, GiPodiumWinner, GiTrophy } from "react-icons/gi";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state
@@ -360,6 +360,26 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Score Config</span>}
+              </NavLink>
+            </li>
+            {/* Challenges */}
+            <li>
+              <NavLink
+                to="/challenges"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Challenges" placement="right" arrow>
+                  <GiPodiumWinner
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Challenges</span>}
               </NavLink>
             </li>
             {/* Store */}
