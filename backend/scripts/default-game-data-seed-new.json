@@ -1,0 +1,2802 @@
+[
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697060"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a059d6fbe4e40eb08e21544"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697061"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a1d6c05eff1a096a7c10"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697062"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e257e"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697063"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a42ac05eff1a096a7c61"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697064"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a7a02c073f940fdbe050"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697065"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05aace2c073f940fdbe17e"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697066"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a1b9c05eff1a096a7c08"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697067"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05ac642c073f940fdbe236"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697068"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2580"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697069"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a1a0c05eff1a096a7c00"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569706a"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05aaba2c073f940fdbe176"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569706b"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05ac6c2c073f940fdbe23a"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569706c"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a059d63be4e40eb08e21540"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569706d"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a059d7abe4e40eb08e21548"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569706e"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05aae32c073f940fdbe186"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569706f"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05adda2c073f940fdbe2fd"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697070"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e257d"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697071"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a1aec05eff1a096a7c04"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697072"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a1c7c05eff1a096a7c0c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697073"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a437c05eff1a096a7c65"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697074"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a96d2c073f940fdbe0e5"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697075"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a451c05eff1a096a7c6d"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697076"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a7672c073f940fdbe040"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697077"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a7812c073f940fdbe048"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697078"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a9632c073f940fdbe0e1"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697079"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05ade42c073f940fdbe301"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569707a"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e257f"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569707b"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2582"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569707c"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2583"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569707d"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a445c05eff1a096a7c69"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569707e"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05ac502c073f940fdbe22e"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569707f"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a059d48be4e40eb08e2153c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697080"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a9582c073f940fdbe0dd"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697081"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05aada2c073f940fdbe182"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697082"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a414c05eff1a096a7c5b"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697083"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05adee2c073f940fdbe305"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697084"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05aac42c073f940fdbe17a"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697085"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2581"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697086"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a7752c073f940fdbe044"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697087"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a9392c073f940fdbe0d5"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697088"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05ac762c073f940fdbe23e"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697089"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a78f2c073f940fdbe04c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569708a"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05ac5b2c073f940fdbe232"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569708b"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05adfb2c073f940fdbe309"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569708c"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a059d85be4e40eb08e2154c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569708d"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05a94a2c073f940fdbe0d9"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569708e"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a05ae052c073f940fdbe30d"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569708f"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f7731f2038ce6f22e2592"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697090"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f7731f2038ce6f22e2593"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697091"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f7731f2038ce6f22e2594"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697092"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f7731f2038ce6f22e2595"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697093"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f7731f2038ce6f22e2591"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697094"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f7731f2038ce6f22e2596"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697095"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a4762aae65b114b9877bd85"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697096"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a4762aae65b114b9877bd86"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697097"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a4762aae65b114b9877bd87"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697098"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a4762aae65b114b9877bd88"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e45697099"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a4762aae65b114b9877bd89"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569709a"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2578"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569709b"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2579"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569709c"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e257a"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569709d"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e257b"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569709e"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e257c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e4569709f"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a476409e65b114b9877bd8b"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a0"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a476409e65b114b9877bd8c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a1"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a476409e65b114b9877bd8d"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a2"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a476409e65b114b9877bd8e"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a3"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a476409e65b114b9877bd8f"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a4"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bda4"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a5"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bda5"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a6"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bda6"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a7"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bda7"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a8"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bda8"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970a9"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bda9"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970aa"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bdaa"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970ab"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bdab"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970ac"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bdac"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970ad"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a477278e65b114b9877bdad"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970ae"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2588"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970af"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2587"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b0"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e2589"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b1"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a3f6aaff2038ce6f22e258a"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b2"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569702b"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b3"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569702c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b4"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569702d"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b5"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569702e"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b6"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569702f"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b7"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697030"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b8"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697031"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970b9"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697032"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970ba"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697033"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970bb"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697034"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970bc"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697035"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970bd"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697036"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970be"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697037"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970bf"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697038"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c0"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697039"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c1"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569703a"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c2"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569703b"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c3"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569703c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c4"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569703d"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c5"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569703e"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c6"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569703f"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c7"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697040"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c8"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697041"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970c9"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697042"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970ca"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697043"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970cb"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697044"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970cc"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697045"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970cd"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697046"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970ce"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697047"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970cf"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697048"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d0"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697049"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d1"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569704a"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d2"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569704b"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d3"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569704c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d4"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569704d"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d5"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569704e"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d6"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569704f"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d7"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697050"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d8"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697051"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970d9"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697052"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970da"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697053"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970db"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697054"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970dc"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697055"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970dd"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697056"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970de"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697057"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970df"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697058"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970e0"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e45697059"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970e1"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569705a"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970e2"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569705b"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970e3"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569705c"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e7fed64ecd9e456970e4"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a71e421d64ecd9e4569705d"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e4115b57683c7832e0be"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a72e22f5b57683c7832e0b6"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-05T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e4115b57683c7832e0bf"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a72e22f5b57683c7832e0b7"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-05T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e4115b57683c7832e0c0"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a72e22f5b57683c7832e0b8"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-05T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e4115b57683c7832e0c1"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a72e22f5b57683c7832e0b9"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-05T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e4115b57683c7832e0c2"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a72e22f5b57683c7832e0ba"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-05T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e4115b57683c7832e0c3"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a72e22f5b57683c7832e0bb"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-05T07:33:05.890Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e4115b57683c7832e0c4"
+    },
+    "source": 0,
+    "assetRefId": {
+      "$oid": "6a72e22f5b57683c7832e0bc"
+    },
+    "quantity": 1,
+    "isConsumable": false,
+    "isTradable": false,
+    "expiresAt": null,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:02:19.723Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-05T07:33:05.890Z"
+    }
+  }
+]

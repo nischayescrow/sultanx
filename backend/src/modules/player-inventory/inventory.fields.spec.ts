@@ -1,0 +1,92 @@
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import {
+  CAR_ACCESSORY_FIELDS,
+  EQUIP_RES_KEYS,
+  FIELD_BY_CAR_SLOT,
+  FIELD_BY_EQP_RES_KEY,
+  FIELD_BY_OWN_RES_KEY,
+  FIELD_BY_TYPE,
+  INVENTORY_FIELDS,
+  OWN_RES_KEYS,
+} from './inventory.fields';
+
+describe('INVENTORY_FIELDS', () => {
+  const unique = (values: string[]) => new Set(values).size === values.length;
+
+  it('maps each asset type at most once', () => {
+    expect(unique(INVENTORY_FIELDS.map((field) => field.type))).toBe(true);
+    expect(FIELD_BY_TYPE.size).toBe(INVENTORY_FIELDS.length);
+  });
+
+  it('uses distinct inventory fields and response keys', () => {
+    expect(unique(INVENTORY_FIELDS.map((field) => field.own))).toBe(true);
+    expect(unique(OWN_RES_KEYS)).toBe(true);
+    expect(unique(EQUIP_RES_KEYS)).toBe(true);
+    expect(
+      unique(
+        INVENTORY_FIELDS.filter((field) => field.eqp).map(
+          (field) => field.eqp as string,
+        ),
+      ),
+    ).toBe(true);
+  });
+
+  it('gives every category an owned array and response key', () => {
+    for (const field of INVENTORY_FIELDS) {
+      expect(field.own.startsWith('own')).toBe(true);
+      expect(field.resOwn.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('pairs an equipped response key with every equippable field', () => {
+    for (const field of INVENTORY_FIELDS) {
+      expect(Boolean(field.eqp)).toBe(Boolean(field.resEqp));
+    }
+  });
+
+  it('equips car accessories per car rather than globally', () => {
+    for (const field of CAR_ACCESSORY_FIELDS) {
+      expect(field.eqp).toBeUndefined();
+      expect(field.car).toBeDefined();
+    }
+
+    expect(FIELD_BY_CAR_SLOT.size).toBe(CAR_ACCESSORY_FIELDS.length);
+  });
+
+  it('maps player titles to ownTitles / eqpTitle', () => {
+    expect(FIELD_BY_TYPE.get(AssetType.PLAYER_TITLE)?.own).toBe('ownTitles');
+    expect(FIELD_BY_TYPE.get(AssetType.PLAYER_TITLE)?.eqp).toBe('eqpTitle');
+  });
+
+  it('gives badges 3 slots and emotes 5', () => {
+    expect(FIELD_BY_TYPE.get(AssetType.BADGE)?.slots).toEqual([1, 2, 3]);
+    expect(FIELD_BY_TYPE.get(AssetType.EMOTE)?.slots).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('treats decals as the only multi-value car slot', () => {
+    const multi = CAR_ACCESSORY_FIELDS.filter((field) => field.multi);
+    expect(multi.map((field) => field.type)).toEqual([AssetType.DECAL]);
+  });
+
+  it('binds only car skins to a specific car', () => {
+    const bound = INVENTORY_FIELDS.filter((field) => field.carBound);
+    expect(bound.map((field) => field.type)).toEqual([AssetType.CAR_SKIN]);
+  });
+
+  it('does not map removed asset types', () => {
+    expect(Object.values(AssetType)).not.toContain('decal_pack');
+    expect(Object.values(AssetType)).not.toContain('title');
+    expect(FIELD_BY_TYPE.has(AssetType.CURRENCY)).toBe(false);
+    expect(FIELD_BY_TYPE.has(AssetType.XP)).toBe(false);
+  });
+
+  it('resolves fields by request key in both directions', () => {
+    for (const field of INVENTORY_FIELDS) {
+      expect(FIELD_BY_OWN_RES_KEY.get(field.resOwn)).toBe(field);
+
+      if (field.resEqp) {
+        expect(FIELD_BY_EQP_RES_KEY.get(field.resEqp)).toBe(field);
+      }
+    }
+  });
+});

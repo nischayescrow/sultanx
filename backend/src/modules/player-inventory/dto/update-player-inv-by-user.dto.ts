@@ -1,35 +1,39 @@
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, ValidateNested } from 'class-validator';
+import { IsNumber, IsOptional, Min, ValidateNested } from 'class-validator';
+import {
+  EquippedBadgesDto,
+  EquippedPlayerEmotesDto,
+} from './create-player-inventory.dto';
 
-export class EquippedBadgesDto {
-  @IsOptional()
-  @IsNumber()
-  1: number | null;
-
-  @IsOptional()
-  @IsNumber()
-  2: number | null;
-
-  @IsOptional()
-  @IsNumber()
-  3: number | null;
-}
-
+/**
+ * PATCH /inventory/user/update — only global inventory equip slots.
+ * Keys match garage findByUserId response `equipped_*` fields.
+ * Car accessories equip via car-config, not this DTO.
+ */
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
   @IsNumber()
-  equipped_avatarFrame?: number;
-
-  @IsOptional()
-  @IsNumber()
+  @Min(0)
   equipped_character?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
+  equipped_avatar?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  equipped_avatarFrame?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   equipped_nameFrame?: number;
 
   @IsOptional()
   @IsNumber()
+  @Min(0)
   equipped_title?: number;
 
   @IsOptional()
@@ -38,6 +42,22 @@ export class UpdatePlayerInvByUserDto {
   equipped_badges?: EquippedBadgesDto;
 
   @IsOptional()
+  @ValidateNested()
+  @Type(() => EquippedPlayerEmotesDto)
+  equipped_playerEmotes?: EquippedPlayerEmotesDto;
+
+  @IsOptional()
   @IsNumber()
+  @Min(0)
+  equipped_victorySpray?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  equipped_companion?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
   equipped_car?: number;
 }

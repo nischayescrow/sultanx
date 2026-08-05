@@ -24,6 +24,8 @@ import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider.module';
+import { AssetDataModule } from '../assetData/assetData.module';
+import { CarConfigModule } from '../car-config/car-config.module';
 import { SocketModule } from '../socket/socket.module';
 import { AuthModule } from '../auth/auth.module';
 
@@ -47,6 +49,8 @@ import { AuthModule } from '../auth/auth.module';
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => GameDataTrxnModule),
     forwardRef(() => UserAuthProviderModule),
+    forwardRef(() => AssetDataModule),
+    forwardRef(() => CarConfigModule),
     forwardRef(() => SocketModule),
     forwardRef(() => AuthModule),
     RedisModule,

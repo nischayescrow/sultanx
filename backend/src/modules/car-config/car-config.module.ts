@@ -6,6 +6,7 @@ import { CarConfig, CarConfigSchema } from './schema/car-config.schema';
 import { CarConfigRepository } from './repository/car-config.repository';
 import { RedisModule } from '../redis/redis.module';
 import { PlayerInventoryModule } from '../player-inventory/player-inventory.module';
+import { AssetDataModule } from '../assetData/assetData.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { PlayerInventoryModule } from '../player-inventory/player-inventory.modu
     ]),
     forwardRef(() => RedisModule),
     forwardRef(() => PlayerInventoryModule),
+    forwardRef(() => AssetDataModule),
   ],
   controllers: [CarConfigController],
   providers: [CarConfigService, CarConfigRepository],

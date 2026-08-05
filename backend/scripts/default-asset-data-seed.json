@@ -1,0 +1,3361 @@
+[
+  {
+    "_id": {
+      "$oid": "6a059d6fbe4e40eb08e21544"
+    },
+    "assetName": {
+      "en": "Al-Amir",
+      "ar": "الأمير"
+    },
+    "assetType": "player_title",
+    "assetId": 2,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1d6c05eff1a096a7c10"
+    },
+    "assetName": {
+      "en": "Ibn Al-Layl",
+      "ar": "ابن الليل"
+    },
+    "assetType": "player_title",
+    "assetId": 9,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:20:06.135Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:20:06.135Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e257e"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 2",
+      "ar": "إطار الصورة الافتراضي 2"
+    },
+    "assetType": "photo_frame",
+    "assetId": 1,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a42ac05eff1a096a7c61"
+    },
+    "assetName": {
+      "en": "Al-Baqi",
+      "ar": "الباقي"
+    },
+    "assetType": "player_title",
+    "assetId": 11,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:30:02.606Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:30:02.606Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a7a02c073f940fdbe050"
+    },
+    "assetName": {
+      "en": "Wasm Al-Ghaib",
+      "ar": "وسم الغيب"
+    },
+    "assetType": "badge",
+    "assetId": 4,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:44:48.039Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:44:48.039Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05aace2c073f940fdbe17e"
+    },
+    "assetName": {
+      "en": "Wasm Al-Tahaddi",
+      "ar": "وسم التحدي"
+    },
+    "assetType": "badge",
+    "assetId": 7,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:58:22.986Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:58:22.986Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1b9c05eff1a096a7c08"
+    },
+    "assetName": {
+      "en": "Al-Mustaishar",
+      "ar": "المستشار"
+    },
+    "assetType": "player_title",
+    "assetId": 7,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:19:37.912Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:19:37.912Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05ac642c073f940fdbe236"
+    },
+    "assetName": {
+      "en": "Wasm Al-Masira",
+      "ar": "وسم المسيرة"
+    },
+    "assetType": "badge",
+    "assetId": 12,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:05:08.288Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:05:08.288Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2580"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 4",
+      "ar": "إطار الصورة الافتراضي 4"
+    },
+    "assetType": "photo_frame",
+    "assetId": 3,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1a0c05eff1a096a7c00"
+    },
+    "assetName": {
+      "en": "Al-Mutawajid",
+      "ar": "المتواجد"
+    },
+    "assetType": "player_title",
+    "assetId": 5,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:19:12.343Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:19:12.343Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05aaba2c073f940fdbe176"
+    },
+    "assetName": {
+      "en": "Wasm Al-Muhaddi",
+      "ar": "وسم المحدّي"
+    },
+    "assetType": "badge",
+    "assetId": 5,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:58:02.633Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:58:02.633Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05ac6c2c073f940fdbe23a"
+    },
+    "assetName": {
+      "en": "Wasm Al-Sahra",
+      "ar": "وسم الصحراء"
+    },
+    "assetType": "badge",
+    "assetId": 13,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:05:16.966Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:05:16.966Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a059d63be4e40eb08e21540"
+    },
+    "assetName": {
+      "en": "Al-Muqatil",
+      "ar": "المقاتل"
+    },
+    "assetType": "player_title",
+    "assetId": 1,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:01:07.123Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:03:53.938Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a059d7abe4e40eb08e21548"
+    },
+    "assetName": {
+      "en": "Al-Hakim",
+      "ar": "الحكيم"
+    },
+    "assetType": "player_title",
+    "assetId": 3,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:01:30.319Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:12.335Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05aae32c073f940fdbe186"
+    },
+    "assetName": {
+      "en": "Wasm Al-Sayyid",
+      "ar": "وسم السيد"
+    },
+    "assetType": "badge",
+    "assetId": 9,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:58:43.716Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:58:43.716Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05adda2c073f940fdbe2fd"
+    },
+    "assetName": {
+      "en": "Wasm Al-Kasib",
+      "ar": "وسم الكاسب"
+    },
+    "assetType": "badge",
+    "assetId": 15,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:11:22.517Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:11:22.517Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e257d"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 1",
+      "ar": "إطار الصورة الافتراضي 1"
+    },
+    "assetType": "photo_frame",
+    "assetId": 0,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1aec05eff1a096a7c04"
+    },
+    "assetName": {
+      "en": "Al-Mutawahij",
+      "ar": "المتوهج"
+    },
+    "assetType": "player_title",
+    "assetId": 6,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:19:26.396Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:19:26.396Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a1c7c05eff1a096a7c0c"
+    },
+    "assetName": {
+      "en": "Al-Naar",
+      "ar": "النار"
+    },
+    "assetType": "player_title",
+    "assetId": 8,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:19:51.134Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:19:51.134Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a437c05eff1a096a7c65"
+    },
+    "assetName": {
+      "en": "Sahib Al-Ard",
+      "ar": "صاحب الأرض"
+    },
+    "assetType": "player_title",
+    "assetId": 12,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:30:15.989Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:30:15.989Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a96d2c073f940fdbe0e5"
+    },
+    "assetName": {
+      "en": "Ain Al-Abad",
+      "ar": "عين العباد"
+    },
+    "assetType": "player_title",
+    "assetId": 19,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:52:29.965Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:52:29.965Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a451c05eff1a096a7c6d"
+    },
+    "assetName": {
+      "en": "Akhir Al-Abtal",
+      "ar": "أخير الأبطال"
+    },
+    "assetType": "player_title",
+    "assetId": 14,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:30:41.102Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:30:41.102Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a7672c073f940fdbe040"
+    },
+    "assetName": {
+      "en": "Wasm Al-Haris",
+      "ar": "وسم الحارس"
+    },
+    "assetType": "badge",
+    "assetId": 0,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:43:51.665Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:43:51.665Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a7812c073f940fdbe048"
+    },
+    "assetName": {
+      "en": "Wasm Al-Khatir",
+      "ar": "وسم الخاطر"
+    },
+    "assetType": "badge",
+    "assetId": 2,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:44:17.009Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:44:17.009Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a9632c073f940fdbe0e1"
+    },
+    "assetName": {
+      "en": "Ain Al-Hakim",
+      "ar": "عين الحكيم"
+    },
+    "assetType": "player_title",
+    "assetId": 18,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:52:19.671Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:52:19.671Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05ade42c073f940fdbe301"
+    },
+    "assetName": {
+      "en": "Wasm Al-Tajir",
+      "ar": "وسم التاجر"
+    },
+    "assetType": "badge",
+    "assetId": 16,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:11:32.828Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:11:32.828Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e257f"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 3",
+      "ar": "إطار الصورة الافتراضي 3"
+    },
+    "assetType": "photo_frame",
+    "assetId": 2,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2582"
+    },
+    "assetName": {
+      "en": "Default Player Character 1",
+      "ar": "شخصية اللاعب الافتراضية 1"
+    },
+    "assetType": "character",
+    "assetId": 0,
+    "description": {
+      "en": "Default Player Character",
+      "ar": "شخصية اللاعب الافتراضية"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:13.500Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2583"
+    },
+    "assetName": {
+      "en": "Default Player Character 2",
+      "ar": "شخصية اللاعب الافتراضية 2"
+    },
+    "assetType": "character",
+    "assetId": 1,
+    "description": {
+      "en": "Default Player Character",
+      "ar": "شخصية اللاعب الافتراضية"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:13.500Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a445c05eff1a096a7c69"
+    },
+    "assetName": {
+      "en": "Qahir Al-Maydan",
+      "ar": "قاهر الميدان"
+    },
+    "assetType": "player_title",
+    "assetId": 13,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:30:29.221Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:30:29.221Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05ac502c073f940fdbe22e"
+    },
+    "assetName": {
+      "en": "Wasm Al-Faras",
+      "ar": "وسم الفرس"
+    },
+    "assetType": "badge",
+    "assetId": 10,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:04:48.184Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:04:48.184Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a059d48be4e40eb08e2153c"
+    },
+    "assetName": {
+      "en": "Al-Mutaharish",
+      "ar": "المتحرش"
+    },
+    "assetType": "player_title",
+    "assetId": 0,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:03:42.536Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a9582c073f940fdbe0dd"
+    },
+    "assetName": {
+      "en": "Ain Al-Sahra",
+      "ar": "عين الصحراء"
+    },
+    "assetType": "player_title",
+    "assetId": 17,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:52:08.195Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:52:08.195Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05aada2c073f940fdbe182"
+    },
+    "assetName": {
+      "en": "Wasm Al-Quwwa",
+      "ar": "وسم القوة"
+    },
+    "assetType": "badge",
+    "assetId": 8,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:58:34.939Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:58:34.939Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a414c05eff1a096a7c5b"
+    },
+    "assetName": {
+      "en": "Al-Najiy",
+      "ar": "الناجي"
+    },
+    "assetType": "player_title",
+    "assetId": 10,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:29:40.361Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:29:40.361Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05adee2c073f940fdbe305"
+    },
+    "assetName": {
+      "en": "Wasm Al-Tharwa",
+      "ar": "وسم الثروة"
+    },
+    "assetType": "badge",
+    "assetId": 17,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:11:42.259Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:11:42.259Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05aac42c073f940fdbe17a"
+    },
+    "assetName": {
+      "en": "Wasm Al-Fakhr",
+      "ar": "وسم الفخر"
+    },
+    "assetType": "badge",
+    "assetId": 6,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:58:12.120Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:58:12.120Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2581"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 5",
+      "ar": "إطار الصورة الافتراضي 5"
+    },
+    "assetType": "photo_frame",
+    "assetId": 4,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a7752c073f940fdbe044"
+    },
+    "assetName": {
+      "en": "Wasm Al-Thabat",
+      "ar": "وسام الثبات"
+    },
+    "assetType": "badge",
+    "assetId": 1,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:44:05.585Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:44:05.585Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a9392c073f940fdbe0d5"
+    },
+    "assetName": {
+      "en": "Al-Rasid",
+      "ar": "الراصد"
+    },
+    "assetType": "player_title",
+    "assetId": 15,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:51:37.812Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:51:37.812Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05ac762c073f940fdbe23e"
+    },
+    "assetName": {
+      "en": "Wasm Faris Al-Sahra",
+      "ar": "وسم فارس الصحراء"
+    },
+    "assetType": "badge",
+    "assetId": 14,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:05:26.003Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:05:26.003Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a78f2c073f940fdbe04c"
+    },
+    "assetName": {
+      "en": "Wasm Al-Samt",
+      "ar": "وسم الصمت"
+    },
+    "assetType": "badge",
+    "assetId": 3,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:44:31.559Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:44:31.559Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05ac5b2c073f940fdbe232"
+    },
+    "assetName": {
+      "en": "Wasm Al-Raml",
+      "ar": "وسم الرمل"
+    },
+    "assetType": "badge",
+    "assetId": 11,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:04:59.598Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:04:59.598Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05adfb2c073f940fdbe309"
+    },
+    "assetName": {
+      "en": "Wasm Al-Ghani",
+      "ar": "وسم الغني"
+    },
+    "assetType": "badge",
+    "assetId": 18,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:11:55.547Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:11:55.547Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a059d85be4e40eb08e2154c"
+    },
+    "assetName": {
+      "en": "Malik Al-Maydan",
+      "ar": "مالك الميدان"
+    },
+    "assetType": "player_title",
+    "assetId": 4,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:01:41.737Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:22.223Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05a94a2c073f940fdbe0d9"
+    },
+    "assetName": {
+      "en": "Al-Musawwir",
+      "ar": "المصوِّر"
+    },
+    "assetType": "player_title",
+    "assetId": 16,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T10:51:54.686Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:51:54.686Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a05ae052c073f940fdbe30d"
+    },
+    "assetName": {
+      "en": "Wasm Sahib Al-Dirham",
+      "ar": "وسم صاحب الدرهم"
+    },
+    "assetType": "badge",
+    "assetId": 19,
+    "description": {
+      "en": "",
+      "ar": ""
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-14T11:12:05.794Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T11:12:05.794Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f7731f2038ce6f22e2592"
+    },
+    "assetName": {
+      "en": "Bucket full of coins",
+      "ar": "دلو مليء بالعملات"
+    },
+    "assetType": "currency",
+    "assetId": 1,
+    "description": {
+      "en": "Bucket full of coins",
+      "ar": "دلو مليء بالعملات"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-27T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-27T10:03:42.536Z"
+    },
+    "currencyType": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f7731f2038ce6f22e2593"
+    },
+    "assetName": {
+      "en": "Trunk full of coins",
+      "ar": "صندوق كنز مليء بالعملات"
+    },
+    "assetType": "currency",
+    "assetId": 2,
+    "description": {
+      "en": "Trunk full of coins",
+      "ar": "صندوق كنز مليء بالعملات"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-27T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-27T10:03:42.536Z"
+    },
+    "currencyType": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f7731f2038ce6f22e2594"
+    },
+    "assetName": {
+      "en": "Experience points",
+      "ar": "نقاط الخبرة"
+    },
+    "assetType": "xp",
+    "assetId": 0,
+    "description": {
+      "en": "Experience points",
+      "ar": "نقاط الخبرة"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-27T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-27T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a3f7731f2038ce6f22e2595"
+    },
+    "assetName": {
+      "en": "Combo 1",
+      "ar": "كومبو 1"
+    },
+    "assetType": "combo",
+    "assetId": 0,
+    "description": {
+      "en": "Combo 1",
+      "ar": "كومبو 1"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-27T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-27T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a3f7731f2038ce6f22e2591"
+    },
+    "assetName": {
+      "en": "Few Coins",
+      "ar": "عملات قليلة"
+    },
+    "assetType": "currency",
+    "assetId": 0,
+    "description": {
+      "en": "Few Coins",
+      "ar": "عملات قليلة"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-27T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-27T10:03:42.536Z"
+    },
+    "currencyType": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f7731f2038ce6f22e2596"
+    },
+    "assetName": {
+      "en": "Combo 2",
+      "ar": "كومبو 2"
+    },
+    "assetType": "combo",
+    "assetId": 1,
+    "description": {
+      "en": "Combo 2",
+      "ar": "كومبو 2"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-27T10:00:40.574Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-27T10:03:42.536Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a4762aae65b114b9877bd85"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 6",
+      "ar": "إطار الصورة الافتراضي 6"
+    },
+    "assetType": "photo_frame",
+    "assetId": 5,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a4762aae65b114b9877bd86"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 7",
+      "ar": "إطار الصورة الافتراضي 7"
+    },
+    "assetType": "photo_frame",
+    "assetId": 6,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a4762aae65b114b9877bd87"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 8",
+      "ar": "إطار الصورة الافتراضي 8"
+    },
+    "assetType": "photo_frame",
+    "assetId": 7,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a4762aae65b114b9877bd88"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 9",
+      "ar": "إطار الصورة الافتراضي 9"
+    },
+    "assetType": "photo_frame",
+    "assetId": 8,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a4762aae65b114b9877bd89"
+    },
+    "assetName": {
+      "en": "Default Photo Frame 10",
+      "ar": "إطار الصورة الافتراضي 10"
+    },
+    "assetType": "photo_frame",
+    "assetId": 9,
+    "description": {
+      "en": "Default Photo Frame",
+      "ar": "إطار الصورة الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:28.749Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:45.137Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2578"
+    },
+    "assetName": {
+      "en": "Default Name Frame 1",
+      "ar": "إطار الاسم الافتراضي 1"
+    },
+    "assetType": "name_frame",
+    "assetId": 0,
+    "description": {
+      "en": "Default Name Frame 1",
+      "ar": "إطار الاسم الافتراضي 1"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2579"
+    },
+    "assetName": {
+      "en": "Default Name Frame 2",
+      "ar": "إطار الاسم الافتراضي 2"
+    },
+    "assetType": "name_frame",
+    "assetId": 1,
+    "description": {
+      "en": "Default Name Frame 2",
+      "ar": "إطار الاسم الافتراضي 2"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e257a"
+    },
+    "assetName": {
+      "en": "Default Name Frame 3",
+      "ar": "إطار الاسم الافتراضي 3"
+    },
+    "assetType": "name_frame",
+    "assetId": 2,
+    "description": {
+      "en": "Default Name Frame 3",
+      "ar": "إطار الاسم الافتراضي 3"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e257b"
+    },
+    "assetName": {
+      "en": "Default Name Frame 4",
+      "ar": "إطار الاسم الافتراضي 4"
+    },
+    "assetType": "name_frame",
+    "assetId": 3,
+    "description": {
+      "en": "Default Name Frame 4",
+      "ar": "إطار الاسم الافتراضي 4"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e257c"
+    },
+    "assetName": {
+      "en": "Default Name Frame 5",
+      "ar": "إطار الاسم الافتراضي 5"
+    },
+    "assetType": "name_frame",
+    "assetId": 4,
+    "description": {
+      "en": "Default Name Frame",
+      "ar": "إطار الاسم الافتراضي"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a476409e65b114b9877bd8b"
+    },
+    "assetName": {
+      "en": "Default Name Frame 6",
+      "ar": "إطار الاسم الافتراضي 6"
+    },
+    "assetType": "name_frame",
+    "assetId": 5,
+    "description": {
+      "en": "Default Name Frame 6",
+      "ar": "إطار الاسم الافتراضي 6"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a476409e65b114b9877bd8c"
+    },
+    "assetName": {
+      "en": "Default Name Frame 7",
+      "ar": "إطار الاسم الافتراضي 7"
+    },
+    "assetType": "name_frame",
+    "assetId": 6,
+    "description": {
+      "en": "Default Name Frame 7",
+      "ar": "إطار الاسم الافتراضي 7"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a476409e65b114b9877bd8d"
+    },
+    "assetName": {
+      "en": "Default Name Frame 8",
+      "ar": "إطار الاسم الافتراضي 8"
+    },
+    "assetType": "name_frame",
+    "assetId": 7,
+    "description": {
+      "en": "Default Name Frame 8",
+      "ar": "إطار الاسم الافتراضي 8"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a476409e65b114b9877bd8e"
+    },
+    "assetName": {
+      "en": "Default Name Frame 9",
+      "ar": "إطار الاسم الافتراضي 9"
+    },
+    "assetType": "name_frame",
+    "assetId": 8,
+    "description": {
+      "en": "Default Name Frame 9",
+      "ar": "إطار الاسم الافتراضي 9"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a476409e65b114b9877bd8f"
+    },
+    "assetName": {
+      "en": "Default Name Frame 10",
+      "ar": "إطار الاسم الافتراضي 10"
+    },
+    "assetType": "name_frame",
+    "assetId": 9,
+    "description": {
+      "en": "Default Name Frame 10",
+      "ar": "إطار الاسم الافتراضي 10"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda4"
+    },
+    "assetName": {
+      "en": "Car Rim 1",
+      "ar": "جنط سيارة 1"
+    },
+    "assetType": "rim",
+    "assetId": 0,
+    "description": {
+      "en": "Car Rim 1",
+      "ar": "جنط سيارة 1"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda5"
+    },
+    "assetName": {
+      "en": "Car Rim 2",
+      "ar": "جنط سيارة 2"
+    },
+    "assetType": "rim",
+    "assetId": 1,
+    "description": {
+      "en": "Car Rim 2",
+      "ar": "جنط سيارة 2"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda6"
+    },
+    "assetName": {
+      "en": "Car Rim 3",
+      "ar": "جنط سيارة 3"
+    },
+    "assetType": "rim",
+    "assetId": 2,
+    "description": {
+      "en": "Car Rim 3",
+      "ar": "جنط سيارة 3"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda7"
+    },
+    "assetName": {
+      "en": "Car Rim 4",
+      "ar": "جنط سيارة 4"
+    },
+    "assetType": "rim",
+    "assetId": 3,
+    "description": {
+      "en": "Car Rim 4",
+      "ar": "جنط سيارة 4"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda8"
+    },
+    "assetName": {
+      "en": "Car Rim 5",
+      "ar": "جنط سيارة 5"
+    },
+    "assetType": "rim",
+    "assetId": 4,
+    "description": {
+      "en": "Car Rim 5",
+      "ar": "جنط سيارة 5"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bda9"
+    },
+    "assetName": {
+      "en": "Car Rim 6",
+      "ar": "جنط سيارة 6"
+    },
+    "assetType": "rim",
+    "assetId": 5,
+    "description": {
+      "en": "Car Rim 6",
+      "ar": "جنط سيارة 6"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bdaa"
+    },
+    "assetName": {
+      "en": "Car Rim 7",
+      "ar": "جنط سيارة 7"
+    },
+    "assetType": "rim",
+    "assetId": 6,
+    "description": {
+      "en": "Car Rim 7",
+      "ar": "جنط سيارة 7"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bdab"
+    },
+    "assetName": {
+      "en": "Car Rim 8",
+      "ar": "جنط سيارة 8"
+    },
+    "assetType": "rim",
+    "assetId": 7,
+    "description": {
+      "en": "Car Rim 8",
+      "ar": "جنط سيارة 8"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bdac"
+    },
+    "assetName": {
+      "en": "Car Rim 9",
+      "ar": "جنط سيارة 9"
+    },
+    "assetType": "rim",
+    "assetId": 8,
+    "description": {
+      "en": "Car Rim 9",
+      "ar": "جنط سيارة 9"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a477278e65b114b9877bdad"
+    },
+    "assetName": {
+      "en": "Car Rim 10",
+      "ar": "جنط سيارة 10"
+    },
+    "assetType": "rim",
+    "assetId": 9,
+    "description": {
+      "en": "Car Rim 10",
+      "ar": "جنط سيارة 10"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:29:00.971Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:59.342Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2588"
+    },
+    "assetName": {
+      "en": "Barron Outlaw",
+      "ar": "بارون أوتلو"
+    },
+    "assetType": "car_model",
+    "assetId": 1,
+    "description": {
+      "en": "Barron Outlaw",
+      "ar": "بارون أوتلو"
+    },
+    "rarity": "common",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:13.500Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2587"
+    },
+    "assetName": {
+      "en": "Kessler GTS600",
+      "ar": "Kessler GTS600"
+    },
+    "assetType": "car_model",
+    "assetId": 0,
+    "description": {
+      "en": "Kessler GTS600",
+      "ar": "Kessler GTS600"
+    },
+    "rarity": "common",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-07-20T12:49:00.923Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2589"
+    },
+    "assetName": {
+      "en": "Falconer SR8",
+      "ar": "فالكونر SR8"
+    },
+    "assetType": "car_model",
+    "assetId": 2,
+    "description": {
+      "en": "Falconer SR8",
+      "ar": "فالكونر SR8"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:13.500Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e258a"
+    },
+    "assetName": {
+      "en": "Warlord Havoc XT",
+      "ar": "وارلورد هافوك XT"
+    },
+    "assetType": "car_model",
+    "assetId": 3,
+    "description": {
+      "en": "Warlord Havoc XT",
+      "ar": "وارلورد هافوك XT"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-30T08:34:13.500Z"
+    },
+    "__v": 0
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702b"
+    },
+    "assetName": {
+      "en": "Kessler GTS600 Skin 0",
+      "ar": "Kessler GTS600 سكن 0"
+    },
+    "assetType": "car_skin",
+    "assetId": 0,
+    "description": {
+      "en": "Kessler GTS600 Skin 0",
+      "ar": "Kessler GTS600 سكن 0"
+    },
+    "rarity": "common",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702c"
+    },
+    "assetName": {
+      "en": "Kessler GTS600 Skin 1",
+      "ar": "Kessler GTS600 سكن 1"
+    },
+    "assetType": "car_skin",
+    "assetId": 1,
+    "description": {
+      "en": "Kessler GTS600 Skin 1",
+      "ar": "Kessler GTS600 سكن 1"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702d"
+    },
+    "assetName": {
+      "en": "Kessler GTS600 Skin 2",
+      "ar": "Kessler GTS600 سكن 2"
+    },
+    "assetType": "car_skin",
+    "assetId": 2,
+    "description": {
+      "en": "Kessler GTS600 Skin 2",
+      "ar": "Kessler GTS600 سكن 2"
+    },
+    "rarity": "epic",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702e"
+    },
+    "assetName": {
+      "en": "Kessler GTS600 Skin 3",
+      "ar": "Kessler GTS600 سكن 3"
+    },
+    "assetType": "car_skin",
+    "assetId": 3,
+    "description": {
+      "en": "Kessler GTS600 Skin 3",
+      "ar": "Kessler GTS600 سكن 3"
+    },
+    "rarity": "legendary",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702f"
+    },
+    "assetName": {
+      "en": "Barron Outlaw Skin 4",
+      "ar": "بارون أوتلو سكن 4"
+    },
+    "assetType": "car_skin",
+    "assetId": 4,
+    "description": {
+      "en": "Barron Outlaw Skin 4",
+      "ar": "بارون أوتلو سكن 4"
+    },
+    "rarity": "mythic",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697030"
+    },
+    "assetName": {
+      "en": "Barron Outlaw Skin 5",
+      "ar": "بارون أوتلو سكن 5"
+    },
+    "assetType": "car_skin",
+    "assetId": 5,
+    "description": {
+      "en": "Barron Outlaw Skin 5",
+      "ar": "بارون أوتلو سكن 5"
+    },
+    "rarity": "royal",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697031"
+    },
+    "assetName": {
+      "en": "Barron Outlaw Skin 6",
+      "ar": "بارون أوتلو سكن 6"
+    },
+    "assetType": "car_skin",
+    "assetId": 6,
+    "description": {
+      "en": "Barron Outlaw Skin 6",
+      "ar": "بارون أوتلو سكن 6"
+    },
+    "rarity": "common",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697032"
+    },
+    "assetName": {
+      "en": "Barron Outlaw Skin 7",
+      "ar": "بارون أوتلو سكن 7"
+    },
+    "assetType": "car_skin",
+    "assetId": 7,
+    "description": {
+      "en": "Barron Outlaw Skin 7",
+      "ar": "بارون أوتلو سكن 7"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697033"
+    },
+    "assetName": {
+      "en": "Falconer SR8 Skin 8",
+      "ar": "فالكونر SR8 سكن 8"
+    },
+    "assetType": "car_skin",
+    "assetId": 8,
+    "description": {
+      "en": "Falconer SR8 Skin 8",
+      "ar": "فالكونر SR8 سكن 8"
+    },
+    "rarity": "epic",
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697034"
+    },
+    "assetName": {
+      "en": "Falconer SR8 Skin 9",
+      "ar": "فالكونر SR8 سكن 9"
+    },
+    "assetType": "car_skin",
+    "assetId": 9,
+    "description": {
+      "en": "Falconer SR8 Skin 9",
+      "ar": "فالكونر SR8 سكن 9"
+    },
+    "rarity": "legendary",
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697035"
+    },
+    "assetName": {
+      "en": "Falconer SR8 Skin 10",
+      "ar": "فالكونر SR8 سكن 10"
+    },
+    "assetType": "car_skin",
+    "assetId": 10,
+    "description": {
+      "en": "Falconer SR8 Skin 10",
+      "ar": "فالكونر SR8 سكن 10"
+    },
+    "rarity": "mythic",
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697036"
+    },
+    "assetName": {
+      "en": "Falconer SR8 Skin 11",
+      "ar": "فالكونر SR8 سكن 11"
+    },
+    "assetType": "car_skin",
+    "assetId": 11,
+    "description": {
+      "en": "Falconer SR8 Skin 11",
+      "ar": "فالكونر SR8 سكن 11"
+    },
+    "rarity": "royal",
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697037"
+    },
+    "assetName": {
+      "en": "Warlord Havoc XT Skin 12",
+      "ar": "وارلورد هافوك XT سكن 12"
+    },
+    "assetType": "car_skin",
+    "assetId": 12,
+    "description": {
+      "en": "Warlord Havoc XT Skin 12",
+      "ar": "وارلورد هافوك XT سكن 12"
+    },
+    "rarity": "common",
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697038"
+    },
+    "assetName": {
+      "en": "Warlord Havoc XT Skin 13",
+      "ar": "وارلورد هافوك XT سكن 13"
+    },
+    "assetType": "car_skin",
+    "assetId": 13,
+    "description": {
+      "en": "Warlord Havoc XT Skin 13",
+      "ar": "وارلورد هافوك XT سكن 13"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697039"
+    },
+    "assetName": {
+      "en": "Warlord Havoc XT Skin 14",
+      "ar": "وارلورد هافوك XT سكن 14"
+    },
+    "assetType": "car_skin",
+    "assetId": 14,
+    "description": {
+      "en": "Warlord Havoc XT Skin 14",
+      "ar": "وارلورد هافوك XT سكن 14"
+    },
+    "rarity": "epic",
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703a"
+    },
+    "assetName": {
+      "en": "Warlord Havoc XT Skin 15",
+      "ar": "وارلورد هافوك XT سكن 15"
+    },
+    "assetType": "car_skin",
+    "assetId": 15,
+    "description": {
+      "en": "Warlord Havoc XT Skin 15",
+      "ar": "وارلورد هافوك XT سكن 15"
+    },
+    "rarity": "legendary",
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703b"
+    },
+    "assetName": {
+      "en": "Default decal 0",
+      "ar": "ملصق افتراضي 0"
+    },
+    "assetType": "decal",
+    "assetId": 0,
+    "description": {
+      "en": "Default decal 0",
+      "ar": "ملصق افتراضي 0"
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703c"
+    },
+    "assetName": {
+      "en": "Default decal 1",
+      "ar": "ملصق افتراضي 1"
+    },
+    "assetType": "decal",
+    "assetId": 1,
+    "description": {
+      "en": "Default decal 1",
+      "ar": "ملصق افتراضي 1"
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703d"
+    },
+    "assetName": {
+      "en": "Default decal 2",
+      "ar": "ملصق افتراضي 2"
+    },
+    "assetType": "decal",
+    "assetId": 2,
+    "description": {
+      "en": "Default decal 2",
+      "ar": "ملصق افتراضي 2"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703e"
+    },
+    "assetName": {
+      "en": "Default decal 3",
+      "ar": "ملصق افتراضي 3"
+    },
+    "assetType": "decal",
+    "assetId": 3,
+    "description": {
+      "en": "Default decal 3",
+      "ar": "ملصق افتراضي 3"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703f"
+    },
+    "assetName": {
+      "en": "Default decal 4",
+      "ar": "ملصق افتراضي 4"
+    },
+    "assetType": "decal",
+    "assetId": 4,
+    "description": {
+      "en": "Default decal 4",
+      "ar": "ملصق افتراضي 4"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697040"
+    },
+    "assetName": {
+      "en": "Default decal 5",
+      "ar": "ملصق افتراضي 5"
+    },
+    "assetType": "decal",
+    "assetId": 5,
+    "description": {
+      "en": "Default decal 5",
+      "ar": "ملصق افتراضي 5"
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697041"
+    },
+    "assetName": {
+      "en": "Default decal 6",
+      "ar": "ملصق افتراضي 6"
+    },
+    "assetType": "decal",
+    "assetId": 6,
+    "description": {
+      "en": "Default decal 6",
+      "ar": "ملصق افتراضي 6"
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697042"
+    },
+    "assetName": {
+      "en": "Default decal 7",
+      "ar": "ملصق افتراضي 7"
+    },
+    "assetType": "decal",
+    "assetId": 7,
+    "description": {
+      "en": "Default decal 7",
+      "ar": "ملصق افتراضي 7"
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697043"
+    },
+    "assetName": {
+      "en": "Default decal 8",
+      "ar": "ملصق افتراضي 8"
+    },
+    "assetType": "decal",
+    "assetId": 8,
+    "description": {
+      "en": "Default decal 8",
+      "ar": "ملصق افتراضي 8"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697044"
+    },
+    "assetName": {
+      "en": "Default decal 9",
+      "ar": "ملصق افتراضي 9"
+    },
+    "assetType": "decal",
+    "assetId": 9,
+    "description": {
+      "en": "Default decal 9",
+      "ar": "ملصق افتراضي 9"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697045"
+    },
+    "assetName": {
+      "en": "Default photo 0",
+      "ar": "صورة افتراضية 0"
+    },
+    "assetType": "photo",
+    "assetId": 0,
+    "description": {
+      "en": "Default photo 0",
+      "ar": "صورة افتراضية 0"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697046"
+    },
+    "assetName": {
+      "en": "Default photo 1",
+      "ar": "صورة افتراضية 1"
+    },
+    "assetType": "photo",
+    "assetId": 1,
+    "description": {
+      "en": "Default photo 1",
+      "ar": "صورة افتراضية 1"
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697047"
+    },
+    "assetName": {
+      "en": "Default photo 2",
+      "ar": "صورة افتراضية 2"
+    },
+    "assetType": "photo",
+    "assetId": 2,
+    "description": {
+      "en": "Default photo 2",
+      "ar": "صورة افتراضية 2"
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697048"
+    },
+    "assetName": {
+      "en": "Default photo 3",
+      "ar": "صورة افتراضية 3"
+    },
+    "assetType": "photo",
+    "assetId": 3,
+    "description": {
+      "en": "Default photo 3",
+      "ar": "صورة افتراضية 3"
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697049"
+    },
+    "assetName": {
+      "en": "Default photo 4",
+      "ar": "صورة افتراضية 4"
+    },
+    "assetType": "photo",
+    "assetId": 4,
+    "description": {
+      "en": "Default photo 4",
+      "ar": "صورة افتراضية 4"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569704a"
+    },
+    "assetName": {
+      "en": "Default photo 5",
+      "ar": "صورة افتراضية 5"
+    },
+    "assetType": "photo",
+    "assetId": 5,
+    "description": {
+      "en": "Default photo 5",
+      "ar": "صورة افتراضية 5"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569704b"
+    },
+    "assetName": {
+      "en": "Default photo 6",
+      "ar": "صورة افتراضية 6"
+    },
+    "assetType": "photo",
+    "assetId": 6,
+    "description": {
+      "en": "Default photo 6",
+      "ar": "صورة افتراضية 6"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569704c"
+    },
+    "assetName": {
+      "en": "Default photo 7",
+      "ar": "صورة افتراضية 7"
+    },
+    "assetType": "photo",
+    "assetId": 7,
+    "description": {
+      "en": "Default photo 7",
+      "ar": "صورة افتراضية 7"
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569704d"
+    },
+    "assetName": {
+      "en": "Default photo 8",
+      "ar": "صورة افتراضية 8"
+    },
+    "assetType": "photo",
+    "assetId": 8,
+    "description": {
+      "en": "Default photo 8",
+      "ar": "صورة افتراضية 8"
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569704e"
+    },
+    "assetName": {
+      "en": "Default photo 9",
+      "ar": "صورة افتراضية 9"
+    },
+    "assetType": "photo",
+    "assetId": 9,
+    "description": {
+      "en": "Default photo 9",
+      "ar": "صورة افتراضية 9"
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569704f"
+    },
+    "assetName": {
+      "en": "Default photo 10",
+      "ar": "صورة افتراضية 10"
+    },
+    "assetType": "photo",
+    "assetId": 10,
+    "description": {
+      "en": "Default photo 10",
+      "ar": "صورة افتراضية 10"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697050"
+    },
+    "assetName": {
+      "en": "Default photo 11",
+      "ar": "صورة افتراضية 11"
+    },
+    "assetType": "photo",
+    "assetId": 11,
+    "description": {
+      "en": "Default photo 11",
+      "ar": "صورة افتراضية 11"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697051"
+    },
+    "assetName": {
+      "en": "Default photo 12",
+      "ar": "صورة افتراضية 12"
+    },
+    "assetType": "photo",
+    "assetId": 12,
+    "description": {
+      "en": "Default photo 12",
+      "ar": "صورة افتراضية 12"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697052"
+    },
+    "assetName": {
+      "en": "Default photo 13",
+      "ar": "صورة افتراضية 13"
+    },
+    "assetType": "photo",
+    "assetId": 13,
+    "description": {
+      "en": "Default photo 13",
+      "ar": "صورة افتراضية 13"
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697053"
+    },
+    "assetName": {
+      "en": "Default photo 14",
+      "ar": "صورة افتراضية 14"
+    },
+    "assetType": "photo",
+    "assetId": 14,
+    "description": {
+      "en": "Default photo 14",
+      "ar": "صورة افتراضية 14"
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697054"
+    },
+    "assetName": {
+      "en": "Default emote 0",
+      "ar": "تعبير افتراضي 0"
+    },
+    "assetType": "emote",
+    "assetId": 0,
+    "description": {
+      "en": "Default emote 0",
+      "ar": "تعبير افتراضي 0"
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697055"
+    },
+    "assetName": {
+      "en": "Default emote 1",
+      "ar": "تعبير افتراضي 1"
+    },
+    "assetType": "emote",
+    "assetId": 1,
+    "description": {
+      "en": "Default emote 1",
+      "ar": "تعبير افتراضي 1"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697056"
+    },
+    "assetName": {
+      "en": "Default emote 2",
+      "ar": "تعبير افتراضي 2"
+    },
+    "assetType": "emote",
+    "assetId": 2,
+    "description": {
+      "en": "Default emote 2",
+      "ar": "تعبير افتراضي 2"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697057"
+    },
+    "assetName": {
+      "en": "Default emote 3",
+      "ar": "تعبير افتراضي 3"
+    },
+    "assetType": "emote",
+    "assetId": 3,
+    "description": {
+      "en": "Default emote 3",
+      "ar": "تعبير افتراضي 3"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697058"
+    },
+    "assetName": {
+      "en": "Default emote 4",
+      "ar": "تعبير افتراضي 4"
+    },
+    "assetType": "emote",
+    "assetId": 4,
+    "description": {
+      "en": "Default emote 4",
+      "ar": "تعبير افتراضي 4"
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697059"
+    },
+    "assetName": {
+      "en": "Default plate number 0",
+      "ar": "رقم لوحة افتراضي 0"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 0,
+    "description": {
+      "en": "Default plate number 0",
+      "ar": "رقم لوحة افتراضي 0"
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569705a"
+    },
+    "assetName": {
+      "en": "Default plate number 1",
+      "ar": "رقم لوحة افتراضي 1"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 1,
+    "description": {
+      "en": "Default plate number 1",
+      "ar": "رقم لوحة افتراضي 1"
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569705b"
+    },
+    "assetName": {
+      "en": "Default plate number 2",
+      "ar": "رقم لوحة افتراضي 2"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 2,
+    "description": {
+      "en": "Default plate number 2",
+      "ar": "رقم لوحة افتراضي 2"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569705c"
+    },
+    "assetName": {
+      "en": "Default plate number 3",
+      "ar": "رقم لوحة افتراضي 3"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 3,
+    "description": {
+      "en": "Default plate number 3",
+      "ar": "رقم لوحة افتراضي 3"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569705d"
+    },
+    "assetName": {
+      "en": "Default plate number 4",
+      "ar": "رقم لوحة افتراضي 4"
+    },
+    "assetType": "number_plate_number",
+    "assetId": 4,
+    "description": {
+      "en": "Default plate number 4",
+      "ar": "رقم لوحة افتراضي 4"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0b6"
+    },
+    "assetName": {
+      "en": "Default Exhaust FX 0",
+      "ar": "تأثير عادم افتراضي 0"
+    },
+    "assetType": "exhaust_fx",
+    "assetId": 0,
+    "description": {
+      "en": "Default Exhaust FX 0",
+      "ar": "تأثير عادم افتراضي 0"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0b7"
+    },
+    "assetName": {
+      "en": "Default Neon Underglow 0",
+      "ar": "إضاءة سفلية نيون افتراضية 0"
+    },
+    "assetType": "neon_underglow",
+    "assetId": 0,
+    "description": {
+      "en": "Default Neon Underglow 0",
+      "ar": "إضاءة سفلية نيون افتراضية 0"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0b8"
+    },
+    "assetName": {
+      "en": "Default Companion 0",
+      "ar": "رفيق افتراضي 0"
+    },
+    "assetType": "companion",
+    "assetId": 0,
+    "description": {
+      "en": "Default Companion 0",
+      "ar": "رفيق افتراضي 0"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0b9"
+    },
+    "assetName": {
+      "en": "Default Post Match Stamp 0",
+      "ar": "ختم ما بعد المباراة افتراضي 0"
+    },
+    "assetType": "post_match_stamp",
+    "assetId": 0,
+    "description": {
+      "en": "Default Post Match Stamp 0",
+      "ar": "ختم ما بعد المباراة افتراضي 0"
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0ba"
+    },
+    "assetName": {
+      "en": "Default Drift Trail 0",
+      "ar": "أثر انجراف افتراضي 0"
+    },
+    "assetType": "drift_trail",
+    "assetId": 0,
+    "description": {
+      "en": "Default Drift Trail 0",
+      "ar": "أثر انجراف افتراضي 0"
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0bb"
+    },
+    "assetName": {
+      "en": "Default Engine Sound 0",
+      "ar": "صوت محرك افتراضي 0"
+    },
+    "assetType": "engine_sound",
+    "assetId": 0,
+    "description": {
+      "en": "Default Engine Sound 0",
+      "ar": "صوت محرك افتراضي 0"
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a72e22f5b57683c7832e0bc"
+    },
+    "assetName": {
+      "en": "Default Horn Sound 0",
+      "ar": "صوت بوق افتراضي 0"
+    },
+    "assetType": "horn_sound",
+    "assetId": 0,
+    "description": {
+      "en": "Default Horn Sound 0",
+      "ar": "صوت بوق افتراضي 0"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-05-14T10:04:03.294Z"
+    }
+  }
+]
