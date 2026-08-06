@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
@@ -27,6 +29,7 @@ export class FeedbackService {
     private readonly feedbackRepo: FeedbackRepository,
     private readonly feedbackQuestionService: FeedbackQuestionService,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
 

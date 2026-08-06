@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
@@ -28,6 +30,7 @@ import {
 export class MatchHistoryService {
   constructor(
     private readonly matchHistoryRepo: MatchHistoryRepository,
+    @Inject(forwardRef(() => GamemodeService))
     private readonly gameModeService: GamemodeService,
     private readonly redisService: RedisService,
   ) {}

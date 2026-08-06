@@ -179,4 +179,13 @@ export class DeleteAccReqRepository {
 
     return request;
   }
+
+  async deleteByUserId(userId: string): Promise<number> {
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user id!');
+    }
+
+    const result = await this.deleteAccReqModel.deleteMany({ userId });
+    return result.deletedCount ?? 0;
+  }
 }

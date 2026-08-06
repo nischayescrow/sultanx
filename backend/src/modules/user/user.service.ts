@@ -9,11 +9,23 @@ import { throwNotFoundException } from '@/utils/notFoundException';
 import { isObjectIdOrHexString } from 'mongoose';
 import { Language, MongoEntity } from '@/types/common.type';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
+import { CarConfigService } from '../car-config/car-config.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
+import { DeleteAccReqService } from '../delete-acc-req/delete-acc-req.service';
+import { FeedbackService } from '../feedback/feedback.service';
+import { FriendReqService } from '../friend-req/friend-req.service';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import { GameOpenService } from '../game-open/game-open.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
+import { LevelProgressService } from '../level-progress/level-progress.service';
+import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
+import { RankProgressService } from '../rank-progress/rank-progress.service';
+import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RedisService } from '../redis/redis.service';
+import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserRepository } from './repositories/user.repository';
 import {
@@ -36,6 +48,24 @@ export class UserService {
     private readonly rewardProgressService: RewardProgressService,
     @Inject(forwardRef(() => AchievementProgressService))
     private readonly achievementProgressService: AchievementProgressService,
+    @Inject(forwardRef(() => FeedbackService))
+    private readonly feedbackService: FeedbackService,
+    @Inject(forwardRef(() => GameOpenService))
+    private readonly gameOpenService: GameOpenService,
+    @Inject(forwardRef(() => MatchPlayerDataService))
+    private readonly matchPlayerDataService: MatchPlayerDataService,
+    @Inject(forwardRef(() => GameDataTrxnService))
+    private readonly gameDataTrxnService: GameDataTrxnService,
+    @Inject(forwardRef(() => UserAuthProviderService))
+    private readonly userAuthProviderService: UserAuthProviderService,
+    @Inject(forwardRef(() => DeleteAccReqService))
+    private readonly deleteAccReqService: DeleteAccReqService,
+    private readonly friendReqService: FriendReqService,
+    private readonly levelProgressService: LevelProgressService,
+    private readonly rankProgressService: RankProgressService,
+    private readonly recentPlayerService: RecentPlayerService,
+    private readonly playerInventoryService: PlayerInventoryService,
+    private readonly carConfigService: CarConfigService,
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
   ) {}
@@ -179,12 +209,38 @@ export class UserService {
     };
   }
 
+  /**
+   * Immediate hard delete (admin). Mirrors user-backend `deleteUserAllData`:
+   * purge every user-owned collection, then the user document. Nothing left in DB.
+   */
   async deleteById(id: string, currentAdminId?: string) {
     const userId = id.trim();
     this.assertNotSelf(userId, currentAdminId);
     await this.findById(userId);
+
+    // Related data first (some services assert user still exists).
+    await Promise.all([
+      this.achievementProgressService.deleteByUserId(userId),
+      this.feedbackService.deleteByUserId(userId),
+      this.friendReqService.deleteByUserId(userId),
+      this.gameOpenService.deleteByUserId(userId),
+      this.leaderBoardService.deleteByUserId(userId),
+      this.levelProgressService.deleteByUserId(userId),
+      this.matchPlayerDataService.deleteByUserId(userId),
+      this.rankProgressService.deleteByUserId(userId),
+      this.recentPlayerService.deleteByUserId(userId),
+      this.rewardProgressService.deleteByUserId(userId),
+      this.gameDataTrxnService.deleteByUserId(userId),
+      this.playerInventoryService.deleteByUserId(userId),
+      this.carConfigService.deleteByUserId(userId),
+      this.gameSettingService.deleteByUserId(userId),
+      this.userAuthProviderService.deleteByUserId(userId),
+      this.deleteAccReqService.deleteByUserId(userId),
+    ]);
+
     await this.userRepo.deleteById(userId);
     await this.invalidateCaches(userId);
+    await this.redisService.del(`sessions:${userId}`);
 
     return { message: 'User deleted successfully' };
   }

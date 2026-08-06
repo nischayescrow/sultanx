@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
@@ -27,6 +29,7 @@ import {
 export class DeleteAccReqService {
   constructor(
     private readonly deleteAccReqRepo: DeleteAccReqRepository,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
 
@@ -164,6 +167,11 @@ export class DeleteAccReqService {
     await this.deleteAccReqRepo.deleteById(requestId);
 
     return { message: 'Account deletion request deleted successfully' };
+  }
+
+  async deleteByUserId(userId: string): Promise<{ status: boolean }> {
+    await this.deleteAccReqRepo.deleteByUserId(userId.trim());
+    return { status: true };
   }
 
   private async toDocument(

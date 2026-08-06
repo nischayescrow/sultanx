@@ -61,14 +61,18 @@ export class GameSettingService {
     const normalizedUserId = userId.trim();
     const deleted = await this.gameSettingRepo.deleteByUserId(normalizedUserId);
 
-    if (!deleted) {
-      throw new BadRequestException('Game setting not found!');
+    if (deleted) {
+      await this.invalidateCaches(String(deleted._id), normalizedUserId);
+    } else {
+      await Promise.all([
+        this.redisService.del(`gameSettingData:user:${normalizedUserId}`),
+        this.redisService.del(`userLang:user:${normalizedUserId}`),
+      ]);
     }
-
-    await this.invalidateCaches(String(deleted._id), normalizedUserId);
 
     return {
       message: 'Game setting deleted successfully',
+      status: true,
     };
   }
 

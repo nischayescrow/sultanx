@@ -38,6 +38,12 @@ import { GameDataTransactionModule } from './modules/game-data-transaction/game-
 import { StoreModule } from './modules/store/store.module';
 import { ScoreConfigModule } from './modules/score-config/score-config.module';
 import { ChallengeModule } from './modules/challenge/challenge.module';
+import { FriendReqModule } from './modules/friend-req/friend-req.module';
+import { LevelProgressModule } from './modules/level-progress/level-progress.module';
+import { RankProgressModule } from './modules/rank-progress/rank-progress.module';
+import { RecentPlayerModule } from './modules/recent-player/recent-player.module';
+import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
+import { CarConfigModule } from './modules/car-config/car-config.module';
 
 @Module({
   imports: [
@@ -83,6 +89,12 @@ import { ChallengeModule } from './modules/challenge/challenge.module';
     StoreModule,
     ScoreConfigModule,
     ChallengeModule,
+    FriendReqModule,
+    LevelProgressModule,
+    RankProgressModule,
+    RecentPlayerModule,
+    PlayerInventoryModule,
+    CarConfigModule,
     PlayerRankModule,
     MatchHistoryModule,
     MatchPlayerDataModule,

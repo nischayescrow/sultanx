@@ -527,6 +527,7 @@ const Users = () => {
         </div>
       </div>
 
+      {/* Add User Dialog */}
       <MyDialog onClose={closeAddDialog} open={addDialog} headerText="Add User">
         <form
           className="w-lg p-7 bg-white rounded-sm shadow-md"
@@ -694,6 +695,7 @@ const Users = () => {
         </form>
       </MyDialog>
 
+      {/* Edit User Dialog */}
       <MyDialog
         onClose={closeEditDialog}
         open={editDialog.status && editDialog.actionType === "edit"}
@@ -832,13 +834,24 @@ const Users = () => {
         </div>
       </MyDialog>
 
+      {/* Delete User Dialog */}
       <MyDialog
         onClose={closeEditDialog}
         open={editDialog.status && editDialog.actionType === "delete"}
         headerText="Delete User"
       >
         <div className="w-lg p-7">
-          <p className="mb-7 text-lg font-semibold">Are you sure?</p>
+          <p className="mb-4 text-lg font-semibold">Are you sure?</p>
+
+          <p className="font-bold text-red-700">Warning:</p>
+          <p className="text-sm font-semibold text-red-700">
+            Before deleting the user, please make sure to block their account
+            first.
+          </p>
+          <p className="mb-7 text-sm font-semibold text-red-700">
+            This action will delete the user and all of their related data from
+            all the modules!!!.
+          </p>
 
           <div className=" flex gap-7">
             <Button

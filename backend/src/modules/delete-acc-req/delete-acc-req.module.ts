@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UserModule } from '../user/user.module';
 import { DeleteAccReqController } from './delete-acc-req.controller';
@@ -14,7 +14,7 @@ import {
     MongooseModule.forFeature([
       { name: DeleteAccReq.name, schema: DeleteAccReqSchema },
     ]),
-    UserModule,
+    forwardRef(() => UserModule),
   ],
   controllers: [DeleteAccReqController],
   providers: [DeleteAccReqService, DeleteAccReqRepository],

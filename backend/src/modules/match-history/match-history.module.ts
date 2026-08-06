@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { RedisModule } from '../redis/redis.module';
@@ -15,7 +15,7 @@ import {
     MongooseModule.forFeature([
       { name: MatchHistory.name, schema: MatchHistorySchema },
     ]),
-    GamemodeModule,
+    forwardRef(() => GamemodeModule),
     RedisModule,
   ],
   controllers: [MatchHistoryController],

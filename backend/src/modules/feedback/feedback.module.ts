@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { FeedbackService } from './feedback.service';
 import { FeedbackController } from './feedback.controller';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -6,7 +6,6 @@ import { Feedback, FeedbackSchema } from './schemas/feedback.schema';
 import { FeedbackRepository } from './repositories/feedback.repository';
 import { FeedbackQuestionModule } from '../feedback-question/feedback-question.module';
 import { RedisModule } from '../redis/redis.module';
-import { UserService } from '../user/user.service';
 import { UserModule } from '../user/user.module';
 
 @Module({
@@ -16,7 +15,7 @@ import { UserModule } from '../user/user.module';
     ]),
     FeedbackQuestionModule,
     RedisModule,
-    UserModule,
+    forwardRef(() => UserModule),
   ],
   controllers: [FeedbackController],
   providers: [FeedbackService, FeedbackRepository],

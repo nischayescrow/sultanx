@@ -109,6 +109,30 @@ export class RewardProgressService {
     return { message: 'Reward progress deleted successfully' };
   }
 
+  /**
+   * Removes reward progress rows for a user. Safe when none exist
+   * (used by cascade user deletion).
+   */
+  async deleteByUserId(userId: string): Promise<{ status: boolean }> {
+    const normalizedUserId = userId.trim();
+    let progressId: string | undefined;
+
+    try {
+      const existing = await this.rewardProgressRepo.findByUserId(
+        normalizedUserId,
+        { _id: 1 },
+      );
+      progressId = String(existing._id);
+    } catch {
+      // No progress for this user — still clear caches below.
+    }
+
+    await this.rewardProgressRepo.deleteByUserId(normalizedUserId);
+    await this.invalidateCaches(progressId, normalizedUserId);
+
+    return { status: true };
+  }
+
   private async resolveCurrentDay(): Promise<number> {
     try {
       const activeCycle = await this.dailyRewardRepo.getActiveOne();
