@@ -20,6 +20,10 @@ export enum RoomType {
   TRAINING = 3,
 }
 
+export enum UserStateSeasons {
+  ALL = 0,
+}
+
 @Schema({
   collection: 'match-player-data',
   timestamps: true,
@@ -153,5 +157,10 @@ export type MatchPlayerDataDocument = HydratedDocument<MatchPlayerData>;
 export const MatchPlayerDataSchema =
   SchemaFactory.createForClass(MatchPlayerData);
 
-MatchPlayerDataSchema.index({ userId: 1, matchId: 1, settled: 1, createdAt: -1 });
+MatchPlayerDataSchema.index({
+  userId: 1,
+  matchId: 1,
+  settled: 1,
+  createdAt: -1,
+});
 MatchPlayerDataSchema.index({ userId: 1, roomType: 1 });

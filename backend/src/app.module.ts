@@ -44,11 +44,8 @@ import { CarConfigModule } from './modules/car-config/car-config.module';
 import { QueueModule } from './modules/queue/queue.module';
 import { UserAuthProviderModule } from './modules/user-auth-provider/user-auth-provider.module';
 import { StoreModule } from './modules/store/store.module';
-<<<<<<< HEAD
 import { ScoreConfigModule } from './modules/score-config/score-config.module';
-=======
 import { ChallengeModule } from './modules/challenge/challenge.module';
->>>>>>> main
 // FUTURE: re-enable season / mission stack when battle-pass work resumes
 // import { MissionModule } from './modules/mission/mission.module';
 // import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
@@ -112,11 +109,8 @@ import { ChallengeModule } from './modules/challenge/challenge.module';
     AssetDataModule,
     GameDataTrxnModule,
     StoreModule,
-<<<<<<< HEAD
     ScoreConfigModule,
-=======
     ChallengeModule,
->>>>>>> main
     LocalizationModule,
     DeleteAccReqModule,
     QueueModule,

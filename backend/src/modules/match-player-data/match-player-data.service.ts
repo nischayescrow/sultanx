@@ -13,6 +13,7 @@ import {
   MatchPlayerData,
   MatchPlayerDataDocument,
   RoomType,
+  UserStateSeasons,
 } from './schemas/match-players-data.schema';
 import {
   CreateMatchPlayerDataDto,
@@ -26,6 +27,7 @@ import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
   MatchDataPayloadType,
   UserMatchHistoryDocs,
+  UserMatchStatsResponse,
 } from './types/match-player-data.types';
 import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
@@ -46,7 +48,7 @@ import {
 import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
-const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay', 'Training']);
+const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -433,6 +435,12 @@ export class MatchPlayerDataService {
         throw new NotFoundException('User do not found!');
       }
 
+      if (findUser.data.live_status === UserLiveStatus.IN_GAME) {
+        await this.userService.updateById(userId, {
+          liveStatus: UserLiveStatus.ONLINE,
+        });
+      }
+
       const matchId = String(findMatch._id);
 
       // Prefer latest unsettled attempt (FreeToPlay multi-round); else latest row
@@ -460,7 +468,7 @@ export class MatchPlayerDataService {
         return {
           status: true,
           already_settled: true,
-          match_player_data_id: String(playerRow._id),
+          // match_player_data_id: String(playerRow._id),
         };
       }
 
@@ -490,8 +498,14 @@ export class MatchPlayerDataService {
 
       payload = removeUndefined(payload);
       // Never trust client settled flags in payload
-      delete (payload as { settled?: boolean }).settled;
-      delete (payload as { settledAt?: Date }).settledAt;
+      if (Object.hasOwn(payload, 'settled')) {
+        delete (payload as { settled?: boolean }).settled;
+      }
+
+      // Never trust client settledAt flags in payload
+      if (Object.hasOwn(payload, 'settledAt')) {
+        delete (payload as { settledAt?: Date }).settledAt;
+      }
 
       const claimed = await this.matchPlayerDataRepo.claimSettle(
         String(playerRow._id),
@@ -502,14 +516,13 @@ export class MatchPlayerDataService {
         return {
           status: true,
           already_settled: true,
-          match_player_data_id: String(playerRow._id),
+          // match_player_data_id: String(playerRow._id),
         };
       }
 
       // Side-effects only for the request that won claim
-      const achievementsResult = await this.achmProgressService.updateAchievement(
-        claimed,
-      );
+      const achievementsResult =
+        await this.achmProgressService.updateAchievement(claimed);
 
       if (
         (payload.xp && payload.xp > 0) ||
@@ -517,14 +530,12 @@ export class MatchPlayerDataService {
         (payload.driftScore && payload.driftScore > 0)
       ) {
         const userPayload: UpdateUserDto = {
-          totalXp: payload.xp
-            ? (findUser.data.totalXp as number) + payload.xp
-            : undefined,
+          totalXp: payload.xp ? findUser.data.totalXp + payload.xp : undefined,
           totalCoins: payload.coins
-            ? (findUser.data.totalCoins as number) + payload.coins
+            ? findUser.data.totalCoins + payload.coins
             : undefined,
           totalDriftScore: payload.driftScore
-            ? (findUser.data.totalDriftScore as number) + payload.driftScore
+            ? findUser.data.totalDriftScore + payload.driftScore
             : undefined,
           liveStatus: UserLiveStatus.ONLINE,
         };
@@ -539,10 +550,6 @@ export class MatchPlayerDataService {
               })
             : Promise.resolve(),
         ]);
-      } else {
-        await this.userService.updateById(userId, {
-          liveStatus: UserLiveStatus.ONLINE,
-        });
       }
 
       const players = await this.matchPlayerDataRepo.findByMatchId(matchId);
@@ -564,9 +571,7 @@ export class MatchPlayerDataService {
 
       await Promise.all([
         this.redisService.del(`matchPlayersData:${String(playerRow._id)}`),
-        this.redisService.del(
-          `matchPlayersData:match:${matchId}:${userId}`,
-        ),
+        this.redisService.del(`matchPlayersData:match:${matchId}:${userId}`),
         this.redisService.del(`matchScoreBoardData:match:${matchId}`),
       ]);
 
@@ -667,6 +672,8 @@ export class MatchPlayerDataService {
         throw new NotFoundException('User or config do not found!');
       }
 
+      console.log('config: ', config);
+
       const outcome: MatchOutcome | undefined =
         dto.position !== undefined
           ? dto.position === 1
@@ -690,12 +697,55 @@ export class MatchPlayerDataService {
 
       return {
         ...scored,
-        level: user.data.level as number,
-        current_xp: user.data.totalXp as number,
-        level_target: user.data.level_target as number,
-        currentBase_XP: user.data.currentBase_XP as number,
-        xpFillImage_Percentage: user.data.xpFillImage_Percentage as number,
+        level: user.data.level,
+        current_xp: user.data.totalXp,
+        level_target: user.data.level_target,
+        currentBase_XP: user.data.currentBase_XP,
+        xpFillImage_Percentage: user.data.xpFillImage_Percentage,
       };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getUserMatchStats(
+    userId: string,
+    gameMode: string,
+    season: UserStateSeasons,
+  ): Promise<UserMatchStatsResponse> {
+    try {
+      let response: UserMatchStatsResponse = {
+        totalMatches: 0,
+        totalWins: 0,
+        winRate: 0,
+        placeDistribution: {},
+      };
+
+      const findMatchStats = await this.matchPlayerDataRepo.findUserMatchStats(
+        userId,
+        gameMode,
+      );
+
+      if (!findMatchStats || findMatchStats.length <= 0) {
+        return response;
+      }
+
+      response.totalMatches = findMatchStats.length;
+      response.totalWins = findMatchStats.filter(
+        (stat) => stat.position === 1,
+      ).length;
+      response.winRate =
+        Math.round((response.totalWins / response.totalMatches) * 10000) / 100;
+
+      if (findMatchStats) {
+        findMatchStats.forEach((stat) => {
+          response.placeDistribution[stat.position] =
+            (response.placeDistribution[stat.position] || 0) + 1;
+        });
+      }
+
+      return response;
     } catch (error) {
       console.log(error);
       throw error;

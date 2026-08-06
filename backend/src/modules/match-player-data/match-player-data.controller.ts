@@ -12,6 +12,7 @@ import {
   Req,
   UnauthorizedException,
   BadRequestException,
+  ParseEnumPipe,
 } from '@nestjs/common';
 import {
   CreateMatchPlayerDataDto,
@@ -20,7 +21,10 @@ import {
 import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { FastifyRequest } from 'fastify';
-import { RoomType } from './schemas/match-players-data.schema';
+import {
+  RoomType,
+  UserStateSeasons,
+} from './schemas/match-players-data.schema';
 import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('match-player-data')
@@ -116,5 +120,24 @@ export class MatchPlayerDataController {
   @HttpCode(HttpStatus.OK)
   seedData() {
     return this.matchPlayerDataService.seedPlayerData();
+  }
+
+  @Get('user-stats')
+  @HttpCode(HttpStatus.OK)
+  getUserMatchStats(
+    @Req() req: FastifyRequest,
+    @Query('game_mode') game_mode: string,
+    @Query('season', new ParseEnumPipe(UserStateSeasons))
+    season: UserStateSeasons,
+  ) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.matchPlayerDataService.getUserMatchStats(
+      req.user,
+      game_mode,
+      season,
+    );
   }
 }

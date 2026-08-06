@@ -43,3 +43,10 @@ export interface MatchDataPayloadType {
   settled?: boolean;
   settledAt?: Date | null;
 }
+
+export interface UserMatchStatsResponse {
+  totalMatches: number;
+  totalWins: number;
+  winRate: number;
+  placeDistribution: Record<number, number>;
+}

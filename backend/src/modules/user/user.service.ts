@@ -332,7 +332,10 @@ export class UserService {
         Boolean(ref),
       );
 
-      const catalog = await this.assetDataService.fetchAssets(catalogRefs, lang);
+      const catalog = await this.assetDataService.fetchAssets(
+        catalogRefs,
+        lang,
+      );
 
       const assetName = (assetType: AssetType, assetId: number) =>
         catalog.get(assetRefKey(assetType, assetId))?.assetName ?? '';

@@ -341,4 +341,36 @@ export class MatchPlayerDataRepository {
       userId: new Types.ObjectId(userId),
     });
   }
+
+  async findUserMatchStats(
+    userId: string,
+    gameMode: string,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
+    return this.matchPlayerDataModel.aggregate([
+      {
+        $match: {
+          userId: new Types.ObjectId(userId),
+        },
+      },
+      {
+        $lookup: {
+          from: 'match-history',
+          localField: 'matchId',
+          foreignField: '_id',
+          as: 'mt',
+        },
+      },
+      {
+        $unwind: '$mt',
+      },
+      { $match: { 'mt.gameMode': new Types.ObjectId(gameMode) } },
+      {
+        $project: {
+          _id: 1,
+          matchId: '$mt._id',
+          position: 1,
+        },
+      },
+    ]);
+  }
 }
