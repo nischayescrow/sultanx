@@ -1,15 +1,11 @@
-import { PlayerAssetDto } from '@/modules/player-inventory/dto/create-player-inventory.dto';
 import { PartialType, PickType } from '@nestjs/mapped-types';
-import { Type } from 'class-transformer';
 import {
-  IsBoolean,
-  IsDate,
+  IsArray,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   Min,
-  ValidateNested,
 } from 'class-validator';
 
 export class CreateCarConfigDto {
@@ -23,19 +19,62 @@ export class CreateCarConfigDto {
   assetId: number;
 
   @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  @Min(0, { each: true })
   eqpDecals?: number[];
 
   @IsOptional()
+  @IsNumber()
+  @Min(0)
   eqpRims?: number;
 
   @IsOptional()
+  @IsNumber()
+  @Min(0)
   eqpCarSkins?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpExhaustFx?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpUnderglow?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpPlateNumber?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpDriftTail?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpEngineSound?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpHornSound?: number;
 }
 
 export class UpdateCarConfigDto extends PartialType(CreateCarConfigDto) {}
 
 export class UpdateUserCarConfigDto extends PickType(CreateCarConfigDto, [
-  'eqpRims',
   'eqpDecals',
+  'eqpRims',
   'eqpCarSkins',
+  'eqpExhaustFx',
+  'eqpUnderglow',
+  'eqpPlateNumber',
+  'eqpDriftTail',
+  'eqpEngineSound',
+  'eqpHornSound',
 ] as const) {}

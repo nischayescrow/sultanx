@@ -16,6 +16,7 @@ import {
   UpdateUserAuthProviderDto,
 } from './dto/user-auth-provider.dto';
 import { AuthType } from './schemas/user-auth-provider.schema';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('user-auth-provider')
 export class UserAuthProviderController {
@@ -25,14 +26,14 @@ export class UserAuthProviderController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.userAuthProviderService.findById(id.trim());
+  findById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.userAuthProviderService.findById(id);
   }
 
   @Get('userAll/:id')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Param('id') id: string) {
-    return this.userAuthProviderService.findByUserId(id.trim());
+  findByUserId(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.userAuthProviderService.findByUserId(id);
   }
 
   @Get('lookup')
@@ -56,7 +57,7 @@ export class UserAuthProviderController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateUserAuthProviderDto: UpdateUserAuthProviderDto,
   ) {
     return this.userAuthProviderService.updateById(
@@ -67,13 +68,13 @@ export class UserAuthProviderController {
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.userAuthProviderService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.userAuthProviderService.deleteById(id);
   }
 
   @Delete('deleteByUser/:id')
   @HttpCode(HttpStatus.OK)
-  deleteByUserId(@Param('id') id: string) {
-    return this.userAuthProviderService.deleteByUserId(id.trim());
+  deleteByUserId(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.userAuthProviderService.deleteByUserId(id);
   }
 }

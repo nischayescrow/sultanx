@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { GameDataService } from './gameData.service';
 import { CreateGameDataDto, UpdateGameDataDto } from './dto/gameData.dto';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('game-data')
 export class GameDataController {
@@ -20,12 +21,12 @@ export class GameDataController {
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Query('includeComboItems') includeComboItems?: string,
   ) {
     const withCombo =
       includeComboItems === 'true' || includeComboItems === '1';
-    return this.gameDataService.findById(id.trim(), undefined, withCombo);
+    return this.gameDataService.findById(id, undefined, withCombo);
   }
 
   @Get('findall')
@@ -53,15 +54,15 @@ export class GameDataController {
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
-    @Param('id') id: string,
+    @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateGameDataDto: UpdateGameDataDto,
   ) {
-    return this.gameDataService.updateById(id.trim(), updateGameDataDto);
+    return this.gameDataService.updateById(id, updateGameDataDto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id') id: string) {
-    return this.gameDataService.deleteById(id.trim());
+  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.gameDataService.deleteById(id);
   }
 }

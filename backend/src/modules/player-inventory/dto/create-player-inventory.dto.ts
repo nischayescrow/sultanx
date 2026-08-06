@@ -1,54 +1,54 @@
 import { PartialType } from '@nestjs/mapped-types';
 import {
-  IsEnum,
+  IsBoolean,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import {
-  AssetMetaData,
-  AssetType,
-} from '@/modules/assetData/schemas/assetData.schema';
-import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
 
 export class PlayerAssetDto {
   @IsNotEmpty()
-  @IsEnum(AssetType)
-  assetType: AssetType;
-
-  @IsNotEmpty()
   @IsNumber()
+  @Min(0)
   assetId: number;
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => CreateLocalizedTextDto)
-  assetName?: CreateLocalizedTextDto;
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => AssetMetaData)
-  assetMetaData?: AssetMetaData;
+  @IsBoolean()
+  isNew?: boolean;
 }
 
+/** Admin/create path: badge slots store assetIds. */
 export class EquippedBadgesDto {
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  1?: PlayerAssetDto | null;
+  @IsNumber()
+  @Min(0)
+  1?: number | null;
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  2?: PlayerAssetDto | null;
+  @IsNumber()
+  @Min(0)
+  2?: number | null;
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  3?: PlayerAssetDto | null;
+  @IsNumber()
+  @Min(0)
+  3?: number | null;
+}
+
+export class EquippedPlayerEmotesDto extends EquippedBadgesDto {
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  4?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  5?: number | null;
 }
 
 export class CreatePlayerInventoryDto {
@@ -56,20 +56,12 @@ export class CreatePlayerInventoryDto {
   @IsMongoId()
   userId: string;
 
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpAvatarFrame?: PlayerAssetDto;
+  // Global equip: assetId pointer into the matching own* list
 
   @IsOptional()
-  @ValidateNested({ each: true })
-  @Type(() => PlayerAssetDto)
-  ownAvatarFrames?: PlayerAssetDto[];
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpCharacter?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpCharacter?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -77,9 +69,29 @@ export class CreatePlayerInventoryDto {
   ownCharacters?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
+  @IsNumber()
+  @Min(0)
+  eqpAvatar?: number | null;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  eqpNameFrame?: PlayerAssetDto;
+  ownAvatars?: PlayerAssetDto[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpAvatarFrame?: number | null;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownAvatarFrames?: PlayerAssetDto[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpNameFrame?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -87,9 +99,9 @@ export class CreatePlayerInventoryDto {
   ownNameFrames?: PlayerAssetDto[];
 
   @IsOptional()
-  @ValidateNested()
-  @Type(() => PlayerAssetDto)
-  eqpTitle?: PlayerAssetDto;
+  @IsNumber()
+  @Min(0)
+  eqpTitle?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -108,18 +120,49 @@ export class CreatePlayerInventoryDto {
 
   @IsOptional()
   @ValidateNested()
+  @Type(() => EquippedPlayerEmotesDto)
+  eqpPlayerEmotes?: EquippedPlayerEmotesDto;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  eqpCar?: PlayerAssetDto;
+  ownPlayerEmotes?: PlayerAssetDto[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpVictorySpray?: number | null;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownVictorySprays?: PlayerAssetDto[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpCompanion?: number | null;
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownCompanions?: PlayerAssetDto[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpCar?: number | null;
 
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
   ownCars?: PlayerAssetDto[];
 
+  //Car accessories
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  ownDecals?: PlayerAssetDto[];
+  ownCarSkins?: PlayerAssetDto[];
 
   @IsOptional()
   @ValidateNested({ each: true })
@@ -129,7 +172,37 @@ export class CreatePlayerInventoryDto {
   @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
-  ownCarSkins?: PlayerAssetDto[];
+  ownDecals?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownExhaustFx?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownUnderglows?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownPlateNumbers?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownDriftTails?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownEngineSounds?: PlayerAssetDto[];
+
+  @IsOptional()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerAssetDto)
+  ownHornSounds?: PlayerAssetDto[];
 }
 
 export class UpdatePlayerInventoryDto extends PartialType(

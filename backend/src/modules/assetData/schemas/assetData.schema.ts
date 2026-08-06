@@ -1,47 +1,43 @@
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { HydratedDocument } from 'mongoose';
 
 export enum AssetType {
   // player identity
-  'CHARACTER' = 'character',
-  'NAME_CARD' = 'name_card',
-  'NAME_FRAME' = 'name_frame',
-  'PHOTO' = 'photo',
-  'PHOTO_FRAME' = 'photo_frame',
-  'PLAYER_TITLE' = 'player_title',
-  'AURA' = 'aura',
-  'BADGE' = 'badge',
+  CHARACTER = 'character',
+  NAME_CARD = 'name_card',
+  NAME_FRAME = 'name_frame',
+  PHOTO = 'photo',
+  PHOTO_FRAME = 'photo_frame',
+  PLAYER_TITLE = 'player_title',
+  AURA = 'aura',
+  BADGE = 'badge',
 
   //Car accesories
-  'EXHAUST_FX' = 'exhaust_fx',
-  'NEON_UNDERGLOW' = 'neon_underglow',
-  'NUMBER_PLATE_DECORATION' = 'number_plate_decoration',
-  'NUMBER_PLATE_NUMBER' = 'number_plate_number',
-  'CAR_MODEL' = 'car_model',
-  'CAR_SKIN' = 'car_skin',
-  'DECAL' = 'decal',
-  'DECAL_PACK' = 'decal_pack',
-  'RIM' = 'rim',
-  'DRIFT_TRAIL' = 'drift_trail',
-  'ENGINE_SOUND_PACK' = 'engine_sound_pack',
-  'HORN_SOUND' = 'horn_sound',
-  'TIRE_SMOKE' = 'tire_smoke',
+  EXHAUST_FX = 'exhaust_fx',
+  NEON_UNDERGLOW = 'neon_underglow',
+  NUMBER_PLATE_NUMBER = 'number_plate_number',
+  CAR_MODEL = 'car_model',
+  CAR_SKIN = 'car_skin',
+  DECAL = 'decal',
+  RIM = 'rim',
+  DRIFT_TRAIL = 'drift_trail',
+  ENGINE_SOUND = 'engine_sound',
+  HORN_SOUND = 'horn_sound',
 
   //other assets
-  'EMOTE_2D' = 'emote_2d',
-  'POST_MATCH_STAMP' = 'post_match_stamp',
-  'COMPANION' = 'companion',
-  'STICKER_PACK' = 'sticker_pack',
+  EMOTE = 'emote',
+  POST_MATCH_STAMP = 'post_match_stamp',
+  COMPANION = 'companion',
 
-  //Combo reward
-  'COMBO' = 'combo',
+  //Combo
+  COMBO = 'combo',
 
   //Currency
-  'CURRENCY' = 'currency',
+  CURRENCY = 'currency',
 
   //XP
-  'XP' = 'xp',
+  XP = 'xp',
 }
 
 export enum CurrencyType {
@@ -60,19 +56,9 @@ export enum AssetRarity {
 
 @Schema({ _id: false })
 export class AssetMetaData {
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    default: undefined,
-  })
-  carRefId?: Types.ObjectId;
-
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'AssetData',
-    default: undefined,
-  })
-  carAssetRefId?: Types.ObjectId;
+  /** Parent car_model assetId for car-bound cosmetics; equip checks need no join. */
+  @Prop({ type: Number, default: undefined })
+  parentAssetId?: number;
 }
 
 @Schema({

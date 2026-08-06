@@ -1,10 +1,7 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
-import {
-  CreatePlayerInventoryDto,
-  UpdatePlayerInventoryDto,
-} from '../dto/create-player-inventory.dto';
+import { Model, UpdateQuery } from 'mongoose';
+import { CreatePlayerInventoryDto } from '../dto/create-player-inventory.dto';
 import {
   PlayerInventory,
   PlayerInventoryDocument,
@@ -86,7 +83,7 @@ export class PlayerInventoryRepository {
 
   async update(
     id: string,
-    data: UpdatePlayerInventoryDto,
+    data: UpdateQuery<PlayerInventoryDocument>,
   ): Promise<PlayerInventoryDocument | null> {
     const updated = await this.playerInventoryModel.findByIdAndUpdate(
       id,
@@ -104,19 +101,6 @@ export class PlayerInventoryRepository {
     }
 
     return updated;
-  }
-
-  async delete(id: string): Promise<PlayerInventoryDocument | null> {
-    const deleted = await this.playerInventoryModel.findByIdAndDelete(id);
-
-    if (!deleted) {
-      console.log('Error occured while deleting Player inventory!', id);
-      throw new NotFoundException(
-        'Error occured while deleting Player inventory!',
-      );
-    }
-
-    return deleted;
   }
 
   async deleteByUserId(userId: string) {

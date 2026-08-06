@@ -1,0 +1,121 @@
+[
+  {
+    "_id": { "$oid": "6a3f7b11a101020304050601" },
+    "assetName": {
+      "en": "Default Exhaust FX 0",
+      "ar": "تأثير عادم افتراضي 0"
+    },
+    "assetType": "exhaust_fx",
+    "assetId": 0,
+    "description": {
+      "en": "Default Exhaust FX 0",
+      "ar": "تأثير عادم افتراضي 0"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": { "$date": "2026-08-05T10:01:19.488Z" },
+    "updatedAt": { "$date": "2026-05-14T10:04:03.294Z" }
+  },
+  {
+    "_id": { "$oid": "6a3f7b11a101020304050602" },
+    "assetName": {
+      "en": "Default Neon Underglow 0",
+      "ar": "إضاءة سفلية نيون افتراضية 0"
+    },
+    "assetType": "neon_underglow",
+    "assetId": 0,
+    "description": {
+      "en": "Default Neon Underglow 0",
+      "ar": "إضاءة سفلية نيون افتراضية 0"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": { "$date": "2026-08-05T10:01:19.488Z" },
+    "updatedAt": { "$date": "2026-05-14T10:04:03.294Z" }
+  },
+  {
+    "_id": { "$oid": "6a3f7b11a101020304050603" },
+    "assetName": {
+      "en": "Default Companion 0",
+      "ar": "رفيق افتراضي 0"
+    },
+    "assetType": "companion",
+    "assetId": 0,
+    "description": {
+      "en": "Default Companion 0",
+      "ar": "رفيق افتراضي 0"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": { "$date": "2026-08-05T10:01:19.488Z" },
+    "updatedAt": { "$date": "2026-05-14T10:04:03.294Z" }
+  },
+  {
+    "_id": { "$oid": "6a3f7b11a101020304050604" },
+    "assetName": {
+      "en": "Default Post Match Stamp 0",
+      "ar": "ختم ما بعد المباراة افتراضي 0"
+    },
+    "assetType": "post_match_stamp",
+    "assetId": 0,
+    "description": {
+      "en": "Default Post Match Stamp 0",
+      "ar": "ختم ما بعد المباراة افتراضي 0"
+    },
+    "rarity": "legendary",
+    "isActive": true,
+    "createdAt": { "$date": "2026-08-05T10:01:19.488Z" },
+    "updatedAt": { "$date": "2026-05-14T10:04:03.294Z" }
+  },
+  {
+    "_id": { "$oid": "6a3f7b11a101020304050605" },
+    "assetName": {
+      "en": "Default Drift Trail 0",
+      "ar": "أثر انجراف افتراضي 0"
+    },
+    "assetType": "drift_trail",
+    "assetId": 0,
+    "description": {
+      "en": "Default Drift Trail 0",
+      "ar": "أثر انجراف افتراضي 0"
+    },
+    "rarity": "mythic",
+    "isActive": true,
+    "createdAt": { "$date": "2026-08-05T10:01:19.488Z" },
+    "updatedAt": { "$date": "2026-05-14T10:04:03.294Z" }
+  },
+  {
+    "_id": { "$oid": "6a3f7b11a101020304050606" },
+    "assetName": {
+      "en": "Default Engine Sound 0",
+      "ar": "صوت محرك افتراضي 0"
+    },
+    "assetType": "engine_sound",
+    "assetId": 0,
+    "description": {
+      "en": "Default Engine Sound 0",
+      "ar": "صوت محرك افتراضي 0"
+    },
+    "rarity": "royal",
+    "isActive": true,
+    "createdAt": { "$date": "2026-08-05T10:01:19.488Z" },
+    "updatedAt": { "$date": "2026-05-14T10:04:03.294Z" }
+  },
+  {
+    "_id": { "$oid": "6a3f7b11a101020304050607" },
+    "assetName": {
+      "en": "Default Horn Sound 0",
+      "ar": "صوت بوق افتراضي 0"
+    },
+    "assetType": "horn_sound",
+    "assetId": 0,
+    "description": {
+      "en": "Default Horn Sound 0",
+      "ar": "صوت بوق افتراضي 0"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": { "$date": "2026-08-05T10:01:19.488Z" },
+    "updatedAt": { "$date": "2026-05-14T10:04:03.294Z" }
+  }
+]

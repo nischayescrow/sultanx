@@ -552,7 +552,7 @@ export class FriendReqService {
 
       const [senderInventory, connectedReceivers, friendRequest] =
         await Promise.all([
-          this.playerInvService.findByUserIdFullDoc(String(sender._id)),
+          this.playerInvService.findByUserIdMongoDoc(String(sender._id)),
           this.redisService.getConnectedUserIds([payload.receiver_id]),
           this.friendReqRepo.create({
             senderId: String(client.data.user),
@@ -570,9 +570,8 @@ export class FriendReqService {
                 id: String(sender._id),
                 first_name: sender.firstName,
                 last_name: sender.lastName,
-                equipped_avatarFrame:
-                  senderInventory.eqpAvatarFrame?.assetId ?? 0,
-                equipped_nameFrame: senderInventory.eqpNameFrame?.assetId ?? 0,
+                equipped_avatarFrame: senderInventory.eqpAvatarFrame ?? 0,
+                equipped_nameFrame: senderInventory.eqpNameFrame ?? 0,
                 rank_text: sender.rankText,
                 rank_id: sender.rank,
                 level: sender.level,

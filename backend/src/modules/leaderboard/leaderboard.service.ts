@@ -18,6 +18,7 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { FindByIdFullUserType } from '../user/types/user.type';
 
 @Injectable()
 export class LeaderboardService {
@@ -235,7 +236,7 @@ export class LeaderboardService {
       if (leaderBoard && leaderBoard.data.length > 0) {
         const result: (Partial<LeaderBaordResDoc> | null)[] = await Promise.all(
           leaderBoard.data.map(async (doc, inx: number) => {
-            let findUser;
+            let findUser: FindByIdFullUserType | null = null;
             try {
               findUser = await this.userService.findByIdFullDoc(
                 String(doc.userId),

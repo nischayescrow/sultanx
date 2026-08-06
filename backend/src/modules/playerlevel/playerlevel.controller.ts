@@ -1,18 +1,14 @@
 import {
   Controller,
   Get,
-  Post,
-  Body,
-  Patch,
   Param,
-  Delete,
-  Query,
   HttpCode,
   HttpStatus,
   Req,
 } from '@nestjs/common';
 import { PlayerlevelService } from './playerlevel.service';
 import type { FastifyRequest } from 'fastify';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('playerlevel')
 export class PlayerlevelController {
@@ -26,7 +22,7 @@ export class PlayerlevelController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findOneLevel(@Param('id') id: string) {
+  findOneLevel(@Param('id', ParseMongoIdPipe) id: string) {
     return this.playerlevelService.findById(id);
   }
 }

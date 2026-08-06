@@ -7,7 +7,6 @@ import {
 import { StoreRepository } from './repositories/store.repository';
 import { RedisService } from '../redis/redis.service';
 import { GameDataService } from '../gameData/gameData.service';
-import { AssetDataService } from '../assetData/assetData.service';
 import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { Store } from './schemas/store.schema';
@@ -22,7 +21,6 @@ export class StoreService {
   constructor(
     private readonly storeRepo: StoreRepository,
     private readonly gameDataService: GameDataService,
-    private readonly assetDataService: AssetDataService,
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,

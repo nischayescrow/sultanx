@@ -48,7 +48,11 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
+import { AssetDataService, assetRefKey } from '../assetData/assetData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { CarConfigService } from '../car-config/car-config.service';
 import { SocketService } from '../socket/socket.service';
+import { AuthService } from '../auth/auth.service';
 
 @Injectable()
 export class UserService {
@@ -88,10 +92,16 @@ export class UserService {
     private readonly gameDataTrxnService: GameDataTrxnService,
     @Inject(forwardRef(() => UserAuthProviderService))
     private readonly userAuthProviderService: UserAuthProviderService,
+    @Inject(forwardRef(() => AssetDataService))
+    private readonly assetDataService: AssetDataService,
+    @Inject(forwardRef(() => CarConfigService))
+    private readonly carConfigService: CarConfigService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => AuthService))
+    private readonly authService: AuthService,
   ) {}
 
   private toCacheDoc(doc: any) {
@@ -302,48 +312,60 @@ export class UserService {
         throw error;
       }
 
-      const userInventory = await this.playerInvService.findByUserIdFullDoc(
-        userId,
-        lang,
-        {
-          eqpAvatarFrame: 1,
-          eqpNameFrame: 1,
-          eqpTitle: 1,
-          eqpBadges: 1,
-        },
+      const userInventory =
+        await this.playerInvService.findByUserIdMongoDoc(userId);
+
+      const catalogRefs = [
+        userInventory?.eqpTitle != null
+          ? {
+              assetType: AssetType.PLAYER_TITLE,
+              assetId: userInventory.eqpTitle,
+            }
+          : null,
+        ...([1, 2, 3] as const).map((slot) => {
+          const badgeId = userInventory?.eqpBadges?.[slot];
+          return badgeId != null
+            ? { assetType: AssetType.BADGE, assetId: badgeId }
+            : null;
+        }),
+      ].filter((ref): ref is { assetType: AssetType; assetId: number } =>
+        Boolean(ref),
       );
+
+      const catalog = await this.assetDataService.fetchAssets(catalogRefs, lang);
+
+      const assetName = (assetType: AssetType, assetId: number) =>
+        catalog.get(assetRefKey(assetType, assetId))?.assetName ?? '';
+
+      const badgeRes = (slot: 1 | 2 | 3) => {
+        const badgeId = userInventory?.eqpBadges?.[slot];
+
+        return badgeId != null
+          ? {
+              [badgeId]: assetName(AssetType.BADGE, badgeId),
+            }
+          : NoBadgeRes;
+      };
 
       return {
         id: String(findUser._id),
         first_name: findUser.firstName,
         last_name: findUser.lastName,
-        equipped_avatarFrame: userInventory?.eqpAvatarFrame?.assetId ?? 0,
-        equipped_nameFrame: userInventory?.eqpNameFrame?.assetId ?? 0,
-        equipped_title: userInventory?.eqpTitle
-          ? {
-              [userInventory?.eqpTitle.assetId]: userInventory?.eqpTitle
-                .assetName as string,
-            }
-          : NoTitleRes,
+        equipped_avatarFrame: userInventory?.eqpAvatarFrame ?? 0,
+        equipped_nameFrame: userInventory?.eqpNameFrame ?? 0,
+        equipped_title:
+          userInventory?.eqpTitle != null
+            ? {
+                [userInventory.eqpTitle]: assetName(
+                  AssetType.PLAYER_TITLE,
+                  userInventory.eqpTitle,
+                ),
+              }
+            : NoTitleRes,
         equipped_badges: {
-          1: userInventory?.eqpBadges?.[1]
-            ? {
-                [userInventory?.eqpBadges?.[1].assetId]:
-                  userInventory?.eqpBadges?.[1].assetName,
-              }
-            : NoBadgeRes,
-          2: userInventory?.eqpBadges?.[2]
-            ? {
-                [userInventory?.eqpBadges?.[2].assetId]:
-                  userInventory?.eqpBadges?.[2].assetName,
-              }
-            : NoBadgeRes,
-          3: userInventory?.eqpBadges?.[3]
-            ? {
-                [userInventory?.eqpBadges?.[3].assetId]:
-                  userInventory?.eqpBadges?.[3].assetName,
-              }
-            : NoBadgeRes,
+          1: badgeRes(1),
+          2: badgeRes(2),
+          3: badgeRes(3),
         },
         rank_text: findUser.rankText,
         rank_id: findUser.rank,
@@ -402,8 +424,8 @@ export class UserService {
           id: userId,
           first_name: user.firstName,
           last_name: user.lastName,
-          equipped_avatarFrame: inventory?.eqpAvatarFrame?.assetId ?? 0,
-          equipped_nameFrame: inventory?.eqpNameFrame?.assetId ?? 0,
+          equipped_avatarFrame: inventory?.eqpAvatarFrame ?? 0,
+          equipped_nameFrame: inventory?.eqpNameFrame ?? 0,
           equipped_title: equippedTitle
             ? { [equippedTitle.assetId]: equippedTitle.assetName as string }
             : noTitle,
@@ -580,9 +602,10 @@ export class UserService {
         this.updateById(id, updateUserDto),
       ]);
 
-      const [currLevel, playerRankData] = await Promise.all([
+      const [currLevel, playerRankData, providers] = await Promise.all([
         this.playerLevelService.getPlayerLevelInfo(updated.level),
         this.playerRankService.findByRank(updated.rank, userLang),
+        this.authService.getUserProviderTypes(id),
       ]);
 
       const xpFillImage_Percentage =
@@ -607,7 +630,7 @@ export class UserService {
         xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: updated.tutorialProgress,
         live_status: updated.liveStatus,
-        providers: [],
+        providers,
       };
 
       return {
@@ -738,6 +761,9 @@ export class UserService {
         // player-inventory
         this.playerInvService.deleteByUserId(user_id),
         // console.log('player-inventory DELETED');
+
+        // car-configs
+        this.carConfigService.deleteByUserId(user_id),
 
         //gameSetting
         this.gameSettingService.deleteByUserId(user_id),

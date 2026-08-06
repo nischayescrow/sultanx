@@ -16,7 +16,6 @@ import {
   RecentActivityType,
   RecentPlayer,
 } from './schemas/recent-player.schema';
-import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
@@ -30,8 +29,6 @@ export class RecentPlayerService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
-    @Inject(forwardRef(() => PlayerInventoryService))
-    private readonly playerInvService: PlayerInventoryService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => LocalizationService))

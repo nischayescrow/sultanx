@@ -1,78 +1,68 @@
-import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
-import { EquippedBadges, PlayerAsset } from '../schema/player-inventory.schema';
-
+/** Equipped cosmetic with optional catalog name (friend list / profile batch). */
 export interface PlayerAssetLocalized {
-  assetType: AssetType;
   assetId: number;
   assetName?: string;
 }
 
-export interface PlayerCarData {
+/** Equipped cosmetics used by friend list and profile batch reads. */
+export interface EquippedInventoryDoc {
+  eqpAvatarFrame: number;
+  eqpNameFrame: number;
+  eqpTitle: PlayerAssetLocalized | null;
+  eqpBadges: {
+    1: PlayerAssetLocalized | null;
+    2: PlayerAssetLocalized | null;
+    3: PlayerAssetLocalized | null;
+  };
+}
+
+/** One owned asset as the client receives it. */
+export interface PlayerAssetRes {
   assetId: number;
+  assetUniqueId: string;
+  assetName: string;
+  isNew?: boolean;
+}
+
+/** Car skins additionally carry the car they belong to. */
+export interface PlayerCarSkinRes extends PlayerAssetRes {
+  carAssetId: number;
+}
+
+/** A car plus its per-car loadout (owned list only). */
+export interface PlayerCarRes extends PlayerAssetRes {
   eqpDecals: number[];
   eqpRims: number;
   eqpCarSkins: number;
+  eqpExhaustFx: number;
+  eqpUnderglow: number;
+  eqpPlateNumber: number;
+  eqpDriftTail: number;
+  eqpEngineSound: number;
+  eqpHornSound: number;
 }
 
-export interface PlayerCarSkinData {
-  carAssetId: number;
-  assetId: number;
-}
+/** Slot container response: slot -> owned assetId (or null). */
+export type EquippedSlotsRes = Record<string, number | null>;
 
-export interface EquippedBadgesType {
-  1?: PlayerAsset;
-  2?: PlayerAsset;
-  3?: PlayerAsset;
-}
-
+/** Profile-facing slot shape: `{ [assetId]: assetName }` per slot. */
 export type EquippedBadgesResType = Record<
   string,
   Record<string, string> | null
 >;
 
-export interface PlayerInventoryDocType {
-  id: string;
-  userId: string;
-  eqpAvatarFrame: PlayerAssetLocalized | null;
-  ownAvatarFrames: PlayerAssetLocalized[];
-  eqpCharacter: PlayerAssetLocalized | null;
-  ownCharacters: PlayerAssetLocalized[];
-  eqpNameFrame: PlayerAssetLocalized | null;
-  ownNameFrames: PlayerAssetLocalized[];
-  eqpTitle: PlayerAssetLocalized | null;
-  ownTitles: PlayerAssetLocalized[];
-  eqpBadges: Record<string, Record<string, any> | null>;
-  ownBadges: PlayerAssetLocalized[];
-  eqpCar: PlayerAssetLocalized | null;
-  ownCars: PlayerAssetLocalized[];
-  ownDecals: PlayerAssetLocalized[];
-  ownRims: PlayerAssetLocalized[];
-  ownCarSkins: PlayerAssetLocalized[];
-  createdAt: Date;
-  updatedAt: Date;
-}
+export type PlayerInventoryResValue =
+  | number
+  | PlayerAssetRes
+  | PlayerAssetRes[]
+  | PlayerCarRes
+  | PlayerCarRes[]
+  | PlayerCarSkinRes[]
+  | EquippedSlotsRes
+  | null;
 
-export type PlayerAssets = Omit<
-  PlayerInventoryDocType,
-  'id' | 'userId' | 'createAt' | 'updatedAt'
->;
+/** Garage payload: `equipped_*` / `owned_*` keys from the field map. */
+export type PlayerInvetoryByUser = Record<string, PlayerInventoryResValue>;
 
-export interface PlayerInvetoryByUser {
-  equipped_avatarFrame: number | null;
-  owned_avatarFrame: number[];
-  equipped_character: number | null;
-  owned_character: number[];
-  equipped_nameFrame: number | null;
-  owned_nameFrame: number[];
-  equipped_title: Record<number, string> | null;
-  owned_titles: Record<number, string>[];
-  equipped_badges: EquippedBadgesResType | null;
-  owned_badges: Record<number, string>[];
-  equipped_car: PlayerCarData | null;
-  owned_cars: PlayerCarData[];
-  ownDecals: number[];
-  ownRims: number[];
-  ownCarSkins: PlayerCarSkinData[];
-}
-
-export interface PlayerInventoryFullDoc {}
+/** Slot container as stored: slot -> owned assetId (or null). */
+export type EquippedSlots = Record<string, number | null>;

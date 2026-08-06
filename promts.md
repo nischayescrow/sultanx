@@ -113,6 +113,258 @@ give me suggest amy other way we can valiate data end my client to backend or an
 
 ---
 
+<<<<<<< HEAD
+i am sharing my car drift game the garage screen structure.
+we have 2 main part here screen
+left part: navigation (1-3 columns)
+right part: Live preview of asset
+
+left side navigation is what i am conser as backend, becuase on navigation by selecting Category => list of category we have to show for user owned aaset in client.
+to list items there there are 1 approach i think we can apply here:
+
+1. Fetch whole garage/invetory for user(current)
+   here we fetch whole garage for user from one api then on navigation side unity side client can
+   filter data as per category and show list to user
+
+2. on navigation by category wise on same api we can with query as category and fetch cached user partial garage data from backend every time.
+
+which approach i should user here for garage as per industry,
+research on internet and find and game have such garage structure what they follow approach for better UI/UX.
+
+---
+
+Inventory plan modifications:
+
+make sure to test whole inventory + car-config + other dependent module apis tests => unit test(DTO) + E2E test after whole modification is done, also measure the api response time too
+highlight what we have improved after this modificaiton achieved here.
+
+i think we need assetMetaData here because some asset are there which are only applicable or equippable on particular category of assetType only for example car_skin this assetData schema has one metaData field in which we store this skin ony applicable to this car or car assetData only that is reason we have added that field so that at time of update we can validate this.
+
+if you have another better way to do it this then suggest the way here.
+
+---
+
+XP Calculation migration to backend
+we are plan to migration current car match XP calculation to backend.
+currently this xp calculation happend at unity side they have configered all pre defined formulas with multipliers
+for example we are giving user xp for different event like
+for each mode it vary like for 500 driftscore we give 1 XP
+for longest drift time =>for 1 sec we can give 0.5 XP
+
+like this for each game mode we have predefined formulas which right now configured at unity side.
+what if we migration to backend
+
+---
+
+lets go with middle path, build the final plan.
+
+we are going to modify the existing the inventory schema by removing the unecessary fields and adding new fields here in inventort and car config too. i have given new fields below must be added with equip & own field for each fields in inventory.
+
+avatar - 'PHOTO'
+nameCard - NAME_CARD
+playerTitle - PLAYER_TITLE, create new field with same asset type because exsisting title we get from achievement and these one we user as different place.
+exhaustFx - EXHAUST_FX
+underglow - NEON_UNDERGLOW
+plateDeco - NUMBER_PLATE_DECORATION
+plateNumber - NUMBER_PLATE_NUMBER
+driftTail - DRIFT_TRAIL
+engineSound - ENGINE_SOUND_PACK
+hornSound - HORN_SOUND
+playerEmote - EMOTE - just like badge user can equipped 5 emotes in any place from 0-4
+victorySpray - POST_MATCH_STAMP
+companian - COMPANION
+
+note above all new fields assetType i have given after field name seperate by dash(-),
+do not create at assetType all are already there.
+
+add above fields with eqp and own fields in schema and also add appropriate fields in car-config.
+
+build plan to migrate inventory schema into new my added above new fields and removing unecessary fields like assetType,assetName and assetMetaData.
+
+Make sure that to handle all inventory module apis or service must be modified accroding to schema as well as other dependent modules too.
+
+in client side apis changes as given below:
+structure stay same but few field added as per schema, client side they mostly need for asset: assetId,assetName, isNew. just follow earliar findById response:
+{
+"data": {
+"equipped_character": { "assetId": 1, "assetName": "Salik", "isNew": false },
+"owned_character": [
+{ "assetId": 1, "assetName": "Salik", "isNew": false },
+{ "assetId": 4, "assetName": "Habeeb", "isNew": true }
+],
+
+    "equipped_nameCard": { "assetId": 1, "assetName": "Desert Card", "isNew": false },
+    "owned_nameCards": [
+      { "assetId": 1, "assetName": "Desert Card", "isNew": false }
+    ],
+
+    "equipped_nameFrame": { "assetId": 2, "assetName": "Chrome Edge", "isNew": false },
+    "owned_nameFrame": [
+      { "assetId": 1, "assetName": "Sand Line", "isNew": false },
+      { "assetId": 2, "assetName": "Chrome Edge", "isNew": false },
+      { "assetId": 3, "assetName": "Royal Trim", "isNew": true }
+    ],
+
+    "equipped_photo": { "assetId": 1, "assetName": "Rider 01", "isNew": false },
+    "owned_photos": [
+      { "assetId": 1, "assetName": "Rider 01", "isNew": false }
+    ],
+
+    "equipped_avatarFrame": { "assetId": 5, "assetName": "Gold Ring", "isNew": false },
+    "owned_avatarFrame": [
+      { "assetId": 1, "assetName": "Basic Ring", "isNew": false },
+      { "assetId": 5, "assetName": "Gold Ring", "isNew": false }
+    ],
+
+    "equipped_title": { "assetId": 7, "assetName": "Desert Rider", "isNew": true },
+    "owned_titles": [
+      { "assetId": 1, "assetName": "Rookie", "isNew": false },
+      { "assetId": 7, "assetName": "Desert Rider", "isNew": true }
+    ],
+
+    "equipped_aura": { "assetId": 2, "assetName": "Amber Glow", "isNew": false },
+    "owned_auras": [
+      { "assetId": 2, "assetName": "Amber Glow", "isNew": false }
+    ],
+
+    "equipped_badges": {
+      "1": { "assetId": 2, "assetName": "Drift King", "isNew": false },
+      "2": { "assetId": 9, "assetName": "Night Owl", "isNew": true },
+      "3": null
+    },
+    "owned_badges": [
+      { "assetId": 1, "assetName": "Starter", "isNew": false },
+      { "assetId": 2, "assetName": "Drift King", "isNew": false },
+      { "assetId": 9, "assetName": "Night Owl", "isNew": true }
+    ],
+
+    "equipped_emotes": {
+      "1": { "assetId": 1, "assetName": "Thumbs Up", "isNew": false },
+      "2": { "assetId": 5, "assetName": "Sand Storm", "isNew": true },
+      "3": null,
+      "4": null
+    },
+    "owned_emotes": [
+      { "assetId": 1, "assetName": "Thumbs Up", "isNew": false },
+      { "assetId": 5, "assetName": "Sand Storm", "isNew": true }
+    ],
+
+    "equipped_postMatchStamp": { "assetId": 2, "assetName": "Victory Seal", "isNew": false },
+    "owned_postMatchStamps": [
+      { "assetId": 2, "assetName": "Victory Seal", "isNew": false }
+    ],
+
+    "equipped_companion": { "assetId": 1, "assetName": "Falcon", "isNew": false },
+    "owned_companions": [
+      { "assetId": 1, "assetName": "Falcon", "isNew": false }
+    ],
+
+    "owned_stickerPacks": [
+      { "assetId": 3, "assetName": "Dune Pack", "isNew": true }
+    ],
+
+    "equipped_car": {
+      "assetId": 5,
+      "assetName": "Falcon GT",
+      "isNew": false,
+      "eqpCarSkins": 9,
+      "eqpRims": 3,
+      "eqpDecals": [1, 2],
+      "eqpExhaustFx": 4,
+      "eqpNeonUnderglow": 0,
+      "eqpNumberPlateDecoration": 1,
+      "eqpNumberPlateNumber": 1,
+      "eqpDriftTrail": 10,
+      "eqpEngineSoundPack": 3,
+      "eqpHornSound": 1,
+      "eqpTireSmoke": 0
+    },
+    "owned_cars": [
+      {
+        "assetId": 5,
+        "assetName": "Falcon GT",
+        "isNew": false,
+        "eqpCarSkins": 9,
+        "eqpRims": 3,
+        "eqpDecals": [1, 2],
+        "eqpExhaustFx": 4,
+        "eqpNeonUnderglow": 0,
+        "eqpNumberPlateDecoration": 1,
+        "eqpNumberPlateNumber": 1,
+        "eqpDriftTrail": 10,
+        "eqpEngineSoundPack": 3,
+        "eqpHornSound": 1,
+        "eqpTireSmoke": 0
+      },
+      {
+        "assetId": 8,
+        "assetName": "Dune Runner",
+        "isNew": false,
+        "eqpCarSkins": 0,
+        "eqpRims": 6,
+        "eqpDecals": [],
+        "eqpExhaustFx": 0,
+        "eqpNeonUnderglow": 2,
+        "eqpNumberPlateDecoration": 0,
+        "eqpNumberPlateNumber": 0,
+        "eqpDriftTrail": 0,
+        "eqpEngineSoundPack": 0,
+        "eqpHornSound": 0,
+        "eqpTireSmoke": 0
+      }
+    ],
+
+    "ownCarSkins": [
+      { "assetId": 9, "assetName": "Sand Storm", "isNew": false, "carAssetId": 5 },
+      { "assetId": 12, "assetName": "Ghost Trace", "isNew": true, "carAssetId": 8 },
+      { "assetId": 21, "assetName": "Royal Fire", "isNew": true, "carAssetId": 14 }
+    ],
+    "ownRims": [
+      { "assetId": 3, "assetName": "Split Five", "isNew": false },
+      { "assetId": 6, "assetName": "Mesh Pro", "isNew": false }
+    ],
+    "ownDecals": [
+      { "assetId": 1, "assetName": "Stripe", "isNew": false },
+      { "assetId": 2, "assetName": "Flame", "isNew": false },
+      { "assetId": 14, "assetName": "Dune Wave", "isNew": true }
+    ],
+    "owned_decalPacks": [
+      { "assetId": 2, "assetName": "Desert Pack", "isNew": true }
+    ],
+
+    "owned_exhaustFx": [
+      { "assetId": 4, "assetName": "Blue Flame", "isNew": false }
+    ],
+    "owned_neonUnderglows": [
+      { "assetId": 2, "assetName": "Amber Under", "isNew": true }
+    ],
+    "owned_numberPlateDecorations": [
+      { "assetId": 1, "assetName": "Basic Trim", "isNew": false }
+    ],
+    "owned_numberPlateNumbers": [
+      { "assetId": 1, "assetName": "Plate 001", "isNew": false }
+    ],
+    "owned_driftTrails": [
+      { "assetId": 10, "assetName": "Falcon Sweep", "isNew": false },
+      { "assetId": 11, "assetName": "Ghost Trace", "isNew": true }
+    ],
+    "owned_engineSoundPacks": [
+      { "assetId": 3, "assetName": "V8 Roar", "isNew": false }
+    ],
+    "owned_hornSounds": [
+      { "assetId": 1, "assetName": "Classic", "isNew": false }
+    ],
+    "owned_tireSmokes": [
+      { "assetId": 7, "assetName": "Amber Smoke", "isNew": true }
+    ]
+
+}
+}
+
+Testing:
+after modification of inventory and car-config module make sure to perform test for these two & all dependent modules too.
+test flow: perform unit test(DTO) + E2E test.
+=======
 Friend socket based list feature:
 
 let implement our snap short + delta socket based flow for real time friends feature.
@@ -324,6 +576,7 @@ i thing we should generate seconds part of name a unique portion after \_ is we 
 
 ---
 
+<<<<<<< HEAD
 Project info. for reference:
 car drift game (AAA)
 front end: unity + photon
@@ -440,3 +693,201 @@ so by addinf one fields in match-player-data schema we can resolve both issues h
 2. FreeToPlay player multiple rounds or attempts in same match/room so we can created new match data doc each time and settle is one time at exist of player from match instead of overwrite player previous match data.
 
 implement this settled flag approach.
+=======
+simple flow for inventory:
+
+1. we load the inventory from mongoDb first because it is first time
+2. then we fetch players all asset by assetType(from inventory fields name) and assetId in one go, if all players asset are present in redis then take it if any asset are not in redis then fetch from mongoDB only assets which are not in redis. I think one function fetchPlayerAssets function can do this by give us array of each asset data. must fetch in localized text as per user language
+3. from assets array we can then by filters all assets by type then put in response object and make whole inventory response ready put first in redis and invalidate previous cache if have any and then send response to api.
+
+what do you think, can we implement thi flow?
+what challenges we might face in this flow?
+compare current flow and this flow give me pros and cons for each flows too.
+
+## final suggest which flow is best for this project as per industry standard or production ready??
+
+simpler flow:
+
+here for findByTypeAndId you can use redis here to store in redis my approriate key name so we fetch it from redis by assetType and id otherwise from mongoDB if not cahced.
+
+for isNew flag issue here:
+when we call fetchAssets function after raw inventory loaded from mongoDb first time then we can make one flat map or array threre which store array of each with new Map([[assetId, {isNew, data:{}}]])
+then we pass it to fetchAsset function which give us player assets array with isNew flag.
+
+then in final we simply put all assetdata into response?
+
+what do you think? any optimization we can do here in this flow??
+
+---
+
+implement the this flow as our discussion and optimization you have suggested:
+
+some modification:
+
+during the assetData fetch by assetType and assetId then cache the whole origin mongoDoc with so that when we fetch assetData again we can get full doc from cache the loclized it instead of storing same assetData for multiple lang just for 2 fields.
+
+follow Micro-flow (production-friendly) you have given.
+
+also make changes in all dependencies of assetData and inventory modules used in other modules too so take care of this too.
+
+---
+
+let implemen this change in inventory schema
+
+in eqp field we only store the assetId of asset from own fields
+
+in inventory response too we will only send the assetId(number) in equippe field.
+
+make sure to take care any side effect or all dependecies who use this module must be chagned too.
+
+---
+
+i want to generate the default asset mongoDocs to import into mondoDB as given table in image:
+AssetType number_of_docs_needed.
+car_skin 16
+decal 10
+photo 15
+emote 5
+number_plate_number 5
+
+Assetdata docs mongoDoc structure, follw same object structuer for all 51 above assets
+{
+"assetName": {
+"en": "Default decal 1",
+"ar": "arabic translated text of en field"
+},
+"assetType": "", // take it from image
+"assetId": 0, // start from 0 to total length of docs for that category assetType
+"description": {
+"en": "Default decal 1",
+"ar": "arabic translated text of en field"
+},
+"rarity": "", // choode this as random from AssetRarity enum
+"isActive": true,
+"createdAt": {
+"$date": "2026-08-04T10:01:19.488Z" // keep this for all docs
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z" // keep this for all docs
+}
+},
+
+for car skins follow below format:choose as per car assetId we need 4 car skin per one exsinting car, go look db if needed for assetType:"car_model":
+{
+"assetName": {
+"en": "${Car Name} + Skin + ${assetId}",
+      "ar": "arabic translation"
+    },
+    "assetType": "car_skin",
+    "assetId": 0, // start from 0 to total length of docs for that category assetType
+    "description": {
+      "en": "${Car Name} + Skin + ${assetId}",
+      "ar": "arabic translation"
+    },
+    "rarity": "", // choode this as random from AssetRarity enum
+    "metaData": {
+      "parentAssetId": 0  //choose as per car assetId
+    },
+    "isActive": true,
+"createdAt": {
+"$date": "2026-08-04T10:01:19.488Z" // keep this for all docs
+},
+"updatedAt": {
+"$date": "2026-08-04T10:04:03.294Z" // keep this for all docs
+}
+},
+
+give me array of 51 total asset array to import in mongoDb
+
+---
+
+i want the array for gameData seed for all assetData given in default-asset-data-seed.json all 133 default assets:
+
+gameData structure:
+{
+"source": 0, // keep same 0 for default assets
+"assetRefId": {
+"$oid": "" // get _id from default-asset-data-seed, one game data doc for each assetData doc
+  },
+  "quantity": 1, // for each one stay same
+  "isConsumable": false, // for each one stay same
+  "isTradable": false, // for each one stay same
+  "expiresAt": null, // for each one stay same
+  "isActive": true, // for each one stay same
+  "createdAt": {
+    "$date": "2026-08-04T10:02:19.723Z" // for each one stay same
+},
+"updatedAt": {
+"$date": "2026-08-04T07:33:05.890Z" // for each one stay same
+}
+}
+
+give me the array of all 133 default asset game data docs in single array.
+
+---
+
+i want the asset docs array fot given table below to import in assetData collection:
+Asset Type | no of docs needed
+exhaust_fx 1
+neon_underglow 1
+companion 1
+post_match_stamp 1
+drift_trail 1
+engine_sound 1
+horn_sound 1
+
+AssetData Structure:
+{
+"assetName": {
+"en": "Default ${asset name} ${assetId}",
+      "ar": "Arabic translation of en"
+    },
+    "assetType": "", // take from table
+    "assetId": 0, // take total assetType require then give assetId from 0 to it length
+    "description": {
+     "en": "Default ${asset name} ${assetId}",
+      "ar": "Arabic translation of en"
+    },
+    "rarity": "", // choose this as random from AssetRarity enum
+    "isActive": true, // keep same for all
+    "createdAt": {
+      "$date": "2026-08-05T10:01:19.488Z" // keep same for all
+},
+"updatedAt": {
+"$date": "2026-05-14T10:04:03.294Z" // keep same for all
+},
+},
+
+give final array of assetData docs to import in mongoDB
+
+---
+
+i want the array for gameData seed for newly added assetData given in default-asset-data-seed.json all 140 default assets:
+i also look in the default-game-data-seed.json for all existing default asset gameData here created gameData for which assetData there is gameData doc is mission.
+
+only create gameData for which assetData there is no gameData docs.
+new gameData doc do not include \_id mongoDb will create it.
+
+gameData structure:
+{
+"source": 0, // keep same 0 for default assets
+"assetRefId": {
+"$oid": "" // get _id from default-asset-data-seed, one game data doc for each assetData doc
+  },
+  "quantity": 1, // for each one stay same
+  "isConsumable": false, // for each one stay same
+  "isTradable": false, // for each one stay same
+  "expiresAt": null, // for each one stay same
+  "isActive": true, // for each one stay same
+  "createdAt": {
+    "$date": "2026-08-05T10:02:19.723Z" // for each one stay same
+},
+"updatedAt": {
+"$date": "2026-08-05T07:33:05.890Z" // for each one stay same
+}
+}
+
+give me the array of all new default asset game data docs in single array.
+
+---
+>>>>>>> main

@@ -21,6 +21,7 @@ import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { FastifyRequest } from 'fastify';
 import { RoomType } from './schemas/match-players-data.schema';
+import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('match-player-data')
 export class MatchPlayerDataController {
@@ -30,8 +31,8 @@ export class MatchPlayerDataController {
 
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.matchPlayerDataService.findById(id.trim());
+  findById(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.matchPlayerDataService.findById(id);
   }
 
   @Get('user')
@@ -62,8 +63,8 @@ export class MatchPlayerDataController {
 
   @Get('match/:id')
   @HttpCode(HttpStatus.OK)
-  findByMatchId(@Param('id') id: string) {
-    return this.matchPlayerDataService.findByMatchId(id.trim());
+  findByMatchId(@Param('id', ParseMongoIdPipe) id: string) {
+    return this.matchPlayerDataService.findByMatchId(id);
   }
 
   @Post('create')

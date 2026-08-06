@@ -1,4 +1,4 @@
-import { IsMongoId, IsNotEmpty, IsNumber } from 'class-validator';
+import { IsMongoId, IsNotEmpty, IsNumberString } from 'class-validator';
 
 export class FriendRequestSendDto {
   @IsNotEmpty()
@@ -18,6 +18,6 @@ export class FriendRequestRespondDto {
 
 export class UnderMaintenanceStatusDto {
   @IsNotEmpty()
-  @IsNumber()
-  version: number;
+  @IsNumberString()
+  version: string;
 }

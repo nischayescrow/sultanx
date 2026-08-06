@@ -83,7 +83,7 @@ export class AuthService {
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
 
-  private async getUserProviderTypes(userId: string): Promise<AuthType[]> {
+  async getUserProviderTypes(userId: string): Promise<AuthType[]> {
     const docs = await this.userAuthProviderService.findByUserId(userId, {
       authType: 1,
       status: 1,

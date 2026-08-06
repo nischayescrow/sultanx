@@ -12,7 +12,6 @@ import { GameDataTrxnController } from './game-data-transaction.controller';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { UserModule } from '../user/user.module';
-import { AssetDataModule } from '../assetData/assetData.module';
 
 @Module({
   imports: [
@@ -24,7 +23,6 @@ import { AssetDataModule } from '../assetData/assetData.module';
     forwardRef(() => CarConfigModule),
     forwardRef(() => UserModule),
     GameDataModule,
-    AssetDataModule,
   ],
   controllers: [GameDataTrxnController],
   providers: [GameDataTrxnService, GameDataTrxnRepository],

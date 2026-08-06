@@ -7,6 +7,19 @@ import { AssetDataRepository } from './repositories/assetData.repository';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { AssetData, AssetType } from './schemas/assetData.schema';
 
+export type AssetRef = {
+  assetType: AssetType;
+  assetId: number;
+};
+
+const CATALOG_TTL_SECONDS = 24 * 60 * 60;
+const LOCALIZE_FIELDS = ['assetName', 'description'] as const;
+
+/** Stable map key for a catalog ref: `badge:5`. */
+export function assetRefKey(assetType: AssetType, assetId: number): string {
+  return `${assetType}:${assetId}`;
+}
+
 @Injectable()
 export class AssetDataService {
   constructor(
@@ -15,69 +28,156 @@ export class AssetDataService {
     private readonly redisService: RedisService,
   ) {}
 
+  private redisTypeKey(assetType: AssetType, assetId: number): string {
+    return `assetData:type:${assetType}:${assetId}`;
+  }
+
+  private localizeDoc(
+    doc: MongoEntity<AssetData>,
+    lang: Language,
+  ): AssetDataResDoc {
+    return localizeFields(doc, [...LOCALIZE_FIELDS], lang);
+  }
+
+  private async cacheFullDocs(docs: MongoEntity<AssetData>[]) {
+    if (!docs.length) return;
+
+    await Promise.all([
+      this.redisService.setMany(
+        docs.map((doc) => ({
+          key: this.redisTypeKey(doc.assetType, doc.assetId),
+          data: doc,
+          ttl: CATALOG_TTL_SECONDS,
+        })),
+      ),
+      this.redisService.setMany(
+        docs
+          .filter((doc) => doc._id)
+          .map((doc) => ({
+            key: `assetData:${String(doc._id)}`,
+            data: doc,
+            ttl: CATALOG_TTL_SECONDS,
+          })),
+      ),
+    ]);
+  }
+
+  /**
+   * Batch-load full original catalog docs (not language-specific).
+   * Order of resolution: Redis MGET → Mongo `$in` per type → write-through Redis.
+   */
+  async fetchFullDocs(
+    refs: AssetRef[],
+  ): Promise<Map<string, MongoEntity<AssetData>>> {
+    const result = new Map<string, MongoEntity<AssetData>>();
+    if (!refs.length) return result;
+
+    const unique = new Map<string, AssetRef>();
+    for (const ref of refs) {
+      if (ref.assetId === undefined || ref.assetId === null) continue;
+      unique.set(assetRefKey(ref.assetType, ref.assetId), ref);
+    }
+
+    if (!unique.size) return result;
+
+    const uniqueRefs = [...unique.values()];
+    const redisKeys = uniqueRefs.map((ref) =>
+      this.redisTypeKey(ref.assetType, ref.assetId),
+    );
+    const cached = await this.redisService.mget(redisKeys);
+    const missingAfterRedis: AssetRef[] = [];
+
+    uniqueRefs.forEach((ref, index) => {
+      const raw = cached[index];
+      const key = assetRefKey(ref.assetType, ref.assetId);
+
+      if (!raw) {
+        missingAfterRedis.push(ref);
+        return;
+      }
+
+      try {
+        const doc: MongoEntity<AssetData> = JSON.parse(raw);
+        result.set(key, doc);
+      } catch {
+        missingAfterRedis.push(ref);
+      }
+    });
+
+    if (!missingAfterRedis.length) return result;
+
+    const byType = new Map<AssetType, number[]>();
+    for (const ref of missingAfterRedis) {
+      const ids = byType.get(ref.assetType) ?? [];
+      ids.push(ref.assetId);
+      byType.set(ref.assetType, ids);
+    }
+
+    const loaded: MongoEntity<AssetData>[] = [];
+
+    await Promise.all(
+      [...byType.entries()].map(async ([assetType, assetIds]) => {
+        const docs = await this.assetDataRepo.findByTypeAndIds(
+          assetType,
+          assetIds,
+        );
+        loaded.push(...docs);
+      }),
+    );
+
+    await this.cacheFullDocs(loaded);
+
+    for (const doc of loaded) {
+      result.set(assetRefKey(doc.assetType, doc.assetId), doc);
+    }
+
+    return result;
+  }
+
+  /**
+   * Batch fetch + localize for response assembly.
+   * Catalog cache always stores the original Mongo doc; language is applied here.
+   */
+  async fetchAssets(
+    refs: AssetRef[],
+    lang: Language = Language.ENGLISH,
+  ): Promise<Map<string, AssetDataResDoc>> {
+    const fullDocs = await this.fetchFullDocs(refs);
+    const localized = new Map<string, AssetDataResDoc>();
+
+    for (const [key, doc] of fullDocs) {
+      localized.set(key, this.localizeDoc(doc, lang));
+    }
+
+    return localized;
+  }
+
+  /**
+   * True when `assetId` may be equipped on `parentAssetId`.
+   * Assets with no declared parent are unrestricted.
+   */
+  async isCompatible(
+    assetType: AssetType,
+    assetId: number,
+    parentAssetId: number,
+  ): Promise<boolean> {
+    const docs = await this.fetchFullDocs([{ assetType, assetId }]);
+    const doc = docs.get(assetRefKey(assetType, assetId));
+    const required = doc?.metaData?.parentAssetId;
+
+    return required === undefined || required === null
+      ? true
+      : required === parentAssetId;
+  }
+
   async findById(
     id: string,
     lang: Language = Language.ENGLISH,
     projection?: MongoProjection,
   ): Promise<{ data: AssetDataResDoc }> {
     try {
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `assetData:${id}:lang:${lang}`,
-        );
-
-        if (getDataFromRedis) {
-          const data: AssetDataResDoc = JSON.parse(getDataFromRedis);
-
-          return {
-            data,
-          };
-        }
-      }
-
-      const findDoc = await this.assetDataRepo.findById(id, projection);
-
-      const data: AssetDataResDoc = localizeFields(
-        findDoc,
-        ['assetName', 'description'],
-        lang,
-      );
-
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(`assetData:${id}:lang:${lang}`, data);
-      }
-
-      return {
-        data,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async findByTypeAndId(
-    assetType: AssetType,
-    assetId: number,
-    lang: Language = Language.ENGLISH,
-    projection?: MongoProjection,
-  ): Promise<AssetDataResDoc> {
-    try {
-      const findDoc = await this.assetDataRepo.findByTypeAndId(
-        assetType,
-        assetId,
-        projection,
-      );
-
-      const data: AssetDataResDoc = localizeFields(
-        findDoc,
-        ['assetName', 'description'],
-        lang,
-      );
-
-      return data;
+      const findDoc = await this.findByIdFullDoc(id, projection);
+      return { data: this.localizeDoc(findDoc, lang) };
     } catch (error) {
       console.log(error);
       throw error;
@@ -90,22 +190,17 @@ export class AssetDataService {
   ): Promise<MongoEntity<AssetData>> {
     try {
       if (!projection) {
-        //Get data from redis if exist
         const getDataFromRedis = await this.redisService.get(`assetData:${id}`);
 
         if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: MongoEntity<AssetData> = JSON.parse(getDataFromRedis);
-
-          return data;
+          return JSON.parse(getDataFromRedis) as MongoEntity<AssetData>;
         }
       }
 
       const findDoc = await this.assetDataRepo.findById(id, projection);
 
       if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(`assetData:${id}`, findDoc);
+        await this.cacheFullDocs([findDoc]);
       }
 
       return findDoc;
