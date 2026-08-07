@@ -47,7 +47,11 @@ import {
   AssetRef,
   assetRefKey,
 } from '../assetData/assetData.service';
-import { AssetData, AssetType } from '../assetData/schemas/assetData.schema';
+import {
+  AssetData,
+  AssetRarity,
+  AssetType,
+} from '../assetData/schemas/assetData.schema';
 import { CarConfig } from '../car-config/schema/car-config.schema';
 import { QueueService } from '@/modules/queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
@@ -340,6 +344,9 @@ export class PlayerInventoryService implements OnModuleInit {
       assetId: asset.assetId,
       assetUniqueId: `${assetType}${asset.assetId}`,
       assetName: this.catalogName(catalog, assetType, asset.assetId, lang),
+      assetRarity:
+        catalog.get(assetRefKey(assetType, asset.assetId))?.rarity ??
+        AssetRarity.COMMON,
       isNew: Boolean(asset.isNew),
     };
   }

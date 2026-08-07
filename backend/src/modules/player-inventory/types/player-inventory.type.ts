@@ -1,3 +1,5 @@
+import { AssetRarity } from '@/modules/assetData/schemas/assetData.schema';
+
 /** Equipped cosmetic with optional catalog name (friend list / profile batch). */
 export interface PlayerAssetLocalized {
   assetId: number;
@@ -21,6 +23,7 @@ export interface PlayerAssetRes {
   assetId: number;
   assetUniqueId: string;
   assetName: string;
+  assetRarity: AssetRarity;
   isNew?: boolean;
 }
 

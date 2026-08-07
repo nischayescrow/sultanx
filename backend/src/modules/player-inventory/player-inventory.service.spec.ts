@@ -107,7 +107,12 @@ describe('PlayerInventoryService', () => {
     delete: jest.Mock;
     deleteByUserId: jest.Mock;
   };
-  let redis: { get: jest.Mock; set: jest.Mock; del: jest.Mock; delPattern: jest.Mock };
+  let redis: {
+    get: jest.Mock;
+    set: jest.Mock;
+    del: jest.Mock;
+    delPattern: jest.Mock;
+  };
   let gameData: { getAllDefaultAsset: jest.Mock };
   let carConfigService: { findByUserId: jest.Mock; create: jest.Mock };
 
@@ -132,7 +137,10 @@ describe('PlayerInventoryService', () => {
 
     carConfigService = {
       findByUserId: jest.fn().mockResolvedValue({
-        data: [carConfig(5, { eqpRims: 3, eqpCarSkins: 9, eqpDecals: [1] }), carConfig(8)],
+        data: [
+          carConfig(5, { eqpRims: 3, eqpCarSkins: 9, eqpDecals: [1] }),
+          carConfig(8),
+        ],
       }),
       create: jest.fn().mockResolvedValue({}),
     };
@@ -161,9 +169,7 @@ describe('PlayerInventoryService', () => {
         {
           provide: SocketService,
           useValue: {
-            emitFriendProfileChanged: jest
-              .fn()
-              .mockResolvedValue(undefined),
+            emitFriendProfileChanged: jest.fn().mockResolvedValue(undefined),
           },
         },
       ],
