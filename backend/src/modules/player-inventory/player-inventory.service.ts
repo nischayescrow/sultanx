@@ -760,12 +760,7 @@ export class PlayerInventoryService implements OnModuleInit {
       payload[field.own] = owned;
 
       // Defaults stay unequipped for badges and titles.
-      if (
-        !field.eqp ||
-        !field.defaultEquip ||
-        field.type === AssetType.BADGE ||
-        field.type === AssetType.PLAYER_TITLE
-      ) {
+      if (!field.eqp || !field.defaultEquip || field.type === AssetType.BADGE) {
         continue;
       }
 
@@ -782,7 +777,7 @@ export class PlayerInventoryService implements OnModuleInit {
         continue;
       }
 
-      payload[field.eqp] = owned[0].assetId;
+      payload[field.eqp] = 0;
       owned[0].isNew = false;
     }
 

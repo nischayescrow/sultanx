@@ -69,6 +69,7 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     type: AssetType.PLAYER_TITLE,
     own: 'ownTitles',
     eqp: 'eqpTitle',
+    defaultEquip: true,
     resOwn: 'owned_titles',
     resEqp: 'equipped_title',
   },
