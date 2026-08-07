@@ -1,0 +1,560 @@
+[
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2587"
+    },
+    "assetName": {
+      "en": "Desert Stallion",
+      "ar": "ديزرت ستاليون"
+    },
+    "assetType": "car_model",
+    "assetId": 0,
+    "description": {
+      "en": "Desert Stallion car model",
+      "ar": "نموذج سيارة ديزرت ستاليون"
+    },
+    "rarity": "common",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-07T06:36:30.778Z"
+    },
+    "__v": 0,
+    "metaData": {
+      "defaultSkinAssetId": 0
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2588"
+    },
+    "assetName": {
+      "en": "City Ghost",
+      "ar": "سيتي غوست"
+    },
+    "assetType": "car_model",
+    "assetId": 1,
+    "description": {
+      "en": "City Ghost car model",
+      "ar": "نموذج سيارة سيتي غوست"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-07T06:39:11.486Z"
+    },
+    "__v": 0,
+    "metaData": {
+      "defaultSkinAssetId": 4
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e2589"
+    },
+    "assetName": {
+      "en": "Falcon GT",
+      "ar": "فالكون جي تي"
+    },
+    "assetType": "car_model",
+    "assetId": 2,
+    "description": {
+      "en": "Falcon GT car model",
+      "ar": "نموذج سيارة فالكون جي تي"
+    },
+    "rarity": "rare",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-07T06:40:28.089Z"
+    },
+    "__v": 0,
+    "metaData": {
+      "defaultSkinAssetId": 8
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a3f6aaff2038ce6f22e258a"
+    },
+    "assetName": {
+      "en": "Dune Beast",
+      "ar": "وحش الكثبان الرملية"
+    },
+    "assetType": "car_model",
+    "assetId": 3,
+    "description": {
+      "en": "Dune Beast car model",
+      "ar": "نموذج سيارة وحش الكثبان الرملية"
+    },
+    "rarity": "epic",
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-05-30T08:30:02.503Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-07T06:42:07.050Z"
+    },
+    "__v": 0,
+    "metaData": {
+      "defaultSkinAssetId": 12
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702b"
+    },
+    "assetName": {
+      "en": "Stallion Standard",
+      "ar": "ستاليون ستاندرد"
+    },
+    "assetType": "car_skin",
+    "assetId": 0,
+    "description": {
+      "en": "Stallion Standard skin 1",
+      "ar": "ستاليون ستاندرد سكن 1"
+    },
+    "rarity": "common",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702c"
+    },
+    "assetName": {
+      "en": "Sandstorm",
+      "ar": "ساندستورم"
+    },
+    "assetType": "car_skin",
+    "assetId": 1,
+    "description": {
+      "en": "Sandstorm skin 2",
+      "ar": "ساندستورم سكن 2"
+    },
+    "rarity": "common",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702d"
+    },
+    "assetName": {
+      "en": "Night Matte",
+      "ar": "نايت مات"
+    },
+    "assetType": "car_skin",
+    "assetId": 2,
+    "description": {
+      "en": "Night Matte skin 3",
+      "ar": "نايت مات سكن 3"
+    },
+    "rarity": "common",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702e"
+    },
+    "assetName": {
+      "en": "Dune Runner",
+      "ar": "ديون رانر"
+    },
+    "assetType": "car_skin",
+    "assetId": 3,
+    "description": {
+      "en": "Dune Runner skin 4",
+      "ar": "ديون رانر سكن 4"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Stallion Gold",
+      "ar": "ستاليون جولد"
+    },
+    "assetType": "car_skin",
+    "assetId": 16,
+    "description": {
+      "en": "Stallion Gold skin 5",
+      "ar": "ستاليون جولد سكن 5"
+    },
+    "rarity": "legendary",
+    "metaData": {
+      "parentAssetId": 0
+    },
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569702f"
+    },
+    "assetName": {
+      "en": "Ghost Noir",
+      "ar": "غوست نوار"
+    },
+    "assetType": "car_skin",
+    "assetId": 4,
+    "description": {
+      "en": "Ghost Noir skin 1",
+      "ar": "غوست نوار سكن 1"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697030"
+    },
+    "assetName": {
+      "en": "Ghost Red",
+      "ar": "غوست رد"
+    },
+    "assetType": "car_skin",
+    "assetId": 5,
+    "description": {
+      "en": "Ghost Red skin 2",
+      "ar": "غوست رد سكن 2"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697031"
+    },
+    "assetName": {
+      "en": "Urban Camo",
+      "ar": "أوربان كامو"
+    },
+    "assetType": "car_skin",
+    "assetId": 6,
+    "description": {
+      "en": "Urban Camo skin 3",
+      "ar": "أوربان كامو سكن 3"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697032"
+    },
+    "assetName": {
+      "en": "Phantom Blue",
+      "ar": "فانتوم بلو"
+    },
+    "assetType": "car_skin",
+    "assetId": 7,
+    "description": {
+      "en": "Phantom Blue skin 4",
+      "ar": "فانتوم بلو سكن 4"
+    },
+    "rarity": "epic",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "assetName": {
+      "en": "Ghost Legend",
+      "ar": "غوست ليجند"
+    },
+    "assetType": "car_skin",
+    "assetId": 17,
+    "description": {
+      "en": "Ghost Legend skin 5",
+      "ar": "غوست ليجند سكن 5"
+    },
+    "rarity": "legendary",
+    "metaData": {
+      "parentAssetId": 1
+    },
+    "isActive": true
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697033"
+    },
+    "assetName": {
+      "en": "Falcon Sand",
+      "ar": "فالكون ساند"
+    },
+    "assetType": "car_skin",
+    "assetId": 8,
+    "description": {
+      "en": "Falcon Sand skin 1",
+      "ar": "فالكون ساند سكن 1"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697034"
+    },
+    "assetName": {
+      "en": "Falcon Crimson",
+      "ar": "فالكون كريمزون"
+    },
+    "assetType": "car_skin",
+    "assetId": 9,
+    "description": {
+      "en": "Falcon Crimson skin 2",
+      "ar": "فالكون كريمزون سكن 2"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697035"
+    },
+    "assetName": {
+      "en": "Night Falcon",
+      "ar": "نايت فالكون"
+    },
+    "assetType": "car_skin",
+    "assetId": 10,
+    "description": {
+      "en": "Night Falcon skin 3",
+      "ar": "نايت فالكون سكن 3"
+    },
+    "rarity": "epic",
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697036"
+    },
+    "assetName": {
+      "en": "Golden Falcon",
+      "ar": "جولدن فالكون"
+    },
+    "assetType": "car_skin",
+    "assetId": 11,
+    "description": {
+      "en": "Golden Falcon skin 4",
+      "ar": "جولدن فالكون سكن 4"
+    },
+    "rarity": "legendary",
+    "metaData": {
+      "parentAssetId": 2
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697037"
+    },
+    "assetName": {
+      "en": "Beast Tan",
+      "ar": "بيست تان"
+    },
+    "assetType": "car_skin",
+    "assetId": 12,
+    "description": {
+      "en": "Beast Tan skin 1",
+      "ar": "بيست تان سكن 1"
+    },
+    "rarity": "epic",
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697038"
+    },
+    "assetName": {
+      "en": "Beast Black",
+      "ar": "بيست بلاك"
+    },
+    "assetType": "car_skin",
+    "assetId": 13,
+    "description": {
+      "en": "Beast Black skin 2",
+      "ar": "بيست بلاك سكن 2"
+    },
+    "rarity": "epic",
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e45697039"
+    },
+    "assetName": {
+      "en": "Sand Blaze",
+      "ar": "ساند بليز"
+    },
+    "assetType": "car_skin",
+    "assetId": 14,
+    "description": {
+      "en": "Sand Blaze skin 3",
+      "ar": "ساند بليز سكن 3"
+    },
+    "rarity": "rare",
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a71e421d64ecd9e4569703a"
+    },
+    "assetName": {
+      "en": "Beast Royal",
+      "ar": "بيست رويال"
+    },
+    "assetType": "car_skin",
+    "assetId": 15,
+    "description": {
+      "en": "Beast Royal skin 4",
+      "ar": "بيست رويال سكن 4"
+    },
+    "rarity": "legendary",
+    "metaData": {
+      "parentAssetId": 3
+    },
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-04T10:01:19.488Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-04T10:04:03.294Z"
+    }
+  }
+]

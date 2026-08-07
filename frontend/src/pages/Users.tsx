@@ -116,6 +116,12 @@ const Users = () => {
         width: 100,
       },
       {
+        field: "battlePassXp",
+        headerName: "Battle Pass XP",
+        type: "number",
+        width: 130,
+      },
+      {
         field: "totalDriftScore",
         headerName: "Drift Score",
         type: "number",

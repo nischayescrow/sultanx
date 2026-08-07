@@ -156,15 +156,6 @@ export class AssetDataRepository {
     return asset;
   }
 
-  async existsByCarRefId(carRefId: string): Promise<boolean> {
-    if (!isValidObjectId(carRefId)) return false;
-    return Boolean(
-      await this.assetDataModel.exists({
-        'metaData.carRefId': new Types.ObjectId(carRefId),
-      }),
-    );
-  }
-
   private handleDuplicate(error: unknown): void {
     if (
       typeof error === 'object' &&

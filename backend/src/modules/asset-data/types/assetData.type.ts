@@ -1,4 +1,3 @@
-import { Types } from 'mongoose';
 import { LocalizedTextType } from '../../localization/types/localized.type';
 import {
   AssetRarity,
@@ -7,13 +6,13 @@ import {
 } from '../schemas/assetData.schema';
 
 export interface AssetMetaDataPayload {
-  carRefId?: Types.ObjectId;
-  carAssetRefId?: Types.ObjectId;
+  parentAssetId?: number;
+  defaultSkinAssetId?: number;
 }
 
 export interface AssetMetaDataDoc {
-  carRefId?: string;
-  carAssetRefId?: string;
+  parentAssetId?: number;
+  defaultSkinAssetId?: number;
 }
 
 export interface AssetDataPayload {

@@ -125,10 +125,8 @@ export class CarService {
       AssetType.CAR_MODEL,
       current.assetId,
     );
-    const hasLinkedMeta =
-      await this.assetDataService.isLinkedByCarRefId(carId);
 
-    if (hasLinkedAsset || hasLinkedMeta) {
+    if (hasLinkedAsset) {
       throw new BadRequestException(
         'Asset data is linked to this car. Delete the linked asset data first, then delete the car.',
       );

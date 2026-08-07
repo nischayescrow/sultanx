@@ -30,31 +30,6 @@ describe('CarModule (e2e)', () => {
   beforeAll(async () => {
     app = await createE2eApp();
     accessToken = await loginAsAdmin(app);
-
-    const assetRes = await request(app.getHttpServer())
-      .post('/admin/asset-data/create')
-      .set(authHeader(accessToken))
-      .send({
-        assetName: `E2E Car Model ${suffix}`,
-        assetType: AssetType.CAR_MODEL,
-        assetId,
-        isActive: true,
-      });
-
-    expect(assetRes.status).toBe(201);
-
-    const searchAsset = await request(app.getHttpServer())
-      .get('/admin/asset-data/search')
-      .query({ text: String(assetId), limit: 10, page: 0 })
-      .set(authHeader(accessToken));
-
-    expect(searchAsset.status).toBe(200);
-    const assetRow = searchAsset.body.data.find(
-      (item: { assetId: number; assetType: string }) =>
-        item.assetId === assetId && item.assetType === AssetType.CAR_MODEL,
-    );
-    expect(assetRow).toBeDefined();
-    assetDocId = assetRow.id;
   }, 120_000);
 
   afterAll(async () => {
@@ -261,6 +236,32 @@ describe('CarModule (e2e)', () => {
 
   it('DELETE /admin/car/delete/:id → 400 when linked asset data exists', async () => {
     expect(createdId).toBeDefined();
+
+    // CAR_MODEL assets require an existing car with the same assetId.
+    const assetRes = await request(app.getHttpServer())
+      .post('/admin/asset-data/create')
+      .set(authHeader(accessToken))
+      .send({
+        assetName: `E2E Car Model ${suffix}`,
+        assetType: AssetType.CAR_MODEL,
+        assetId,
+        isActive: true,
+      });
+
+    expect(assetRes.status).toBe(201);
+
+    const searchAsset = await request(app.getHttpServer())
+      .get('/admin/asset-data/search')
+      .query({ text: String(assetId), limit: 10, page: 0 })
+      .set(authHeader(accessToken));
+
+    expect(searchAsset.status).toBe(200);
+    const assetRow = searchAsset.body.data.find(
+      (item: { assetId: number; assetType: string }) =>
+        item.assetId === assetId && item.assetType === AssetType.CAR_MODEL,
+    );
+    expect(assetRow).toBeDefined();
+    assetDocId = assetRow.id;
 
     const deleteRes = await request(app.getHttpServer())
       .delete(`/admin/car/delete/${createdId}`)

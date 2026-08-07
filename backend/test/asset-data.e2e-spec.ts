@@ -25,6 +25,7 @@ describe('AssetDataModule (e2e)', () => {
     description: `E2E description ${suffix}`,
     rarity: AssetRarity.COMMON,
     isActive: true,
+    metaData: { parentAssetId: 7 },
   };
 
   beforeAll(async () => {
@@ -140,6 +141,7 @@ describe('AssetDataModule (e2e)', () => {
         }),
         rarity: AssetRarity.COMMON,
         isActive: true,
+        metaData: { parentAssetId: 7 },
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       }),

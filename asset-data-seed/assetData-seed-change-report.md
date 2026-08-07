@@ -1,0 +1,617 @@
+# AssetData Seed Change Report
+
+- Production docs: **140**
+- Combined seed docs: **159**
+- Created (new, no `_id`): **45**
+- Updated (existing `_id`, fields changed): **93**
+- Unchanged in seed (copied as-is): **21**
+
+## By assetType
+
+| assetType | seed total | new | updated | unchanged |
+|---|---:|---:|---:|---:|
+| car_model | 4 | 0 | 3 | 1 |
+| car_skin | 18 | 2 | 16 | 0 |
+| character | 2 | 0 | 2 | 0 |
+| companion | 5 | 4 | 1 | 0 |
+| decal | 10 | 0 | 10 | 0 |
+| drift_trail | 7 | 6 | 1 | 0 |
+| emote | 5 | 0 | 5 | 0 |
+| engine_sound | 3 | 2 | 1 | 0 |
+| exhaust_fx | 6 | 5 | 1 | 0 |
+| horn_sound | 4 | 3 | 1 | 0 |
+| name_frame | 10 | 0 | 10 | 0 |
+| neon_underglow | 6 | 5 | 1 | 0 |
+| number_plate_number | 5 | 0 | 5 | 0 |
+| photo | 18 | 3 | 15 | 0 |
+| photo_frame | 10 | 0 | 10 | 0 |
+| player_title | 31 | 11 | 0 | 20 |
+| post_match_stamp | 5 | 4 | 1 | 0 |
+| rim | 10 | 0 | 10 | 0 |
+
+## Created docs
+
+- `car_skin` assetId=16 — **Stallion Gold** (legendary)
+- `car_skin` assetId=17 — **Ghost Legend** (legendary)
+- `exhaust_fx` assetId=1 — **Ember Burst** (common)
+- `exhaust_fx` assetId=2 — **Flame Lick** (rare)
+- `exhaust_fx` assetId=3 — **Arc Lightning** (epic)
+- `exhaust_fx` assetId=4 — **Royal Sparkle** (legendary)
+- `exhaust_fx` assetId=5 — **Inferno Trail** (royal)
+- `neon_underglow` assetId=1 — **Desert Amber** (rare)
+- `neon_underglow` assetId=2 — **Midnight Black** (rare)
+- `neon_underglow` assetId=3 — **Ocean Pulse** (epic)
+- `neon_underglow` assetId=4 — **Royal Purple** (legendary)
+- `neon_underglow` assetId=5 — **Crimson Blaze** (royal)
+- `drift_trail` assetId=1 — **Rubber Burn** (common)
+- `drift_trail` assetId=2 — **Asphalt Grey** (common)
+- `drift_trail` assetId=3 — **Chalk Line** (rare)
+- `drift_trail` assetId=4 — **Ember Trace** (epic)
+- `drift_trail` assetId=5 — **Gold Skid** (legendary)
+- `drift_trail` assetId=6 — **Sultan's Mark** (royal)
+- `engine_sound` assetId=1 — **Screaming Turbo** (rare)
+- `engine_sound` assetId=2 — **Sultan's Roar** (legendary)
+- `horn_sound` assetId=1 — **Desert Wind** (common)
+- `horn_sound` assetId=2 — **Royal Fanfare** (epic)
+- `horn_sound` assetId=3 — **Sultan's Call** (legendary)
+- `companion` assetId=1 — **Arabian Falcon** (rare)
+- `companion` assetId=2 — **Sand Cat** (rare)
+- `companion` assetId=3 — **Golden Eagle** (legendary)
+- `companion` assetId=4 — **Royal Camel** (royal)
+- `post_match_stamp` assetId=1 — **Crown Stamp** (rare)
+- `post_match_stamp` assetId=2 — **Falcon Stamp** (epic)
+- `post_match_stamp` assetId=3 — **Royal Seal Stamp** (legendary)
+- `post_match_stamp` assetId=4 — **Sultan's Stamp** (royal)
+- `photo` assetId=15 — **Palace Light** (legendary)
+- `photo` assetId=16 — **Regal Profile** (legendary)
+- `photo` assetId=17 — **Throne Side** (legendary)
+- `player_title` assetId=20 — **Sand Racer** (common)
+- `player_title` assetId=21 — **Dune Rider** (common)
+- `player_title` assetId=22 — **Night Owl** (common)
+- `player_title` assetId=23 — **Desert Fox** (rare)
+- `player_title` assetId=24 — **Drift King** (rare)
+- `player_title` assetId=25 — **Apex Hunter** (rare)
+- `player_title` assetId=26 — **Phantom Driver** (epic)
+- `player_title` assetId=27 — **Kingdom Ace** (epic)
+- `player_title` assetId=28 — **Desert Legend** (legendary)
+- `player_title` assetId=29 — **Royal Drifter** (legendary)
+- `player_title` assetId=30 — **Sultan's Chosen** (royal)
+
+## Updated docs (field diffs)
+
+- `car_model` assetId=0 `_id=6a3f6aaff2038ce6f22e2587`
+  - description.en: `Desert Stallion Car model` → `Desert Stallion car model`
+  - description.ar: `نموذج سيارة ديزيرت ستاليون` → `نموذج سيارة ديزرت ستاليون`
+- `car_model` assetId=1 `_id=6a3f6aaff2038ce6f22e2588`
+  - description.ar: `طراز سيارة سيتي جوست` → `نموذج سيارة سيتي غوست`
+- `car_model` assetId=3 `_id=6a3f6aaff2038ce6f22e258a`
+  - description.ar: `نموذج سيارة Dune Beast` → `نموذج سيارة وحش الكثبان الرملية`
+- `car_skin` assetId=0 `_id=6a71e421d64ecd9e4569702b`
+  - assetName.en: `Kessler GTS600 Skin 0` → `Stallion Standard`
+  - assetName.ar: `Kessler GTS600 سكن 0` → `ستاليون ستاندرد`
+  - description.en: `Kessler GTS600 Skin 0` → `Stallion Standard skin 1`
+  - description.ar: `Kessler GTS600 سكن 0` → `ستاليون ستاندرد سكن 1`
+- `car_skin` assetId=1 `_id=6a71e421d64ecd9e4569702c`
+  - assetName.en: `Kessler GTS600 Skin 1` → `Sandstorm`
+  - assetName.ar: `Kessler GTS600 سكن 1` → `ساندستورم`
+  - description.en: `Kessler GTS600 Skin 1` → `Sandstorm skin 2`
+  - description.ar: `Kessler GTS600 سكن 1` → `ساندستورم سكن 2`
+  - rarity: `rare` → `common`
+- `car_skin` assetId=2 `_id=6a71e421d64ecd9e4569702d`
+  - assetName.en: `Kessler GTS600 Skin 2` → `Night Matte`
+  - assetName.ar: `Kessler GTS600 سكن 2` → `نايت مات`
+  - description.en: `Kessler GTS600 Skin 2` → `Night Matte skin 3`
+  - description.ar: `Kessler GTS600 سكن 2` → `نايت مات سكن 3`
+  - rarity: `epic` → `common`
+- `car_skin` assetId=3 `_id=6a71e421d64ecd9e4569702e`
+  - assetName.en: `Kessler GTS600 Skin 3` → `Dune Runner`
+  - assetName.ar: `Kessler GTS600 سكن 3` → `ديون رانر`
+  - description.en: `Kessler GTS600 Skin 3` → `Dune Runner skin 4`
+  - description.ar: `Kessler GTS600 سكن 3` → `ديون رانر سكن 4`
+  - rarity: `legendary` → `rare`
+- `car_skin` assetId=4 `_id=6a71e421d64ecd9e4569702f`
+  - assetName.en: `Barron Outlaw Skin 4` → `Ghost Noir`
+  - assetName.ar: `بارون أوتلو سكن 4` → `غوست نوار`
+  - description.en: `Barron Outlaw Skin 4` → `Ghost Noir skin 1`
+  - description.ar: `بارون أوتلو سكن 4` → `غوست نوار سكن 1`
+  - rarity: `mythic` → `rare`
+- `car_skin` assetId=5 `_id=6a71e421d64ecd9e45697030`
+  - assetName.en: `Barron Outlaw Skin 5` → `Ghost Red`
+  - assetName.ar: `بارون أوتلو سكن 5` → `غوست رد`
+  - description.en: `Barron Outlaw Skin 5` → `Ghost Red skin 2`
+  - description.ar: `بارون أوتلو سكن 5` → `غوست رد سكن 2`
+  - rarity: `royal` → `rare`
+- `car_skin` assetId=6 `_id=6a71e421d64ecd9e45697031`
+  - assetName.en: `Barron Outlaw Skin 6` → `Urban Camo`
+  - assetName.ar: `بارون أوتلو سكن 6` → `أوربان كامو`
+  - description.en: `Barron Outlaw Skin 6` → `Urban Camo skin 3`
+  - description.ar: `بارون أوتلو سكن 6` → `أوربان كامو سكن 3`
+  - rarity: `common` → `rare`
+- `car_skin` assetId=7 `_id=6a71e421d64ecd9e45697032`
+  - assetName.en: `Barron Outlaw Skin 7` → `Phantom Blue`
+  - assetName.ar: `بارون أوتلو سكن 7` → `فانتوم بلو`
+  - description.en: `Barron Outlaw Skin 7` → `Phantom Blue skin 4`
+  - description.ar: `بارون أوتلو سكن 7` → `فانتوم بلو سكن 4`
+  - rarity: `rare` → `epic`
+- `car_skin` assetId=8 `_id=6a71e421d64ecd9e45697033`
+  - assetName.en: `Falconer SR8 Skin 8` → `Falcon Sand`
+  - assetName.ar: `فالكونر SR8 سكن 8` → `فالكون ساند`
+  - description.en: `Falconer SR8 Skin 8` → `Falcon Sand skin 1`
+  - description.ar: `فالكونر SR8 سكن 8` → `فالكون ساند سكن 1`
+  - rarity: `epic` → `rare`
+- `car_skin` assetId=9 `_id=6a71e421d64ecd9e45697034`
+  - assetName.en: `Falconer SR8 Skin 9` → `Falcon Crimson`
+  - assetName.ar: `فالكونر SR8 سكن 9` → `فالكون كريمزون`
+  - description.en: `Falconer SR8 Skin 9` → `Falcon Crimson skin 2`
+  - description.ar: `فالكونر SR8 سكن 9` → `فالكون كريمزون سكن 2`
+  - rarity: `legendary` → `rare`
+- `car_skin` assetId=10 `_id=6a71e421d64ecd9e45697035`
+  - assetName.en: `Falconer SR8 Skin 10` → `Night Falcon`
+  - assetName.ar: `فالكونر SR8 سكن 10` → `نايت فالكون`
+  - description.en: `Falconer SR8 Skin 10` → `Night Falcon skin 3`
+  - description.ar: `فالكونر SR8 سكن 10` → `نايت فالكون سكن 3`
+  - rarity: `mythic` → `epic`
+- `car_skin` assetId=11 `_id=6a71e421d64ecd9e45697036`
+  - assetName.en: `Falconer SR8 Skin 11` → `Golden Falcon`
+  - assetName.ar: `فالكونر SR8 سكن 11` → `جولدن فالكون`
+  - description.en: `Falconer SR8 Skin 11` → `Golden Falcon skin 4`
+  - description.ar: `فالكونر SR8 سكن 11` → `جولدن فالكون سكن 4`
+  - rarity: `royal` → `legendary`
+- `car_skin` assetId=12 `_id=6a71e421d64ecd9e45697037`
+  - assetName.en: `Warlord Havoc XT Skin 12` → `Beast Tan`
+  - assetName.ar: `وارلورد هافوك XT سكن 12` → `بيست تان`
+  - description.en: `Warlord Havoc XT Skin 12` → `Beast Tan skin 1`
+  - description.ar: `وارلورد هافوك XT سكن 12` → `بيست تان سكن 1`
+  - rarity: `common` → `epic`
+- `car_skin` assetId=13 `_id=6a71e421d64ecd9e45697038`
+  - assetName.en: `Warlord Havoc XT Skin 13` → `Beast Black`
+  - assetName.ar: `وارلورد هافوك XT سكن 13` → `بيست بلاك`
+  - description.en: `Warlord Havoc XT Skin 13` → `Beast Black skin 2`
+  - description.ar: `وارلورد هافوك XT سكن 13` → `بيست بلاك سكن 2`
+  - rarity: `rare` → `epic`
+- `car_skin` assetId=14 `_id=6a71e421d64ecd9e45697039`
+  - assetName.en: `Warlord Havoc XT Skin 14` → `Sand Blaze`
+  - assetName.ar: `وارلورد هافوك XT سكن 14` → `ساند بليز`
+  - description.en: `Warlord Havoc XT Skin 14` → `Sand Blaze skin 3`
+  - description.ar: `وارلورد هافوك XT سكن 14` → `ساند بليز سكن 3`
+  - rarity: `epic` → `rare`
+- `car_skin` assetId=15 `_id=6a71e421d64ecd9e4569703a`
+  - assetName.en: `Warlord Havoc XT Skin 15` → `Beast Royal`
+  - assetName.ar: `وارلورد هافوك XT سكن 15` → `بيست رويال`
+  - description.en: `Warlord Havoc XT Skin 15` → `Beast Royal skin 4`
+  - description.ar: `وارلورد هافوك XT سكن 15` → `بيست رويال سكن 4`
+- `exhaust_fx` assetId=0 `_id=6a72e22f5b57683c7832e0b6`
+  - assetName.en: `Default Exhaust FX 0` → `Spark Trail`
+  - assetName.ar: `تأثير عادم افتراضي 0` → `سبارك تريل`
+  - description.en: `Default Exhaust FX 0` → `Small sparks off the exhaust tip on hard acceleration.`
+  - description.ar: `تأثير عادم افتراضي 0` → `شرر صغير من طرف العادم عند التسارع القوي.`
+- `neon_underglow` assetId=0 `_id=6a72e22f5b57683c7832e0b7`
+  - assetName.en: `Default Neon Underglow 0` → `White Glow`
+  - assetName.ar: `إضاءة سفلية نيون افتراضية 0` → `وايت جلو`
+  - description.en: `Default Neon Underglow 0` → `Clean white underglow. Subtle, universal, always sharp.`
+  - description.ar: `إضاءة سفلية نيون افتراضية 0` → `إضاءة سفلية بيضاء نظيفة. بسيطة وعامة ودائماً حادة.`
+  - rarity: `rare` → `common`
+- `number_plate_number` assetId=0 `_id=6a71e421d64ecd9e45697059`
+  - assetName.en: `Default plate number 0` → `Standard Border`
+  - assetName.ar: `رقم لوحة افتراضي 0` → `ستاندرد بوردر`
+  - description.en: `Default plate number 0` → `Clean chrome border around the number plate.`
+  - description.ar: `رقم لوحة افتراضي 0` → `إطار كروم نظيف حول لوحة الأرقام.`
+  - rarity: `mythic` → `common`
+- `number_plate_number` assetId=1 `_id=6a71e421d64ecd9e4569705a`
+  - assetName.en: `Default plate number 1` → `Falcon Crest`
+  - assetName.ar: `رقم لوحة افتراضي 1` → `فالكون كرست`
+  - description.en: `Default plate number 1` → `Falcon emblem framing on both sides of the plate.`
+  - description.ar: `رقم لوحة افتراضي 1` → `شعار صقر يؤطر جانبي اللوحة.`
+  - rarity: `royal` → `rare`
+- `number_plate_number` assetId=2 `_id=6a71e421d64ecd9e4569705b`
+  - assetName.en: `Default plate number 2` → `Desert Pattern`
+  - assetName.ar: `رقم لوحة افتراضي 2` → `ديزرت باترن`
+  - description.en: `Default plate number 2` → `Geometric desert pattern inlaid into the plate surround.`
+  - description.ar: `رقم لوحة افتراضي 2` → `نمط صحراوي هندسي مدمج في إطار اللوحة.`
+  - rarity: `common` → `rare`
+- `number_plate_number` assetId=3 `_id=6a71e421d64ecd9e4569705c`
+  - assetName.en: `Default plate number 3` → `Royal Seal`
+  - assetName.ar: `رقم لوحة افتراضي 3` → `رويال سيل`
+  - description.en: `Default plate number 3` → `Sultan X royal seal embossed into the plate frame.`
+  - description.ar: `رقم لوحة افتراضي 3` → `الختم الملكي لـ Sultan X منقوش على إطار اللوحة.`
+  - rarity: `rare` → `legendary`
+- `number_plate_number` assetId=4 `_id=6a71e421d64ecd9e4569705d`
+  - assetName.en: `Default plate number 4` → `Night Filigree`
+  - assetName.ar: `رقم لوحة افتراضي 4` → `نايت فيلجري`
+  - description.en: `Default plate number 4` → `Intricate night-black filigree border framing the number plate.`
+  - description.ar: `رقم لوحة افتراضي 4` → `إطار فيليغري أسود ليلي معقد يؤطر لوحة الأرقام.`
+- `decal` assetId=0 `_id=6a71e421d64ecd9e4569703b`
+  - assetName.en: `Default decal 0` → `Geometric Lines`
+  - assetName.ar: `ملصق افتراضي 0` → `جيومترك لاينز`
+  - description.en: `Default decal 0` → `Clean parallel lines in a modern geometric pattern.`
+  - description.ar: `ملصق افتراضي 0` → `خطوط متوازية نظيفة بنمط هندسي عصري.`
+  - rarity: `mythic` → `common`
+- `decal` assetId=1 `_id=6a71e421d64ecd9e4569703c`
+  - assetName.en: `Default decal 1` → `Desert Rose`
+  - assetName.ar: `ملصق افتراضي 1` → `ديزرت روز`
+  - description.en: `Default decal 1` → `Subtle rose motif inspired by MENA desert flora.`
+  - description.ar: `ملصق افتراضي 1` → `زخرفة وردة خفيفة مستوحاة من نباتات صحراء الشرق الأوسط وشمال أفريقيا.`
+  - rarity: `royal` → `common`
+- `decal` assetId=2 `_id=6a71e421d64ecd9e4569703d`
+  - assetName.en: `Default decal 2` → `Sand Waves`
+  - assetName.ar: `ملصق افتراضي 2` → `ساند ويفز`
+  - description.en: `Default decal 2` → `Flowing wave lines inspired by sand dunes at sunset.`
+  - description.ar: `ملصق افتراضي 2` → `خطوط موجية مستوحاة من كثبان الرمال عند الغروب.`
+- `decal` assetId=3 `_id=6a71e421d64ecd9e4569703e`
+  - assetName.en: `Default decal 3` → `Falcon Wing`
+  - assetName.ar: `ملصق افتراضي 3` → `فالكون وينغ`
+  - description.en: `Default decal 3` → `Outstretched falcon wings across the hood and doors.`
+  - description.ar: `ملصق افتراضي 3` → `أجنحة صقر ممدودة عبر الغطاء والأبواب.`
+- `decal` assetId=4 `_id=6a71e421d64ecd9e4569703f`
+  - assetName.en: `Default decal 4` → `Star Grid`
+  - assetName.ar: `ملصق افتراضي 4` → `ستار جريد`
+  - description.en: `Default decal 4` → `Dense star grid pattern rooted in Islamic geometric art.`
+  - description.ar: `ملصق افتراضي 4` → `نمط شبكة نجوم كثيف مستوحى من الفن الهندسي الإسلامي.`
+  - rarity: `epic` → `rare`
+- `decal` assetId=5 `_id=6a71e421d64ecd9e45697040`
+  - assetName.en: `Default decal 5` → `Geometric Islamic`
+  - assetName.ar: `ملصق افتراضي 5` → `جيومترك إسلاميك`
+  - description.en: `Default decal 5` → `Full-body Islamic geometric pattern — gold on black.`
+  - description.ar: `ملصق افتراضي 5` → `نمط هندسي إسلامي يغطي الجسم — ذهب على أسود.`
+  - rarity: `legendary` → `epic`
+- `decal` assetId=6 `_id=6a71e421d64ecd9e45697041`
+  - assetName.en: `Default decal 6` → `Serpent Trail`
+  - assetName.ar: `ملصق افتراضي 6` → `سيربنت تريل`
+  - description.en: `Default decal 6` → `Sinuous serpentine design flowing from nose to tail.`
+  - description.ar: `ملصق افتراضي 6` → `تصميم ثعباني متموج يمتد من المقدمة إلى المؤخرة.`
+  - rarity: `mythic` → `epic`
+- `decal` assetId=7 `_id=6a71e421d64ecd9e45697042`
+  - assetName.en: `Default decal 7` → `Royal Crest`
+  - assetName.ar: `ملصق افتراضي 7` → `رويال كرست`
+  - description.en: `Default decal 7` → `Sultan X royal crest embossed on the driver door.`
+  - description.ar: `ملصق افتراضي 7` → `شعار Sultan X الملكي منقوش على باب السائق.`
+  - rarity: `royal` → `legendary`
+- `decal` assetId=8 `_id=6a71e421d64ecd9e45697043`
+  - assetName.en: `Default decal 8` → `Phoenix Rising`
+  - assetName.ar: `ملصق افتراضي 8` → `فينيكس رايزنغ`
+  - description.en: `Default decal 8` → `Phoenix emerging from the hood — legendary prestige.`
+  - description.ar: `ملصق افتراضي 8` → `طائر الفينيق ينبثق من الغطاء — هيبة أسطورية.`
+  - rarity: `common` → `legendary`
+- `decal` assetId=9 `_id=6a71e421d64ecd9e45697044`
+  - assetName.en: `Default decal 9` → `Sultan's Seal`
+  - assetName.ar: `ملصق افتراضي 9` → `سيل السلطان`
+  - description.en: `Default decal 9` → `The official seal of the Sultan. Worn only by the elite.`
+  - description.ar: `ملصق افتراضي 9` → `الختم الرسمي للسلطان. يرتديه النخبة فقط.`
+  - rarity: `rare` → `royal`
+- `drift_trail` assetId=0 `_id=6a72e22f5b57683c7832e0ba`
+  - assetName.en: `Default Drift Trail 0` → `Sand Scratch`
+  - assetName.ar: `أثر انجراف افتراضي 0` → `ساند سكراتش`
+  - description.en: `Default Drift Trail 0` → `Realistic sand-colored tarmac marks from rear tires.`
+  - description.ar: `أثر انجراف افتراضي 0` → `علامات إسفلت بلون رملي واقعية من الإطارات الخلفية.`
+  - rarity: `mythic` → `common`
+- `engine_sound` assetId=0 `_id=6a72e22f5b57683c7832e0bb`
+  - assetName.en: `Default Engine Sound 0` → `Deep V8 Rumble`
+  - assetName.ar: `صوت محرك افتراضي 0` → `ديب في8 رامبل`
+  - description.en: `Default Engine Sound 0` → `Deep V8 muscle note with a signature idle crack.`
+  - description.ar: `صوت محرك افتراضي 0` → `صوت محرك V8 عميق مع فرقعة تمييزية عند التوقف.`
+  - rarity: `royal` → `rare`
+- `horn_sound` assetId=0 `_id=6a72e22f5b57683c7832e0bc`
+  - assetName.en: `Default Horn Sound 0` → `Classic Horn`
+  - assetName.ar: `صوت بوق افتراضي 0` → `كلاسيك هورن`
+  - description.en: `Default Horn Sound 0` → `Clean double-tap classic horn. Timeless.`
+  - description.ar: `صوت بوق افتراضي 0` → `بوق كلاسيكي بنقرتين نظيفتين. خالد.`
+- `rim` assetId=1 `_id=6a477278e65b114b9877bda4`
+  - assetName.en: `Car Rim 1` → `Desert Spoke`
+  - assetName.ar: `جنط سيارة 1` → `ديزرت سبوك`
+  - description.en: `Car Rim 1` → `Simple 5-spoke steel-finish design. Entry-level, universal look. Fits any owned car.`
+  - description.ar: `جنط سيارة 1` → `تصميم بسيط بخمس أذرع بطلاء فولاذي. مظهر عام للمبتدئين. يناسب أي سيارة مملوكة.`
+- `rim` assetId=2 `_id=6a477278e65b114b9877bda5`
+  - assetName.en: `Car Rim 2` → `Matte Grey`
+  - assetName.ar: `جنط سيارة 2` → `مات غراي`
+  - description.en: `Car Rim 2` → `Flat matte grey multi-spoke wheel. Understated, everyday choice. Fits any owned car.`
+  - description.ar: `جنط سيارة 2` → `عجلة متعددة الأذرع رمادية مطفية. اختيار يومي بسيط. تناسب أي سيارة مملوكة.`
+- `rim` assetId=3 `_id=6a477278e65b114b9877bda6`
+  - assetName.en: `Car Rim 3` → `Falcon Split`
+  - assetName.ar: `جنط سيارة 3` → `فالكون سبليت`
+  - description.en: `Car Rim 3` → `Split-spoke design with a falcon-motif centre cap. Fits any owned car.`
+  - description.ar: `جنط سيارة 3` → `تصميم أذرع منقسمة مع غطاء مركزي بشعار صقر. تناسب أي سيارة مملوكة.`
+  - rarity: `common` → `rare`
+- `rim` assetId=4 `_id=6a477278e65b114b9877bda7`
+  - assetName.en: `Car Rim 4` → `Desert Chrome`
+  - assetName.ar: `جنط سيارة 4` → `ديزرت كروم`
+  - description.en: `Car Rim 4` → `Deep-dish chrome finish. High shine, high visibility in replays. Fits any owned car.`
+  - description.ar: `جنط سيارة 4` → `طلاء كروم عميق. لمعان عالٍ وظهور قوي في الإعادة. تناسب أي سيارة مملوكة.`
+  - rarity: `common` → `rare`
+- `rim` assetId=5 `_id=6a477278e65b114b9877bda8`
+  - assetName.en: `Car Rim 5` → `Royal Mesh`
+  - assetName.ar: `جنط سيارة 5` → `رويال ميش`
+  - description.en: `Car Rim 5` → `Fine mesh multi-spoke pattern in gunmetal — the 'serious collector' wheel. Fits any owned car.`
+  - description.ar: `جنط سيارة 5` → `نمط شبكة دقيقة متعدد الأذرع بلون معدني داكن — عجلة الجامع الجاد. تناسب أي سيارة مملوكة.`
+  - rarity: `common` → `epic`
+- `rim` assetId=6 `_id=6a477278e65b114b9877bda9`
+  - assetName.en: `Car Rim 6` → `Sultan Gold`
+  - assetName.ar: `جنط سيارة 6` → `سلطان جولد`
+  - description.en: `Car Rim 6` → `Full gold-finish forged wheel. A GCC car-culture signature look. Fits any owned car.`
+  - description.ar: `جنط سيارة 6` → `عجلة مطروقة بطلاء ذهبي كامل. مظهر مميز لثقافة سيارات الخليج. تناسب أي سيارة مملوكة.`
+  - rarity: `common` → `legendary`
+- `rim` assetId=7 `_id=6a477278e65b114b9877bdaa`
+  - assetName.en: `Car Rim 7` → `The Crown Spin`
+  - assetName.ar: `جنط سيارة 7` → `ذا كراون سبين`
+  - description.en: `Car Rim 7` → `Rotating-cap illusion wheel with Royal crest centre. Limited. Fits any owned car.`
+  - description.ar: `جنط سيارة 7` → `عجلة بوهم غطاء دوار وشعار ملكي في المركز. محدودة. تناسب أي سيارة مملوكة.`
+  - rarity: `common` → `royal`
+- `rim` assetId=8 `_id=6a477278e65b114b9877bdab`
+  - assetName.en: `Car Rim 8` → `Sandstorm Alloy`
+  - assetName.ar: `جنط سيارة 8` → `ساندستورم ألوي`
+  - description.en: `Car Rim 8` → `Lightweight alloy spokes with a sandstorm bronze finish. Fits any owned car.`
+  - description.ar: `جنط سيارة 8` → `أذرع سبيكة خفيفة بطلاء برونزي مستوحى من العاصفة الرملية. تناسب أي سيارة مملوكة.`
+  - rarity: `common` → `rare`
+- `rim` assetId=9 `_id=6a477278e65b114b9877bdac`
+  - assetName.en: `Car Rim 9` → `Obsidian Ring`
+  - assetName.ar: `جنط سيارة 9` → `أوبسيديان رينغ`
+  - description.en: `Car Rim 9` → `Gloss black multi-spoke rim with a razor lip. Fits any owned car.`
+  - description.ar: `جنط سيارة 9` → `جنط أسود لامع متعدد الأذرع بحافة حادة. تناسب أي سيارة مملوكة.`
+  - rarity: `common` → `epic`
+- `rim` assetId=10 `_id=6a477278e65b114b9877bdad`
+  - assetName.en: `Car Rim 10` → `Mirage Forge`
+  - assetName.ar: `جنط سيارة 10` → `ميراج فورج`
+  - description.en: `Car Rim 10` → `Forged dual-tone rim with a desert mirage shimmer. Fits any owned car.`
+  - description.ar: `جنط سيارة 10` → `جنط مطروق بلونين مع لمعان سراب صحراوي. تناسب أي سيارة مملوكة.`
+  - rarity: `common` → `legendary`
+- `companion` assetId=0 `_id=6a72e22f5b57683c7832e0b8`
+  - assetName.en: `Default Companion 0` → `Desert Fox Pup`
+  - assetName.ar: `رفيق افتراضي 0` → `ديزرت فوكس باب`
+  - description.en: `Default Companion 0` → `A small desert fox pup on the dashboard.`
+  - description.ar: `رفيق افتراضي 0` → `صغير ثعلب صحراوي على لوحة القيادة.`
+  - rarity: `epic` → `common`
+- `emote` assetId=0 `_id=6a71e421d64ecd9e45697054`
+  - assetName.en: `Default emote 0` → `Head Nod`
+  - assetName.ar: `تعبير افتراضي 0` → `هيد نود`
+  - description.en: `Default emote 0` → `A classic respectful nod from your driver.`
+  - description.ar: `تعبير افتراضي 0` → `إيماءة احترام كلاسيكية من سائقك.`
+  - rarity: `royal` → `common`
+- `emote` assetId=1 `_id=6a71e421d64ecd9e45697055`
+  - assetName.en: `Default emote 1` → `Victory Wave`
+  - assetName.ar: `تعبير افتراضي 1` → `فكتوري ويف`
+  - description.en: `Default emote 1` → `A triumphant wave out the window after a clean drift.`
+  - description.ar: `تعبير افتراضي 1` → `تلويحة انتصار من النافذة بعد انجراف نظيف.`
+- `emote` assetId=2 `_id=6a71e421d64ecd9e45697056`
+  - assetName.en: `Default emote 2` → `Desert Dance`
+  - assetName.ar: `تعبير افتراضي 2` → `ديزرت دانس`
+  - description.en: `Default emote 2` → `A celebration rooted in MENA culture. Unique and expressive.`
+  - description.ar: `تعبير افتراضي 2` → `احتفال متجذر في ثقافة الشرق الأوسط وشمال أفريقيا. فريد ومعبّر.`
+- `emote` assetId=3 `_id=6a71e421d64ecd9e45697057`
+  - assetName.en: `Default emote 3` → `Royal Salute`
+  - assetName.ar: `تعبير افتراضي 3` → `رويال سالوت`
+  - description.en: `Default emote 3` → `A formal Royal Salute — reserved for true moments of dominance.`
+  - description.ar: `تعبير افتراضي 3` → `تحية ملكية رسمية — مخصصة للحظات السيطرة الحقيقية.`
+- `emote` assetId=4 `_id=6a71e421d64ecd9e45697058`
+  - assetName.en: `Default emote 4` → `Sultan Bow`
+  - assetName.ar: `تعبير افتراضي 4` → `سلطان باو`
+  - description.en: `Default emote 4` → `The Sultan Bow. Reserved for all-time greats.`
+  - description.ar: `تعبير افتراضي 4` → `انحناءة السلطان. مخصصة للعظماء على مر الزمن.`
+- `post_match_stamp` assetId=0 `_id=6a72e22f5b57683c7832e0b9`
+  - assetName.en: `Default Post Match Stamp 0` → `Desert Star`
+  - assetName.ar: `ختم ما بعد المباراة افتراضي 0` → `ديزرت ستار`
+  - description.en: `Default Post Match Stamp 0` → `Classic 5-point star stamp on your post-match screen.`
+  - description.ar: `ختم ما بعد المباراة افتراضي 0` → `ختم نجمة كلاسيكية بخمس نقاط على شاشة ما بعد المباراة.`
+  - rarity: `legendary` → `common`
+- `character` assetId=0 `_id=6a3f6aaff2038ce6f22e2582`
+  - assetName.en: `Default Player Character 1` → `Desert Rider`
+  - assetName.ar: `شخصية اللاعب الافتراضية 1` → `ديزرت رايدر`
+  - description.en: `Default Player Character` → `Classic MENA driver. Default starter — given to all players.`
+  - description.ar: `شخصية اللاعب الافتراضية` → `سائق كلاسيكي من الشرق الأوسط وشمال أفريقيا. الشخصية الافتراضية لجميع اللاعبين.`
+- `character` assetId=1 `_id=6a3f6aaff2038ce6f22e2583`
+  - assetName.en: `Default Player Character 2` → `Sandstorm`
+  - assetName.ar: `شخصية اللاعب الافتراضية 2` → `ساندستورم`
+  - description.en: `Default Player Character` → `Bold racer in custom sand-camo race suit.`
+  - description.ar: `شخصية اللاعب الافتراضية` → `سائق جريء ببدلة سباق بتمويه رملي مخصص.`
+  - rarity: `common` → `rare`
+- `name_frame` assetId=0 `_id=6a3f6aaff2038ce6f22e2578`
+  - assetName.en: `Default Name Frame 1` → `Classic Line`
+  - assetName.ar: `إطار الاسم الافتراضي 1` → `كلاسيك لاين`
+  - description.en: `Default Name Frame 1` → `Simple clean underline beneath the player name.`
+  - description.ar: `إطار الاسم الافتراضي 1` → `خط سفلي بسيط ونظيف تحت اسم اللاعب.`
+- `name_frame` assetId=1 `_id=6a3f6aaff2038ce6f22e2579`
+  - assetName.en: `Default Name Frame 2` → `Gold Edge`
+  - assetName.ar: `إطار الاسم الافتراضي 2` → `جولد إيدج`
+  - description.en: `Default Name Frame 2` → `Thin gold border framing the full player name badge.`
+  - description.ar: `إطار الاسم الافتراضي 2` → `حدود ذهبية رفيعة تؤطر شارة اسم اللاعب بالكامل.`
+  - rarity: `common` → `rare`
+- `name_frame` assetId=2 `_id=6a3f6aaff2038ce6f22e257a`
+  - assetName.en: `Default Name Frame 3` → `Falcon Arch`
+  - assetName.ar: `إطار الاسم الافتراضي 3` → `فالكون آرتش`
+  - description.en: `Default Name Frame 3` → `Arched falcon motif wrapping above the name display.`
+  - description.ar: `إطار الاسم الافتراضي 3` → `زخرفة قوس صقر تلف فوق عرض الاسم.`
+  - rarity: `common` → `epic`
+- `name_frame` assetId=3 `_id=6a3f6aaff2038ce6f22e257b`
+  - assetName.en: `Default Name Frame 4` → `Royal Arch`
+  - assetName.ar: `إطار الاسم الافتراضي 4` → `رويال آرتش`
+  - description.en: `Default Name Frame 4` → `Ornate arching frame with filigree. Legendary name presentation.`
+  - description.ar: `إطار الاسم الافتراضي 4` → `إطار مقوس مزخرف بفيليغري. عرض اسم أسطوري.`
+  - rarity: `common` → `legendary`
+- `name_frame` assetId=4 `_id=6a3f6aaff2038ce6f22e257c`
+  - assetName.en: `Default Name Frame 5` → `Sand Underline`
+  - assetName.ar: `إطار الاسم الافتراضي 5` → `ساند أندرلاين`
+  - description.en: `Default Name Frame` → `Warm sand-toned underline accent beneath the player name.`
+  - description.ar: `إطار الاسم الافتراضي` → `خط سفلي بلون رملي دافئ تحت اسم اللاعب.`
+- `name_frame` assetId=5 `_id=6a476409e65b114b9877bd8b`
+  - assetName.en: `Default Name Frame 6` → `Chrome Slash`
+  - assetName.ar: `إطار الاسم الافتراضي 6` → `كروم سلاش`
+  - description.en: `Default Name Frame 6` → `Angled chrome slash marks framing both sides of the name.`
+  - description.ar: `إطار الاسم الافتراضي 6` → `علامات مائلة كرومية تؤطر جانبي الاسم.`
+  - rarity: `common` → `rare`
+- `name_frame` assetId=6 `_id=6a476409e65b114b9877bd8c`
+  - assetName.en: `Default Name Frame 7` → `Dune Banner`
+  - assetName.ar: `إطار الاسم الافتراضي 7` → `ديون بانر`
+  - description.en: `Default Name Frame 7` → `Wide desert-banner style name plate with soft dune curves.`
+  - description.ar: `إطار الاسم الافتراضي 7` → `لوحة اسم بأسلوب راية صحراوية ومنحنيات كثبان ناعمة.`
+  - rarity: `common` → `epic`
+- `name_frame` assetId=7 `_id=6a476409e65b114b9877bd8d`
+  - assetName.en: `Default Name Frame 8` → `Night Filigree`
+  - assetName.ar: `إطار الاسم الافتراضي 8` → `نايت فيلجري`
+  - description.en: `Default Name Frame 8` → `Dark filigree border for a stealth night-driver look.`
+  - description.ar: `إطار الاسم الافتراضي 8` → `إطار فيليغري داكن لمظهر سائق ليلي خفي.`
+  - rarity: `common` → `epic`
+- `name_frame` assetId=8 `_id=6a476409e65b114b9877bd8e`
+  - assetName.en: `Default Name Frame 9` → `Ember Crown`
+  - assetName.ar: `إطار الاسم الافتراضي 9` → `إمبر كراون`
+  - description.en: `Default Name Frame 9` → `Ember-tipped crown motif capping the name display.`
+  - description.ar: `إطار الاسم الافتراضي 9` → `زخرفة تاج بطرف جمري تعلو عرض الاسم.`
+  - rarity: `common` → `legendary`
+- `name_frame` assetId=9 `_id=6a476409e65b114b9877bd8f`
+  - assetName.en: `Default Name Frame 10` → `Sultan's Ribbon`
+  - assetName.ar: `إطار الاسم الافتراضي 10` → `شريط السلطان`
+  - description.en: `Default Name Frame 10` → `Royal ribbon wrap around the name — elite lobby presence.`
+  - description.ar: `إطار الاسم الافتراضي 10` → `شريط ملكي يلف الاسم — حضور نخبة في اللوبي.`
+  - rarity: `common` → `royal`
+- `photo` assetId=0 `_id=6a71e421d64ecd9e45697045`
+  - assetName.en: `Default photo 0` → `Desert Horizon`
+  - assetName.ar: `صورة افتراضية 0` → `ديزرت هورايزون`
+  - description.en: `Default photo 0` → `Desert Pack preset — sunlit horizon over open dunes.`
+  - description.ar: `صورة افتراضية 0` → `من حزمة الصحراء — أفق مشمس فوق كثبان مفتوحة.`
+  - rarity: `epic` → `common`
+- `photo` assetId=1 `_id=6a71e421d64ecd9e45697046`
+  - assetName.en: `Default photo 1` → `Desert Sun`
+  - assetName.ar: `صورة افتراضية 1` → `ديزرت سن`
+  - description.en: `Default photo 1` → `Desert Pack preset — harsh noon sun over golden sand.`
+  - description.ar: `صورة افتراضية 1` → `من حزمة الصحراء — شمس الظهيرة فوق رمال ذهبية.`
+  - rarity: `legendary` → `common`
+- `photo` assetId=2 `_id=6a71e421d64ecd9e45697047`
+  - assetName.en: `Default photo 2` → `Sand Dune`
+  - assetName.ar: `صورة افتراضية 2` → `ساند ديون`
+  - description.en: `Default photo 2` → `Desert Pack preset — sweeping dune ridge silhouette.`
+  - description.ar: `صورة افتراضية 2` → `من حزمة الصحراء — صورة ظلية لحافة كثيب ممتدة.`
+  - rarity: `mythic` → `common`
+- `photo` assetId=3 `_id=6a71e421d64ecd9e45697048`
+  - assetName.en: `Default photo 3` → `Oasis View`
+  - assetName.ar: `صورة افتراضية 3` → `أواسيس فيو`
+  - description.en: `Default photo 3` → `Desert Pack preset — calm oasis water under clear sky.`
+  - description.ar: `صورة افتراضية 3` → `من حزمة الصحراء — واحة هادئة تحت سماء صافية.`
+  - rarity: `royal` → `common`
+- `photo` assetId=4 `_id=6a71e421d64ecd9e45697049`
+  - assetName.en: `Default photo 4` → `Mirage Sky`
+  - assetName.ar: `صورة افتراضية 4` → `ميراج سكاي`
+  - description.en: `Default photo 4` → `Desert Pack preset — heat-haze mirage across the flats.`
+  - description.ar: `صورة افتراضية 4` → `من حزمة الصحراء — سراب حراري عبر السهول.`
+- `photo` assetId=5 `_id=6a71e421d64ecd9e4569704a`
+  - assetName.en: `Default photo 5` → `Golden Sands`
+  - assetName.ar: `صورة افتراضية 5` → `جولدن ساندز`
+  - description.en: `Default photo 5` → `Desert Pack preset — warm gold sand texture close-up.`
+  - description.ar: `صورة افتراضية 5` → `من حزمة الصحراء — لقطة قريبة لرمال ذهبية دافئة.`
+  - rarity: `rare` → `common`
+- `photo` assetId=6 `_id=6a71e421d64ecd9e4569704b`
+  - assetName.en: `Default photo 6` → `Apex Shot`
+  - assetName.ar: `صورة افتراضية 6` → `أبيكس شوت`
+  - description.en: `Default photo 6` → `Racing Pack preset — high-action corner apex photography.`
+  - description.ar: `صورة افتراضية 6` → `من حزمة السباق — تصوير حركة عالية عند قمة المنعطف.`
+  - rarity: `epic` → `rare`
+- `photo` assetId=7 `_id=6a71e421d64ecd9e4569704c`
+  - assetName.en: `Default photo 7` → `Drift Smoke`
+  - assetName.ar: `صورة افتراضية 7` → `دريفت سموك`
+  - description.en: `Default photo 7` → `Racing Pack preset — tire smoke filling the frame mid-drift.`
+  - description.ar: `صورة افتراضية 7` → `من حزمة السباق — دخان إطارات يملأ الإطار أثناء الانجراف.`
+  - rarity: `legendary` → `rare`
+- `photo` assetId=8 `_id=6a71e421d64ecd9e4569704d`
+  - assetName.en: `Default photo 8` → `Finish Line`
+  - assetName.ar: `صورة افتراضية 8` → `فينش لاين`
+  - description.en: `Default photo 8` → `Racing Pack preset — checkered finish-line rush shot.`
+  - description.ar: `صورة افتراضية 8` → `من حزمة السباق — لقطة اندفاع عند خط النهاية.`
+  - rarity: `mythic` → `rare`
+- `photo` assetId=9 `_id=6a71e421d64ecd9e4569704e`
+  - assetName.en: `Default photo 9` → `Pit Lane`
+  - assetName.ar: `صورة افتراضية 9` → `بيت لين`
+  - description.en: `Default photo 9` → `Racing Pack preset — pit-lane crew and heat haze.`
+  - description.ar: `صورة افتراضية 9` → `من حزمة السباق — طاقم المسار وحرارة الممر.`
+  - rarity: `royal` → `rare`
+- `photo` assetId=10 `_id=6a71e421d64ecd9e4569704f`
+  - assetName.en: `Default photo 10` → `Night Circuit`
+  - assetName.ar: `صورة افتراضية 10` → `نايت سيركت`
+  - description.en: `Default photo 10` → `Racing Pack preset — neon-lit night circuit photography.`
+  - description.ar: `صورة افتراضية 10` → `من حزمة السباق — تصوير حلبة ليلية بإضاءة نيون.`
+  - rarity: `common` → `rare`
+- `photo` assetId=11 `_id=6a71e421d64ecd9e45697050`
+  - assetName.en: `Default photo 11` → `Speed Blur`
+  - assetName.ar: `صورة افتراضية 11` → `سبيد بلور`
+  - description.en: `Default photo 11` → `Racing Pack preset — motion-blur speed portrait style.`
+  - description.ar: `صورة افتراضية 11` → `من حزمة السباق — أسلوب بورتريه بسرعة مع ضبابية حركة.`
+- `photo` assetId=12 `_id=6a71e421d64ecd9e45697051`
+  - assetName.en: `Default photo 12` → `Royal Portrait`
+  - assetName.ar: `صورة افتراضية 12` → `رويال بورتريه`
+  - description.en: `Default photo 12` → `Royal Pack preset — exclusive royal-styled studio portrait.`
+  - description.ar: `صورة افتراضية 12` → `من الحزمة الملكية — بورتريه استوديو ملكي حصري.`
+  - rarity: `epic` → `legendary`
+- `photo` assetId=13 `_id=6a71e421d64ecd9e45697052`
+  - assetName.en: `Default photo 13` → `Crown Studio`
+  - assetName.ar: `صورة افتراضية 13` → `كراون ستوديو`
+  - description.en: `Default photo 13` → `Royal Pack preset — studio quality crown-lit portrait.`
+  - description.ar: `صورة افتراضية 13` → `من الحزمة الملكية — بورتريه استوديو بإضاءة تاج.`
+- `photo` assetId=14 `_id=6a71e421d64ecd9e45697053`
+  - assetName.en: `Default photo 14` → `Sultan Gaze`
+  - assetName.ar: `صورة افتراضية 14` → `نظرة السلطان`
+  - description.en: `Default photo 14` → `Royal Pack preset — commanding royal profile portrait.`
+  - description.ar: `صورة افتراضية 14` → `من الحزمة الملكية — بورتريه جانبي ملكي مهيب.`
+  - rarity: `mythic` → `legendary`
+- `photo_frame` assetId=0 `_id=6a3f6aaff2038ce6f22e257d`
+  - assetName.en: `Default Photo Frame 1` → `Bronze Plate`
+  - assetName.ar: `إطار الصورة الافتراضي 1` → `برونز بليت`
+  - description.en: `Default Photo Frame` → `Simple bronze-toned border for your player avatar.`
+  - description.ar: `إطار الصورة الافتراضي` → `إطار بسيط بلون برونزي لصورة اللاعب.`
+- `photo_frame` assetId=1 `_id=6a3f6aaff2038ce6f22e257e`
+  - assetName.en: `Default Photo Frame 2` → `Iron Crest`
+  - assetName.ar: `إطار الصورة الافتراضي 2` → `آيرون كرست`
+  - description.en: `Default Photo Frame` → `Iron-grey frame with a subtle crest motif at the top.`
+  - description.ar: `إطار الصورة الافتراضي` → `إطار رمادي حديدي مع شعار خفيف في الأعلى.`
+- `photo_frame` assetId=2 `_id=6a3f6aaff2038ce6f22e257f`
+  - assetName.en: `Default Photo Frame 3` → `Silver Edge`
+  - assetName.ar: `إطار الصورة الافتراضي 3` → `سيلفر إيدج`
+  - description.en: `Default Photo Frame` → `Sleek silver border with beveled corner detail.`
+  - description.ar: `إطار الصورة الافتراضي` → `حدود فضية أنيقة مع تفاصيل زوايا مشطوفة.`
+  - rarity: `common` → `rare`
+- `photo_frame` assetId=3 `_id=6a3f6aaff2038ce6f22e2580`
+  - assetName.en: `Default Photo Frame 4` → `Falcon Frame`
+  - assetName.ar: `إطار الصورة الافتراضي 4` → `فالكون فريم`
+  - description.en: `Default Photo Frame` → `Falcon feather border design around your avatar.`
+  - description.ar: `إطار الصورة الافتراضي` → `تصميم إطار بريش الصقر حول صورتك.`
+  - rarity: `common` → `epic`
+- `photo_frame` assetId=4 `_id=6a3f6aaff2038ce6f22e2581`
+  - assetName.en: `Default Photo Frame 5` → `Gold Crown`
+  - assetName.ar: `إطار الصورة الافتراضي 5` → `جولد كراون`
+  - description.en: `Default Photo Frame` → `Ornate gold crown frame — only for the legendary.`
+  - description.ar: `إطار الصورة الافتراضي` → `إطار تاج ذهبي مزخرف — للأسطوريين فقط.`
+  - rarity: `common` → `legendary`
+- `photo_frame` assetId=5 `_id=6a4762aae65b114b9877bd85`
+  - assetName.en: `Default Photo Frame 6` → `Sultan's Frame`
+  - assetName.ar: `إطار الصورة الافتراضي 6` → `إطار السلطان`
+  - description.en: `Default Photo Frame` → `The Sultan's own frame. Animated gold shimmer on idle.`
+  - description.ar: `إطار الصورة الافتراضي` → `إطار السلطان الخاص. لمعان ذهبي متحرك أثناء التوقف.`
+  - rarity: `common` → `royal`
+- `photo_frame` assetId=6 `_id=6a4762aae65b114b9877bd86`
+  - assetName.en: `Default Photo Frame 7` → `Champion's Laurel`
+  - assetName.ar: `إطار الصورة الافتراضي 7` → `إكليل البطل`
+  - description.en: `Default Photo Frame` → `Awarded to tournament champions only. Cannot be purchased.`
+  - description.ar: `إطار الصورة الافتراضي` → `يُمنح لأبطال البطولات فقط. لا يمكن شراؤه.`
+  - rarity: `common` → `royal`
+- `photo_frame` assetId=7 `_id=6a4762aae65b114b9877bd87`
+  - assetName.en: `Default Photo Frame 8` → `Sand Bezel`
+  - assetName.ar: `إطار الصورة الافتراضي 8` → `ساند بيزل`
+  - description.en: `Default Photo Frame` → `Matte sand-colored bezel framing your player avatar.`
+  - description.ar: `إطار الصورة الافتراضي` → `إطار مطفي بلون رملي حول صورة اللاعب.`
+- `photo_frame` assetId=8 `_id=6a4762aae65b114b9877bd88`
+  - assetName.en: `Default Photo Frame 9` → `Neon Circuit`
+  - assetName.ar: `إطار الصورة الافتراضي 9` → `نيون سيركت`
+  - description.en: `Default Photo Frame` → `Thin neon circuit-line border for a night-race look.`
+  - description.ar: `إطار الصورة الافتراضي` → `حدود خط دارة نيون رفيعة لمظهر سباق ليلي.`
+  - rarity: `common` → `rare`
+- `photo_frame` assetId=9 `_id=6a4762aae65b114b9877bd89`
+  - assetName.en: `Default Photo Frame 10` → `Obsidian Seal`
+  - assetName.ar: `إطار الصورة الافتراضي 10` → `أوبسيديان سيل`
+  - description.en: `Default Photo Frame` → `Deep obsidian frame with a stamped seal motif.`
+  - description.ar: `إطار الصورة الافتراضي` → `إطار سبج عميق مع زخرفة ختم منقوش.`
+  - rarity: `common` → `epic`
+
+## Production types NOT in this seed (left untouched)
+
+- `badge`: 20 docs
+- `combo`: 2 docs
+- `currency`: 3 docs
+- `xp`: 1 docs
+
+## Prod docs in touched types missing from seed
+
+None.

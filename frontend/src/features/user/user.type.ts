@@ -17,6 +17,7 @@ export interface UserDoc {
   rankText: string;
   level: number;
   tutorialProgress?: number;
+  battlePassXp?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }

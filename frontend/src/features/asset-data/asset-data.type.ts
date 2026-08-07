@@ -1,8 +1,8 @@
 import type { LocalizedTextType } from "../../types/common.type";
 
 export interface AssetMetaData {
-  carRefId?: string;
-  carAssetRefId?: string;
+  parentAssetId?: number;
+  defaultSkinAssetId?: number;
 }
 
 export interface AssetDataDoc {

@@ -303,6 +303,7 @@ export class AuthService {
       rankText: user.rankText,
       level: user.level,
       tutorialProgress: user.tutorialProgress,
+      battlePassXp: user.battlePassXp,
       accStatus: user.accStatus,
       role: user.role,
       liveStatus: user.liveStatus,

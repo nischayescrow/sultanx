@@ -83,6 +83,10 @@ export class CreateUserDto {
   @IsOptional()
   @IsNumber()
   tutorialProgress?: number;
+
+  @IsOptional()
+  @IsNumber()
+  battlePassXp?: number;
 }
 
 /** Role cannot be changed via user update APIs. */

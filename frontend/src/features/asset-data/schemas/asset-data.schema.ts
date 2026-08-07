@@ -11,21 +11,17 @@ export const AssetType = [
   "badge",
   "exhaust_fx",
   "neon_underglow",
-  "number_plate_decoration",
   "number_plate_number",
   "car_model",
   "car_skin",
   "decal",
-  "decal_pack",
   "rim",
   "drift_trail",
-  "engine_sound_pack",
+  "engine_sound",
   "horn_sound",
-  "tire_smoke",
-  "emote_2d",
+  "emote",
   "post_match_stamp",
   "companion",
-  "sticker_pack",
   "combo",
   "currency",
   "xp",
@@ -75,10 +71,20 @@ const currencyTypeSchema = z.coerce
     },
   );
 
+const optionalNonNegIntSchema = (label: string) =>
+  z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? undefined : val),
+    z.coerce
+      .number()
+      .int(`${label} must be a whole number!`)
+      .min(0, `${label} must be 0 or greater!`)
+      .optional(),
+  );
+
 const metaDataSchema = z
   .object({
-    carRefId: z.string().trim().optional().or(z.literal("")),
-    carAssetRefId: z.string().trim().optional().or(z.literal("")),
+    parentAssetId: optionalNonNegIntSchema("Parent asset ID"),
+    defaultSkinAssetId: optionalNonNegIntSchema("Default skin asset ID"),
   })
   .optional();
 
@@ -154,12 +160,21 @@ export const toAssetDataPayload = (
   const payload: Record<string, unknown> = { ...data };
 
   if (data.metaData) {
-    const metaData: { carRefId?: string; carAssetRefId?: string } = {};
-    if (data.metaData.carRefId?.trim()) {
-      metaData.carRefId = data.metaData.carRefId.trim();
+    const metaData: { parentAssetId?: number; defaultSkinAssetId?: number } =
+      {};
+    if (
+      data.metaData.parentAssetId !== undefined &&
+      data.metaData.parentAssetId !== null &&
+      !Number.isNaN(Number(data.metaData.parentAssetId))
+    ) {
+      metaData.parentAssetId = Number(data.metaData.parentAssetId);
     }
-    if (data.metaData.carAssetRefId?.trim()) {
-      metaData.carAssetRefId = data.metaData.carAssetRefId.trim();
+    if (
+      data.metaData.defaultSkinAssetId !== undefined &&
+      data.metaData.defaultSkinAssetId !== null &&
+      !Number.isNaN(Number(data.metaData.defaultSkinAssetId))
+    ) {
+      metaData.defaultSkinAssetId = Number(data.metaData.defaultSkinAssetId);
     }
     payload.metaData =
       Object.keys(metaData).length > 0 ? metaData : {};

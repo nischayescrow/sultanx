@@ -4,7 +4,6 @@ import {
   IsBoolean,
   IsEnum,
   IsInt,
-  IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -19,12 +18,16 @@ import {
 
 export class AssetMetaDataDto {
   @IsOptional()
-  @IsMongoId()
-  carRefId?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  parentAssetId?: number;
 
   @IsOptional()
-  @IsMongoId()
-  carAssetRefId?: string;
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  defaultSkinAssetId?: number;
 }
 
 export class CreateAssetDataDto {

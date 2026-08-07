@@ -285,6 +285,7 @@ export class UserService {
       level: user.level ?? 1,
       levelTarget: user.levelTarget ?? 0,
       tutorialProgress: user.tutorialProgress ?? 0,
+      battlePassXp: user.battlePassXp ?? 0,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };
@@ -311,6 +312,7 @@ export class UserService {
       rankText,
       level: user.level ?? 1,
       tutorialProgress: user.tutorialProgress ?? 0,
+      battlePassXp: user.battlePassXp ?? 0,
       createdAt: user.createdAt,
     };
   }

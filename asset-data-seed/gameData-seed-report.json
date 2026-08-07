@@ -1,0 +1,334 @@
+{
+  "existingGameDataKept": 150,
+  "newGameDataCreated": 45,
+  "totalSeedDocs": 195,
+  "newByType": {
+    "car_skin": 2,
+    "exhaust_fx": 5,
+    "neon_underglow": 5,
+    "drift_trail": 6,
+    "engine_sound": 2,
+    "horn_sound": 3,
+    "companion": 4,
+    "post_match_stamp": 4,
+    "photo": 3,
+    "player_title": 11
+  },
+  "newDocs": [
+    {
+      "assetType": "car_skin",
+      "assetId": 16,
+      "assetName": "Stallion Gold",
+      "assetRefId": "6a75b3268146561c1680a511",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "car_skin",
+      "assetId": 17,
+      "assetName": "Ghost Legend",
+      "assetRefId": "6a75b3268146561c1680a512",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "exhaust_fx",
+      "assetId": 1,
+      "assetName": "Ember Burst",
+      "assetRefId": "6a75b3268146561c1680a513",
+      "rarity": "common"
+    },
+    {
+      "assetType": "exhaust_fx",
+      "assetId": 2,
+      "assetName": "Flame Lick",
+      "assetRefId": "6a75b3268146561c1680a514",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "exhaust_fx",
+      "assetId": 3,
+      "assetName": "Arc Lightning",
+      "assetRefId": "6a75b3268146561c1680a515",
+      "rarity": "epic"
+    },
+    {
+      "assetType": "exhaust_fx",
+      "assetId": 4,
+      "assetName": "Royal Sparkle",
+      "assetRefId": "6a75b3268146561c1680a516",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "exhaust_fx",
+      "assetId": 5,
+      "assetName": "Inferno Trail",
+      "assetRefId": "6a75b3268146561c1680a517",
+      "rarity": "royal"
+    },
+    {
+      "assetType": "neon_underglow",
+      "assetId": 1,
+      "assetName": "Desert Amber",
+      "assetRefId": "6a75b3268146561c1680a518",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "neon_underglow",
+      "assetId": 2,
+      "assetName": "Midnight Black",
+      "assetRefId": "6a75b3268146561c1680a519",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "neon_underglow",
+      "assetId": 3,
+      "assetName": "Ocean Pulse",
+      "assetRefId": "6a75b3268146561c1680a51a",
+      "rarity": "epic"
+    },
+    {
+      "assetType": "neon_underglow",
+      "assetId": 4,
+      "assetName": "Royal Purple",
+      "assetRefId": "6a75b3268146561c1680a51b",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "neon_underglow",
+      "assetId": 5,
+      "assetName": "Crimson Blaze",
+      "assetRefId": "6a75b3268146561c1680a51c",
+      "rarity": "royal"
+    },
+    {
+      "assetType": "drift_trail",
+      "assetId": 1,
+      "assetName": "Rubber Burn",
+      "assetRefId": "6a75b3268146561c1680a51d",
+      "rarity": "common"
+    },
+    {
+      "assetType": "drift_trail",
+      "assetId": 2,
+      "assetName": "Asphalt Grey",
+      "assetRefId": "6a75b3268146561c1680a51e",
+      "rarity": "common"
+    },
+    {
+      "assetType": "drift_trail",
+      "assetId": 3,
+      "assetName": "Chalk Line",
+      "assetRefId": "6a75b3268146561c1680a51f",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "drift_trail",
+      "assetId": 4,
+      "assetName": "Ember Trace",
+      "assetRefId": "6a75b3268146561c1680a520",
+      "rarity": "epic"
+    },
+    {
+      "assetType": "drift_trail",
+      "assetId": 5,
+      "assetName": "Gold Skid",
+      "assetRefId": "6a75b3268146561c1680a521",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "drift_trail",
+      "assetId": 6,
+      "assetName": "Sultan's Mark",
+      "assetRefId": "6a75b3268146561c1680a522",
+      "rarity": "royal"
+    },
+    {
+      "assetType": "engine_sound",
+      "assetId": 1,
+      "assetName": "Screaming Turbo",
+      "assetRefId": "6a75b3268146561c1680a523",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "engine_sound",
+      "assetId": 2,
+      "assetName": "Sultan's Roar",
+      "assetRefId": "6a75b3268146561c1680a524",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "horn_sound",
+      "assetId": 1,
+      "assetName": "Desert Wind",
+      "assetRefId": "6a75b3268146561c1680a525",
+      "rarity": "common"
+    },
+    {
+      "assetType": "horn_sound",
+      "assetId": 2,
+      "assetName": "Royal Fanfare",
+      "assetRefId": "6a75b3268146561c1680a526",
+      "rarity": "epic"
+    },
+    {
+      "assetType": "horn_sound",
+      "assetId": 3,
+      "assetName": "Sultan's Call",
+      "assetRefId": "6a75b3268146561c1680a527",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "companion",
+      "assetId": 1,
+      "assetName": "Arabian Falcon",
+      "assetRefId": "6a75b3268146561c1680a528",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "companion",
+      "assetId": 2,
+      "assetName": "Sand Cat",
+      "assetRefId": "6a75b3268146561c1680a529",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "companion",
+      "assetId": 3,
+      "assetName": "Golden Eagle",
+      "assetRefId": "6a75b3268146561c1680a52a",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "companion",
+      "assetId": 4,
+      "assetName": "Royal Camel",
+      "assetRefId": "6a75b3268146561c1680a52b",
+      "rarity": "royal"
+    },
+    {
+      "assetType": "post_match_stamp",
+      "assetId": 1,
+      "assetName": "Crown Stamp",
+      "assetRefId": "6a75b3268146561c1680a52c",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "post_match_stamp",
+      "assetId": 2,
+      "assetName": "Falcon Stamp",
+      "assetRefId": "6a75b3268146561c1680a52d",
+      "rarity": "epic"
+    },
+    {
+      "assetType": "post_match_stamp",
+      "assetId": 3,
+      "assetName": "Royal Seal Stamp",
+      "assetRefId": "6a75b3268146561c1680a52e",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "post_match_stamp",
+      "assetId": 4,
+      "assetName": "Sultan's Stamp",
+      "assetRefId": "6a75b3268146561c1680a52f",
+      "rarity": "royal"
+    },
+    {
+      "assetType": "photo",
+      "assetId": 15,
+      "assetName": "Palace Light",
+      "assetRefId": "6a75b3268146561c1680a530",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "photo",
+      "assetId": 16,
+      "assetName": "Regal Profile",
+      "assetRefId": "6a75b3268146561c1680a531",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "photo",
+      "assetId": 17,
+      "assetName": "Throne Side",
+      "assetRefId": "6a75b3268146561c1680a532",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 20,
+      "assetName": "Sand Racer",
+      "assetRefId": "6a75b3268146561c1680a533",
+      "rarity": "common"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 21,
+      "assetName": "Dune Rider",
+      "assetRefId": "6a75b3268146561c1680a534",
+      "rarity": "common"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 22,
+      "assetName": "Night Owl",
+      "assetRefId": "6a75b3268146561c1680a535",
+      "rarity": "common"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 23,
+      "assetName": "Desert Fox",
+      "assetRefId": "6a75b3268146561c1680a536",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 24,
+      "assetName": "Drift King",
+      "assetRefId": "6a75b3268146561c1680a537",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 25,
+      "assetName": "Apex Hunter",
+      "assetRefId": "6a75b3268146561c1680a538",
+      "rarity": "rare"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 26,
+      "assetName": "Phantom Driver",
+      "assetRefId": "6a75b3268146561c1680a539",
+      "rarity": "epic"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 27,
+      "assetName": "Kingdom Ace",
+      "assetRefId": "6a75b3268146561c1680a53a",
+      "rarity": "epic"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 28,
+      "assetName": "Desert Legend",
+      "assetRefId": "6a75b3268146561c1680a53b",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 29,
+      "assetName": "Royal Drifter",
+      "assetRefId": "6a75b3268146561c1680a53c",
+      "rarity": "legendary"
+    },
+    {
+      "assetType": "player_title",
+      "assetId": 30,
+      "assetName": "Sultan's Chosen",
+      "assetRefId": "6a75b3268146561c1680a53d",
+      "rarity": "royal"
+    }
+  ]
+}

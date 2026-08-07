@@ -237,8 +237,8 @@ const AssetData = () => {
       rarity: "",
       description: "",
       metaData: {
-        carRefId: "",
-        carAssetRefId: "",
+        parentAssetId: undefined,
+        defaultSkinAssetId: undefined,
       },
     },
   });
@@ -294,8 +294,8 @@ const AssetData = () => {
       rarity: "",
       description: "",
       metaData: {
-        carRefId: "",
-        carAssetRefId: "",
+        parentAssetId: undefined,
+        defaultSkinAssetId: undefined,
       },
     },
   });
@@ -330,8 +330,8 @@ const AssetData = () => {
         editAssetSetVal("rarity", doc.rarity ?? "");
         editAssetSetVal("description", doc.description?.en ?? "");
         editAssetSetVal("metaData", {
-          carRefId: doc.metaData?.carRefId ?? "",
-          carAssetRefId: doc.metaData?.carAssetRefId ?? "",
+          parentAssetId: doc.metaData?.parentAssetId,
+          defaultSkinAssetId: doc.metaData?.defaultSkinAssetId,
         });
         editAssetSetVal("isActive", doc.isActive);
       }
@@ -693,40 +693,56 @@ const AssetData = () => {
 
           <div className="mb-3">
             <Controller
-              name="metaData.carRefId"
+              name="metaData.parentAssetId"
               control={addAssetControl}
               render={({ field: { onChange, value, name } }) => (
-                <TextField
-                  type="text"
-                  fullWidth
-                  size="small"
-                  label="Meta: Car Ref Id (optional)"
-                  variant="outlined"
-                  name={name}
-                  value={value ?? ""}
-                  onChange={onChange}
-                  disabled={adding}
-                />
+                <>
+                  <TextField
+                    type="number"
+                    fullWidth
+                    size="small"
+                    label="Meta: Parent Asset Id (optional)"
+                    variant="outlined"
+                    name={name}
+                    value={value ?? ""}
+                    onChange={onChange}
+                    disabled={adding}
+                  />
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addAssetError.metaData?.parentAssetId
+                      ? String(addAssetError.metaData.parentAssetId.message)
+                      : ""}
+                  </p>
+                </>
               )}
             />
           </div>
 
           <div className="mb-3">
             <Controller
-              name="metaData.carAssetRefId"
+              name="metaData.defaultSkinAssetId"
               control={addAssetControl}
               render={({ field: { onChange, value, name } }) => (
-                <TextField
-                  type="text"
-                  fullWidth
-                  size="small"
-                  label="Meta: Car Asset Ref Id (optional)"
-                  variant="outlined"
-                  name={name}
-                  value={value ?? ""}
-                  onChange={onChange}
-                  disabled={adding}
-                />
+                <>
+                  <TextField
+                    type="number"
+                    fullWidth
+                    size="small"
+                    label="Meta: Default Skin Asset Id (optional)"
+                    variant="outlined"
+                    name={name}
+                    value={value ?? ""}
+                    onChange={onChange}
+                    disabled={adding}
+                  />
+                  <p className="min-h-5 text-sm text-red-600">
+                    {addAssetError.metaData?.defaultSkinAssetId
+                      ? String(
+                          addAssetError.metaData.defaultSkinAssetId.message,
+                        )
+                      : ""}
+                  </p>
+                </>
               )}
             />
           </div>
@@ -1002,40 +1018,56 @@ const AssetData = () => {
 
             <div className="mb-3">
               <Controller
-                name="metaData.carRefId"
+                name="metaData.parentAssetId"
                 control={editAssetControl}
                 render={({ field: { onChange, value, name } }) => (
-                  <TextField
-                    type="text"
-                    fullWidth
-                    size="small"
-                    label="Meta: Car Ref Id (optional)"
-                    variant="outlined"
-                    name={name}
-                    value={value ?? ""}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Meta: Parent Asset Id (optional)"
+                      variant="outlined"
+                      name={name}
+                      value={value ?? ""}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editAssetError.metaData?.parentAssetId
+                        ? String(editAssetError.metaData.parentAssetId.message)
+                        : ""}
+                    </p>
+                  </>
                 )}
               />
             </div>
 
             <div className="mb-3">
               <Controller
-                name="metaData.carAssetRefId"
+                name="metaData.defaultSkinAssetId"
                 control={editAssetControl}
                 render={({ field: { onChange, value, name } }) => (
-                  <TextField
-                    type="text"
-                    fullWidth
-                    size="small"
-                    label="Meta: Car Asset Ref Id (optional)"
-                    variant="outlined"
-                    name={name}
-                    value={value ?? ""}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Meta: Default Skin Asset Id (optional)"
+                      variant="outlined"
+                      name={name}
+                      value={value ?? ""}
+                      onChange={onChange}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {editAssetError.metaData?.defaultSkinAssetId
+                        ? String(
+                            editAssetError.metaData.defaultSkinAssetId.message,
+                          )
+                        : ""}
+                    </p>
+                  </>
                 )}
               />
             </div>

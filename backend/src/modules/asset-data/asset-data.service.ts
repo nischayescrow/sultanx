@@ -4,7 +4,6 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
-import { isValidObjectId, Types } from 'mongoose';
 import { Language } from '@/types/common.type';
 import { CarService } from '../car/car.service';
 import { GameDataService } from '../game-data/game-data.service';
@@ -48,10 +47,6 @@ export class AssetDataService {
     return Boolean(
       await this.assetDataRepo.findByTypeAndId(assetType, assetId),
     );
-  }
-
-  async isLinkedByCarRefId(carRefId: string): Promise<boolean> {
-    return this.assetDataRepo.existsByCarRefId(carRefId.trim());
   }
 
   async findById(id: string): Promise<{ data: AssetDataFullDoc }> {
@@ -100,7 +95,7 @@ export class AssetDataService {
 
   async create(dto: CreateAssetDataDto) {
     this.validateCurrency(dto.assetType, dto.currencyType);
-    await this.validateMetaData(dto.metaData);
+    this.validateMetaData(dto.metaData);
 
     const assetName = dto.assetName.trim();
     const description = dto.description?.trim();
@@ -176,7 +171,7 @@ export class AssetDataService {
     }
 
     if (dto.metaData !== undefined) {
-      await this.validateMetaData(dto.metaData);
+      this.validateMetaData(dto.metaData);
     }
 
     const payload: Partial<AssetDataPayload> = {
@@ -242,18 +237,26 @@ export class AssetDataService {
     }
   }
 
-  private async validateMetaData(metaData?: AssetMetaDataDto): Promise<void> {
+  private validateMetaData(metaData?: AssetMetaDataDto): void {
     if (!metaData) return;
 
-    if (metaData.carRefId) {
-      if (!isValidObjectId(metaData.carRefId)) {
-        throw new BadRequestException('Invalid car ref id!');
-      }
-      await this.carService.findById(metaData.carRefId);
+    if (
+      metaData.parentAssetId !== undefined &&
+      (!Number.isInteger(metaData.parentAssetId) || metaData.parentAssetId < 0)
+    ) {
+      throw new BadRequestException(
+        'Parent asset id must be a non-negative integer!',
+      );
     }
 
-    if (metaData.carAssetRefId) {
-      await this.findById(metaData.carAssetRefId);
+    if (
+      metaData.defaultSkinAssetId !== undefined &&
+      (!Number.isInteger(metaData.defaultSkinAssetId) ||
+        metaData.defaultSkinAssetId < 0)
+    ) {
+      throw new BadRequestException(
+        'Default skin asset id must be a non-negative integer!',
+      );
     }
   }
 
@@ -263,11 +266,11 @@ export class AssetDataService {
     if (!metaData) return undefined;
 
     const payload: AssetMetaDataPayload = {};
-    if (metaData.carRefId?.trim()) {
-      payload.carRefId = new Types.ObjectId(metaData.carRefId.trim());
+    if (metaData.parentAssetId !== undefined) {
+      payload.parentAssetId = metaData.parentAssetId;
     }
-    if (metaData.carAssetRefId?.trim()) {
-      payload.carAssetRefId = new Types.ObjectId(metaData.carAssetRefId.trim());
+    if (metaData.defaultSkinAssetId !== undefined) {
+      payload.defaultSkinAssetId = metaData.defaultSkinAssetId;
     }
 
     return Object.keys(payload).length > 0 ? payload : undefined;
@@ -279,9 +282,11 @@ export class AssetDataService {
     if (!metaData) return undefined;
 
     const doc: AssetMetaDataDoc = {};
-    if (metaData.carRefId) doc.carRefId = String(metaData.carRefId);
-    if (metaData.carAssetRefId) {
-      doc.carAssetRefId = String(metaData.carAssetRefId);
+    if (metaData.parentAssetId !== undefined) {
+      doc.parentAssetId = metaData.parentAssetId;
+    }
+    if (metaData.defaultSkinAssetId !== undefined) {
+      doc.defaultSkinAssetId = metaData.defaultSkinAssetId;
     }
 
     return Object.keys(doc).length > 0 ? doc : undefined;

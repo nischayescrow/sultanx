@@ -103,6 +103,10 @@ export class User {
   @Prop({ type: Number, default: 0 })
   tutorialProgress: number;
 
+  /** Battle Pass XP earned from missions (until full BP module exists). */
+  @Prop({ type: Number, default: 0 })
+  battlePassXp: number;
+
   createdAt: Date;
   updatedAt: Date;
 }

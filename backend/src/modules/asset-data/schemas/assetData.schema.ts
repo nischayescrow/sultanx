@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { HydratedDocument } from 'mongoose';
 import { LocalizedText } from '../../localization/schema/localizedText.schema';
 
 export enum AssetType {
@@ -13,21 +13,17 @@ export enum AssetType {
   BADGE = 'badge',
   EXHAUST_FX = 'exhaust_fx',
   NEON_UNDERGLOW = 'neon_underglow',
-  NUMBER_PLATE_DECORATION = 'number_plate_decoration',
   NUMBER_PLATE_NUMBER = 'number_plate_number',
   CAR_MODEL = 'car_model',
   CAR_SKIN = 'car_skin',
   DECAL = 'decal',
-  DECAL_PACK = 'decal_pack',
   RIM = 'rim',
   DRIFT_TRAIL = 'drift_trail',
-  ENGINE_SOUND_PACK = 'engine_sound_pack',
+  ENGINE_SOUND = 'engine_sound',
   HORN_SOUND = 'horn_sound',
-  TIRE_SMOKE = 'tire_smoke',
-  EMOTE_2D = 'emote_2d',
+  EMOTE = 'emote',
   POST_MATCH_STAMP = 'post_match_stamp',
   COMPANION = 'companion',
-  STICKER_PACK = 'sticker_pack',
   COMBO = 'combo',
   CURRENCY = 'currency',
   XP = 'xp',
@@ -49,11 +45,13 @@ export enum AssetRarity {
 
 @Schema({ _id: false })
 export class AssetMetaData {
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'Car', default: undefined })
-  carRefId?: Types.ObjectId;
+  /** Parent car_model assetId for car-bound cosmetics; equip checks need no join. */
+  @Prop({ type: Number, default: undefined })
+  parentAssetId?: number;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'AssetData', default: undefined })
-  carAssetRefId?: Types.ObjectId;
+  /** Default car_skin assetId for car_model assets. */
+  @Prop({ type: Number, default: undefined })
+  defaultSkinAssetId?: number;
 }
 
 @Schema({ collection: 'assetData', timestamps: true })
