@@ -785,4 +785,75 @@ so check first what changes we need to change new achievment system as per new r
 
 ---
 
-before we start implemen
+before we start implementation of new achievement system, in old system for user each achivement-progress i have made one doc per one task/achievement it means as per new achievement system in pdf we have total 7 tasks (35 total targets) in old system we have total 35-40 docs in mongoDB per each user to store his progress.
+same this i have done in old system for achievement module too, i have created per task & required amount i have created one doc so total 40 docs in total for all achievements.
+
+i want to changes these, how i can make this data structure to easy way we can store new achievements and save & track user achievement progress for new achievement system.
+
+because each time user submit his match result we have to caculate the score board and send them back in milliseconds,
+in that same time we also have to other things like updateUserAchivement, updateUserLevel, updateUserMission progress, etc.
+thats why in very less time we have to complete all these task parallely so that in less then 80-100 ms we can send user scoreboard without any delay.
+
+## suggest best design for new achivement system as per game industry standard.
+
+Achievement: 7 docs
+Achievement-progress: 1 doc/user
+perfect this data structure is perfect, lock this schemas.
+
+now in old system when client ask use for user achievment progres as per new achievment progress screen in image, i want to send client api response as per new system as given below structure:
+{
+data: [{
+gameModeIdentity: string, // we can get from gameMode collection
+tasks: [{
+taskKey: string,
+name: string,
+requiredTask: string,
+achievements: [{
+tier: number,
+titleName: string,
+titleAssetId: number,
+progress: number, // min(value, requiredAmount) for display
+requireAmount: number,
+isCompleted: boolean,
+isNextTitle: boolean,
+}]
+}]
+}]
+}
+
+## give me one example of this response to see how we can send whole user progress to client in one response for all user ahievment progress.
+
+let change the achievment progress api response:
+{
+data: [{
+gameModeIdentity: string, // DriftDual | Eliminate | FreeToPlay
+tasks: [{
+taskKey: string,
+name: string, // localized
+achievements: [{
+requiredTask: string, // localized
+tier: number,
+titleName: string,
+titleAssetId: number,
+progress: number, // min(value, requiredAmount)
+requireAmount: number,
+isCompleted: boolean,
+isNextTitle: boolean, // first incomplete tier only
+}]
+}]
+}]
+}
+
+here i have moved the requiredTask inside achievements array because you can in achievement screen in attached image, for each tier we have different requiredTask name under the same taskKey & name so we need that per tier.
+
+## now with this new structure give me full response.
+
+let modify the inventory update api dto:
+
+because in inventory we hav lots of assets type, in update user can change the eqipped fields values as per current update-player-inc-by-user dto.
+
+but what if here we can add the car config update fields too so that if user has mad any changes in any car modification then in same inventory update api we can update particular car config.
+
+also we will remove the equipped_car field from update dto because here use do not choose the car instead it choose the car + theme it means we have total 18 car_skins so we show the user particular car with the skin compatible to it with theme so if user selecte any skin then we automatically equipped the car model and skin on that car-config.
+
+just build plan to make changes for inventory update api.
