@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  OnModuleInit,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
 import { AchievementRepository } from './repositories/achievement.repository';
 import { Achievement } from './schemas/achievement.schema';
 import { RedisService } from '../redis/redis.service';
@@ -102,50 +98,50 @@ export class AchievementService implements OnModuleInit {
 
   /**
    * Rebuilds the 7-family catalog from seed constants.
-   * Resolves PLAYER_TITLE assets by English name → GameData.rewardId.
+   * Resolves reward assets by English name → GameData.rewardId.
    */
   async seedCatalog(): Promise<{
     ok: boolean;
     count: number;
-    missingTitles: string[];
+    missingRewards: string[];
   }> {
-    const titleAssets = await this.assetDataService.findByType(
+    const rewardAssets = await this.assetDataService.findByType(
       AssetType.PLAYER_TITLE,
     );
 
-    const titleByEnName = new Map<string, (typeof titleAssets)[0]>();
-    for (const asset of titleAssets) {
+    const rewardByEnName = new Map<string, (typeof rewardAssets)[0]>();
+    for (const asset of rewardAssets) {
       const en = asset.assetName?.en?.trim();
-      if (en) titleByEnName.set(en.toLowerCase(), asset);
+      if (en) rewardByEnName.set(en.toLowerCase(), asset);
     }
 
     const gameDataRows = await this.gameDataService.findByAssetRefIds(
-      titleAssets.map((a) => String(a._id)),
+      rewardAssets.map((a) => String(a._id)),
     );
     const gameDataByAssetRef = new Map(
       gameDataRows.map((g) => [String(g.assetRefId), g]),
     );
 
-    const missingTitles: string[] = [];
+    const missingRewards: string[] = [];
 
     for (const family of ACHIEVEMENT_CATALOG_SEED) {
       for (const tier of family.tiers) {
-        const asset = titleByEnName.get(tier.titleNameEn.toLowerCase());
+        const asset = rewardByEnName.get(tier.rewardAssetNameEn.toLowerCase());
         if (!asset) {
-          missingTitles.push(tier.titleNameEn);
+          missingRewards.push(tier.rewardAssetNameEn);
           continue;
         }
         if (!gameDataByAssetRef.get(String(asset._id))) {
-          missingTitles.push(`${tier.titleNameEn} (missing GameData)`);
+          missingRewards.push(`${tier.rewardAssetNameEn} (missing GameData)`);
         }
       }
     }
 
-    if (missingTitles.length) {
+    if (missingRewards.length) {
       throw new BadRequestException({
         message:
-          'Cannot seed achievement catalog — missing PLAYER_TITLE assets or GameData',
-        missingTitles,
+          'Cannot seed achievement catalog — missing reward assets or GameData',
+        missingRewards,
       });
     }
 
@@ -160,14 +156,13 @@ export class AchievementService implements OnModuleInit {
       );
 
       const tiers = family.tiers.map((tier) => {
-        const asset = titleByEnName.get(tier.titleNameEn.toLowerCase())!;
+        const asset = rewardByEnName.get(tier.rewardAssetNameEn.toLowerCase())!;
         const reward = gameDataByAssetRef.get(String(asset._id))!;
 
         return {
           tier: tier.tier,
           requiredAmount: tier.requiredAmount,
           requiredTask: tier.requiredTask,
-          titleAssetId: asset.assetId,
           rewardId: new Types.ObjectId(String(reward._id)),
         };
       });
@@ -184,6 +179,6 @@ export class AchievementService implements OnModuleInit {
     await this.achievementRepo.replaceAll(docs);
     await this.clearCatalogCache();
 
-    return { ok: true, count: docs.length, missingTitles: [] };
+    return { ok: true, count: docs.length, missingRewards: [] };
   }
 }

@@ -5,18 +5,18 @@ import { AchievementService } from './achievement.service';
 export class AchievementController {
   constructor(private readonly achievementService: AchievementService) {}
 
-  @Get()
-  async findAll() {
-    const result = await this.achievementService.findAll();
-    return {
-      data: result.data,
-      total: result.data.length,
-    };
-  }
+  // @Get()
+  // async findAll() {
+  //   const result = await this.achievementService.findAll();
+  //   return {
+  //     data: result.data,
+  //     total: result.data.length,
+  //   };
+  // }
 
-  @Get('seed-catalog')
-  @HttpCode(HttpStatus.OK)
-  seedCatalog() {
-    return this.achievementService.seedCatalog();
-  }
+  // @Get('seed-catalog')
+  // @HttpCode(HttpStatus.OK)
+  // seedCatalog() {
+  //   return this.achievementService.seedCatalog();
+  // }
 }

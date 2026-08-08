@@ -5,7 +5,7 @@ import { AchievementTaskKey } from '../types/achievement.type';
 
 @Schema({ _id: false })
 export class AchievementTier {
-  @Prop({ type: Number, required: true, min: 1, max: 5 })
+  @Prop({ type: Number, required: true, min: 1 })
   tier: number;
 
   @Prop({ type: Number, required: true, min: 1 })
@@ -15,11 +15,7 @@ export class AchievementTier {
   @Prop({ type: LocalizedText, required: true })
   requiredTask: LocalizedText;
 
-  /** Player Title assetId for display (AssetType.PLAYER_TITLE). */
-  @Prop({ type: Number, required: true, min: 0 })
-  titleAssetId: number;
-
-  /** GameData link for the title reward (metadata / future grant). */
+  /** GameData link for the tier reward (title, avatar, nameFrame, etc.). */
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameData',

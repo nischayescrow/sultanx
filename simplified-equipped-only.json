@@ -1,0 +1,18 @@
+{
+  "data": {
+    "equipped_character": 0,
+    "equipped_avatar": 0,
+    "equipped_avatarFrame": 0,
+    "equipped_nameFrame": 0,
+    "equipped_title": 0,
+    "equipped_badges": {
+      "1": 0
+    },
+    "equipped_playerEmotes": {
+      "1": 0
+    },
+    "equipped_victorySpray": 0,
+    "equipped_companion": 0,
+    "equipped_car": 0
+  }
+}

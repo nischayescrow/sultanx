@@ -6,6 +6,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { AssetDataRepository } from './repositories/assetData.repository';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { AssetData, AssetType } from './schemas/assetData.schema';
+import { Types } from 'mongoose';
 
 export type AssetRef = {
   assetType: AssetType;
@@ -147,6 +148,65 @@ export class AssetDataService {
 
     for (const [key, doc] of fullDocs) {
       localized.set(key, this.localizeDoc(doc, lang));
+    }
+
+    return localized;
+  }
+
+  /**
+   * Batch-load full docs by Mongo `_id`: Redis MGET `assetData:{id}` →
+   * Mongo `$in` for misses → write-through both id and type keys.
+   */
+  async fetchFullDocsByMongoIds(
+    ids: string[],
+  ): Promise<Map<string, MongoEntity<AssetData>>> {
+    const result = new Map<string, MongoEntity<AssetData>>();
+    const uniqueIds = [
+      ...new Set(ids.filter((id) => !!id && Types.ObjectId.isValid(id))),
+    ];
+    if (!uniqueIds.length) return result;
+
+    const redisKeys = uniqueIds.map((id) => `assetData:${id}`);
+    const cached = await this.redisService.mget(redisKeys);
+    const missingIds: string[] = [];
+
+    uniqueIds.forEach((id, index) => {
+      const raw = cached[index];
+      if (!raw) {
+        missingIds.push(id);
+        return;
+      }
+      try {
+        result.set(id, JSON.parse(raw) as MongoEntity<AssetData>);
+      } catch {
+        missingIds.push(id);
+      }
+    });
+
+    if (!missingIds.length) return result;
+
+    const loaded = await this.assetDataRepo.findByIds(missingIds);
+    await this.cacheFullDocs(loaded);
+
+    for (const doc of loaded) {
+      result.set(String(doc._id), doc);
+    }
+
+    return result;
+  }
+
+  /**
+   * Batch fetch + localize by AssetData Mongo `_id` (e.g. GameData.assetRefId).
+   */
+  async fetchAssetsByMongoIds(
+    ids: string[],
+    lang: Language = Language.ENGLISH,
+  ): Promise<Map<string, AssetDataResDoc>> {
+    const fullDocs = await this.fetchFullDocsByMongoIds(ids);
+    const localized = new Map<string, AssetDataResDoc>();
+
+    for (const [id, doc] of fullDocs) {
+      localized.set(id, this.localizeDoc(doc, lang));
     }
 
     return localized;

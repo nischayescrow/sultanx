@@ -857,3 +857,82 @@ but what if here we can add the car config update fields too so that if user has
 also we will remove the equipped_car field from update dto because here use do not choose the car instead it choose the car + theme it means we have total 18 car_skins so we show the user particular car with the skin compatible to it with theme so if user selecte any skin then we automatically equipped the car model and skin on that car-config.
 
 just build plan to make changes for inventory update api.
+
+---
+
+achievement system changes:
+
+Question:
+in AchievementTier: there is titleAssetId, we already have stored the rewardId:GameData doc then we can fetch asset all info from that. why we need this??
+
+in ACHIEVEMENT_CATALOG_SEED change the name for each taskKey,
+taskKey | name
+WIN_DUELS = 'Win Drift Dual Matches',
+WIN_IN_ROW = 'Win Drift Duel Matches in a RowW',
+WIN_ELIMINATION = 'Win Elimination Matches',
+STAY_TOP_2 = 'Stay Top 2 in Elimination Matches',
+PHOTO_SNAPS = 'Take Photo Snaps',
+WIN_MICRO_CHALLENGES = 'Win Micro Challenges',
+DRIFT_POINTS = 'Earn Drift Points',
+
+---
+
+add missin 15 assetData as per below structure:
+{
+"assetName": {
+"en": "Al-Mutaharish",
+"ar": "المتحرش"
+},
+"assetType": "player_title",
+"assetId": 20, // start from 20 to 34
+"description": {
+"en": "",
+"ar": ""
+},
+"rarity": "common", // keep same for all
+"isActive": true,
+"createdAt": {
+"$date": "2026-08-08T10:00:40.574Z"
+  },
+  "updatedAt": {
+    "$date": "2026-08-08T10:03:42.536Z"
+},
+}
+
+final array of all 35 assets. do not \_ids in new docs
+
+---
+
+now for new 15 player_title create the new gameData docs as per given below structure.
+{
+"source": 0,
+"assetRefId": {
+"$oid": ""
+  },
+  "quantity": 1,
+  "isConsumable": false,
+  "isTradable": false,
+  "expiresAt": null,
+  "isActive": true,
+  "createdAt": {
+    "$date": "2026-08-08T10:02:19.723Z"
+},
+"updatedAt": {
+"$date": "2026-08-08T07:33:05.890Z"
+}
+}
+
+---
+
+let seed the achievements in collection for all 7 docs as per achievement schema give me mongodocs array to import in mongoDb:
+
+i have attached the all gameData docs, 46 assetData and achievement system pdf now as per pdf put proper game id for particual achievment in mongoDocs array and give me final array.
+
+---
+
+what if we do somthnig like this:
+
+Achievement
+DailyReward
+PlayerLevel
+PlayerRank

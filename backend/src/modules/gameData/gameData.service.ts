@@ -21,6 +21,7 @@ import {
   UpdateGameDataDto,
 } from './dto/gameData.dto';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { Types } from 'mongoose';
 
 @Injectable()
 export class GameDataService {
@@ -128,14 +129,107 @@ export class GameDataService {
     return await this.gameDataRepo.findByAssetRefIds(assetRefIds);
   }
 
+  /**
+   * Batch load GameData by ids: Redis MGET → Mongo `$in` for misses → write-through.
+   * Missing ids are omitted from the map (does not throw).
+   */
+  async findManyByIds(
+    ids: string[],
+    includeComboItems = false,
+  ): Promise<Map<string, MongoEntity<GameData>>> {
+    const result = new Map<string, MongoEntity<GameData>>();
+    const uniqueIds = [
+      ...new Set(ids.filter((id) => !!id && Types.ObjectId.isValid(id))),
+    ];
+    if (!uniqueIds.length) return result;
+
+    const redisKeys = uniqueIds.map((id) =>
+      this.cacheKey(id, includeComboItems),
+    );
+    const cached = await this.redisService.mget(redisKeys);
+    const missingIds: string[] = [];
+
+    uniqueIds.forEach((id, index) => {
+      const raw = cached[index];
+      if (!raw) {
+        missingIds.push(id);
+        return;
+      }
+      try {
+        result.set(id, JSON.parse(raw) as MongoEntity<GameData>);
+      } catch {
+        missingIds.push(id);
+      }
+    });
+
+    if (!missingIds.length) return result;
+
+    const loaded = await this.gameDataRepo.findByIds(
+      missingIds,
+      includeComboItems,
+    );
+
+    if (loaded.length) {
+      await this.redisService.setMany(
+        loaded.map((doc) => ({
+          key: this.cacheKey(String(doc._id), includeComboItems),
+          data: doc,
+        })),
+      );
+
+      for (const doc of loaded) {
+        result.set(String(doc._id), doc);
+      }
+    }
+
+    return result;
+  }
+
   async getAssetInfoByGameDataIds(
     rewardIds: string[],
   ): Promise<Map<string, GameDataAssetInfoType>> {
     try {
       const uniqueIds = [...new Set(rewardIds.filter(Boolean))];
-      const rows = await this.gameDataRepo.findByIdsWithAssetData(uniqueIds);
+      if (!uniqueIds.length) return new Map();
 
-      return new Map(rows.map((row) => [row.gameDataId, row]));
+      // Prefer Redis-backed GameData + AssetData; avoid Mongo $lookup on hot paths.
+      const gameDataById = await this.findManyByIds(uniqueIds);
+      const assetRefIds = [
+        ...new Set(
+          [...gameDataById.values()]
+            .map((g) => (g.assetRefId ? String(g.assetRefId) : ''))
+            .filter(Boolean),
+        ),
+      ];
+
+      const assetsById =
+        await this.assetDataService.fetchFullDocsByMongoIds(assetRefIds);
+
+      const result = new Map<string, GameDataAssetInfoType>();
+      for (const [gameDataId, gameData] of gameDataById) {
+        if (!gameData.assetRefId) continue;
+        const asset = assetsById.get(String(gameData.assetRefId));
+        if (!asset) continue;
+        result.set(gameDataId, {
+          gameDataId,
+          assetType: asset.assetType,
+          assetId: asset.assetId,
+        });
+      }
+
+      // Any ids still missing (corrupt refs / deleted assets) — last-resort aggregate.
+      if (result.size < uniqueIds.length) {
+        const missing = uniqueIds.filter((id) => !result.has(id));
+        if (missing.length) {
+          const rows =
+            await this.gameDataRepo.findByIdsWithAssetData(missing);
+          for (const row of rows) {
+            result.set(row.gameDataId, row);
+          }
+        }
+      }
+
+      return result;
     } catch (error) {
       console.log(error);
       throw error;

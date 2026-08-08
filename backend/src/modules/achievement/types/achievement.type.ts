@@ -55,7 +55,6 @@ export interface AchievementTierType {
   tier: number;
   requiredAmount: number;
   requiredTask: LocalizedTextType;
-  titleAssetId: number;
   rewardId: Types.ObjectId | string;
 }
 

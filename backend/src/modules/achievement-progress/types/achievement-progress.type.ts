@@ -4,12 +4,12 @@ import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 export interface UserAchievementTierType {
   requiredTask: string;
   tier: number;
-  titleName: string;
-  titleAssetId: number;
+  assetName: string;
+  assetId: number;
   progress: number;
   requireAmount: number;
   isCompleted: boolean;
-  isNextTitle: boolean;
+  isNextReward: boolean;
 }
 
 export interface UserAchievementTaskType {
@@ -29,8 +29,8 @@ export interface CompletedAchmDoc {
   requiredTask: string;
   tier: number;
   requireAmount: number;
-  titleName: string;
-  titleAssetId: number;
+  assetName: string;
+  assetId: number;
   assetType: AssetType;
 }
 

@@ -5,8 +5,8 @@ export type AchievementCatalogTierSeed = {
   tier: number;
   requiredAmount: number;
   requiredTask: { en: string; ar: string };
-  /** English Player Title name used to resolve assetId + rewardId at seed. */
-  titleNameEn: string;
+  /** English asset name used to resolve rewardId (GameData) at seed time. */
+  rewardAssetNameEn: string;
 };
 
 export type AchievementCatalogSeed = {
@@ -19,13 +19,16 @@ export type AchievementCatalogSeed = {
 
 /**
  * Static catalog for the 7 task families (Sultan X achievements v2).
- * titleNameEn is resolved to PLAYER_TITLE asset + GameData.rewardId at seed time.
+ * rewardAssetNameEn is resolved to assetData + GameData.rewardId at seed time.
  */
 export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
   {
     taskKey: AchievementTaskKey.WIN_DUELS,
     gameModeIdentity: ACHIEVEMENT_MODE_IDENTITY.DriftDual,
-    name: { en: 'King of the Arena', ar: 'ملك الميدان' },
+    name: {
+      en: 'Win Drift Dual Matches',
+      ar: 'اكسب مباريات الدريفت الثنائية',
+    },
     requiredTask: { en: 'Win Duels', ar: 'اكسب المباريات الثنائية' },
     tiers: [
       {
@@ -35,7 +38,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 1 Drift Duel Match',
           ar: 'اكسب مباراة ثنائية واحدةحدة',
         },
-        titleNameEn: 'Al-Mutaharish',
+        rewardAssetNameEn: 'Al-Mutaharish',
       },
       {
         tier: 2,
@@ -44,7 +47,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 10 Drift Duel Matches',
           ar: 'اكسب 10 مباريات ثنائية',
         },
-        titleNameEn: 'Al-Muqatil',
+        rewardAssetNameEn: 'Al-Muqatil',
       },
       {
         tier: 3,
@@ -53,7 +56,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 50 Drift Duel Matches',
           ar: 'اكسب 50 مباراة ثنائية',
         },
-        titleNameEn: 'Al-Amir',
+        rewardAssetNameEn: 'Al-Amir',
       },
       {
         tier: 4,
@@ -62,7 +65,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 200 Drift Duel Matches',
           ar: 'اكسب 200 مباراة ثنائية',
         },
-        titleNameEn: 'Al-Hakim',
+        rewardAssetNameEn: 'Al-Hakim',
       },
       {
         tier: 5,
@@ -71,14 +74,17 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 500 Drift Duel Matches',
           ar: 'اكسب 500 مباراة ثنائية',
         },
-        titleNameEn: 'Malik Al-Maydan',
+        rewardAssetNameEn: 'Malik Al-Maydan',
       },
     ],
   },
   {
     taskKey: AchievementTaskKey.WIN_IN_ROW,
     gameModeIdentity: ACHIEVEMENT_MODE_IDENTITY.DriftDual,
-    name: { en: 'Chain of Fire', ar: 'سلسلة النار' },
+    name: {
+      en: 'Win Drift Duel Matches in a Row',
+      ar: 'اكسب مباريات الدريفت الثنائية متتالياً',
+    },
     requiredTask: { en: 'Win in a Row', ar: 'اكسب متتالياً' },
     tiers: [
       {
@@ -88,7 +94,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 2 Drift Duel Matches in a Row',
           ar: 'اكسب مباراتين ثنائيتين متتاليتين',
         },
-        titleNameEn: 'Al-Mutawajid',
+        rewardAssetNameEn: 'Al-Mutawajid',
       },
       {
         tier: 2,
@@ -97,7 +103,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 5 Drift Duel Matches in a Row',
           ar: 'اكسب 5 مباريات ثنائية متتالية',
         },
-        titleNameEn: 'Al-Mutawahij',
+        rewardAssetNameEn: 'Al-Mutawahij',
       },
       {
         tier: 3,
@@ -106,7 +112,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 10 Drift Duel Matches in a Row',
           ar: 'اكسب 10 مباريات ثنائية متتالية',
         },
-        titleNameEn: 'Al-Mustaishar',
+        rewardAssetNameEn: 'Al-Mustaishar',
       },
       {
         tier: 4,
@@ -115,7 +121,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 20 Drift Duel Matches in a Row',
           ar: 'اكسب 20 مباراة ثنائية متتالية',
         },
-        titleNameEn: 'Al-Naar',
+        rewardAssetNameEn: 'Al-Naar',
       },
       {
         tier: 5,
@@ -124,14 +130,17 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 50 Drift Duel Matches in a Row',
           ar: 'اكسب 50 مباراة ثنائية متتالية',
         },
-        titleNameEn: 'Ibn Al-Layl',
+        rewardAssetNameEn: 'Ibn Al-Layl',
       },
     ],
   },
   {
     taskKey: AchievementTaskKey.WIN_ELIMINATION,
     gameModeIdentity: ACHIEVEMENT_MODE_IDENTITY.Eliminate,
-    name: { en: 'Last of the Champions', ar: 'آخر الأبطال' },
+    name: {
+      en: 'Win Elimination Matches',
+      ar: 'اكسب مباريات الإقصاء',
+    },
     requiredTask: { en: 'Win Elimination', ar: 'اكسب في الإقصاء' },
     tiers: [
       {
@@ -141,7 +150,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 1 Elimination Match',
           ar: 'اكسب مباراة إقصاء واحدةحدة',
         },
-        titleNameEn: 'Al-Najiy',
+        rewardAssetNameEn: 'Al-Najiy',
       },
       {
         tier: 2,
@@ -150,7 +159,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 10 Elimination Matches',
           ar: 'اكسب 10 مباريات إقصاء',
         },
-        titleNameEn: 'Al-Baqi',
+        rewardAssetNameEn: 'Al-Baqi',
       },
       {
         tier: 3,
@@ -159,7 +168,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 50 Elimination Matches',
           ar: 'اكسب 50 مباراة إقصاء',
         },
-        titleNameEn: 'Sahib Al-Ard',
+        rewardAssetNameEn: 'Sahib Al-Ard',
       },
       {
         tier: 4,
@@ -168,7 +177,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 200 Elimination Matches',
           ar: 'اكسب 200 مباراة إقصاء',
         },
-        titleNameEn: 'Qahir Al-Maydan',
+        rewardAssetNameEn: 'Qahir Al-Maydan',
       },
       {
         tier: 5,
@@ -177,14 +186,17 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 500 Elimination Matches',
           ar: 'اكسب 500 مباراة إقصاء',
         },
-        titleNameEn: 'Akhir Al-Abtal',
+        rewardAssetNameEn: 'Akhir Al-Abtal',
       },
     ],
   },
   {
     taskKey: AchievementTaskKey.STAY_TOP_2,
     gameModeIdentity: ACHIEVEMENT_MODE_IDENTITY.Eliminate,
-    name: { en: 'Silence of the Arena', ar: 'صمت الميدان' },
+    name: {
+      en: 'Stay Top 2 in Elimination Matches',
+      ar: 'ابقَ في أفضل 2 في مباريات الإقصاء',
+    },
     requiredTask: {
       en: 'Stay Top 2 (full match)',
       ar: 'ابقَ في أفضل 2 (طوال المباراة)',
@@ -197,7 +209,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Stay Top 2 for 1 Full Match',
           ar: 'ابقَ في أفضل 2 لمباراة كاملة واحدةحدة',
         },
-        titleNameEn: 'Al-Haris',
+        rewardAssetNameEn: 'Al-Haris',
       },
       {
         tier: 2,
@@ -206,7 +218,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Stay Top 2 for 10 Full Matches',
           ar: 'ابقَ في أفضل 2 لـ 10 مباريات كاملة',
         },
-        titleNameEn: 'Al-Thabat',
+        rewardAssetNameEn: 'Al-Thabat',
       },
       {
         tier: 3,
@@ -215,7 +227,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Stay Top 2 for 50 Full Matches',
           ar: 'ابقَ في أفضل 2 لـ 50 مباراة كاملة',
         },
-        titleNameEn: 'Al-Khatir',
+        rewardAssetNameEn: 'Al-Khatir',
       },
       {
         tier: 4,
@@ -224,7 +236,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Stay Top 2 for 200 Full Matches',
           ar: 'ابقَ في أفضل 2 لـ 200 مباراة كاملة',
         },
-        titleNameEn: 'Al-Samt',
+        rewardAssetNameEn: 'Al-Samt',
       },
       {
         tier: 5,
@@ -233,14 +245,14 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Stay Top 2 for 500 Full Matches',
           ar: 'ابقَ في أفضل 2 لـ 500 مباراة كاملة',
         },
-        titleNameEn: 'Al-Ghaib',
+        rewardAssetNameEn: 'Al-Ghaib',
       },
     ],
   },
   {
     taskKey: AchievementTaskKey.PHOTO_SNAPS,
     gameModeIdentity: ACHIEVEMENT_MODE_IDENTITY.FreeToPlay,
-    name: { en: 'Eye of the Desert', ar: 'عين الصحراء' },
+    name: { en: 'Take Photo Snaps', ar: 'التقط الصور' },
     requiredTask: { en: 'Photo Snaps', ar: 'التقط الصور' },
     tiers: [
       {
@@ -250,7 +262,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Take 10 Photo Snaps',
           ar: 'التقط 10 صور',
         },
-        titleNameEn: 'Al-Rasid',
+        rewardAssetNameEn: 'Al-Rasid',
       },
       {
         tier: 2,
@@ -259,7 +271,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Take 50 Photo Snaps',
           ar: 'التقط 50 صورة',
         },
-        titleNameEn: 'Al-Musawwir',
+        rewardAssetNameEn: 'Al-Musawwir',
       },
       {
         tier: 3,
@@ -268,7 +280,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Take 100 Photo Snaps',
           ar: 'التقط 100 صورة',
         },
-        titleNameEn: 'Ain Al-Sahra',
+        rewardAssetNameEn: 'Ain Al-Sahra',
       },
       {
         tier: 4,
@@ -277,7 +289,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Take 200 Photo Snaps',
           ar: 'التقط 200 صورة',
         },
-        titleNameEn: 'Ain Al-Hakim',
+        rewardAssetNameEn: 'Ain Al-Hakim',
       },
       {
         tier: 5,
@@ -286,14 +298,14 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Take 500 Photo Snaps',
           ar: 'التقط 500 صورة',
         },
-        titleNameEn: 'Ain Al-Abad',
+        rewardAssetNameEn: 'Ain Al-Abad',
       },
     ],
   },
   {
     taskKey: AchievementTaskKey.WIN_MICRO_CHALLENGES,
     gameModeIdentity: ACHIEVEMENT_MODE_IDENTITY.FreeToPlay,
-    name: { en: 'Master of Challenge', ar: 'سيد التحدي' },
+    name: { en: 'Win Micro Challenges', ar: 'اكسب التحديات الصغيرة' },
     requiredTask: { en: 'Win Micro Challenges', ar: 'اكسب التحديات الصغيرة' },
     tiers: [
       {
@@ -303,7 +315,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 1 Micro Challenge',
           ar: 'اكسب تحدياً صغيراً واحداً',
         },
-        titleNameEn: 'Al-Muhaddi',
+        rewardAssetNameEn: 'Al-Muhaddi',
       },
       {
         tier: 2,
@@ -312,7 +324,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 10 Micro Challenges',
           ar: 'اكسب 10 تحديات صغيرة',
         },
-        titleNameEn: 'Al-Fakhr',
+        rewardAssetNameEn: 'Al-Fakhr',
       },
       {
         tier: 3,
@@ -321,7 +333,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 50 Micro Challenges',
           ar: 'اكسب 50 تحدياً صغيراً',
         },
-        titleNameEn: 'Al-Tahaddi',
+        rewardAssetNameEn: 'Al-Tahaddi',
       },
       {
         tier: 4,
@@ -330,7 +342,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 200 Micro Challenges',
           ar: 'اكسب 200 تحدٍ صغير',
         },
-        titleNameEn: 'Al-Quwwa',
+        rewardAssetNameEn: 'Al-Quwwa',
       },
       {
         tier: 5,
@@ -339,14 +351,14 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Win 500 Micro Challenges',
           ar: 'اكسب 500 تحدٍ صغير',
         },
-        titleNameEn: 'Al-Sayyid',
+        rewardAssetNameEn: 'Al-Sayyid',
       },
     ],
   },
   {
     taskKey: AchievementTaskKey.DRIFT_POINTS,
     gameModeIdentity: ACHIEVEMENT_MODE_IDENTITY.FreeToPlay,
-    name: { en: 'Rider of the Desert', ar: 'فارس الصحراء' },
+    name: { en: 'Earn Drift Points', ar: 'اجمع نقاط الانجراف' },
     requiredTask: { en: 'Drift Points', ar: 'نقاط الانجراف' },
     tiers: [
       {
@@ -356,7 +368,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Earn 100,000 Drift Points',
           ar: 'اجمع 100,000 نقطة انجراف',
         },
-        titleNameEn: 'Al-Faras',
+        rewardAssetNameEn: 'Al-Faras',
       },
       {
         tier: 2,
@@ -365,7 +377,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Earn 500,000 Drift Points',
           ar: 'اجمع 500,000 نقطة انجراف',
         },
-        titleNameEn: 'Al-Raml',
+        rewardAssetNameEn: 'Al-Raml',
       },
       {
         tier: 3,
@@ -374,7 +386,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Earn 1,000,000 Drift Points',
           ar: 'اجمع 1,000,000 نقطة انجراف',
         },
-        titleNameEn: 'Al-Masira',
+        rewardAssetNameEn: 'Al-Masira',
       },
       {
         tier: 4,
@@ -383,7 +395,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Earn 2,000,000 Drift Points',
           ar: 'اجمع 2,000,000 نقطة انجراف',
         },
-        titleNameEn: 'Al-Sahra',
+        rewardAssetNameEn: 'Al-Sahra',
       },
       {
         tier: 5,
@@ -392,7 +404,7 @@ export const ACHIEVEMENT_CATALOG_SEED: AchievementCatalogSeed[] = [
           en: 'Earn 5,000,000 Drift Points',
           ar: 'اجمع 5,000,000 نقطة انجراف',
         },
-        titleNameEn: 'Faris Al-Sahra',
+        rewardAssetNameEn: 'Faris Al-Sahra',
       },
     ],
   },
