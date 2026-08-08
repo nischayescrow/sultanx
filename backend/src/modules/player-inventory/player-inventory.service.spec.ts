@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { PlayerInventoryService } from './player-inventory.service';
 import { PlayerInventoryRepository } from './repository/player-inventory.repository';
 import { UserService } from '../user/user.service';
@@ -10,7 +10,7 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { CarConfigService } from '../car-config/car-config.service';
 import { QueueService } from '../queue/queue.service';
 import { SocketService } from '../socket/socket.service';
-import { AssetType } from '../assetData/schemas/assetData.schema';
+import { AssetType, AssetRarity } from '../assetData/schemas/assetData.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
 const USER_ID = '507f1f77bcf86cd799439011';
@@ -33,6 +33,7 @@ const buildCatalogDoc = (type: AssetType, assetId: number) => ({
   assetType: type,
   assetId,
   assetName: { en: names[type]?.[assetId] ?? '' },
+  rarity: AssetRarity.COMMON,
   ...(type === AssetType.CAR_SKIN && skinCompat[assetId]
     ? { metaData: { parentAssetId: skinCompat[assetId] } }
     : {}),
@@ -101,6 +102,7 @@ describe('PlayerInventoryService', () => {
   let service: PlayerInventoryService;
   let repo: {
     findByUserId: jest.Mock;
+    findByUserIds: jest.Mock;
     findById: jest.Mock;
     update: jest.Mock;
     create: jest.Mock;
@@ -114,11 +116,18 @@ describe('PlayerInventoryService', () => {
     delPattern: jest.Mock;
   };
   let gameData: { getAllDefaultAsset: jest.Mock };
-  let carConfigService: { findByUserId: jest.Mock; create: jest.Mock };
+  let carConfigService: {
+    findByUserId: jest.Mock;
+    create: jest.Mock;
+    updateByCarAssetId: jest.Mock;
+  };
+  let userService: { findAll: jest.Mock };
+  let queueService: { addJob: jest.Mock };
 
   beforeEach(async () => {
     repo = {
       findByUserId: jest.fn().mockResolvedValue(baseInventory()),
+      findByUserIds: jest.fn().mockResolvedValue([]),
       findById: jest.fn().mockResolvedValue(baseInventory()),
       update: jest.fn().mockResolvedValue(baseInventory()),
       create: jest.fn().mockResolvedValue(baseInventory()),
@@ -143,7 +152,11 @@ describe('PlayerInventoryService', () => {
         ],
       }),
       create: jest.fn().mockResolvedValue({}),
+      updateByCarAssetId: jest.fn().mockResolvedValue({ status: true }),
     };
+
+    userService = { findAll: jest.fn().mockResolvedValue([]) };
+    queueService = { addJob: jest.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -152,11 +165,19 @@ describe('PlayerInventoryService', () => {
         { provide: RedisService, useValue: redis },
         { provide: GameDataService, useValue: gameData },
         { provide: CarConfigService, useValue: carConfigService },
-        { provide: UserService, useValue: { findAll: jest.fn() } },
+        { provide: UserService, useValue: userService },
         {
           provide: AssetDataService,
           useValue: {
             fetchFullDocs: jest.fn().mockImplementation(mockFetchFullDocs),
+            getParentAssetId: jest
+              .fn()
+              .mockImplementation(
+                async (assetType: AssetType, assetId: number) =>
+                  assetType === AssetType.CAR_SKIN
+                    ? skinCompat[assetId]
+                    : undefined,
+              ),
           },
         },
         {
@@ -165,7 +186,7 @@ describe('PlayerInventoryService', () => {
             getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
           },
         },
-        { provide: QueueService, useValue: { addJob: jest.fn() } },
+        { provide: QueueService, useValue: queueService },
         {
           provide: SocketService,
           useValue: {
@@ -191,12 +212,14 @@ describe('PlayerInventoryService', () => {
           assetId: 1,
           assetUniqueId: `${AssetType.CHARACTER}1`,
           assetName: 'Salik',
+          assetRarity: AssetRarity.COMMON,
           isNew: false,
         },
         {
           assetId: 4,
           assetUniqueId: `${AssetType.CHARACTER}4`,
           assetName: 'Habeeb',
+          assetRarity: AssetRarity.COMMON,
           isNew: true,
         },
       ]);
@@ -219,6 +242,7 @@ describe('PlayerInventoryService', () => {
           assetId: 2,
           assetUniqueId: `${AssetType.PLAYER_TITLE}2`,
           assetName: 'Rookie',
+          assetRarity: AssetRarity.COMMON,
           isNew: false,
         },
       ]);
@@ -269,6 +293,7 @@ describe('PlayerInventoryService', () => {
           assetId: 9,
           assetUniqueId: `${AssetType.CAR_SKIN}9`,
           assetName: 'Sand Storm Skin',
+          assetRarity: AssetRarity.COMMON,
           isNew: false,
           carAssetId: 5,
         },
@@ -276,6 +301,7 @@ describe('PlayerInventoryService', () => {
           assetId: 21,
           assetUniqueId: `${AssetType.CAR_SKIN}21`,
           assetName: 'Royal Fire',
+          assetRarity: AssetRarity.COMMON,
           isNew: true,
           carAssetId: 14,
         },
@@ -388,6 +414,80 @@ describe('PlayerInventoryService', () => {
         `playerInventoryData:user:${USER_ID}:*`,
       );
     });
+
+    it('updates the currently equipped car config when eqpCar/eqpCarSkins are omitted', async () => {
+      await service.updateByUserId(USER_ID, {
+        car_configs: [{ eqpRims: 3 }],
+      });
+
+      expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
+        USER_ID,
+        5,
+        { eqpRims: 3 },
+      );
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('targets eqpCar and leaves inventory active car unchanged without a skin', async () => {
+      await service.updateByUserId(USER_ID, {
+        car_configs: [{ eqpCar: 8, eqpRims: 3 }],
+      });
+
+      expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
+        USER_ID,
+        8,
+        { eqpRims: 3 },
+      );
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('resolves skin parent, sets active eqpCar, and updates that car config', async () => {
+      await service.updateByUserId(USER_ID, {
+        car_configs: [{ eqpCarSkins: 9 }],
+      });
+
+      expect(repo.update).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        expect.objectContaining({ eqpCar: 5 }),
+      );
+      expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
+        USER_ID,
+        5,
+        { eqpCarSkins: 9 },
+      );
+    });
+
+    it('updates multiple car configs in one request', async () => {
+      await service.updateByUserId(USER_ID, {
+        car_configs: [
+          { eqpCar: 5, eqpRims: 3 },
+          { eqpCar: 8, eqpUnderglow: 1 },
+        ],
+      });
+
+      expect(carConfigService.updateByCarAssetId).toHaveBeenNthCalledWith(
+        1,
+        USER_ID,
+        5,
+        { eqpRims: 3 },
+      );
+      expect(carConfigService.updateByCarAssetId).toHaveBeenNthCalledWith(
+        2,
+        USER_ID,
+        8,
+        { eqpUnderglow: 1 },
+      );
+      expect(repo.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects car_configs that target a car the player does not own', async () => {
+      await expect(
+        service.updateByUserId(USER_ID, {
+          car_configs: [{ eqpCar: 99, eqpRims: 3 }],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      expect(carConfigService.updateByCarAssetId).not.toHaveBeenCalled();
+    });
   });
 
   describe('createDeafultInvPayload', () => {
@@ -479,6 +579,231 @@ describe('PlayerInventoryService', () => {
       expect(payload.ownPlateNumbers).toEqual([]);
       expect(payload.eqpCharacter).toBeUndefined();
       expect(payload.eqpPlayerEmotes).toBeUndefined();
+    });
+
+    it('returns the cached default payload when fromCache is true', async () => {
+      redis.get.mockResolvedValue(
+        JSON.stringify({ ownCharacters: [{ assetId: 9, isNew: false }] }),
+      );
+
+      const payload = await service.createDeafultInvPayload(true);
+
+      expect(payload.ownCharacters).toEqual([{ assetId: 9, isNew: false }]);
+      expect(gameData.getAllDefaultAsset).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findById', () => {
+    it('returns a cached inventory document', async () => {
+      redis.get.mockResolvedValue(JSON.stringify(baseInventory()));
+
+      const doc = await service.findById(INVENTORY_ID);
+
+      expect(doc._id).toBe(INVENTORY_ID);
+      expect(repo.findById).not.toHaveBeenCalled();
+    });
+
+    it('loads from mongo and writes through redis', async () => {
+      const doc = await service.findById(INVENTORY_ID);
+
+      expect(repo.findById).toHaveBeenCalledWith(INVENTORY_ID, undefined);
+      expect(redis.set).toHaveBeenCalledWith(
+        `playerInventoryData:${INVENTORY_ID}`,
+        expect.objectContaining({ _id: INVENTORY_ID }),
+      );
+      expect(doc.eqpCar).toBe(5);
+    });
+  });
+
+  describe('findByUserIdMongoDoc', () => {
+    it('returns a cached mongo inventory doc', async () => {
+      redis.get.mockResolvedValue(JSON.stringify(baseInventory()));
+
+      const doc = await service.findByUserIdMongoDoc(USER_ID);
+
+      expect(doc.userId).toBe(USER_ID);
+      expect(repo.findByUserId).not.toHaveBeenCalled();
+    });
+
+    it('loads by userId and caches the mongo doc', async () => {
+      const doc = await service.findByUserIdMongoDoc(USER_ID);
+
+      expect(repo.findByUserId).toHaveBeenCalledWith(USER_ID, undefined);
+      expect(redis.set).toHaveBeenCalledWith(
+        `playerInventoryData:user:mongo:${USER_ID}`,
+        expect.objectContaining({ userId: USER_ID }),
+      );
+      expect(doc._id).toBe(INVENTORY_ID);
+    });
+  });
+
+  describe('findEquippedByUserIds', () => {
+    it('returns an empty map for an empty user list', async () => {
+      const result = await service.findEquippedByUserIds([]);
+
+      expect(result.size).toBe(0);
+      expect(repo.findByUserIds).not.toHaveBeenCalled();
+    });
+
+    it('localizes equipped titles and badges for each user', async () => {
+      repo.findByUserIds.mockResolvedValue([
+        {
+          userId: USER_ID,
+          eqpAvatarFrame: 1,
+          eqpNameFrame: 2,
+          eqpTitle: 2,
+          eqpBadges: { 1: 2, 2: 9, 3: null },
+        },
+      ]);
+
+      const result = await service.findEquippedByUserIds([USER_ID]);
+
+      expect(result.get(USER_ID)).toEqual({
+        eqpAvatarFrame: 1,
+        eqpNameFrame: 2,
+        eqpTitle: { assetId: 2, assetName: 'Rookie' },
+        eqpBadges: {
+          1: { assetId: 2, assetName: 'Drift King' },
+          2: { assetId: 9, assetName: 'Night Owl' },
+          3: null,
+        },
+      });
+    });
+  });
+
+  describe('updateById', () => {
+    it('updates inventory and write-through caches', async () => {
+      const updated = await service.updateById(INVENTORY_ID, {
+        eqpCharacter: 4,
+      });
+
+      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
+        eqpCharacter: 4,
+      });
+      expect(redis.set).toHaveBeenCalledWith(
+        `playerInventoryData:${INVENTORY_ID}`,
+        expect.anything(),
+      );
+      expect(updated._id).toBe(INVENTORY_ID);
+    });
+
+    it('rejects reassigning userId when another inventory already exists', async () => {
+      const otherUser = '507f1f77bcf86cd799439099';
+      repo.findByUserId.mockResolvedValue({
+        ...baseInventory(),
+        _id: '507f1f77bcf86cd799439088',
+        userId: otherUser,
+      });
+
+      await expect(
+        service.updateById(INVENTORY_ID, { userId: otherUser }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('deleteByUserId', () => {
+    it('deletes inventory and clears caches', async () => {
+      const res = await service.deleteByUserId(USER_ID);
+
+      expect(repo.deleteByUserId).toHaveBeenCalledWith(USER_ID);
+      expect(redis.del).toHaveBeenCalled();
+      expect(redis.delPattern).toHaveBeenCalledWith(
+        `playerInventoryData:user:${USER_ID}:*`,
+      );
+      expect(res).toEqual({ status: true });
+    });
+
+    it('still succeeds when inventory is already missing', async () => {
+      repo.findByUserId.mockRejectedValue(new NotFoundException());
+
+      const res = await service.deleteByUserId(USER_ID);
+
+      expect(repo.deleteByUserId).toHaveBeenCalledWith(USER_ID);
+      expect(res).toEqual({ status: true });
+    });
+  });
+
+  describe('create', () => {
+    it('creates inventory, car configs, and default asset job', async () => {
+      repo.findByUserId.mockRejectedValue(new NotFoundException());
+      gameData.getAllDefaultAsset.mockResolvedValue([
+        {
+          assetRefId: {
+            assetType: AssetType.CAR_MODEL,
+            assetId: 5,
+            assetName: { en: 'x' },
+          },
+        },
+        {
+          assetRefId: {
+            assetType: AssetType.CHARACTER,
+            assetId: 1,
+            assetName: { en: 'x' },
+          },
+        },
+      ]);
+
+      const created = await service.create(USER_ID);
+
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: USER_ID,
+          ownCars: [{ assetId: 5, isNew: false }],
+        }),
+      );
+      expect(carConfigService.create).toHaveBeenCalledWith({
+        userId: USER_ID,
+        assetId: 5,
+      });
+      expect(queueService.addJob).toHaveBeenCalled();
+      expect(created._id).toBe(INVENTORY_ID);
+    });
+
+    it('rejects when the user already has inventory', async () => {
+      await expect(service.create(USER_ID)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(repo.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('seed', () => {
+    it('creates inventory for each user', async () => {
+      userService.findAll.mockResolvedValue([{ _id: USER_ID }]);
+      repo.findByUserId.mockRejectedValue(new NotFoundException());
+      gameData.getAllDefaultAsset.mockResolvedValue([]);
+
+      const res = await service.seed();
+
+      expect(repo.create).toHaveBeenCalled();
+      expect(res).toEqual({ ok: true });
+    });
+
+    it('returns ok when there are no users', async () => {
+      userService.findAll.mockResolvedValue(null);
+
+      await expect(service.seed()).resolves.toEqual({ ok: true });
+    });
+  });
+
+  describe('seedEquippedItems', () => {
+    it('patches equipped slots for each user', async () => {
+      userService.findAll.mockResolvedValue([{ _id: USER_ID }]);
+      const spy = jest
+        .spyOn(service, 'updateByUserId')
+        .mockResolvedValue({ message: 'Inventory updated successfully' });
+
+      const res = await service.seedEquippedItems();
+
+      expect(spy).toHaveBeenCalledWith(USER_ID, expect.any(Object));
+      expect(res).toEqual({ ok: true });
+      spy.mockRestore();
+    });
+
+    it('no-ops when there are no users', async () => {
+      userService.findAll.mockResolvedValue(null);
+
+      await expect(service.seedEquippedItems()).resolves.toBeUndefined();
     });
   });
 });

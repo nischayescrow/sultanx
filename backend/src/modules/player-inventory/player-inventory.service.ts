@@ -35,13 +35,17 @@ import {
   INVENTORY_FIELDS,
   InventoryField,
 } from './inventory.fields';
-import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
+import {
+  UpdateCarConfigByUserItemDto,
+  UpdatePlayerInvByUserDto,
+} from './dto/update-player-inv-by-user.dto';
 import { GameDataService } from '../gameData/gameData.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfigService } from '../car-config/car-config.service';
+import { UpdateUserCarConfigDto } from '../car-config/dto/create-car-config.dto';
 import {
   AssetDataService,
   AssetRef,
@@ -67,6 +71,19 @@ const FRIEND_SNAPSHOT_EQUIP_KEYS = [
 ] as const satisfies ReadonlyArray<
   Extract<keyof UpdatePlayerInvByUserDto, FriendProfileField>
 >;
+
+/** Car-config loadout keys accepted on each car_configs item (excludes target eqpCar). */
+const CAR_CONFIG_LOADOUT_KEYS = [
+  'eqpDecals',
+  'eqpRims',
+  'eqpCarSkins',
+  'eqpExhaustFx',
+  'eqpUnderglow',
+  'eqpPlateNumber',
+  'eqpDriftTail',
+  'eqpEngineSound',
+  'eqpHornSound',
+] as const satisfies ReadonlyArray<keyof UpdateUserCarConfigDto>;
 
 type InventoryFields = Record<string, unknown>;
 
@@ -588,7 +605,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return slots;
   }
 
-  /**
+  /*
    * When an owned asset is equipped, clear its `isNew` flag on the own* list.
    * Writes the full own array only if something actually changed.
    */
@@ -619,13 +636,94 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  private toCarConfigLoadout(
+    item: UpdateCarConfigByUserItemDto,
+  ): UpdateUserCarConfigDto {
+    const loadout: UpdateUserCarConfigDto = {};
+
+    for (const key of CAR_CONFIG_LOADOUT_KEYS) {
+      if (item[key] !== undefined) {
+        loadout[key] = item[key] as never;
+      }
+    }
+
+    return loadout;
+  }
+
+  /*
+   * Resolve which car-config to patch:
+   * eqpCar → skin parentAssetId → currently equipped car.
+   */
+  private async resolveCarConfigTarget(
+    inventory: Partial<PlayerInventory>,
+    item: UpdateCarConfigByUserItemDto,
+  ): Promise<number> {
+    const carField = FIELD_BY_TYPE.get(AssetType.CAR_MODEL);
+
+    if (!carField) {
+      throw new InternalServerErrorException('Car field map is missing!');
+    }
+
+    if (item.eqpCar !== undefined && item.eqpCar !== null) {
+      return this.requireOwned(inventory, carField, item.eqpCar);
+    }
+
+    if (item.eqpCarSkins !== undefined && item.eqpCarSkins !== null) {
+      const parentAssetId = await this.assetDataService.getParentAssetId(
+        AssetType.CAR_SKIN,
+        item.eqpCarSkins,
+      );
+
+      if (parentAssetId === undefined) {
+        throw new BadRequestException(
+          `Car skin ${item.eqpCarSkins} has no parent car!`,
+        );
+      }
+
+      return this.requireOwned(inventory, carField, parentAssetId);
+    }
+
+    const equippedCar = inventory.eqpCar;
+
+    if (equippedCar === undefined || equippedCar === null) {
+      throw new BadRequestException('No equipped car to modify!');
+    }
+
+    return this.requireOwned(inventory, carField, equippedCar);
+  }
+
+  private clearIsNewOnCarLoadout(
+    inventory: Partial<PlayerInventory>,
+    loadout: UpdateUserCarConfigDto,
+    target: InventoryUpdate,
+  ) {
+    for (const field of CAR_ACCESSORY_FIELDS) {
+      const requested = (loadout as Record<string, unknown>)[
+        field.car as string
+      ];
+
+      if (requested === undefined || requested === null) continue;
+
+      const assetIds = (
+        field.multi ? (requested as number[]) : [requested as number]
+      ).filter((assetId) => typeof assetId === 'number' && assetId > 0);
+
+      this.clearIsNewOnEquip(inventory, field, assetIds, target);
+    }
+  }
+
   async updateByUserId(user_id: string, updateDto: UpdatePlayerInvByUserDto) {
     try {
       const findInvetory = await this.findByUserIdMongoDoc(user_id);
+      const { car_configs, ...equipDto } = updateDto;
 
       const target: InventoryUpdate = {};
+      const carUpdates: Array<{
+        carAssetId: number;
+        loadout: UpdateUserCarConfigDto;
+      }> = [];
 
-      for (const [key, value] of Object.entries(updateDto)) {
+      for (const [key, value] of Object.entries(equipDto)) {
         if (value === undefined || value === null) {
           continue;
         }
@@ -659,10 +757,50 @@ export class PlayerInventoryService implements OnModuleInit {
         }
       }
 
-      const updated = await this.playerInvetoryRepo.update(
-        String(findInvetory._id),
-        target,
-      );
+      if (
+        car_configs !== undefined &&
+        car_configs !== null &&
+        car_configs.length > 0
+      ) {
+        const carField = FIELD_BY_TYPE.get(AssetType.CAR_MODEL);
+
+        if (!carField) {
+          throw new InternalServerErrorException('Car field map is missing!');
+        }
+
+        for (const item of car_configs) {
+          const carAssetId = await this.resolveCarConfigTarget(
+            findInvetory,
+            item,
+          );
+          const loadout = this.toCarConfigLoadout(item);
+
+          if (item.eqpCarSkins !== undefined && item.eqpCarSkins !== null) {
+            target.eqpCar = carAssetId;
+            this.clearIsNewOnEquip(
+              findInvetory,
+              carField,
+              [carAssetId],
+              target,
+            );
+          }
+
+          if (Object.keys(loadout).length > 0) {
+            this.clearIsNewOnCarLoadout(findInvetory, loadout, target);
+            carUpdates.push({ carAssetId, loadout });
+          }
+        }
+      }
+
+      console.log('target', target);
+
+      const updated =
+        Object.keys(target).length > 0
+          ? await this.playerInvetoryRepo.update(
+              String(findInvetory._id),
+              target,
+            )
+          : null;
 
       if (updated) {
         await this.writeThroughCanonicalInventory(updated);
@@ -678,6 +816,19 @@ export class PlayerInventoryService implements OnModuleInit {
               console.log('Failed to notify friends of equip change', error),
             );
         }
+      }
+
+      // update car config only if carUpdates is not empty
+      console.log('carUpdates', carUpdates);
+
+      for (const { carAssetId, loadout } of carUpdates) {
+        console.log('carAssetId', carAssetId);
+        console.log('loadout', loadout);
+        await this.carConfigService.updateByCarAssetId(
+          user_id,
+          carAssetId,
+          loadout,
+        );
       }
 
       return {
@@ -759,7 +910,7 @@ export class PlayerInventoryService implements OnModuleInit {
       );
       payload[field.own] = owned;
 
-      // Defaults stay unequipped for badges and titles.
+      // Defaults stay unequipped for badges.
       if (!field.eqp || !field.defaultEquip || field.type === AssetType.BADGE) {
         continue;
       }
@@ -777,7 +928,12 @@ export class PlayerInventoryService implements OnModuleInit {
         continue;
       }
 
-      payload[field.eqp] = 0;
+      const defaultEquippedAsset =
+        owned.findIndex((asset) => asset.assetId === 0) !== -1
+          ? 0
+          : owned[0].assetId;
+
+      payload[field.eqp] = defaultEquippedAsset;
       owned[0].isNew = false;
     }
 
@@ -881,7 +1037,6 @@ export class PlayerInventoryService implements OnModuleInit {
           },
           equipped_victorySpray: 0,
           equipped_companion: 0,
-          equipped_car: Math.floor(Math.random() * 4),
         }),
       ),
     );

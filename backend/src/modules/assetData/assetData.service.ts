@@ -187,6 +187,21 @@ export class AssetDataService {
     return skinId === undefined || skinId === null ? undefined : skinId;
   }
 
+  /**
+   * Parent car (or other parent asset) from catalog metaData.parentAssetId.
+   * Returns undefined when the asset has no declared parent.
+   */
+  async getParentAssetId(
+    assetType: AssetType,
+    assetId: number,
+  ): Promise<number | undefined> {
+    const docs = await this.fetchFullDocs([{ assetType, assetId }]);
+    const parent = docs.get(assetRefKey(assetType, assetId))?.metaData
+      ?.parentAssetId;
+
+    return parent === undefined || parent === null ? undefined : parent;
+  }
+
   async findById(
     id: string,
     lang: Language = Language.ENGLISH,

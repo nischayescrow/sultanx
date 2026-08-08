@@ -49,4 +49,22 @@ describe('PlayerInventoryController', () => {
     expect(service.updateByUserId).toHaveBeenCalledWith(USER_ID, dto);
     expect(res.message).toContain('updated');
   });
+
+  it('forwards car_configs on user update', async () => {
+    const dto = { car_configs: [{ eqpCar: 1, eqpRims: 3 }] };
+
+    await controller.updateByUserId(req, dto);
+
+    expect(service.updateByUserId).toHaveBeenCalledWith(USER_ID, dto);
+  });
+
+  it('seeds inventories', async () => {
+    await controller.seed();
+    expect(service.seed).toHaveBeenCalled();
+  });
+
+  it('seeds equipped items', async () => {
+    await controller.seedEquipe();
+    expect(service.seedEquippedItems).toHaveBeenCalled();
+  });
 });

@@ -1,13 +1,16 @@
 /**
  * API latency benchmark: cold Redis miss vs warm Redis hit.
- * Usage: node --env-file=.env scripts/api-bench.mjs
+ * Usage:
+ *   API_BASE_URL=http://host:5000 node --env-file=.env scripts/api-bench.mjs
+ *
+ * Env (never hardcode secrets in this file):
+ *   API_BASE_URL, PORT, REDIS_HOST, REDIS_PORT, REDIS_USERNAME, REDIS_PASSWORD
  */
 import Redis from 'ioredis';
-//Development
-const BASE = `http://localhost:${process.env.PORT || 5000}`;
 
-//Production
-// const BASE = `http://64.227.171.181:${process.env.PORT || 5000}`;
+const BASE = (
+  process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 5000}`
+).replace(/\/$/, '');
 
 const redis = new Redis({
   host: process.env.REDIS_HOST,
