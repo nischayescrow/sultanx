@@ -772,3 +772,17 @@ gameData structure:
 give me the array of all new default asset game data docs in single array.
 
 ---
+
+I want to change achievement & achievement-progress modules as per new achievement system explained in pdf and new achievement screen shown in image.
+
+new system do not have any badges as reward but task shown are same almost.
+
+we have to change achievement & achievement progress fetch apis and also we have make changes in achievement-progress on each match we do update progress that method also need change.
+
+i want to generate single method per each task so that code stay separate for each task and so we can use every time when we have see if use have unlocked any achievement.
+
+so check first what changes we need to change new achievment system as per new requirement.
+
+---
+
+before we start implemen
