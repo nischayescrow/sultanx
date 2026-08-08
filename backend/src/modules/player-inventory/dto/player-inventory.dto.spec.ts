@@ -93,24 +93,42 @@ describe('CreatePlayerInventoryDto', () => {
 });
 
 describe('UpdatePlayerInvByUserDto', () => {
-  const singleSlotKeys = EQUIP_RES_KEYS.filter(
-    (key) => key !== 'equipped_badges' && key !== 'equipped_playerEmotes',
-  );
+  const patchEquipKeys = [
+    'equipped_character',
+    'equipped_avatar',
+    'equipped_avatarFrame',
+    'equipped_nameFrame',
+    'equipped_title',
+    'equipped_victorySpray',
+    'equipped_companion',
+  ] as const;
 
-  it('exposes only garage equip keys', () => {
-    expect(
-      [...singleSlotKeys, 'equipped_badges', 'equipped_playerEmotes'].sort(),
-    ).toEqual([...EQUIP_RES_KEYS].sort());
+  it('accepts garage equip keys without equipped_car', () => {
+    expect(EQUIP_RES_KEYS).toEqual(
+      expect.arrayContaining([
+        ...patchEquipKeys,
+        'equipped_badges',
+        'equipped_playerEmotes',
+        'equipped_car',
+      ]),
+    );
   });
 
-  it.each(singleSlotKeys)('accepts %s as an assetId', async (key) => {
+  it.each(patchEquipKeys)('accepts %s as an assetId', async (key) => {
     const errors = await validateStrict(UpdatePlayerInvByUserDto, { [key]: 4 });
     expect(errors).toHaveLength(0);
   });
 
-  it.each(singleSlotKeys)('rejects %s when it is not a number', async (key) => {
+  it.each(patchEquipKeys)('rejects %s when it is not a number', async (key) => {
     const errors = await validateDto(UpdatePlayerInvByUserDto, { [key]: '4' });
     expect(hasErrorOn(errors, key)).toBe(true);
+  });
+
+  it('rejects top-level equipped_car (use car_configs instead)', async () => {
+    const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+      equipped_car: 1,
+    });
+    expect(hasErrorOn(errors, 'equipped_car')).toBe(true);
   });
 
   it('accepts an empty payload', async () => {
@@ -130,6 +148,49 @@ describe('UpdatePlayerInvByUserDto', () => {
       equipped_aura: 1,
     });
     expect(hasErrorOn(errors, 'equipped_aura')).toBe(true);
+  });
+
+  describe('car_configs', () => {
+    it('accepts a full car loadout item', async () => {
+      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+        car_configs: [
+          {
+            eqpCar: 1,
+            eqpDecals: [1001, 1002],
+            eqpRims: 1101,
+            eqpCarSkins: 1201,
+            eqpExhaustFx: 1301,
+            eqpUnderglow: 1401,
+            eqpPlateNumber: 1501,
+            eqpDriftTail: 1601,
+            eqpEngineSound: 1701,
+            eqpHornSound: 1801,
+          },
+        ],
+      });
+      expect(errors).toHaveLength(0);
+    });
+
+    it('accepts multiple car config items', async () => {
+      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+        car_configs: [{ eqpCar: 1, eqpRims: 2 }, { eqpCarSkins: 9 }],
+      });
+      expect(errors).toHaveLength(0);
+    });
+
+    it('rejects a non-array car_configs value', async () => {
+      const errors = await validateDto(UpdatePlayerInvByUserDto, {
+        car_configs: { eqpCar: 1 },
+      });
+      expect(hasErrorOn(errors, 'car_configs')).toBe(true);
+    });
+
+    it('rejects a non-numeric loadout field', async () => {
+      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+        car_configs: [{ eqpRims: 'chrome' }],
+      });
+      expect(hasErrorOn(errors, 'car_configs')).toBe(true);
+    });
   });
 
   describe('badge slots', () => {
