@@ -1,36 +1,41 @@
-import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  OnModuleInit,
+} from '@nestjs/common';
 import { AchievementRepository } from './repositories/achievement.repository';
-import { isObjectIdOrHexString } from 'mongoose';
-import { Achievement, AchievementDocument } from './schemas/achievement.schema';
+import { Achievement } from './schemas/achievement.schema';
 import { RedisService } from '../redis/redis.service';
-import { LocalizationService } from '../localization/localization.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { Language } from '../game-setting/schemas/game-setting.schema';
-import { AchievementDocWithAssetType } from './types/achievement.type';
+import { AchievementTaskKey } from './types/achievement.type';
+import { ACHIEVEMENT_CATALOG_SEED } from './constants/achievement-catalog.seed';
+import { GamemodeService } from '../gamemode/gamemode.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { GameDataService } from '../gameData/gameData.service';
+import { Types } from 'mongoose';
 
 @Injectable()
 export class AchievementService implements OnModuleInit {
   constructor(
     private readonly achievementRepo: AchievementRepository,
     private readonly redisService: RedisService,
+    private readonly gamemodeService: GamemodeService,
+    private readonly assetDataService: AssetDataService,
+    private readonly gameDataService: GameDataService,
   ) {}
 
   async onModuleInit() {
     try {
-      // Load all achievements with asset data into redis for 4 hr
-      const data = await this.findAll();
-      await Promise.all(
-        data.data.map(async (doc) =>
-          Promise.all([
-            this.findByIdWithAssetData(doc._id.toString(), Language.ENGLISH),
-            this.findByIdWithAssetData(doc._id.toString(), Language.ARABIC),
-          ]),
-        ),
-      );
+      await this.findAll();
     } catch (error) {
       console.log(error);
-      process.exit(1);
+      // Catalog may be empty before seed — do not crash boot.
     }
+  }
+
+  private async clearCatalogCache() {
+    await this.redisService.del('achievement:all');
   }
 
   async findById(
@@ -39,25 +44,19 @@ export class AchievementService implements OnModuleInit {
   ): Promise<{ data: MongoEntity<Achievement> }> {
     try {
       if (!projection) {
-        //Get data from redis if exist
         const getDataFromRedis = await this.redisService.get(
           `achievement:${id}`,
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data: MongoEntity<Achievement> = JSON.parse(getDataFromRedis);
-
-          return {
-            data,
-          };
+          return { data };
         }
       }
 
       const findDoc = await this.achievementRepo.findById(id, projection);
 
       if (!projection) {
-        //Store data in redis for 4 hr
         await this.redisService.set(`achievement:${id}`, findDoc);
       }
 
@@ -68,39 +67,11 @@ export class AchievementService implements OnModuleInit {
     }
   }
 
-  async findByIdWithAssetData(
-    id: string,
-    lang: Language,
-  ): Promise<AchievementDocWithAssetType> {
-    try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `achievement:withAssetData:${id}:lang:${lang}`,
-      );
-
-      if (getDataFromRedis) {
-        // console.log('From redis');
-        const data: AchievementDocWithAssetType = JSON.parse(getDataFromRedis);
-
-        return data;
-      }
-
-      const findDoc = await this.achievementRepo.findByIdWithAssetData(
-        id,
-        lang,
-      );
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(
-        `achievement:withAssetData:${id}:lang:${lang}`,
-        findDoc,
-      );
-
-      return findDoc;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+  async findByTaskKey(
+    taskKey: AchievementTaskKey,
+  ): Promise<MongoEntity<Achievement> | null> {
+    const all = await this.findAll();
+    return all.data.find((a) => a.taskKey === taskKey) ?? null;
   }
 
   async findAll(
@@ -108,23 +79,17 @@ export class AchievementService implements OnModuleInit {
   ): Promise<{ data: MongoEntity<Achievement>[] }> {
     try {
       if (!projection) {
-        //Get data from redis if exist
         const getDataFromRedis = await this.redisService.get(`achievement:all`);
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data: MongoEntity<Achievement>[] = JSON.parse(getDataFromRedis);
-
-          return {
-            data,
-          };
+          return { data };
         }
       }
 
       const findDocs = await this.achievementRepo.findAll(projection);
 
       if (!projection) {
-        //Store data in redis for 4 hr
         await this.redisService.set(`achievement:all`, findDocs);
       }
 
@@ -135,42 +100,90 @@ export class AchievementService implements OnModuleInit {
     }
   }
 
-  // async findByGameMode(
-  //   id: string,
-  //   lang: Language = Language.ENGLISH,
-  //   projection?: MongoProjection,
-  // ): Promise<{ data: MongoEntity<Achievement>[] }> {
-  //   try {
-  //     if (!projection) {
-  //       //Get data from redis if exist
-  //       const getDataFromRedis = await this.redisService.get(
-  //         `achievement:gamemode:${id}:lang:${lang}`,
-  //       );
+  /**
+   * Rebuilds the 7-family catalog from seed constants.
+   * Resolves PLAYER_TITLE assets by English name → GameData.rewardId.
+   */
+  async seedCatalog(): Promise<{
+    ok: boolean;
+    count: number;
+    missingTitles: string[];
+  }> {
+    const titleAssets = await this.assetDataService.findByType(
+      AssetType.PLAYER_TITLE,
+    );
 
-  //       if (getDataFromRedis) {
-  //         // console.log('From redis');
-  //         const data: MongoEntity<Achievement>[] = JSON.parse(getDataFromRedis);
+    const titleByEnName = new Map<string, (typeof titleAssets)[0]>();
+    for (const asset of titleAssets) {
+      const en = asset.assetName?.en?.trim();
+      if (en) titleByEnName.set(en.toLowerCase(), asset);
+    }
 
-  //         return {
-  //           data,
-  //         };
-  //       }
-  //     }
+    const gameDataRows = await this.gameDataService.findByAssetRefIds(
+      titleAssets.map((a) => String(a._id)),
+    );
+    const gameDataByAssetRef = new Map(
+      gameDataRows.map((g) => [String(g.assetRefId), g]),
+    );
 
-  //     const findDoc = await this.achievementRepo.findByGameMode(id);
+    const missingTitles: string[] = [];
 
-  //     if (!projection) {
-  //       //Store data in redis for 4 hr
-  //       await this.redisService.set(
-  //         `achievement:gamemode:${id}:lang:${lang}`,
-  //         findDoc,
-  //       );
-  //     }
+    for (const family of ACHIEVEMENT_CATALOG_SEED) {
+      for (const tier of family.tiers) {
+        const asset = titleByEnName.get(tier.titleNameEn.toLowerCase());
+        if (!asset) {
+          missingTitles.push(tier.titleNameEn);
+          continue;
+        }
+        if (!gameDataByAssetRef.get(String(asset._id))) {
+          missingTitles.push(`${tier.titleNameEn} (missing GameData)`);
+        }
+      }
+    }
 
-  //     return { data: findDoc };
-  //   } catch (error) {
-  //     console.log(error);
-  //     throw error;
-  //   }
-  // }
+    if (missingTitles.length) {
+      throw new BadRequestException({
+        message:
+          'Cannot seed achievement catalog — missing PLAYER_TITLE assets or GameData',
+        missingTitles,
+      });
+    }
+
+    const docs: Array<Partial<Achievement> & { taskKey: AchievementTaskKey }> =
+      [];
+
+    for (const family of ACHIEVEMENT_CATALOG_SEED) {
+      const mode = await this.gamemodeService.findByIdentity(
+        family.gameModeIdentity,
+        true,
+        { _id: 1 },
+      );
+
+      const tiers = family.tiers.map((tier) => {
+        const asset = titleByEnName.get(tier.titleNameEn.toLowerCase())!;
+        const reward = gameDataByAssetRef.get(String(asset._id))!;
+
+        return {
+          tier: tier.tier,
+          requiredAmount: tier.requiredAmount,
+          requiredTask: tier.requiredTask,
+          titleAssetId: asset.assetId,
+          rewardId: new Types.ObjectId(String(reward._id)),
+        };
+      });
+
+      docs.push({
+        taskKey: family.taskKey,
+        name: family.name,
+        requiredTask: family.requiredTask,
+        gameMode: new Types.ObjectId(String(mode._id)),
+        tiers,
+      });
+    }
+
+    await this.achievementRepo.replaceAll(docs);
+    await this.clearCatalogCache();
+
+    return { ok: true, count: docs.length, missingTitles: [] };
+  }
 }

@@ -54,4 +54,17 @@ export class AssetDataRepository {
 
     return await query.lean();
   }
+
+  async findByType(
+    assetType: AssetType,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>[]> {
+    const query = this.assetDataModel.find({ assetType });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
 }

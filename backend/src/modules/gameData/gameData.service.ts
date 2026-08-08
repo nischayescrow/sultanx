@@ -122,6 +122,12 @@ export class GameDataService {
     }
   }
 
+  async findByAssetRefIds(
+    assetRefIds: string[],
+  ): Promise<MongoEntity<GameData>[]> {
+    return await this.gameDataRepo.findByAssetRefIds(assetRefIds);
+  }
+
   async getAssetInfoByGameDataIds(
     rewardIds: string[],
   ): Promise<Map<string, GameDataAssetInfoType>> {

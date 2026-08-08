@@ -57,6 +57,23 @@ export class GameDataRepository {
     return findDoc;
   }
 
+  async findByAssetRefIds(
+    assetRefIds: string[],
+  ): Promise<MongoEntity<GameData>[]> {
+    if (!assetRefIds.length) return [];
+
+    const objectIds = [
+      ...new Set(assetRefIds.filter((id) => Types.ObjectId.isValid(id))),
+    ].map((id) => new Types.ObjectId(id));
+
+    if (!objectIds.length) return [];
+
+    return await this.gameDataModel
+      .find({ assetRefId: { $in: objectIds } })
+      .select({ comboItems: 0 })
+      .lean();
+  }
+
   async findByIdsWithAssetData(
     ids: string[],
   ): Promise<GameDataAssetInfoType[]> {

@@ -241,4 +241,11 @@ export class AssetDataService {
       throw error;
     }
   }
+
+  async findByType(
+    assetType: AssetType,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>[]> {
+    return await this.assetDataRepo.findByType(assetType, projection);
+  }
 }

@@ -16,7 +16,6 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
 import { AssetDataModule } from '../assetData/assetData.module';
-import { GameDataModule } from '../gameData/gameData.module';
 
 @Module({
   imports: [
@@ -28,7 +27,6 @@ import { GameDataModule } from '../gameData/gameData.module';
     GamemodeModule,
     forwardRef(() => MatchHistoryModule),
     forwardRef(() => MatchPlayerDataModule),
-    GameDataModule,
     AssetDataModule,
     GameSettingModule,
     LocalizationModule,

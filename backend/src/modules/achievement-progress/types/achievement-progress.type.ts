@@ -1,37 +1,39 @@
+import { AchievementTaskKey } from '@/modules/achievement/types/achievement.type';
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
-import { AchmtProgressDoc } from '../schemas/achievement-progress.schema';
-import { LocalizedTextType } from '@/modules/localization/types/localized.type';
 
-export interface SingleAchmType {
-  assetName: string;
-  assetId: number;
+export interface UserAchievementTierType {
+  requiredTask: string;
+  tier: number;
+  titleName: string;
+  titleAssetId: number;
   progress: number;
   requireAmount: number;
-  isCompleted?: boolean;
-  isCurrent: boolean;
+  isCompleted: boolean;
+  isNextTitle: boolean;
 }
 
-export interface UserFullAchivementsType {
-  name: LocalizedTextType;
-  achievements: SingleAchmType[];
-  requiredTask: LocalizedTextType;
-  achievement_type?: AssetType;
-}
-
-export interface UserAchivementsType {
+export interface UserAchievementTaskType {
+  taskKey: AchievementTaskKey | string;
   name: string;
-  achievements: SingleAchmType[];
-  requiredTask: string;
-  achievement_type?: AssetType;
+  achievements: UserAchievementTierType[];
+}
+
+export interface UserAchievementsModeType {
+  gameModeIdentity: string;
+  tasks: UserAchievementTaskType[];
 }
 
 export interface CompletedAchmDoc {
+  taskKey: string;
   achm_name: string;
-  task: string;
+  requiredTask: string;
+  tier: number;
   requireAmount: number;
-  assetName: string;
+  titleName: string;
+  titleAssetId: number;
   assetType: AssetType;
-  assetId: number;
 }
 
-export type AchievementDocType = Omit<AchmtProgressDoc, 'id'>;
+export type TaskProgressUpdate =
+  | { taskKey: AchievementTaskKey; op: 'inc'; delta: number }
+  | { taskKey: AchievementTaskKey; op: 'set'; value: number };

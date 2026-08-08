@@ -1,18 +1,15 @@
 import {
-  BadRequestException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, ProjectionType, Types } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   Achievement,
   AchievementDocument,
 } from '../schemas/achievement.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
-import { localizeFields } from '@/modules/localization/localization.service';
-import { AchievementDocWithAssetType } from '../types/achievement.type';
+import { AchievementTaskKey } from '../types/achievement.type';
 
 @Injectable()
 export class AchievementRepository {
@@ -35,72 +32,24 @@ export class AchievementRepository {
 
     if (!findDoc) {
       console.log('Achievement do not found!', id);
-      throw new NotFoundException('Achievement !');
+      throw new NotFoundException('Achievement do not found!');
     }
 
     return findDoc;
   }
 
-  async findByIdWithAssetData(
-    id: string,
-    lang: Language,
-  ): Promise<AchievementDocWithAssetType> {
-    const result: AchievementDocWithAssetType[] =
-      await this.achievementModel.aggregate([
-        { $match: { _id: new Types.ObjectId(id) } },
-        {
-          $lookup: {
-            from: 'gameData',
-            localField: 'rewardId',
-            foreignField: '_id',
-            as: 'gameData',
-          },
-        },
-        { $unwind: '$gameData' },
-        {
-          $lookup: {
-            from: 'assetData',
-            localField: 'gameData.assetRefId',
-            foreignField: '_id',
-            as: 'assetData',
-          },
-        },
-        { $unwind: '$assetData' },
-        {
-          $project: {
-            _id: 1,
-            name: `$name.${lang}`,
-            requiredTask: `$requiredTask.${lang}`,
-            requiredAmount: 1,
-            assetName: `$assetData.assetName.${lang}`,
-            assetId: `$assetData.assetId`,
-            assetType: `$assetData.assetType`,
-          },
-        },
-      ]);
+  async findByTaskKey(
+    taskKey: AchievementTaskKey,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Achievement> | null> {
+    const query = this.achievementModel.findOne({ taskKey });
 
-    if (!result || result.length === 0) {
-      console.log('Achievement with reward do not found!', id);
-      throw new NotFoundException('Achievement with reward do not found!');
+    if (projection) {
+      query.select(projection);
     }
 
-    return result[0];
+    return await query.lean();
   }
-
-  // async findByGameMode(
-  //   id: string,
-  //   projection?: MongoProjection,
-  // ): Promise<MongoEntity<Achievement>[]> {
-  //   const query = this.achievementModel.find({ gameMode: id });
-
-  //   if (projection) {
-  //     query.select(projection);
-  //   }
-
-  //   const findDos = await query.lean();
-
-  //   return findDos;
-  // }
 
   async findAll(
     projection?: MongoProjection,
@@ -111,8 +60,36 @@ export class AchievementRepository {
       query.select(projection);
     }
 
-    const data = await query.lean();
+    return await query.lean();
+  }
 
-    return data;
+  async upsertByTaskKey(
+    taskKey: AchievementTaskKey,
+    data: Partial<Achievement>,
+  ): Promise<MongoEntity<Achievement>> {
+    const updated = await this.achievementModel
+      .findOneAndUpdate(
+        { taskKey },
+        { $set: data },
+        { upsert: true, returnDocument: 'after', lean: true },
+      )
+      .exec();
+
+    return updated as MongoEntity<Achievement>;
+  }
+
+  async deleteAll(): Promise<void> {
+    await this.achievementModel.deleteMany({});
+  }
+
+  async replaceAll(
+    docs: Array<Partial<Achievement> & { taskKey: AchievementTaskKey }>,
+  ): Promise<MongoEntity<Achievement>[]> {
+    await this.deleteAll();
+    if (!docs.length) return [];
+    const inserted = await this.achievementModel.insertMany(docs, {
+      ordered: true,
+    });
+    return inserted.map((d) => d.toObject());
   }
 }

@@ -401,10 +401,25 @@ export class MatchPlayerDataService {
 
       payload = removeUndefined(payload);
 
+      let userAchieved: CompletedAchmDoc[] | undefined;
+
       if (!findMatchDataDocId) {
-        await this.create(userId, payload as CreateMatchPlayerDataDto);
+        const created = await this.create(
+          userId,
+          payload as CreateMatchPlayerDataDto,
+        );
+        const userAchievement =
+          await this.achmProgressService.updateAchievement(created);
+        userAchieved =
+          userAchievement.userAchieved.length > 0
+            ? userAchievement.userAchieved
+            : undefined;
       } else {
-        await this.updateById(String(findMatchDataDocId._id), payload);
+        const updated = await this.updateById(
+          String(findMatchDataDocId._id),
+          payload,
+        );
+        userAchieved = updated.userAchieved;
       }
 
       //<==================== Update user profile ====================>
@@ -454,7 +469,7 @@ export class MatchPlayerDataService {
         );
       }
 
-      return { status: true };
+      return { status: true, userAchieved };
     } catch (error) {
       console.log(error);
       throw error;
