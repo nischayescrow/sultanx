@@ -59,6 +59,10 @@ export class AssetMetaData {
   /** Parent car_model assetId for car-bound cosmetics; equip checks need no join. */
   @Prop({ type: Number, default: undefined })
   parentAssetId?: number;
+
+  /** Default car_skin assetId for car_model assets. */
+  @Prop({ type: Number, default: undefined })
+  defaultSkinAssetId?: number;
 }
 
 @Schema({

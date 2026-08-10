@@ -296,6 +296,37 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(res.status).toBe(400);
       expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
     });
+
+    it('accepts car_configs loadout patches', async () => {
+      const body = {
+        car_configs: [
+          {
+            eqpCar: 1,
+            eqpRims: 31,
+            eqpCarSkins: 21,
+            eqpDecals: [41, 42],
+          },
+          { eqpCar: 2, eqpUnderglow: 82 },
+        ],
+      };
+
+      const res = await http().patch('/inventory/user/update').send(body);
+
+      expect(res.status).toBe(200);
+      expect(lastEquipCall()).toEqual({
+        userId: USER_ID,
+        dto: body,
+      });
+    });
+
+    it('rejects top-level equipped_car', async () => {
+      const res = await http()
+        .patch('/inventory/user/update')
+        .send({ equipped_car: 1 });
+
+      expect(res.status).toBe(400);
+      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
+    });
   });
 
   describe('PATCH /car-config/update/car/:carAssetId', () => {

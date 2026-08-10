@@ -1,14 +1,77 @@
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, Min, ValidateNested } from 'class-validator';
+import {
+  IsArray,
+  IsNumber,
+  IsOptional,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import {
   EquippedBadgesDto,
   EquippedPlayerEmotesDto,
 } from './create-player-inventory.dto';
 
 /**
- * PATCH /inventory/user/update — only global inventory equip slots.
- * Keys match garage findByUserId response `equipped_*` fields.
- * Car accessories equip via car-config, not this DTO.
+ * One car loadout patch inside PATCH /inventory/user/update.
+ * Target car: eqpCar → else skin parent → else currently equipped car.
+ */
+export class UpdateCarConfigByUserItemDto {
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpCar?: number;
+
+  @IsOptional()
+  @IsArray()
+  @IsNumber({}, { each: true })
+  @Min(0, { each: true })
+  eqpDecals?: number[];
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpRims?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpCarSkins?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpExhaustFx?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpUnderglow?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpPlateNumber?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpDriftTail?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpEngineSound?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpHornSound?: number;
+}
+
+/**
+ * PATCH /inventory/user/update — global `equipped_*` slots plus optional
+ * `car_configs` loadout patches. Active car is selected via `eqpCarSkins`
+ * (or left unchanged); top-level `equipped_car` is not accepted.
  */
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
@@ -57,7 +120,8 @@ export class UpdatePlayerInvByUserDto {
   equipped_companion?: number;
 
   @IsOptional()
-  @IsNumber()
-  @Min(0)
-  equipped_car?: number;
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => UpdateCarConfigByUserItemDto)
+  car_configs?: UpdateCarConfigByUserItemDto[];
 }

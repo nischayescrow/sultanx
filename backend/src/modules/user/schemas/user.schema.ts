@@ -4,7 +4,6 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 export enum UserAccStatus {
   BLOCKED = 0,
   ACTIVE = 1,
-  DELETED = 2,
 }
 
 export enum UserLiveStatus {

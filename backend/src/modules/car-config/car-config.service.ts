@@ -158,12 +158,21 @@ export class CarConfigService {
         return;
       }
 
+      // Prefer explicit DTO skin; otherwise catalog metaData.defaultSkinAssetId.
+      let eqpCarSkins = createCarConfigDto.eqpCarSkins;
+      if (eqpCarSkins === undefined || eqpCarSkins === null) {
+        eqpCarSkins =
+          (await this.assetDataService.getDefaultSkinAssetId(
+            createCarConfigDto.assetId,
+          )) ?? 0;
+      }
+
       // Numeric equip slots use 0 for empty (never null); multi slot uses [].
       const payload: CreateCarConfigDto = {
         ...createCarConfigDto,
         eqpDecals: createCarConfigDto.eqpDecals ?? [],
         eqpRims: createCarConfigDto.eqpRims ?? 0,
-        eqpCarSkins: createCarConfigDto.eqpCarSkins ?? 0,
+        eqpCarSkins,
         eqpExhaustFx: createCarConfigDto.eqpExhaustFx ?? 0,
         eqpUnderglow: createCarConfigDto.eqpUnderglow ?? 0,
         eqpPlateNumber: createCarConfigDto.eqpPlateNumber ?? 0,
