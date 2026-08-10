@@ -1,8 +1,12 @@
+import { ChallengeResultDto } from '@/modules/match-player-data/dto/generate-scoreboard.dto';
 import {
   ScoreConfigStatus,
   WinStreakTier,
   ScoreInputCaps,
 } from '../schemas/score-config.schema';
+import { ChallengeResDoc } from '@/modules/challenge/types/challenge.type';
+import { Challenge } from '@/modules/challenge/schemas/challenge.schema';
+import { MongoEntity } from '@/types/common.type';
 
 export type ScoreConfigConstants = {
   gameMode: string;
@@ -31,6 +35,7 @@ export type ScoreConfigConstants = {
   enableFirstMatchOfDay: boolean;
   enableChallengeExp: boolean;
   inputCaps: ScoreInputCaps;
+  challenges: MongoEntity<Challenge>[];
 };
 
 export enum MatchOutcome {
@@ -48,6 +53,7 @@ export type ScoreCalcInput = {
   winStreak: number;
   isFirstMatchOfDay: boolean;
   isEarlyExit?: boolean;
+  challengesResults?: ChallengeResultDto[];
 };
 
 export type ScoreBoardFlat = {

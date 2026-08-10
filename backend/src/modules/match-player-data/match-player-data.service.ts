@@ -40,12 +40,12 @@ import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { UpdateUserDto } from '../user/dto/create-user.dto';
 import { ScoreConfigService } from '../score-config/score-config.service';
-import { calculateMatchScore } from '../score-config/score-calculator';
 import {
   MatchOutcome,
   ScoreBoardFlat,
 } from '../score-config/types/score-config.types';
 import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
+import { ScoreCalculatorService } from '../score-config/score-calculator.service';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -70,6 +70,7 @@ export class MatchPlayerDataService {
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
     private readonly scoreConfigService: ScoreConfigService,
+    private readonly scoreCalculatorService: ScoreCalculatorService,
   ) {}
 
   async countByUserId(userId: string): Promise<number> {
@@ -681,7 +682,7 @@ export class MatchPlayerDataService {
             : MatchOutcome.LOSS
           : undefined;
 
-      const scored = calculateMatchScore(
+      const scored = await this.scoreCalculatorService.calculateMatchScore(
         {
           driftScore: dto.drift_score,
           longestDriftSec: dto.longest_drift_sec,
@@ -691,6 +692,7 @@ export class MatchPlayerDataService {
           winStreak: dto.win_streak,
           isFirstMatchOfDay: dto.is_first_match_of_day,
           isEarlyExit: dto.is_early_exit,
+          challengesResults: dto.challenges_results,
         },
         config,
       );

@@ -1,14 +1,29 @@
 import {
+  IsArray,
   IsBoolean,
   IsEnum,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsString,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { MatchOutcome } from '../../score-config/types/score-config.types';
+import { Type } from 'class-transformer';
+
+export class ChallengeResultDto {
+  @IsNotEmpty()
+  @IsString()
+  challenge_code: string;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(1)
+  challenge_position: number;
+}
 
 export class GenerateScoreBoardDto {
   /** Prefer match_id — gameMode is resolved from match-history. */
@@ -60,4 +75,10 @@ export class GenerateScoreBoardDto {
   @IsOptional()
   @IsBoolean()
   is_early_exit?: boolean;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ChallengeResultDto)
+  challenges_results?: ChallengeResultDto[];
 }
