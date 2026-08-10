@@ -30,7 +30,6 @@ import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import {
-  ACHIEVEMENT_MODE_IDENTITY,
   ACHIEVEMENT_MODE_ORDER,
   ACHIEVEMENT_TASK_ORDER_BY_MODE,
   AchievementTaskKey,
@@ -63,6 +62,53 @@ export class AchievementProgressService {
     return `achievement-progress:user:${userId}:lang:${lang}`;
   }
 
+  /**
+   * Map GameMode Mongo id → identity for achievement modes.
+   * Prefers Redis-warmed findAll (EN); Mongo findByIdentity only for missing identities.
+   */
+  private async getModeIdToIdentity(): Promise<Map<string, string>> {
+    const needed = new Set<string>(ACHIEVEMENT_MODE_ORDER);
+    const modeIdToIdentity = new Map<string, string>();
+
+    try {
+      const cached = await this.gamemodeService.findAll(
+        100,
+        0,
+        false,
+        undefined,
+        Language.ENGLISH,
+      );
+
+      for (const mode of cached.data ?? []) {
+        if (!mode?.id || !mode.identity) continue;
+        if (!needed.has(mode.identity)) continue;
+        modeIdToIdentity.set(String(mode.id), mode.identity);
+        needed.delete(mode.identity);
+      }
+    } catch (error) {
+      console.log(error);
+    }
+
+    if (needed.size) {
+      const missing = await Promise.all(
+        [...needed].map(async (identity) => {
+          const mode = await this.gamemodeService.findByIdentity(
+            identity,
+            true,
+            { _id: 1, identity: 1 },
+          );
+          return mode;
+        }),
+      );
+
+      for (const mode of missing) {
+        modeIdToIdentity.set(String(mode._id), mode.identity);
+      }
+    }
+
+    return modeIdToIdentity;
+  }
+
   /** Resolve reward display fields: Redis MGET GameData + AssetData, Mongo fallback. */
   private async resolveRewardsByRewardIds(
     rewardIds: string[],
@@ -87,8 +133,10 @@ export class AchievementProgressService {
       ),
     ];
 
-    const assetsByMongoId =
-      await this.assetDataService.fetchAssetsByMongoIds(assetRefIds, lang);
+    const assetsByMongoId = await this.assetDataService.fetchAssetsByMongoIds(
+      assetRefIds,
+      lang,
+    );
 
     for (const rewardId of uniqueIds) {
       const gameData = gameDataById.get(rewardId);
@@ -193,26 +241,10 @@ export class AchievementProgressService {
         return { data: JSON.parse(getDataFromRedis) };
       }
 
-      const [catalog, progressResult, modes] = await Promise.all([
+      const [catalog, progressResult, modeIdToIdentity] = await Promise.all([
         this.achmtService.findAll(),
         this.findByUserId(userId),
-        Promise.all([
-          this.gamemodeService.findByIdentity(
-            ACHIEVEMENT_MODE_IDENTITY.DriftDual,
-            true,
-            { _id: 1, identity: 1 },
-          ),
-          this.gamemodeService.findByIdentity(
-            ACHIEVEMENT_MODE_IDENTITY.Eliminate,
-            true,
-            { _id: 1, identity: 1 },
-          ),
-          this.gamemodeService.findByIdentity(
-            ACHIEVEMENT_MODE_IDENTITY.FreeToPlay,
-            true,
-            { _id: 1, identity: 1 },
-          ),
-        ]),
+        this.getModeIdToIdentity(),
       ]);
 
       let progress = progressResult.data;
@@ -220,13 +252,10 @@ export class AchievementProgressService {
         progress = await this.createUserAchievements(userId);
       }
 
-      const modeIdToIdentity = new Map(
-        modes.map((m) => [String(m._id), m.identity]),
-      );
-
       const rewardIds = catalog.data.flatMap((family) =>
         family.tiers.map((t) => String(t.rewardId)),
       );
+
       const rewardsByRewardId = await this.resolveRewardsByRewardIds(
         rewardIds,
         userLang,
@@ -322,7 +351,7 @@ export class AchievementProgressService {
     }
 
     const created = await this.achmtProgressRepo.create({
-          userId,
+      userId,
       tasks: createEmptyAchievementTasks(),
     });
     return created.toObject();
@@ -395,7 +424,7 @@ export class AchievementProgressService {
     await Promise.all(
       findUsers.map(async (usr) => {
         await this.achmtProgressRepo.create({
-              userId: String(usr._id),
+          userId: String(usr._id),
           tasks: createEmptyAchievementTasks(),
         });
         created++;
@@ -679,7 +708,7 @@ export class AchievementProgressService {
       }
       if (matchData.microChlWon > 0) {
         const micro = await this.updateWinMicroChallenges(
-            matchData.microChlWon,
+          matchData.microChlWon,
         );
         if (micro) updates.push(micro);
       }
