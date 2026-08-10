@@ -415,7 +415,7 @@ describe('PlayerInventoryService', () => {
       );
     });
 
-    it('updates the currently equipped car config when eqpCar/eqpCarSkins are omitted', async () => {
+    it('updates the currently equipped car config when carAssetId/eqpCarSkins are omitted', async () => {
       await service.updateByUserId(USER_ID, {
         car_configs: [{ eqpRims: 3 }],
       });
@@ -428,9 +428,9 @@ describe('PlayerInventoryService', () => {
       expect(repo.update).not.toHaveBeenCalled();
     });
 
-    it('targets eqpCar and leaves inventory active car unchanged without a skin', async () => {
+    it('targets carAssetId and leaves inventory active car unchanged', async () => {
       await service.updateByUserId(USER_ID, {
-        car_configs: [{ eqpCar: 8, eqpRims: 3 }],
+        car_configs: [{ carAssetId: 8, eqpRims: 3 }],
       });
 
       expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
@@ -441,15 +441,22 @@ describe('PlayerInventoryService', () => {
       expect(repo.update).not.toHaveBeenCalled();
     });
 
-    it('resolves skin parent, sets active eqpCar, and updates that car config', async () => {
+    it('sets inventory eqpCar from equipped_car', async () => {
+      await service.updateByUserId(USER_ID, { equipped_car: 8 });
+
+      expect(repo.update).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        expect.objectContaining({ eqpCar: 8 }),
+      );
+      expect(carConfigService.updateByCarAssetId).not.toHaveBeenCalled();
+    });
+
+    it('resolves skin parent and updates that car config without changing active car', async () => {
       await service.updateByUserId(USER_ID, {
         car_configs: [{ eqpCarSkins: 9 }],
       });
 
-      expect(repo.update).toHaveBeenCalledWith(
-        INVENTORY_ID,
-        expect.objectContaining({ eqpCar: 5 }),
-      );
+      expect(repo.update).not.toHaveBeenCalled();
       expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
         USER_ID,
         5,
@@ -460,8 +467,8 @@ describe('PlayerInventoryService', () => {
     it('updates multiple car configs in one request', async () => {
       await service.updateByUserId(USER_ID, {
         car_configs: [
-          { eqpCar: 5, eqpRims: 3 },
-          { eqpCar: 8, eqpUnderglow: 1 },
+          { carAssetId: 5, eqpRims: 3 },
+          { carAssetId: 8, eqpUnderglow: 1 },
         ],
       });
 
@@ -483,7 +490,7 @@ describe('PlayerInventoryService', () => {
     it('rejects car_configs that target a car the player does not own', async () => {
       await expect(
         service.updateByUserId(USER_ID, {
-          car_configs: [{ eqpCar: 99, eqpRims: 3 }],
+          car_configs: [{ carAssetId: 99, eqpRims: 3 }],
         }),
       ).rejects.toThrow(BadRequestException);
       expect(carConfigService.updateByCarAssetId).not.toHaveBeenCalled();

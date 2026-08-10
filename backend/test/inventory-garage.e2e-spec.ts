@@ -301,12 +301,12 @@ describe('Garage inventory + car-config (e2e)', () => {
       const body = {
         car_configs: [
           {
-            eqpCar: 1,
+            carAssetId: 1,
             eqpRims: 31,
             eqpCarSkins: 21,
             eqpDecals: [41, 42],
           },
-          { eqpCar: 2, eqpUnderglow: 82 },
+          { carAssetId: 2, eqpUnderglow: 82 },
         ],
       };
 
@@ -319,13 +319,16 @@ describe('Garage inventory + car-config (e2e)', () => {
       });
     });
 
-    it('rejects top-level equipped_car', async () => {
-      const res = await http()
-        .patch('/inventory/user/update')
-        .send({ equipped_car: 1 });
+    it('accepts top-level equipped_car', async () => {
+      const body = { equipped_car: 1 };
 
-      expect(res.status).toBe(400);
-      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
+      const res = await http().patch('/inventory/user/update').send(body);
+
+      expect(res.status).toBe(200);
+      expect(lastEquipCall()).toEqual({
+        userId: USER_ID,
+        dto: body,
+      });
     });
   });
 

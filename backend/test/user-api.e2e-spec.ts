@@ -769,7 +769,7 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       const res = await request(h.server)
         .patch('/inventory/user/update')
         .set(h.authHeader(primary.accessToken))
-        .send({ car_configs: [{ eqpCar: 1 }] });
+        .send({ car_configs: [{ carAssetId: 1 }] });
       if (okStatus(res.status, [200, 400, 404])) m.passed++;
       else m.failed++;
       expect(okStatus(res.status, [200, 400, 404])).toBe(true);

@@ -72,7 +72,7 @@ const FRIEND_SNAPSHOT_EQUIP_KEYS = [
   Extract<keyof UpdatePlayerInvByUserDto, FriendProfileField>
 >;
 
-/** Car-config loadout keys accepted on each car_configs item (excludes target eqpCar). */
+/** Car-config loadout keys accepted on each car_configs item (excludes target carAssetId). */
 const CAR_CONFIG_LOADOUT_KEYS = [
   'eqpDecals',
   'eqpRims',
@@ -652,7 +652,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
   /*
    * Resolve which car-config to patch:
-   * eqpCar → skin parentAssetId → currently equipped car.
+   * carAssetId → skin parentAssetId → currently equipped car.
    */
   private async resolveCarConfigTarget(
     inventory: Partial<PlayerInventory>,
@@ -664,8 +664,8 @@ export class PlayerInventoryService implements OnModuleInit {
       throw new InternalServerErrorException('Car field map is missing!');
     }
 
-    if (item.eqpCar !== undefined && item.eqpCar !== null) {
-      return this.requireOwned(inventory, carField, item.eqpCar);
+    if (item.carAssetId !== undefined && item.carAssetId !== null) {
+      return this.requireOwned(inventory, carField, item.carAssetId);
     }
 
     if (item.eqpCarSkins !== undefined && item.eqpCarSkins !== null) {
@@ -762,28 +762,12 @@ export class PlayerInventoryService implements OnModuleInit {
         car_configs !== null &&
         car_configs.length > 0
       ) {
-        const carField = FIELD_BY_TYPE.get(AssetType.CAR_MODEL);
-
-        if (!carField) {
-          throw new InternalServerErrorException('Car field map is missing!');
-        }
-
         for (const item of car_configs) {
           const carAssetId = await this.resolveCarConfigTarget(
             findInvetory,
             item,
           );
           const loadout = this.toCarConfigLoadout(item);
-
-          if (item.eqpCarSkins !== undefined && item.eqpCarSkins !== null) {
-            target.eqpCar = carAssetId;
-            this.clearIsNewOnEquip(
-              findInvetory,
-              carField,
-              [carAssetId],
-              target,
-            );
-          }
 
           if (Object.keys(loadout).length > 0) {
             this.clearIsNewOnCarLoadout(findInvetory, loadout, target);
