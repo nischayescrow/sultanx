@@ -117,6 +117,13 @@ export class ScoreConfig {
   @Prop({ type: Number, required: true, default: 0.1 })
   softCurrencyRatio: number;
 
+  @Prop({
+    type: [SchemaTypes.ObjectId],
+    ref: 'Challenge',
+    default: [],
+  })
+  challenges: Types.ObjectId[];
+
   @Prop({ type: Boolean, required: true, default: false })
   enablePlayTime: boolean;
 

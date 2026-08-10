@@ -5,6 +5,10 @@ const winStreakTierSchema = z.object({
   exp: z.number().min(0, "Exp must be 0 or greater"),
 });
 
+const challengeLinkSchema = z.object({
+  challengeId: z.string().min(1, "Select a challenge"),
+});
+
 const inputCapsSchema = z.object({
   maxDriftScore: z.number().min(0),
   maxPeakSpeed: z.number().min(0),
@@ -35,6 +39,7 @@ export const ScoreConfigFormSchema = z.object({
   playTimeBaseSeconds: z.number().min(0),
   playTimeExpPerSecond: z.number().min(0),
   softCurrencyRatio: z.number().min(0),
+  challenges: z.array(challengeLinkSchema),
   enablePlayTime: z.boolean(),
   enableMatchResult: z.boolean(),
   enableWinStreak: z.boolean(),
@@ -44,45 +49,6 @@ export const ScoreConfigFormSchema = z.object({
 });
 
 export type ScoreConfigFormType = z.infer<typeof ScoreConfigFormSchema>;
-
-export const scoreConfigDefaultValues: ScoreConfigFormType = {
-  gameMode: "",
-  version: 1,
-  status: "inactive",
-  driftPointsPerExp: 500,
-  driftPointExpPerUnit: 1,
-  longestDriftBaseSeconds: 1,
-  longestDriftExpPerSecond: 0.5,
-  speedBaseSpeed: 60,
-  speedBaseXp: 2,
-  speedExponent: 3,
-  speedCapSpeed: 200,
-  speedCapXp: 74,
-  matchWinExp: 30,
-  matchLossExp: 10,
-  matchDrawExp: 15,
-  winStreakTiers: [
-    { minWins: 2, exp: 5 },
-    { minWins: 3, exp: 10 },
-    { minWins: 4, exp: 15 },
-    { minWins: 5, exp: 20 },
-  ],
-  firstMatchOfDayExp: 15,
-  playTimeBaseSeconds: 1,
-  playTimeExpPerSecond: 0.06,
-  softCurrencyRatio: 0.1,
-  enablePlayTime: false,
-  enableMatchResult: true,
-  enableWinStreak: true,
-  enableFirstMatchOfDay: true,
-  enableChallengeExp: false,
-  inputCaps: {
-    maxDriftScore: 500000,
-    maxPeakSpeed: 400,
-    maxLongestDriftSec: 600,
-    maxPlayTimeSec: 900,
-  },
-};
 
 export const toScoreConfigPayload = (data: ScoreConfigFormType) => ({
   gameMode: data.gameMode,
@@ -105,6 +71,7 @@ export const toScoreConfigPayload = (data: ScoreConfigFormType) => ({
   playTimeBaseSeconds: data.playTimeBaseSeconds,
   playTimeExpPerSecond: data.playTimeExpPerSecond,
   softCurrencyRatio: data.softCurrencyRatio,
+  challenges: data.challenges.map((item) => item.challengeId),
   enablePlayTime: data.enablePlayTime,
   enableMatchResult: data.enableMatchResult,
   enableWinStreak: data.enableWinStreak,

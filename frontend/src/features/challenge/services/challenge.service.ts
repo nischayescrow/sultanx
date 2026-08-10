@@ -4,6 +4,10 @@ import {
   type ChallengeFormType,
 } from "../schemas/challenge.schema";
 
+export const fetchAllChallenges = async (limit: number, page: number) => {
+  return api.get(`/admin/challenge/search?text=&limit=${limit}&page=${page}`);
+};
+
 export const searchChallenges = async (
   text: string,
   limit: number,

@@ -1,5 +1,6 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { ChallengeModule } from '../challenge/challenge.module';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { RedisModule } from '../redis/redis.module';
 import { ScoreConfigController } from './score-config.controller';
@@ -15,6 +16,7 @@ import {
     MongooseModule.forFeature([
       { name: ScoreConfig.name, schema: ScoreConfigSchema },
     ]),
+    forwardRef(() => ChallengeModule),
     GamemodeModule,
     RedisModule,
   ],

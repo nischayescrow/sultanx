@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { MongoEntity } from '@/types/common.type';
+import { ChallengeService } from '../challenge/challenge.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { RedisService } from '../redis/redis.service';
 import {
@@ -23,6 +24,8 @@ import {
 export class ScoreConfigService {
   constructor(
     private readonly scoreConfigRepo: ScoreConfigRepository,
+    @Inject(forwardRef(() => ChallengeService))
+    private readonly challengeService: ChallengeService,
     private readonly gameModeService: GamemodeService,
     private readonly redisService: RedisService,
   ) {}
@@ -33,6 +36,18 @@ export class ScoreConfigService {
 
   private async invalidateCaches() {
     await this.redisService.delPattern('scoreConfig:*');
+  }
+
+  private mapChallengeIds(
+    challenges?: { toString(): string }[] | string[] | null,
+  ): string[] {
+    return (challenges ?? []).map((id) => String(id));
+  }
+
+  private async ensureChallengesExist(challengeIds: string[]) {
+    await Promise.all(
+      challengeIds.map((id) => this.challengeService.findById(id)),
+    );
   }
 
   private toConstants(doc: MongoEntity<ScoreConfig>): ScoreConfigConstants {
@@ -57,6 +72,7 @@ export class ScoreConfigService {
       playTimeBaseSeconds: doc.playTimeBaseSeconds,
       playTimeExpPerSecond: doc.playTimeExpPerSecond,
       softCurrencyRatio: doc.softCurrencyRatio,
+      challenges: this.mapChallengeIds(doc.challenges),
       enablePlayTime: doc.enablePlayTime,
       enableMatchResult: doc.enableMatchResult,
       enableWinStreak: doc.enableWinStreak,
@@ -94,6 +110,7 @@ export class ScoreConfigService {
       playTimeBaseSeconds: doc.playTimeBaseSeconds,
       playTimeExpPerSecond: doc.playTimeExpPerSecond,
       softCurrencyRatio: doc.softCurrencyRatio,
+      challenges: this.mapChallengeIds(doc.challenges),
       enablePlayTime: doc.enablePlayTime,
       enableMatchResult: doc.enableMatchResult,
       enableWinStreak: doc.enableWinStreak,
@@ -185,6 +202,10 @@ export class ScoreConfigService {
   async create(createDto: CreateScoreConfigDto) {
     await this.gameModeService.findById(createDto.gameMode);
 
+    if (createDto.challenges?.length) {
+      await this.ensureChallengesExist(createDto.challenges);
+    }
+
     const status = createDto.status ?? ScoreConfigStatus.INACTIVE;
     if (status === ScoreConfigStatus.ACTIVE) {
       await this.ensureSingleActive(createDto.gameMode);
@@ -213,6 +234,10 @@ export class ScoreConfigService {
       await this.gameModeService.findById(payload.gameMode);
     }
 
+    if (payload.challenges?.length) {
+      await this.ensureChallengesExist(payload.challenges);
+    }
+
     const nextStatus = payload.status ?? current.status;
     const nextMode = payload.gameMode ?? String(current.gameMode);
 
@@ -225,6 +250,10 @@ export class ScoreConfigService {
     await this.warmActiveCache();
 
     return { message: 'Score config updated successfully' };
+  }
+
+  async isChallengeLinked(challengeId: string): Promise<boolean> {
+    return this.scoreConfigRepo.existsByChallengeId(challengeId.trim());
   }
 
   async deleteById(id: string) {

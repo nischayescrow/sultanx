@@ -15,7 +15,6 @@ import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
 import {
   ScoreConfigFormSchema,
-  scoreConfigDefaultValues,
   type ScoreConfigFormType,
 } from "../features/score-config/schemas/score-config.schema";
 import type { ScoreConfigDoc } from "../features/score-config/score-config.type";
@@ -28,6 +27,7 @@ import {
 } from "../features/score-config/services/score-config.service";
 import ScoreConfigFormFields from "../features/score-config/components/ScoreConfigFormFields";
 import { fetchAllMode } from "../features/gamemode/services/gameMode.service";
+import { fetchAllChallenges } from "../features/challenge/services/challenge.service";
 
 const ScoreConfig = () => {
   const debounceTimerRef = useRef<number | null>(null);
@@ -44,6 +44,9 @@ const ScoreConfig = () => {
   const [gameModes, setGameModes] = useState<{ id: string; name: string }[]>(
     [],
   );
+  const [challengeOptions, setChallengeOptions] = useState<
+    { id: string; name: string; code: string }[]
+  >([]);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
@@ -189,8 +192,32 @@ const ScoreConfig = () => {
     }
   };
 
+  const loadChallenges = async () => {
+    try {
+      const challengeRes = await fetchAllChallenges(100, 0);
+      if (challengeRes?.data?.data) {
+        setChallengeOptions(
+          challengeRes.data.data.map(
+            (ch: { id: string; name: string; code: string }) => ({
+              id: ch.id,
+              name: ch.name,
+              code: ch.code,
+            }),
+          ),
+        );
+      }
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+    }
+  };
+
   useEffect(() => {
     loadGameModes();
+    loadChallenges();
   }, []);
 
   useEffect(() => {
@@ -216,8 +243,20 @@ const ScoreConfig = () => {
     name: "winStreakTiers",
   });
 
+  const {
+    fields: addChallengeFields,
+    append: addChallengeAppend,
+    remove: addChallengeRemove,
+  } = useFieldArray({
+    control: addControl,
+    name: "challenges",
+  });
+
   const openAddDialog = () => {
-    addReset();
+    addReset({
+      challenges: [],
+      winStreakTiers: [{ minWins: 2, exp: 5 }],
+    });
     setAddDialog(true);
   };
 
@@ -255,7 +294,7 @@ const ScoreConfig = () => {
     formState: { errors: editError },
   } = useForm({
     resolver: zodResolver(ScoreConfigFormSchema),
-    defaultValues: scoreConfigDefaultValues,
+    // defaultValues: scoreConfigDefaultValues,
   });
 
   const {
@@ -268,12 +307,25 @@ const ScoreConfig = () => {
     name: "winStreakTiers",
   });
 
+  const {
+    fields: editChallengeFields,
+    append: editChallengeAppend,
+    remove: editChallengeRemove,
+    replace: editChallengeReplace,
+  } = useFieldArray({
+    control: editControl,
+    name: "challenges",
+  });
+
   const openEditDialog = async (configId: string) => {
     setFetchingConfig(true);
     try {
       const res = await fetchScoreConfigById(configId);
       const doc = res?.data?.data as ScoreConfigDoc | undefined;
       if (doc) {
+        const linkedChallenges = (doc.challenges ?? []).map((id) => ({
+          challengeId: id,
+        }));
         editReset({
           gameMode: doc.gameMode,
           version: doc.version,
@@ -295,6 +347,7 @@ const ScoreConfig = () => {
           playTimeBaseSeconds: doc.playTimeBaseSeconds,
           playTimeExpPerSecond: doc.playTimeExpPerSecond,
           softCurrencyRatio: doc.softCurrencyRatio,
+          challenges: linkedChallenges,
           enablePlayTime: doc.enablePlayTime,
           enableMatchResult: doc.enableMatchResult,
           enableWinStreak: doc.enableWinStreak,
@@ -303,6 +356,7 @@ const ScoreConfig = () => {
           inputCaps: doc.inputCaps,
         });
         editTierReplace(doc.winStreakTiers);
+        editChallengeReplace(linkedChallenges);
       }
     } catch (error: any) {
       if (error?.status !== 401 && error?.response?.status !== 401) {
@@ -318,7 +372,7 @@ const ScoreConfig = () => {
   const closeEditDialog = () => {
     if (!adding) {
       setEditDialog({ status: false, actionType: null, id: null });
-      editReset(scoreConfigDefaultValues);
+      editReset();
     }
   };
 
@@ -476,9 +530,15 @@ const ScoreConfig = () => {
               errors={addError}
               disabled={adding}
               gameModes={gameModes}
+              challenges={challengeOptions}
               tierFields={addTierFields}
               onAppendTier={() => addTierAppend({ minWins: 2, exp: 5 })}
               onRemoveTier={addTierRemove}
+              challengeFields={addChallengeFields}
+              onAppendChallenge={() =>
+                addChallengeAppend({ challengeId: "" })
+              }
+              onRemoveChallenge={addChallengeRemove}
             />
             <div className="flex gap-7 p-7 pt-0">
               <Button
@@ -523,9 +583,15 @@ const ScoreConfig = () => {
                 errors={editError}
                 disabled={adding}
                 gameModes={gameModes}
+                challenges={challengeOptions}
                 tierFields={editTierFields}
                 onAppendTier={() => editTierAppend({ minWins: 2, exp: 5 })}
                 onRemoveTier={editTierRemove}
+                challengeFields={editChallengeFields}
+                onAppendChallenge={() =>
+                  editChallengeAppend({ challengeId: "" })
+                }
+                onRemoveChallenge={editChallengeRemove}
               />
               <div className="flex gap-7 p-7 pt-0">
                 <Button

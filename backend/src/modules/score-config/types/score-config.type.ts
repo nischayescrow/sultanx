@@ -25,6 +25,7 @@ export type ScoreConfigConstants = {
   playTimeBaseSeconds: number;
   playTimeExpPerSecond: number;
   softCurrencyRatio: number;
+  challenges: string[];
   enablePlayTime: boolean;
   enableMatchResult: boolean;
   enableWinStreak: boolean;
@@ -56,6 +57,7 @@ export type ScoreConfigDoc = {
   playTimeBaseSeconds: number;
   playTimeExpPerSecond: number;
   softCurrencyRatio: number;
+  challenges: string[];
   enablePlayTime: boolean;
   enableMatchResult: boolean;
   enableWinStreak: boolean;

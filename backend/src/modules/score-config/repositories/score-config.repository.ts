@@ -25,6 +25,9 @@ export class ScoreConfigRepository {
     const doc = new this.scoreConfigModel({
       ...data,
       gameMode: new Types.ObjectId(data.gameMode),
+      challenges: (data.challenges ?? []).map(
+        (id) => new Types.ObjectId(id),
+      ),
     });
     return doc.save();
   }
@@ -52,6 +55,13 @@ export class ScoreConfigRepository {
     });
     if (projection) query.select(projection);
     return query.lean();
+  }
+
+  async existsByChallengeId(challengeId: string): Promise<boolean> {
+    const count = await this.scoreConfigModel.countDocuments({
+      challenges: new Types.ObjectId(challengeId),
+    });
+    return count > 0;
   }
 
   async findAllActive(
@@ -153,10 +163,15 @@ export class ScoreConfigRepository {
     id: string,
     data: UpdateScoreConfigDto,
   ): Promise<ScoreConfigDocument> {
-    const { gameMode, ...rest } = removeUndefined(data);
+    const { gameMode, challenges, ...rest } = removeUndefined(data);
     const updatePayload: Record<string, unknown> = { ...rest };
     if (gameMode) {
       updatePayload.gameMode = new Types.ObjectId(gameMode);
+    }
+    if (challenges !== undefined) {
+      updatePayload.challenges = challenges.map(
+        (challengeId) => new Types.ObjectId(challengeId),
+      );
     }
 
     const updated = await this.scoreConfigModel.findByIdAndUpdate(

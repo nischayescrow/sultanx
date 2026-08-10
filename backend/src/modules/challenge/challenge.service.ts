@@ -1,9 +1,15 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language, MongoEntity } from '@/types/common.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
+import { ScoreConfigService } from '../score-config/score-config.service';
 import {
   CreateChallengeDto,
   UpdateChallengeDto,
@@ -30,6 +36,8 @@ export class ChallengeService {
     private readonly gameModeService: GamemodeService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => ScoreConfigService))
+    private readonly scoreConfigService: ScoreConfigService,
   ) {}
 
   private async invalidateCaches(id?: string) {
@@ -37,6 +45,10 @@ export class ChallengeService {
       id ? this.redisService.del(`challenge:${id}`) : Promise.resolve(),
       this.redisService.delPattern('challenge:*'),
     ]);
+  }
+
+  private async invalidateScoreConfigCaches() {
+    await this.redisService.delPattern('scoreConfig:*');
   }
 
   private async toEnglishDocument(
@@ -239,12 +251,22 @@ export class ChallengeService {
 
     await this.challengeRepo.update(challengeId, payload);
     await this.invalidateCaches(challengeId);
+    await this.invalidateScoreConfigCaches();
 
     return { message: 'Challenge updated successfully' };
   }
 
   async deleteById(id: string) {
     const challengeId = id.trim();
+
+    const isLinked =
+      await this.scoreConfigService.isChallengeLinked(challengeId);
+    if (isLinked) {
+      throw new BadRequestException(
+        'Challenge is linked to a score config. Remove it from score config before deleting.',
+      );
+    }
+
     await this.challengeRepo.deleteById(challengeId);
     await this.invalidateCaches(challengeId);
 

@@ -16,15 +16,20 @@ import {
 import type { ScoreConfigFormType } from "../schemas/score-config.schema";
 
 type GameModeOption = { id: string; name: string };
+type ChallengeOption = { id: string; name: string; code: string };
 
 type Props = {
   control: Control<ScoreConfigFormType>;
   errors: FieldErrors<ScoreConfigFormType>;
   disabled: boolean;
   gameModes: GameModeOption[];
+  challenges: ChallengeOption[];
   tierFields: FieldArrayWithId<ScoreConfigFormType, "winStreakTiers", "id">[];
   onAppendTier: () => void;
   onRemoveTier: (index: number) => void;
+  challengeFields: FieldArrayWithId<ScoreConfigFormType, "challenges", "id">[];
+  onAppendChallenge: () => void;
+  onRemoveChallenge: (index: number) => void;
 };
 
 const NumberField = ({
@@ -98,9 +103,13 @@ const ScoreConfigFormFields = ({
   errors,
   disabled,
   gameModes,
+  challenges,
   tierFields,
   onAppendTier,
   onRemoveTier,
+  challengeFields,
+  onAppendChallenge,
+  onRemoveChallenge,
 }: Props) => {
   return (
     <div className="w-[720px] max-w-[90vw] p-7 bg-white space-y-4">
@@ -372,6 +381,70 @@ const ScoreConfigFormFields = ({
               color="error"
               disabled={disabled || tierFields.length <= 1}
               onClick={() => onRemoveTier(index)}
+            >
+              Remove
+            </Button>
+          </div>
+        ))}
+      </section>
+
+      <section>
+        <div className="flex items-center justify-between mb-3">
+          <p className="text-lg font-bold">Challenges</p>
+          <Button
+            type="button"
+            size="small"
+            variant="outlined"
+            disabled={disabled}
+            onClick={onAppendChallenge}
+          >
+            Add Challenge
+          </Button>
+        </div>
+        {errors.challenges?.message && (
+          <p className="min-h-5 text-sm text-red-600 mb-2">
+            {errors.challenges.message}
+          </p>
+        )}
+        {challengeFields.length === 0 && (
+          <p className="text-sm text-slate-500 mb-2">
+            No challenges linked. Click Add Challenge to link one.
+          </p>
+        )}
+        {challengeFields.map((field, index) => (
+          <div key={field.id} className="mb-3 flex gap-2 items-start">
+            <Controller
+              name={`challenges.${index}.challengeId`}
+              control={control}
+              render={({ field: challengeField }) => (
+                <FormControl fullWidth size="small" sx={{ flex: 1 }}>
+                  <InputLabel id={`score-config-challenge-${index}`}>
+                    Challenge
+                  </InputLabel>
+                  <Select
+                    {...challengeField}
+                    labelId={`score-config-challenge-${index}`}
+                    label="Challenge"
+                    disabled={disabled}
+                    error={Boolean(errors.challenges?.[index]?.challengeId)}
+                  >
+                    {challenges.map((challenge) => (
+                      <MenuItem key={challenge.id} value={challenge.id}>
+                        {challenge.code}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                  <p className="min-h-5 text-sm text-red-600">
+                    {errors.challenges?.[index]?.challengeId?.message || ""}
+                  </p>
+                </FormControl>
+              )}
+            />
+            <Button
+              type="button"
+              color="error"
+              disabled={disabled}
+              onClick={() => onRemoveChallenge(index)}
             >
               Remove
             </Button>

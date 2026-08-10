@@ -150,6 +150,11 @@ export class CreateScoreConfigDto {
   softCurrencyRatio?: number;
 
   @IsOptional()
+  @IsArray()
+  @IsMongoId({ each: true })
+  challenges?: string[];
+
+  @IsOptional()
   @IsBoolean()
   enablePlayTime?: boolean;
 
