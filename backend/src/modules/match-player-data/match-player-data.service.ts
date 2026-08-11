@@ -13,6 +13,7 @@ import {
   MatchPlayerData,
   MatchPlayerDataDocument,
   RoomType,
+  UserStateSeasons,
 } from './schemas/match-players-data.schema';
 import {
   CreateMatchPlayerDataDto,
@@ -26,6 +27,7 @@ import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
   MatchDataPayloadType,
   UserMatchHistoryDocs,
+  UserMatchStatsResponse,
 } from './types/match-player-data.types';
 import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
@@ -523,5 +525,48 @@ export class MatchPlayerDataService {
     );
 
     return { ok: true };
+  }
+
+  async getUserMatchStats(
+    userId: string,
+    gameMode: string,
+    season: UserStateSeasons,
+  ): Promise<UserMatchStatsResponse> {
+    try {
+      let response: UserMatchStatsResponse = {
+        totalMatches: 0,
+        totalWins: 0,
+        winRate: 0,
+        placeDistribution: {},
+      };
+
+      const findMatchStats = await this.matchPlayerDataRepo.findUserMatchStats(
+        userId,
+        gameMode,
+      );
+
+      if (!findMatchStats || findMatchStats.length <= 0) {
+        return response;
+      }
+
+      response.totalMatches = findMatchStats.length;
+      response.totalWins = findMatchStats.filter(
+        (stat) => stat.position === 1,
+      ).length;
+      response.winRate =
+        Math.round((response.totalWins / response.totalMatches) * 10000) / 100;
+
+      if (findMatchStats) {
+        findMatchStats.forEach((stat) => {
+          response.placeDistribution[stat.position] =
+            (response.placeDistribution[stat.position] || 0) + 1;
+        });
+      }
+
+      return response;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 }

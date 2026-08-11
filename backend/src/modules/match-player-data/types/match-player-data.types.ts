@@ -41,3 +41,10 @@ export interface MatchDataPayloadType {
   nitroUsage: number;
   crashes: number;
 }
+
+export interface UserMatchStatsResponse {
+  totalMatches: number;
+  totalWins: number;
+  winRate: number;
+  placeDistribution: Record<number, number>;
+}
