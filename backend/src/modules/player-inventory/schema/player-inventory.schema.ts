@@ -144,7 +144,11 @@ export class PlayerInventory {
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownCars: PlayerAsset[];
 
-  //Car accessories: owned here, equipped per car in car-config
+  //Car accessories: owned here, equipped per car in car-config.
+  // eqpGlobalSkin mirrors the active car's eqpCarSkins for garage GET/PATCH.
+  @Prop({ type: Number, required: false, default: null, nullable: true })
+  eqpGlobalSkin: number | null;
+
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownCarSkins: PlayerAsset[];
 

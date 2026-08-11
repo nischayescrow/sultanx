@@ -160,6 +160,11 @@ export class CreatePlayerInventoryDto {
 
   //Car accessories
   @IsOptional()
+  @IsNumber()
+  @Min(0)
+  eqpGlobalSkin?: number | null;
+
+  @IsOptional()
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
   ownCarSkins?: PlayerAssetDto[];

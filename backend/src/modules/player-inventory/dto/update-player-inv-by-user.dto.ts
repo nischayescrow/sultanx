@@ -70,8 +70,9 @@ export class UpdateCarConfigByUserItemDto {
 
 /**
  * PATCH /inventory/user/update — global `equipped_*` slots (including
- * `equipped_car` → inventory `eqpCar`) plus optional `car_configs` loadout
- * patches keyed by `carAssetId`.
+ * `equipped_car` → inventory `eqpCar` and `equipped_globalSkin` →
+ * inventory `eqpGlobalSkin` + active car-config `eqpCarSkins`) plus optional
+ * `car_configs` loadout patches keyed by `carAssetId`.
  */
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
@@ -123,6 +124,11 @@ export class UpdatePlayerInvByUserDto {
   @IsNumber()
   @Min(0)
   equipped_car?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  equipped_globalSkin?: number;
 
   @IsOptional()
   @IsArray()
