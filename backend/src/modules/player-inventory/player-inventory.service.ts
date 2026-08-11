@@ -972,6 +972,8 @@ export class PlayerInventoryService implements OnModuleInit {
       owned[0].isNew = false;
     }
 
+    defaultInvPayload.eqpGlobalSkin = 0;
+
     //Store data in redis for 4 hr
     await this.redisService.set(
       `playerInventoryData:defaultInventory`,
@@ -1022,28 +1024,9 @@ export class PlayerInventoryService implements OnModuleInit {
         ),
       ]);
 
-      let inventory = createdInventory;
+      await this.writeThroughCanonicalInventory(createdInventory);
 
-      if (
-        typeof defaultInvPayload.eqpCar === 'number' &&
-        (defaultInvPayload.eqpGlobalSkin === undefined ||
-          defaultInvPayload.eqpGlobalSkin === null)
-      ) {
-        const defaultSkin = await this.assetDataService.getDefaultSkinAssetId(
-          defaultInvPayload.eqpCar,
-        );
-
-        if (defaultSkin) {
-          inventory = await this.playerInvetoryRepo.update(
-            String(createdInventory._id),
-            { eqpGlobalSkin: defaultSkin },
-          );
-        }
-      }
-
-      await this.writeThroughCanonicalInventory(inventory);
-
-      return inventory;
+      return createdInventory;
     } catch (error) {
       console.log(error);
       throw error;
