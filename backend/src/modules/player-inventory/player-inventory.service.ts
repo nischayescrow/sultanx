@@ -797,11 +797,6 @@ export class PlayerInventoryService implements OnModuleInit {
         car_configs !== null &&
         car_configs.length > 0
       ) {
-        const activeCarId =
-          typeof target.eqpCar === 'number'
-            ? target.eqpCar
-            : findInvetory.eqpCar;
-
         for (const item of car_configs) {
           const carAssetId = await this.resolveCarConfigTarget(
             findInvetory,
@@ -812,17 +807,20 @@ export class PlayerInventoryService implements OnModuleInit {
           if (Object.keys(loadout).length > 0) {
             this.clearIsNewOnCarLoadout(findInvetory, loadout, target);
             this.upsertCarUpdate(carUpdates, carAssetId, loadout);
+          }
 
-            // if (
-            //   loadout.eqpCarSkins !== undefined &&
-            //   activeCarId !== undefined &&
-            //   activeCarId !== null &&
-            //   carAssetId === activeCarId &&
-            //   updateDto.equipped_globalSkin === undefined
-            // ) {
-            //   target.eqpGlobalSkin =
-            //     loadout.eqpCarSkins > 0 ? loadout.eqpCarSkins : null;
-            // }
+          if (item.eqpCarSkins !== undefined && item.eqpCarSkins !== null) {
+            const parentAssetId = await this.assetDataService.getParentAssetId(
+              AssetType.CAR_SKIN,
+              item.eqpCarSkins,
+            );
+
+            if (parentAssetId === undefined) {
+              throw new BadRequestException(
+                `Car skin ${item.eqpCarSkins} has no parent car!`,
+              );
+            }
+            target.eqpCar = parentAssetId;
           }
         }
       }
@@ -855,7 +853,6 @@ export class PlayerInventoryService implements OnModuleInit {
 
       // update car config only if carUpdates is not empty
       // console.log('carUpdates', carUpdates);
-
       for (const { carAssetId, loadout } of carUpdates) {
         console.log('carAssetId', carAssetId);
         console.log('loadout', loadout);
