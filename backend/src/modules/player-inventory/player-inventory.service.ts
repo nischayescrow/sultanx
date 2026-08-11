@@ -567,7 +567,7 @@ export class PlayerInventoryService implements OnModuleInit {
       (asset) => asset.assetId === assetId,
     );
 
-    console.log('owned', owned);
+    // console.log('owned', owned);
 
     if (!owned) {
       throw new BadRequestException(
@@ -712,10 +712,32 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  private upsertCarUpdate(
+    carUpdates: Array<{
+      carAssetId: number;
+      loadout: UpdateUserCarConfigDto;
+    }>,
+    carAssetId: number,
+    loadout: UpdateUserCarConfigDto,
+  ) {
+    const existing = carUpdates.find(
+      (update) => update.carAssetId === carAssetId,
+    );
+
+    if (existing) {
+      Object.assign(existing.loadout, loadout);
+      return;
+    }
+
+    carUpdates.push({ carAssetId, loadout });
+  }
+
   async updateByUserId(user_id: string, updateDto: UpdatePlayerInvByUserDto) {
     try {
+      console.log('updateDto', updateDto);
+
       const findInvetory = await this.findByUserIdMongoDoc(user_id);
-      const { car_configs, ...equipDto } = updateDto;
+      const { car_configs, equipped_globalSkin, ...equipDto } = updateDto;
 
       const target: InventoryUpdate = {};
       const carUpdates: Array<{
@@ -757,6 +779,19 @@ export class PlayerInventoryService implements OnModuleInit {
         }
       }
 
+      // temporary fix for global skin
+      if (equipped_globalSkin !== undefined && equipped_globalSkin !== null) {
+        const skinField = FIELD_BY_TYPE.get(
+          AssetType.CAR_SKIN,
+        ) as InventoryField;
+
+        target.eqpGlobalSkin = this.requireOwned(
+          findInvetory,
+          skinField,
+          equipped_globalSkin,
+        );
+      }
+
       if (
         car_configs !== undefined &&
         car_configs !== null &&
@@ -771,12 +806,26 @@ export class PlayerInventoryService implements OnModuleInit {
 
           if (Object.keys(loadout).length > 0) {
             this.clearIsNewOnCarLoadout(findInvetory, loadout, target);
-            carUpdates.push({ carAssetId, loadout });
+            this.upsertCarUpdate(carUpdates, carAssetId, loadout);
+          }
+
+          if (item.eqpCarSkins !== undefined && item.eqpCarSkins !== null) {
+            const parentAssetId = await this.assetDataService.getParentAssetId(
+              AssetType.CAR_SKIN,
+              item.eqpCarSkins,
+            );
+
+            if (parentAssetId === undefined) {
+              throw new BadRequestException(
+                `Car skin ${item.eqpCarSkins} has no parent car!`,
+              );
+            }
+            target.eqpCar = parentAssetId;
           }
         }
       }
 
-      console.log('target', target);
+      // console.log('target', target);
 
       const updated =
         Object.keys(target).length > 0
@@ -803,8 +852,7 @@ export class PlayerInventoryService implements OnModuleInit {
       }
 
       // update car config only if carUpdates is not empty
-      console.log('carUpdates', carUpdates);
-
+      // console.log('carUpdates', carUpdates);
       for (const { carAssetId, loadout } of carUpdates) {
         console.log('carAssetId', carAssetId);
         console.log('loadout', loadout);
@@ -921,6 +969,8 @@ export class PlayerInventoryService implements OnModuleInit {
       owned[0].isNew = false;
     }
 
+    defaultInvPayload.eqpGlobalSkin = 0;
+
     //Store data in redis for 4 hr
     await this.redisService.set(
       `playerInventoryData:defaultInventory`,
@@ -947,9 +997,9 @@ export class PlayerInventoryService implements OnModuleInit {
     }
 
     try {
-      let defaultInvPayload = await this.createDeafultInvPayload();
+      const defaultInvPayload = await this.createDeafultInvPayload();
 
-      const [createdInventory, _] = await Promise.all([
+      const [createdInventory, _, __] = await Promise.all([
         this.playerInvetoryRepo.create({
           ...defaultInvPayload,
           userId,

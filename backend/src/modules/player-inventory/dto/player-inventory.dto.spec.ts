@@ -102,9 +102,10 @@ describe('UpdatePlayerInvByUserDto', () => {
     'equipped_victorySpray',
     'equipped_companion',
     'equipped_car',
+    'equipped_globalSkin',
   ] as const;
 
-  it('includes garage equip keys including equipped_car', () => {
+  it('includes garage equip keys including equipped_car and equipped_globalSkin', () => {
     expect(EQUIP_RES_KEYS).toEqual(
       expect.arrayContaining([
         ...patchEquipKeys,

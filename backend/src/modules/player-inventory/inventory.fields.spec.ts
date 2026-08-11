@@ -44,10 +44,16 @@ describe('INVENTORY_FIELDS', () => {
     }
   });
 
-  it('equips car accessories per car rather than globally', () => {
+  it('equips most car accessories per car; skins also have a global garage slot', () => {
     for (const field of CAR_ACCESSORY_FIELDS) {
-      expect(field.eqp).toBeUndefined();
       expect(field.car).toBeDefined();
+
+      if (field.type === AssetType.CAR_SKIN) {
+        expect(field.eqp).toBe('eqpGlobalSkin');
+        expect(field.resEqp).toBe('equipped_globalSkin');
+      } else {
+        expect(field.eqp).toBeUndefined();
+      }
     }
 
     expect(FIELD_BY_CAR_SLOT.size).toBe(CAR_ACCESSORY_FIELDS.length);

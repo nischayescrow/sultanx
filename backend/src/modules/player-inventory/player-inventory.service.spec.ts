@@ -74,6 +74,7 @@ const baseInventory = () => ({
     { assetId: 8, isNew: false },
   ],
   eqpCar: 5,
+  eqpGlobalSkin: 9,
   ownCarSkins: [
     { assetId: 9, isNew: false },
     { assetId: 21, isNew: true },
@@ -178,6 +179,7 @@ describe('PlayerInventoryService', () => {
                     ? skinCompat[assetId]
                     : undefined,
               ),
+            getDefaultSkinAssetId: jest.fn().mockResolvedValue(9),
           },
         },
         {
@@ -266,10 +268,11 @@ describe('PlayerInventoryService', () => {
       ]);
     });
 
-    it('joins the per-car loadout into owned cars; equipped car is assetId only', async () => {
+    it('returns equipped_globalSkin from inventory eqpGlobalSkin', async () => {
       const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
 
       expect(data.equipped_car).toBe(5);
+      expect(data.equipped_globalSkin).toBe(9);
       expect(data.owned_cars).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
@@ -283,6 +286,17 @@ describe('PlayerInventoryService', () => {
         ]),
       );
       expect(data.owned_cars).toHaveLength(2);
+    });
+
+    it('returns null equipped_globalSkin when inventory has none equipped', async () => {
+      repo.findByUserId.mockResolvedValue({
+        ...baseInventory(),
+        eqpGlobalSkin: null,
+      });
+
+      const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
+
+      expect(data.equipped_globalSkin).toBeNull();
     });
 
     it('resolves the car each owned skin belongs to', async () => {
@@ -451,12 +465,95 @@ describe('PlayerInventoryService', () => {
       expect(carConfigService.updateByCarAssetId).not.toHaveBeenCalled();
     });
 
-    it('resolves skin parent and updates that car config without changing active car', async () => {
+    it('sets eqpGlobalSkin and active car eqpCarSkins from equipped_globalSkin', async () => {
+      await service.updateByUserId(USER_ID, { equipped_globalSkin: 9 });
+
+      expect(repo.update).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        expect.objectContaining({ eqpGlobalSkin: 9 }),
+      );
+      expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
+        USER_ID,
+        5,
+        { eqpCarSkins: 9 },
+      );
+    });
+
+    it('applies equipped_globalSkin to the newly equipped car in the same request', async () => {
+      await service.updateByUserId(USER_ID, {
+        equipped_car: 8,
+        equipped_globalSkin: 9,
+      });
+
+      expect(repo.update).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        expect.objectContaining({ eqpCar: 8, eqpGlobalSkin: 9 }),
+      );
+      expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
+        USER_ID,
+        8,
+        { eqpCarSkins: 9 },
+      );
+    });
+
+    it('clears isNew when equipped_globalSkin equips a new skin', async () => {
+      await service.updateByUserId(USER_ID, { equipped_globalSkin: 21 });
+
+      expect(repo.update).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        expect.objectContaining({
+          eqpGlobalSkin: 21,
+          ownCarSkins: [
+            { assetId: 9, isNew: false },
+            { assetId: 21, isNew: false },
+          ],
+        }),
+      );
+      expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
+        USER_ID,
+        5,
+        { eqpCarSkins: 21 },
+      );
+    });
+
+    it('mirrors active-car car_configs eqpCarSkins onto inventory eqpGlobalSkin', async () => {
+      await service.updateByUserId(USER_ID, {
+        car_configs: [{ carAssetId: 5, eqpCarSkins: 21 }],
+      });
+
+      expect(repo.update).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        expect.objectContaining({
+          eqpGlobalSkin: 21,
+          ownCarSkins: [
+            { assetId: 9, isNew: false },
+            { assetId: 21, isNew: false },
+          ],
+        }),
+      );
+      expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
+        USER_ID,
+        5,
+        { eqpCarSkins: 21 },
+      );
+    });
+
+    it('rejects equipped_globalSkin the player does not own', async () => {
+      await expect(
+        service.updateByUserId(USER_ID, { equipped_globalSkin: 404 }),
+      ).rejects.toThrow(BadRequestException);
+      expect(carConfigService.updateByCarAssetId).not.toHaveBeenCalled();
+    });
+
+    it('resolves skin parent, mirrors eqpGlobalSkin for active car, and updates that car config', async () => {
       await service.updateByUserId(USER_ID, {
         car_configs: [{ eqpCarSkins: 9 }],
       });
 
-      expect(repo.update).not.toHaveBeenCalled();
+      expect(repo.update).toHaveBeenCalledWith(
+        INVENTORY_ID,
+        expect.objectContaining({ eqpGlobalSkin: 9 }),
+      );
       expect(carConfigService.updateByCarAssetId).toHaveBeenCalledWith(
         USER_ID,
         5,
@@ -543,7 +640,7 @@ describe('PlayerInventoryService', () => {
       );
     });
 
-    it('equips all default global slots except badge and title', async () => {
+    it('equips all default global slots except badges', async () => {
       const payload = await service.createDeafultInvPayload(false);
 
       expect(payload.eqpCharacter).toBe(1);
@@ -553,7 +650,7 @@ describe('PlayerInventoryService', () => {
       expect(payload.eqpVictorySpray).toBe(1);
       expect(payload.eqpCompanion).toBe(1);
       expect(payload.eqpCar).toBe(5);
-      expect(payload.eqpTitle).toBeUndefined();
+      expect(payload.eqpTitle).toBe(2);
       expect(payload.eqpBadges).toBeUndefined();
     });
 
