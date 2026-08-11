@@ -101,15 +101,16 @@ describe('UpdatePlayerInvByUserDto', () => {
     'equipped_title',
     'equipped_victorySpray',
     'equipped_companion',
+    'equipped_car',
+    'equipped_globalSkin',
   ] as const;
 
-  it('accepts garage equip keys without equipped_car', () => {
+  it('includes garage equip keys including equipped_car and equipped_globalSkin', () => {
     expect(EQUIP_RES_KEYS).toEqual(
       expect.arrayContaining([
         ...patchEquipKeys,
         'equipped_badges',
         'equipped_playerEmotes',
-        'equipped_car',
       ]),
     );
   });
@@ -122,13 +123,6 @@ describe('UpdatePlayerInvByUserDto', () => {
   it.each(patchEquipKeys)('rejects %s when it is not a number', async (key) => {
     const errors = await validateDto(UpdatePlayerInvByUserDto, { [key]: '4' });
     expect(hasErrorOn(errors, key)).toBe(true);
-  });
-
-  it('rejects top-level equipped_car (use car_configs instead)', async () => {
-    const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-      equipped_car: 1,
-    });
-    expect(hasErrorOn(errors, 'equipped_car')).toBe(true);
   });
 
   it('accepts an empty payload', async () => {
@@ -155,7 +149,7 @@ describe('UpdatePlayerInvByUserDto', () => {
       const errors = await validateStrict(UpdatePlayerInvByUserDto, {
         car_configs: [
           {
-            eqpCar: 1,
+            carAssetId: 1,
             eqpDecals: [1001, 1002],
             eqpRims: 1101,
             eqpCarSkins: 1201,
@@ -173,14 +167,14 @@ describe('UpdatePlayerInvByUserDto', () => {
 
     it('accepts multiple car config items', async () => {
       const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        car_configs: [{ eqpCar: 1, eqpRims: 2 }, { eqpCarSkins: 9 }],
+        car_configs: [{ carAssetId: 1, eqpRims: 2 }, { eqpCarSkins: 9 }],
       });
       expect(errors).toHaveLength(0);
     });
 
     it('rejects a non-array car_configs value', async () => {
       const errors = await validateDto(UpdatePlayerInvByUserDto, {
-        car_configs: { eqpCar: 1 },
+        car_configs: { carAssetId: 1 },
       });
       expect(hasErrorOn(errors, 'car_configs')).toBe(true);
     });
@@ -188,6 +182,13 @@ describe('UpdatePlayerInvByUserDto', () => {
     it('rejects a non-numeric loadout field', async () => {
       const errors = await validateStrict(UpdatePlayerInvByUserDto, {
         car_configs: [{ eqpRims: 'chrome' }],
+      });
+      expect(hasErrorOn(errors, 'car_configs')).toBe(true);
+    });
+
+    it('rejects legacy eqpCar key on car_configs items', async () => {
+      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+        car_configs: [{ eqpCar: 1, eqpRims: 2 }],
       });
       expect(hasErrorOn(errors, 'car_configs')).toBe(true);
     });

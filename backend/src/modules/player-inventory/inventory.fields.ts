@@ -115,13 +115,16 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     resEqp: 'equipped_car',
   },
 
-  //Car accessories: owned in inventory, equipped per car in car-config
+  //Car accessories: owned in inventory, equipped per car in car-config.
+  // Car skins also expose a garage-global pointer (eqpGlobalSkin).
   {
     type: AssetType.CAR_SKIN,
     own: 'ownCarSkins',
+    eqp: 'eqpGlobalSkin',
     car: 'eqpCarSkins',
     carBound: true,
     resOwn: 'owned_carSkins',
+    resEqp: 'equipped_globalSkin',
   },
   {
     type: AssetType.RIM,

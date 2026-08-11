@@ -84,7 +84,7 @@ export class PlayerInventoryRepository {
   async update(
     id: string,
     data: UpdateQuery<PlayerInventoryDocument>,
-  ): Promise<PlayerInventoryDocument | null> {
+  ): Promise<PlayerInventoryDocument> {
     const updated = await this.playerInventoryModel.findByIdAndUpdate(
       id,
       data,

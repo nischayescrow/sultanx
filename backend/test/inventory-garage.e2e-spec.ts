@@ -63,6 +63,7 @@ const garagePayload = {
   owned_titles: [asset(51, 'Rookie')],
   owned_playerEmotes: [asset(61, 'Wave')],
   equipped_car: 1,
+  equipped_globalSkin: 21,
   equipped_title: 51,
   equipped_badges: { '1': asset(71, 'Badge'), '2': null, '3': null },
   equipped_playerEmotes: {
@@ -151,6 +152,7 @@ describe('Garage inventory + car-config (e2e)', () => {
           'owned_titles',
           'owned_exhaustFx',
           'equipped_car',
+          'equipped_globalSkin',
           'equipped_badges',
           'equipped_playerEmotes',
         ]),
@@ -301,12 +303,12 @@ describe('Garage inventory + car-config (e2e)', () => {
       const body = {
         car_configs: [
           {
-            eqpCar: 1,
+            carAssetId: 1,
             eqpRims: 31,
             eqpCarSkins: 21,
             eqpDecals: [41, 42],
           },
-          { eqpCar: 2, eqpUnderglow: 82 },
+          { carAssetId: 2, eqpUnderglow: 82 },
         ],
       };
 
@@ -319,13 +321,28 @@ describe('Garage inventory + car-config (e2e)', () => {
       });
     });
 
-    it('rejects top-level equipped_car', async () => {
-      const res = await http()
-        .patch('/inventory/user/update')
-        .send({ equipped_car: 1 });
+    it('accepts top-level equipped_car', async () => {
+      const body = { equipped_car: 1 };
 
-      expect(res.status).toBe(400);
-      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
+      const res = await http().patch('/inventory/user/update').send(body);
+
+      expect(res.status).toBe(200);
+      expect(lastEquipCall()).toEqual({
+        userId: USER_ID,
+        dto: body,
+      });
+    });
+
+    it('accepts top-level equipped_globalSkin', async () => {
+      const body = { equipped_globalSkin: 21 };
+
+      const res = await http().patch('/inventory/user/update').send(body);
+
+      expect(res.status).toBe(200);
+      expect(lastEquipCall()).toEqual({
+        userId: USER_ID,
+        dto: body,
+      });
     });
   });
 

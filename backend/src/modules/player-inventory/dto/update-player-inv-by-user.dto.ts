@@ -13,13 +13,13 @@ import {
 
 /**
  * One car loadout patch inside PATCH /inventory/user/update.
- * Target car: eqpCar → else skin parent → else currently equipped car.
+ * Target car: carAssetId → else skin parent → else currently equipped car.
  */
 export class UpdateCarConfigByUserItemDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  eqpCar?: number;
+  carAssetId?: number;
 
   @IsOptional()
   @IsArray()
@@ -69,9 +69,10 @@ export class UpdateCarConfigByUserItemDto {
 }
 
 /**
- * PATCH /inventory/user/update — global `equipped_*` slots plus optional
- * `car_configs` loadout patches. Active car is selected via `eqpCarSkins`
- * (or left unchanged); top-level `equipped_car` is not accepted.
+ * PATCH /inventory/user/update — global `equipped_*` slots (including
+ * `equipped_car` → inventory `eqpCar` and `equipped_globalSkin` →
+ * inventory `eqpGlobalSkin` + active car-config `eqpCarSkins`) plus optional
+ * `car_configs` loadout patches keyed by `carAssetId`.
  */
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
@@ -118,6 +119,16 @@ export class UpdatePlayerInvByUserDto {
   @IsNumber()
   @Min(0)
   equipped_companion?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  equipped_car?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  equipped_globalSkin?: number;
 
   @IsOptional()
   @IsArray()

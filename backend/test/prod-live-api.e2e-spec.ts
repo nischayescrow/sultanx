@@ -588,7 +588,7 @@ describe(`Live user API @ ${BASE}`, () => {
         '/inventory/user/update',
         {
           token: primary.accessToken,
-          body: { car_configs: [{ eqpCar: 1 }] },
+          body: { car_configs: [{ carAssetId: 1 }] },
           accept: [200, 400, 404],
         },
       );

@@ -26,7 +26,7 @@ export class AchievementService implements OnModuleInit {
       await this.findAll();
     } catch (error) {
       console.log(error);
-      // Catalog may be empty before seed — do not crash boot.
+      // process.exit(1);
     }
   }
 
