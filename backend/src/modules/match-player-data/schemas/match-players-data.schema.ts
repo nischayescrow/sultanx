@@ -13,11 +13,26 @@ export const MatchDataHistoryGameMode = [
   'FreeToPlay',
 ];
 
+export enum MatchDataHistoryGameModeV2 {
+  ELIMINATE = 0,
+  DRIFT_DUAL = 1,
+  FREE_TO_PLAY = 2,
+}
+
 export enum RoomType {
   ONLINE_ROOM = 0,
   CREATED_ROOM = 1,
   JOINED_ROOM = 2,
   TRAINING = 3,
+}
+
+export enum RoomTypeV2 {
+  ONLINE = 0,
+  CUSTOM = 1,
+}
+
+export enum UserStateSeasons {
+  ALL = 0,
 }
 
 @Schema({

@@ -10,9 +10,12 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
 import {
   MatchDataHistoryGameMode,
+  MatchDataHistoryGameModeV2,
   MatchPlayerData,
   MatchPlayerDataDocument,
   RoomType,
+  RoomTypeV2,
+  UserStateSeasons,
 } from './schemas/match-players-data.schema';
 import {
   CreateMatchPlayerDataDto,
@@ -26,6 +29,8 @@ import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
   MatchDataPayloadType,
   UserMatchHistoryDocs,
+  UserMatchHistoryDocsV2,
+  UserMatchStatsResponse,
 } from './types/match-player-data.types';
 import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
@@ -188,6 +193,71 @@ export class MatchPlayerDataService {
     }
   }
 
+  async findByUserIdV2(
+    id: string,
+    room_type: RoomTypeV2 = RoomTypeV2.ONLINE,
+    game_mode: MatchDataHistoryGameModeV2 = MatchDataHistoryGameModeV2.ELIMINATE,
+    limit: number = 50,
+    page: number = 1,
+  ) {
+    try {
+      const findGameMode = await this.gameModeService.findByIdentity(
+        MatchDataHistoryGameMode[game_mode],
+        true,
+      );
+
+      const findMatchs = await this.matchPlayerDataRepo.findByUserIdV2(
+        id,
+        room_type,
+        String(findGameMode._id),
+        limit,
+        page,
+      );
+
+      // console.log('findMatchs: ', findMatchs);
+
+      if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
+        return { data: [], total: 0, page, limit };
+      }
+
+      let data: UserMatchHistoryDocsV2[] = [];
+
+      const results: (UserMatchHistoryDocsV2 | null)[] = await Promise.all(
+        findMatchs.data.map(async (mt) => {
+          try {
+            return {
+              id: String(mt._id),
+              position: mt.position,
+              drift_score: mt.driftScore,
+              xp: mt.xp,
+              longest_drift_time: 0,
+              peak_drift_speed: 0,
+              createdAt: mt.createdAt as Date,
+            };
+          } catch (error) {
+            console.log(error);
+            if (error instanceof NotFoundException) {
+              return null;
+            }
+            throw error;
+          }
+        }),
+      );
+
+      data.push(...results.filter((result) => result !== null));
+
+      return {
+        data,
+        total: findMatchs.total,
+        page,
+        limit,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findByUserAndModeId(
     userId: string,
     gameMode: string,
@@ -279,8 +349,7 @@ export class MatchPlayerDataService {
         coins: createMatchPlayerDataDto.coins,
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
-        activeDriftTimeSec:
-          createMatchPlayerDataDto.active_drift_time_sec ?? 0,
+        activeDriftTimeSec: createMatchPlayerDataDto.active_drift_time_sec ?? 0,
         highestOneDriftScore:
           createMatchPlayerDataDto.highest_one_drift_score ?? 0,
         nitroUsage: createMatchPlayerDataDto.nitro_usage,
@@ -401,10 +470,25 @@ export class MatchPlayerDataService {
 
       payload = removeUndefined(payload);
 
+      let userAchieved: CompletedAchmDoc[] | undefined;
+
       if (!findMatchDataDocId) {
-        await this.create(userId, payload as CreateMatchPlayerDataDto);
+        const created = await this.create(
+          userId,
+          payload as CreateMatchPlayerDataDto,
+        );
+        const userAchievement =
+          await this.achmProgressService.updateAchievement(created);
+        userAchieved =
+          userAchievement.userAchieved.length > 0
+            ? userAchievement.userAchieved
+            : undefined;
       } else {
-        await this.updateById(String(findMatchDataDocId._id), payload);
+        const updated = await this.updateById(
+          String(findMatchDataDocId._id),
+          payload,
+        );
+        userAchieved = updated.userAchieved;
       }
 
       //<==================== Update user profile ====================>
@@ -454,7 +538,7 @@ export class MatchPlayerDataService {
         );
       }
 
-      return { status: true };
+      return { status: true, userAchieved };
     } catch (error) {
       console.log(error);
       throw error;
@@ -508,5 +592,48 @@ export class MatchPlayerDataService {
     );
 
     return { ok: true };
+  }
+
+  async getUserMatchStats(
+    userId: string,
+    gameMode: string,
+    season: UserStateSeasons,
+  ): Promise<UserMatchStatsResponse> {
+    try {
+      let response: UserMatchStatsResponse = {
+        totalMatches: 0,
+        totalWins: 0,
+        winRate: 0,
+        placeDistribution: {},
+      };
+
+      const findMatchStats = await this.matchPlayerDataRepo.findUserMatchStats(
+        userId,
+        gameMode,
+      );
+
+      if (!findMatchStats || findMatchStats.length <= 0) {
+        return response;
+      }
+
+      response.totalMatches = findMatchStats.length;
+      response.totalWins = findMatchStats.filter(
+        (stat) => stat.position === 1,
+      ).length;
+      response.winRate =
+        Math.round((response.totalWins / response.totalMatches) * 10000) / 100;
+
+      if (findMatchStats) {
+        findMatchStats.forEach((stat) => {
+          response.placeDistribution[stat.position] =
+            (response.placeDistribution[stat.position] || 0) + 1;
+        });
+      }
+
+      return response;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
   }
 }

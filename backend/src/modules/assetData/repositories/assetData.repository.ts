@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   AssetData,
   AssetDataDocument,
@@ -47,6 +47,40 @@ export class AssetDataRepository {
       assetType,
       assetId: { $in: [...new Set(assetIds)] },
     });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
+
+  /** Bulk load by Mongo _id; missing ids are simply absent from the result. */
+  async findByIds(
+    ids: string[],
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>[]> {
+    if (!ids.length) return [];
+
+    const objectIds = [
+      ...new Set(ids.filter((id) => Types.ObjectId.isValid(id))),
+    ].map((id) => new Types.ObjectId(id));
+
+    if (!objectIds.length) return [];
+
+    const query = this.assetDataModel.find({ _id: { $in: objectIds } });
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
+
+  async findByType(
+    assetType: AssetType,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<AssetData>[]> {
+    const query = this.assetDataModel.find({ assetType });
 
     if (projection) {
       query.select(projection);
