@@ -140,7 +140,7 @@ export class MatchPlayerDataController {
   @HttpCode(HttpStatus.OK)
   getUserMatchStats(
     @Req() req: FastifyRequest,
-    @Query('game_mode') game_mode: string,
+    @Query('game_mode', ParseMongoIdPipe) game_mode: string,
     @Query('season', new ParseEnumPipe(UserStateSeasons))
     season: UserStateSeasons,
   ) {

@@ -1,0 +1,442 @@
+[
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281a3"
+    },
+    "roomId": "seed-userstats-drift-dual-01",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-10T17:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-10T17:40:11.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-10T17:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-10T17:40:11.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281a5"
+    },
+    "roomId": "seed-userstats-drift-dual-02",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-10T18:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-10T18:40:12.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-10T18:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-10T18:40:12.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281a7"
+    },
+    "roomId": "seed-userstats-drift-dual-03",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-10T19:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-10T19:40:13.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-10T19:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-10T19:40:13.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281a9"
+    },
+    "roomId": "seed-userstats-drift-dual-04",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-10T20:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-10T20:40:14.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-10T20:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-10T20:40:14.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281ab"
+    },
+    "roomId": "seed-userstats-drift-dual-05",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-10T21:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-10T21:40:15.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-10T21:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-10T21:40:15.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281ad"
+    },
+    "roomId": "seed-userstats-drift-dual-06",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-10T22:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-10T22:40:16.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-10T22:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-10T22:40:16.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281af"
+    },
+    "roomId": "seed-userstats-drift-dual-07",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-10T23:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-10T23:40:17.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-10T23:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-10T23:40:17.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281b1"
+    },
+    "roomId": "seed-userstats-drift-dual-08",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T00:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T00:40:18.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T00:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T00:40:18.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281b3"
+    },
+    "roomId": "seed-userstats-drift-dual-09",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T01:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T01:40:19.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T01:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T01:40:19.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281b5"
+    },
+    "roomId": "seed-userstats-drift-dual-10",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T02:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T02:40:20.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T02:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T02:40:20.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281b7"
+    },
+    "roomId": "seed-userstats-drift-dual-11",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T03:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T03:40:21.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T03:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T03:40:21.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281b9"
+    },
+    "roomId": "seed-userstats-drift-dual-12",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T04:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T04:40:22.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T04:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T04:40:22.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281bb"
+    },
+    "roomId": "seed-userstats-drift-dual-13",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T05:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T05:40:23.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T05:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T05:40:23.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281bd"
+    },
+    "roomId": "seed-userstats-drift-dual-14",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T06:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T06:40:24.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T06:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T06:40:24.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281bf"
+    },
+    "roomId": "seed-userstats-drift-dual-15",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T07:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T07:40:25.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T07:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T07:40:25.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281c1"
+    },
+    "roomId": "seed-userstats-drift-dual-16",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T08:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T08:40:26.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T08:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T08:40:26.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281c3"
+    },
+    "roomId": "seed-userstats-drift-dual-17",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T09:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T09:40:27.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T09:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T09:40:27.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281c5"
+    },
+    "roomId": "seed-userstats-drift-dual-18",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T10:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T10:40:28.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T10:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T10:40:28.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281c7"
+    },
+    "roomId": "seed-userstats-drift-dual-19",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T11:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T11:40:29.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T11:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T11:40:29.391Z"
+    }
+  },
+  {
+    "_id": {
+      "$oid": "6a7b25e1f0f7f8a1b90281c9"
+    },
+    "roomId": "seed-userstats-drift-dual-20",
+    "gameMode": {
+      "$oid": "69b8df035d30e6137b6a32de"
+    },
+    "status": 1,
+    "startedAt": {
+      "$date": "2026-08-11T12:38:41.391Z"
+    },
+    "endedAt": {
+      "$date": "2026-08-11T12:40:30.391Z"
+    },
+    "createdAt": {
+      "$date": "2026-08-11T12:38:41.391Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-11T12:40:30.391Z"
+    }
+  }
+]

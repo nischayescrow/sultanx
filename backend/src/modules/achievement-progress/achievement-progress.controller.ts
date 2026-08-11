@@ -12,10 +12,6 @@ import {
   Req,
 } from '@nestjs/common';
 import { AchievementProgressService } from './achievement-progress.service';
-import {
-  CreateAchmtProgressDto,
-  UpdateAchmtProgressDto,
-} from './dto/achievement-progress.dto';
 import type { FastifyRequest } from 'fastify';
 import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 import { Public } from '@/common/decorators/public.decorator';
