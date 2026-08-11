@@ -20,10 +20,6 @@ export enum RoomType {
   TRAINING = 3,
 }
 
-export enum UserStateSeasons {
-  ALL = 0,
-}
-
 @Schema({
   collection: 'match-player-data',
   timestamps: true,
