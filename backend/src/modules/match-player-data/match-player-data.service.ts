@@ -10,9 +10,11 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
 import {
   MatchDataHistoryGameMode,
+  MatchDataHistoryGameModeV2,
   MatchPlayerData,
   MatchPlayerDataDocument,
   RoomType,
+  RoomTypeV2,
   UserStateSeasons,
 } from './schemas/match-players-data.schema';
 import {
@@ -27,6 +29,7 @@ import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
   MatchDataPayloadType,
   UserMatchHistoryDocs,
+  UserMatchHistoryDocsV2,
   UserMatchStatsResponse,
 } from './types/match-player-data.types';
 import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
@@ -190,6 +193,71 @@ export class MatchPlayerDataService {
     }
   }
 
+  async findByUserIdV2(
+    id: string,
+    room_type: RoomTypeV2 = RoomTypeV2.ONLINE,
+    game_mode: MatchDataHistoryGameModeV2 = MatchDataHistoryGameModeV2.ELIMINATE,
+    limit: number = 50,
+    page: number = 1,
+  ) {
+    try {
+      const findGameMode = await this.gameModeService.findByIdentity(
+        MatchDataHistoryGameMode[game_mode],
+        true,
+      );
+
+      const findMatchs = await this.matchPlayerDataRepo.findByUserIdV2(
+        id,
+        room_type,
+        String(findGameMode._id),
+        limit,
+        page,
+      );
+
+      // console.log('findMatchs: ', findMatchs);
+
+      if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
+        return { data: [], total: 0, page, limit };
+      }
+
+      let data: UserMatchHistoryDocsV2[] = [];
+
+      const results: (UserMatchHistoryDocsV2 | null)[] = await Promise.all(
+        findMatchs.data.map(async (mt) => {
+          try {
+            return {
+              id: String(mt._id),
+              position: mt.position,
+              drift_score: mt.driftScore,
+              xp: mt.xp,
+              longest_drift_time: 0,
+              peak_drift_speed: 0,
+              createdAt: mt.createdAt as Date,
+            };
+          } catch (error) {
+            console.log(error);
+            if (error instanceof NotFoundException) {
+              return null;
+            }
+            throw error;
+          }
+        }),
+      );
+
+      data.push(...results.filter((result) => result !== null));
+
+      return {
+        data,
+        total: findMatchs.total,
+        page,
+        limit,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findByUserAndModeId(
     userId: string,
     gameMode: string,
@@ -281,8 +349,7 @@ export class MatchPlayerDataService {
         coins: createMatchPlayerDataDto.coins,
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
-        activeDriftTimeSec:
-          createMatchPlayerDataDto.active_drift_time_sec ?? 0,
+        activeDriftTimeSec: createMatchPlayerDataDto.active_drift_time_sec ?? 0,
         highestOneDriftScore:
           createMatchPlayerDataDto.highest_one_drift_score ?? 0,
         nitroUsage: createMatchPlayerDataDto.nitro_usage,

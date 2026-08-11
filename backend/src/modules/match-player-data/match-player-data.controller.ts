@@ -21,7 +21,9 @@ import {
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { FastifyRequest } from 'fastify';
 import {
+  MatchDataHistoryGameModeV2,
   RoomType,
+  RoomTypeV2,
   UserStateSeasons,
 } from './schemas/match-players-data.schema';
 import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
@@ -56,6 +58,32 @@ export class MatchPlayerDataController {
     }
 
     return this.matchPlayerDataService.findByUserId(
+      req.user,
+      room_type,
+      game_mode,
+      limit,
+      page,
+    );
+  }
+
+  @Get('user/v2')
+  @HttpCode(HttpStatus.OK)
+  findByUserIdV2(
+    @Req() req: FastifyRequest,
+    @Query('room_type') room_type: RoomTypeV2,
+    @Query('game_mode') game_mode: MatchDataHistoryGameModeV2,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
+    if (!req.user) throw new UnauthorizedException();
+
+    if (room_type > 2 || room_type < 0 || game_mode < 0 || game_mode > 2) {
+      throw new BadRequestException(
+        'Room Type and Game mode must be from 0,1,2',
+      );
+    }
+
+    return this.matchPlayerDataService.findByUserIdV2(
       req.user,
       room_type,
       game_mode,

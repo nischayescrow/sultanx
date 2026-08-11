@@ -14,6 +14,16 @@ export interface UserMatchHistoryDocs {
   createdAt: Date;
 }
 
+export interface UserMatchHistoryDocsV2 {
+  id: string;
+  position: number;
+  drift_score: number;
+  xp: number;
+  longest_drift_time: number;
+  peak_drift_speed: number;
+  createdAt: Date;
+}
+
 export type PLayerMatchDataType = Partial<MatchPlayerDataDocument> & {
   id: string;
 };
