@@ -16,7 +16,12 @@ import {
   UpdateAssetDataDto,
 } from './dto/create-asset-data.dto';
 import { AssetDataRepository } from './repositories/assetData.repository';
-import { AssetData, AssetType, CurrencyType } from './schemas/assetData.schema';
+import {
+  AssetData,
+  AssetRarity,
+  AssetType,
+  CurrencyType,
+} from './schemas/assetData.schema';
 import {
   AssetDataDoc,
   AssetDataFindAllResType,
@@ -47,6 +52,13 @@ export class AssetDataService {
     return Boolean(
       await this.assetDataRepo.findByTypeAndId(assetType, assetId),
     );
+  }
+
+  async findIdsByFilters(filters: {
+    assetType?: AssetType;
+    rarity?: AssetRarity;
+  }): Promise<string[]> {
+    return this.assetDataRepo.findIdsByFilters(filters);
   }
 
   async findById(id: string): Promise<{ data: AssetDataFullDoc }> {

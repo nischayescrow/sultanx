@@ -240,7 +240,11 @@ const PlayerRank = () => {
   const fetchReward = async (rewardId: string) => {
     if (rewardId) {
       try {
-        const fetchRewardRes = await searchGameDataDocs(rewardId, 10, 0);
+        const fetchRewardRes = await searchGameDataDocs({
+          text: rewardId,
+          limit: 10,
+          page: 0,
+        });
 
         if (fetchRewardRes?.data.data[0]) {
           setReward(fetchRewardRes.data.data[0].assetName ?? null);

@@ -231,7 +231,11 @@ const PlayerLevel = () => {
   const fetchLevelReward = async (rewardId: string) => {
     if (rewardId) {
       try {
-        const fetchReward = await searchGameDataDocs(rewardId, 10, 0);
+        const fetchReward = await searchGameDataDocs({
+          text: rewardId,
+          limit: 10,
+          page: 0,
+        });
 
         if (fetchReward?.data.data[0]) {
           setReward(fetchReward.data.data[0].assetName ?? null);

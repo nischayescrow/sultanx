@@ -10,6 +10,7 @@ import { removeUndefined } from '../../../utils/helperFunctions';
 import {
   AssetData,
   AssetDataDocument,
+  AssetRarity,
   AssetType,
 } from '../schemas/assetData.schema';
 import { AssetDataPayload } from '../types/assetData.type';
@@ -48,6 +49,18 @@ export class AssetDataRepository {
     assetId: number,
   ): Promise<MongoEntity<AssetData> | null> {
     return this.assetDataModel.findOne({ assetType, assetId }).lean();
+  }
+
+  async findIdsByFilters(filters: {
+    assetType?: AssetType;
+    rarity?: AssetRarity;
+  }): Promise<string[]> {
+    const query: Record<string, unknown> = {};
+    if (filters.assetType !== undefined) query.assetType = filters.assetType;
+    if (filters.rarity !== undefined) query.rarity = filters.rarity;
+
+    const assets = await this.assetDataModel.find(query).select('_id').lean();
+    return assets.map((asset) => String(asset._id));
   }
 
   async findAll(

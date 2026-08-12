@@ -220,7 +220,11 @@ const Store = () => {
     if (!gameDataId?.trim()) return null;
 
     try {
-      const res = await searchGameDataDocs(gameDataId.trim(), 10, 0);
+      const res = await searchGameDataDocs({
+        text: gameDataId.trim(),
+        limit: 10,
+        page: 0,
+      });
       const doc = res?.data?.data?.[0];
       if (!doc) return null;
       return `${doc.assetName}`;

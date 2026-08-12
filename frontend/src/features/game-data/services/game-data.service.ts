@@ -13,14 +13,29 @@ export const fetchAllGameData = async (limit: number, page: number) => {
   return fetchAllRes;
 };
 
-export const searchGameDataDocs = async (
-  text: string,
-  limit: number,
-  page: number,
-) => {
-  const searchRes = await api.get(
-    `/admin/game-data/search?text=${text}&limit=${limit}&page=${page}`,
-  );
+export const searchGameDataDocs = async (data: {
+  text?: string;
+  limit?: number;
+  page?: number;
+  source?: number | string;
+  assetType?: string;
+  assetRarity?: string;
+  isActive?: boolean | string;
+}) => {
+  const params = new URLSearchParams();
+
+  Object.entries(data).forEach(([key, value]) => {
+    if (value !== undefined && value !== "all" && value !== "") {
+      params.append(key, String(value));
+    }
+  });
+
+  const query = params.toString();
+  const searchUrl = query
+    ? `/admin/game-data/search?${query}`
+    : `/admin/game-data/search`;
+
+  const searchRes = await api.get(searchUrl);
 
   return searchRes;
 };

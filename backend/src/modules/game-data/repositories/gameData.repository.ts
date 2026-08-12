@@ -12,6 +12,13 @@ interface GameDataListResult {
   total: number;
 }
 
+export interface GameDataSearchFilters {
+  text?: string;
+  source?: number;
+  isActive?: boolean;
+  assetRefIds?: string[];
+}
+
 @Injectable()
 export class GameDataRepository {
   constructor(
@@ -65,19 +72,39 @@ export class GameDataRepository {
   }
 
   async search(
-    text: string,
+    filters: GameDataSearchFilters = {},
     limit = 10,
     page = 0,
   ): Promise<GameDataListResult> {
-    const or: Record<string, unknown>[] = [];
-    if (isValidObjectId(text)) {
-      const objectId = new Types.ObjectId(text);
-      or.push({ _id: objectId }, { assetRefId: objectId });
+    const and: Record<string, unknown>[] = [];
+    const text = filters.text?.trim();
+
+    if (text) {
+      const or: Record<string, unknown>[] = [];
+      if (isValidObjectId(text)) {
+        const objectId = new Types.ObjectId(text);
+        or.push({ _id: objectId }, { assetRefId: objectId });
+      }
+
+      const numericText = Number(text);
+      if (Number.isInteger(numericText)) or.push({ source: numericText });
+
+      if (or.length) and.push({ $or: or });
+      else and.push({ _id: { $exists: false } });
     }
 
-    const numericText = Number(text);
-    if (Number.isInteger(numericText)) or.push({ source: numericText });
-    const filter = or.length ? { $or: or } : { _id: { $exists: false } };
+    if (filters.source !== undefined) and.push({ source: filters.source });
+    if (filters.isActive !== undefined) and.push({ isActive: filters.isActive });
+
+    if (filters.assetRefIds !== undefined) {
+      and.push({
+        assetRefId: {
+          $in: filters.assetRefIds.map((id) => new Types.ObjectId(id)),
+        },
+      });
+    }
+
+    const filter = and.length ? { $and: and } : {};
     const query = this.gameDataModel
       .find(filter)
       .sort({ createdAt: -1 })

@@ -14,6 +14,7 @@ import {
   CreateGameDataDto,
   UpdateGameDataDto,
 } from './dto/create-game-data.dto';
+import { SearchGameDataQueryDto } from './dto/search-game-data.dto';
 import { GameDataService } from './game-data.service';
 
 @Controller('admin/game-data')
@@ -44,13 +45,16 @@ export class GameDataController {
 
   @Get('search')
   @HttpCode(HttpStatus.OK)
-  search(
-    @Query('text') text: string,
-    @Query('limit') limit: number,
-    @Query('page') page: number,
-  ) {
-    if (!text?.trim()) return this.gameDataService.findAll(limit, page, false);
-    return this.gameDataService.search(text, limit, page);
+  search(@Query() query: SearchGameDataQueryDto) {
+    return this.gameDataService.search({
+      text: query.text,
+      source: query.source,
+      assetType: query.assetType,
+      assetRarity: query.assetRarity,
+      isActive: query.isActive,
+      limit: query.limit,
+      page: query.page,
+    });
   }
 
   @Patch('update/:id')

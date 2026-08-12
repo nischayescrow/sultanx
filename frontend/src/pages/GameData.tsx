@@ -42,6 +42,11 @@ import type {
   GameDataDoc,
   GameDataFullDoc,
 } from "../features/game-data/game-data.type";
+import {
+  AssetRarity,
+  AssetType,
+} from "../features/asset-data/schemas/asset-data.schema";
+import { CapitalizeIt } from "../utils/helperFunctions";
 
 const formatSource = (source: number) => {
   const match = GameDataSourceOptions.find((opt) => opt.value === source);
@@ -87,9 +92,7 @@ const AssetRefNamePreview = ({ assetRefId }: { assetRefId?: string }) => {
 
   if (!preview) return null;
 
-  return (
-    <p className="text-xs text-slate-600 mt-1 mb-1">Asset: {preview}</p>
-  );
+  return <p className="text-xs text-slate-600 mt-1 mb-1">Asset: {preview}</p>;
 };
 
 const GameData = () => {
@@ -98,6 +101,7 @@ const GameData = () => {
   const [adding, setAdding] = useState(false);
   const [fetchingDoc, setFetchingDoc] = useState(false);
   const [searchText, setSearchText] = useState("");
+  const [filters, setFilters] = useState<Record<string, any>>({});
 
   const [totalRows, setTotalRows] = useState<number>(0);
   const [paginationModel, setPaginationModel] = useState({
@@ -121,7 +125,7 @@ const GameData = () => {
   const columns: GridColDef[] = [
     {
       field: "id",
-      headerName: "Id",
+      headerName: "Game Data Id",
       type: "string",
       headerAlign: "left",
       align: "left",
@@ -151,6 +155,43 @@ const GameData = () => {
       headerAlign: "left",
       align: "left",
       width: 250,
+    },
+    {
+      field: "assetType",
+      headerName: "Asset Type",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 130,
+      valueGetter: (_value, row) => row.assetData?.assetType ?? null,
+      renderCell: (params) =>
+        params.value
+          ? CapitalizeIt(String(params.value).replaceAll("_", " "))
+          : "-",
+    },
+    {
+      field: "assetId",
+      headerName: "Asset ID",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 100,
+      valueGetter: (_value, row) => row.assetData?.assetId ?? null,
+      renderCell: (params) =>
+        params.value === undefined || params.value === null
+          ? "-"
+          : params.value,
+    },
+    {
+      field: "assetRarity",
+      headerName: "Asset Rarity",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 120,
+      valueGetter: (_value, row) => row.assetData?.rarity ?? null,
+      renderCell: (params) =>
+        params.value ? CapitalizeIt(String(params.value)) : "-",
     },
     {
       field: "quantity",
@@ -254,11 +295,12 @@ const GameData = () => {
   const searchRows = async (text: string = "") => {
     setLoading(true);
     try {
-      const getAllRes = await searchGameDataDocs(
-        text,
-        paginationModel.pageSize,
-        paginationModel.page,
-      );
+      const getAllRes = await searchGameDataDocs({
+        text: text || undefined,
+        limit: paginationModel.pageSize,
+        page: paginationModel.page,
+        ...filters,
+      });
 
       setTotalRows(getAllRes.data.total);
       setRows(getAllRes.data.data);
@@ -289,9 +331,18 @@ const GameData = () => {
     await searchRows(searchText);
   };
 
+  const handleResetFilters = () => {
+    setFilters({});
+    setSearchText("");
+  };
+
   useEffect(() => {
     handleSearch(searchText);
-  }, [paginationModel, searchText]);
+  }, [paginationModel, searchText, filters]);
+
+  useEffect(() => {
+    setPaginationModel((prev) => ({ ...prev, page: 0 }));
+  }, [searchText, filters]);
 
   const {
     control: addControl,
@@ -563,7 +614,15 @@ const GameData = () => {
           <p>Manage your game data</p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex gap-3">
+          <button
+            type="button"
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white flex items-center gap-1 text-lg"
+            onClick={openAddDialog}
+          >
+            <FiPlus />
+            <span>Add Game Data</span>
+          </button>
           <button
             type="button"
             className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white flex items-center gap-1 text-lg"
@@ -596,14 +655,120 @@ const GameData = () => {
               <IoSearch className="text-lg" />
             </button>
           </div>
+        </div>
+
+        <div className="flex justify-between items-center gap-x-5 my-5">
+          <div className="flex gap-x-5 flex-wrap">
+            <div className="min-w-36">
+              <FormControl fullWidth>
+                <InputLabel id="source-select-label">Source</InputLabel>
+                <Select
+                  size="small"
+                  labelId="source-select-label"
+                  id="source-select"
+                  label="Source"
+                  value={filters.source ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      source: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {GameDataSourceOptions.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-45">
+              <FormControl fullWidth>
+                <InputLabel id="asset-type-select-label">Asset Type</InputLabel>
+                <Select
+                  size="small"
+                  labelId="asset-type-select-label"
+                  id="asset-type-select"
+                  label="Asset Type"
+                  value={filters.assetType ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      assetType: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {AssetType.map((type) => (
+                    <MenuItem key={type} value={type}>
+                      {CapitalizeIt(type.replaceAll("_", " "))}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-40">
+              <FormControl fullWidth>
+                <InputLabel id="asset-rarity-select-label">
+                  Asset Rarity
+                </InputLabel>
+                <Select
+                  size="small"
+                  labelId="asset-rarity-select-label"
+                  id="asset-rarity-select"
+                  label="Asset Rarity"
+                  value={filters.assetRarity ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      assetRarity: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {AssetRarity.map((rarity) => (
+                    <MenuItem key={rarity} value={rarity}>
+                      {CapitalizeIt(rarity)}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-30">
+              <FormControl fullWidth>
+                <InputLabel id="is-active-select-label">Is Active</InputLabel>
+                <Select
+                  size="small"
+                  labelId="is-active-select-label"
+                  id="is-active-select"
+                  label="Is Active"
+                  value={filters.isActive ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      isActive: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  <MenuItem value="true">Yes</MenuItem>
+                  <MenuItem value="false">No</MenuItem>
+                </Select>
+              </FormControl>
+            </div>
+          </div>
 
           <button
             type="button"
-            className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
-            onClick={openAddDialog}
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white text-lg shrink-0"
+            onClick={handleResetFilters}
           >
-            <FiPlus />
-            <span>Add Game Data</span>
+            <span>Reset</span>
           </button>
         </div>
 
@@ -813,9 +978,7 @@ const GameData = () => {
                 size="small"
                 variant="outlined"
                 disabled={adding}
-                onClick={() =>
-                  addComboAppend({ assetRefId: "", quantity: 1 })
-                }
+                onClick={() => addComboAppend({ assetRefId: "", quantity: 1 })}
               >
                 Add Item
               </Button>
@@ -1228,6 +1391,7 @@ const GameData = () => {
         </div>
       </MyDialog>
 
+      {/* Delete Dialog */}
       <MyDialog
         onClose={closeEditDialog}
         open={editDialog.status && editDialog.actionType === "delete"}

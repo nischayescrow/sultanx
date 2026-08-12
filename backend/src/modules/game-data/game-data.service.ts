@@ -11,6 +11,10 @@ import {
   AssetDataDoc,
   AssetDataFullDoc,
 } from '../asset-data/types/assetData.type';
+import {
+  AssetRarity,
+  AssetType,
+} from '../asset-data/schemas/assetData.schema';
 import { DailyRewardService } from '../daily-reward/daily-reward.service';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -89,12 +93,41 @@ export class GameDataService {
     };
   }
 
-  async search(
-    text: string,
-    limit = 10,
-    page = 0,
-  ): Promise<GameDataFindAllResType> {
-    const gameData = await this.gameDataRepo.search(text.trim(), limit, page);
+  async search(params: {
+    text?: string;
+    source?: GameDataSource;
+    assetType?: AssetType;
+    assetRarity?: AssetRarity;
+    isActive?: boolean;
+    limit?: number;
+    page?: number;
+  }): Promise<GameDataFindAllResType> {
+    const limit = params.limit ?? 10;
+    const page = params.page ?? 0;
+
+    let assetRefIds: string[] | undefined;
+    if (params.assetType !== undefined || params.assetRarity !== undefined) {
+      assetRefIds = await this.assetDataService.findIdsByFilters({
+        assetType: params.assetType,
+        rarity: params.assetRarity,
+      });
+
+      if (assetRefIds.length === 0) {
+        return { data: [], total: 0, page, limit };
+      }
+    }
+
+    const gameData = await this.gameDataRepo.search(
+      {
+        text: params.text,
+        source: params.source,
+        isActive: params.isActive,
+        assetRefIds,
+      },
+      limit,
+      page,
+    );
+
     return {
       data: await Promise.all(
         gameData.data.map((document) => this.toEnglishDocument(document)),
