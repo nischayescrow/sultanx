@@ -1,10 +1,7 @@
 [
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281a4"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281a3"
@@ -38,11 +35,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281a6"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281a5"
@@ -76,11 +70,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281a8"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281a7"
@@ -114,11 +105,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281aa"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281a9"
@@ -152,11 +140,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281ac"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281ab"
@@ -190,11 +175,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281ae"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281ad"
@@ -228,11 +210,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281b0"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281af"
@@ -266,11 +245,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281b2"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b1"
@@ -304,11 +280,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281b4"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b3"
@@ -342,11 +315,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281b6"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b5"
@@ -380,11 +350,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281b8"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b7"
@@ -418,11 +385,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281ba"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b9"
@@ -456,11 +420,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281bc"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281bb"
@@ -494,23 +455,20 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281be"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281bd"
     },
     "roomType": 0,
     "isPrivateRoom": false,
-    "isMaster": false,
+    "isMaster": true,
     "carId": {
       "$oid": "6a436dcec7012d09ce7424ba"
     },
-    "position": 3,
-    "stayTop2": false,
+    "position": 1,
+    "stayTop2": true,
     "photoSnaps": false,
     "microChlWon": 0,
     "finished": true,
@@ -532,11 +490,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281c0"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281bf"
@@ -547,8 +502,8 @@
     "carId": {
       "$oid": "6a436dcec7012d09ce7424ba"
     },
-    "position": 3,
-    "stayTop2": false,
+    "position": 2,
+    "stayTop2": true,
     "photoSnaps": false,
     "microChlWon": 0,
     "finished": true,
@@ -570,23 +525,20 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281c2"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c1"
     },
     "roomType": 1,
     "isPrivateRoom": false,
-    "isMaster": false,
+    "isMaster": true,
     "carId": {
       "$oid": "6a436dcec7012d09ce7424ba"
     },
-    "position": 3,
-    "stayTop2": false,
+    "position": 1,
+    "stayTop2": true,
     "photoSnaps": false,
     "microChlWon": 0,
     "finished": true,
@@ -608,11 +560,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281c4"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c3"
@@ -623,8 +572,8 @@
     "carId": {
       "$oid": "6a436dcec7012d09ce7424ba"
     },
-    "position": 3,
-    "stayTop2": false,
+    "position": 2,
+    "stayTop2": true,
     "photoSnaps": false,
     "microChlWon": 0,
     "finished": true,
@@ -646,23 +595,20 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281c6"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c5"
     },
     "roomType": 0,
     "isPrivateRoom": false,
-    "isMaster": false,
+    "isMaster": true,
     "carId": {
       "$oid": "6a436dcec7012d09ce7424ba"
     },
-    "position": 4,
-    "stayTop2": false,
+    "position": 1,
+    "stayTop2": true,
     "photoSnaps": false,
     "microChlWon": 0,
     "finished": true,
@@ -684,11 +630,8 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281c8"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c7"
@@ -699,8 +642,8 @@
     "carId": {
       "$oid": "6a436dcec7012d09ce7424ba"
     },
-    "position": 4,
-    "stayTop2": false,
+    "position": 2,
+    "stayTop2": true,
     "photoSnaps": false,
     "microChlWon": 0,
     "finished": true,
@@ -722,23 +665,20 @@
     }
   },
   {
-    "_id": {
-      "$oid": "6a7b25e1f0f7f8a1b90281ca"
-    },
     "userId": {
-      "$oid": "6a702fe686f8e674916a64bf"
+      "$oid": "6a742cbeab5d37ce3a14c5ff"
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c9"
     },
     "roomType": 0,
     "isPrivateRoom": false,
-    "isMaster": false,
+    "isMaster": true,
     "carId": {
       "$oid": "6a436dcec7012d09ce7424ba"
     },
-    "position": 5,
-    "stayTop2": false,
+    "position": 1,
+    "stayTop2": true,
     "photoSnaps": false,
     "microChlWon": 0,
     "finished": true,
