@@ -29,18 +29,6 @@ export class FindByUserIdDto {
   @Transform(({ value }) => Number(value))
   @IsEnum(FindByUserGameMode)
   game_mode: FindByUserGameMode;
-
-  @IsOptional()
-  @IsInt()
-  @Transform(({ value }) => Number(value))
-  @Min(1)
-  limit?: number;
-
-  @IsOptional()
-  @IsInt()
-  @Transform(({ value }) => Number(value))
-  @Min(1)
-  page?: number;
 }
 
 export class FindByUserIdStatsDto {

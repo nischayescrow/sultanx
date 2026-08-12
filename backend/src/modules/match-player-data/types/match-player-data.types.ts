@@ -3,26 +3,34 @@ import {
   RoomType,
 } from '../schemas/match-players-data.schema';
 
-export interface UserMatchHistoryDocs {
-  id: string;
-  match_id: string;
-  mode_name: string;
-  drift_score: number;
-  xp: number;
-  coins: number;
-  play_time: string;
-  createdAt: Date;
-}
+// export interface UserMatchHistoryDocs {
+//   id: string;
+//   match_id: string;
+//   mode_name: string;
+//   drift_score: number;
+//   xp: number;
+//   coins: number;
+//   play_time: string;
+//   createdAt: Date;
+// }
 
-export interface UserMatchHistoryDocsV2 {
+export interface UserMatchHistoryDocs {
   id: string;
   position: number;
   drift_score: number;
   xp: number;
   longest_drift_time: number;
   peak_drift_speed: number;
+  total_players: number;
   createdAt: Date;
 }
+
+export type FindByUserMatchPlyDataResDoc = Omit<
+  UserMatchHistoryDocs,
+  'total_players' | 'position'
+> & {
+  position: string;
+};
 
 export type PLayerMatchDataType = Partial<MatchPlayerDataDocument> & {
   id: string;
@@ -53,6 +61,7 @@ export interface MatchDataPayloadType {
 }
 
 export interface UserMatchStatsResponse {
+  maxGraphHeight: number;
   totalMatches: number;
   totalWins: number;
   winRate: number;
