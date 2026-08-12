@@ -46,9 +46,6 @@ export class GameDataController {
   @Get('search')
   @HttpCode(HttpStatus.OK)
   search(@Query() query: SearchGameDataQueryDto) {
-    if (!query.text?.trim())
-      return this.gameDataService.findAll(query.limit, query.page, false);
-
     return this.gameDataService.search({
       text: query.text,
       source: query.source,
