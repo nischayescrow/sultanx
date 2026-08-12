@@ -28,9 +28,8 @@ import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { RecentActivityType } from '../recent-player/schemas/recent-player.schema';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
+  FindByUserMatchPlyDataResDoc,
   MatchDataPayloadType,
-  UserMatchHistoryDocs,
-  UserMatchHistoryDocsV2,
   UserMatchStatsResponse,
 } from './types/match-player-data.types';
 import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
@@ -198,9 +197,7 @@ export class MatchPlayerDataService {
     userId: string,
     room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
     game_mode: FindByUserGameMode = FindByUserGameMode.DRIFT_DUAL,
-    limit: number = 50,
-    page: number = 1,
-  ) {
+  ): Promise<{ data: FindByUserMatchPlyDataResDoc[] }> {
     try {
       const findGameMode = await this.gameModeService.findByIdentity(
         MatchDataHistoryGameMode[game_mode],
@@ -211,47 +208,21 @@ export class MatchPlayerDataService {
         userId,
         room_type,
         String(findGameMode._id),
-        limit,
-        page,
       );
 
-      // console.log('findMatchs: ', findMatchs);
-
-      if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
-        return { data: [], total: 0, page, limit };
-      }
-
-      let data: UserMatchHistoryDocsV2[] = [];
-
-      const results: (UserMatchHistoryDocsV2 | null)[] = await Promise.all(
-        findMatchs.data.map(async (mt) => {
-          try {
-            return {
-              id: String(mt._id),
-              position: mt.position,
-              drift_score: mt.driftScore,
-              xp: mt.xp,
-              longest_drift_time: 0,
-              peak_drift_speed: 0,
-              createdAt: mt.createdAt as Date,
-            };
-          } catch (error) {
-            console.log(error);
-            if (error instanceof NotFoundException) {
-              return null;
-            }
-            throw error;
-          }
-        }),
-      );
-
-      data.push(...results.filter((result) => result !== null));
+      const data: FindByUserMatchPlyDataResDoc[] = findMatchs.map((doc) => ({
+        id: String(doc.id),
+        position:
+          doc.position === 1 ? 'WIN' : `${doc.position}/${doc.total_players}`,
+        drift_score: doc.drift_score,
+        xp: doc.xp,
+        longest_drift_time: doc.longest_drift_time,
+        peak_drift_speed: doc.peak_drift_speed,
+        createdAt: doc.createdAt,
+      }));
 
       return {
         data,
-        total: findMatchs.total,
-        page,
-        limit,
       };
     } catch (error) {
       console.log(error);
@@ -605,6 +576,7 @@ export class MatchPlayerDataService {
         totalMatches: 0,
         totalWins: 0,
         winRate: 0,
+        maxGraphHeight: 0,
         placeDistribution: {},
       };
 
@@ -630,11 +602,17 @@ export class MatchPlayerDataService {
       response.winRate =
         Math.round((response.totalWins / response.totalMatches) * 10000) / 100;
 
-      if (findMatchStats) {
+      if (gameMode === UserStateGameMode.ELIMINATE) {
         findMatchStats.forEach((stat) => {
           response.placeDistribution[stat.position] =
             (response.placeDistribution[stat.position] || 0) + 1;
         });
+
+        const maxCount = Math.max(...Object.values(response.placeDistribution));
+        const baseHeight = Math.ceil(maxCount / 50) * 50;
+
+        response.maxGraphHeight =
+          maxCount >= baseHeight * 0.9 ? baseHeight + 50 : baseHeight;
       }
 
       return response;

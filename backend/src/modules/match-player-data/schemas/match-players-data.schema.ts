@@ -22,8 +22,8 @@ export enum FindByUserGameMode {
 export const UserStateGameModes = ['DriftDual', 'Eliminate'] as const;
 
 export enum UserStateGameMode {
-  DRIFT_DUAL = 0,
-  ELIMINATE = 1,
+  ELIMINATE = 0,
+  DRIFT_DUAL = 1,
 }
 
 export enum RoomType {

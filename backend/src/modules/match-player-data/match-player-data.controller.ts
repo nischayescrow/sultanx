@@ -71,8 +71,6 @@ export class MatchPlayerDataController {
       req.user,
       findByUserIdDto.room_type,
       findByUserIdDto.game_mode,
-      findByUserIdDto.limit,
-      findByUserIdDto.page,
     );
   }
 
