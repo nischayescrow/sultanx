@@ -13,10 +13,17 @@ export const MatchDataHistoryGameMode = [
   'FreeToPlay',
 ];
 
-export enum MatchDataHistoryGameModeV2 {
+export enum FindByUserGameMode {
   ELIMINATE = 0,
   DRIFT_DUAL = 1,
   FREE_TO_PLAY = 2,
+}
+
+export const UserStateGameModes = ['DriftDual', 'Eliminate'] as const;
+
+export enum UserStateGameMode {
+  DRIFT_DUAL = 0,
+  ELIMINATE = 1,
 }
 
 export enum RoomType {
@@ -26,7 +33,7 @@ export enum RoomType {
   TRAINING = 3,
 }
 
-export enum RoomTypeV2 {
+export enum FindByUserRoomType {
   ONLINE = 0,
   CUSTOM = 1,
 }

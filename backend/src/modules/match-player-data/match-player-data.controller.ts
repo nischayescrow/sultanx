@@ -1,11 +1,8 @@
 import {
   Controller,
   Get,
-  Post,
   Body,
   Patch,
-  Param,
-  Delete,
   HttpStatus,
   HttpCode,
   Query,
@@ -14,19 +11,15 @@ import {
   BadRequestException,
   ParseEnumPipe,
 } from '@nestjs/common';
-import {
-  CreateMatchPlayerDataDto,
-  UpdateMatchPlayerDataDto,
-} from './dto/create-match-player-data.dto';
+import { UpdateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { FastifyRequest } from 'fastify';
-import {
-  MatchDataHistoryGameModeV2,
-  RoomType,
-  RoomTypeV2,
-  UserStateSeasons,
-} from './schemas/match-players-data.schema';
+import { UserStateSeasons } from './schemas/match-players-data.schema';
 import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
+import {
+  FindByUserIdDto,
+  FindByUserIdStatsDto,
+} from './dto/matchData-other.dto';
 
 @Controller('match-player-data')
 export class MatchPlayerDataController {
@@ -34,85 +27,76 @@ export class MatchPlayerDataController {
     private readonly matchPlayerDataService: MatchPlayerDataService,
   ) {}
 
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findById(@Param('id', ParseMongoIdPipe) id: string) {
-    return this.matchPlayerDataService.findById(id);
-  }
+  // @Get('find/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findById(@Param('id', ParseMongoIdPipe) id: string) {
+  //   return this.matchPlayerDataService.findById(id);
+  // }
+
+  // @Get('user')
+  // @HttpCode(HttpStatus.OK)
+  // findByUserId(
+  //   @Req() req: FastifyRequest,
+  //   @Query('room_type') room_type: RoomType,
+  //   @Query('game_mode') game_mode: number,
+  //   @Query('limit') limit: number,
+  //   @Query('page') page: number,
+  // ) {
+  //   if (!req.user) throw new UnauthorizedException();
+
+  //   if (room_type > 2 || room_type < 0 || game_mode < 0 || game_mode > 2) {
+  //     throw new BadRequestException(
+  //       'Room Type and Game mode must be from 0,1,2',
+  //     );
+  //   }
+
+  //   return this.matchPlayerDataService.findByUserId(
+  //     req.user,
+  //     room_type,
+  //     game_mode,
+  //     limit,
+  //     page,
+  //   );
+  // }
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(
     @Req() req: FastifyRequest,
-    @Query('room_type') room_type: RoomType,
-    @Query('game_mode') game_mode: number,
-    @Query('limit') limit: number,
-    @Query('page') page: number,
+    @Query() findByUserIdDto: FindByUserIdDto,
   ) {
     if (!req.user) throw new UnauthorizedException();
-
-    if (room_type > 2 || room_type < 0 || game_mode < 0 || game_mode > 2) {
-      throw new BadRequestException(
-        'Room Type and Game mode must be from 0,1,2',
-      );
-    }
 
     return this.matchPlayerDataService.findByUserId(
       req.user,
-      room_type,
-      game_mode,
-      limit,
-      page,
+      findByUserIdDto.room_type,
+      findByUserIdDto.game_mode,
+      findByUserIdDto.limit,
+      findByUserIdDto.page,
     );
   }
 
-  @Get('user/v2')
-  @HttpCode(HttpStatus.OK)
-  findByUserIdV2(
-    @Req() req: FastifyRequest,
-    @Query('room_type') room_type: RoomTypeV2,
-    @Query('game_mode') game_mode: MatchDataHistoryGameModeV2,
-    @Query('limit') limit: number,
-    @Query('page') page: number,
-  ) {
-    if (!req.user) throw new UnauthorizedException();
+  // @Get('match/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findByMatchId(@Param('id', ParseMongoIdPipe) id: string) {
+  //   return this.matchPlayerDataService.findByMatchId(id);
+  // }
 
-    if (room_type > 2 || room_type < 0 || game_mode < 0 || game_mode > 2) {
-      throw new BadRequestException(
-        'Room Type and Game mode must be from 0,1,2',
-      );
-    }
+  // @Post('create')
+  // @HttpCode(HttpStatus.CREATED)
+  // create(
+  //   @Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto,
+  //   @Req() req: FastifyRequest,
+  // ) {
+  //   if (!req.user) {
+  //     throw new UnauthorizedException();
+  //   }
 
-    return this.matchPlayerDataService.findByUserIdV2(
-      req.user,
-      room_type,
-      game_mode,
-      limit,
-      page,
-    );
-  }
-
-  @Get('match/:id')
-  @HttpCode(HttpStatus.OK)
-  findByMatchId(@Param('id', ParseMongoIdPipe) id: string) {
-    return this.matchPlayerDataService.findByMatchId(id);
-  }
-
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(
-    @Body() createMatchPlayerDataDto: CreateMatchPlayerDataDto,
-    @Req() req: FastifyRequest,
-  ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-
-    return this.matchPlayerDataService.create(
-      req.user,
-      createMatchPlayerDataDto,
-    );
-  }
+  //   return this.matchPlayerDataService.create(
+  //     req.user,
+  //     createMatchPlayerDataDto,
+  //   );
+  // }
 
   @Patch('update')
   @HttpCode(HttpStatus.OK)
@@ -130,19 +114,17 @@ export class MatchPlayerDataController {
     );
   }
 
-  @Get('seed')
-  @HttpCode(HttpStatus.OK)
-  seedData() {
-    return this.matchPlayerDataService.seedPlayerData();
-  }
+  // @Get('seed')
+  // @HttpCode(HttpStatus.OK)
+  // seedData() {
+  //   return this.matchPlayerDataService.seedPlayerData();
+  // }
 
   @Get('user-stats')
   @HttpCode(HttpStatus.OK)
   getUserMatchStats(
     @Req() req: FastifyRequest,
-    @Query('game_mode', ParseMongoIdPipe) game_mode: string,
-    @Query('season', new ParseEnumPipe(UserStateSeasons))
-    season: UserStateSeasons,
+    @Query() findByUserIdStatsDto: FindByUserIdStatsDto,
   ) {
     if (!req.user) {
       throw new UnauthorizedException();
@@ -150,8 +132,8 @@ export class MatchPlayerDataController {
 
     return this.matchPlayerDataService.getUserMatchStats(
       req.user,
-      game_mode,
-      season,
+      findByUserIdStatsDto.game_mode,
+      findByUserIdStatsDto.season,
     );
   }
 }

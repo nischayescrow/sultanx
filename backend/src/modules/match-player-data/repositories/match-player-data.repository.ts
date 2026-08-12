@@ -6,10 +6,9 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
+  FindByUserRoomType,
   MatchPlayerData,
   MatchPlayerDataDocument,
-  RoomType,
-  RoomTypeV2,
 } from '../schemas/match-players-data.schema';
 import { UpdateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
 import { MatchDataPayloadType } from '../types/match-player-data.types';
@@ -49,9 +48,75 @@ export class MatchPlayerDataRepository {
     return findDoc;
   }
 
+  // async findByUserId(
+  //   user_id: string,
+  //   room_type: RoomType = RoomType.ONLINE_ROOM,
+  //   game_mode_id: string,
+  //   limit: number = 50,
+  //   page: number = 1,
+  //   all: boolean = false,
+  //   projection?: MongoProjection,
+  // ): Promise<{ total: number; data: MongoEntity<MatchPlayerData>[] }> {
+  //   if (all) {
+  //     const totalMatches = await this.matchPlayerDataModel.countDocuments({});
+
+  //     const query = this.matchPlayerDataModel.find({}).sort({ createdAt: -1 });
+
+  //     if (projection) {
+  //       query.select(projection);
+  //     }
+
+  //     const findDoc = await query.lean();
+
+  //     return {
+  //       total: totalMatches,
+  //       data: findDoc,
+  //     };
+  //   } else {
+  //     const skip = (page - 1) * limit;
+
+  //     const results = await this.matchPlayerDataModel.aggregate([
+  //       {
+  //         $lookup: {
+  //           from: 'match-history',
+  //           localField: 'matchId',
+  //           foreignField: '_id',
+  //           as: 'mt',
+  //         },
+  //       },
+  //       {
+  //         $unwind: '$mt',
+  //       },
+  //       {
+  //         $match: {
+  //           userId: new Types.ObjectId(user_id),
+  //           roomType: Number(room_type),
+  //           'mt.gameMode': new Types.ObjectId(game_mode_id),
+  //         },
+  //       },
+  //       {
+  //         $sort: {
+  //           createdAt: -1,
+  //         },
+  //       },
+  //       {
+  //         $skip: skip,
+  //       },
+  //       { $limit: limit },
+  //     ]);
+
+  //     // console.log('results: ', results);
+
+  //     return {
+  //       total: results.length,
+  //       data: results,
+  //     };
+  //   }
+  // }
+
   async findByUserId(
     user_id: string,
-    room_type: RoomType = RoomType.ONLINE_ROOM,
+    room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
     game_mode_id: string,
     limit: number = 50,
     page: number = 1,
@@ -76,7 +141,7 @@ export class MatchPlayerDataRepository {
     } else {
       const skip = (page - 1) * limit;
 
-      const results = await this.matchPlayerDataModel.aggregate([
+      const [result] = await this.matchPlayerDataModel.aggregate([
         {
           $lookup: {
             from: 'match-history',
@@ -96,86 +161,22 @@ export class MatchPlayerDataRepository {
           },
         },
         {
-          $sort: {
-            createdAt: -1,
+          $facet: {
+            data: [
+              { $sort: { createdAt: -1 } },
+              { $skip: skip },
+              { $limit: limit },
+            ],
+            totalCount: [{ $count: 'count' }],
           },
         },
-        {
-          $skip: skip,
-        },
-        { $limit: limit },
       ]);
 
-      // console.log('results: ', results);
+      const results = result?.data ?? [];
+      const total = result?.totalCount?.[0]?.count ?? 0;
 
       return {
-        total: results.length,
-        data: results,
-      };
-    }
-  }
-
-  async findByUserIdV2(
-    user_id: string,
-    room_type: RoomTypeV2 = RoomTypeV2.ONLINE,
-    game_mode_id: string,
-    limit: number = 50,
-    page: number = 1,
-    all: boolean = false,
-    projection?: MongoProjection,
-  ): Promise<{ total: number; data: MongoEntity<MatchPlayerData>[] }> {
-    if (all) {
-      const totalMatches = await this.matchPlayerDataModel.countDocuments({});
-
-      const query = this.matchPlayerDataModel.find({}).sort({ createdAt: -1 });
-
-      if (projection) {
-        query.select(projection);
-      }
-
-      const findDoc = await query.lean();
-
-      return {
-        total: totalMatches,
-        data: findDoc,
-      };
-    } else {
-      const skip = (page - 1) * limit;
-
-      const results = await this.matchPlayerDataModel.aggregate([
-        {
-          $lookup: {
-            from: 'match-history',
-            localField: 'matchId',
-            foreignField: '_id',
-            as: 'mt',
-          },
-        },
-        {
-          $unwind: '$mt',
-        },
-        {
-          $match: {
-            userId: new Types.ObjectId(user_id),
-            roomType: Number(room_type),
-            'mt.gameMode': new Types.ObjectId(game_mode_id),
-          },
-        },
-        {
-          $sort: {
-            createdAt: -1,
-          },
-        },
-        {
-          $skip: skip,
-        },
-        { $limit: limit },
-      ]);
-
-      // console.log('results: ', results);
-
-      return {
-        total: results.length,
+        total,
         data: results,
       };
     }

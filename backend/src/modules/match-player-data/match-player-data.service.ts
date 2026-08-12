@@ -9,12 +9,13 @@ import {
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
 import {
+  FindByUserGameMode,
+  FindByUserRoomType,
   MatchDataHistoryGameMode,
-  MatchDataHistoryGameModeV2,
   MatchPlayerData,
   MatchPlayerDataDocument,
-  RoomType,
-  RoomTypeV2,
+  UserStateGameMode,
+  UserStateGameModes,
   UserStateSeasons,
 } from './schemas/match-players-data.schema';
 import {
@@ -121,82 +122,82 @@ export class MatchPlayerDataService {
     }
   }
 
+  // async findByUserId(
+  //   id: string,
+  //   room_type: RoomType = RoomType.ONLINE_ROOM,
+  //   game_mode: number = 0,
+  //   limit: number = 50,
+  //   page: number = 1,
+  // ) {
+  //   try {
+  //     const [userLang, findGameMode] = await Promise.all([
+  //       this.gameSettService.getUserLang(id),
+  //       this.gameModeService.findByIdentity(
+  //         MatchDataHistoryGameMode[game_mode],
+  //         true,
+  //       ),
+  //     ]);
+
+  //     const findMatchs = await this.matchPlayerDataRepo.findByUserId(
+  //       id,
+  //       room_type,
+  //       String(findGameMode._id),
+  //       limit,
+  //       page,
+  //     );
+
+  //     // console.log('findMatchs: ', findMatchs);
+
+  //     if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
+  //       return { data: [], total: 0, page, limit };
+  //     }
+
+  //     let data: UserMatchHistoryDocs[] = [];
+
+  //     const results: (UserMatchHistoryDocs | null)[] = await Promise.all(
+  //       findMatchs.data.map(async (mt) => {
+  //         try {
+  //           return {
+  //             id: String(mt._id),
+  //             match_id: String(mt.matchId),
+  //             mode_name: this.localService.translate(
+  //               findGameMode.name,
+  //               userLang,
+  //             ) as string,
+  //             drift_score: mt.driftScore,
+  //             xp: mt.xp,
+  //             coins: mt.coins,
+  //             play_time: ConvertSeconds(mt.finishTimeSec),
+  //             createdAt: mt.createdAt as Date,
+  //           };
+  //         } catch (error) {
+  //           console.log(error);
+  //           if (error instanceof NotFoundException) {
+  //             return null;
+  //           }
+  //           throw error;
+  //         }
+  //       }),
+  //     );
+
+  //     data.push(...results.filter((result) => result !== null));
+
+  //     return {
+  //       data,
+  //       total: findMatchs.total,
+  //       page,
+  //       limit,
+  //     };
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
+
   async findByUserId(
-    id: string,
-    room_type: RoomType = RoomType.ONLINE_ROOM,
-    game_mode: number = 0,
-    limit: number = 50,
-    page: number = 1,
-  ) {
-    try {
-      const [userLang, findGameMode] = await Promise.all([
-        this.gameSettService.getUserLang(id),
-        this.gameModeService.findByIdentity(
-          MatchDataHistoryGameMode[game_mode],
-          true,
-        ),
-      ]);
-
-      const findMatchs = await this.matchPlayerDataRepo.findByUserId(
-        id,
-        room_type,
-        String(findGameMode._id),
-        limit,
-        page,
-      );
-
-      // console.log('findMatchs: ', findMatchs);
-
-      if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
-        return { data: [], total: 0, page, limit };
-      }
-
-      let data: UserMatchHistoryDocs[] = [];
-
-      const results: (UserMatchHistoryDocs | null)[] = await Promise.all(
-        findMatchs.data.map(async (mt) => {
-          try {
-            return {
-              id: String(mt._id),
-              match_id: String(mt.matchId),
-              mode_name: this.localService.translate(
-                findGameMode.name,
-                userLang,
-              ) as string,
-              drift_score: mt.driftScore,
-              xp: mt.xp,
-              coins: mt.coins,
-              play_time: ConvertSeconds(mt.finishTimeSec),
-              createdAt: mt.createdAt as Date,
-            };
-          } catch (error) {
-            console.log(error);
-            if (error instanceof NotFoundException) {
-              return null;
-            }
-            throw error;
-          }
-        }),
-      );
-
-      data.push(...results.filter((result) => result !== null));
-
-      return {
-        data,
-        total: findMatchs.total,
-        page,
-        limit,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  async findByUserIdV2(
-    id: string,
-    room_type: RoomTypeV2 = RoomTypeV2.ONLINE,
-    game_mode: MatchDataHistoryGameModeV2 = MatchDataHistoryGameModeV2.ELIMINATE,
+    userId: string,
+    room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
+    game_mode: FindByUserGameMode = FindByUserGameMode.DRIFT_DUAL,
     limit: number = 50,
     page: number = 1,
   ) {
@@ -206,8 +207,8 @@ export class MatchPlayerDataService {
         true,
       );
 
-      const findMatchs = await this.matchPlayerDataRepo.findByUserIdV2(
-        id,
+      const findMatchs = await this.matchPlayerDataRepo.findByUserId(
+        userId,
         room_type,
         String(findGameMode._id),
         limit,
@@ -596,8 +597,8 @@ export class MatchPlayerDataService {
 
   async getUserMatchStats(
     userId: string,
-    gameMode: string,
-    season: UserStateSeasons,
+    gameMode: UserStateGameMode = UserStateGameMode.DRIFT_DUAL,
+    season: UserStateSeasons = UserStateSeasons.ALL,
   ): Promise<UserMatchStatsResponse> {
     try {
       let response: UserMatchStatsResponse = {
@@ -607,9 +608,14 @@ export class MatchPlayerDataService {
         placeDistribution: {},
       };
 
+      const findGameMode = await this.gameModeService.findByIdentity(
+        UserStateGameModes[gameMode] as string,
+        true,
+      );
+
       const findMatchStats = await this.matchPlayerDataRepo.findUserMatchStats(
         userId,
-        gameMode,
+        String(findGameMode._id),
       );
 
       if (!findMatchStats || findMatchStats.length <= 0) {
@@ -620,6 +626,7 @@ export class MatchPlayerDataService {
       response.totalWins = findMatchStats.filter(
         (stat) => stat.position === 1,
       ).length;
+
       response.winRate =
         Math.round((response.totalWins / response.totalMatches) * 10000) / 100;
 
