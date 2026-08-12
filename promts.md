@@ -930,9 +930,16 @@ i have attached the all gameData docs, 46 assetData and achievement system pdf n
 
 ---
 
-what if we do somthnig like this:
+I am making the store api, I have shared the few screen image here of our car drifting game store. Store has similar structure as inventory. here by navigation panel on left user click on particular assetType button and the we show the list of that assetType so user can see and equippe them if want then purchase from store.
 
-Achievement
-DailyReward
-PlayerLevel
-PlayerRank
+now main issue is how we should make api here so that we can soomthly cater the assets to user.
+
+suggest the best industry standard or best approach here based no screen structrure i should make the api.
+
+Approach1 : when user open store we fetch all assets then no navigation client can filter just like current inventory approach.
+
+Approach2: when user click on particular assetType button we fetch the asset of that type from existing store collection. here we can cache the assets here so api do not have to fetch assets from store collection instead it get them from redis.
+
+there approach i can think of. suggest best approach 1 or 2 or any other you can suggest.
+
+we do not know how many assets we can catter in store but if at production what if we add 100-200 or more assets in store then suggested approach must works in every condition.

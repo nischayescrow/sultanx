@@ -1,0 +1,3122 @@
+[
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b2"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 1,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b3"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 2,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b4"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 3,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b5"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 4,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b6"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 5,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b7"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 6,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b8"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 7,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b9"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 8,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970ba"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 9,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970bb"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 10,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970bc"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 11,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970bd"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 12,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970be"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 13,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970bf"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 14,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c0"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 15,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c1"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 16,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a540"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 17,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a541"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 18,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75d4688146561c1680a58f"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 19,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a4"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 20,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a5"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 21,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a6"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 22,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a7"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 23,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a8"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 24,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a9"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 25,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970aa"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 26,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970ab"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 27,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970ac"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 28,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970ad"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 29,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c2"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 30,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c3"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 31,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c4"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 32,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c5"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 33,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c6"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 34,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c7"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 35,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c8"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 36,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970c9"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 37,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970ca"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 38,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970cb"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 39,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569707b"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 40,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569707c"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 41,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970cc"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 42,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970cd"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 43,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970ce"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 44,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970cf"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 45,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d0"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 46,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d1"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 47,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d2"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 48,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d3"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 49,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d4"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 50,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d5"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 51,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d6"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 52,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d7"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 53,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d8"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 54,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970d9"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 55,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970da"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 56,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a55f"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 57,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a560"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 58,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a561"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 59,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697070"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 60,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697062"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 61,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569707a"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 62,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697068"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 63,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697085"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 64,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697095"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 65,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697096"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 66,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697097"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 67,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697098"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 68,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697099"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 69,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569709a"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 70,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569709b"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 71,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569709c"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 72,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569709d"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 73,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569709e"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 74,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569709f"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 75,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a0"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 76,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a1"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 77,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a2"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 78,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970a3"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 79,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a562"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 80,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569706c"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 81,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697060"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 82,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569706d"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 83,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569708c"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 84,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697069"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 85,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697071"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 86,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697066"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 87,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697072"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 88,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697061"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 89,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697082"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 90,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697063"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 91,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697073"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 92,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569707d"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 93,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697075"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 94,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697087"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 95,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569708d"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 96,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697080"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 97,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697078"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 98,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697074"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 99,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569707f"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 100,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a563"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 101,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a564"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 102,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a565"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 103,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a566"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 104,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a567"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 105,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a568"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 106,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a569"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 107,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a56a"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 108,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a56b"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 109,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a56c"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 110,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568d9"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 111,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568da"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 112,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568db"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 113,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568dc"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 114,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568dd"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 115,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568de"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 116,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568df"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 117,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568e0"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 118,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568e1"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 119,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568e2"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 120,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568e3"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 121,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568e4"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 122,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568e5"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 123,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568e6"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 124,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a772cfee3a6de08734568e7"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 125,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970db"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 126,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970dc"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 127,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970dd"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 128,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970de"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 129,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970df"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 130,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970af"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 131,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970ae"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 132,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b0"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 133,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970b1"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 134,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970e0"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 135,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970e1"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 136,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970e2"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 137,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970e3"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 138,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e456970e4"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 139,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a72e4115b57683c7832e0be"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 140,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a542"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 141,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a543"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 142,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a544"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 143,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a545"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 144,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a546"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 145,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a72e4115b57683c7832e0bf"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 146,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a547"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 147,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a548"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 148,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a549"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 149,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a54a"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 150,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a54b"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 151,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a72e4115b57683c7832e0c0"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 152,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a557"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 153,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a558"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 154,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a559"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 155,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a55a"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 156,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a72e4115b57683c7832e0c1"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 157,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a55b"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 158,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a55c"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 159,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a55d"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 160,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a55e"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 161,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697076"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 162,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697086"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 163,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697077"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 164,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697089"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 165,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697064"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 166,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569706a"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 167,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697084"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 168,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697065"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 169,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697081"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 170,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569706e"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 171,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569707e"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 172,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569708a"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 173,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697067"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 174,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569706b"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 175,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697088"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 176,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569706f"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 177,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697079"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 178,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e45697083"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 179,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569708b"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 180,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a71e7fed64ecd9e4569708e"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 181,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a72e4115b57683c7832e0c2"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 182,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a54c"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 183,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a54d"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 184,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a54e"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 185,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a54f"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 186,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a550"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 187,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a551"
+    },
+    "rcPrice": 7500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 188,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a72e4115b57683c7832e0c3"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 189,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a552"
+    },
+    "rcPrice": 500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 190,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a553"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 191,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a72e4115b57683c7832e0c4"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 192,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a554"
+    },
+    "rcPrice": 0,
+    "isFree": true,
+    "isLimited": false,
+    "sortOrder": 193,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a555"
+    },
+    "rcPrice": 1500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 194,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  },
+  {
+    "gameDataId": {
+      "$oid": "6a75b4eb8146561c1680a556"
+    },
+    "rcPrice": 3500,
+    "isFree": false,
+    "isLimited": false,
+    "sortOrder": 195,
+    "isActive": true,
+    "createdAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    },
+    "updatedAt": {
+      "$date": "2026-08-12T10:00:00.000Z"
+    }
+  }
+]

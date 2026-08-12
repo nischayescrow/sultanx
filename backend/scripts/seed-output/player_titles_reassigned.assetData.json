@@ -292,7 +292,7 @@
       "en": "",
       "ar": ""
     },
-    "rarity": "mythic",
+    "rarity": "common",
     "isActive": true,
     "createdAt": {
       "$date": "2026-05-14T10:01:41.737Z"
@@ -407,7 +407,7 @@
       "en": "",
       "ar": ""
     },
-    "rarity": "mythic",
+    "rarity": "common",
     "isActive": true,
     "createdAt": {
       "$date": "2026-05-14T10:20:06.135Z"
@@ -522,7 +522,7 @@
       "en": "",
       "ar": ""
     },
-    "rarity": "mythic",
+    "rarity": "common",
     "isActive": true,
     "createdAt": {
       "$date": "2026-05-14T10:30:41.102Z"
@@ -752,7 +752,7 @@
       "en": "",
       "ar": ""
     },
-    "rarity": "mythic",
+    "rarity": "common",
     "isActive": true,
     "createdAt": {
       "$date": "2026-05-14T10:52:29.965Z"
