@@ -12,10 +12,7 @@ import {
   GameDataPopDocType,
 } from '../types/gameData.type';
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
-import {
-  CreateGameDataDto,
-  UpdateGameDataDto,
-} from '../dto/gameData.dto';
+import { CreateGameDataDto, UpdateGameDataDto } from '../dto/gameData.dto';
 
 @Injectable()
 export class GameDataRepository {
@@ -55,6 +52,44 @@ export class GameDataRepository {
     }
 
     return findDoc;
+  }
+
+  async findByAssetRefIds(
+    assetRefIds: string[],
+  ): Promise<MongoEntity<GameData>[]> {
+    if (!assetRefIds.length) return [];
+
+    const objectIds = [
+      ...new Set(assetRefIds.filter((id) => Types.ObjectId.isValid(id))),
+    ].map((id) => new Types.ObjectId(id));
+
+    if (!objectIds.length) return [];
+
+    return await this.gameDataModel
+      .find({ assetRefId: { $in: objectIds } })
+      .select({ comboItems: 0 })
+      .lean();
+  }
+
+  /** Bulk load by _id; missing ids are simply absent from the result. */
+  async findByIds(
+    ids: string[],
+    includeComboItems = false,
+  ): Promise<MongoEntity<GameData>[]> {
+    if (!ids.length) return [];
+
+    const objectIds = [
+      ...new Set(ids.filter((id) => Types.ObjectId.isValid(id))),
+    ].map((id) => new Types.ObjectId(id));
+
+    if (!objectIds.length) return [];
+
+    const query = this.gameDataModel.find({ _id: { $in: objectIds } });
+    if (!includeComboItems) {
+      query.select({ comboItems: 0 });
+    }
+
+    return await query.lean();
   }
 
   async findByIdsWithAssetData(
@@ -149,10 +184,7 @@ export class GameDataRepository {
     return findDocs as GameDataPopDocType[];
   }
 
-  async update(
-    id: string,
-    data: UpdateGameDataDto,
-  ): Promise<GameDataDocument> {
+  async update(id: string, data: UpdateGameDataDto): Promise<GameDataDocument> {
     const updated = await this.gameDataModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
     });

@@ -9,8 +9,6 @@ const MONGO = '507f1f77bcf86cd799439011';
 describe('AchievementProgress DTOs (unit)', () => {
   const valid = {
     userId: MONGO,
-    achievementId: '507f1f77bcf86cd799439012',
-    progress: 50,
   };
 
   it('CreateAchmtProgressDto accepts valid payload', async () => {
@@ -18,22 +16,22 @@ describe('AchievementProgress DTOs (unit)', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('CreateAchmtProgressDto rejects invalid achievementId', async () => {
-    const errors = await validateDto(CreateAchmtProgressDto, {
-      ...valid,
-      achievementId: 'x',
-    });
-    expect(hasErrorOn(errors, 'achievementId')).toBe(true);
+  it('CreateAchmtProgressDto requires userId', async () => {
+    const errors = await validateDto(CreateAchmtProgressDto, {});
+    expect(hasErrorOn(errors, 'userId')).toBe(true);
   });
 
-  it('CreateAchmtProgressDto requires userId', async () => {
-    const { userId: _, ...rest } = valid;
-    const errors = await validateDto(CreateAchmtProgressDto, rest);
+  it('CreateAchmtProgressDto rejects invalid userId', async () => {
+    const errors = await validateDto(CreateAchmtProgressDto, {
+      userId: 'x',
+    });
     expect(hasErrorOn(errors, 'userId')).toBe(true);
   });
 
   it('UpdateAchmtProgressDto accepts partial', async () => {
-    const errors = await validateDto(UpdateAchmtProgressDto, { progress: 100 });
+    const errors = await validateDto(UpdateAchmtProgressDto, {
+      tasks: { WIN_DUELS: { value: 1 } },
+    });
     expect(errors).toHaveLength(0);
   });
 });

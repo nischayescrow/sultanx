@@ -1,5 +1,4 @@
 import {
-  BadRequestException,
   forwardRef,
   Inject,
   Injectable,
@@ -14,23 +13,33 @@ import { AchievementService } from '../achievement/achievement.service';
 import { UserService } from '../user/user.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import {
-  AchievementDocType,
   CompletedAchmDoc,
-  SingleAchmType,
-  UserAchivementsType,
-  UserFullAchivementsType,
+  TaskProgressUpdate,
+  UserAchievementTierType,
+  UserAchievementsModeType,
 } from './types/achievement-progress.type';
-import { AchievementProgress } from './schemas/achievement-progress.schema';
+import {
+  AchievementProgress,
+  AchievementTaskProgress,
+  createEmptyAchievementTasks,
+} from './schemas/achievement-progress.schema';
 import { MatchPlayerDataDocument } from '../match-player-data/schemas/match-players-data.schema';
 import { MatchHistoryService } from '../match-history/match-history.service';
-import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
-import { Achievement } from '../achievement/schemas/achievement.schema';
 import { RedisService } from '../redis/redis.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
-import { GameDataService } from '../gameData/gameData.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import {
+  ACHIEVEMENT_MODE_ORDER,
+  ACHIEVEMENT_TASK_ORDER_BY_MODE,
+  AchievementTaskKey,
+} from '../achievement/types/achievement.type';
+import { Achievement } from '../achievement/schemas/achievement.schema';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+import { AssetDataService } from '../assetData/assetData.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { UpdateQuery } from 'mongoose';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class AchievementProgressService {
@@ -42,13 +51,117 @@ export class AchievementProgressService {
     private readonly gamemodeService: GamemodeService,
     @Inject(forwardRef(() => MatchHistoryService))
     private readonly matchHistoryService: MatchHistoryService,
-    @Inject(forwardRef(() => MatchPlayerDataService))
-    private readonly matchPlDataService: MatchPlayerDataService,
+    private readonly assetDataService: AssetDataService,
     private readonly gameDataService: GameDataService,
     private readonly gameSettService: GameSettingService,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
   ) {}
+
+  private userCacheKey(userId: string, lang: string) {
+    return `achievement-progress:user:${userId}:lang:${lang}`;
+  }
+
+  /**
+   * Map GameMode Mongo id → identity for achievement modes.
+   * Prefers Redis-warmed findAll (EN); Mongo findByIdentity only for missing identities.
+   */
+  private async getModeIdToIdentity(): Promise<Map<string, string>> {
+    const needed = new Set<string>(ACHIEVEMENT_MODE_ORDER);
+    const modeIdToIdentity = new Map<string, string>();
+
+    try {
+      const cached = await this.gamemodeService.findAll(
+        100,
+        0,
+        false,
+        undefined,
+        Language.ENGLISH,
+      );
+
+      for (const mode of cached.data ?? []) {
+        if (!mode?.id || !mode.identity) continue;
+        if (!needed.has(mode.identity)) continue;
+        modeIdToIdentity.set(String(mode.id), mode.identity);
+        needed.delete(mode.identity);
+      }
+    } catch (error) {
+      console.log(error);
+    }
+
+    if (needed.size) {
+      const missing = await Promise.all(
+        [...needed].map(async (identity) => {
+          const mode = await this.gamemodeService.findByIdentity(
+            identity,
+            true,
+            { _id: 1, identity: 1 },
+          );
+          return mode;
+        }),
+      );
+
+      for (const mode of missing) {
+        modeIdToIdentity.set(String(mode._id), mode.identity);
+      }
+    }
+
+    return modeIdToIdentity;
+  }
+
+  /** Resolve reward display fields: Redis MGET GameData + AssetData, Mongo fallback. */
+  private async resolveRewardsByRewardIds(
+    rewardIds: string[],
+    lang: Language,
+  ): Promise<
+    Map<string, { assetName: string; assetId: number; assetType: AssetType }>
+  > {
+    const result = new Map<
+      string,
+      { assetName: string; assetId: number; assetType: AssetType }
+    >();
+    if (!rewardIds.length) return result;
+
+    const uniqueIds = [...new Set(rewardIds.filter(Boolean))];
+    const gameDataById = await this.gameDataService.findManyByIds(uniqueIds);
+
+    const assetRefIds = [
+      ...new Set(
+        [...gameDataById.values()]
+          .map((g) => (g.assetRefId ? String(g.assetRefId) : ''))
+          .filter(Boolean),
+      ),
+    ];
+
+    const assetsByMongoId = await this.assetDataService.fetchAssetsByMongoIds(
+      assetRefIds,
+      lang,
+    );
+
+    for (const rewardId of uniqueIds) {
+      const gameData = gameDataById.get(rewardId);
+      if (!gameData?.assetRefId) continue;
+
+      const asset = assetsByMongoId.get(String(gameData.assetRefId));
+      if (!asset) continue;
+
+      result.set(rewardId, {
+        assetName: asset.assetName ?? '',
+        assetId: asset.assetId,
+        assetType: asset.assetType,
+      });
+    }
+
+    return result;
+  }
+
+  private async invalidateUserCache(userId: string) {
+    const userLang = await this.gameSettService.getUserLang(userId);
+    await Promise.all([
+      this.redisService.del(`achievement-progress:userId:${userId}`),
+      this.redisService.del(this.userCacheKey(userId, userLang)),
+    ]);
+  }
 
   async findById(
     id: string,
@@ -56,7 +169,6 @@ export class AchievementProgressService {
   ): Promise<{ data: MongoEntity<AchievementProgress> }> {
     try {
       if (!projection) {
-        //Get data from redis if exists
         const getDataFromRedis = await this.redisService.get(
           `achievement-progress:${id}`,
         );
@@ -71,7 +183,6 @@ export class AchievementProgressService {
       const findDoc = await this.achmtProgressRepo.findById(id, projection);
 
       if (!projection) {
-        // Store data in redis for 4 hr
         await this.redisService.set(`achievement-progress:${id}`, findDoc);
       }
 
@@ -82,14 +193,36 @@ export class AchievementProgressService {
     }
   }
 
-  async findByAchmId(
-    id: string,
+  async findByUserId(
+    userId: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<AchievementProgress>> {
+  ): Promise<{ data: MongoEntity<AchievementProgress> | null }> {
     try {
-      const findDoc = await this.achmtProgressRepo.findByAchmId(id, projection);
+      if (!projection) {
+        const getDataFromRedis = await this.redisService.get(
+          `achievement-progress:userId:${userId}`,
+        );
 
-      return findDoc;
+        if (getDataFromRedis) {
+          const data: MongoEntity<AchievementProgress> =
+            JSON.parse(getDataFromRedis);
+          return { data };
+        }
+      }
+
+      const findDoc = await this.achmtProgressRepo.findByUserId(
+        userId,
+        projection,
+      );
+
+      if (findDoc && !projection) {
+        await this.redisService.set(
+          `achievement-progress:userId:${userId}`,
+          findDoc,
+        );
+      }
+
+      return { data: findDoc };
     } catch (error) {
       console.log(error);
       throw error;
@@ -98,134 +231,104 @@ export class AchievementProgressService {
 
   async getUserAchmts(
     userId: string,
-  ): Promise<{ data: UserAchivementsType[] }> {
+  ): Promise<{ data: UserAchievementsModeType[] }> {
     try {
       const userLang = await this.gameSettService.getUserLang(userId);
+      const cacheKey = this.userCacheKey(userId, userLang);
 
-      //Get data from redis if exists
-      const getDataFromRedis = await this.redisService.get(
-        `achievement-progress:user:${userId}:lang:${userLang}`,
-      );
-
+      const getDataFromRedis = await this.redisService.get(cacheKey);
       if (getDataFromRedis) {
-        let data: UserAchivementsType[] = JSON.parse(getDataFromRedis);
-
-        return { data };
+        return { data: JSON.parse(getDataFromRedis) };
       }
 
-      let data: UserAchivementsType[] = [];
+      const [catalog, progressResult, modeIdToIdentity] = await Promise.all([
+        this.achmtService.findAll(),
+        this.findByUserId(userId),
+        this.getModeIdToIdentity(),
+      ]);
 
-      let findDoc = await this.achmtProgressRepo.findByUserId(userId);
+      let progress = progressResult.data;
+      if (!progress) {
+        progress = await this.createUserAchievements(userId);
+      }
 
-      await Promise.all(
-        findDoc.map(async (doc) => {
-          const findAchmt = await this.achmtService.findByIdWithAssetData(
-            String(doc.achievementId),
-            userLang,
-          );
-
-          const isAchmExist = data.findIndex(
-            (achm) => achm.name === findAchmt.name,
-          );
-
-          if (isAchmExist !== -1) {
-            data[isAchmExist].achievements.push({
-              assetName: findAchmt.assetName,
-              assetId: findAchmt.assetId,
-              progress: doc.progress,
-              requireAmount: findAchmt.requiredAmount,
-              isCompleted: doc.completedAt !== null,
-              isCurrent: false,
-            });
-          } else {
-            data.push({
-              name: findAchmt.name,
-              achievements: [
-                {
-                  assetName: findAchmt.assetName,
-                  assetId: findAchmt.assetId,
-                  progress: doc.progress,
-                  requireAmount: findAchmt.requiredAmount,
-                  isCompleted: doc.progress === findAchmt.requiredAmount,
-                  isCurrent: false,
-                },
-              ],
-              requiredTask: findAchmt.requiredTask,
-              achievement_type: findAchmt.assetType,
-            });
-          }
-        }),
+      const rewardIds = catalog.data.flatMap((family) =>
+        family.tiers.map((t) => String(t.rewardId)),
       );
 
-      data.map((achm) => {
-        const achms = [...achm.achievements];
-
-        achms.sort((a, b) => a.requireAmount - b.requireAmount);
-
-        achms.some((ach) => {
-          if (!ach.isCompleted && ach.progress < ach.requireAmount) {
-            ach.isCurrent = true;
-            return true;
-          }
-        });
-
-        achm.achievements = [...achms];
-      });
-
-      // Store data in redis for 4 hr
-      await this.redisService.set(
-        `achievement-progress:user:${userId}:lang:${userLang}`,
-        data,
+      const rewardsByRewardId = await this.resolveRewardsByRewardIds(
+        rewardIds,
+        userLang,
       );
 
-      return { data };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
+      const catalogByTask = new Map(
+        catalog.data.map((c) => [c.taskKey, c] as const),
+      );
 
-  async findByUserId(
-    userId: string,
-    achievementId?: string,
-    projection?: MongoProjection,
-  ): Promise<{ data: MongoEntity<AchievementProgress>[] }> {
-    try {
-      if (!projection && achievementId === undefined) {
-        const getDataFromRedis = await this.redisService.get(
-          `achievement-progress:userId:${userId}`,
-        );
+      const data: UserAchievementsModeType[] = [];
 
-        if (getDataFromRedis) {
-          const data: MongoEntity<AchievementProgress>[] =
-            JSON.parse(getDataFromRedis);
+      for (const modeIdentity of ACHIEVEMENT_MODE_ORDER) {
+        const taskKeys = ACHIEVEMENT_TASK_ORDER_BY_MODE[modeIdentity];
+        const tasks: UserAchievementsModeType['tasks'] = [];
 
-          return { data };
+        for (const taskKey of taskKeys) {
+          const family = catalogByTask.get(taskKey);
+          if (!family) continue;
+
+          const familyModeId = String(family.gameMode);
+          if (modeIdToIdentity.get(familyModeId) !== modeIdentity) continue;
+
+          const taskProgress =
+            progress.tasks?.[taskKey] ??
+            ({
+              value: 0,
+              unlockedTiers: [],
+              unlockedAt: {},
+            } as AchievementTaskProgress);
+
+          const value = taskProgress.value ?? 0;
+          const unlocked = new Set(taskProgress.unlockedTiers ?? []);
+
+          const achievements: UserAchievementTierType[] = family.tiers
+            .slice()
+            .sort((a, b) => a.tier - b.tier)
+            .map((tier) => {
+              const isCompleted =
+                unlocked.has(tier.tier) || value >= tier.requiredAmount;
+              const reward = rewardsByRewardId.get(String(tier.rewardId));
+
+              return {
+                requiredTask: this.localService.translate(
+                  tier.requiredTask,
+                  userLang,
+                ),
+                tier: tier.tier,
+                assetName: reward?.assetName ?? '',
+                assetId: reward?.assetId ?? 0,
+                progress: Math.min(value, tier.requiredAmount),
+                requireAmount: tier.requiredAmount,
+                isCompleted,
+                isNextReward: false,
+              };
+            });
+
+          const next = achievements.find((a) => !a.isCompleted);
+          if (next) next.isNextReward = true;
+
+          tasks.push({
+            taskKey,
+            name: this.localService.translate(family.name, userLang),
+            achievements,
+          });
+        }
+
+        if (tasks.length) {
+          data.push({ gameModeIdentity: modeIdentity, tasks });
         }
       }
 
-      let findDoc = await this.achmtProgressRepo.findByUserId(
-        userId,
-        projection,
-      );
-
-      if (!projection) {
-        // Store data in redis for 4 hr
-        await this.redisService.set(
-          `achievement-progress:userId:${userId}`,
-          findDoc,
-        );
-      }
-
-      if (achievementId) {
-        // await this.achmtService.findById(achievementId);
-
-        findDoc = findDoc.filter(
-          (achv) => String(achv.achievementId) === achievementId,
-        );
-      }
-
-      return { data: [...findDoc] };
+      await this.redisService.set(cacheKey, data);
+      return { data };
     } catch (error) {
       console.log(error);
       throw error;
@@ -234,11 +337,7 @@ export class AchievementProgressService {
 
   async create(createAchmtProgressDto: CreateAchmtProgressDto) {
     try {
-      const created = await this.achmtProgressRepo.create(
-        createAchmtProgressDto,
-      );
-
-      return created;
+      return await this.achmtProgressRepo.create(createAchmtProgressDto);
     } catch (error) {
       console.log(error);
       throw error;
@@ -246,62 +345,28 @@ export class AchievementProgressService {
   }
 
   async createUserAchievements(userId: string) {
-    const findAchmt = await this.achmtService.findAll();
+    const existing = await this.achmtProgressRepo.findByUserId(userId);
+    if (existing) {
+      return existing;
+    }
 
-    await Promise.all(
-      findAchmt.data.map(async (achmt) =>
-        this.achmtProgressRepo.create({
-          userId,
-          achievementId: String(achmt._id),
-        }),
-      ),
-    );
+    const created = await this.achmtProgressRepo.create({
+      userId,
+      tasks: createEmptyAchievementTasks(),
+    });
+    return created.toObject();
   }
 
   async updateById(id: string, updateAchmtProgressDto: UpdateAchmtProgressDto) {
     try {
       const findAchmtProgress = await this.findById(id);
-      const findAchmt = await this.achmtService.findById(
-        String(findAchmtProgress.data.achievementId),
-        { requiredAmount: 1 },
-      );
-
-      const userLang = await this.gameSettService.getUserLang(
-        String(findAchmtProgress.data.userId),
-      );
-
-      if (
-        updateAchmtProgressDto.achievementId &&
-        updateAchmtProgressDto.achievementId !==
-          String(findAchmtProgress.data.achievementId)
-      ) {
-        await this.achmtService.findById(updateAchmtProgressDto.achievementId);
-      }
-
-      if (
-        updateAchmtProgressDto.progress &&
-        updateAchmtProgressDto.progress > findAchmt.data.requiredAmount
-      ) {
-        throw new BadRequestException(
-          'Progress amount is more then max amount value!',
-        );
-      }
-
       const updated = await this.achmtProgressRepo.update(
         id,
         updateAchmtProgressDto,
       );
 
-      // remove old data from redis
-      await Promise.all([
-        this.redisService.del(`achievement-progress:${id}`),
-        this.redisService.del(
-          `achievement-progress:userId:${findAchmtProgress.data.userId}`,
-        ),
-        this.redisService.del(
-          `achievement-progress:user:${findAchmtProgress.data.userId}:lang:${userLang}`,
-        ),
-      ]);
+      await this.invalidateUserCache(String(findAchmtProgress.data.userId));
+      await this.redisService.del(`achievement-progress:${id}`);
 
       return updated;
     } catch (error) {
@@ -317,16 +382,8 @@ export class AchievementProgressService {
         this.achmtProgressRepo.delete(id),
       ]);
 
-      // remove old data from redis
-      await Promise.all([
-        this.redisService.del(`achievement-progress:${id}`),
-        this.redisService.del(
-          `achievement-progress:user_id:${findAchmtProgress.data.userId}`,
-        ),
-        this.redisService.del(
-          `achievement-progress:user:${findAchmtProgress.data.userId}:lang:*`,
-        ),
-      ]);
+      await this.invalidateUserCache(String(findAchmtProgress.data.userId));
+      await this.redisService.del(`achievement-progress:${id}`);
 
       return deleted;
     } catch (error) {
@@ -338,7 +395,7 @@ export class AchievementProgressService {
   async deleteByUserId(user_id: string): Promise<{ status: boolean }> {
     try {
       await this.achmtProgressRepo.deleteByUserId(user_id);
-
+      await this.invalidateUserCache(user_id);
       return { status: true };
     } catch (error) {
       console.log(error);
@@ -346,474 +403,258 @@ export class AchievementProgressService {
     }
   }
 
+  /**
+   * Wipes legacy per-tier progress rows and creates one empty doc per user.
+   * Run after catalog seed / schema cutover.
+   */
   async seedAchievement() {
     const findUsers = await this.userService.findAll({ _id: 1 });
-
-    if (!findUsers) {
-      return { ok: true };
+    if (!findUsers?.length) {
+      return { ok: true, created: 0, deletedLegacy: true };
     }
 
-    const findAchmt = await this.achmtService.findAll({
-      userId: 1,
-      achievementId: 1,
-    });
+    // Drop entire collection contents (old 35–40 docs/user + any new docs).
+    await Promise.all(
+      findUsers.map((usr) =>
+        this.achmtProgressRepo.deleteByUserId(String(usr._id)),
+      ),
+    );
 
+    let created = 0;
     await Promise.all(
       findUsers.map(async (usr) => {
-        await Promise.all(
-          findAchmt.data.map(async (achmt) =>
-            this.achmtProgressRepo.create({
-              userId: String(usr._id),
-              achievementId: String(achmt._id),
-            }),
-          ),
-        );
+        await this.achmtProgressRepo.create({
+          userId: String(usr._id),
+          tasks: createEmptyAchievementTasks(),
+        });
+        created++;
+        await this.invalidateUserCache(String(usr._id));
       }),
     );
 
-    return { ok: true };
+    return { ok: true, created, deletedLegacy: true };
   }
 
-  /* ===== OLD implementation (kept for reference) =====
-  async updateAchievement(matchData: MatchPlayerDataDocument) {
-    let userAchieved: CompletedAchmDoc[] = [];
+  // ─── Per-task update methods ───────────────────────────────────────────
 
-    const addIntoAchieved = async (
-      ach: MongoEntity<Achievement>,
-      lang: Language = Language.ENGLISH,
-    ) => {
-      const getData = await this.gameDataService.getGameAndAssetData(
-        String(ach.rewardId),
-        lang,
-      );
+  async updateWinDuels(): Promise<TaskProgressUpdate | null> {
+    return { taskKey: AchievementTaskKey.WIN_DUELS, op: 'inc', delta: 1 };
+  }
 
-      userAchieved.push({
-        achm_name: this.localService.translate(ach.name, lang),
-        task: this.localService.translate(ach.requiredTask, lang),
-        requireAmount: ach.requiredAmount,
-        assetName: getData.assetData.assetName,
-        assetId: getData.assetData.assetId,
-        assetType: getData.assetData.assetType,
-      });
-    };
-
-    const getAllAchievements = await this.achmtService.findAll();
-
-    const findUser = await this.userService.findByIdFullDoc(
-      String(matchData.userId),
-      true,
-    );
-
-    const userLang = await this.gameSettService.getUserLang(
-      String(matchData.userId),
-    );
-
-    const findMatch = await this.matchHistoryService.findById(
-      String(matchData.matchId),
-      { gameMode: 1 },
-    );
-
-    //<=========== Drift Duel Mode ===========>
-    const DriftDualMode = await this.gamemodeService.findByIdentity(
-      'DriftDual',
-      true,
-      { _id: 1 },
-    );
-
-    if (
-      String(findMatch.gameMode) === String(DriftDualMode._id) &&
-      matchData.position === 1
-    ) {
-      const getUserDDMatchs = await this.matchPlDataService.findByUserAndModeId(
-        String(matchData.userId),
-        String(DriftDualMode._id),
-      );
-
-      const mathcWininDD = getUserDDMatchs.filter((mt) => mt.position === 1);
-
-      // console.log('mathcWininDD: ', mathcWininDD);
-
-      //<========== Win Duels: 1/10/50/200/500 ==========>
-      const winDuelAchms = getAllAchievements.data.filter(
-        (achm) => achm.requiredTask.en === 'Win Duels',
-      );
-
-      await Promise.all(
-        winDuelAchms &&
-          winDuelAchms.map(async (achm) => {
-            const userAchmProgress = await this.findByUserId(
-              String(findUser._id),
-              String(achm._id),
-            );
-
-            if (
-              userAchmProgress.data[0] &&
-              !userAchmProgress.data[0].completedAt
-            ) {
-              const updatedAchm = await this.updateById(
-                String(userAchmProgress.data[0]._id),
-                {
-                  progress:
-                    mathcWininDD.length > achm.requiredAmount
-                      ? achm.requiredAmount
-                      : mathcWininDD.length,
-                  completedAt:
-                    mathcWininDD.length >= achm.requiredAmount
-                      ? new Date(Date.now())
-                      : null,
-                },
-              );
-
-              if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm, userLang);
-              }
-            }
-          }),
-      );
-
-      //<========== Win Row: 2/5/10/20/50 ==========>
-      let matchWonInRow = 0;
-      const winInRowAchms = getAllAchievements.data.filter(
-        (achm) => achm.requiredTask.en === 'Win in a Row',
-      );
-
-      getUserDDMatchs.some((mtc) => {
-        if (mtc.position === 1) {
-          matchWonInRow++;
-        } else {
-          return true;
-        }
-      });
-
-      // console.log('matchWonInRow: ', matchWonInRow);
-
-      await Promise.all(
-        winInRowAchms &&
-          winInRowAchms.map(async (achm) => {
-            const userAchmProgress = await this.findByUserId(
-              String(findUser._id),
-              String(achm._id),
-            );
-
-            if (
-              userAchmProgress.data[0] &&
-              !userAchmProgress.data[0].completedAt
-            ) {
-              const updatedAchm = await this.updateById(
-                String(userAchmProgress.data[0]._id),
-                {
-                  progress:
-                    matchWonInRow > achm.requiredAmount
-                      ? achm.requiredAmount
-                      : matchWonInRow,
-                  completedAt:
-                    matchWonInRow >= achm.requiredAmount
-                      ? new Date(Date.now())
-                      : null,
-                },
-              );
-
-              if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm, userLang);
-              }
-            }
-          }),
-      );
-    }
-
-    //<=========== Elimination Mode ===========>
-    const EliminationMode = await this.gamemodeService.findByIdentity(
-      'Eliminate',
-      true,
-      { _id: 1 },
-    );
-
-    if (String(findMatch.gameMode) === String(EliminationMode._id)) {
-      const getUserElMatchs = await this.matchPlDataService.findByUserAndModeId(
-        String(matchData.userId),
-        String(EliminationMode._id),
-      );
-
-      //<=========== Win Elimination 1/10/50/200/500 ===========>
-      if (matchData.position === 1) {
-        const mathcWininEl = getUserElMatchs.filter((mt) => mt.position === 1);
-
-        const winElAchms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask.en === 'Win Elimination',
-        );
-
-        await Promise.all(
-          winElAchms.map(async (achm) => {
-            const userAchmProgress = await this.findByUserId(
-              String(findUser._id),
-              String(achm._id),
-            );
-
-            if (
-              userAchmProgress.data[0] &&
-              !userAchmProgress.data[0].completedAt
-            ) {
-              const updatedAchm = await this.updateById(
-                String(userAchmProgress.data[0]._id),
-                {
-                  progress:
-                    mathcWininEl.length > achm.requiredAmount
-                      ? achm.requiredAmount
-                      : mathcWininEl.length,
-                  completedAt:
-                    mathcWininEl.length >= achm.requiredAmount
-                      ? new Date(Date.now())
-                      : null,
-                },
-              );
-
-              if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm, userLang);
-              }
-            }
-          }),
-        );
-      }
-
-      //<=========== Stay Top 2 (full match) ===========>
-      if (matchData.stayTop2) {
-        const stayTop2Achms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask.en === 'Stay Top 2 (full match)',
-        );
-
-        await Promise.all(
-          stayTop2Achms.map(async (achm) => {
-            const userAchmProgress = await this.findByUserId(
-              String(findUser._id),
-              String(achm._id),
-            );
-
-            if (userAchmProgress.data[0].completedAt === null) {
-              const newAchmVal = userAchmProgress.data[0].progress + 1;
-
-              const updatedAchm = await this.updateById(
-                String(userAchmProgress.data[0]._id),
-                {
-                  progress:
-                    newAchmVal > achm.requiredAmount
-                      ? achm.requiredAmount
-                      : newAchmVal,
-                  completedAt:
-                    newAchmVal >= achm.requiredAmount
-                      ? new Date(Date.now())
-                      : null,
-                },
-              );
-
-              if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm, userLang);
-              }
-            }
-          }),
-        );
-      }
-    }
-
-    //<=========== Free to Play Mode ===========>
-    const FreeToPlayMode = await this.gamemodeService.findByIdentity(
-      'FreeToPlay',
-      true,
-      { _id: 1 },
-    );
-
-    if (String(findMatch.gameMode) === String(FreeToPlayMode._id)) {
-      //<=========== Photo snaps ===========>
-      if (matchData.photoSnaps) {
-        const photoSnapAchms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask.en === 'Photo Snaps',
-        );
-
-        await Promise.all(
-          photoSnapAchms.map(async (achm) => {
-            const userAchmProgress = await this.findByUserId(
-              String(findUser._id),
-              String(achm._id),
-            );
-
-            if (
-              userAchmProgress.data[0] &&
-              !userAchmProgress.data[0].completedAt
-            ) {
-              const newAchmVal = userAchmProgress.data[0].progress + 1;
-
-              const updatedAchm = await this.updateById(
-                String(userAchmProgress.data[0]._id),
-                {
-                  progress:
-                    newAchmVal > achm.requiredAmount
-                      ? achm.requiredAmount
-                      : newAchmVal,
-                  completedAt:
-                    newAchmVal >= achm.requiredAmount
-                      ? new Date(Date.now())
-                      : null,
-                },
-              );
-
-              if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm, userLang);
-              }
-            }
-          }),
-        );
-      }
-
-      //<=========== Micro challenges ===========>
-      if (matchData.microChlWon > 0) {
-        const microChlAchms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask.en === 'Win Micro Challenges',
-        );
-
-        await Promise.all(
-          microChlAchms.map(async (achm) => {
-            const userAchmProgress = await this.findByUserId(
-              String(findUser._id),
-              String(achm._id),
-            );
-
-            if (
-              userAchmProgress.data[0] &&
-              !userAchmProgress.data[0].completedAt
-            ) {
-              const newAchmVal =
-                userAchmProgress.data[0].progress + matchData.microChlWon;
-
-              const updatedAchm = await this.updateById(
-                String(userAchmProgress.data[0]._id),
-                {
-                  progress:
-                    newAchmVal > achm.requiredAmount
-                      ? achm.requiredAmount
-                      : newAchmVal,
-                  completedAt:
-                    newAchmVal >= achm.requiredAmount
-                      ? new Date(Date.now())
-                      : null,
-                },
-              );
-
-              if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm, userLang);
-              }
-            }
-          }),
-        );
-      }
-
-      //<=========== Drift Points ===========>
-      if (matchData.driftScore > 0) {
-        const driftPointAchms = getAllAchievements.data.filter(
-          (achm) => achm.requiredTask.en === 'Drift Points',
-        );
-
-        await Promise.all(
-          driftPointAchms.map(async (achm) => {
-            const userAchmProgress = await this.findByUserId(
-              String(findUser._id),
-              String(achm._id),
-            );
-
-            if (
-              userAchmProgress.data[0] &&
-              !userAchmProgress.data[0].completedAt
-            ) {
-              const newAchmVal =
-                userAchmProgress.data[0].progress + matchData.driftScore;
-
-              const updatedAchm = await this.updateById(
-                String(userAchmProgress.data[0]._id),
-                {
-                  progress:
-                    newAchmVal > achm.requiredAmount
-                      ? achm.requiredAmount
-                      : newAchmVal,
-                  completedAt:
-                    newAchmVal >= achm.requiredAmount
-                      ? new Date(Date.now())
-                      : null,
-                },
-              );
-
-              if (updatedAchm.completedAt !== null) {
-                await addIntoAchieved(achm, userLang);
-              }
-            }
-          }),
-        );
-      }
-    }
-
-    //<=========== Credits Earned (Lifetime) ===========>
-    if (matchData.coins > 0) {
-      const coinsAchms = getAllAchievements.data.filter(
-        (achm) => achm.requiredTask.en === 'Credits Earned (Lifetime)',
-      );
-
-      await Promise.all(
-        coinsAchms.map(async (achm) => {
-          const userAchmProgress = await this.findByUserId(
-            String(findUser._id),
-            String(achm._id),
-          );
-
-          if (
-            userAchmProgress.data[0] &&
-            !userAchmProgress.data[0].completedAt
-          ) {
-            const newAchmVal =
-              userAchmProgress.data[0].progress + matchData.coins;
-
-            const updatedAchm = await this.updateById(
-              String(userAchmProgress.data[0]._id),
-              {
-                progress:
-                  newAchmVal > achm.requiredAmount
-                    ? achm.requiredAmount
-                    : newAchmVal,
-                completedAt:
-                  newAchmVal >= achm.requiredAmount
-                    ? new Date(Date.now())
-                    : null,
-              },
-            );
-
-            if (updatedAchm.completedAt !== null) {
-              await addIntoAchieved(achm, userLang);
-            }
-          }
-        }),
-      );
-    }
-
-    console.log('userAchieved: ', userAchieved);
-
+  async updateWinInRow(
+    won: boolean,
+    previousStreak: number,
+  ): Promise<TaskProgressUpdate> {
     return {
-      userAchieved,
+      taskKey: AchievementTaskKey.WIN_IN_ROW,
+      op: 'set',
+      value: won ? previousStreak + 1 : 0,
     };
   }
-  ===== END OLD implementation ===== */
 
-  async updateAchievement(matchData: MatchPlayerDataDocument) {
+  async updateWinElimination(): Promise<TaskProgressUpdate | null> {
+    return {
+      taskKey: AchievementTaskKey.WIN_ELIMINATION,
+      op: 'inc',
+      delta: 1,
+    };
+  }
+
+  async updateStayTop2(): Promise<TaskProgressUpdate | null> {
+    return { taskKey: AchievementTaskKey.STAY_TOP_2, op: 'inc', delta: 1 };
+  }
+
+  async updatePhotoSnaps(): Promise<TaskProgressUpdate | null> {
+    return { taskKey: AchievementTaskKey.PHOTO_SNAPS, op: 'inc', delta: 1 };
+  }
+
+  async updateWinMicroChallenges(
+    count: number,
+  ): Promise<TaskProgressUpdate | null> {
+    if (count <= 0) return null;
+    return {
+      taskKey: AchievementTaskKey.WIN_MICRO_CHALLENGES,
+      op: 'inc',
+      delta: count,
+    };
+  }
+
+  async updateDriftPoints(score: number): Promise<TaskProgressUpdate | null> {
+    if (score <= 0) return null;
+    return {
+      taskKey: AchievementTaskKey.DRIFT_POINTS,
+      op: 'inc',
+      delta: score,
+    };
+  }
+
+  private buildMongoUpdate(
+    updates: TaskProgressUpdate[],
+  ): UpdateQuery<AchievementProgress> {
+    const $inc: Record<string, number> = {};
+    const $set: Record<string, number | Date> = {
+      updatedAt: new Date(),
+    };
+
+    for (const u of updates) {
+      if (u.op === 'inc') {
+        $inc[`tasks.${u.taskKey}.value`] = u.delta;
+      } else {
+        $set[`tasks.${u.taskKey}.value`] = u.value;
+      }
+    }
+
+    const update: UpdateQuery<AchievementProgress> = { $set };
+    if (Object.keys($inc).length) update.$inc = $inc;
+    return update;
+  }
+
+  private computeNewValue(before: number, update: TaskProgressUpdate): number {
+    if (update.op === 'inc') return before + update.delta;
+    return update.value;
+  }
+
+  private newlyUnlockedTiers(
+    family: MongoEntity<Achievement>,
+    beforeValue: number,
+    afterValue: number,
+    alreadyUnlocked: number[],
+  ): typeof family.tiers {
+    const unlocked = new Set(alreadyUnlocked);
+    return family.tiers.filter(
+      (t) =>
+        !unlocked.has(t.tier) &&
+        beforeValue < t.requiredAmount &&
+        afterValue >= t.requiredAmount,
+    );
+  }
+
+  private async applyProgressUpdates(
+    userId: string,
+    updates: TaskProgressUpdate[],
+    userLang: Language,
+  ): Promise<CompletedAchmDoc[]> {
+    if (!updates.length) return [];
+
+    let before = await this.achmtProgressRepo.findOneAndUpdateByUserId(
+      userId,
+      this.buildMongoUpdate(updates),
+    );
+
+    if (!before) {
+      await this.createUserAchievements(userId);
+      before = await this.achmtProgressRepo.findOneAndUpdateByUserId(
+        userId,
+        this.buildMongoUpdate(updates),
+      );
+      if (!before) {
+        throw new NotFoundException('Achievement progress do not found!');
+      }
+    }
+
+    const catalog = await this.achmtService.findAll();
+    const catalogByTask = new Map(
+      catalog.data.map((c) => [c.taskKey, c] as const),
+    );
+
+    type UnlockBucket = {
+      family: MongoEntity<Achievement>;
+      tiers: (typeof catalog.data)[0]['tiers'];
+    };
+    const unlockByTask = new Map<AchievementTaskKey, UnlockBucket>();
+
+    for (const update of updates) {
+      const family = catalogByTask.get(update.taskKey);
+      if (!family) continue;
+
+      const taskBefore = before.tasks?.[update.taskKey] ?? {
+        value: 0,
+        unlockedTiers: [],
+        unlockedAt: {},
+      };
+      const beforeValue = taskBefore.value ?? 0;
+      const afterValue = this.computeNewValue(beforeValue, update);
+      const newTiers = this.newlyUnlockedTiers(
+        family,
+        beforeValue,
+        afterValue,
+        taskBefore.unlockedTiers ?? [],
+      );
+
+      if (!newTiers.length) continue;
+
+      const existing = unlockByTask.get(update.taskKey);
+      if (existing) {
+        existing.tiers.push(...newTiers);
+      } else {
+        unlockByTask.set(update.taskKey, { family, tiers: [...newTiers] });
+      }
+    }
+
+    if (!unlockByTask.size) {
+      await this.invalidateUserCache(userId);
+      return [];
+    }
+
+    const rewardIds = [...unlockByTask.values()].flatMap((b) =>
+      b.tiers.map((t) => String(t.rewardId)),
+    );
+    const rewardsByRewardId = await this.resolveRewardsByRewardIds(
+      rewardIds,
+      userLang,
+    );
+
+    const completed: CompletedAchmDoc[] = [];
+    const $addToSet: Record<string, { $each: number[] }> = {};
+    const $set: Record<string, Date> = {};
+
+    for (const [taskKey, bucket] of unlockByTask) {
+      const tierNums = bucket.tiers.map((t) => t.tier);
+      $addToSet[`tasks.${taskKey}.unlockedTiers`] = { $each: tierNums };
+
+      for (const tier of bucket.tiers) {
+        $set[`tasks.${taskKey}.unlockedAt.${tier.tier}`] = new Date();
+
+        const reward = rewardsByRewardId.get(String(tier.rewardId));
+
+        completed.push({
+          taskKey: bucket.family.taskKey,
+          achm_name: this.localService.translate(bucket.family.name, userLang),
+          requiredTask: this.localService.translate(
+            tier.requiredTask,
+            userLang,
+          ),
+          tier: tier.tier,
+          requireAmount: tier.requiredAmount,
+          assetName: reward?.assetName ?? '',
+          assetId: reward?.assetId ?? 0,
+          assetType: reward?.assetType ?? AssetType.PLAYER_TITLE,
+        });
+      }
+    }
+
+    await this.achmtProgressRepo.findOneAndUpdateByUserId(userId, {
+      $addToSet,
+      $set,
+    });
+
+    await this.invalidateUserCache(userId);
+    return completed;
+  }
+
+  async updateAchievement(matchData: MatchPlayerDataDocument): Promise<{
+    userAchieved: CompletedAchmDoc[];
+  }> {
     const userId = String(matchData.userId);
 
-    // Shared reads in parallel
     const [
-      getAllAchievements,
-      ,
       userLang,
       findMatch,
       DriftDualMode,
       EliminationMode,
       FreeToPlayMode,
-      allUserProgress,
+      progressResult,
     ] = await Promise.all([
-      this.achmtService.findAll(),
-      this.userService.findByIdFullDoc(userId, true),
       this.gameSettService.getUserLang(userId),
       this.matchHistoryService.findById(String(matchData.matchId), {
         gameMode: 1,
@@ -824,182 +665,65 @@ export class AchievementProgressService {
       this.findByUserId(userId),
     ]);
 
-    // Single progress fetch instead of one per achievement
-    const progressByAchmId = new Map(
-      allUserProgress.data.map((p) => [String(p.achievementId), p]),
-    );
+    if (!progressResult.data) {
+      await this.createUserAchievements(userId);
+    }
 
-    const achievementsByTask = (taskEn: string) =>
-      getAllAchievements.data.filter((a) => a.requiredTask.en === taskEn);
-
-    const buildCompleted = async (
-      ach: MongoEntity<Achievement>,
-    ): Promise<CompletedAchmDoc> => {
-      const getData = await this.gameDataService.getGameAndAssetData(
-        String(ach.rewardId),
-        userLang,
-      );
-
-      return {
-        achm_name: this.localService.translate(ach.name, userLang),
-        task: this.localService.translate(ach.requiredTask, userLang),
-        requireAmount: ach.requiredAmount,
-        assetName: getData.assetData.assetName,
-        assetId: getData.assetData.assetId,
-        assetType: getData.assetData.assetType,
-      };
-    };
-
-    // Absolute progress (win counts, win streak)
-    const applyAbsolute = async (
-      achms: MongoEntity<Achievement>[],
-      value: number,
-    ): Promise<CompletedAchmDoc[]> => {
-      const results = await Promise.all(
-        achms.map(async (achm) => {
-          const progress = progressByAchmId.get(String(achm._id));
-          if (!progress || progress.completedAt) return null;
-
-          const updated = await this.updateById(String(progress._id), {
-            progress: Math.min(value, achm.requiredAmount),
-            completedAt: value >= achm.requiredAmount ? new Date() : null,
-          });
-
-          return updated.completedAt ? buildCompleted(achm) : null;
-        }),
-      );
-
-      return results.filter(Boolean) as CompletedAchmDoc[];
-    };
-
-    // Incremental progress (stay top 2, snaps, coins, etc.)
-    const applyIncrement = async (
-      achms: MongoEntity<Achievement>[],
-      delta: number,
-    ): Promise<CompletedAchmDoc[]> => {
-      if (delta <= 0) return [];
-
-      const results = await Promise.all(
-        achms.map(async (achm) => {
-          const progress = progressByAchmId.get(String(achm._id));
-          if (!progress || progress.completedAt) return null;
-
-          const newVal = progress.progress + delta;
-
-          const updated = await this.updateById(String(progress._id), {
-            progress: Math.min(newVal, achm.requiredAmount),
-            completedAt: newVal >= achm.requiredAmount ? new Date() : null,
-          });
-
-          return updated.completedAt ? buildCompleted(achm) : null;
-        }),
-      );
-
-      return results.filter(Boolean) as CompletedAchmDoc[];
-    };
+    const progress =
+      progressResult.data ?? (await this.findByUserId(userId)).data;
 
     const modeId = String(findMatch.gameMode);
-    const tasks: Promise<CompletedAchmDoc[]>[] = [];
+    const updates: TaskProgressUpdate[] = [];
 
-    //<=========== Drift Duel Mode ===========>
-    if (modeId === String(DriftDualMode._id) && matchData.position === 1) {
-      tasks.push(
-        (async () => {
-          const matches = await this.matchPlDataService.findByUserAndModeId(
-            userId,
-            String(DriftDualMode._id),
-          );
+    // Drift Dual
+    if (modeId === String(DriftDualMode._id)) {
+      const won = matchData.position === 1;
+      if (won) {
+        const duel = await this.updateWinDuels();
+        if (duel) updates.push(duel);
+      }
 
-          //<========== Win Duels: 1/10/50/200/500 ==========>
-          const wins = matches.filter((m) => m.position === 1).length;
-
-          //<========== Win Row: 2/5/10/20/50 ==========>
-          let streak = 0;
-          for (const m of matches) {
-            if (m.position === 1) streak++;
-            else break;
-          }
-
-          const [duelDone, streakDone] = await Promise.all([
-            applyAbsolute(achievementsByTask('Win Duels'), wins),
-            applyAbsolute(achievementsByTask('Win in a Row'), streak),
-          ]);
-
-          return [...duelDone, ...streakDone];
-        })(),
-      );
+      const prevStreak =
+        progress?.tasks?.[AchievementTaskKey.WIN_IN_ROW]?.value ?? 0;
+      updates.push(await this.updateWinInRow(won, prevStreak));
     }
 
-    //<=========== Elimination Mode ===========>
+    // Elimination
     if (modeId === String(EliminationMode._id)) {
-      //<=========== Win Elimination 1/10/50/200/500 ===========>
       if (matchData.position === 1) {
-        tasks.push(
-          (async () => {
-            const matches = await this.matchPlDataService.findByUserAndModeId(
-              userId,
-              String(EliminationMode._id),
-            );
-
-            const wins = matches.filter((m) => m.position === 1).length;
-
-            return applyAbsolute(achievementsByTask('Win Elimination'), wins);
-          })(),
-        );
+        const elim = await this.updateWinElimination();
+        if (elim) updates.push(elim);
       }
-
-      //<=========== Stay Top 2 (full match) ===========>
       if (matchData.stayTop2) {
-        tasks.push(
-          applyIncrement(achievementsByTask('Stay Top 2 (full match)'), 1),
-        );
+        const top2 = await this.updateStayTop2();
+        if (top2) updates.push(top2);
       }
     }
 
-    //<=========== Free to Play Mode ===========>
+    // Free to Play
     if (modeId === String(FreeToPlayMode._id)) {
-      //<=========== Photo snaps ===========>
       if (matchData.photoSnaps) {
-        tasks.push(applyIncrement(achievementsByTask('Photo Snaps'), 1));
+        const snaps = await this.updatePhotoSnaps();
+        if (snaps) updates.push(snaps);
       }
-
-      //<=========== Micro challenges ===========>
       if (matchData.microChlWon > 0) {
-        tasks.push(
-          applyIncrement(
-            achievementsByTask('Win Micro Challenges'),
-            matchData.microChlWon,
-          ),
+        const micro = await this.updateWinMicroChallenges(
+          matchData.microChlWon,
         );
+        if (micro) updates.push(micro);
       }
-
-      //<=========== Drift Points ===========>
       if (matchData.driftScore > 0) {
-        tasks.push(
-          applyIncrement(
-            achievementsByTask('Drift Points'),
-            matchData.driftScore,
-          ),
-        );
+        const drift = await this.updateDriftPoints(matchData.driftScore);
+        if (drift) updates.push(drift);
       }
     }
 
-    //<=========== Credits Earned (Lifetime) ===========>
-    if (matchData.coins > 0) {
-      tasks.push(
-        applyIncrement(
-          achievementsByTask('Credits Earned (Lifetime)'),
-          matchData.coins,
-        ),
-      );
-    }
+    const userAchieved = await this.applyProgressUpdates(
+      userId,
+      updates,
+      userLang,
+    );
 
-    const userAchieved = (await Promise.all(tasks)).flat();
-
-    console.log('userAchieved: ', userAchieved);
-
-    return {
-      userAchieved,
-    };
+    return { userAchieved };
   }
 }

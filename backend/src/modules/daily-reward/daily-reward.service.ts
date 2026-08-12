@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   NotFoundException,
+  OnModuleInit,
 } from '@nestjs/common';
 import { DailyRewardRepository } from './repository/daily-reward.repository';
 import {
@@ -25,17 +26,26 @@ import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { UpdateDailyRewardDto } from './dto/create-dailyReward.dto';
 import { GameDataService } from '../gameData/gameData.service';
-import { LocalizedText } from '../localization/schema/localizedText.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
-export class DailyRewardService {
+export class DailyRewardService implements OnModuleInit {
   constructor(
     private readonly dailyRewardRepo: DailyRewardRepository,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
     private readonly gameDataService: GameDataService,
   ) {}
+
+  async onModuleInit() {
+    try {
+      await this.redisService.del(`dailyRewardData:currentCycle`);
+      await this.getActiveCycle(Language.ENGLISH);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
 
   // <====================== Daily rewards ======================>
   async findById(id: string, projection?: MongoProjection) {
@@ -153,9 +163,13 @@ export class DailyRewardService {
         throw new NotFoundException('Daily reward active cycle do not found!');
       }
 
+      if (new Date(findDoc.endDate).getTime() < TODAY.getTime()) {
+        throw new BadRequestException('Daily reward active cycle is expired!');
+      }
+
       let rewards: RewardDay[] = [];
 
-      for (let i = 0; i < findDoc.rewards.length; i += 6) {
+      for (let i = 0; i < findDoc.rewards.length; i += 7) {
         if (
           TODAY.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
           TODAY.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()

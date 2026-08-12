@@ -6,12 +6,15 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
+  FindByUserRoomType,
   MatchPlayerData,
   MatchPlayerDataDocument,
-  RoomType,
 } from '../schemas/match-players-data.schema';
 import { UpdateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
-import { MatchDataPayloadType } from '../types/match-player-data.types';
+import {
+  MatchDataPayloadType,
+  UserMatchHistoryDocs,
+} from '../types/match-player-data.types';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
@@ -48,70 +51,129 @@ export class MatchPlayerDataRepository {
     return findDoc;
   }
 
+  // async findByUserId(
+  //   user_id: string,
+  //   room_type: RoomType = RoomType.ONLINE_ROOM,
+  //   game_mode_id: string,
+  //   limit: number = 50,
+  //   page: number = 1,
+  //   all: boolean = false,
+  //   projection?: MongoProjection,
+  // ): Promise<{ total: number; data: MongoEntity<MatchPlayerData>[] }> {
+  //   if (all) {
+  //     const totalMatches = await this.matchPlayerDataModel.countDocuments({});
+
+  //     const query = this.matchPlayerDataModel.find({}).sort({ createdAt: -1 });
+
+  //     if (projection) {
+  //       query.select(projection);
+  //     }
+
+  //     const findDoc = await query.lean();
+
+  //     return {
+  //       total: totalMatches,
+  //       data: findDoc,
+  //     };
+  //   } else {
+  //     const skip = (page - 1) * limit;
+
+  //     const results = await this.matchPlayerDataModel.aggregate([
+  //       {
+  //         $lookup: {
+  //           from: 'match-history',
+  //           localField: 'matchId',
+  //           foreignField: '_id',
+  //           as: 'mt',
+  //         },
+  //       },
+  //       {
+  //         $unwind: '$mt',
+  //       },
+  //       {
+  //         $match: {
+  //           userId: new Types.ObjectId(user_id),
+  //           roomType: Number(room_type),
+  //           'mt.gameMode': new Types.ObjectId(game_mode_id),
+  //         },
+  //       },
+  //       {
+  //         $sort: {
+  //           createdAt: -1,
+  //         },
+  //       },
+  //       {
+  //         $skip: skip,
+  //       },
+  //       { $limit: limit },
+  //     ]);
+
+  //     // console.log('results: ', results);
+
+  //     return {
+  //       total: results.length,
+  //       data: results,
+  //     };
+  //   }
+  // }
+
   async findByUserId(
     user_id: string,
-    room_type: RoomType = RoomType.ONLINE_ROOM,
+    room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
     game_mode_id: string,
-    limit: number = 50,
-    page: number = 1,
-    all: boolean = false,
-    projection?: MongoProjection,
-  ): Promise<{ total: number; data: MongoEntity<MatchPlayerData>[] }> {
-    if (all) {
-      const totalMatches = await this.matchPlayerDataModel.countDocuments({});
-
-      const query = this.matchPlayerDataModel.find({}).sort({ createdAt: -1 });
-
-      if (projection) {
-        query.select(projection);
-      }
-
-      const findDoc = await query.lean();
-
-      return {
-        total: totalMatches,
-        data: findDoc,
-      };
-    } else {
-      const skip = (page - 1) * limit;
-
-      const results = await this.matchPlayerDataModel.aggregate([
-        {
-          $lookup: {
-            from: 'match-history',
-            localField: 'matchId',
-            foreignField: '_id',
-            as: 'mt',
+  ): Promise<UserMatchHistoryDocs[]> {
+    return await this.matchPlayerDataModel.aggregate([
+      {
+        $lookup: {
+          from: 'match-history',
+          localField: 'matchId',
+          foreignField: '_id',
+          as: 'mt',
+        },
+      },
+      {
+        $unwind: '$mt',
+      },
+      {
+        $match: {
+          userId: new Types.ObjectId(user_id),
+          roomType: Number(room_type),
+          'mt.gameMode': new Types.ObjectId(game_mode_id),
+        },
+      },
+      { $sort: { createdAt: -1 } },
+      { $limit: 50 },
+      {
+        $lookup: {
+          from: 'match-player-data',
+          let: { matchId: '$matchId' },
+          pipeline: [
+            {
+              $match: {
+                $expr: { $eq: ['$matchId', '$$matchId'] },
+              },
+            },
+            { $count: 'count' },
+          ],
+          as: 'playersInMatch',
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          id: { $toString: '$_id' },
+          position: '$position',
+          drift_score: '$driftScore',
+          xp: '$xp',
+          longest_drift_time: { $literal: 0 },
+          peak_drift_speed: { $literal: 0 },
+          total_players: {
+            $ifNull: [{ $arrayElemAt: ['$playersInMatch.count', 0] }, 0],
           },
+          createdAt: '$createdAt',
         },
-        {
-          $unwind: '$mt',
-        },
-        {
-          $match: {
-            userId: new Types.ObjectId(user_id),
-            roomType: Number(room_type),
-            'mt.gameMode': new Types.ObjectId(game_mode_id),
-          },
-        },
-        {
-          $sort: {
-            createdAt: -1,
-          },
-        },
-        {
-          $skip: skip,
-        },
-        { $limit: limit },
-      ]);
-
-      // console.log('results: ', results);
-
-      return {
-        total: results.length,
-        data: results,
-      };
-    }
+      },
+    ]);
   }
 
   async findByUserIdAll(
@@ -340,5 +402,37 @@ export class MatchPlayerDataRepository {
     return this.matchPlayerDataModel.countDocuments({
       userId: new Types.ObjectId(userId),
     });
+  }
+
+  async findUserMatchStats(
+    userId: string,
+    gameMode: string,
+  ): Promise<MongoEntity<MatchPlayerData>[]> {
+    return this.matchPlayerDataModel.aggregate([
+      {
+        $match: {
+          userId: new Types.ObjectId(userId),
+        },
+      },
+      {
+        $lookup: {
+          from: 'match-history',
+          localField: 'matchId',
+          foreignField: '_id',
+          as: 'mt',
+        },
+      },
+      {
+        $unwind: '$mt',
+      },
+      { $match: { 'mt.gameMode': new Types.ObjectId(gameMode) } },
+      {
+        $project: {
+          _id: 1,
+          matchId: '$mt._id',
+          position: 1,
+        },
+      },
+    ]);
   }
 }

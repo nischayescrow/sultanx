@@ -1,21 +1,71 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import {
+  ACHIEVEMENT_TASK_KEYS,
+  AchievementTaskKey,
+} from '@/modules/achievement/types/achievement.type';
+// SchemaTypes used for unlockedAt Mixed + userId ObjectId
+
+@Schema({ _id: false })
+export class AchievementTaskProgress {
+  @Prop({ type: Number, default: 0, min: 0 })
+  value: number;
+
+  @Prop({ type: [Number], default: [] })
+  unlockedTiers: number[];
+
+  /** Keys are tier numbers as strings ("1"…"5"). */
+  @Prop({ type: SchemaTypes.Mixed, default: {} })
+  unlockedAt: Record<string, Date>;
+}
+
+export const AchievementTaskProgressSchema = SchemaFactory.createForClass(
+  AchievementTaskProgress,
+);
+
+function emptyTaskProgress(): AchievementTaskProgress {
+  return {
+    value: 0,
+    unlockedTiers: [],
+    unlockedAt: {},
+  };
+}
+
+export function createEmptyAchievementTasks(): Record<
+  AchievementTaskKey,
+  AchievementTaskProgress
+> {
+  return ACHIEVEMENT_TASK_KEYS.reduce(
+    (acc, key) => {
+      acc[key] = emptyTaskProgress();
+      return acc;
+    },
+    {} as Record<AchievementTaskKey, AchievementTaskProgress>,
+  );
+}
 
 @Schema({
   collection: 'achievement-progress',
+  timestamps: true,
 })
 export class AchievementProgress {
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
+  @Prop({
+    type: SchemaTypes.ObjectId,
+    ref: 'User',
+    required: true,
+    unique: true,
+    index: true,
+  })
   userId: Types.ObjectId;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'Achievement', required: true })
-  achievementId: Types.ObjectId;
+  @Prop({
+    type: SchemaTypes.Mixed,
+    default: () => createEmptyAchievementTasks(),
+  })
+  tasks: Record<AchievementTaskKey, AchievementTaskProgress>;
 
-  @Prop({ type: Number, default: 0 })
-  progress: number;
-
-  @Prop({ type: Date, default: null })
-  completedAt: Date | null;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export type AchmtProgressDoc = HydratedDocument<AchievementProgress>;
