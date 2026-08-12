@@ -51,7 +51,7 @@ export class StoreRepository {
           _id: 0,
           id: '$_id',
           rarity: '$assetData.rarity',
-          assetType: '$assetData.assetType',
+          // assetType: '$assetData.assetType',
           assetId: '$assetData.assetId',
           assetName: `$assetData.assetName.${lang}`,
           description: `$assetData.description.${lang}`,
