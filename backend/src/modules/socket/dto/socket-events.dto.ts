@@ -1,12 +1,17 @@
-import { IsMongoId, IsNotEmpty, IsNumberString } from 'class-validator';
+import {
+  IsMongoId,
+  IsNotEmpty,
+  IsNumberString,
+  IsString,
+} from 'class-validator';
 
 export class FriendRequestSendDto {
   @IsNotEmpty()
-  @IsMongoId()
+  @IsString()
   sender_id: string;
 
   @IsNotEmpty()
-  @IsMongoId()
+  @IsString()
   receiver_id: string;
 }
 

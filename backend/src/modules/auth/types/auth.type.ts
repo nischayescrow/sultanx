@@ -48,10 +48,10 @@ export interface NewSessionResType {
 
 export interface GoogleUserData {
   sub: string;
-  email: string;
-  picture: string;
-  name: string;
-  given_name: string;
+  email?: string;
+  picture?: string;
+  name?: string;
+  given_name?: string;
   family_name?: string;
 }
 

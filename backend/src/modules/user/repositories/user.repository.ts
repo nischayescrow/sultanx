@@ -39,6 +39,11 @@ export class UserRepository {
     return doc !== null;
   }
 
+  async existsByPlayerId(playerId: string): Promise<boolean> {
+    const doc = await this.userModel.exists({ playerId });
+    return doc !== null;
+  }
+
   async findById(
     id: string,
     all: boolean = false,
@@ -57,6 +62,25 @@ export class UserRepository {
         };
 
     const query = this.userModel.findOne(findQuery);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      return null;
+    }
+
+    return findDoc;
+  }
+
+  async findUserByPlayerId(
+    playerId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    const query = this.userModel.findOne({ playerId });
 
     if (projection) {
       query.select(projection);

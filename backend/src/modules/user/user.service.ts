@@ -21,7 +21,7 @@ import {
   UserWithEqpInvDocType,
 } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
-import { isObjectIdOrHexString } from 'mongoose';
+import { isObjectIdOrHexString, isValidObjectId } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import {
@@ -53,6 +53,7 @@ import { AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
 import { SocketService } from '../socket/socket.service';
 import { AuthService } from '../auth/auth.service';
+import { randomInt } from 'node:crypto';
 
 @Injectable()
 export class UserService {
@@ -253,7 +254,7 @@ export class UserService {
         (findUser.levelTarget - currLevel.requiredXp);
 
       data = {
-        id: String(findUser._id),
+        id: findUser.playerId,
         first_name: findUser.firstName,
         last_name: findUser.lastName,
         picture: findUser.picture,
@@ -283,6 +284,18 @@ export class UserService {
       }
 
       return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findUserByPlayerId(
+    playerId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    try {
+      return this.userRepo.findUserByPlayerId(playerId, projection);
     } catch (error) {
       console.log(error);
       throw error;
@@ -332,7 +345,10 @@ export class UserService {
         Boolean(ref),
       );
 
-      const catalog = await this.assetDataService.fetchAssets(catalogRefs, lang);
+      const catalog = await this.assetDataService.fetchAssets(
+        catalogRefs,
+        lang,
+      );
 
       const assetName = (assetType: AssetType, assetId: number) =>
         catalog.get(assetRefKey(assetType, assetId))?.assetName ?? '';
@@ -348,7 +364,7 @@ export class UserService {
       };
 
       return {
-        id: String(findUser._id),
+        id: findUser.playerId,
         first_name: findUser.firstName,
         last_name: findUser.lastName,
         equipped_avatarFrame: userInventory?.eqpAvatarFrame ?? 0,
@@ -421,7 +437,7 @@ export class UserService {
 
       return [
         {
-          id: userId,
+          id: user.playerId,
           first_name: user.firstName,
           last_name: user.lastName,
           equipped_avatarFrame: inventory?.eqpAvatarFrame ?? 0,
@@ -526,9 +542,45 @@ export class UserService {
     }
   }
 
+  async existsByPlayerId(playerId: string): Promise<boolean> {
+    try {
+      return await this.userRepo.existsByFirstName(playerId);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
-      const created = await this.userRepo.create(createUserDto);
+      let created: UserDocument | null = null;
+
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const playerId = randomInt(0, 10_000_000_000)
+          .toString()
+          .padStart(10, '0');
+
+        try {
+          created = await this.userRepo.create({
+            ...createUserDto,
+            playerId,
+          });
+
+          break;
+        } catch (error: any) {
+          if (error?.code === 11000 && error?.keyPattern?.playerId) {
+            continue;
+          }
+
+          throw error;
+        }
+      }
+
+      if (created === null) {
+        throw new Error('Unable to generate unique player ID');
+      }
+
+      // const created = await this.userRepo.create(createUserDto);
 
       await Promise.all([
         // create user default Game settings
@@ -613,7 +665,7 @@ export class UserService {
         (updated.levelTarget - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: String(updated._id),
+        id: updated.playerId,
         first_name: updated.firstName,
         last_name: updated.lastName,
         picture: updated.picture,

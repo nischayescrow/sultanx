@@ -26,6 +26,7 @@ import {
   UserWithEqpInvDocType,
 } from '../user/types/user.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { User } from '../user/schemas/user.schema';
 
 @Injectable()
 export class FriendReqService {
@@ -392,15 +393,27 @@ export class FriendReqService {
     }
   }
 
-  async removeFriend(user_id: string, friend_id: string) {
+  async removeFriend(user_id: string, friend_playerId: string) {
     try {
+      const findFriend = await this.userService.findUserByPlayerId(
+        friend_playerId,
+        { _id: 1 },
+      );
+
+      if (!findFriend) {
+        throw new NotFoundException('Friend do not found!');
+      }
+
       const finRelationdDoc = await this.friendReqRepo.checkUsersRelation(
         user_id,
-        friend_id,
+        String(findFriend._id),
       );
 
       if (!finRelationdDoc) {
-        console.log('Friend do not found!', { user_id, friend_id });
+        console.log('Friend do not found!', {
+          user_id,
+          friend: findFriend._id,
+        });
         throw new NotFoundException('Friend do not found!');
       }
 
@@ -424,8 +437,11 @@ export class FriendReqService {
 
       // Emitted after invalidation so a client refetch cannot read stale friends
       await Promise.all([
-        this.socketService.emitUnfriend(friend_id),
-        this.socketService.emitFriendshipRemoved(user_id, friend_id),
+        this.socketService.emitUnfriend(String(findFriend._id)),
+        this.socketService.emitFriendshipRemoved(
+          user_id,
+          String(findFriend._id),
+        ),
       ]);
 
       return {
@@ -476,12 +492,13 @@ export class FriendReqService {
       }
 
       //validate sender and receiver ids & get their data
-      let receiver: FindByIdFullUserType = {} as FindByIdFullUserType;
+      let receiver: MongoEntity<User> | null = null;
+      const received_playerId: string = payload.receiver_id;
 
       try {
-        receiver = await this.userService.findByIdFullDoc(
-          payload.receiver_id,
-          false,
+        receiver = await this.userService.findUserByPlayerId(
+          received_playerId,
+          { _id: 1 },
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
@@ -491,6 +508,14 @@ export class FriendReqService {
           });
           return;
         }
+      }
+
+      if (!receiver) {
+        client.emit('message', {
+          status: 400,
+          message: 'Receiver do not found!',
+        });
+        return;
       }
 
       //get receiver language
@@ -567,7 +592,7 @@ export class FriendReqService {
             request: {
               id: friendRequest.id,
               sender: {
-                id: String(sender._id),
+                id: String(sender.playerId),
                 first_name: sender.firstName,
                 last_name: sender.lastName,
                 equipped_avatarFrame: senderInventory.eqpAvatarFrame ?? 0,
@@ -708,8 +733,8 @@ export class FriendReqService {
           });
       }
 
-    // if friend is in recent player then remove him
-     const [_, fetchRecentPlayer] = await Promise.all([
+      // if friend is in recent player then remove him
+      const [_, fetchRecentPlayer] = await Promise.all([
         this.socketService.emitFriendshipAccepted(
           String(sender._id),
           String(receiver._id),
@@ -717,9 +742,9 @@ export class FriendReqService {
         this.recentPlayerService.findByRecentPlayerId(
           String(sender._id),
           String(receiver._id),
-        )
-      ])
-    
+        ),
+      ]);
+
       if (fetchRecentPlayer) {
         await this.recentPlayerService.deleteById(
           String(fetchRecentPlayer._id),

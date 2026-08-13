@@ -27,37 +27,6 @@ import { Public } from '@/common/decorators/public.decorator';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
-  // @Post('signup/email')
-  // @HttpCode(HttpStatus.CREATED)
-  // async signupWithEmail(@Body() emailSignupDto: EmailSignupDto) {
-  //   return this.authService.singupWithEmail(emailSignupDto);
-  // }
-
-  // @Get('login/google')
-  // @HttpCode(HttpStatus.OK)
-  // async loginWithGoogle(@Req() req: FastifyRequest) {
-  //   const authorization = req.headers.authorization;
-  //   const authCode = authorization?.split(' ')[1];
-
-  //   console.log('GoogleauthCode: ', authCode);
-
-  //   if (
-  //     !authorization ||
-  //     authorization?.split(' ')[0] !== 'Bearer' ||
-  //     !authCode
-  //   ) {
-  //     throw new UnauthorizedException();
-  //   }
-
-  //   const loginRes = await this.authService.loginWithGoogle(authCode);
-
-  //   if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
-  //     throw new InternalServerErrorException('Failed to login!');
-  //   }
-
-  //   return loginRes;
-  // }
-
   @Public()
   @Post('login/google')
   @HttpCode(HttpStatus.OK)
@@ -72,20 +41,6 @@ export class AuthController {
 
     return loginRes;
   }
-
-  // @Post('login/email')
-  // @HttpCode(HttpStatus.OK)
-  // async loginWithEmail(@Body() emailLoginDto: EmailLoginDto) {
-  //   const loginRes = await this.authService.loginWithEmail(emailLoginDto);
-
-  //   // console.log('loginRes: ', loginRes);
-
-  //   if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
-  //     throw new InternalServerErrorException('Failed to login!');
-  //   }
-
-  //   return loginRes;
-  // }
 
   @Public()
   @Post('login/facebook')

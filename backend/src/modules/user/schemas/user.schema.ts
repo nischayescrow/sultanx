@@ -39,6 +39,9 @@ export class User {
   @Prop({ type: String, trim: true, default: null })
   fcmToken: string;
 
+  @Prop({ type: String, trim: true, required: true, unique: true, index: true })
+  playerId: string;
+
   /** Present only for admin users created via the admin website. */
   @Prop({
     type: Number,

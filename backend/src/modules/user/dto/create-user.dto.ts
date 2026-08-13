@@ -1,4 +1,11 @@
-import { IsEnum, IsNumber, IsOptional, IsString, Max } from 'class-validator';
+import {
+  IsEnum,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+} from 'class-validator';
 import {
   DevicePlatform,
   PlayerRankNo,
@@ -12,6 +19,10 @@ export class CreateUserDto {
   @IsOptional()
   @IsString()
   fcmToken?: string;
+
+  @IsOptional()
+  @IsString()
+  playerId?: string;
 
   @IsOptional()
   @IsEnum(UserRole)
@@ -83,7 +94,4 @@ export class CreateUserDto {
   battlePassXp?: number;
 }
 
-/** Role cannot be changed via user update APIs. */
-export class UpdateUserDto extends PartialType(
-  OmitType(CreateUserDto, ['role'] as const),
-) {}
+export class UpdateUserDto extends PartialType(CreateUserDto) {}

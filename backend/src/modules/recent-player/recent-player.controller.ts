@@ -1,23 +1,12 @@
 import {
   Controller,
   Get,
-  Post,
-  Body,
-  Patch,
-  Param,
-  Delete,
   HttpCode,
   HttpStatus,
-  NotFoundException,
   Req,
   UnauthorizedException,
-  Query,
 } from '@nestjs/common';
 import { RecentPlayerService } from './recent-player.service';
-import {
-  CreateRecentPlayerDto,
-  UpdateRecentPlayerDto,
-} from './dto/create-recent-player.dto';
 import type { FastifyRequest } from 'fastify';
 
 @Controller('recent-player')
