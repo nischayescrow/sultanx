@@ -19,7 +19,7 @@ export enum FindByUserGameMode {
   FREE_TO_PLAY = 2,
 }
 
-export const UserStateGameModes = ['DriftDual', 'Eliminate'] as const;
+export const UserStateGameModes = ['Eliminate', 'DriftDual'] as const;
 
 export enum UserStateGameMode {
   ELIMINATE = 0,

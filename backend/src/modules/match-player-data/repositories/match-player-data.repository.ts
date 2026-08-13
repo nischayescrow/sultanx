@@ -9,6 +9,7 @@ import {
   FindByUserRoomType,
   MatchPlayerData,
   MatchPlayerDataDocument,
+  RoomType,
 } from '../schemas/match-players-data.schema';
 import { UpdateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
 import {
@@ -137,7 +138,9 @@ export class MatchPlayerDataRepository {
       {
         $match: {
           userId: new Types.ObjectId(user_id),
-          roomType: Number(room_type),
+          ...(room_type === FindByUserRoomType.ONLINE
+            ? { roomType: RoomType.ONLINE_ROOM }
+            : { roomType: { $ne: RoomType.ONLINE_ROOM } }),
           'mt.gameMode': new Types.ObjectId(game_mode_id),
         },
       },
