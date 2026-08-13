@@ -326,12 +326,10 @@ export class GameSettingService {
           try {
             await this.create(String(usr._id), DefaultGameSetting);
           } catch (error) {
-            if (
-              !(
-                error instanceof BadRequestException ||
-                error instanceof NotFoundException
-              )
-            ) {
+            if (!(
+              error instanceof BadRequestException ||
+              error instanceof NotFoundException
+            )) {
               throw error;
             }
           }

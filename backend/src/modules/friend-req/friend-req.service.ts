@@ -708,8 +708,8 @@ export class FriendReqService {
           });
       }
 
-    // if friend is in recent player then remove him
-     const [_, fetchRecentPlayer] = await Promise.all([
+      // if friend is in recent player then remove him
+      const [_, fetchRecentPlayer] = await Promise.all([
         this.socketService.emitFriendshipAccepted(
           String(sender._id),
           String(receiver._id),
@@ -717,9 +717,9 @@ export class FriendReqService {
         this.recentPlayerService.findByRecentPlayerId(
           String(sender._id),
           String(receiver._id),
-        )
-      ])
-    
+        ),
+      ]);
+
       if (fetchRecentPlayer) {
         await this.recentPlayerService.deleteById(
           String(fetchRecentPlayer._id),

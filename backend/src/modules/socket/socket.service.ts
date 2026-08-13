@@ -620,10 +620,7 @@ export class SocketService {
       }
 
       const findMaintainanceStatus =
-        await this.clientConfigService.findByVersion(
-          version,
-          client.data.user,
-        );
+        await this.clientConfigService.findByVersion(version, client.data.user);
 
       if (client)
         client.emit('undermaintainance:status', {
