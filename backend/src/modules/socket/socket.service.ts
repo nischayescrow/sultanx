@@ -312,7 +312,15 @@ export class SocketService {
   ): Promise<void> {
     if (!this.socketGateway.server) return;
 
-    const friendIds = await this.friendReqService.getAllFriendIds(userId);
+    const [friendIds, findUser] = await Promise.all([
+      this.friendReqService.getAllFriendIds(userId),
+      this.userService.findByIdFullDoc(userId, false, undefined, {
+        playerId: 1,
+      }),
+    ]);
+
+    if (!findUser) return;
+
     const onlineFriendIds =
       await this.redisService.getConnectedUserIds(friendIds);
 
@@ -335,7 +343,7 @@ export class SocketService {
                 .emit('friend:presence:changed', {
                   version,
                   online: false,
-                  friend: { id: userId },
+                  friend: { id: findUser.playerId },
                 });
             }),
           );
@@ -529,13 +537,21 @@ export class SocketService {
    */
   async emitFriendshipRemoved(userId: string, friendId: string): Promise<void> {
     try {
-      const connected = new Set(
-        await this.redisService.getConnectedUserIds([userId, friendId]),
-      );
+      const [connectedUsers, userPlayerId, friendPlayerId] = await Promise.all([
+        this.redisService.getConnectedUserIds([userId, friendId]),
+        this.userService.getPlayerIdByUserId(userId),
+        this.userService.getPlayerIdByUserId(friendId),
+      ]);
+
+      if (!userPlayerId || !friendPlayerId) {
+        return;
+      }
+
+      const connected = new Set(connectedUsers);
 
       await Promise.all([
-        this.emitRemovedFriendTo(userId, friendId, connected),
-        this.emitRemovedFriendTo(friendId, userId, connected),
+        this.emitRemovedFriendTo(userId, friendPlayerId, connected),
+        this.emitRemovedFriendTo(friendId, userPlayerId, connected),
       ]);
     } catch (error) {
       console.log('Failed to emit removed friend presence', error);
@@ -544,7 +560,7 @@ export class SocketService {
 
   private async emitRemovedFriendTo(
     recipientId: string,
-    removedFriendId: string,
+    removedFriendPlayerId: string,
     connected: Set<string>,
   ): Promise<void> {
     if (!this.socketGateway.server) return;
@@ -560,7 +576,7 @@ export class SocketService {
       .emit('friend:presence:changed', {
         version,
         online: false,
-        friend: { id: removedFriendId },
+        friend: { id: removedFriendPlayerId },
         totalFriends: friendIds.length,
       });
   }
@@ -620,10 +636,7 @@ export class SocketService {
       }
 
       const findMaintainanceStatus =
-        await this.clientConfigService.findByVersion(
-          version,
-          client.data.user,
-        );
+        await this.clientConfigService.findByVersion(version, client.data.user);
 
       if (client)
         client.emit('undermaintainance:status', {

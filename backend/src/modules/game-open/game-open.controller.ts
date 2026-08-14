@@ -1,13 +1,27 @@
-import { Controller, Post, Body, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  HttpCode,
+  HttpStatus,
+  Req,
+} from '@nestjs/common';
 import { GameOpenService } from './game-open.service';
 import { CreateGameOpenLogDto } from './dto/create-game-open.dto';
+import type { FastifyRequest } from 'fastify';
 
 @Controller('game-open')
 export class GameOpenController {
   constructor(private readonly gameOpenService: GameOpenService) {}
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createGameOpenLogDto: CreateGameOpenLogDto) {
-    return this.gameOpenService.create(createGameOpenLogDto);
+  create(
+    @Body() createGameOpenLogDto: CreateGameOpenLogDto,
+    @Req() req: FastifyRequest,
+  ) {
+    return this.gameOpenService.create({
+      ...createGameOpenLogDto,
+      user_id: req.user,
+    });
   }
 }

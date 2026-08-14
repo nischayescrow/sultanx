@@ -240,7 +240,15 @@ export class LeaderboardService {
             try {
               findUser = await this.userService.findByIdFullDoc(
                 String(doc.userId),
-                true,
+                false,
+                undefined,
+                {
+                  playerId: 1,
+                  firstName: 1,
+                  lastName: 1,
+                  picture: 1,
+                  avatarId: 1,
+                },
               );
             } catch {
               return null;
@@ -253,7 +261,7 @@ export class LeaderboardService {
             const response: Partial<LeaderBaordResDoc> = {
               id: String(doc._id),
               rank: (page - 1) * limit + inx + 1,
-              user_id: String(doc.userId),
+              user_id: findUser.playerId,
               first_name: findUser.firstName,
               last_name: findUser.lastName,
               picture: findUser.picture,

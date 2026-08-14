@@ -197,12 +197,25 @@ export class MatchPlayerDataService {
     userId: string,
     room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
     game_mode: FindByUserGameMode = FindByUserGameMode.DRIFT_DUAL,
+    playerId?: string,
   ): Promise<{ data: FindByUserMatchPlyDataResDoc[] }> {
     try {
       const findGameMode = await this.gameModeService.findByIdentity(
         MatchDataHistoryGameMode[game_mode],
         true,
       );
+
+      if (playerId) {
+        const findUser = await this.userService.existsByPlayerId(playerId);
+
+        if (!findUser) {
+          throw new NotFoundException('User not found');
+        }
+
+        userId = String(findUser._id);
+      }
+
+      console.log('playerId: ', userId);
 
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         userId,
@@ -570,6 +583,7 @@ export class MatchPlayerDataService {
     userId: string,
     gameMode: UserStateGameMode = UserStateGameMode.DRIFT_DUAL,
     season: UserStateSeasons = UserStateSeasons.ALL,
+    playerId?: string,
   ): Promise<UserMatchStatsResponse> {
     try {
       let response: UserMatchStatsResponse = {
@@ -584,6 +598,16 @@ export class MatchPlayerDataService {
         UserStateGameModes[gameMode] as string,
         true,
       );
+
+      if (playerId) {
+        const findUser = await this.userService.existsByPlayerId(playerId);
+
+        if (!findUser) {
+          throw new NotFoundException('User not found');
+        }
+
+        userId = String(findUser._id);
+      }
 
       const findMatchStats = await this.matchPlayerDataRepo.findUserMatchStats(
         userId,

@@ -57,10 +57,4 @@ export class MatchHistoryController {
   ) {
     return this.matchHistoryService.updateById(id, updateMatchHistoryDto);
   }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
-    return this.matchHistoryService.deleteById(id);
-  }
 }

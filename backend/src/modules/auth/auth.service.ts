@@ -109,73 +109,6 @@ export class AuthService {
     return `${prefix}#${nanoIdAlnum()}`;
   }
 
-  // auth helper functions
-  // Old implementation using raw axios calls
-  // async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
-  //   console.log('authCode: ', authCode);
-
-  //   const googleAccessTokenPayload = {
-  //     code: authCode,
-  //     client_id: process.env.GOOGLE_CLIENT_ID!,
-  //     client_secret: process.env.GOOGLE_CLIENT_SECRET!,
-  //     grant_type: 'authorization_code',
-  //   };
-
-  //   try {
-  //     // Exchange Auth-code with Access_token
-  //     const googleAccessTokenRes = await axios.post(
-  //       'https://oauth2.googleapis.com/token',
-  //       googleAccessTokenPayload,
-  //       {
-  //         headers: {
-  //           'Content-Type': 'application/x-www-form-urlencoded',
-  //         },
-  //       },
-  //     );
-
-  //     // console.log('googleAccessTokenRes: ', googleAccessTokenRes.data);
-
-  //     if (
-  //       !googleAccessTokenRes.data ||
-  //       !googleAccessTokenRes.data.access_token
-  //     ) {
-  //       throw new InternalServerErrorException('Failed to login with google!');
-  //     }
-
-  //     // Get Userinfo from google
-  //     const UserInfoRes = await axios.get(
-  //       'https://www.googleapis.com/oauth2/v3/userinfo',
-  //       {
-  //         headers: {
-  //           Authorization: `Bearer ${googleAccessTokenRes.data.access_token}`,
-  //         },
-  //       },
-  //     );
-
-  //     console.log('UserInfoRes: ', UserInfoRes.data);
-
-  //     const playGamesRes = await axios.get(
-  //       'https://games.googleapis.com/games/v1/players/me',
-  //       {
-  //         headers: {
-  //           Authorization: `Bearer ${googleAccessTokenRes.data.access_token}`,
-  //         },
-  //       },
-  //     );
-
-  //     console.log('playGamesRes: ', playGamesRes.data);
-
-  //     if (!UserInfoRes.data || !UserInfoRes.data.email) {
-  //       throw new InternalServerErrorException('Failed to login with google!');
-  //     }
-
-  //     return UserInfoRes.data;
-  //   } catch (error: any) {
-  //     console.log(error);
-  //     throw error;
-  //   }
-  // }
-
   // New implementation using google-auth-library
   async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
     console.log('authCode: ', authCode);
@@ -213,19 +146,19 @@ export class AuthService {
       }
 
       // Google Play Games player profile (requires games_lite scope in the auth code)
-      const playGamesRes = await client.request({
+      const playGamesRes = await client.request<{ playerId: string }>({
         url: 'https://games.googleapis.com/games/v1/players/me',
       });
 
       console.log('playGamesRes: ', playGamesRes.data);
 
       return {
-        sub: payload.sub,
-        email: payload.email,
-        picture: payload.picture ?? '',
-        name: payload.name ?? '',
-        given_name: payload.given_name ?? '',
-        family_name: payload.family_name,
+        sub: playGamesRes.data?.playerId ?? payload.sub,
+        // email: payload.email,
+        // picture: payload.picture ?? '',
+        // name: payload.name ?? '',
+        // given_name: payload.given_name ?? '',
+        // family_name: payload.family_name,
       };
     } catch (error: any) {
       console.log(error);
@@ -505,9 +438,6 @@ export class AuthService {
         // Create new user and get player rank
         newUser = await this.userService.create({
           firstName: await this.generateUniqueUserName(AuthType.GOOGLE),
-          // firstName: userData.given_name,
-          // lastName: userData.family_name ?? undefined,
-          // picture: userData.picture,
           primaryPlatform: googleLoginDto.primaryPlatform,
         });
 
@@ -516,13 +446,6 @@ export class AuthService {
             userId: String(newUser._id),
             authType: AuthType.GOOGLE,
             authId: userData.sub,
-            // metaData: {
-            //   email: userData.email ?? null,
-            //   picture: userData.picture ?? null,
-            //   firstName: userData.given_name,
-            //   lastName: userData.family_name ?? undefined,
-            //   name: userData.name,
-            // },
           }),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
@@ -565,7 +488,7 @@ export class AuthService {
         ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: findUser ? String(findUser._id) : newUser.id,
+        id: findUser ? String(findUser.playerId) : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
@@ -627,10 +550,6 @@ export class AuthService {
         // on the first sign-in only.
         newUser = await this.userService.create({
           firstName: await this.generateUniqueUserName(AuthType.APPLE),
-          // firstName:
-          //   appleLoginDto.first_name ??
-          //   `Player_${Math.floor(Math.random() * 10000)}`,
-          // lastName: appleLoginDto.last_name ?? undefined,
           primaryPlatform: appleLoginDto.primaryPlatform,
         });
 
@@ -639,13 +558,6 @@ export class AuthService {
             userId: String(newUser._id),
             authType: AuthType.APPLE,
             authId: userData.sub,
-            // metaData: {
-            //   email: userData.email ?? null,
-            //   firstName: appleLoginDto.first_name ?? null,
-            //   lastName: appleLoginDto.last_name ?? null,
-            //   emailVerified: userData.email_verified ?? false,
-            //   isPrivateEmail: userData.is_private_email ?? false,
-            // },
           }),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
@@ -688,7 +600,7 @@ export class AuthService {
         ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: findUser ? String(findUser._id) : newUser.id,
+        id: findUser ? String(findUser.playerId) : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
@@ -822,7 +734,7 @@ export class AuthService {
 
       const tokenData = debugRes.data?.data;
 
-      console.log('facebook debug_token data: ', tokenData);
+      // console.log('facebook debug_token data: ', tokenData);
 
       // Ensure token is valid and was issued for OUR app (not another fb app)
       if (
@@ -905,9 +817,6 @@ export class AuthService {
       if (!findUserAuthProvider) {
         newUser = await this.userService.create({
           firstName: await this.generateUniqueUserName(AuthType.FACEBOOK),
-          // firstName: userFbProfile.first_name,
-          // lastName: userFbProfile.last_name,
-          // picture: userFbProfile.picture?.data?.url ?? null,
           primaryPlatform: facebookLoginDto.primaryPlatform,
         });
 
@@ -916,13 +825,6 @@ export class AuthService {
             userId: String(newUser._id),
             authType: AuthType.FACEBOOK,
             authId: userFbProfile.id,
-            // metaData: {
-            //   email: userFbProfile.email ?? null,
-            //   picture: userFbProfile.picture?.data?.url ?? null,
-            //   firstName: userFbProfile.first_name,
-            //   lastName: userFbProfile.last_name,
-            //   name: userFbProfile.name,
-            // },
           }),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
@@ -961,7 +863,7 @@ export class AuthService {
         ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: findUser ? String(findUser._id) : newUser.id,
+        id: findUser ? String(findUser.playerId) : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
@@ -1101,7 +1003,7 @@ export class AuthService {
         (findUser.levelTarget - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: String(findUser._id),
+        id: findUser.playerId,
         first_name: findUser.firstName,
         last_name: findUser.lastName,
         picture: findUser.picture,
@@ -1194,7 +1096,7 @@ export class AuthService {
         ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: findUser ? String(findUser._id) : newUser.id,
+        id: findUser ? findUser.playerId : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
@@ -1274,13 +1176,6 @@ export class AuthService {
 
         const userData = await this.getUserDataGoogle(auth_code);
         authId = userData.sub;
-        // metaData = {
-        //   email: userData.email ?? null,
-        //   picture: userData.picture ?? null,
-        //   firstName: userData.given_name,
-        //   lastName: userData.family_name ?? undefined,
-        //   name: userData.name,
-        // };
       } else if (authType === AuthType.FACEBOOK) {
         if (!access_token) {
           throw new BadRequestException('Facebook token is required');
@@ -1288,13 +1183,6 @@ export class AuthService {
 
         const userFbProfile = await this.getFacebookProfile(access_token);
         authId = userFbProfile.id;
-        // metaData = {
-        //   email: userFbProfile.email ?? null,
-        //   picture: userFbProfile.picture?.data?.url ?? null,
-        //   firstName: userFbProfile.first_name,
-        //   lastName: userFbProfile.last_name,
-        //   name: userFbProfile.name,
-        // };
       } else if (authType === AuthType.APPLE) {
         if (!access_token) {
           throw new BadRequestException('Apple token is required');
@@ -1324,7 +1212,6 @@ export class AuthService {
         userId,
         authType,
         authId,
-        // metaData,
       });
 
       //disable guest auth provider if it is active

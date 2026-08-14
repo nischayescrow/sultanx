@@ -14,19 +14,15 @@ import {
 import { UserService } from './user.service';
 import type { FastifyRequest } from 'fastify';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
-import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('user')
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
-  @Get('find/:id')
+  @Get('find')
   @HttpCode(HttpStatus.OK)
-  async findById(
-    @Param('id', ParseMongoIdPipe) id: string,
-    @Query('all') all: boolean,
-  ) {
-    const findUser = await this.userService.findById(id, all);
+  async findById(@Req() req: FastifyRequest) {
+    const findUser = await this.userService.findById(req.user);
 
     if (!findUser || !findUser.data) {
       throw new NotFoundException('User do not found!');
@@ -46,19 +42,13 @@ export class UserController {
     return this.userService.search(req.user, text, limit, page);
   }
 
-  // @Post('create')
-  // @HttpCode(HttpStatus.CREATED)
-  // create(@Body() createUserDto: CreateUserDto) {
-  //   return this.userService.create(createUserDto);
-  // }
-
-  @Patch('update/:id')
+  @Patch('update')
   @HttpCode(HttpStatus.OK)
   updateUserProfile(
-    @Param('id', ParseMongoIdPipe) id: string,
+    @Req() req: FastifyRequest,
     @Body() updateUserDto: UpdateUserByClientDto,
   ) {
-    return this.userService.updateUserProfile(id, updateUserDto);
+    return this.userService.updateUserProfile(req.user, updateUserDto);
   }
 
   @Delete('delete/me')
@@ -66,10 +56,4 @@ export class UserController {
   deleteById(@Req() req: FastifyRequest) {
     return this.userService.deleteById(req.user);
   }
-
-  // @Delete('seed/delete/:id')
-  // @HttpCode(HttpStatus.OK)
-  // deleteOneById(@Param('id') id: string) {
-  //   return this.userService.deleteUserAllData(id);
-  // }
 }

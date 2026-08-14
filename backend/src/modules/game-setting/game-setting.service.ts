@@ -113,7 +113,6 @@ export class GameSettingService {
           return {
             data: {
               id: String(cached._id),
-              user_id: cached.userId,
               gameplay: cached.gameplay,
               controls: cached.controls,
               graphics: cached.graphics,
@@ -141,7 +140,6 @@ export class GameSettingService {
 
       let data: Partial<GameSettDocType> = {
         id: String(findSetting._id),
-        user_id: findSetting.userId,
         gameplay: findSetting.gameplay,
         controls: findSetting.controls,
         graphics: findSetting.graphics,
@@ -326,12 +324,10 @@ export class GameSettingService {
           try {
             await this.create(String(usr._id), DefaultGameSetting);
           } catch (error) {
-            if (
-              !(
-                error instanceof BadRequestException ||
-                error instanceof NotFoundException
-              )
-            ) {
+            if (!(
+              error instanceof BadRequestException ||
+              error instanceof NotFoundException
+            )) {
               throw error;
             }
           }

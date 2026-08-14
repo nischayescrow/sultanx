@@ -5,23 +5,21 @@ import {
   UnderMaintenanceStatusDto,
 } from './socket-events.dto';
 
-const MONGO = '507f1f77bcf86cd799439011';
+const PLAYER_ID = '1234567890';
 
 describe('Socket event DTOs (unit)', () => {
-  it('FriendRequestSendDto accepts valid ids', async () => {
+  it('FriendRequestSendDto accepts a valid receiver playerId', async () => {
     const errors = await validateDto(FriendRequestSendDto, {
-      sender_id: MONGO,
-      receiver_id: '507f1f77bcf86cd799439012',
+      receiver_id: PLAYER_ID,
     });
     expect(errors).toHaveLength(0);
   });
 
-  it('FriendRequestSendDto rejects bad ids', async () => {
+  it('FriendRequestSendDto rejects invalid receiver playerId', async () => {
     const errors = await validateDto(FriendRequestSendDto, {
-      sender_id: 'x',
-      receiver_id: MONGO,
+      receiver_id: '12345',
     });
-    expect(hasErrorOn(errors, 'sender_id')).toBe(true);
+    expect(hasErrorOn(errors, 'receiver_id')).toBe(true);
   });
 
   it('FriendRequestRespondDto requires requestId', async () => {

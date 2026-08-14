@@ -85,8 +85,7 @@ describe('SocketGateway', () => {
       emit: jest.fn(),
     } as unknown as Socket;
     const payload = {
-      sender_id: '507f1f77bcf86cd799439011',
-      receiver_id: '507f1f77bcf86cd799439012',
+      receiver_id: '1234567890',
     };
 
     const result = await gateway.sentFriendReq(client, payload);
@@ -94,7 +93,7 @@ describe('SocketGateway', () => {
     expect(mockFriendService.sentFriendReq).toHaveBeenCalledWith(
       client,
       gateway.server,
-      expect.objectContaining(payload),
+      payload,
     );
     expect(result).toEqual({ ok: true });
   });
@@ -107,8 +106,7 @@ describe('SocketGateway', () => {
     } as unknown as Socket;
 
     const result = await gateway.sentFriendReq(client, {
-      sender_id: 'bad',
-      receiver_id: 'also-bad',
+      receiver_id: 'bad-id',
     });
 
     expect(result).toEqual({ ok: false });

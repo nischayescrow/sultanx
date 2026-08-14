@@ -27,7 +27,7 @@ export interface UserDocType {
   acc_status?: UserAccStatus;
   live_status: UserLiveStatus;
   tutorial_progress: number;
-  providers: AuthType[];
+  providers?: AuthType[];
   createdAt?: Date;
   updatedAt?: Date;
 }

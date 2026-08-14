@@ -936,3 +936,41 @@ Achievement
 DailyReward
 PlayerLevel
 PlayerRank
+
+---
+
+Critical (broken now)
+
+1. Friend request send stores playerId as receiverId
+2. Unfriend route still validates mongoI
+3. Offline presence emits mongoId as friend id
+4. Leaderboard still returns mongoId
+5. Game settings still return mongoId in user_id
+6. User search by playerId does not work
+7. existsByPlayerId calls the wrong repo method
+8. Existing users without playerId
+9. Stale Redis user caches
+
+above all bugs i have fixed it please check all those files if any changes required or any bug is api or flow have?
+
+write one migrate-mongo script to add unique playerId field as current user create code so we can give existing user a playerId.
+
+check if any possible bug are there before i deploy this code??
+
+---
+
+now perform the full project test which include all apis and socket events.
+all apis must be tested => unit test(DTO test) + E2E test(clean data after test)
+all socket events => also tested with payloads and responses.
+
+check if in project any this has bug or error related to syntaxt or logical.
+
+i also want the whole report on changes we have made in this git branch: feature/otherUserProfile
+and current production server : http://64.227.171.181:5000 api & socket inputs or url or response coparision in brief
+so that after test i can inform the unity dev. what changes we have done so they can also make changes accrodingly to match backend requirement so when deployed after this branch merged in main then we get no error due to this changes.
+
+test every this and give me final test report and detailed comparision report.
+
+during executing this task just execute the task do not ask uneccesary permission, jusr test and give report do not change in code or anything. you have all freedom and permission to test and build report.
+
+after lunch i will review it.

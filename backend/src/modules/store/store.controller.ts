@@ -29,25 +29,4 @@ export class StoreController {
   ) {
     return this.storeService.findActiveWithAssets(req.user, assetType);
   }
-
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createStoreDto: CreateStoreDto) {
-    return this.storeService.create(createStoreDto);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id', ParseMongoIdPipe) id: string,
-    @Body() updateStoreDto: UpdateStoreDto,
-  ) {
-    return this.storeService.updateById(id, updateStoreDto);
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
-    return this.storeService.deleteById(id);
-  }
 }
