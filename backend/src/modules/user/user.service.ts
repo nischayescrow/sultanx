@@ -758,7 +758,7 @@ export class UserService {
         userId: String(id),
         requestedAt: new Date(Date.now()),
         // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        deleteAt: new Date(Date.now() + 2 * 60 * 1000),
+        deleteAt: new Date(Date.now() + 30 * 1000),
       });
 
       return {

@@ -590,7 +590,7 @@ export class MatchPlayerDataService {
         totalMatches: 0,
         totalWins: 0,
         winRate: 0,
-        maxGraphHeight: 0,
+        maxGraphHeight: 10,
         placeDistribution: {},
       };
 
@@ -632,11 +632,17 @@ export class MatchPlayerDataService {
             (response.placeDistribution[stat.position] || 0) + 1;
         });
 
-        const maxCount = Math.max(...Object.values(response.placeDistribution));
-        const baseHeight = Math.ceil(maxCount / 50) * 50;
+        const counts = Object.values(response.placeDistribution);
+        const maxCount = counts.length ? Math.max(...counts) : 0;
+        let height = 10;
 
-        response.maxGraphHeight =
-          maxCount >= baseHeight * 0.9 ? baseHeight + 50 : baseHeight;
+        while (maxCount >= height * 0.8) {
+          if (height <= 10) height = 20;
+          else if (height <= 20) height = 40;
+          else height += 50;
+        }
+
+        response.maxGraphHeight = height;
       }
 
       return response;
