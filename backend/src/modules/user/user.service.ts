@@ -21,7 +21,7 @@ import {
   UserWithEqpInvDocType,
 } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
-import { isObjectIdOrHexString, isValidObjectId } from 'mongoose';
+import { isObjectIdOrHexString, isValidObjectId, Types } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import {
@@ -549,9 +549,11 @@ export class UserService {
     }
   }
 
-  async existsByPlayerId(playerId: string): Promise<boolean> {
+  async existsByPlayerId(playerId: string): Promise<{
+    _id: Types.ObjectId;
+  } | null> {
     try {
-      return await this.userRepo.existsByPlayerId(playerId);
+      return this.userRepo.existsByPlayerId(playerId);
     } catch (error) {
       console.log(error);
       throw error;

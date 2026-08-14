@@ -8,14 +8,10 @@ import {
   Query,
   Req,
   UnauthorizedException,
-  BadRequestException,
-  ParseEnumPipe,
 } from '@nestjs/common';
 import { UpdateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { FastifyRequest } from 'fastify';
-import { UserStateSeasons } from './schemas/match-players-data.schema';
-import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 import {
   FindByUserIdDto,
   FindByUserIdStatsDto,
@@ -39,6 +35,7 @@ export class MatchPlayerDataController {
       req.user,
       findByUserIdDto.room_type,
       findByUserIdDto.game_mode,
+      findByUserIdDto.playerId,
     );
   }
 
@@ -72,6 +69,7 @@ export class MatchPlayerDataController {
       req.user,
       findByUserIdStatsDto.game_mode,
       findByUserIdStatsDto.season,
+      findByUserIdStatsDto.playerId,
     );
   }
 }

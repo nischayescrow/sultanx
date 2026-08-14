@@ -39,9 +39,11 @@ export class UserRepository {
     return doc !== null;
   }
 
-  async existsByPlayerId(playerId: string): Promise<boolean> {
+  async existsByPlayerId(playerId: string): Promise<{
+    _id: Types.ObjectId;
+  } | null> {
     const doc = await this.userModel.exists({ playerId });
-    return doc !== null;
+    return doc !== null ? doc : null;
   }
 
   async findById(

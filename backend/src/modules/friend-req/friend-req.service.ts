@@ -395,10 +395,8 @@ export class FriendReqService {
 
   async removeFriend(user_id: string, friend_playerId: string) {
     try {
-      const findFriend = await this.userService.findUserByPlayerId(
-        friend_playerId,
-        { _id: 1 },
-      );
+      const findFriend =
+        await this.userService.existsByPlayerId(friend_playerId);
 
       if (!findFriend) {
         throw new NotFoundException('Friend do not found!');
