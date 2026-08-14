@@ -321,10 +321,6 @@ export class UserService {
         20: this.localService.translateByI18('common.NO_TITLE', lang),
       };
 
-      const NoBadgeRes = {
-        20: this.localService.translateByI18('common.NO_BADGE', lang),
-      };
-
       let findUser: FindByIdFullUserType;
       try {
         findUser = await this.findByIdFullDoc(userId, true, lang);
@@ -345,12 +341,6 @@ export class UserService {
               assetId: userInventory.eqpTitle,
             }
           : null,
-        ...([1, 2, 3] as const).map((slot) => {
-          const badgeId = userInventory?.eqpBadges?.[slot];
-          return badgeId != null
-            ? { assetType: AssetType.BADGE, assetId: badgeId }
-            : null;
-        }),
       ].filter((ref): ref is { assetType: AssetType; assetId: number } =>
         Boolean(ref),
       );
@@ -362,16 +352,6 @@ export class UserService {
 
       const assetName = (assetType: AssetType, assetId: number) =>
         catalog.get(assetRefKey(assetType, assetId))?.assetName ?? '';
-
-      const badgeRes = (slot: 1 | 2 | 3) => {
-        const badgeId = userInventory?.eqpBadges?.[slot];
-
-        return badgeId != null
-          ? {
-              [badgeId]: assetName(AssetType.BADGE, badgeId),
-            }
-          : NoBadgeRes;
-      };
 
       return {
         id: findUser.playerId,
@@ -388,11 +368,6 @@ export class UserService {
                 ),
               }
             : NoTitleRes,
-        equipped_badges: {
-          1: badgeRes(1),
-          2: badgeRes(2),
-          3: badgeRes(3),
-        },
         rank_text: findUser.rankText,
         rank_id: findUser.rank,
         level: findUser.level,
@@ -433,9 +408,6 @@ export class UserService {
     const noTitle = {
       20: this.localService.translateByI18('common.NO_TITLE', lang),
     };
-    const noBadge = {
-      20: this.localService.translateByI18('common.NO_BADGE', lang),
-    };
 
     return userIds.flatMap((userId) => {
       const user = userById.get(userId);
@@ -443,7 +415,6 @@ export class UserService {
 
       const inventory = inventories.get(userId);
       const equippedTitle = inventory?.eqpTitle;
-      const equippedBadges = inventory?.eqpBadges;
 
       return [
         {
@@ -455,26 +426,6 @@ export class UserService {
           equipped_title: equippedTitle
             ? { [equippedTitle.assetId]: equippedTitle.assetName as string }
             : noTitle,
-          equipped_badges: {
-            1: equippedBadges?.[1]
-              ? {
-                  [equippedBadges[1].assetId]: equippedBadges[1]
-                    .assetName as string,
-                }
-              : noBadge,
-            2: equippedBadges?.[2]
-              ? {
-                  [equippedBadges[2].assetId]: equippedBadges[2]
-                    .assetName as string,
-                }
-              : noBadge,
-            3: equippedBadges?.[3]
-              ? {
-                  [equippedBadges[3].assetId]: equippedBadges[3]
-                    .assetName as string,
-                }
-              : noBadge,
-          },
           rank_text: rankById.get(user.rank)?.displayName ?? '',
           rank_id: user.rank,
           level: user.level,

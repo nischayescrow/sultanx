@@ -65,7 +65,6 @@ const garagePayload = {
   equipped_car: 1,
   equipped_globalSkin: 21,
   equipped_title: 51,
-  equipped_badges: { '1': asset(71, 'Badge'), '2': null, '3': null },
   equipped_playerEmotes: {
     '1': asset(61, 'Wave'),
     '2': null,
@@ -153,7 +152,6 @@ describe('Garage inventory + car-config (e2e)', () => {
           'owned_exhaustFx',
           'equipped_car',
           'equipped_globalSkin',
-          'equipped_badges',
           'equipped_playerEmotes',
         ]),
       );
@@ -196,14 +194,9 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(res.body.data.owned_carSkins[0].carAssetId).toBe(1);
     });
 
-    it('returns badge and emote slots as keyed containers', async () => {
+    it('returns emote slots as keyed containers', async () => {
       const res = await http().get('/inventory/user');
 
-      expect(Object.keys(res.body.data.equipped_badges)).toEqual([
-        '1',
-        '2',
-        '3',
-      ]);
       expect(Object.keys(res.body.data.equipped_playerEmotes)).toEqual([
         '1',
         '2',
@@ -211,6 +204,7 @@ describe('Garage inventory + car-config (e2e)', () => {
         '4',
         '5',
       ]);
+      expect(res.body.data.equipped_badges).toBeUndefined();
     });
   });
 
@@ -227,9 +221,8 @@ describe('Garage inventory + car-config (e2e)', () => {
       });
     });
 
-    it('equips into badge and emote slots', async () => {
+    it('equips into emote slots', async () => {
       const body = {
-        equipped_badges: { '1': 71, '2': null },
         equipped_playerEmotes: { '5': 61 },
       };
 
@@ -238,11 +231,17 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(res.status).toBe(200);
       expect(lastEquipCall()).toEqual({
         userId: USER_ID,
-        dto: {
-          equipped_badges: { '1': 71, '2': null },
-          equipped_playerEmotes: { '5': 61 },
-        },
+        dto: body,
       });
+    });
+
+    it('rejects equipped_badges as unknown field', async () => {
+      const res = await http()
+        .patch('/inventory/user/update')
+        .send({ equipped_badges: { '1': 71 } });
+
+      expect(res.status).toBe(400);
+      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
     });
 
     it('rejects unknown keys', async () => {
@@ -276,15 +275,6 @@ describe('Garage inventory + car-config (e2e)', () => {
       const res = await http()
         .patch('/inventory/user/update')
         .send({ eqpTitle: 51 });
-
-      expect(res.status).toBe(400);
-      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
-    });
-
-    it('rejects an out-of-range badge slot', async () => {
-      const res = await http()
-        .patch('/inventory/user/update')
-        .send({ equipped_badges: { '9': 71 } });
 
       expect(res.status).toBe(400);
       expect(inventoryService.updateByUserId).not.toHaveBeenCalled();

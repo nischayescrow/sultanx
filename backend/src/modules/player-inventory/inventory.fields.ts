@@ -21,7 +21,7 @@ export interface InventoryField {
   multi?: boolean;
   /** Only equippable on the car declared by catalog metaData.parentAssetId. */
   carBound?: boolean;
-  /** New inventories auto-equip owned defaults here (skipped for badges/titles). */
+  /** New inventories auto-equip owned defaults here. */
   defaultEquip?: boolean;
   /** Response key for the owned list. */
   resOwn: string;
@@ -29,7 +29,6 @@ export interface InventoryField {
   resEqp?: string;
 }
 
-export const BADGE_SLOTS = [1, 2, 3] as const;
 export const EMOTE_SLOTS = [1, 2, 3, 4, 5] as const;
 
 export const INVENTORY_FIELDS: readonly InventoryField[] = [
@@ -72,14 +71,6 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     defaultEquip: true,
     resOwn: 'owned_titles',
     resEqp: 'equipped_title',
-  },
-  {
-    type: AssetType.BADGE,
-    own: 'ownBadges',
-    eqp: 'eqpBadges',
-    slots: BADGE_SLOTS,
-    resOwn: 'owned_badges',
-    resEqp: 'equipped_badges',
   },
   {
     type: AssetType.EMOTE,

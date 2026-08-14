@@ -11,11 +11,6 @@ export interface EquippedInventoryDoc {
   eqpAvatarFrame: number;
   eqpNameFrame: number;
   eqpTitle: PlayerAssetLocalized | null;
-  eqpBadges: {
-    1: PlayerAssetLocalized | null;
-    2: PlayerAssetLocalized | null;
-    3: PlayerAssetLocalized | null;
-  };
 }
 
 /** One owned asset as the client receives it. */
@@ -47,12 +42,6 @@ export interface PlayerCarRes extends PlayerAssetRes {
 
 /** Slot container response: slot -> owned assetId (or null). */
 export type EquippedSlotsRes = Record<string, number | null>;
-
-/** Profile-facing slot shape: `{ [assetId]: assetName }` per slot. */
-export type EquippedBadgesResType = Record<
-  string,
-  Record<string, string> | null
->;
 
 export type PlayerInventoryResValue =
   | number

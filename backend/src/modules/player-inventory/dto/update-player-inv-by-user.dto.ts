@@ -6,10 +6,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import {
-  EquippedBadgesDto,
-  EquippedPlayerEmotesDto,
-} from './create-player-inventory.dto';
+import { EquippedPlayerEmotesDto } from './create-player-inventory.dto';
 
 /**
  * One car loadout patch inside PATCH /inventory/user/update.
@@ -99,11 +96,6 @@ export class UpdatePlayerInvByUserDto {
   @IsNumber()
   @Min(0)
   equipped_title?: number;
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => EquippedBadgesDto)
-  equipped_badges?: EquippedBadgesDto;
 
   @IsOptional()
   @ValidateNested()

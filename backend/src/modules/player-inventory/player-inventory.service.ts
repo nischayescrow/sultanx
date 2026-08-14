@@ -67,7 +67,6 @@ const FRIEND_SNAPSHOT_EQUIP_KEYS = [
   'equipped_avatarFrame',
   'equipped_nameFrame',
   'equipped_title',
-  'equipped_badges',
 ] as const satisfies ReadonlyArray<
   Extract<keyof UpdatePlayerInvByUserDto, FriendProfileField>
 >;
@@ -235,7 +234,6 @@ export class PlayerInventoryService implements OnModuleInit {
       eqpAvatarFrame: 1,
       eqpNameFrame: 1,
       eqpTitle: 1,
-      eqpBadges: 1,
     });
 
     const refs: AssetRef[] = [];
@@ -245,12 +243,6 @@ export class PlayerInventoryService implements OnModuleInit {
           assetType: AssetType.PLAYER_TITLE,
           assetId: inventory.eqpTitle,
         });
-      }
-      for (const slot of [1, 2, 3] as const) {
-        const badgeId = inventory.eqpBadges?.[slot];
-        if (badgeId != null) {
-          refs.push({ assetType: AssetType.BADGE, assetId: badgeId });
-        }
       }
     }
 
@@ -268,26 +260,6 @@ export class PlayerInventoryService implements OnModuleInit {
             catalog,
             lang,
           ),
-          eqpBadges: {
-            1: this.toLocalizedNamed(
-              inventory.eqpBadges?.[1],
-              AssetType.BADGE,
-              catalog,
-              lang,
-            ),
-            2: this.toLocalizedNamed(
-              inventory.eqpBadges?.[2],
-              AssetType.BADGE,
-              catalog,
-              lang,
-            ),
-            3: this.toLocalizedNamed(
-              inventory.eqpBadges?.[3],
-              AssetType.BADGE,
-              catalog,
-              lang,
-            ),
-          },
         },
       ]),
     );
@@ -942,8 +914,8 @@ export class PlayerInventoryService implements OnModuleInit {
       );
       payload[field.own] = owned;
 
-      // Defaults stay unequipped for badges.
-      if (!field.eqp || !field.defaultEquip || field.type === AssetType.BADGE) {
+      // Skip categories that do not auto-equip defaults.
+      if (!field.eqp || !field.defaultEquip) {
         continue;
       }
 
@@ -1057,11 +1029,6 @@ export class PlayerInventoryService implements OnModuleInit {
           equipped_avatarFrame: Math.floor(Math.random() * 10),
           equipped_nameFrame: Math.floor(Math.random() * 10),
           equipped_title: Math.floor(Math.random() * 20),
-          equipped_badges: {
-            '1': Math.floor(Math.random() * 20),
-            '2': Math.floor(Math.random() * 20),
-            '3': Math.floor(Math.random() * 20),
-          },
           equipped_playerEmotes: {
             '1': 0,
             '2': 1,

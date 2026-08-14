@@ -18,7 +18,6 @@ const INVENTORY_ID = '507f1f77bcf86cd799439012';
 
 const names: Record<string, Record<number, string>> = {
   [AssetType.CHARACTER]: { 1: 'Salik', 4: 'Habeeb' },
-  [AssetType.BADGE]: { 2: 'Drift King', 9: 'Night Owl' },
   [AssetType.EMOTE]: { 5: 'Sand Storm' },
   [AssetType.CAR_MODEL]: { 5: 'Falcon GT', 8: 'Dune Runner' },
   [AssetType.CAR_SKIN]: { 9: 'Sand Storm Skin', 21: 'Royal Fire' },
@@ -60,11 +59,6 @@ const baseInventory = () => ({
     { assetId: 4, isNew: true },
   ],
   eqpCharacter: 1,
-  ownBadges: [
-    { assetId: 2, isNew: false },
-    { assetId: 9, isNew: true },
-  ],
-  eqpBadges: { 1: 2, 2: null, 3: null },
   ownPlayerEmotes: [{ assetId: 5, isNew: true }],
   eqpPlayerEmotes: { 1: null, 2: null, 3: null, 4: null, 5: null },
   ownTitles: [{ assetId: 2, isNew: false }],
@@ -251,14 +245,9 @@ describe('PlayerInventoryService', () => {
       expect(data.equipped_title).toBeNull();
     });
 
-    it('returns badge slots 1-3 and emote slots 1-5', async () => {
+    it('returns emote slots 1-5', async () => {
       const { data } = await service.findByUserId(USER_ID, Language.ENGLISH);
 
-      expect(data.equipped_badges).toEqual({
-        1: 2,
-        2: null,
-        3: null,
-      });
       expect(Object.keys(data.equipped_playerEmotes as object)).toEqual([
         '1',
         '2',
@@ -369,29 +358,6 @@ describe('PlayerInventoryService', () => {
       expect(repo.update).not.toHaveBeenCalled();
     });
 
-    it('writes badge slots as separate paths and keeps untouched slots', async () => {
-      await service.updateByUserId(USER_ID, { equipped_badges: { 2: 9 } });
-
-      expect(repo.update).toHaveBeenCalledWith(INVENTORY_ID, {
-        'eqpBadges.1': 2,
-        'eqpBadges.2': 9,
-        'eqpBadges.3': null,
-        ownBadges: [
-          { assetId: 2, isNew: false },
-          { assetId: 9, isNew: false },
-        ],
-      });
-    });
-
-    it('clears a badge slot with null', async () => {
-      await service.updateByUserId(USER_ID, { equipped_badges: { 1: null } });
-
-      expect(repo.update).toHaveBeenCalledWith(
-        INVENTORY_ID,
-        expect.objectContaining({ 'eqpBadges.1': null }),
-      );
-    });
-
     it('equips an emote into slot 5 and clears isNew', async () => {
       await service.updateByUserId(USER_ID, {
         equipped_playerEmotes: { 5: 5 },
@@ -407,17 +373,17 @@ describe('PlayerInventoryService', () => {
       });
     });
 
-    it('rejects a badge slot outside 1-3', async () => {
+    it('rejects an emote slot outside 1-5', async () => {
       await expect(
         service.updateByUserId(USER_ID, {
-          equipped_badges: { 9: 2 } as never,
+          equipped_playerEmotes: { 9: 5 } as never,
         }),
       ).rejects.toThrow(BadRequestException);
     });
 
-    it('rejects a badge the player does not own', async () => {
+    it('rejects an emote the player does not own', async () => {
       await expect(
-        service.updateByUserId(USER_ID, { equipped_badges: { 1: 404 } }),
+        service.updateByUserId(USER_ID, { equipped_playerEmotes: { 1: 404 } }),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -604,7 +570,6 @@ describe('PlayerInventoryService', () => {
         defaultAsset(AssetType.CHARACTER, 4),
         defaultAsset(AssetType.CHARACTER, 1),
         defaultAsset(AssetType.PLAYER_TITLE, 2),
-        defaultAsset(AssetType.BADGE, 7),
         defaultAsset(AssetType.EMOTE, 3),
         defaultAsset(AssetType.EMOTE, 1),
         defaultAsset(AssetType.EMOTE, 5),
@@ -640,7 +605,7 @@ describe('PlayerInventoryService', () => {
       );
     });
 
-    it('equips all default global slots except badges', async () => {
+    it('equips all default global slots that support defaultEquip', async () => {
       const payload = await service.createDeafultInvPayload(false);
 
       expect(payload.eqpCharacter).toBe(1);
@@ -651,7 +616,6 @@ describe('PlayerInventoryService', () => {
       expect(payload.eqpCompanion).toBe(1);
       expect(payload.eqpCar).toBe(5);
       expect(payload.eqpTitle).toBe(2);
-      expect(payload.eqpBadges).toBeUndefined();
     });
 
     it('fills all five emote slots from the five default emotes', async () => {
@@ -749,14 +713,13 @@ describe('PlayerInventoryService', () => {
       expect(repo.findByUserIds).not.toHaveBeenCalled();
     });
 
-    it('localizes equipped titles and badges for each user', async () => {
+    it('localizes equipped titles for each user', async () => {
       repo.findByUserIds.mockResolvedValue([
         {
           userId: USER_ID,
           eqpAvatarFrame: 1,
           eqpNameFrame: 2,
           eqpTitle: 2,
-          eqpBadges: { 1: 2, 2: 9, 3: null },
         },
       ]);
 
@@ -766,11 +729,6 @@ describe('PlayerInventoryService', () => {
         eqpAvatarFrame: 1,
         eqpNameFrame: 2,
         eqpTitle: { assetId: 2, assetName: 'Rookie' },
-        eqpBadges: {
-          1: { assetId: 2, assetName: 'Drift King' },
-          2: { assetId: 9, assetName: 'Night Owl' },
-          3: null,
-        },
       });
     });
   });
