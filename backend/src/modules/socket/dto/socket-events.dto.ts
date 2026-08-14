@@ -2,16 +2,12 @@ import {
   IsMongoId,
   IsNotEmpty,
   IsNumberString,
-  IsString,
+  Matches,
 } from 'class-validator';
 
 export class FriendRequestSendDto {
   @IsNotEmpty()
-  @IsString()
-  sender_id: string;
-
-  @IsNotEmpty()
-  @IsString()
+  @Matches(/^\d{10}$/, { message: 'receiver_id must be a 10-digit playerId' })
   receiver_id: string;
 }
 

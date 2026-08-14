@@ -483,14 +483,6 @@ export class FriendReqService {
         throw new UnauthorizedException('User not found!');
       }
 
-      if (payload.receiver_id === client.data.user) {
-        client.emit('message', {
-          status: 400,
-          message: 'User can not send request himself!',
-        });
-        return;
-      }
-
       //validate sender and receiver ids & get their data
       let receiver: MongoEntity<User> | null = null;
       const received_playerId: string = payload.receiver_id;
@@ -514,6 +506,14 @@ export class FriendReqService {
         client.emit('message', {
           status: 400,
           message: 'Receiver do not found!',
+        });
+        return;
+      }
+
+      if (String(receiver._id) === String(client.data.user)) {
+        client.emit('message', {
+          status: 400,
+          message: 'User can not send request himself!',
         });
         return;
       }
@@ -578,16 +578,16 @@ export class FriendReqService {
       const [senderInventory, connectedReceivers, friendRequest] =
         await Promise.all([
           this.playerInvService.findByUserIdMongoDoc(String(sender._id)),
-          this.redisService.getConnectedUserIds([payload.receiver_id]),
+          this.redisService.getConnectedUserIds([String(receiver._id)]),
           this.friendReqRepo.create({
             senderId: String(client.data.user),
-            receiverId: payload.receiver_id,
+            receiverId: String(receiver._id),
           }),
         ]);
 
-      if (connectedReceivers.includes(payload.receiver_id)) {
+      if (connectedReceivers.includes(String(receiver._id))) {
         server
-          .to(this.socketService.getUserRoom(payload.receiver_id))
+          .to(this.socketService.getUserRoom(String(receiver._id)))
           .emit('friend:request:received', {
             request: {
               id: friendRequest.id,

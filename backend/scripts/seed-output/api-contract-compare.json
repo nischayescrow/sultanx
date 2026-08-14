@@ -1,0 +1,1522 @@
+{
+  "generatedAt": "2026-08-14T08:40:01.558Z",
+  "prod": {
+    "label": "PROD",
+    "base": "http://64.227.171.181:5000",
+    "health": {
+      "status": 200,
+      "body": {
+        "status": "✅ DriftGame User API & WebSocket is Healthy.!",
+        "timestamp": "2026-08-14T08:39:58.443Z"
+      }
+    },
+    "guestLoginStatus": 200,
+    "guestLoginBody": {
+      "message": "You have logged in successfully",
+      "data": {
+        "id": "6a7ed45e0518fda152a2fb8b",
+        "first_name": "Guest#8815403",
+        "last_name": null,
+        "picture": null,
+        "avatar_id": 0,
+        "totalCoins": 0,
+        "totalTickets": 0,
+        "totalXp": 0,
+        "totalDriftScore": 0,
+        "rank_text": "SALIK",
+        "rank_id": 6,
+        "level": 1,
+        "level_target": 300,
+        "currentBase_XP": 0,
+        "xpFillImage_Percentage": 0,
+        "tutorial_progress": 0,
+        "live_status": 0,
+        "providers": [
+          3
+        ]
+      },
+      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzZXNzaW9uX2lkIjoiNzA1MWZkYTMtZDU2My00OTM5LTg1MjgtYWYwOTJjZGUwYmM2IiwidXNlcl9pZCI6IjZhN2VkNDVlMDUxOGZkYTE1MmEyZmI4YiIsImlhdCI6MTc4NjY5NjgwMSwiZXhwIjoxNzg2Njk3NzAxfQ.eU1xT3w8U3pCy91djXfXJ-C3LzbpjYZwZexgZaNCmxQ",
+      "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzZXNzaW9uX2lkIjoiNzA1MWZkYTMtZDU2My00OTM5LTg1MjgtYWYwOTJjZGUwYmM2IiwidXNlcl9pZCI6IjZhN2VkNDVlMDUxOGZkYTE1MmEyZmI4YiIsImlhdCI6MTc4NjY5NjgwMSwiZXhwIjoxNzg2NzExMjAxfQ.9mT0xuDnXhi83EutbjQjgOl1ajLQ5YNG1k9azY13SUA"
+    },
+    "loginId": "6a7ed45e0518fda152a2fb8b",
+    "loginIdLooksMongo": true,
+    "loginIdLooksPlayerId": false,
+    "routes": {
+      "userFindOld": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "6a7ed45e0518fda152a2fb8b",
+            "first_name": "Guest#8815403",
+            "last_name": null,
+            "picture": null,
+            "avatar_id": 0,
+            "totalCoins": 0,
+            "totalTickets": 0,
+            "totalXp": 0,
+            "totalDriftScore": 0,
+            "rank_text": "SALIK",
+            "rank_id": 6,
+            "level": 1,
+            "level_target": 300,
+            "currentBase_XP": 0,
+            "xpFillImage_Percentage": 0,
+            "tutorial_progress": 0,
+            "live_status": 0
+          }
+        }
+      },
+      "userFindNew": {
+        "status": 404,
+        "body": {
+          "message": "Cannot GET /user/find",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      },
+      "userUpdateOld": {
+        "status": 200,
+        "body": {
+          "message": "User updated successfully",
+          "data": {
+            "id": "6a7ed45e0518fda152a2fb8b",
+            "first_name": "E2E",
+            "last_name": null,
+            "picture": null,
+            "avatar_id": 0,
+            "totalCoins": 0,
+            "totalTickets": 0,
+            "totalXp": 0,
+            "totalDriftScore": 0,
+            "rank_text": "SALIK",
+            "rank_id": 6,
+            "level": 1,
+            "level_target": 300,
+            "currentBase_XP": 0,
+            "xpFillImage_Percentage": 0,
+            "tutorial_progress": 0,
+            "live_status": 0,
+            "providers": [
+              3
+            ]
+          }
+        }
+      },
+      "userUpdateNew": {
+        "status": 404,
+        "body": {
+          "message": "Cannot PATCH /user/update",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      },
+      "gameSettingOld": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "6a7ed45e0518fda152a2fb8d",
+            "user_id": "6a7ed45e0518fda152a2fb8b",
+            "gameplay": {
+              "speedUnit": 0,
+              "showMinimap": 1,
+              "language": "en"
+            },
+            "controls": {
+              "accelerationPaddle": 1,
+              "transmission": 0,
+              "sensitivity": 75,
+              "charLookSensitivity": 75,
+              "charCameraSensitivity": 75,
+              "gameControlType": 0,
+              "driftTunning": {
+                "forwardGrip": 1,
+                "steeringGrip": 0.75,
+                "steeringAngle": 0.75,
+                "dynamicSteeringGrip": 0
+              }
+            },
+            "graphics": {
+              "graphicsQuality": 2,
+              "resolution": 50,
+              "gameFPS": 2,
+              "textureResolution": 2,
+              "shadowResolution": 2,
+              "toneMap": 0,
+              "lut": 0,
+              "bloom": 0,
+              "vignet": 0,
+              "fps": 0
+            },
+            "sound": {
+              "master": 50,
+              "music": 50,
+              "sfx": 50,
+              "engine": 50
+            }
+          }
+        }
+      },
+      "gameSettingNew": {
+        "status": 404,
+        "body": {
+          "message": "Cannot GET /game-setting/user",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      },
+      "friends": {
+        "status": 200,
+        "body": {
+          "data": []
+        }
+      },
+      "leaderboard": {
+        "status": 200,
+        "body": {
+          "total": 83,
+          "user": {
+            "rank": 19,
+            "totalDriftScore": 0,
+            "totalXp": 0,
+            "leaderboardScore": 0
+          },
+          "data": [
+            {
+              "id": "6a688382cb493b673bc1cd86",
+              "rank": 1,
+              "user_id": "6a688381cb493b673bc1cd58",
+              "first_name": "dress'ryuh",
+              "last_name": null,
+              "picture": null,
+              "avatar_id": 0,
+              "totalDriftScore": 73317,
+              "totalXp": 1983,
+              "matchesPlayed": 0,
+              "wins": 0,
+              "leaderboardScore": 0
+            },
+            {
+              "id": "6a4f47bb5591a9d943d6ab24",
+              "rank": 2,
+              "user_id": "6a4f47bb5591a9d943d6ab1d",
+              "first_name": "kp's",
+              "last_name": null,
+              "picture": null,
+              "avatar_id": 9,
+              "totalDriftScore": 32800,
+              "totalXp": 302,
+              "matchesPlayed": 0,
+              "wins": 0,
+              "leaderboardScore": 0
+            },
+            {
+              "id": "6a521b1a991f928acca3119b",
+              "rank": 3,
+              "user_id": "6a521b19991f928acca31194",
+              "first_name": "Guest_533",
+              "last_name": null,
+              "picture": null,
+              "avatar_id": 6,
+              "totalDriftScore": 19557,
+              "totalXp": 409,
+              "matchesPlayed": 0,
+              "wins": 0,
+              "leaderboardScore": 0
+            }
+          ],
+          "limit": 3,
+          "page": 1
+        }
+      },
+      "search": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "id": "6a689c03cb493b673bc1ce37",
+              "first_name": "Guest_5acu7fKc",
+              "last_name": null,
+              "equipped_avatarFrame": 0,
+              "equipped_nameFrame": 0,
+              "equipped_title": {
+                "0": "Mutasabiq al-rimal"
+              },
+              "equipped_badges": {
+                "1": {
+                  "20": ""
+                },
+                "2": {
+                  "20": ""
+                },
+                "3": {
+                  "20": ""
+                }
+              },
+              "rank_text": "SALIK",
+              "rank_id": 6,
+              "level": 1,
+              "picture": null,
+              "avatar_id": 0,
+              "live_status": 0
+            },
+            {
+              "id": "6a74345094d64d3484e53c80",
+              "first_name": "Nischay G",
+              "last_name": "",
+              "equipped_avatarFrame": 0,
+              "equipped_nameFrame": 0,
+              "equipped_title": {
+                "0": "Mutasabiq al-rimal"
+              },
+              "equipped_badges": {
+                "1": {
+                  "20": ""
+                },
+                "2": {
+                  "20": ""
+                },
+                "3": {
+                  "20": ""
+                }
+              },
+              "rank_text": "SALIK",
+              "rank_id": 6,
+              "level": 4,
+              "picture": null,
+              "avatar_id": 0,
+              "live_status": 0
+            },
+            {
+              "id": "6a50b5c0647c7c027bcfb7ea",
+              "first_name": "Nischay Gadher 😎",
+              "last_name": null,
+              "equipped_avatarFrame": 0,
+              "equipped_nameFrame": 0,
+              "equipped_title": {
+                "0": "Mutasabiq al-rimal"
+              },
+              "equipped_badges": {
+                "1": {
+                  "20": ""
+                },
+                "2": {
+                  "20": ""
+                },
+                "3": {
+                  "20": ""
+                }
+              },
+              "rank_text": "SALIK",
+              "rank_id": 6,
+              "level": 7,
+              "picture": null,
+              "avatar_id": 10,
+              "live_status": 0
+            }
+          ],
+          "total": 4,
+          "page": 1,
+          "limit": 3
+        }
+      },
+      "recent": {
+        "status": 200,
+        "body": {
+          "data": []
+        }
+      },
+      "achievement": {
+        "status": 404,
+        "body": {
+          "message": "Cannot GET /achievement",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      },
+      "achievementProgress": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "gameModeIdentity": "DriftDual",
+              "tasks": [
+                {
+                  "taskKey": "WIN_DUELS",
+                  "name": "Win Drift Dual Matches",
+                  "achievements": [
+                    {
+                      "requiredTask": "Win 1 Drift Duel Match",
+                      "tier": 1,
+                      "assetName": "Al-Mutaharish",
+                      "assetId": 11,
+                      "progress": 0,
+                      "requireAmount": 1,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Win 10 Drift Duel Matches",
+                      "tier": 2,
+                      "assetName": "Al-Muqatil",
+                      "assetId": 12,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 50 Drift Duel Matches",
+                      "tier": 3,
+                      "assetName": "Al-Amir",
+                      "assetId": 13,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 200 Drift Duel Matches",
+                      "tier": 4,
+                      "assetName": "Al-Hakim",
+                      "assetId": 14,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 500 Drift Duel Matches",
+                      "tier": 5,
+                      "assetName": "Malik Al-Maydan",
+                      "assetId": 15,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                },
+                {
+                  "taskKey": "WIN_IN_ROW",
+                  "name": "Win Drift Duel Matches in a Row",
+                  "achievements": [
+                    {
+                      "requiredTask": "Win 2 Drift Duel Matches in a Row",
+                      "tier": 1,
+                      "assetName": "Al-Mutawajid",
+                      "assetId": 16,
+                      "progress": 0,
+                      "requireAmount": 2,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Win 5 Drift Duel Matches in a Row",
+                      "tier": 2,
+                      "assetName": "Al-Mutawahij",
+                      "assetId": 17,
+                      "progress": 0,
+                      "requireAmount": 5,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 10 Drift Duel Matches in a Row",
+                      "tier": 3,
+                      "assetName": "Al-Mustaishar",
+                      "assetId": 18,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 20 Drift Duel Matches in a Row",
+                      "tier": 4,
+                      "assetName": "Al-Naar",
+                      "assetId": 19,
+                      "progress": 0,
+                      "requireAmount": 20,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 50 Drift Duel Matches in a Row",
+                      "tier": 5,
+                      "assetName": "Ibn Al-Layl",
+                      "assetId": 20,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "gameModeIdentity": "Eliminate",
+              "tasks": [
+                {
+                  "taskKey": "WIN_ELIMINATION",
+                  "name": "Win Elimination Matches",
+                  "achievements": [
+                    {
+                      "requiredTask": "Win 1 Elimination Match",
+                      "tier": 1,
+                      "assetName": "Al-Najiy",
+                      "assetId": 21,
+                      "progress": 0,
+                      "requireAmount": 1,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Win 10 Elimination Matches",
+                      "tier": 2,
+                      "assetName": "Al-Baqi",
+                      "assetId": 22,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 50 Elimination Matches",
+                      "tier": 3,
+                      "assetName": "Sahib Al-Ard",
+                      "assetId": 23,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 200 Elimination Matches",
+                      "tier": 4,
+                      "assetName": "Qahir Al-Maydan",
+                      "assetId": 24,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 500 Elimination Matches",
+                      "tier": 5,
+                      "assetName": "Akhir Al-Abtal",
+                      "assetId": 25,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                },
+                {
+                  "taskKey": "STAY_TOP_2",
+                  "name": "Stay Top 2 in Elimination Matches",
+                  "achievements": [
+                    {
+                      "requiredTask": "Stay Top 2 for 1 Full Match",
+                      "tier": 1,
+                      "assetName": "Al-Haris",
+                      "assetId": 26,
+                      "progress": 0,
+                      "requireAmount": 1,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Stay Top 2 for 10 Full Matches",
+                      "tier": 2,
+                      "assetName": "Al-Thabat",
+                      "assetId": 27,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Stay Top 2 for 50 Full Matches",
+                      "tier": 3,
+                      "assetName": "Al-Khatir",
+                      "assetId": 28,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Stay Top 2 for 200 Full Matches",
+                      "tier": 4,
+                      "assetName": "Al-Samt",
+                      "assetId": 29,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Stay Top 2 for 500 Full Matches",
+                      "tier": 5,
+                      "assetName": "Al-Ghaib",
+                      "assetId": 30,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "gameModeIdentity": "FreeToPlay",
+              "tasks": [
+                {
+                  "taskKey": "PHOTO_SNAPS",
+                  "name": "Take Photo Snaps",
+                  "achievements": [
+                    {
+                      "requiredTask": "Take 10 Photo Snaps",
+                      "tier": 1,
+                      "assetName": "Al-Rasid",
+                      "assetId": 31,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Take 50 Photo Snaps",
+                      "tier": 2,
+                      "assetName": "Al-Musawwir",
+                      "assetId": 32,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Take 100 Photo Snaps",
+                      "tier": 3,
+                      "assetName": "Ain Al-Sahra",
+                      "assetId": 33,
+                      "progress": 0,
+                      "requireAmount": 100,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Take 200 Photo Snaps",
+                      "tier": 4,
+                      "assetName": "Ain Al-Hakim",
+                      "assetId": 34,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Take 500 Photo Snaps",
+                      "tier": 5,
+                      "assetName": "Ain Al-Abad",
+                      "assetId": 35,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                },
+                {
+                  "taskKey": "WIN_MICRO_CHALLENGES",
+                  "name": "Win Micro Challenges",
+                  "achievements": [
+                    {
+                      "requiredTask": "Win 1 Micro Challenge",
+                      "tier": 1,
+                      "assetName": "Al-Muhaddi",
+                      "assetId": 36,
+                      "progress": 0,
+                      "requireAmount": 1,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Win 10 Micro Challenges",
+                      "tier": 2,
+                      "assetName": "Al-Fakhr",
+                      "assetId": 37,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 50 Micro Challenges",
+                      "tier": 3,
+                      "assetName": "Al-Tahaddi",
+                      "assetId": 38,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 200 Micro Challenges",
+                      "tier": 4,
+                      "assetName": "Al-Quwwa",
+                      "assetId": 39,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 500 Micro Challenges",
+                      "tier": 5,
+                      "assetName": "Al-Sayyid",
+                      "assetId": 40,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                },
+                {
+                  "taskKey": "DRIFT_POINTS",
+                  "name": "Earn Drift Points",
+                  "achievements": [
+                    {
+                      "requiredTask": "Earn 100,000 Drift Points",
+                      "tier": 1,
+                      "assetName": "Al-Faras",
+                      "assetId": 41,
+                      "progress": 0,
+                      "requireAmount": 100000,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Earn 500,000 Drift Points",
+                      "tier": 2,
+                      "assetName": "Al-Raml",
+                      "assetId": 42,
+                      "progress": 0,
+                      "requireAmount": 500000,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Earn 1,000,000 Drift Points",
+                      "tier": 3,
+                      "assetName": "Al-Masira",
+                      "assetId": 43,
+                      "progress": 0,
+                      "requireAmount": 1000000,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Earn 2,000,000 Drift Points",
+                      "tier": 4,
+                      "assetName": "Al-Sahra",
+                      "assetId": 44,
+                      "progress": 0,
+                      "requireAmount": 2000000,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Earn 5,000,000 Drift Points",
+                      "tier": 5,
+                      "assetName": "Faris Al-Sahra",
+                      "assetId": 45,
+                      "progress": 0,
+                      "requireAmount": 5000000,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "matchPlayerDataUser": {
+        "status": 400,
+        "body": {
+          "message": [
+            "room_type must be one of the following values: 0, 1",
+            "game_mode must be one of the following values: 0, 1, 2"
+          ],
+          "error": "Bad Request",
+          "statusCode": 400
+        }
+      },
+      "matchPlayerDataStats": {
+        "status": 400,
+        "body": {
+          "message": [
+            "game_mode must be one of the following values: 0, 1",
+            "season must be one of the following values: 0"
+          ],
+          "error": "Bad Request",
+          "statusCode": 400
+        }
+      },
+      "friendRemoveOld": {
+        "status": 404,
+        "body": {
+          "message": "Friend do not found!",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      }
+    },
+    "leaderboardUserId": "6a688381cb493b673bc1cd58",
+    "leaderboardUserIdLooksPlayerId": false,
+    "leaderboardUserIdLooksMongo": true
+  },
+  "local": {
+    "label": "LOCAL",
+    "base": "http://localhost:5000",
+    "health": {
+      "status": 200,
+      "body": {
+        "status": "✅ DriftGame User API & WebSocket is Healthy.!",
+        "timestamp": "2026-08-14T08:39:56.101Z"
+      }
+    },
+    "guestLoginStatus": 200,
+    "guestLoginBody": {
+      "message": "You have logged in successfully",
+      "data": {
+        "id": "6083826634",
+        "first_name": "Guest#0196748",
+        "last_name": null,
+        "picture": null,
+        "avatar_id": 0,
+        "totalCoins": 0,
+        "totalTickets": 0,
+        "totalXp": 0,
+        "totalDriftScore": 0,
+        "rank_text": "SALIK",
+        "rank_id": 6,
+        "level": 1,
+        "level_target": 300,
+        "currentBase_XP": 0,
+        "xpFillImage_Percentage": 0,
+        "tutorial_progress": 0,
+        "live_status": 0,
+        "providers": [
+          3
+        ]
+      },
+      "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzZXNzaW9uX2lkIjoiMWJhMWQwOTQtN2NkZi00Y2UxLTg5ZmUtODEyZDNhMDM1Yjk1IiwidXNlcl9pZCI6IjZhN2VkNDVjMTk0MDc4MGRkMGQ4YzFkMCIsImlhdCI6MTc4NjY5Njc5OSwiZXhwIjoxNzg2NzgzMTk5fQ.EXoLP5V2nOT73ALF1r8WNLPlQsI8Zhdx7n4ogia1bzA",
+      "refresh_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzZXNzaW9uX2lkIjoiMWJhMWQwOTQtN2NkZi00Y2UxLTg5ZmUtODEyZDNhMDM1Yjk1IiwidXNlcl9pZCI6IjZhN2VkNDVjMTk0MDc4MGRkMGQ4YzFkMCIsImlhdCI6MTc4NjY5Njc5OSwiZXhwIjoxNzg3MzAxNTk5fQ.5q_otLbchFULNLxvBwjo70pjQ0hlakybMdv9wZIf6wU"
+    },
+    "loginId": "6083826634",
+    "loginIdLooksMongo": false,
+    "loginIdLooksPlayerId": true,
+    "routes": {
+      "userFindOld": {
+        "status": 404,
+        "body": {
+          "message": "Cannot GET /user/find/6083826634",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      },
+      "userFindNew": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "6083826634",
+            "first_name": "Guest#0196748",
+            "last_name": null,
+            "picture": null,
+            "avatar_id": 0,
+            "totalCoins": 0,
+            "totalTickets": 0,
+            "totalXp": 0,
+            "totalDriftScore": 0,
+            "rank_text": "SALIK",
+            "rank_id": 6,
+            "level": 1,
+            "level_target": 300,
+            "currentBase_XP": 0,
+            "xpFillImage_Percentage": 0,
+            "tutorial_progress": 0,
+            "live_status": 0
+          }
+        }
+      },
+      "userUpdateOld": {
+        "status": 404,
+        "body": {
+          "message": "Cannot PATCH /user/update/6083826634",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      },
+      "userUpdateNew": {
+        "status": 200,
+        "body": {
+          "message": "User updated successfully",
+          "data": {
+            "id": "6083826634",
+            "first_name": "E2E",
+            "last_name": null,
+            "picture": null,
+            "avatar_id": 0,
+            "totalCoins": 0,
+            "totalTickets": 0,
+            "totalXp": 0,
+            "totalDriftScore": 0,
+            "rank_text": "SALIK",
+            "rank_id": 6,
+            "level": 1,
+            "level_target": 300,
+            "currentBase_XP": 0,
+            "xpFillImage_Percentage": 0,
+            "tutorial_progress": 0,
+            "live_status": 0,
+            "providers": [
+              3
+            ]
+          }
+        }
+      },
+      "gameSettingOld": {
+        "status": 404,
+        "body": {
+          "message": "Cannot GET /game-setting/user/6083826634",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      },
+      "gameSettingNew": {
+        "status": 200,
+        "body": {
+          "data": {
+            "id": "6a7ed45c1940780dd0d8c1d3",
+            "gameplay": {
+              "speedUnit": 0,
+              "showMinimap": 1,
+              "language": "en"
+            },
+            "controls": {
+              "accelerationPaddle": 1,
+              "transmission": 0,
+              "sensitivity": 75,
+              "charLookSensitivity": 75,
+              "charCameraSensitivity": 75,
+              "gameControlType": 0,
+              "driftTunning": {
+                "forwardGrip": 1,
+                "steeringGrip": 0.75,
+                "steeringAngle": 0.75,
+                "dynamicSteeringGrip": 0
+              }
+            },
+            "graphics": {
+              "graphicsQuality": 2,
+              "resolution": 50,
+              "gameFPS": 2,
+              "textureResolution": 2,
+              "shadowResolution": 2,
+              "toneMap": 0,
+              "lut": 0,
+              "bloom": 0,
+              "vignet": 0,
+              "fps": 0
+            },
+            "sound": {
+              "master": 50,
+              "music": 50,
+              "sfx": 50,
+              "engine": 50
+            }
+          }
+        }
+      },
+      "friends": {
+        "status": 200,
+        "body": {
+          "data": []
+        }
+      },
+      "leaderboard": {
+        "status": 200,
+        "body": {
+          "total": 110,
+          "user": {
+            "rank": 1,
+            "totalDriftScore": 0,
+            "totalXp": 0,
+            "leaderboardScore": 0
+          },
+          "data": [],
+          "limit": 3,
+          "page": 1
+        }
+      },
+      "search": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "id": "3088900355",
+              "first_name": "Guest_8KOPp5Oa",
+              "last_name": null,
+              "equipped_avatarFrame": 0,
+              "equipped_nameFrame": 0,
+              "equipped_title": {
+                "0": "Sand Racer"
+              },
+              "equipped_badges": {
+                "1": {
+                  "20": ""
+                },
+                "2": {
+                  "20": ""
+                },
+                "3": {
+                  "20": ""
+                }
+              },
+              "rank_text": "SALIK",
+              "rank_id": 6,
+              "level": 1,
+              "picture": null,
+              "avatar_id": 0,
+              "live_status": 0
+            },
+            {
+              "id": "7384087586",
+              "first_name": "Guest_Fb2N1AGW",
+              "last_name": null,
+              "equipped_avatarFrame": 0,
+              "equipped_nameFrame": 0,
+              "equipped_title": {
+                "0": "Sand Racer"
+              },
+              "equipped_badges": {
+                "1": {
+                  "20": ""
+                },
+                "2": {
+                  "20": ""
+                },
+                "3": {
+                  "20": ""
+                }
+              },
+              "rank_text": "SALIK",
+              "rank_id": 6,
+              "level": 1,
+              "picture": null,
+              "avatar_id": 0,
+              "live_status": 0
+            },
+            {
+              "id": "3960947864",
+              "first_name": "Guest_VQ7aSoSm",
+              "last_name": null,
+              "equipped_avatarFrame": 0,
+              "equipped_nameFrame": 0,
+              "equipped_title": {
+                "0": "Sand Racer"
+              },
+              "equipped_badges": {
+                "1": {
+                  "20": ""
+                },
+                "2": {
+                  "20": ""
+                },
+                "3": {
+                  "20": ""
+                }
+              },
+              "rank_text": "SALIK",
+              "rank_id": 6,
+              "level": 1,
+              "picture": null,
+              "avatar_id": 0,
+              "live_status": 0
+            }
+          ],
+          "total": 7,
+          "page": 1,
+          "limit": 3
+        }
+      },
+      "recent": {
+        "status": 200,
+        "body": {
+          "data": []
+        }
+      },
+      "achievement": {
+        "status": 404,
+        "body": {
+          "message": "Cannot GET /achievement",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      },
+      "achievementProgress": {
+        "status": 200,
+        "body": {
+          "data": [
+            {
+              "gameModeIdentity": "DriftDual",
+              "tasks": [
+                {
+                  "taskKey": "WIN_DUELS",
+                  "name": "Win Drift Dual Matches",
+                  "achievements": [
+                    {
+                      "requiredTask": "Win 1 Drift Duel Match",
+                      "tier": 1,
+                      "assetName": "Al-Mutaharish",
+                      "assetId": 20,
+                      "progress": 0,
+                      "requireAmount": 1,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Win 10 Drift Duel Matches",
+                      "tier": 2,
+                      "assetName": "Al-Muqatil",
+                      "assetId": 1,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 50 Drift Duel Matches",
+                      "tier": 3,
+                      "assetName": "Al-Amir",
+                      "assetId": 2,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 200 Drift Duel Matches",
+                      "tier": 4,
+                      "assetName": "Al-Hakim",
+                      "assetId": 3,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 500 Drift Duel Matches",
+                      "tier": 5,
+                      "assetName": "Malik Al-Maydan",
+                      "assetId": 4,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                },
+                {
+                  "taskKey": "WIN_IN_ROW",
+                  "name": "Win Drift Duel Matches in a Row",
+                  "achievements": [
+                    {
+                      "requiredTask": "Win 2 Drift Duel Matches in a Row",
+                      "tier": 1,
+                      "assetName": "Al-Mutawajid",
+                      "assetId": 5,
+                      "progress": 0,
+                      "requireAmount": 2,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Win 5 Drift Duel Matches in a Row",
+                      "tier": 2,
+                      "assetName": "Al-Mutawahij",
+                      "assetId": 6,
+                      "progress": 0,
+                      "requireAmount": 5,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 10 Drift Duel Matches in a Row",
+                      "tier": 3,
+                      "assetName": "Al-Mustaishar",
+                      "assetId": 7,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 20 Drift Duel Matches in a Row",
+                      "tier": 4,
+                      "assetName": "Al-Naar",
+                      "assetId": 8,
+                      "progress": 0,
+                      "requireAmount": 20,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 50 Drift Duel Matches in a Row",
+                      "tier": 5,
+                      "assetName": "Ibn Al-Layl",
+                      "assetId": 9,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "gameModeIdentity": "Eliminate",
+              "tasks": [
+                {
+                  "taskKey": "WIN_ELIMINATION",
+                  "name": "Win Elimination Matches",
+                  "achievements": [
+                    {
+                      "requiredTask": "Win 1 Elimination Match",
+                      "tier": 1,
+                      "assetName": "Al-Najiy",
+                      "assetId": 10,
+                      "progress": 0,
+                      "requireAmount": 1,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Win 10 Elimination Matches",
+                      "tier": 2,
+                      "assetName": "Al-Baqi",
+                      "assetId": 11,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 50 Elimination Matches",
+                      "tier": 3,
+                      "assetName": "Sahib Al-Ard",
+                      "assetId": 12,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 200 Elimination Matches",
+                      "tier": 4,
+                      "assetName": "Qahir Al-Maydan",
+                      "assetId": 13,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 500 Elimination Matches",
+                      "tier": 5,
+                      "assetName": "Akhir Al-Abtal",
+                      "assetId": 14,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                },
+                {
+                  "taskKey": "STAY_TOP_2",
+                  "name": "Stay Top 2 in Elimination Matches",
+                  "achievements": [
+                    {
+                      "requiredTask": "Stay Top 2 for 1 Full Match",
+                      "tier": 1,
+                      "assetName": "Al-Haris",
+                      "assetId": 31,
+                      "progress": 0,
+                      "requireAmount": 1,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Stay Top 2 for 10 Full Matches",
+                      "tier": 2,
+                      "assetName": "Al-Thabat",
+                      "assetId": 32,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Stay Top 2 for 50 Full Matches",
+                      "tier": 3,
+                      "assetName": "Al-Khatir",
+                      "assetId": 33,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Stay Top 2 for 200 Full Matches",
+                      "tier": 4,
+                      "assetName": "Al-Samt",
+                      "assetId": 34,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Stay Top 2 for 500 Full Matches",
+                      "tier": 5,
+                      "assetName": "Al-Ghaib",
+                      "assetId": 35,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "gameModeIdentity": "FreeToPlay",
+              "tasks": [
+                {
+                  "taskKey": "PHOTO_SNAPS",
+                  "name": "Take Photo Snaps",
+                  "achievements": [
+                    {
+                      "requiredTask": "Take 10 Photo Snaps",
+                      "tier": 1,
+                      "assetName": "Al-Rasid",
+                      "assetId": 15,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Take 50 Photo Snaps",
+                      "tier": 2,
+                      "assetName": "Al-Musawwir",
+                      "assetId": 16,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Take 100 Photo Snaps",
+                      "tier": 3,
+                      "assetName": "Ain Al-Sahra",
+                      "assetId": 17,
+                      "progress": 0,
+                      "requireAmount": 100,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Take 200 Photo Snaps",
+                      "tier": 4,
+                      "assetName": "Ain Al-Hakim",
+                      "assetId": 18,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Take 500 Photo Snaps",
+                      "tier": 5,
+                      "assetName": "Ain Al-Abad",
+                      "assetId": 19,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                },
+                {
+                  "taskKey": "WIN_MICRO_CHALLENGES",
+                  "name": "Win Micro Challenges",
+                  "achievements": [
+                    {
+                      "requiredTask": "Win 1 Micro Challenge",
+                      "tier": 1,
+                      "assetName": "Al-Muhaddi",
+                      "assetId": 36,
+                      "progress": 0,
+                      "requireAmount": 1,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Win 10 Micro Challenges",
+                      "tier": 2,
+                      "assetName": "Al-Fakhr",
+                      "assetId": 37,
+                      "progress": 0,
+                      "requireAmount": 10,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 50 Micro Challenges",
+                      "tier": 3,
+                      "assetName": "Al-Tahaddi",
+                      "assetId": 38,
+                      "progress": 0,
+                      "requireAmount": 50,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 200 Micro Challenges",
+                      "tier": 4,
+                      "assetName": "Al-Quwwa",
+                      "assetId": 39,
+                      "progress": 0,
+                      "requireAmount": 200,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Win 500 Micro Challenges",
+                      "tier": 5,
+                      "assetName": "Al-Sayyid",
+                      "assetId": 40,
+                      "progress": 0,
+                      "requireAmount": 500,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                },
+                {
+                  "taskKey": "DRIFT_POINTS",
+                  "name": "Earn Drift Points",
+                  "achievements": [
+                    {
+                      "requiredTask": "Earn 100,000 Drift Points",
+                      "tier": 1,
+                      "assetName": "Al-Faras",
+                      "assetId": 41,
+                      "progress": 0,
+                      "requireAmount": 100000,
+                      "isCompleted": false,
+                      "isNextReward": true
+                    },
+                    {
+                      "requiredTask": "Earn 500,000 Drift Points",
+                      "tier": 2,
+                      "assetName": "Al-Raml",
+                      "assetId": 42,
+                      "progress": 0,
+                      "requireAmount": 500000,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Earn 1,000,000 Drift Points",
+                      "tier": 3,
+                      "assetName": "Al-Masira",
+                      "assetId": 43,
+                      "progress": 0,
+                      "requireAmount": 1000000,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Earn 2,000,000 Drift Points",
+                      "tier": 4,
+                      "assetName": "Al-Sahra",
+                      "assetId": 44,
+                      "progress": 0,
+                      "requireAmount": 2000000,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    },
+                    {
+                      "requiredTask": "Earn 5,000,000 Drift Points",
+                      "tier": 5,
+                      "assetName": "Faris Al-Sahra",
+                      "assetId": 45,
+                      "progress": 0,
+                      "requireAmount": 5000000,
+                      "isCompleted": false,
+                      "isNextReward": false
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "matchPlayerDataUser": {
+        "status": 400,
+        "body": {
+          "message": [
+            "room_type must be one of the following values: 0, 1",
+            "game_mode must be one of the following values: 0, 1, 2"
+          ],
+          "error": "Bad Request",
+          "statusCode": 400
+        }
+      },
+      "matchPlayerDataStats": {
+        "status": 400,
+        "body": {
+          "message": [
+            "game_mode must be one of the following values: 0, 1",
+            "season must be one of the following values: 0"
+          ],
+          "error": "Bad Request",
+          "statusCode": 400
+        }
+      },
+      "friendRemoveOld": {
+        "status": 404,
+        "body": {
+          "message": "Friend do not found!",
+          "error": "Not Found",
+          "statusCode": 404
+        }
+      }
+    },
+    "leaderboardUserIdLooksPlayerId": false,
+    "leaderboardUserIdLooksMongo": false
+  }
+}

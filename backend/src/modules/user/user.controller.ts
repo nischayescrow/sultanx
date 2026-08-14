@@ -14,13 +14,12 @@ import {
 import { UserService } from './user.service';
 import type { FastifyRequest } from 'fastify';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
-import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('user')
 export class UserController {
   constructor(private readonly userService: UserService) {}
 
-  @Get('find/:id')
+  @Get('find')
   @HttpCode(HttpStatus.OK)
   async findById(@Req() req: FastifyRequest) {
     const findUser = await this.userService.findById(req.user);
@@ -43,7 +42,7 @@ export class UserController {
     return this.userService.search(req.user, text, limit, page);
   }
 
-  @Patch('update/:id')
+  @Patch('update')
   @HttpCode(HttpStatus.OK)
   updateUserProfile(
     @Req() req: FastifyRequest,

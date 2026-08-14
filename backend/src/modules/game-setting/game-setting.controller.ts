@@ -17,18 +17,15 @@ import type { FastifyRequest } from 'fastify';
 export class GameSettingController {
   constructor(private readonly gameSettingService: GameSettingService) {}
 
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findById(@Param('id', ParseMongoIdPipe) id: string) {
-    return this.gameSettingService.findById(id);
-  }
+  // @Get('find/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findById(@Param('id', ParseMongoIdPipe) id: string) {
+  //   return this.gameSettingService.findById(id);
+  // }
 
-  @Get('user/:playerId')
+  @Get('user')
   @HttpCode(HttpStatus.OK)
-  findByUserId(
-    @Param('playerId') playerId: string,
-    @Req() req: FastifyRequest,
-  ) {
+  findByUserId(@Req() req: FastifyRequest) {
     return this.gameSettingService.findByUserId(req.user);
   }
 

@@ -212,9 +212,9 @@ export class UserService {
     all: boolean = false,
     lang?: Language,
     projection?: MongoProjection,
-  ): Promise<{ data: Partial<UserDocType> } | null> {
+  ): Promise<{ data: UserDocType } | null> {
     try {
-      let data: Partial<UserDocType> = {};
+      let data: UserDocType | null = null;
 
       const userLang =
         lang !== undefined
@@ -228,7 +228,7 @@ export class UserService {
         );
 
         if (getDataFromRedis) {
-          const cached: Partial<UserDocType> = JSON.parse(getDataFromRedis);
+          const cached: UserDocType = JSON.parse(getDataFromRedis);
 
           return { data: cached };
         }
@@ -273,7 +273,7 @@ export class UserService {
         live_status: findUser.liveStatus,
       };
 
-      data = removeUndefined(data);
+      data = removeUndefined(data) as UserDocType;
 
       if (!projection) {
         //Store data in redis for 4 hr
@@ -296,6 +296,16 @@ export class UserService {
   ): Promise<MongoEntity<User> | null> {
     try {
       return this.userRepo.findUserByPlayerId(playerId, projection);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getPlayerIdByUserId(userId: string): Promise<string | null> {
+    try {
+      const user = await this.userRepo.findById(userId, true, { playerId: 1 });
+      return user?.playerId ?? null;
     } catch (error) {
       console.log(error);
       throw error;
@@ -503,9 +513,6 @@ export class UserService {
         this.gameSettingService.getUserLang(user_id),
         this.userRepo.search(user_id, text, limit, page, {
           _id: 1,
-          firstName: 1,
-          avatarId: 1,
-          picture: 1,
         }),
       ]);
 
@@ -544,7 +551,7 @@ export class UserService {
 
   async existsByPlayerId(playerId: string): Promise<boolean> {
     try {
-      return await this.userRepo.existsByFirstName(playerId);
+      return await this.userRepo.existsByPlayerId(playerId);
     } catch (error) {
       console.log(error);
       throw error;

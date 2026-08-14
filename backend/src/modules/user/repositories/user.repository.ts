@@ -80,7 +80,11 @@ export class UserRepository {
     playerId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<User> | null> {
-    const query = this.userModel.findOne({ playerId });
+    const query = this.userModel.findOne({
+      playerId,
+      accStatus: UserAccStatus.ACTIVE,
+      ...NOT_ADMIN_FILTER,
+    });
 
     if (projection) {
       query.select(projection);
@@ -115,6 +119,12 @@ export class UserRepository {
     return await query.lean();
   }
 
+  async isValidPlayerId(playerId: string): Promise<string | null> {
+    if (!/^\d{10}$/.test(playerId)) return null;
+    const doc = await this.userModel.exists({ playerId });
+    return doc !== null ? doc._id.toString() : null;
+  }
+
   async search(
     user_id: string,
     text: string,
@@ -138,15 +148,18 @@ export class UserRepository {
           })
         : [];
 
-    if (isValidObjectId(searchText)) {
+    const isPlayerId = await this.isValidPlayerId(searchText);
+
+    if (isPlayerId) {
       const findQuery: Record<string, any>[] = [
         {
           _id: {
             $ne: new Types.ObjectId(user_id),
             $nin: ignoreUsers,
-            $eq: new Types.ObjectId(searchText),
+            $eq: new Types.ObjectId(isPlayerId),
           },
         },
+
         { accStatus: UserAccStatus.ACTIVE },
         NOT_ADMIN_FILTER,
       ];

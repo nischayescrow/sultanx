@@ -94,4 +94,6 @@ export class CreateUserDto {
   battlePassXp?: number;
 }
 
-export class UpdateUserDto extends PartialType(CreateUserDto) {}
+export class UpdateUserDto extends PartialType(
+  OmitType(CreateUserDto, ['playerId'] as const),
+) {}
