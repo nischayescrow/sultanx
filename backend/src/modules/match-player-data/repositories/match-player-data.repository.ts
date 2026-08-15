@@ -168,8 +168,8 @@ export class MatchPlayerDataRepository {
           position: '$position',
           drift_score: '$driftScore',
           xp: '$xp',
-          longest_drift_time: { $literal: 0 },
-          peak_drift_speed: { $literal: 0 },
+          longest_drift_time: '$longestDriftTime',
+          peak_drift_speed: '$topSpeed',
           total_players: {
             $ifNull: [{ $arrayElemAt: ['$playersInMatch.count', 0] }, 0],
           },
