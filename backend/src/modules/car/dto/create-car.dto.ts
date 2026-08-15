@@ -15,22 +15,6 @@ export class CreateCarDto {
 
   @IsNotEmpty()
   @IsNumber()
-  topSpeed: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  breaking: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  fuel: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  unlockedAtLevel: number;
-
-  @IsNotEmpty()
-  @IsNumber()
   assetId: number;
 
   @IsOptional()

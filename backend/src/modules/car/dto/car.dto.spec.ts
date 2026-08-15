@@ -5,10 +5,6 @@ import { CarStatus } from '../schemas/car.schema';
 describe('Car DTOs (unit)', () => {
   const valid = {
     name: 'Test Car',
-    topSpeed: 200,
-    breaking: 50,
-    fuel: 80,
-    unlockedAtLevel: 1,
     assetId: 10,
     status: CarStatus.ACTIVE,
   };
@@ -25,7 +21,7 @@ describe('Car DTOs (unit)', () => {
   });
 
   it('UpdateCarDto accepts partial', async () => {
-    const errors = await validateDto(UpdateCarDto, { topSpeed: 250 });
+    const errors = await validateDto(UpdateCarDto, { assetId: 250 });
     expect(errors).toHaveLength(0);
   });
 });

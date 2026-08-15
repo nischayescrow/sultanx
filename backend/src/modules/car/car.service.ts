@@ -1,6 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { CarRepository } from './repository/car.repository';
-import { CarDocument } from './schemas/car.schema';
 import { RedisService } from '../redis/redis.service';
 import { MongoProjection } from '@/types/common.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -22,11 +21,9 @@ export class CarService {
   ) {
     try {
       if (!projection) {
-        //Get user from redis if exist
         const getDataFromRedis = await this.redisService.get(`carData:${id}`);
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data = JSON.parse(getDataFromRedis);
 
           return {
@@ -37,15 +34,12 @@ export class CarService {
 
       const findCar = await this.carRepo.findById(id, all);
 
-      // console.log('findById', findConfig);
-
       if (!findCar) {
         console.log('Car do not found!', id);
         throw new NotFoundException('Car do not found!');
       }
 
       if (!projection) {
-        //Store data in redis for 4 hr
         await this.redisService.set(`carData:${findCar._id}`, findCar);
       }
 
@@ -65,13 +59,11 @@ export class CarService {
   ) {
     try {
       if (!projection) {
-        //Get user from redis if exist
         const getDataFromRedis = await this.redisService.get(
           `carData:assetId:${assetId}`,
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data = JSON.parse(getDataFromRedis);
 
           return {
@@ -82,15 +74,12 @@ export class CarService {
 
       const findCar = await this.carRepo.findByAssetId(assetId);
 
-      // console.log('findById', findConfig);
-
       if (!findCar) {
         console.log('Car do not found!', assetId);
         throw new NotFoundException('Car do not found!');
       }
 
       if (!projection) {
-        //Store data in redis for 4 hr
         await this.redisService.set(`carData:assetId:${assetId}`, findCar);
       }
 
@@ -112,10 +101,6 @@ export class CarService {
           const response = {
             assetId: c.assetId,
             name: c.name,
-            topSpeed: c.topSpeed,
-            breaking: c.breaking,
-            fuel: c.fuel,
-            unlockedAtLevel: c.unlockedAtLevel,
             status: c.status,
           };
 
