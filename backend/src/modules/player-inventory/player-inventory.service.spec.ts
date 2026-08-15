@@ -111,6 +111,12 @@ describe('PlayerInventoryService', () => {
     delPattern: jest.Mock;
   };
   let gameData: { getAllDefaultAsset: jest.Mock };
+  let assetData: {
+    fetchFullDocs: jest.Mock;
+    fetchFullDocsByMongoIds: jest.Mock;
+    getParentAssetId: jest.Mock;
+    getDefaultSkinAssetId: jest.Mock;
+  };
   let carConfigService: {
     findByUserId: jest.Mock;
     create: jest.Mock;
@@ -139,6 +145,20 @@ describe('PlayerInventoryService', () => {
 
     gameData = { getAllDefaultAsset: jest.fn().mockResolvedValue([]) };
 
+    assetData = {
+      fetchFullDocs: jest.fn().mockImplementation(mockFetchFullDocs),
+      fetchFullDocsByMongoIds: jest.fn().mockResolvedValue(new Map()),
+      getParentAssetId: jest
+        .fn()
+        .mockImplementation(
+          async (assetType: AssetType, assetId: number) =>
+            assetType === AssetType.CAR_SKIN
+              ? skinCompat[assetId]
+              : undefined,
+        ),
+      getDefaultSkinAssetId: jest.fn().mockResolvedValue(9),
+    };
+
     carConfigService = {
       findByUserId: jest.fn().mockResolvedValue({
         data: [
@@ -161,21 +181,7 @@ describe('PlayerInventoryService', () => {
         { provide: GameDataService, useValue: gameData },
         { provide: CarConfigService, useValue: carConfigService },
         { provide: UserService, useValue: userService },
-        {
-          provide: AssetDataService,
-          useValue: {
-            fetchFullDocs: jest.fn().mockImplementation(mockFetchFullDocs),
-            getParentAssetId: jest
-              .fn()
-              .mockImplementation(
-                async (assetType: AssetType, assetId: number) =>
-                  assetType === AssetType.CAR_SKIN
-                    ? skinCompat[assetId]
-                    : undefined,
-              ),
-            getDefaultSkinAssetId: jest.fn().mockResolvedValue(9),
-          },
-        },
+        { provide: AssetDataService, useValue: assetData },
         {
           provide: GameSettingService,
           useValue: {
@@ -658,6 +664,99 @@ describe('PlayerInventoryService', () => {
 
       expect(payload.ownCharacters).toEqual([{ assetId: 9, isNew: false }]);
       expect(gameData.getAllDefaultAsset).not.toHaveBeenCalled();
+    });
+
+    it('loads default assets with comboItems included', async () => {
+      await service.createDeafultInvPayload(false);
+
+      expect(gameData.getAllDefaultAsset).toHaveBeenCalledWith(undefined, true);
+    });
+
+    it('expands combo children into own* by assetType and never owns the combo parent', async () => {
+      const charRef = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+      const rimRef = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+      const currencyRef = 'cccccccccccccccccccccccc';
+      const nestedComboRef = 'dddddddddddddddddddddddd';
+
+      gameData.getAllDefaultAsset.mockResolvedValue([
+        defaultAsset(AssetType.CHARACTER, 1),
+        {
+          assetRefId: {
+            assetType: AssetType.COMBO,
+            assetId: 99,
+            assetName: { en: 'starter pack' },
+          },
+          comboItems: [
+            { assetRefId: charRef, quantity: 3 },
+            { assetRefId: rimRef, quantity: 1 },
+            { assetRefId: currencyRef, quantity: 100 },
+            { assetRefId: nestedComboRef, quantity: 1 },
+          ],
+        },
+        {
+          assetRefId: {
+            assetType: AssetType.COMBO,
+            assetId: 100,
+            assetName: { en: 'duplicate pack' },
+          },
+          comboItems: [{ assetRefId: rimRef, quantity: 2 }],
+        },
+      ]);
+
+      assetData.fetchFullDocsByMongoIds.mockResolvedValue(
+        new Map([
+          [
+            charRef,
+            {
+              assetType: AssetType.CHARACTER,
+              assetId: 1,
+              assetName: { en: 'Salik' },
+            },
+          ],
+          [
+            rimRef,
+            {
+              assetType: AssetType.RIM,
+              assetId: 3,
+              assetName: { en: 'Split Five' },
+            },
+          ],
+          [
+            currencyRef,
+            {
+              assetType: AssetType.CURRENCY,
+              assetId: 0,
+              assetName: { en: 'Coin' },
+            },
+          ],
+          [
+            nestedComboRef,
+            {
+              assetType: AssetType.COMBO,
+              assetId: 50,
+              assetName: { en: 'nested' },
+            },
+          ],
+        ]),
+      );
+
+      const payload = await service.createDeafultInvPayload(false);
+
+      expect(payload.ownCharacters).toEqual([{ assetId: 1, isNew: false }]);
+      expect(payload.ownRims).toEqual([{ assetId: 3, isNew: false }]);
+      expect(payload.ownCharacters).not.toContainEqual(
+        expect.objectContaining({ assetId: 99 }),
+      );
+      expect(Object.values(payload).flat()).not.toContainEqual(
+        expect.objectContaining({ assetId: 50 }),
+      );
+      expect(assetData.fetchFullDocsByMongoIds).toHaveBeenCalledWith([
+        charRef,
+        rimRef,
+        currencyRef,
+        nestedComboRef,
+        rimRef,
+      ]);
     });
   });
 

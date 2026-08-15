@@ -888,7 +888,10 @@ export class PlayerInventoryService implements OnModuleInit {
       }
     }
 
-    const defaultAssets = await this.gameDataService.getAllDefaultAsset();
+    const defaultAssets = await this.gameDataService.getAllDefaultAsset(
+      undefined,
+      true,
+    );
 
     const defaultInvPayload: UpdatePlayerInventoryDto = {};
     const payload = defaultInvPayload as InventoryFields;
@@ -897,15 +900,51 @@ export class PlayerInventoryService implements OnModuleInit {
       payload[field.own] = [] as PlayerAssetDto[];
     }
 
+    const comboChildIds: string[] = [];
     for (const asset of defaultAssets) {
-      const field = FIELD_BY_TYPE.get(asset.assetRefId.assetType);
+      if (asset.assetRefId.assetType !== AssetType.COMBO) continue;
+      for (const item of asset.comboItems ?? []) {
+        comboChildIds.push(String(item.assetRefId));
+      }
+    }
 
-      if (!field) continue;
+    const childAssetsById =
+      comboChildIds.length > 0
+        ? await this.assetDataService.fetchFullDocsByMongoIds(comboChildIds)
+        : new Map();
+
+    const seen = new Set<string>();
+
+    const addOwned = (assetType: AssetType, assetId: number) => {
+      const field = FIELD_BY_TYPE.get(assetType);
+      // Skip combo / currency / xp / any type without an own* field.
+      if (!field) return;
+
+      const key = `${assetType}:${assetId}`;
+      if (seen.has(key)) return;
+      seen.add(key);
 
       (payload[field.own] as PlayerAssetDto[]).push({
-        assetId: asset.assetRefId.assetId,
+        assetId,
         isNew: false,
       });
+    };
+
+    for (const asset of defaultAssets) {
+      const type = asset.assetRefId.assetType;
+
+      if (type === AssetType.COMBO) {
+        // One-level expand only; nested combo children are skipped (no own* field).
+        // Quantity is ignored — inventory cosmetics are owned once.
+        for (const item of asset.comboItems ?? []) {
+          const child = childAssetsById.get(String(item.assetRefId));
+          if (!child) continue;
+          addOwned(child.assetType, child.assetId);
+        }
+        continue;
+      }
+
+      addOwned(type, asset.assetRefId.assetId);
     }
 
     for (const field of INVENTORY_FIELDS) {

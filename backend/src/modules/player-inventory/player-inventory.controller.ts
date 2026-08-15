@@ -9,12 +9,10 @@ import {
   Req,
 } from '@nestjs/common';
 import { PlayerInventoryService } from './player-inventory.service';
-import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 
 import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { Public } from '@/common/decorators/public.decorator';
-import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('inventory')
 export class PlayerInventoryController {
