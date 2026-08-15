@@ -973,4 +973,26 @@ test every this and give me final test report and detailed comparision report.
 
 during executing this task just execute the task do not ask uneccesary permission, jusr test and give report do not change in code or anything. you have all freedom and permission to test and build report.
 
-after lunch i will review it.
+## after lunch i will review it.
+
+I want to make one method in inventory for assigning the any asset to user as per all AsseType enum we have.
+
+should we much such single mathod??
+
+because in whole project just go through and understand how we have assigned the any asset to user then suggest best approach here as per mutlitpler game industry standard.
+
+we can categorie the assetType in 3 categrory:
+
+1. single item(no combo, no current, no xp)
+2. currency and xp
+3. combos
+
+---
+
+Match player data schema: @match-players-data.schema.ts (1-170)
+here in match player data schema remove these fields: activeDriftTimeSec, highestOneDriftScore from schema and everywhere in module and other dependencies if used.
+
+I want to add new field in match player data schema:
+longestDriftTime: this field is number type store seconds we get from client set default value to zero on creation time.
+
+wire it properly in match player data module
