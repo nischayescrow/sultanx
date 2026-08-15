@@ -6,6 +6,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+import { EquippedDecalDto } from '@/modules/car-config/dto/create-car-config.dto';
 import {
   EquippedBadgesDto,
   EquippedPlayerEmotesDto,
@@ -23,9 +24,9 @@ export class UpdateCarConfigByUserItemDto {
 
   @IsOptional()
   @IsArray()
-  @IsNumber({}, { each: true })
-  @Min(0, { each: true })
-  eqpDecals?: number[];
+  @ValidateNested({ each: true })
+  @Type(() => EquippedDecalDto)
+  eqpDecals?: EquippedDecalDto[];
 
   @IsOptional()
   @IsNumber()

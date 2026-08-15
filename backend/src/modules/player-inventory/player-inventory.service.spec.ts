@@ -148,7 +148,18 @@ describe('PlayerInventoryService', () => {
     carConfigService = {
       findByUserId: jest.fn().mockResolvedValue({
         data: [
-          carConfig(5, { eqpRims: 3, eqpCarSkins: 9, eqpDecals: [1] }),
+          carConfig(5, {
+            eqpRims: 3,
+            eqpCarSkins: 9,
+            eqpDecals: [
+              {
+                decalAssetId: 1,
+                location: 2,
+                radius: 0.5,
+                angle: 15,
+              },
+            ],
+          }),
           carConfig(8),
         ],
       }),
@@ -281,7 +292,14 @@ describe('PlayerInventoryService', () => {
             assetName: 'Falcon GT',
             eqpCarSkins: 9,
             eqpRims: 3,
-            eqpDecals: [1],
+            eqpDecals: [
+              {
+                decalAssetId: 1,
+                location: 2,
+                radius: 0.5,
+                angle: 15,
+              },
+            ],
           }),
         ]),
       );

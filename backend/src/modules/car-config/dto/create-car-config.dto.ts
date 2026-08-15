@@ -1,12 +1,35 @@
 import { PartialType, PickType } from '@nestjs/mapped-types';
+import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsEnum,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   Min,
+  ValidateNested,
 } from 'class-validator';
+import { DecalLocation } from '../schema/car-config.schema';
+
+export class EquippedDecalDto {
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  decalAssetId: number;
+
+  @IsNotEmpty()
+  @IsEnum(DecalLocation)
+  location: DecalLocation;
+
+  @IsNotEmpty()
+  @IsNumber()
+  radius: number;
+
+  @IsNotEmpty()
+  @IsNumber()
+  angle: number;
+}
 
 export class CreateCarConfigDto {
   @IsNotEmpty()
@@ -20,9 +43,9 @@ export class CreateCarConfigDto {
 
   @IsOptional()
   @IsArray()
-  @IsNumber({}, { each: true })
-  @Min(0, { each: true })
-  eqpDecals?: number[];
+  @ValidateNested({ each: true })
+  @Type(() => EquippedDecalDto)
+  eqpDecals?: EquippedDecalDto[];
 
   @IsOptional()
   @IsNumber()

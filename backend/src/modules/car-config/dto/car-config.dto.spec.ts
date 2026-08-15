@@ -89,7 +89,22 @@ describe('UpdateUserCarConfigDto', () => {
   });
 
   it('accepts a full loadout', async () => {
-    const loadout: Record<string, unknown> = { eqpDecals: [1, 2] };
+    const loadout: Record<string, unknown> = {
+      eqpDecals: [
+        {
+          decalAssetId: 1,
+          location: 2,
+          radius: 0.5,
+          angle: 15,
+        },
+        {
+          decalAssetId: 2,
+          location: 0,
+          radius: 1,
+          angle: 0,
+        },
+      ],
+    };
     for (const slot of numberSlots) {
       loadout[slot] = 1;
     }
@@ -105,9 +120,23 @@ describe('UpdateUserCarConfigDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('rejects decals that are not numbers', async () => {
+  it('rejects decals that are not placement objects', async () => {
     const errors = await validateDto(UpdateUserCarConfigDto, {
-      eqpDecals: ['1'],
+      eqpDecals: [1],
+    });
+    expect(hasErrorOn(errors, 'eqpDecals')).toBe(true);
+  });
+
+  it('rejects decals with an invalid location', async () => {
+    const errors = await validateDto(UpdateUserCarConfigDto, {
+      eqpDecals: [
+        {
+          decalAssetId: 1,
+          location: 9,
+          radius: 0.5,
+          angle: 15,
+        },
+      ],
     });
     expect(hasErrorOn(errors, 'eqpDecals')).toBe(true);
   });

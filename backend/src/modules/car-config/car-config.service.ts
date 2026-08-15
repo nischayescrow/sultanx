@@ -18,7 +18,10 @@ import {
   PlayerAsset,
   PlayerInventory,
 } from '../player-inventory/schema/player-inventory.schema';
-import { CAR_ACCESSORY_FIELDS } from '../player-inventory/inventory.fields';
+import {
+  CAR_ACCESSORY_FIELDS,
+  carSlotAssetIds,
+} from '../player-inventory/inventory.fields';
 import { AssetDataService } from '../assetData/assetData.service';
 
 @Injectable()
@@ -231,9 +234,7 @@ export class CarConfigService {
 
       if (requested === undefined || requested === null) continue;
 
-      const assetIds = (
-        field.multi ? (requested as number[]) : [requested as number]
-      ).filter((assetId) => assetId > 0);
+      const assetIds = carSlotAssetIds(field, requested);
 
       if (assetIds.length < 1) continue;
 

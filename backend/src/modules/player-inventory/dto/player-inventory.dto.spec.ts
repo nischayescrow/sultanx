@@ -150,7 +150,20 @@ describe('UpdatePlayerInvByUserDto', () => {
         car_configs: [
           {
             carAssetId: 1,
-            eqpDecals: [1001, 1002],
+            eqpDecals: [
+              {
+                decalAssetId: 1001,
+                location: 2,
+                radius: 0.5,
+                angle: 15,
+              },
+              {
+                decalAssetId: 1002,
+                location: 0,
+                radius: 1,
+                angle: 0,
+              },
+            ],
             eqpRims: 1101,
             eqpCarSkins: 1201,
             eqpExhaustFx: 1301,

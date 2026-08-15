@@ -1,4 +1,5 @@
 import { AssetRarity } from '@/modules/assetData/schemas/assetData.schema';
+import { DecalLocation } from '@/modules/car-config/schema/car-config.schema';
 
 /** Equipped cosmetic with optional catalog name (friend list / profile batch). */
 export interface PlayerAssetLocalized {
@@ -32,9 +33,17 @@ export interface PlayerCarSkinRes extends PlayerAssetRes {
   carAssetId: number;
 }
 
+/** Equipped decal placement returned on each owned car. */
+export interface EquippedDecalRes {
+  decalAssetId: number;
+  location: DecalLocation;
+  radius: number;
+  angle: number;
+}
+
 /** A car plus its per-car loadout (owned list only). */
 export interface PlayerCarRes extends PlayerAssetRes {
-  eqpDecals: number[];
+  eqpDecals: EquippedDecalRes[];
   eqpRims: number;
   eqpCarSkins: number;
   eqpExhaustFx: number;

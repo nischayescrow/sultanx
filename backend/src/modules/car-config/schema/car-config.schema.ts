@@ -1,6 +1,30 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
+/** Placement side for an equipped decal on a car. */
+export enum DecalLocation {
+  Front = 0,
+  Rear = 1,
+  Left = 2,
+  Right = 3,
+  Top = 4,
+}
+
+@Schema({ _id: false, timestamps: false })
+export class EquippedDecal {
+  @Prop({ type: Number, required: true })
+  decalAssetId: number;
+
+  @Prop({ type: Number, enum: DecalLocation, required: true })
+  location: DecalLocation;
+
+  @Prop({ type: Number, required: true })
+  radius: number;
+
+  @Prop({ type: Number, required: true })
+  angle: number;
+}
+
 @Schema({
   collection: 'car-configs',
   timestamps: true,
@@ -20,9 +44,8 @@ export class CarConfig {
   })
   assetId: number;
 
-  // 0 and [] mean an empty slot (never null on numeric equip fields)
-  @Prop({ type: [Number], required: false, default: [] })
-  eqpDecals: number[];
+  @Prop({ type: [EquippedDecal], required: false, default: [] })
+  eqpDecals: EquippedDecal[];
 
   @Prop({ type: Number, required: false, default: 0 })
   eqpRims: number;

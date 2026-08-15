@@ -16,6 +16,7 @@ import {
   EquippedInventoryDoc,
   EquippedSlots,
   EquippedSlotsRes,
+  EquippedDecalRes,
   PlayerAssetLocalized,
   PlayerAssetRes,
   PlayerCarRes,
@@ -30,6 +31,7 @@ import {
 } from './schema/player-inventory.schema';
 import {
   CAR_ACCESSORY_FIELDS,
+  carSlotAssetIds,
   FIELD_BY_EQP_RES_KEY,
   FIELD_BY_TYPE,
   INVENTORY_FIELDS,
@@ -374,7 +376,7 @@ export class PlayerInventoryService implements OnModuleInit {
     lang: Language,
     config?: MongoEntity<CarConfig>,
   ): PlayerCarRes {
-    const loadout: Record<string, number | number[]> = {};
+    const loadout: Record<string, number | EquippedDecalRes[]> = {};
 
     for (const accessory of CAR_ACCESSORY_FIELDS) {
       const slot = accessory.car as string;
@@ -383,7 +385,21 @@ export class PlayerInventoryService implements OnModuleInit {
         : undefined;
 
       if (accessory.multi) {
-        loadout[slot] = Array.isArray(stored) ? stored : [];
+        loadout[slot] = Array.isArray(stored)
+          ? (stored as unknown[])
+              .filter(
+                (item): item is EquippedDecalRes =>
+                  item !== null &&
+                  typeof item === 'object' &&
+                  typeof (item as EquippedDecalRes).decalAssetId === 'number',
+              )
+              .map((decal) => ({
+                decalAssetId: decal.decalAssetId,
+                location: decal.location,
+                radius: decal.radius,
+                angle: decal.angle,
+              }))
+          : [];
       } else {
         // Empty slots are 0, never null.
         loadout[slot] =
@@ -704,11 +720,12 @@ export class PlayerInventoryService implements OnModuleInit {
 
       if (requested === undefined || requested === null) continue;
 
-      const assetIds = (
-        field.multi ? (requested as number[]) : [requested as number]
-      ).filter((assetId) => typeof assetId === 'number' && assetId > 0);
-
-      this.clearIsNewOnEquip(inventory, field, assetIds, target);
+      this.clearIsNewOnEquip(
+        inventory,
+        field,
+        carSlotAssetIds(field, requested),
+        target,
+      );
     }
   }
 

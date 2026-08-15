@@ -1,6 +1,7 @@
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import {
   CAR_ACCESSORY_FIELDS,
+  carSlotAssetIds,
   EQUIP_RES_KEYS,
   FIELD_BY_CAR_SLOT,
   FIELD_BY_EQP_RES_KEY,
@@ -72,6 +73,17 @@ describe('INVENTORY_FIELDS', () => {
   it('treats decals as the only multi-value car slot', () => {
     const multi = CAR_ACCESSORY_FIELDS.filter((field) => field.multi);
     expect(multi.map((field) => field.type)).toEqual([AssetType.DECAL]);
+  });
+
+  it('extracts decalAssetId values from multi-slot placements', () => {
+    const field = FIELD_BY_TYPE.get(AssetType.DECAL)!;
+    expect(
+      carSlotAssetIds(field, [
+        { decalAssetId: 10, location: 2, radius: 0.5, angle: 15 },
+        { decalAssetId: 0, location: 0, radius: 1, angle: 0 },
+        { decalAssetId: 20, location: 1, radius: 0.2, angle: 5 },
+      ]),
+    ).toEqual([10, 20]);
   });
 
   it('binds only car skins to a specific car', () => {
