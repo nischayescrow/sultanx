@@ -16,7 +16,6 @@ import {
   EquippedInventoryDoc,
   EquippedSlots,
   EquippedSlotsRes,
-  EquippedDecalRes,
   PlayerAssetLocalized,
   PlayerAssetRes,
   PlayerCarRes,
@@ -747,9 +746,10 @@ export class PlayerInventoryService implements OnModuleInit {
                 decalAssetId: number;
               }>
             ).map((decal) => decal.decalAssetId)
-          : (field.multi ? (requested as number[]) : [requested as number]).filter(
-              (assetId) => assetId > 0,
-            );
+          : (field.multi
+              ? (requested as number[])
+              : [requested as number]
+            ).filter((assetId) => assetId > 0);
 
       if (assetIds.length < 1) continue;
 
