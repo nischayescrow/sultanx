@@ -49,7 +49,6 @@ export enum AssetRarity {
   RARE = 'rare',
   EPIC = 'epic',
   LEGENDARY = 'legendary',
-  MYTHIC = 'mythic',
   ROYAL = 'royal',
 }
 

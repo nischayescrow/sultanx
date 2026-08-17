@@ -102,6 +102,7 @@ export class CarService {
             assetId: c.assetId,
             name: c.name,
             status: c.status,
+            defaultDecalPlacement: c.defaultDecalPlacement ?? [],
           };
 
           return localizeFields<CarResponseDocType>(response, ['name'], lang);

@@ -1,4 +1,8 @@
 import { AssetRarity } from '@/modules/assetData/schemas/assetData.schema';
+import {
+  CarThemeLoadout,
+  EquippedDecal,
+} from '@/modules/car-config/schema/car-config.schema';
 
 /** Equipped cosmetic with optional catalog name (friend list / profile batch). */
 export interface PlayerAssetLocalized {
@@ -22,16 +26,9 @@ export interface PlayerAssetRes {
   isNew?: boolean;
 }
 
-/** Car skins additionally carry the car they belong to. */
-export interface PlayerCarSkinRes extends PlayerAssetRes {
-  carAssetId: number;
-}
-
-/** A car plus its per-car loadout (owned list only). */
-export interface PlayerCarRes extends PlayerAssetRes {
-  eqpDecals: number[];
+export interface PlayerCarThemeLoadout {
+  eqpDecals: EquippedDecal[];
   eqpRims: number;
-  eqpCarSkins: number;
   eqpExhaustFx: number;
   eqpUnderglow: number;
   eqpPlateNumber: number;
@@ -39,6 +36,17 @@ export interface PlayerCarRes extends PlayerAssetRes {
   eqpEngineSound: number;
   eqpHornSound: number;
 }
+
+/** Car skins carry their independent current and reset loadouts. */
+export interface PlayerCarSkinRes
+  extends PlayerAssetRes,
+    PlayerCarThemeLoadout {
+  carAssetId: number;
+  defaultConfig: CarThemeLoadout;
+}
+
+/** Car models now expose catalog identity only. */
+export type PlayerCarRes = PlayerAssetRes;
 
 /** Slot container response: slot -> owned assetId (or null). */
 export type EquippedSlotsRes = Record<string, number | null>;

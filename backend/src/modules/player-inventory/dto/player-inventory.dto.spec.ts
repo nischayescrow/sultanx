@@ -148,7 +148,14 @@ describe('UpdatePlayerInvByUserDto', () => {
         car_configs: [
           {
             carAssetId: 1,
-            eqpDecals: [1001, 1002],
+            eqpDecals: [
+              {
+                decalAssetId: 1001,
+                location: 3,
+                radius: 0.5,
+                angle: 15,
+              },
+            ],
             eqpRims: 1101,
             eqpCarSkins: 1201,
             eqpExhaustFx: 1301,
@@ -165,9 +172,19 @@ describe('UpdatePlayerInvByUserDto', () => {
 
     it('accepts multiple car config items', async () => {
       const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        car_configs: [{ carAssetId: 1, eqpRims: 2 }, { eqpCarSkins: 9 }],
+        car_configs: [
+          { carAssetId: 1, eqpCarSkins: 9, eqpRims: 2 },
+          { eqpCarSkins: 9 },
+        ],
       });
       expect(errors).toHaveLength(0);
+    });
+
+    it('rejects a car_configs item without eqpCarSkins', async () => {
+      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+        car_configs: [{ eqpRims: 2 }],
+      });
+      expect(hasErrorOn(errors, 'car_configs')).toBe(true);
     });
 
     it('rejects a non-array car_configs value', async () => {
@@ -179,7 +196,7 @@ describe('UpdatePlayerInvByUserDto', () => {
 
     it('rejects a non-numeric loadout field', async () => {
       const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        car_configs: [{ eqpRims: 'chrome' }],
+        car_configs: [{ eqpCarSkins: 9, eqpRims: 'chrome' }],
       });
       expect(hasErrorOn(errors, 'car_configs')).toBe(true);
     });

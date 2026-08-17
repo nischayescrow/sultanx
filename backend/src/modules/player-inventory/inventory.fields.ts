@@ -4,7 +4,9 @@ import { PlayerInventory } from './schema/player-inventory.schema';
 
 export type OwnFieldName = Extract<keyof PlayerInventory, `own${string}`>;
 export type EqpFieldName = Extract<keyof PlayerInventory, `eqp${string}`>;
-export type CarSlotName = Extract<keyof CarConfig, `eqp${string}`>;
+export type CarSlotName =
+  | Extract<keyof CarConfig, `eqp${string}`>
+  | 'eqpCarSkins';
 
 export interface InventoryField {
   /** Catalog type granted into this category. */

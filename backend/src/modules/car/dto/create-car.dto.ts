@@ -1,12 +1,16 @@
 import {
+  IsArray,
   IsEnum,
   IsNotEmpty,
   IsNumber,
   IsOptional,
   IsString,
+  ValidateNested,
 } from 'class-validator';
-import { CarStatus } from '../schemas/car.schema';
+import { Type } from 'class-transformer';
 import { PartialType } from '@nestjs/mapped-types';
+import { EquippedDecalDto } from '@/modules/car-config/dto/create-car-config.dto';
+import { CarStatus } from '../schemas/car.schema';
 
 export class CreateCarDto {
   @IsNotEmpty()
@@ -20,6 +24,12 @@ export class CreateCarDto {
   @IsOptional()
   @IsEnum(CarStatus)
   status?: CarStatus;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => EquippedDecalDto)
+  defaultDecalPlacement?: EquippedDecalDto[];
 }
 
 export class UpdateCarDto extends PartialType(CreateCarDto) {}

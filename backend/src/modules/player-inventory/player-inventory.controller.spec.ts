@@ -51,7 +51,7 @@ describe('PlayerInventoryController', () => {
   });
 
   it('forwards car_configs on user update', async () => {
-    const dto = { car_configs: [{ carAssetId: 1, eqpRims: 3 }] };
+    const dto = { car_configs: [{ eqpCarSkins: 21, eqpRims: 3 }] };
 
     await controller.updateByUserId(req, dto);
 

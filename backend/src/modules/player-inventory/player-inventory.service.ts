@@ -19,6 +19,8 @@ import {
   PlayerAssetLocalized,
   PlayerAssetRes,
   PlayerCarRes,
+  PlayerCarSkinRes,
+  PlayerCarThemeLoadout,
   PlayerInvetoryByUser,
 } from './types/player-inventory.type';
 import { removeUndefined } from '@/utils/helperFunctions';
@@ -45,7 +47,11 @@ import { RedisService } from '../redis/redis.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { CarConfigService } from '../car-config/car-config.service';
-import { UpdateUserCarConfigDto } from '../car-config/dto/create-car-config.dto';
+import {
+  CarThemeLoadoutDto,
+  CreateCarConfigDto,
+  UpdateUserCarConfigDto,
+} from '../car-config/dto/create-car-config.dto';
 import {
   AssetDataService,
   AssetRef,
@@ -56,7 +62,11 @@ import {
   AssetRarity,
   AssetType,
 } from '../assetData/schemas/assetData.schema';
-import { CarConfig } from '../car-config/schema/car-config.schema';
+import {
+  CarConfig,
+  EquippedDecal,
+} from '../car-config/schema/car-config.schema';
+import { CarService } from '../car/car.service';
 import { QueueService } from '@/modules/queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
 import { SocketService } from '../socket/socket.service';
@@ -71,7 +81,7 @@ const FRIEND_SNAPSHOT_EQUIP_KEYS = [
   Extract<keyof UpdatePlayerInvByUserDto, FriendProfileField>
 >;
 
-/** Car-config loadout keys accepted on each car_configs item (excludes target carAssetId). */
+/** Car-config loadout keys accepted on each car_configs item. `eqpCarSkins` is the theme id. */
 const CAR_CONFIG_LOADOUT_KEYS = [
   'eqpDecals',
   'eqpRims',
@@ -89,6 +99,8 @@ type InventoryFields = Record<string, unknown>;
 /** Update payload; keys may be field names or dot-notation slot paths. */
 type InventoryUpdate = Record<string, unknown>;
 
+type DefaultCarThemeConfig = Omit<CreateCarConfigDto, 'userId'>;
+
 @Injectable()
 export class PlayerInventoryService implements OnModuleInit {
   constructor(
@@ -105,13 +117,18 @@ export class PlayerInventoryService implements OnModuleInit {
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
+    @Inject(forwardRef(() => CarService))
+    private readonly carService: CarService,
     private readonly queueService: QueueService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
   ) {}
 
   async onModuleInit() {
-    await this.createDeafultInvPayload(false);
+    await Promise.all([
+      this.createDeafultInvPayload(false),
+      this.createDefaultCarThemePayloads(false),
+    ]);
   }
 
   private toCacheDoc(doc: any) {
@@ -344,29 +361,41 @@ export class PlayerInventoryService implements OnModuleInit {
     car: PlayerAsset,
     catalog: Map<string, MongoEntity<AssetData>>,
     lang: Language,
-    config?: MongoEntity<CarConfig>,
   ): PlayerCarRes {
-    const loadout: Record<string, number | number[]> = {};
+    return this.toAssetRes(car, AssetType.CAR_MODEL, catalog, lang);
+  }
 
-    for (const accessory of CAR_ACCESSORY_FIELDS) {
-      const slot = accessory.car as string;
-      const stored = config
-        ? (config as unknown as InventoryFields)[slot]
-        : undefined;
+  private toThemeLoadout(config?: Partial<CarConfig>): PlayerCarThemeLoadout {
+    return {
+      eqpDecals: Array.isArray(config?.eqpDecals) ? config.eqpDecals : [],
+      eqpRims: config?.eqpRims ?? 0,
+      eqpExhaustFx: config?.eqpExhaustFx ?? 0,
+      eqpUnderglow: config?.eqpUnderglow ?? 0,
+      eqpPlateNumber: config?.eqpPlateNumber ?? 0,
+      eqpDriftTail: config?.eqpDriftTail ?? 0,
+      eqpEngineSound: config?.eqpEngineSound ?? 0,
+      eqpHornSound: config?.eqpHornSound ?? 0,
+    };
+  }
 
-      if (accessory.multi) {
-        loadout[slot] = Array.isArray(stored) ? stored : [];
-      } else {
-        // Empty slots are 0, never null.
-        loadout[slot] =
-          typeof stored === 'number' && Number.isFinite(stored) ? stored : 0;
-      }
-    }
+  private toCarSkinRes(
+    skin: PlayerAsset,
+    catalog: Map<string, MongoEntity<AssetData>>,
+    lang: Language,
+    config?: MongoEntity<CarConfig>,
+  ): PlayerCarSkinRes {
+    const carAssetId = this.parentCarId(
+      catalog,
+      AssetType.CAR_SKIN,
+      skin.assetId,
+    );
 
     return {
-      ...this.toAssetRes(car, AssetType.CAR_MODEL, catalog, lang),
-      ...loadout,
-    } as PlayerCarRes;
+      ...this.toAssetRes(skin, AssetType.CAR_SKIN, catalog, lang),
+      carAssetId,
+      ...this.toThemeLoadout(config),
+      defaultConfig: this.toThemeLoadout(config?.defaultConfig),
+    };
   }
 
   /**
@@ -398,8 +427,11 @@ export class PlayerInventoryService implements OnModuleInit {
       this.collectCatalogRefs(inventory),
     );
 
-    const configByCar = new Map(
-      carConfigs.map((config) => [config.assetId, config]),
+    const configByTheme = new Map(
+      carConfigs.map((config) => [
+        `${config.carAssetId}:${config.skinAssetId}`,
+        config,
+      ]),
     );
 
     const data: PlayerInvetoryByUser = {};
@@ -410,10 +442,31 @@ export class PlayerInventoryService implements OnModuleInit {
 
       if (field.type === AssetType.CAR_MODEL) {
         data[field.resOwn] = owned.map((car) =>
-          this.toCarRes(car, catalog, lang, configByCar.get(car.assetId)),
+          this.toCarRes(car, catalog, lang),
         );
         data[field.resEqp as string] =
           typeof equipped === 'number' ? equipped : null;
+        continue;
+      }
+
+      if (field.type === AssetType.CAR_SKIN) {
+        data[field.resOwn] = owned.map((skin) => {
+          const carAssetId = this.parentCarId(
+            catalog,
+            field.type,
+            skin.assetId,
+          );
+          return this.toCarSkinRes(
+            skin,
+            catalog,
+            lang,
+            configByTheme.get(`${carAssetId}:${skin.assetId}`),
+          );
+        });
+
+        if (field.resEqp) {
+          data[field.resEqp] = typeof equipped === 'number' ? equipped : null;
+        }
         continue;
       }
 
@@ -623,45 +676,106 @@ export class PlayerInventoryService implements OnModuleInit {
   }
 
   /*
-   * Resolve which car-config to patch:
-   * carAssetId → skin parentAssetId → currently equipped car.
+   * Theme selector: owned skin → parent car (must also be owned) → compatibility.
+   * `carAssetId` on the client payload is ignored.
    */
-  private async resolveCarConfigTarget(
+  private async resolveOwnedSkinTheme(
     inventory: Partial<PlayerInventory>,
-    item: UpdateCarConfigByUserItemDto,
-  ): Promise<number> {
+    skinAssetId: number,
+  ): Promise<{ carAssetId: number; skinAssetId: number }> {
+    const skinField = FIELD_BY_TYPE.get(AssetType.CAR_SKIN);
     const carField = FIELD_BY_TYPE.get(AssetType.CAR_MODEL);
 
-    if (!carField) {
-      throw new InternalServerErrorException('Car field map is missing!');
+    if (!skinField || !carField) {
+      throw new InternalServerErrorException('Inventory field map is missing!');
     }
 
-    if (item.carAssetId !== undefined && item.carAssetId !== null) {
-      return this.requireOwned(inventory, carField, item.carAssetId);
-    }
+    this.requireOwned(inventory, skinField, skinAssetId);
 
-    if (item.eqpCarSkins !== undefined && item.eqpCarSkins !== null) {
-      const parentAssetId = await this.assetDataService.getParentAssetId(
-        AssetType.CAR_SKIN,
-        item.eqpCarSkins,
+    const carAssetId = await this.assetDataService.getParentAssetId(
+      AssetType.CAR_SKIN,
+      skinAssetId,
+    );
+
+    if (carAssetId === undefined || carAssetId === null) {
+      throw new BadRequestException(
+        `Car skin ${skinAssetId} has no parent car!`,
       );
+    }
 
-      if (parentAssetId === undefined) {
-        throw new BadRequestException(
-          `Car skin ${item.eqpCarSkins} has no parent car!`,
+    this.requireOwned(inventory, carField, carAssetId);
+
+    if (
+      !(await this.assetDataService.isCompatible(
+        AssetType.CAR_SKIN,
+        skinAssetId,
+        carAssetId,
+      ))
+    ) {
+      throw new BadRequestException(
+        `User does not own car skin ${skinAssetId} for car ${carAssetId}!`,
+      );
+    }
+
+    return { carAssetId, skinAssetId };
+  }
+
+  /*
+   * Same rules as car-config loadout validation: owned accessories, 0/[] clear a
+   * slot, car-bound assets must match the theme's parent car.
+   */
+  private async assertCarLoadout(
+    inventory: Partial<PlayerInventory>,
+    carAssetId: number,
+    loadout: UpdateUserCarConfigDto,
+  ) {
+    const owned = inventory as unknown as Record<string, PlayerAsset[]>;
+
+    for (const field of CAR_ACCESSORY_FIELDS) {
+      const requested = (loadout as unknown as Record<string, unknown>)[
+        field.car as string
+      ];
+
+      if (requested === undefined || requested === null) continue;
+
+      const assetIds =
+        field.type === AssetType.DECAL
+          ? (
+              requested as Array<{
+                decalAssetId: number;
+              }>
+            ).map((decal) => decal.decalAssetId)
+          : (field.multi ? (requested as number[]) : [requested as number]).filter(
+              (assetId) => assetId > 0,
+            );
+
+      if (assetIds.length < 1) continue;
+
+      for (const assetId of assetIds) {
+        const isOwned = (owned[field.own] ?? []).some(
+          (asset) => asset.assetId === assetId,
         );
+
+        if (!isOwned) {
+          throw new BadRequestException(
+            `User do not own given ${field.type} ${assetId}!`,
+          );
+        }
+
+        if (
+          field.carBound &&
+          !(await this.assetDataService.isCompatible(
+            field.type,
+            assetId,
+            carAssetId,
+          ))
+        ) {
+          throw new BadRequestException(
+            `${field.type} ${assetId} is not compatible with car ${carAssetId}!`,
+          );
+        }
       }
-
-      return this.requireOwned(inventory, carField, parentAssetId);
     }
-
-    const equippedCar = inventory.eqpCar;
-
-    if (equippedCar === undefined || equippedCar === null) {
-      throw new BadRequestException('No equipped car to modify!');
-    }
-
-    return this.requireOwned(inventory, carField, equippedCar);
   }
 
   private clearIsNewOnCarLoadout(
@@ -670,6 +784,8 @@ export class PlayerInventoryService implements OnModuleInit {
     target: InventoryUpdate,
   ) {
     for (const field of CAR_ACCESSORY_FIELDS) {
+      if (field.type === AssetType.CAR_SKIN) continue;
+
       const requested = (loadout as Record<string, unknown>)[
         field.car as string
       ];
@@ -677,7 +793,15 @@ export class PlayerInventoryService implements OnModuleInit {
       if (requested === undefined || requested === null) continue;
 
       const assetIds = (
-        field.multi ? (requested as number[]) : [requested as number]
+        field.type === AssetType.DECAL
+          ? (
+              requested as Array<{
+                decalAssetId: number;
+              }>
+            ).map((decal) => decal.decalAssetId)
+          : field.multi
+            ? (requested as number[])
+            : [requested as number]
       ).filter((assetId) => typeof assetId === 'number' && assetId > 0);
 
       this.clearIsNewOnEquip(inventory, field, assetIds, target);
@@ -693,7 +817,9 @@ export class PlayerInventoryService implements OnModuleInit {
     loadout: UpdateUserCarConfigDto,
   ) {
     const existing = carUpdates.find(
-      (update) => update.carAssetId === carAssetId,
+      (update) =>
+        update.carAssetId === carAssetId &&
+        update.loadout.eqpCarSkins === loadout.eqpCarSkins,
     );
 
     if (existing) {
@@ -709,7 +835,12 @@ export class PlayerInventoryService implements OnModuleInit {
       console.log('updateDto', updateDto);
 
       const findInvetory = await this.findByUserIdMongoDoc(user_id);
-      const { car_configs, equipped_globalSkin, ...equipDto } = updateDto;
+      const {
+        car_configs,
+        equipped_globalSkin,
+        equipped_car: _ignoredEquippedCar,
+        ...equipDto
+      } = updateDto;
 
       const target: InventoryUpdate = {};
       const carUpdates: Array<{
@@ -751,17 +882,21 @@ export class PlayerInventoryService implements OnModuleInit {
         }
       }
 
-      // temporary fix for global skin
       if (equipped_globalSkin !== undefined && equipped_globalSkin !== null) {
         const skinField = FIELD_BY_TYPE.get(
           AssetType.CAR_SKIN,
         ) as InventoryField;
-
-        target.eqpGlobalSkin = this.requireOwned(
+        const { carAssetId, skinAssetId } = await this.resolveOwnedSkinTheme(
           findInvetory,
-          skinField,
           equipped_globalSkin,
         );
+
+        target.eqpGlobalSkin = skinAssetId;
+        target.eqpCar = carAssetId;
+        this.clearIsNewOnEquip(findInvetory, skinField, [skinAssetId], target);
+        this.upsertCarUpdate(carUpdates, carAssetId, {
+          eqpCarSkins: skinAssetId,
+        });
       }
 
       if (
@@ -770,34 +905,29 @@ export class PlayerInventoryService implements OnModuleInit {
         car_configs.length > 0
       ) {
         for (const item of car_configs) {
-          const carAssetId = await this.resolveCarConfigTarget(
+          if (item.eqpCarSkins === undefined || item.eqpCarSkins === null) {
+            throw new BadRequestException(
+              'eqpCarSkins is required to select which car theme to update!',
+            );
+          }
+
+          const { carAssetId, skinAssetId } = await this.resolveOwnedSkinTheme(
             findInvetory,
-            item,
+            item.eqpCarSkins,
           );
-          const loadout = this.toCarConfigLoadout(item);
+          const loadout = this.toCarConfigLoadout({
+            ...item,
+            eqpCarSkins: skinAssetId,
+          });
+
+          await this.assertCarLoadout(findInvetory, carAssetId, loadout);
 
           if (Object.keys(loadout).length > 0) {
             this.clearIsNewOnCarLoadout(findInvetory, loadout, target);
             this.upsertCarUpdate(carUpdates, carAssetId, loadout);
           }
-
-          if (item.eqpCarSkins !== undefined && item.eqpCarSkins !== null) {
-            const parentAssetId = await this.assetDataService.getParentAssetId(
-              AssetType.CAR_SKIN,
-              item.eqpCarSkins,
-            );
-
-            if (parentAssetId === undefined) {
-              throw new BadRequestException(
-                `Car skin ${item.eqpCarSkins} has no parent car!`,
-              );
-            }
-            target.eqpCar = parentAssetId;
-          }
         }
       }
-
-      // console.log('target', target);
 
       const updated =
         Object.keys(target).length > 0
@@ -823,17 +953,15 @@ export class PlayerInventoryService implements OnModuleInit {
         }
       }
 
-      // update car config only if carUpdates is not empty
-      // console.log('carUpdates', carUpdates);
-      for (const { carAssetId, loadout } of carUpdates) {
-        console.log('carAssetId', carAssetId);
-        console.log('loadout', loadout);
-        await this.carConfigService.updateByCarAssetId(
-          user_id,
-          carAssetId,
-          loadout,
-        );
-      }
+      await Promise.all(
+        carUpdates.map(async ({ carAssetId, loadout }) =>
+          this.carConfigService.updateByCarAssetId(
+            user_id,
+            carAssetId,
+            loadout,
+          ),
+        ),
+      );
 
       return {
         message: 'Inventory updated successfully',
@@ -914,8 +1042,13 @@ export class PlayerInventoryService implements OnModuleInit {
         : new Map();
 
     const seen = new Set<string>();
+    const skinParentById = new Map<number, number>();
 
-    const addOwned = (assetType: AssetType, assetId: number) => {
+    const addOwned = (
+      assetType: AssetType,
+      assetId: number,
+      parentAssetId?: number,
+    ) => {
       const field = FIELD_BY_TYPE.get(assetType);
       // Skip combo / currency / xp / any type without an own* field.
       if (!field) return;
@@ -928,6 +1061,14 @@ export class PlayerInventoryService implements OnModuleInit {
         assetId,
         isNew: false,
       });
+
+      // Car skins need their linked car_model in ownCars (once per model).
+      if (assetType === AssetType.CAR_SKIN) {
+        if (parentAssetId !== undefined && parentAssetId !== null) {
+          skinParentById.set(assetId, parentAssetId);
+          addOwned(AssetType.CAR_MODEL, parentAssetId);
+        }
+      }
     };
 
     for (const asset of defaultAssets) {
@@ -939,12 +1080,20 @@ export class PlayerInventoryService implements OnModuleInit {
         for (const item of asset.comboItems ?? []) {
           const child = childAssetsById.get(String(item.assetRefId));
           if (!child) continue;
-          addOwned(child.assetType, child.assetId);
+          addOwned(
+            child.assetType,
+            child.assetId,
+            child.metaData?.parentAssetId,
+          );
         }
         continue;
       }
 
-      addOwned(type, asset.assetRefId.assetId);
+      addOwned(
+        type,
+        asset.assetRefId.assetId,
+        asset.assetRefId.metaData?.parentAssetId,
+      );
     }
 
     for (const field of INVENTORY_FIELDS) {
@@ -980,7 +1129,33 @@ export class PlayerInventoryService implements OnModuleInit {
       owned[0].isNew = false;
     }
 
-    defaultInvPayload.eqpGlobalSkin = 0;
+    // Garage pointers follow the first sorted default skin (admin combo order
+    // is not used — ownCarSkins is sorted by assetId). Parent car of that skin
+    // becomes eqpCar so the pair is always a valid theme.
+    const ownSkins = payload.ownCarSkins as PlayerAssetDto[];
+    if (ownSkins.length > 0) {
+      const firstSkinId = ownSkins[0].assetId;
+      let parentCarId = skinParentById.get(firstSkinId);
+
+      if (parentCarId === undefined) {
+        parentCarId = await this.assetDataService.getParentAssetId(
+          AssetType.CAR_SKIN,
+          firstSkinId,
+        );
+      }
+
+      defaultInvPayload.eqpGlobalSkin = firstSkinId;
+
+      if (parentCarId !== undefined && parentCarId !== null) {
+        defaultInvPayload.eqpCar = parentCarId;
+
+        const ownCars = payload.ownCars as PlayerAssetDto[];
+        if (!ownCars.some((car) => car.assetId === parentCarId)) {
+          ownCars.push({ assetId: parentCarId, isNew: false });
+          ownCars.sort((a, b) => a.assetId - b.assetId);
+        }
+      }
+    }
 
     //Store data in redis for 4 hr
     await this.redisService.set(
@@ -990,6 +1165,141 @@ export class PlayerInventoryService implements OnModuleInit {
     );
 
     return defaultInvPayload;
+  }
+
+  private emptyThemeLoadout(): Required<CarThemeLoadoutDto> {
+    return {
+      eqpDecals: [],
+      eqpRims: 0,
+      eqpExhaustFx: 0,
+      eqpUnderglow: 0,
+      eqpPlateNumber: 0,
+      eqpDriftTail: 0,
+      eqpEngineSound: 0,
+      eqpHornSound: 0,
+    };
+  }
+
+  private cloneDecalPlacements(
+    placements: readonly EquippedDecal[] | undefined,
+  ): EquippedDecal[] {
+    return (placements ?? []).map((decal) => ({
+      decalAssetId: decal.decalAssetId,
+      location: decal.location,
+      radius: decal.radius,
+      angle: decal.angle,
+    }));
+  }
+
+  private async createDefaultCarThemePayloads(
+    fromCache = true,
+  ): Promise<DefaultCarThemeConfig[]> {
+    const cacheKey = 'playerInventoryData:defaultCarThemes';
+    if (fromCache) {
+      const cached = await this.redisService.get(cacheKey);
+      if (cached) {
+        return JSON.parse(cached) as DefaultCarThemeConfig[];
+      }
+    }
+
+    const defaultAssets = await this.gameDataService.getAllDefaultAsset(
+      undefined,
+      true,
+    );
+    const childIds = defaultAssets.flatMap((asset) =>
+      asset.assetRefId.assetType === AssetType.COMBO
+        ? (asset.comboItems ?? []).map((item) => String(item.assetRefId))
+        : [],
+    );
+    const [childAssets, cars] = await Promise.all([
+      childIds.length > 0
+        ? this.assetDataService.fetchFullDocsByMongoIds(childIds)
+        : Promise.resolve(new Map<string, MongoEntity<AssetData>>()),
+      this.carService.findAll(),
+    ]);
+
+    const defaultDecalsByCar = new Map<number, EquippedDecal[]>(
+      cars.data.map((car) => [
+        car.assetId,
+        this.cloneDecalPlacements(car.defaultDecalPlacement),
+      ]),
+    );
+
+    const byTheme = new Map<string, DefaultCarThemeConfig>();
+
+    const addTheme = (
+      skinAssetId: number,
+      carAssetId: number | undefined,
+      loadout: Required<CarThemeLoadoutDto>,
+    ) => {
+      if (carAssetId === undefined || carAssetId === null) return;
+      const key = `${carAssetId}:${skinAssetId}`;
+      if (byTheme.has(key)) return;
+
+      byTheme.set(key, {
+        carAssetId,
+        skinAssetId,
+        ...loadout,
+        defaultConfig: {
+          ...loadout,
+          eqpDecals: [...loadout.eqpDecals],
+        },
+      });
+    };
+
+    for (const gameAsset of defaultAssets) {
+      if (gameAsset.assetRefId.assetType === AssetType.CAR_SKIN) {
+        addTheme(
+          gameAsset.assetRefId.assetId,
+          gameAsset.assetRefId.metaData?.parentAssetId,
+          this.emptyThemeLoadout(),
+        );
+        continue;
+      }
+
+      if (gameAsset.assetRefId.assetType !== AssetType.COMBO) continue;
+
+      const children = (gameAsset.comboItems ?? [])
+        .map((item) => childAssets.get(String(item.assetRefId)))
+        .filter((child): child is MongoEntity<AssetData> => Boolean(child));
+      const loadout = this.emptyThemeLoadout();
+      const comboHasDecals = children.some(
+        (child) => child.assetType === AssetType.DECAL,
+      );
+
+      for (const child of children) {
+        const field = FIELD_BY_TYPE.get(child.assetType);
+        if (
+          !field?.car ||
+          child.assetType === AssetType.CAR_SKIN ||
+          child.assetType === AssetType.DECAL
+        ) {
+          continue;
+        }
+
+        (loadout as unknown as Record<string, number>)[field.car] =
+          child.assetId;
+      }
+
+      for (const skin of children.filter(
+        (child) => child.assetType === AssetType.CAR_SKIN,
+      )) {
+        const carAssetId = skin.metaData?.parentAssetId;
+        const themeLoadout = { ...loadout };
+
+        if (comboHasDecals && carAssetId !== undefined && carAssetId !== null) {
+          themeLoadout.eqpDecals = this.cloneDecalPlacements(
+            defaultDecalsByCar.get(carAssetId),
+          );
+        }
+
+        addTheme(skin.assetId, carAssetId, themeLoadout);
+      }
+    }
+
+    const themes = [...byTheme.values()];
+    await this.redisService.set(cacheKey, themes, 30 * 60 * 60);
+    return themes;
   }
 
   async create(userId: string): Promise<PlayerInventoryDocument> {
@@ -1008,19 +1318,22 @@ export class PlayerInventoryService implements OnModuleInit {
     }
 
     try {
-      const defaultInvPayload = await this.createDeafultInvPayload();
+      const [defaultInvPayload, defaultCarThemes] = await Promise.all([
+        this.createDeafultInvPayload(),
+        this.createDefaultCarThemePayloads(),
+      ]);
 
       const [createdInventory, _, __] = await Promise.all([
         this.playerInvetoryRepo.create({
           ...defaultInvPayload,
           userId,
         }),
-        defaultInvPayload.ownCars && defaultInvPayload.ownCars.length > 0
+        defaultCarThemes.length > 0
           ? Promise.all(
-              defaultInvPayload.ownCars.map((car) =>
+              defaultCarThemes.map((theme) =>
                 this.carConfigService.create({
                   userId,
-                  assetId: car.assetId,
+                  ...theme,
                 }),
               ),
             )

@@ -1030,3 +1030,20 @@ wire it properly in match player data module
 > > > > > > > main
 
 ---
+
+changes in car-config schema:
+
+keep skinAssetId & rename assetId => carAssetId
+
+change the type of eqpDecals field here we will store the array of object given below:
+[{
+"decalAssetId": 0,
+"location": 3,
+"radius": 0.5,
+"angle": 15
+}]
+every where we have used eqpDecals change there as per above structure.
+
+when we assign the car skin combos to user in creating the inventory at that time we must add the car-config docs as per skin user own in owned_carSkins fields not based on no. car models user own but theme.
+
+make appropriate cahnges and also perform testes on inventory module then give me final structure of findByUserId and updateByUserId input strucutre with field and types.

@@ -1,0 +1,160 @@
+import { CarConfigService } from './car-config.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+
+describe('CarConfigService theme configs', () => {
+  const userId = '507f1f77bcf86cd799439011';
+  let service: CarConfigService;
+  let repo: {
+    findByUserId: jest.Mock;
+    create: jest.Mock;
+    updateById: jest.Mock;
+  };
+  let redis: {
+    get: jest.Mock;
+    set: jest.Mock;
+    delPattern: jest.Mock;
+  };
+  let inventoryService: { findByUserIdMongoDoc: jest.Mock };
+  let assetDataService: {
+    getDefaultSkinAssetId: jest.Mock;
+    isCompatible: jest.Mock;
+  };
+
+  beforeEach(() => {
+    repo = {
+      findByUserId: jest.fn().mockResolvedValue([]),
+      create: jest.fn().mockImplementation(async (payload) => ({
+        _id: 'config-id',
+        ...payload,
+      })),
+      updateById: jest.fn().mockImplementation(async (_id, payload) => ({
+        _id,
+        userId,
+        carAssetId: 5,
+        skinAssetId: 9,
+        ...payload,
+      })),
+    };
+    redis = {
+      get: jest.fn().mockResolvedValue(null),
+      set: jest.fn().mockResolvedValue('OK'),
+      delPattern: jest.fn().mockResolvedValue(undefined),
+    };
+    inventoryService = {
+      findByUserIdMongoDoc: jest.fn().mockResolvedValue({
+        userId,
+        eqpGlobalSkin: 9,
+        ownCarSkins: [{ assetId: 9, isNew: false }],
+        ownRims: [{ assetId: 3, isNew: false }],
+      }),
+    };
+    assetDataService = {
+      getDefaultSkinAssetId: jest.fn().mockResolvedValue(9),
+      isCompatible: jest.fn().mockResolvedValue(true),
+    };
+
+    service = new CarConfigService(
+      repo as never,
+      redis as never,
+      inventoryService as never,
+      assetDataService as never,
+    );
+  });
+
+  it('creates one record per car skin with current and default loadouts', async () => {
+    await service.create({
+      userId,
+      carAssetId: 5,
+      skinAssetId: 9,
+      eqpRims: 3,
+      eqpDecals: [
+        { decalAssetId: 4, location: 3, radius: 0.5, angle: 15 },
+      ],
+    });
+
+    expect(repo.create).toHaveBeenCalledWith({
+      userId,
+      carAssetId: 5,
+      skinAssetId: 9,
+      eqpRims: 3,
+      eqpDecals: [
+        { decalAssetId: 4, location: 3, radius: 0.5, angle: 15 },
+      ],
+      eqpExhaustFx: 0,
+      eqpUnderglow: 0,
+      eqpPlateNumber: 0,
+      eqpDriftTail: 0,
+      eqpEngineSound: 0,
+      eqpHornSound: 0,
+      defaultConfig: {
+        eqpRims: 3,
+        eqpDecals: [
+          { decalAssetId: 4, location: 3, radius: 0.5, angle: 15 },
+        ],
+        eqpExhaustFx: 0,
+        eqpUnderglow: 0,
+        eqpPlateNumber: 0,
+        eqpDriftTail: 0,
+        eqpEngineSound: 0,
+        eqpHornSound: 0,
+      },
+    });
+  });
+
+  it('uses eqpCarSkins as selector and updates only that theme loadout', async () => {
+    const config = {
+      _id: 'config-id',
+      userId,
+      carAssetId: 5,
+      skinAssetId: 9,
+      defaultConfig: {},
+    };
+    repo.findByUserId.mockResolvedValue([config]);
+
+    await service.updateByCarAssetId(userId, 5, {
+      eqpCarSkins: 9,
+      eqpRims: 3,
+    });
+
+    expect(assetDataService.isCompatible).toHaveBeenCalledWith(
+      AssetType.CAR_SKIN,
+      9,
+      5,
+    );
+    expect(repo.updateById).toHaveBeenCalledWith('config-id', {
+      eqpRims: 3,
+    });
+  });
+
+  it('validates decal ownership by decalAssetId and stores placement data', async () => {
+    const config = {
+      _id: 'config-id',
+      userId,
+      carAssetId: 5,
+      skinAssetId: 9,
+      defaultConfig: {},
+    };
+    const placement = {
+      decalAssetId: 4,
+      location: 3,
+      radius: 0.5,
+      angle: 15,
+    };
+    repo.findByUserId.mockResolvedValue([config]);
+    inventoryService.findByUserIdMongoDoc.mockResolvedValue({
+      userId,
+      eqpGlobalSkin: 9,
+      ownCarSkins: [{ assetId: 9, isNew: false }],
+      ownDecals: [{ assetId: 4, isNew: false }],
+    });
+
+    await service.updateByCarAssetId(userId, 5, {
+      eqpCarSkins: 9,
+      eqpDecals: [placement],
+    });
+
+    expect(repo.updateById).toHaveBeenCalledWith('config-id', {
+      eqpDecals: [placement],
+    });
+  });
+});
