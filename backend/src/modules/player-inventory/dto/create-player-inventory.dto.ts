@@ -21,8 +21,8 @@ export class PlayerAssetDto {
   isNew?: boolean;
 }
 
-/** Admin/create path: badge slots store assetIds. */
-export class EquippedBadgesDto {
+/** Admin/create path: emote slots store assetIds. */
+export class EquippedPlayerEmotesDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -37,9 +37,7 @@ export class EquippedBadgesDto {
   @IsNumber()
   @Min(0)
   3?: number | null;
-}
 
-export class EquippedPlayerEmotesDto extends EquippedBadgesDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -107,16 +105,6 @@ export class CreatePlayerInventoryDto {
   @ValidateNested({ each: true })
   @Type(() => PlayerAssetDto)
   ownTitles?: PlayerAssetDto[];
-
-  @IsOptional()
-  @ValidateNested()
-  @Type(() => EquippedBadgesDto)
-  eqpBadges?: EquippedBadgesDto;
-
-  @IsOptional()
-  @ValidateNested({ each: true })
-  @Type(() => PlayerAssetDto)
-  ownBadges?: PlayerAssetDto[];
 
   @IsOptional()
   @ValidateNested()

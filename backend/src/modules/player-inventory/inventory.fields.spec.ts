@@ -65,9 +65,13 @@ describe('INVENTORY_FIELDS', () => {
     expect(FIELD_BY_TYPE.get(AssetType.PLAYER_TITLE)?.eqp).toBe('eqpTitle');
   });
 
-  it('gives badges 3 slots and emotes 5', () => {
-    expect(FIELD_BY_TYPE.get(AssetType.BADGE)?.slots).toEqual([1, 2, 3]);
+  it('gives emotes 5 slots', () => {
     expect(FIELD_BY_TYPE.get(AssetType.EMOTE)?.slots).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('does not map removed badge asset type', () => {
+    expect(Object.values(AssetType)).not.toContain('badge');
+    expect(FIELD_BY_TYPE.has('badge' as AssetType)).toBe(false);
   });
 
   it('treats decals as the only multi-value car slot', () => {

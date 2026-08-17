@@ -272,9 +272,13 @@ export class GameDataService {
 
   async getAllDefaultAsset(
     projection?: MongoProjection,
+    includeComboItems = false,
   ): Promise<GameDataPopDocType[]> {
     try {
-      const findDocs = await this.gameDataRepo.getAllDefaultAssets(projection);
+      const findDocs = await this.gameDataRepo.getAllDefaultAssets(
+        projection,
+        includeComboItems,
+      );
 
       return findDocs;
     } catch (error) {

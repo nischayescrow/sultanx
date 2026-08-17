@@ -10,8 +10,6 @@ import { App } from 'supertest/types';
 import type { FastifyRequest } from 'fastify';
 import { PlayerInventoryController } from '../src/modules/player-inventory/player-inventory.controller';
 import { PlayerInventoryService } from '../src/modules/player-inventory/player-inventory.service';
-import { CarConfigController } from '../src/modules/car-config/car-config.controller';
-import { CarConfigService } from '../src/modules/car-config/car-config.service';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 
@@ -45,18 +43,35 @@ const garagePayload = {
   owned_cars: [
     {
       ...asset(1, 'Starter'),
-      eqpCarSkins: 21,
+    },
+  ],
+  owned_carSkins: [
+    {
+      ...asset(21, 'Blue'),
+      carAssetId: 1,
       eqpRims: 31,
-      eqpDecals: [41, 42],
+      eqpDecals: [
+        { decalAssetId: 41, location: 3, radius: 0.5, angle: 15 },
+        { decalAssetId: 42, location: 4, radius: 0.4, angle: -15 },
+      ],
       eqpExhaustFx: 0,
       eqpUnderglow: 0,
       eqpPlateNumber: 0,
       eqpDriftTail: 0,
       eqpEngineSound: 0,
       eqpHornSound: 0,
+      defaultConfig: {
+        eqpRims: 0,
+        eqpDecals: [],
+        eqpExhaustFx: 0,
+        eqpUnderglow: 0,
+        eqpPlateNumber: 0,
+        eqpDriftTail: 0,
+        eqpEngineSound: 0,
+        eqpHornSound: 0,
+      },
     },
   ],
-  owned_carSkins: [{ ...asset(21, 'Blue'), carAssetId: 1 }],
   owned_rims: [asset(31, 'Rim')],
   owned_decals: [asset(41, 'Decal'), asset(42, 'Decal 2', true)],
   owned_exhaustFx: [asset(81, 'Flame')],
@@ -65,7 +80,6 @@ const garagePayload = {
   equipped_car: 1,
   equipped_globalSkin: 21,
   equipped_title: 51,
-  equipped_badges: { '1': asset(71, 'Badge'), '2': null, '3': null },
   equipped_playerEmotes: {
     '1': asset(61, 'Wave'),
     '2': null,
@@ -75,7 +89,7 @@ const garagePayload = {
   },
 };
 
-describe('Garage inventory + car-config (e2e)', () => {
+describe('Garage inventory (e2e)', () => {
   let app: NestFastifyApplication;
 
   const inventoryService = {
@@ -87,18 +101,11 @@ describe('Garage inventory + car-config (e2e)', () => {
     seedEquippedItems: jest.fn().mockResolvedValue({ message: 'seeded' }),
   };
 
-  const carConfigService = {
-    updateByCarAssetId: jest
-      .fn()
-      .mockResolvedValue({ message: 'Car config updated successfully' }),
-  };
-
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
-      controllers: [PlayerInventoryController, CarConfigController],
+      controllers: [PlayerInventoryController],
       providers: [
         { provide: PlayerInventoryService, useValue: inventoryService },
-        { provide: CarConfigService, useValue: carConfigService },
         { provide: APP_GUARD, useClass: StubAuthGuard },
       ],
     }).compile();
@@ -126,7 +133,6 @@ describe('Garage inventory + car-config (e2e)', () => {
 
   beforeEach(() => {
     inventoryService.updateByUserId.mockClear();
-    carConfigService.updateByCarAssetId.mockClear();
   });
 
   const http = () => request(app.getHttpServer() as App);
@@ -153,7 +159,6 @@ describe('Garage inventory + car-config (e2e)', () => {
           'owned_exhaustFx',
           'equipped_car',
           'equipped_globalSkin',
-          'equipped_badges',
           'equipped_playerEmotes',
         ]),
       );
@@ -173,21 +178,41 @@ describe('Garage inventory + car-config (e2e)', () => {
       }
     });
 
-    it('embeds the per-car loadout inside owned_cars', async () => {
+    it('keeps owned_cars as catalog identity only', async () => {
       const res = await http().get('/inventory/user');
       const [car] = res.body.data.owned_cars;
 
       expect(car).toMatchObject({
         assetId: 1,
-        eqpCarSkins: 21,
+        assetName: 'Starter',
+        isNew: false,
+      });
+      expect(car).not.toHaveProperty('eqpRims');
+      expect(car).not.toHaveProperty('eqpDecals');
+    });
+
+    it('embeds current and default theme loadouts inside owned_carSkins', async () => {
+      const res = await http().get('/inventory/user');
+      const [skin] = res.body.data.owned_carSkins;
+
+      expect(skin).toMatchObject({
+        assetId: 21,
+        carAssetId: 1,
         eqpRims: 31,
-        eqpDecals: [41, 42],
+        eqpDecals: [
+          { decalAssetId: 41, location: 3, radius: 0.5, angle: 15 },
+          { decalAssetId: 42, location: 4, radius: 0.4, angle: -15 },
+        ],
         eqpExhaustFx: 0,
         eqpUnderglow: 0,
         eqpPlateNumber: 0,
         eqpDriftTail: 0,
         eqpEngineSound: 0,
         eqpHornSound: 0,
+        defaultConfig: {
+          eqpRims: 0,
+          eqpDecals: [],
+        },
       });
     });
 
@@ -196,14 +221,9 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(res.body.data.owned_carSkins[0].carAssetId).toBe(1);
     });
 
-    it('returns badge and emote slots as keyed containers', async () => {
+    it('returns emote slots as keyed containers', async () => {
       const res = await http().get('/inventory/user');
 
-      expect(Object.keys(res.body.data.equipped_badges)).toEqual([
-        '1',
-        '2',
-        '3',
-      ]);
       expect(Object.keys(res.body.data.equipped_playerEmotes)).toEqual([
         '1',
         '2',
@@ -211,6 +231,7 @@ describe('Garage inventory + car-config (e2e)', () => {
         '4',
         '5',
       ]);
+      expect(res.body.data.equipped_badges).toBeUndefined();
     });
   });
 
@@ -227,9 +248,8 @@ describe('Garage inventory + car-config (e2e)', () => {
       });
     });
 
-    it('equips into badge and emote slots', async () => {
+    it('equips into emote slots', async () => {
       const body = {
-        equipped_badges: { '1': 71, '2': null },
         equipped_playerEmotes: { '5': 61 },
       };
 
@@ -238,11 +258,17 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(res.status).toBe(200);
       expect(lastEquipCall()).toEqual({
         userId: USER_ID,
-        dto: {
-          equipped_badges: { '1': 71, '2': null },
-          equipped_playerEmotes: { '5': 61 },
-        },
+        dto: body,
       });
+    });
+
+    it('rejects equipped_badges as unknown field', async () => {
+      const res = await http()
+        .patch('/inventory/user/update')
+        .send({ equipped_badges: { '1': 71 } });
+
+      expect(res.status).toBe(400);
+      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
     });
 
     it('rejects unknown keys', async () => {
@@ -281,15 +307,6 @@ describe('Garage inventory + car-config (e2e)', () => {
       expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
     });
 
-    it('rejects an out-of-range badge slot', async () => {
-      const res = await http()
-        .patch('/inventory/user/update')
-        .send({ equipped_badges: { '9': 71 } });
-
-      expect(res.status).toBe(400);
-      expect(inventoryService.updateByUserId).not.toHaveBeenCalled();
-    });
-
     it('rejects an out-of-range emote slot', async () => {
       const res = await http()
         .patch('/inventory/user/update')
@@ -306,9 +323,12 @@ describe('Garage inventory + car-config (e2e)', () => {
             carAssetId: 1,
             eqpRims: 31,
             eqpCarSkins: 21,
-            eqpDecals: [41, 42],
+            eqpDecals: [
+              { decalAssetId: 41, location: 3, radius: 0.5, angle: 15 },
+              { decalAssetId: 42, location: 4, radius: 0.4, angle: -15 },
+            ],
           },
-          { carAssetId: 2, eqpUnderglow: 82 },
+          { carAssetId: 2, eqpCarSkins: 21, eqpUnderglow: 82 },
         ],
       };
 
@@ -346,56 +366,4 @@ describe('Garage inventory + car-config (e2e)', () => {
     });
   });
 
-  describe('PATCH /car-config/update/car/:carAssetId', () => {
-    it('updates the full accessory loadout of a car', async () => {
-      const body = {
-        eqpCarSkins: 21,
-        eqpRims: 31,
-        eqpDecals: [41, 42],
-        eqpExhaustFx: 81,
-        eqpUnderglow: 82,
-        eqpPlateNumber: 84,
-        eqpDriftTail: 85,
-        eqpEngineSound: 86,
-        eqpHornSound: 87,
-      };
-
-      const res = await http().patch('/car-config/update/car/1').send(body);
-
-      expect(res.status).toBe(200);
-
-      const [userId, carAssetId, dto] = carConfigService.updateByCarAssetId.mock
-        .calls[0] as [string, number, unknown];
-
-      expect(userId).toBe(USER_ID);
-      expect(Number(carAssetId)).toBe(1);
-      expect(defined(dto)).toEqual(body);
-    });
-
-    it('allows clearing a slot with 0', async () => {
-      const res = await http()
-        .patch('/car-config/update/car/1')
-        .send({ eqpUnderglow: 0 });
-
-      expect(res.status).toBe(200);
-    });
-
-    it('rejects client edits to server-owned fields', async () => {
-      const res = await http()
-        .patch('/car-config/update/car/1')
-        .send({ userId: USER_ID, carAssetId: 1 });
-
-      expect(res.status).toBe(400);
-      expect(carConfigService.updateByCarAssetId).not.toHaveBeenCalled();
-    });
-
-    it('rejects a non-numeric slot value', async () => {
-      const res = await http()
-        .patch('/car-config/update/car/1')
-        .send({ eqpRims: 'chrome' });
-
-      expect(res.status).toBe(400);
-      expect(carConfigService.updateByCarAssetId).not.toHaveBeenCalled();
-    });
-  });
 });

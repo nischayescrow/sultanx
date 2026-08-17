@@ -12,6 +12,7 @@ import { GameDataModule } from '../gameData/gameData.module';
 import { RedisModule } from '../redis/redis.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CarConfigModule } from '../car-config/car-config.module';
+import { CarModule } from '../car/car.module';
 import { AssetDataModule } from '../assetData/assetData.module';
 import { QueueModule } from '@/modules/queue/queue.module';
 import { SocketModule } from '../socket/socket.module';
@@ -27,7 +28,8 @@ import { SocketModule } from '../socket/socket.module';
     forwardRef(() => RedisModule),
     forwardRef(() => GameSettingModule),
     forwardRef(() => SocketModule),
-    CarConfigModule,
+    forwardRef(() => CarModule),
+    forwardRef(() => CarConfigModule),
     QueueModule,
   ],
   controllers: [PlayerInventoryController],

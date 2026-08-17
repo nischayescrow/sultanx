@@ -18,7 +18,6 @@ const FIELDS = [
   ['photo_frame', 'owned_avatarFrame', 'equipped_avatarFrame', null, null],
   ['name_frame', 'owned_nameFrame', 'equipped_nameFrame', null, null],
   ['player_title', 'owned_titles', 'equipped_title', null, null],
-  ['badge', 'owned_badges', 'equipped_badges', null, [1, 2, 3]],
   ['emote', 'owned_playerEmotes', 'equipped_playerEmotes', null, [1, 2, 3, 4, 5]],
   ['post_match_stamp', 'owned_victorySprays', 'equipped_victorySpray', null, null],
   ['companion', 'owned_companions', 'equipped_companion', null, null],
@@ -365,9 +364,9 @@ async function main() {
   const badSlot = await req('/inventory/user/update', {
     method: 'PATCH',
     token,
-    body: { equipped_badges: { 9: 1 } },
+    body: { equipped_playerEmotes: { 9: 1 } },
   });
-  record('reject badge slot 9', badSlot.status === 400, `status ${badSlot.status}`);
+  record('reject emote slot 9', badSlot.status === 400, `status ${badSlot.status}`);
 
   const wrongSkin = picked.get('__incompatible_skin')?.[0];
   if (wrongSkin !== undefined) {

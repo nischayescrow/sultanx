@@ -27,7 +27,6 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 
 const LOCALIZED_FRIEND_PROFILE_FIELDS = new Set<FriendProfileField>([
   'equipped_title',
-  'equipped_badges',
   'rank_text',
 ]);
 

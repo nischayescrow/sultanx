@@ -168,6 +168,7 @@ export class GameDataRepository {
 
   async getAllDefaultAssets(
     projection?: MongoProjection,
+    includeComboItems = false,
   ): Promise<GameDataPopDocType[]> {
     const query = this.gameDataModel
       .find({ source: GameDataSource.DEFAULT_SYSTEM, isActive: true })
@@ -175,7 +176,11 @@ export class GameDataRepository {
 
     if (projection) {
       query.select(projection);
-    } else {
+      const isInclusion = Object.values(projection).some((v) => v === 1);
+      if (!includeComboItems && !isInclusion) {
+        query.select({ comboItems: 0 });
+      }
+    } else if (!includeComboItems) {
       query.select({ comboItems: 0 });
     }
 

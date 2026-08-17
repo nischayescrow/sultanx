@@ -537,7 +537,6 @@ describe('SocketService', () => {
         equipped_avatarFrame: 3,
         equipped_nameFrame: 1,
         equipped_title: { 1: 'Ace' },
-        equipped_badges: {},
         rank_text: 'Salik',
         rank_id: 1,
         level: 12,
@@ -593,7 +592,6 @@ describe('SocketService', () => {
             equipped_title: {
               2: language === Language.ARABIC ? 'بطل' : 'Champion',
             },
-            equipped_badges: {},
             rank_text: language === Language.ARABIC ? 'سالك' : 'Salik',
             rank_id: 1,
             level: 5,

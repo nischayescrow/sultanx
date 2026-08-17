@@ -973,6 +973,36 @@ test every this and give me final test report and detailed comparision report.
 
 during executing this task just execute the task do not ask uneccesary permission, jusr test and give report do not change in code or anything. you have all freedom and permission to test and build report.
 
+<<<<<<< HEAD
+after lunch i will review it.
+
+---
+
+Let the start these inventory changes:
+
+first things make md file for this branch feature/invCarThemeFlow to note the what changes we have made like urls, api resonces or socket events payload or responses changes so after deployment i have to give what changes unity team have to do at their side precisely where and what changes so keep note of every changes we do in branch in this file.
+
+badgeRemove process:
+
+1. Core schema & catalog (must change)
+2. DTOs & types (must change)
+3. Services with badge-specific logic (must change)
+4. Indirect consumers (types/API shape only)
+5. Tests & scripts (must update)
+6. Docs => prompt.md => ignore this file DO NOT CHANGE HERE ANYTHING!!
+7. Data / ops (not code, but required)
+   Mongo player-inventory & Mongo asset catalog:
+   write one migrate mongo script to remove badge related fields from inventory schema and remove all assetData, gameData from respective collection of assetType:"badge"
+   Redis: we will do at deployment time, not need right now.
+   Game client: before deployment i will inform what changes to make from report file
+8. Safe to leave alone
+
+let implement it.
+
+---
+
+=======
+
 ## after lunch i will review it.
 
 I want to make one method in inventory for assigning the any asset to user as per all AsseType enum we have.
@@ -996,3 +1026,24 @@ I want to add new field in match player data schema:
 longestDriftTime: this field is number type store seconds we get from client set default value to zero on creation time.
 
 wire it properly in match player data module
+
+> > > > > > > main
+
+---
+
+changes in car-config schema:
+
+keep skinAssetId & rename assetId => carAssetId
+
+change the type of eqpDecals field here we will store the array of object given below:
+[{
+"decalAssetId": 0,
+"location": 3,
+"radius": 0.5,
+"angle": 15
+}]
+every where we have used eqpDecals change there as per above structure.
+
+when we assign the car skin combos to user in creating the inventory at that time we must add the car-config docs as per skin user own in owned_carSkins fields not based on no. car models user own but theme.
+
+make appropriate cahnges and also perform testes on inventory module then give me final structure of findByUserId and updateByUserId input strucutre with field and types.

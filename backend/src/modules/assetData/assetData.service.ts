@@ -16,7 +16,7 @@ export type AssetRef = {
 const CATALOG_TTL_SECONDS = 24 * 60 * 60;
 const LOCALIZE_FIELDS = ['assetName', 'description'] as const;
 
-/** Stable map key for a catalog ref: `badge:5`. */
+/** Stable map key for a catalog ref: `character:5`. */
 export function assetRefKey(assetType: AssetType, assetId: number): string {
   return `${assetType}:${assetId}`;
 }
