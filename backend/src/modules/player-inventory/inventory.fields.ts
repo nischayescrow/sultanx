@@ -19,7 +19,7 @@ export interface InventoryField {
   car?: CarSlotName;
   /** Slot numbers, when `eqp` holds a slot container instead of one asset. */
   slots?: readonly number[];
-  /** The car slot holds a list of assetIds rather than one. */
+  /** The car slot holds a list (equipped decal placements) rather than one id. */
   multi?: boolean;
   /** Only equippable on the car declared by catalog metaData.parentAssetId. */
   carBound?: boolean;
@@ -209,3 +209,28 @@ export const EQUIP_DOC_KEYS = [...FIELD_BY_EQP.keys()];
 export const EQUIP_RES_KEYS = [...FIELD_BY_EQP_RES_KEY.keys()];
 export const OWN_RES_KEYS = [...FIELD_BY_OWN_RES_KEY.keys()];
 export const CAR_SLOT_NAMES = [...FIELD_BY_CAR_SLOT.keys()];
+
+/**
+ * Asset ids referenced by a car-config loadout value.
+ * Multi slots (decals) store placement objects; other slots store one id.
+ */
+export function carSlotAssetIds(
+  field: InventoryField,
+  requested: unknown,
+): number[] {
+  if (field.multi) {
+    if (!Array.isArray(requested)) return [];
+
+    return requested
+      .map((item) =>
+        item !== null &&
+        typeof item === 'object' &&
+        typeof (item as { decalAssetId?: unknown }).decalAssetId === 'number'
+          ? (item as { decalAssetId: number }).decalAssetId
+          : null,
+      )
+      .filter((assetId): assetId is number => assetId !== null && assetId > 0);
+  }
+
+  return typeof requested === 'number' && requested > 0 ? [requested] : [];
+}

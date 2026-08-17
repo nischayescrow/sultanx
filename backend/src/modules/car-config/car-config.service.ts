@@ -19,7 +19,10 @@ import {
   PlayerAsset,
   PlayerInventory,
 } from '../player-inventory/schema/player-inventory.schema';
-import { CAR_ACCESSORY_FIELDS } from '../player-inventory/inventory.fields';
+import {
+  CAR_ACCESSORY_FIELDS,
+  carSlotAssetIds,
+} from '../player-inventory/inventory.fields';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 

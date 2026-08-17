@@ -109,7 +109,7 @@ describe('UpdateUserCarConfigDto', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('rejects decals that are not numbers', async () => {
+  it('rejects decals that are not placement objects', async () => {
     const errors = await validateDto(UpdateUserCarConfigDto, {
       eqpDecals: [
         { decalAssetId: '1', location: 3, radius: 0.5, angle: 15 },

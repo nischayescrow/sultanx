@@ -16,6 +16,7 @@ import {
   EquippedInventoryDoc,
   EquippedSlots,
   EquippedSlotsRes,
+  EquippedDecalRes,
   PlayerAssetLocalized,
   PlayerAssetRes,
   PlayerCarRes,
@@ -32,6 +33,7 @@ import {
 } from './schema/player-inventory.schema';
 import {
   CAR_ACCESSORY_FIELDS,
+  carSlotAssetIds,
   FIELD_BY_EQP_RES_KEY,
   FIELD_BY_TYPE,
   INVENTORY_FIELDS,
