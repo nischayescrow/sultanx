@@ -94,6 +94,24 @@ describe('Garage inventory (e2e)', () => {
 
   const inventoryService = {
     findByUserId: jest.fn().mockResolvedValue({ data: garagePayload }),
+    findOtherPlayerProfile: jest.fn().mockResolvedValue({
+      data: {
+        id: '1000000001',
+        level: 2,
+        level_target: 200,
+        currentBase_XP: 100,
+        xpFillImage_Percentage: 0.5,
+        equipped_character: 1,
+        equipped_car: 1,
+        equipped_globalSkin: 21,
+        owned_carSkins: {
+          assetId: 21,
+          carAssetId: 1,
+          eqpRims: 31,
+          eqpDecals: [],
+        },
+      },
+    }),
     updateByUserId: jest
       .fn()
       .mockResolvedValue({ message: 'Inventory updated successfully' }),
@@ -232,6 +250,33 @@ describe('Garage inventory (e2e)', () => {
         '5',
       ]);
       expect(res.body.data.equipped_badges).toBeUndefined();
+    });
+  });
+
+  describe('GET /inventory/profile/:playerId', () => {
+    it('returns a flat other-player profile', async () => {
+      const res = await http().get('/inventory/profile/1000000001');
+
+      expect(res.status).toBe(200);
+      expect(inventoryService.findOtherPlayerProfile).toHaveBeenCalledWith(
+        USER_ID,
+        '1000000001',
+      );
+      expect(res.body.data).toMatchObject({
+        id: '1000000001',
+        level: 2,
+        level_target: 200,
+        currentBase_XP: 100,
+        xpFillImage_Percentage: 0.5,
+        equipped_character: 1,
+        equipped_car: 1,
+        equipped_globalSkin: 21,
+      });
+      expect(res.body.data.owned_carSkins).toMatchObject({
+        assetId: 21,
+        eqpRims: 31,
+      });
+      expect(res.body.data.owned_carSkins).not.toHaveProperty('defaultConfig');
     });
   });
 

@@ -3,6 +3,7 @@ import {
   CarThemeLoadout,
   EquippedDecal,
 } from '@/modules/car-config/schema/car-config.schema';
+import { UserDocType } from '@/modules/user/types/user.type';
 
 /** Equipped cosmetic with optional catalog name (friend list / profile batch). */
 export interface PlayerAssetLocalized {
@@ -39,11 +40,21 @@ export interface PlayerCarThemeLoadout {
 
 /** Car skins carry their independent current and reset loadouts. */
 export interface PlayerCarSkinRes
-  extends PlayerAssetRes,
-    PlayerCarThemeLoadout {
+  extends PlayerAssetRes, PlayerCarThemeLoadout {
   carAssetId: number;
   defaultConfig: CarThemeLoadout;
 }
+
+/** Equipped global skin on another player's profile: current loadout only. */
+export type PlayerCarSkinProfileRes = Omit<PlayerCarSkinRes, 'defaultConfig'>;
+
+/** Other-player profile: user findById fields + selected garage keys. */
+export type OtherPlayerProfileDoc = Partial<UserDocType> & {
+  equipped_character: number | null;
+  equipped_car: number | null;
+  equipped_globalSkin: number | null;
+  car_config: PlayerCarSkinProfileRes | null;
+};
 
 /** Car models now expose catalog identity only. */
 export type PlayerCarRes = PlayerAssetRes;

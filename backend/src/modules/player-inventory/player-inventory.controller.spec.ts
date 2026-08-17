@@ -10,6 +10,7 @@ describe('PlayerInventoryController', () => {
 
   const service = {
     findByUserId: jest.fn().mockResolvedValue({ data: {} }),
+    findOtherPlayerProfile: jest.fn().mockResolvedValue({ data: {} }),
     updateByUserId: jest
       .fn()
       .mockResolvedValue({ message: 'Inventory updated successfully' }),
@@ -39,6 +40,14 @@ describe('PlayerInventoryController', () => {
   it('reads the garage for the authenticated user', async () => {
     await controller.findByUserId(req);
     expect(service.findByUserId).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('reads another player profile by playerId', async () => {
+    await controller.findOtherPlayerProfile(req, '1000000001');
+    expect(service.findOtherPlayerProfile).toHaveBeenCalledWith(
+      USER_ID,
+      '1000000001',
+    );
   });
 
   it('forwards the equip payload for the authenticated user', async () => {

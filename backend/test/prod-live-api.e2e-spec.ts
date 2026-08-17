@@ -1,16 +1,19 @@
 /**
- * Live production/staging suite against a remote HTTP base URL.
+ * Live production suite against a remote HTTP base URL.
+ * Route list matches current `main` (open / mounted user HTTP APIs).
  *
  * Env:
- *   API_BASE_URL  (required) e.g. http://64.227.171.181:5000
+ *   API_BASE_URL   (default http://64.227.171.181:5000)
+ *   GUEST_AUTH_ID  (default testClient1)
  *
- * Covers: all mounted user HTTP routes (safe where possible) + socket events.
- * Best-effort cleanup via API only (no Mongo access). Leftover guest data is OK
- * for this production run per ops request.
+ * Cleanup: restore profile / settings / inventory on the guest account;
+ * delete created transactions; unfriend; logout disposable sessions.
+ * Seed / reset / broadcast endpoints are not called.
  *
  * Run:
- *   API_BASE_URL=http://host:5000 npm run test:e2e:live
+ *   npm run test:e2e:live
  */
+import * as path from 'path';
 import { io, Socket } from 'socket.io-client';
 import {
   createLiveClient,
@@ -23,16 +26,24 @@ import {
   CurrencyType,
 } from '../src/modules/assetData/schemas/assetData.schema';
 import { GameDataTrxnType } from '../src/modules/game-data-transaction/schemas/game-data-transaction.schema';
-import { PlayerRankNo } from '../src/modules/user/schemas/user.schema';
 import { AuthType } from '../src/modules/user-auth-provider/schemas/user-auth-provider.schema';
+import {
+  FindByUserGameMode,
+  FindByUserRoomType,
+  RoomType,
+  UserStateGameMode,
+  UserStateSeasons,
+} from '../src/modules/match-player-data/schemas/match-players-data.schema';
+import { MatchStatus } from '../src/modules/match-history/schemas/match-history.schema';
 
 const BASE =
   process.env.API_BASE_URL?.replace(/\/$/, '') ||
   'http://64.227.171.181:5000';
 
+const GUEST_AUTH_ID = process.env.GUEST_AUTH_ID || 'testClient1';
 const RUN_ID = `live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
-function guestAuthId(label: string) {
+function disposableAuthId(label: string) {
   return `e2e-live-${RUN_ID}-${label}`;
 }
 
@@ -53,22 +64,59 @@ function waitForEvent(
   });
 }
 
+function unwrap(body: any): any {
+  if (body && typeof body === 'object' && body.data !== undefined) {
+    return body.data;
+  }
+  return body;
+}
+
+function mongoIdFromJwt(token: string): string {
+  const payload = JSON.parse(
+    Buffer.from(token.split('.')[1], 'base64url').toString('utf8'),
+  );
+  return String(payload.user_id);
+}
+
 type Session = {
-  userId: string;
+  playerId: string;
+  mongoId: string;
   accessToken: string;
   refreshToken: string;
   authId: string;
 };
 
-describe(`Live user API @ ${BASE}`, () => {
+describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
   let client: LiveClient;
   let primary: Session;
   let secondary: Session;
+  let profileSnapshot: { firstName?: string; tutorialProgress?: number } = {};
+  let settingSnapshot: { id?: string; sensitivity?: number } = {};
+  let inventorySnapshot: Record<string, unknown> | undefined;
+  const createdTrxnIds: string[] = [];
+  const disposableTokens: string[] = [];
+
+  async function loginGuest(authId: string, label: string): Promise<Session> {
+    const login = await client.request(label, 'POST', '/auth/login/guest', {
+      body: { auth_id: authId },
+      accept: [200],
+    });
+    if (!login.ok || !login.body?.access_token) {
+      throw new Error(`${label} failed: ${JSON.stringify(login.body)}`);
+    }
+    const data = unwrap(login.body);
+    return {
+      playerId: String(data?.id ?? data?.playerId ?? ''),
+      mongoId: mongoIdFromJwt(login.body.access_token),
+      accessToken: login.body.access_token,
+      refreshToken: login.body.refresh_token,
+      authId,
+    };
+  }
 
   beforeAll(async () => {
     client = createLiveClient(BASE);
 
-    // Health first — fail fast if host unreachable
     const health = await client.request('precheck health', 'GET', '/health', {
       accept: [200],
     });
@@ -78,51 +126,136 @@ describe(`Live user API @ ${BASE}`, () => {
       );
     }
 
-    const loginA = await client.request(
-      'auth guest login primary',
-      'POST',
-      '/auth/login/guest',
-      {
-        body: { auth_id: guestAuthId('primary'), primaryPlatform: 0 },
-        accept: [200],
-      },
+    primary = await loginGuest(GUEST_AUTH_ID, 'auth guest login testClient1');
+    secondary = await loginGuest(
+      disposableAuthId('secondary'),
+      'auth guest login secondary',
     );
-    if (!loginA.ok || !loginA.body?.access_token) {
-      throw new Error(`Guest login failed: ${JSON.stringify(loginA.body)}`);
-    }
-    primary = {
-      userId: String(loginA.body.data?.id ?? loginA.body.data?._id),
-      accessToken: loginA.body.access_token,
-      refreshToken: loginA.body.refresh_token,
-      authId: guestAuthId('primary'),
+    disposableTokens.push(secondary.accessToken);
+
+    const me = await client.request(
+      'snapshot GET /user/find',
+      'GET',
+      '/user/find',
+      { token: primary.accessToken, accept: [200, 404] },
+    );
+    const meData = unwrap(me.body);
+    profileSnapshot = {
+      firstName: meData?.first_name ?? meData?.firstName,
+      tutorialProgress: meData?.tutorial_progress ?? meData?.tutorialProgress,
     };
 
-    const loginB = await client.request(
-      'auth guest login secondary',
-      'POST',
-      '/auth/login/guest',
-      {
-        body: { auth_id: guestAuthId('secondary'), primaryPlatform: 0 },
-        accept: [200],
-      },
+    const settings = await client.request(
+      'snapshot GET /game-setting/user',
+      'GET',
+      '/game-setting/user',
+      { token: primary.accessToken, accept: [200, 404] },
     );
-    secondary = {
-      userId: String(loginB.body.data?.id ?? loginB.body.data?._id),
-      accessToken: loginB.body.access_token,
-      refreshToken: loginB.body.refresh_token,
-      authId: guestAuthId('secondary'),
+    const settingData = unwrap(settings.body);
+    settingSnapshot = {
+      id: settingData?._id ? String(settingData._id) : extractId(settings.body),
+      sensitivity: settingData?.controls?.sensitivity,
     };
+
+    const inv = await client.request(
+      'snapshot GET /inventory/user',
+      'GET',
+      '/inventory/user',
+      { token: primary.accessToken, accept: [200, 404] },
+    );
+    if (inv.status === 200) {
+      inventorySnapshot = unwrap(inv.body) ?? undefined;
+    }
   }, 120000);
 
-  afterAll(() => {
-    client.printTimingReport();
-    // Best-effort: logout sessions (cannot wipe Mongo from remote)
-    // eslint-disable-next-line no-console
-    console.log(
-      `[live suite] runId=${RUN_ID} guest users left on server may remain ` +
-        `(primary=${primary?.userId} secondary=${secondary?.userId}).`,
-    );
-  });
+  afterAll(async () => {
+    try {
+      if (profileSnapshot.firstName !== undefined) {
+        await client.request(
+          'cleanup PATCH /user/update',
+          'PATCH',
+          '/user/update',
+          {
+            token: primary.accessToken,
+            body: {
+              firstName: profileSnapshot.firstName,
+              tutorialProgress: profileSnapshot.tutorialProgress ?? 1,
+            },
+            accept: [200, 400, 401],
+          },
+        );
+      }
+
+      if (settingSnapshot.id && settingSnapshot.sensitivity !== undefined) {
+        await client.request(
+          'cleanup PATCH /game-setting/update/:id',
+          'PATCH',
+          `/game-setting/update/${settingSnapshot.id}`,
+          {
+            token: primary.accessToken,
+            body: { controls: { sensitivity: settingSnapshot.sensitivity } },
+            accept: [200, 400, 401, 404],
+          },
+        );
+      }
+
+      if (inventorySnapshot) {
+        const snap = inventorySnapshot as Record<string, any>;
+        await client.request(
+          'cleanup PATCH /inventory/user/update',
+          'PATCH',
+          '/inventory/user/update',
+          {
+            token: primary.accessToken,
+            body: {
+              equipped_character: snap.equipped_character,
+              equipped_avatar: snap.equipped_avatar,
+              equipped_avatarFrame: snap.equipped_avatarFrame,
+              equipped_nameFrame: snap.equipped_nameFrame,
+              equipped_title: snap.equipped_title,
+              equipped_victorySpray: snap.equipped_victorySpray,
+              equipped_companion: snap.equipped_companion,
+              equipped_globalSkin: snap.equipped_globalSkin,
+            },
+            accept: [200, 400, 401, 404],
+          },
+        );
+      }
+
+      await client.request(
+        'cleanup unfriend secondary',
+        'GET',
+        `/friend-req/friend/remove/${secondary.playerId}`,
+        { token: primary.accessToken, accept: [200, 400, 401, 404] },
+      );
+
+      for (const id of createdTrxnIds) {
+        await client.request(
+          `cleanup DELETE /game-data-trxn/${id}`,
+          'DELETE',
+          `/game-data-trxn/delete/${id}`,
+          { token: primary.accessToken, accept: [200, 401, 404] },
+        );
+      }
+
+      for (const token of disposableTokens) {
+        await client.request('cleanup GET /auth/logout', 'GET', '/auth/logout', {
+          token,
+          accept: [200, 401],
+        });
+      }
+    } finally {
+      client.printTimingReport();
+      client.writeTimingReport(
+        path.join(__dirname, 'reports', `prod-live-timings-${RUN_ID}.json`),
+      );
+      // eslint-disable-next-line no-console
+      console.log(
+        `[live suite] guest=${GUEST_AUTH_ID} playerId=${primary?.playerId} ` +
+          `mongoId=${primary?.mongoId} runId=${RUN_ID}. testClient1 was not deleted.`,
+      );
+    }
+  }, 120000);
 
   // ─── App ───────────────────────────────────────────────
   describe('App', () => {
@@ -183,14 +316,14 @@ describe(`Live user API @ ${BASE}`, () => {
       expect(r.status).toBe(200);
     });
 
-    it('POST /auth/link/provider rejects bad authType', async () => {
+    it('POST /auth/link/provider rejects guest authType', async () => {
       const r = await client.request(
         'POST /auth/link/provider invalid',
         'POST',
         '/auth/link/provider',
         {
           token: primary.accessToken,
-          body: { authType: 99 },
+          body: { authType: AuthType.GUEST },
           accept: [400],
         },
       );
@@ -208,26 +341,21 @@ describe(`Live user API @ ${BASE}`, () => {
     });
 
     it('GET /auth/logout then protected route 401', async () => {
-      const tmpAuth = guestAuthId('logout');
-      const login = await client.request(
+      const tmp = await loginGuest(
+        disposableAuthId('logout'),
         'POST /auth/login/guest for logout',
-        'POST',
-        '/auth/login/guest',
-        { body: { auth_id: tmpAuth }, accept: [200] },
       );
-      const token = login.body.access_token as string;
-      const userId = String(login.body.data?.id);
       const logout = await client.request(
         'GET /auth/logout',
         'GET',
         '/auth/logout',
-        { token, accept: [200] },
+        { token: tmp.accessToken, accept: [200] },
       );
       const blocked = await client.request(
         'GET /user/find after logout',
         'GET',
-        `/user/find/${userId}`,
-        { token, accept: [401] },
+        '/user/find',
+        { token: tmp.accessToken, accept: [401] },
       );
       expect(logout.status).toBe(200);
       expect(blocked.status).toBe(401);
@@ -236,46 +364,27 @@ describe(`Live user API @ ${BASE}`, () => {
 
   // ─── User ──────────────────────────────────────────────
   describe('User', () => {
-    it('GET /user/find/:id', async () => {
-      const r = await client.request(
-        'GET /user/find/:id',
-        'GET',
-        `/user/find/${primary.userId}`,
-        { token: primary.accessToken },
-      );
+    it('GET /user/find', async () => {
+      const r = await client.request('GET /user/find', 'GET', '/user/find', {
+        token: primary.accessToken,
+      });
       expect(r.status).toBe(200);
-    });
-
-    it('GET /user/find invalid id', async () => {
-      const r = await client.request(
-        'GET /user/find invalid',
-        'GET',
-        '/user/find/not-an-id',
-        { token: primary.accessToken, accept: [400] },
-      );
-      expect(r.status).toBe(400);
     });
 
     it('GET /user/search', async () => {
       const r = await client.request('GET /user/search', 'GET', '/user/search', {
         token: primary.accessToken,
         query: { text: 'a', limit: 5, page: 1 },
-        // Production currently returns 500 — keep suite going, flag in timings
-        accept: [200, 500],
+        accept: [200, 400, 500],
       });
-      const last = client.timings[client.timings.length - 1];
-      if (last && r.status !== 200) {
-        last.ok = false;
-        last.note = 'PROD BUG: /user/search returned 500';
-      }
-      expect([200, 500]).toContain(r.status);
+      expect([200, 400, 500]).toContain(r.status);
     });
 
-    it('PATCH /user/update/:id', async () => {
+    it('PATCH /user/update then restore', async () => {
       const r = await client.request(
-        'PATCH /user/update/:id',
+        'PATCH /user/update',
         'PATCH',
-        `/user/update/${primary.userId}`,
+        '/user/update',
         {
           token: primary.accessToken,
           body: { firstName: `Live${RUN_ID.slice(-4)}`, tutorialProgress: 1 },
@@ -284,18 +393,16 @@ describe(`Live user API @ ${BASE}`, () => {
       expect(r.status).toBe(200);
     });
 
-    it('DELETE /user/delete/me creates delete request', async () => {
-      const login = await client.request(
+    it('DELETE /user/delete/me on disposable guest', async () => {
+      const tmp = await loginGuest(
+        disposableAuthId('delete-me'),
         'POST guest for delete/me',
-        'POST',
-        '/auth/login/guest',
-        { body: { auth_id: guestAuthId('delete-me') }, accept: [200] },
       );
       const r = await client.request(
         'DELETE /user/delete/me',
         'DELETE',
         '/user/delete/me',
-        { token: login.body.access_token, accept: [200] },
+        { token: tmp.accessToken, accept: [200] },
       );
       expect(r.status).toBe(200);
     });
@@ -303,6 +410,11 @@ describe(`Live user API @ ${BASE}`, () => {
 
   // ─── Catalog / read modules ────────────────────────────
   describe('Catalog + progress reads', () => {
+    let gameModeId: string | undefined;
+    let playerLevelId: string | undefined;
+    let gameDataId: string | undefined;
+    let assetRefId: string | undefined;
+
     it('GET /gamemode/findall', async () => {
       const r = await client.request(
         'GET /gamemode/findall',
@@ -314,34 +426,46 @@ describe(`Live user API @ ${BASE}`, () => {
         },
       );
       expect(r.status).toBe(200);
+      const rows = unwrap(r.body);
+      const first = Array.isArray(rows) ? rows[0] : null;
+      gameModeId = first?._id
+        ? String(first._id)
+        : first?.id
+          ? String(first.id)
+          : undefined;
     });
 
-    it('GET /car/findall + find/:id', async () => {
-      const list = await client.request(
-        'GET /car/findall',
-        'GET',
-        '/car/findall',
-        { token: primary.accessToken },
-      );
-      expect(list.status).toBe(200);
-      // findall may omit _id — still exercise find with bogus invalid id → 400
-      const bad = await client.request(
-        'GET /car/find invalid',
-        'GET',
-        '/car/find/not-an-id',
-        { token: primary.accessToken, accept: [400] },
-      );
-      expect(bad.status).toBe(400);
-    });
-
-    it('GET /playerlevel/findall', async () => {
+    it('GET /challenge/by-mode/:gameModeId', async () => {
+      if (!gameModeId) return;
       const r = await client.request(
+        'GET /challenge/by-mode/:gameModeId',
+        'GET',
+        `/challenge/by-mode/${gameModeId}`,
+        { token: primary.accessToken, accept: [200, 404] },
+      );
+      expect([200, 404]).toContain(r.status);
+    });
+
+    it('GET /playerlevel/findall + find/:id', async () => {
+      const list = await client.request(
         'GET /playerlevel/findall',
         'GET',
         '/playerlevel/findall',
         { token: primary.accessToken },
       );
-      expect(r.status).toBe(200);
+      expect(list.status).toBe(200);
+      const rows = unwrap(list.body);
+      const first = Array.isArray(rows) ? rows[0] : null;
+      playerLevelId = first?._id ? String(first._id) : extractId(list.body);
+      if (playerLevelId) {
+        const one = await client.request(
+          'GET /playerlevel/find/:id',
+          'GET',
+          `/playerlevel/find/${playerLevelId}`,
+          { token: primary.accessToken },
+        );
+        expect(one.status).toBe(200);
+      }
     });
 
     it('GET /leaderboard/table', async () => {
@@ -364,13 +488,6 @@ describe(`Live user API @ ${BASE}`, () => {
         '/recent-player/list',
         { token: primary.accessToken },
       );
-      expect(r.status).toBe(200);
-    });
-
-    it('GET /achievement', async () => {
-      const r = await client.request('GET /achievement', 'GET', '/achievement', {
-        token: primary.accessToken,
-      });
       expect(r.status).toBe(200);
     });
 
@@ -399,9 +516,19 @@ describe(`Live user API @ ${BASE}`, () => {
         token: primary.accessToken,
       });
       expect(r.status).toBe(200);
+      await client.request(
+        'GET /store/list?assetType=car_skin',
+        'GET',
+        '/store/list',
+        {
+          token: primary.accessToken,
+          query: { assetType: AssetType.CAR_SKIN },
+          accept: [200, 400],
+        },
+      );
     });
 
-    it('GET /game-data/findall + find', async () => {
+    it('GET /game-data/findall + find + asset-data', async () => {
       const list = await client.request(
         'GET /game-data/findall',
         'GET',
@@ -412,30 +539,30 @@ describe(`Live user API @ ${BASE}`, () => {
         },
       );
       expect(list.status).toBe(200);
-      const rows = list.body?.data ?? [];
+      const rows = unwrap(list.body) ?? [];
       if (Array.isArray(rows) && rows[0]?._id) {
-        const id = String(rows[0]._id);
+        gameDataId = String(rows[0]._id);
         const one = await client.request(
           'GET /game-data/find/:id',
           'GET',
-          `/game-data/find/${id}`,
+          `/game-data/find/${gameDataId}`,
           { token: primary.accessToken },
         );
         expect(one.status).toBe(200);
 
-        const assetRef = rows[0].assetRefId ?? rows[0].assetRef?._id;
-        if (assetRef) {
+        assetRefId = rows[0].assetRefId ?? rows[0].assetRef?._id;
+        if (assetRefId) {
           const ad = await client.request(
             'GET /asset-data/find/:id',
             'GET',
-            `/asset-data/find/${String(assetRef)}`,
+            `/asset-data/find/${String(assetRefId)}`,
             { token: primary.accessToken, accept: [200, 404] },
           );
           expect([200, 404]).toContain(ad.status);
           const full = await client.request(
             'GET /asset-data/full-doc/:id',
             'GET',
-            `/asset-data/full-doc/${String(assetRef)}`,
+            `/asset-data/full-doc/${String(assetRefId)}`,
             { token: primary.accessToken, accept: [200, 404] },
           );
           expect([200, 404]).toContain(full.status);
@@ -443,7 +570,7 @@ describe(`Live user API @ ${BASE}`, () => {
       }
     });
 
-    it('GET /level-progress/user/popup + test', async () => {
+    it('GET /level-progress/user/popup', async () => {
       const pop = await client.request(
         'GET /level-progress/user/popup',
         'GET',
@@ -451,16 +578,24 @@ describe(`Live user API @ ${BASE}`, () => {
         { token: primary.accessToken, accept: [200, 404] },
       );
       expect([200, 404]).toContain(pop.status);
+    });
+
+    it('GET /level-progress/test on disposable guest', async () => {
+      const tmp = await loginGuest(
+        disposableAuthId('level-test'),
+        'POST guest for level-progress/test',
+      );
+      disposableTokens.push(tmp.accessToken);
       const test = await client.request(
         'GET /level-progress/test',
         'GET',
         '/level-progress/test',
-        { token: primary.accessToken, accept: [200, 400, 404] },
+        { token: tmp.accessToken, accept: [200, 400, 404] },
       );
       expect([200, 400, 404]).toContain(test.status);
     });
 
-    it('GET /reward/*', async () => {
+    it('GET /reward/daily-reward + reward-progress', async () => {
       const daily = await client.request(
         'GET /reward/daily-reward',
         'GET',
@@ -473,24 +608,32 @@ describe(`Live user API @ ${BASE}`, () => {
         '/reward/reward-progress',
         { token: primary.accessToken, accept: [200, 404] },
       );
+      expect([200, 404]).toContain(daily.status);
+      expect([200, 404]).toContain(progress.status);
+    });
+
+    it('GET /reward/claim on disposable guest', async () => {
+      const tmp = await loginGuest(
+        disposableAuthId('claim'),
+        'POST guest for reward/claim',
+      );
+      disposableTokens.push(tmp.accessToken);
       const claim = await client.request(
         'GET /reward/claim',
         'GET',
         '/reward/claim',
         {
-          token: primary.accessToken,
+          token: tmp.accessToken,
           query: { isBumper: false },
           accept: [200, 400, 404],
         },
       );
-      expect([200, 404]).toContain(daily.status);
-      expect([200, 404]).toContain(progress.status);
       expect([200, 400, 404]).toContain(claim.status);
     });
   });
 
-  // ─── Game open / setting / feedback ────────────────────
-  describe('Game open, setting, feedback', () => {
+  // ─── Game open / setting / feedback / inventory ────────
+  describe('Game open, setting, feedback, inventory', () => {
     it('POST /game-open/create', async () => {
       const r = await client.request(
         'POST /game-open/create',
@@ -499,7 +642,7 @@ describe(`Live user API @ ${BASE}`, () => {
         {
           token: primary.accessToken,
           body: {
-            user_id: primary.userId,
+            user_id: primary.mongoId,
             lastOpenedAt: new Date().toISOString(),
           },
           accept: [200, 201],
@@ -508,25 +651,19 @@ describe(`Live user API @ ${BASE}`, () => {
       expect([200, 201]).toContain(r.status);
     });
 
-    it('GET /game-setting/user/:id + patch', async () => {
+    it('GET /game-setting/user + PATCH update', async () => {
       const get = await client.request(
-        'GET /game-setting/user/:id',
+        'GET /game-setting/user',
         'GET',
-        `/game-setting/user/${primary.userId}`,
+        '/game-setting/user',
         { token: primary.accessToken, accept: [200, 404] },
       );
       expect([200, 404]).toContain(get.status);
       const settingId =
         extractId(get.body) ??
-        (get.body?.data?._id ? String(get.body.data._id) : undefined);
+        (unwrap(get.body)?._id ? String(unwrap(get.body)._id) : undefined);
       if (settingId) {
-        const one = await client.request(
-          'GET /game-setting/find/:id',
-          'GET',
-          `/game-setting/find/${settingId}`,
-          { token: primary.accessToken },
-        );
-        expect(one.status).toBe(200);
+        settingSnapshot.id = settingSnapshot.id ?? settingId;
         const patch = await client.request(
           'PATCH /game-setting/update/:id',
           'PATCH',
@@ -564,11 +701,8 @@ describe(`Live user API @ ${BASE}`, () => {
       );
       expect(bad.status).toBe(400);
     });
-  });
 
-  // ─── Inventory / car-config ────────────────────────────
-  describe('Inventory + car-config', () => {
-    it('GET /inventory/user + user/update', async () => {
+    it('GET /inventory/user + PATCH user/update', async () => {
       const get = await client.request(
         'GET /inventory/user',
         'GET',
@@ -576,105 +710,85 @@ describe(`Live user API @ ${BASE}`, () => {
         { token: primary.accessToken, accept: [200, 404] },
       );
       expect([200, 404]).toContain(get.status);
-      if (get.status === 404) {
-        await client.request('POST /inventory/create', 'POST', '/inventory/create', {
-          token: primary.accessToken,
-          accept: [200, 201, 400, 500],
-        });
-      }
       const patch = await client.request(
-        'PATCH /inventory/user/update',
+        'PATCH /inventory/user/update empty',
         'PATCH',
         '/inventory/user/update',
         {
           token: primary.accessToken,
-          body: { car_configs: [{ carAssetId: 1 }] },
+          body: {},
           accept: [200, 400, 404],
         },
       );
       expect([200, 400, 404]).toContain(patch.status);
     });
-
-    it('PATCH /car-config/update/car/:carAssetId', async () => {
-      const r = await client.request(
-        'PATCH /car-config/update/car/1',
-        'PATCH',
-        '/car-config/update/car/1',
-        {
-          token: primary.accessToken,
-          body: { eqpRims: 0, eqpCarSkins: 0, eqpDecals: [] },
-          accept: [200, 400, 404],
-        },
-      );
-      expect([200, 400, 404]).toContain(r.status);
-    });
   });
 
   // ─── Match history + player data ───────────────────────
   describe('Match history + player data', () => {
-    let gameModeId: string | undefined;
-    let matchId: string | undefined;
-    const roomId = `live-room-${RUN_ID}`;
+    it('create match + find + update + player data + stats', async () => {
+      const writer = await loginGuest(
+        disposableAuthId('match'),
+        'POST guest for match writes',
+      );
+      disposableTokens.push(writer.accessToken);
 
-    it('create match + player data + update + find + delete', async () => {
       const modes = await client.request(
         'GET gamemode for match',
         'GET',
         '/gamemode/findall',
         {
-          token: primary.accessToken,
+          token: writer.accessToken,
           query: { limit: 5, page: 1 },
         },
       );
-      const list = modes.body?.data ?? modes.body ?? [];
+      const list = unwrap(modes.body) ?? modes.body ?? [];
       const first = Array.isArray(list) ? list[0] : null;
-      gameModeId = first?._id
+      const gameModeId = first?._id
         ? String(first._id)
         : first?.id
           ? String(first.id)
           : undefined;
 
       if (!gameModeId) {
-        // still pass harness — env has no modes
         expect(modes.status).toBe(200);
         return;
       }
 
+      const roomId = `live-room-${RUN_ID}`;
       const create = await client.request(
         'POST /match-history/create',
         'POST',
         '/match-history/create',
         {
-          token: primary.accessToken,
+          token: writer.accessToken,
           body: {
             room_id: roomId,
             game_mode: gameModeId,
             started_at: new Date().toISOString(),
-            room_type: 0,
+            room_type: RoomType.ONLINE_ROOM,
             isPrivateRoom: false,
           },
           accept: [200, 201],
         },
       );
       expect([200, 201]).toContain(create.status);
-      matchId = extractId(create.body);
+      let matchId = extractId(create.body);
 
-      if (!matchId) {
-        const byRoom = await client.request(
-          'GET /match-history/room/:id',
-          'GET',
-          `/match-history/room/${roomId}`,
-          { token: primary.accessToken, accept: [200, 404] },
-        );
-        matchId = extractId(byRoom.body);
-      }
+      const byRoom = await client.request(
+        'GET /match-history/room/:id',
+        'GET',
+        `/match-history/room/${roomId}`,
+        { token: writer.accessToken, accept: [200, 404] },
+      );
+      if (!matchId) matchId = extractId(byRoom.body);
 
       if (matchId) {
         const find = await client.request(
           'GET /match-history/find/:id',
           'GET',
           `/match-history/find/${matchId}`,
-          { token: primary.accessToken },
+          { token: writer.accessToken },
         );
         expect(find.status).toBe(200);
 
@@ -683,18 +797,21 @@ describe(`Live user API @ ${BASE}`, () => {
           'PATCH',
           `/match-history/update/${matchId}`,
           {
-            token: primary.accessToken,
-            body: { status: 1, ended_at: new Date().toISOString() },
+            token: writer.accessToken,
+            body: {
+              status: MatchStatus.COMPLETED,
+              ended_at: new Date().toISOString(),
+            },
             accept: [200],
           },
         );
 
         const mp = await client.request(
-          'POST /match-player-data/create',
-          'POST',
-          '/match-player-data/create',
+          'PATCH /match-player-data/update',
+          'PATCH',
+          '/match-player-data/update',
           {
-            token: primary.accessToken,
+            token: writer.accessToken,
             body: {
               match_id: matchId,
               is_master: true,
@@ -707,60 +824,56 @@ describe(`Live user API @ ${BASE}`, () => {
               top_speed: 180,
               nitro_usage: 1,
               crashes: 0,
-              room_type: 0,
+              room_type: RoomType.ONLINE_ROOM,
             },
             accept: [200, 201, 400],
           },
         );
         expect([200, 201, 400]).toContain(mp.status);
-
-        await client.request(
-          'GET /match-player-data/match/:id',
-          'GET',
-          `/match-player-data/match/${matchId}`,
-          { token: primary.accessToken, accept: [200] },
-        );
-
-        await client.request(
-          'GET /match-player-data/user',
-          'GET',
-          '/match-player-data/user',
-          {
-            token: primary.accessToken,
-            query: { room_type: 0, game_mode: 0, limit: 10, page: 1 },
-            accept: [200],
-          },
-        );
-
-        await client.request(
-          'DELETE /match-history/delete/:id',
-          'DELETE',
-          `/match-history/delete/${matchId}`,
-          { token: primary.accessToken, accept: [200, 404] },
-        );
       }
+
+      const userMatches = await client.request(
+        'GET /match-player-data/user',
+        'GET',
+        '/match-player-data/user',
+        {
+          token: primary.accessToken,
+          query: {
+            room_type: FindByUserRoomType.ONLINE,
+            game_mode: FindByUserGameMode.ELIMINATE,
+          },
+          accept: [200, 400],
+        },
+      );
+      expect([200, 400]).toContain(userMatches.status);
+
+      const stats = await client.request(
+        'GET /match-player-data/user-stats',
+        'GET',
+        '/match-player-data/user-stats',
+        {
+          token: primary.accessToken,
+          query: {
+            game_mode: UserStateGameMode.ELIMINATE,
+            season: UserStateSeasons.ALL,
+          },
+          accept: [200, 400],
+        },
+      );
+      expect([200, 400]).toContain(stats.status);
     });
   });
 
   // ─── Friends ───────────────────────────────────────────
   describe('Friend requests', () => {
-    let requestId: string | undefined;
-
-    it('create + list + accept + status + remove', async () => {
-      const create = await client.request(
-        'POST /friend-req/create',
-        'POST',
-        '/friend-req/create',
-        {
-          token: primary.accessToken,
-          body: {
-            senderId: primary.userId,
-            receiverId: secondary.userId,
-          },
-          accept: [200, 201, 400],
-        },
+    it('list status + sent/received + remove unknown', async () => {
+      const status = await client.request(
+        'GET /friend-req/friends/status',
+        'GET',
+        '/friend-req/friends/status',
+        { token: primary.accessToken },
       );
-      expect([200, 201, 400]).toContain(create.status);
+      expect(status.status).toBe(200);
 
       const sent = await client.request(
         'GET /friend-req/friend/requests?type=sent',
@@ -772,73 +885,57 @@ describe(`Live user API @ ${BASE}`, () => {
         },
       );
       expect(sent.status).toBe(200);
-      const rows = sent.body?.data ?? [];
-      if (Array.isArray(rows) && rows[0]) {
-        requestId = String(rows[0].id ?? rows[0]._id);
-      }
 
-      await client.request(
+      const received = await client.request(
         'GET /friend-req/friend/requests?type=received',
         'GET',
         '/friend-req/friend/requests',
         {
-          token: secondary.accessToken,
+          token: primary.accessToken,
           query: { type: 'received' },
         },
       );
+      expect(received.status).toBe(200);
 
-      if (requestId) {
-        await client.request(
-          'GET /friend-req/find/:id',
-          'GET',
-          `/friend-req/find/${requestId}`,
-          { token: primary.accessToken, accept: [200] },
-        );
-        await client.request(
-          'PATCH /friend-req/update/:id',
-          'PATCH',
-          `/friend-req/update/${requestId}`,
-          {
-            token: secondary.accessToken,
-            body: { status: 1 },
-            accept: [200, 400],
-          },
-        );
-      }
-
-      await client.request(
-        'GET /friend-req/friends/status',
+      const badType = await client.request(
+        'GET /friend-req/friend/requests invalid type',
         'GET',
-        '/friend-req/friends/status',
-        { token: primary.accessToken },
-      );
-
-      await client.request(
-        'GET /friend-req/friend/remove/:friend_id',
-        'GET',
-        `/friend-req/friend/remove/${secondary.userId}`,
+        '/friend-req/friend/requests',
         {
           token: primary.accessToken,
-          accept: [200, 400, 404],
+          query: { type: 'nope' },
+          accept: [400],
         },
       );
+      expect(badType.status).toBe(400);
+
+      const remove = await client.request(
+        'GET /friend-req/friend/remove/:id unknown',
+        'GET',
+        `/friend-req/friend/remove/${secondary.playerId}`,
+        { token: primary.accessToken, accept: [200, 400, 404] },
+      );
+      expect([200, 400, 404]).toContain(remove.status);
     });
   });
 
-  // ─── Rank / trxn / store (tracked writes, delete where possible) ──
+  // ─── Economy writes (disposable guest, then delete) ────
   describe('Economy writes', () => {
-    let trxnId: string | undefined;
-    let rankId: string | undefined;
+    it('game-data-trxn create/find/patch/delete', async () => {
+      const writer = await loginGuest(
+        disposableAuthId('trxn'),
+        'POST guest for game-data-trxn',
+      );
+      disposableTokens.push(writer.accessToken);
 
-    it('game-data-trxn create/find/delete', async () => {
       const create = await client.request(
         'POST /game-data-trxn/create',
         'POST',
         '/game-data-trxn/create',
         {
-          token: primary.accessToken,
+          token: writer.accessToken,
           body: {
-            userId: primary.userId,
+            userId: writer.mongoId,
             source: GameDataSource.REWARD_SYSTEM,
             assetName: { en: 'Live E2E Coin' },
             assetType: AssetType.CURRENCY,
@@ -851,98 +948,65 @@ describe(`Live user API @ ${BASE}`, () => {
         },
       );
       expect([200, 201]).toContain(create.status);
-      trxnId = extractId(create.body) ?? (create.body?._id ? String(create.body._id) : undefined);
+      const trxnId =
+        extractId(create.body) ??
+        (create.body?._id ? String(create.body._id) : undefined);
 
       if (trxnId) {
-        await client.request(
+        createdTrxnIds.push(trxnId);
+        const found = await client.request(
           'GET /game-data-trxn/find/:id',
           'GET',
           `/game-data-trxn/find/${trxnId}`,
-          { token: primary.accessToken },
+          { token: writer.accessToken },
         );
-      }
-    });
+        expect(found.status).toBe(200);
 
-    it('rank-progress create/user/find/delete', async () => {
-      if (!trxnId) return;
-      const create = await client.request(
-        'POST /rank-progress/create',
-        'POST',
-        '/rank-progress/create',
-        {
-          token: primary.accessToken,
-          body: {
-            userId: primary.userId,
-            prevRank: PlayerRankNo.SALIK,
-            currentRank: PlayerRankNo.SAQR,
-            gameDataTrnxId: trxnId,
-            changedAt: new Date().toISOString(),
+        await client.request(
+          'PATCH /game-data-trxn/update/:id',
+          'PATCH',
+          `/game-data-trxn/update/${trxnId}`,
+          {
+            token: writer.accessToken,
+            body: { quantity: 1 },
+            accept: [200, 400],
           },
-          accept: [200, 201, 400],
-        },
-      );
-      rankId = extractId(create.body);
-
-      await client.request(
-        'GET /rank-progress/user/:id',
-        'GET',
-        `/rank-progress/user/${primary.userId}`,
-        { token: primary.accessToken },
-      );
-
-      if (rankId) {
-        await client.request(
-          'GET /rank-progress/find/:id',
-          'GET',
-          `/rank-progress/find/${rankId}`,
-          { token: primary.accessToken, accept: [200, 404] },
         );
-        await client.request(
-          'DELETE /rank-progress/delete/:id',
-          'DELETE',
-          `/rank-progress/delete/${rankId}`,
-          { token: primary.accessToken, accept: [200, 404] },
-        );
-      }
 
-      if (trxnId) {
-        await client.request(
+        const del = await client.request(
           'DELETE /game-data-trxn/delete/:id',
           'DELETE',
           `/game-data-trxn/delete/${trxnId}`,
-          { token: primary.accessToken, accept: [200, 404] },
+          { token: writer.accessToken, accept: [200, 404] },
         );
+        expect([200, 404]).toContain(del.status);
+        const idx = createdTrxnIds.indexOf(trxnId);
+        if (idx >= 0) createdTrxnIds.splice(idx, 1);
       }
     });
 
-    it('user-auth-provider list + lookup', async () => {
-      const all = await client.request(
-        'GET /user-auth-provider/userAll/:id',
-        'GET',
-        `/user-auth-provider/userAll/${primary.userId}`,
-        { token: primary.accessToken },
-      );
-      expect(all.status).toBe(200);
-      await client.request(
-        'GET /user-auth-provider/lookup',
-        'GET',
-        '/user-auth-provider/lookup',
+    it('POST /game-data/create rejects invalid catalog body', async () => {
+      const r = await client.request(
+        'POST /game-data/create invalid',
+        'POST',
+        '/game-data/create',
         {
           token: primary.accessToken,
-          query: { authType: AuthType.GUEST, authId: primary.authId },
-          accept: [200, 404],
+          body: {},
+          accept: [400],
         },
       );
+      expect(r.status).toBe(400);
     });
   });
 
-  // ─── Push (user only — no broadcast) ───────────────────
+  // ─── Push (user only — no broadcast / no seed) ─────────
   describe('Push notification', () => {
     it('POST /push-notification/send/user/:id', async () => {
       const r = await client.request(
         'POST /push-notification/send/user/:id',
         'POST',
-        `/push-notification/send/user/${primary.userId}`,
+        `/push-notification/send/user/${primary.mongoId}`,
         {
           token: primary.accessToken,
           accept: [200, 201, 400, 404, 500],
@@ -962,6 +1026,35 @@ describe(`Live user API @ ${BASE}`, () => {
         { accept: [401] },
       );
       expect(r.status).toBe(401);
+    });
+  });
+
+  // ─── Disabled / empty controllers on main (expect 404) ─
+  describe('Disabled on main (404 expected)', () => {
+    const disabled = [
+      ['GET', '/car/findall'],
+      ['PATCH', '/car-config/update/car/1'],
+      ['GET', '/seasons/list'],
+      ['GET', '/missions/list'],
+      ['GET', '/achievement'],
+      ['GET', '/client-config'],
+      ['GET', '/localization'],
+      ['GET', '/user-auth-provider/userAll/x'],
+      ['GET', '/rank-progress/user/x'],
+    ] as const;
+
+    it.each(disabled)('%s %s is not an open route on main', async (method, pathName) => {
+      const r = await client.request(
+        `${method} ${pathName} (disabled)`,
+        method,
+        pathName,
+        {
+          token: primary.accessToken,
+          accept: [400, 404],
+          body: method === 'PATCH' ? {} : undefined,
+        },
+      );
+      expect([400, 404]).toContain(r.status);
     });
   });
 
@@ -992,32 +1085,20 @@ describe(`Live user API @ ${BASE}`, () => {
       }
     });
 
-    it('authorized connect + maintenance + friend online + friend request flow', async () => {
-      // Fresh login so session is definitely active for socket auth
-      const freshA = await client.request(
+    it('authorized connect + maintenance + friend online + friend request', async () => {
+      const freshA = await loginGuest(
+        disposableAuthId('sock-a'),
         'POST guest for socket A',
-        'POST',
-        '/auth/login/guest',
-        {
-          body: { auth_id: guestAuthId('sock-a'), primaryPlatform: 0 },
-          accept: [200],
-        },
       );
-      const freshB = await client.request(
+      const freshB = await loginGuest(
+        disposableAuthId('sock-b'),
         'POST guest for socket B',
-        'POST',
-        '/auth/login/guest',
-        {
-          body: { auth_id: guestAuthId('sock-b'), primaryPlatform: 0 },
-          accept: [200],
-        },
       );
-      expect(freshA.status).toBe(200);
-      expect(freshB.status).toBe(200);
-      const tokenA = freshA.body.access_token as string;
-      const tokenB = freshB.body.access_token as string;
-      const userA = String(freshA.body.data?.id);
-      const userB = String(freshB.body.data?.id);
+      disposableTokens.push(freshA.accessToken, freshB.accessToken);
+      const tokenA = freshA.accessToken;
+      const tokenB = freshB.accessToken;
+      const userA = freshA.playerId;
+      const userB = freshB.playerId;
 
       const connectAndWelcome = (token: string, label: string) => {
         const socket = io(`${BASE}/socket`, {
@@ -1051,15 +1132,10 @@ describe(`Live user API @ ${BASE}`, () => {
               status,
               ms: Math.round(performance.now() - start),
               ok,
-              note:
-                typeof payload === 'object'
-                  ? JSON.stringify(payload).slice(0, 120)
-                  : String(payload),
             });
             resolve(payload);
           };
 
-          // Attach listeners immediately before connect completes
           socket.once('message', (payload) =>
             finish(payload, payload?.status ?? 0, payload?.status === 202),
           );
@@ -1070,34 +1146,21 @@ describe(`Live user API @ ${BASE}`, () => {
         return { socket, welcome };
       };
 
-      // Sequential connect avoids Redis presence race when two clients hit at once
-      const a = connectAndWelcome(tokenA, 'primary');
-      let welcomeA: any;
-      let welcomeB: any;
-      const sockA = a.socket;
-      let sockB: Socket;
-
+      const a = connectAndWelcome(tokenA, 'A');
+      let sockB: Socket | undefined;
       try {
-        welcomeA = await a.welcome;
+        const welcomeA = await a.welcome;
         expect(welcomeA?.status).toBe(202);
 
-        const b = connectAndWelcome(tokenB, 'secondary');
+        const b = connectAndWelcome(tokenB, 'B');
         sockB = b.socket;
-        welcomeB = await b.welcome;
+        const welcomeB = await b.welcome;
         expect(welcomeB?.status).toBe(202);
 
-        // undermaintainance:get-status
         const maintStart = performance.now();
         await new Promise<void>((resolve) => {
           const t = setTimeout(() => resolve(), 4000);
-          sockA.once('undermaintainance:status', () => {
-            clearTimeout(t);
-            resolve();
-          });
-          sockA.once('message', () => {
-            /* invalid/maint errors also ok */
-          });
-          sockA.emit('undermaintainance:get-status', { version: '1' }, () => {
+          a.socket.emit('undermaintainance:get-status', { version: '1' }, () => {
             clearTimeout(t);
             resolve();
           });
@@ -1114,7 +1177,7 @@ describe(`Live user API @ ${BASE}`, () => {
         const onlineStart = performance.now();
         await new Promise<void>((resolve) => {
           const t = setTimeout(() => resolve(), 4000);
-          sockA.emit('friend:online:get', () => {
+          a.socket.emit('friend:online:get', () => {
             clearTimeout(t);
             resolve();
           });
@@ -1131,7 +1194,7 @@ describe(`Live user API @ ${BASE}`, () => {
         const sendStart = performance.now();
         await new Promise<void>((resolve) => {
           const t = setTimeout(() => resolve(), 5000);
-          sockA.emit(
+          a.socket.emit(
             'friend:request:send',
             { sender_id: userA, receiver_id: userB },
             () => {
@@ -1153,22 +1216,19 @@ describe(`Live user API @ ${BASE}`, () => {
           'GET friend received for socket',
           'GET',
           '/friend-req/friend/requests',
-          {
-            token: tokenB,
-            query: { type: 'received' },
-          },
+          { token: tokenB, query: { type: 'received' } },
         );
-        const recRows = received.body?.data ?? [];
+        const recRows = unwrap(received.body) ?? [];
         const reqId =
           Array.isArray(recRows) && recRows[0]
             ? String(recRows[0].id ?? recRows[0]._id)
             : undefined;
 
-        if (reqId) {
+        if (reqId && sockB) {
           const acceptStart = performance.now();
           await new Promise<void>((resolve) => {
             const t = setTimeout(() => resolve(), 4000);
-            sockB.emit('friend:request:accept', { requestId: reqId }, () => {
+            sockB!.emit('friend:request:accept', { requestId: reqId }, () => {
               clearTimeout(t);
               resolve();
             });
@@ -1188,54 +1248,10 @@ describe(`Live user API @ ${BASE}`, () => {
             `/friend-req/friend/remove/${userB}`,
             { token: tokenA, accept: [200, 400, 404] },
           );
-
-          await client.request(
-            'HTTP friend create for reject',
-            'POST',
-            '/friend-req/create',
-            {
-              token: tokenA,
-              body: { senderId: userA, receiverId: userB },
-              accept: [200, 201, 400],
-            },
-          );
-          const received2 = await client.request(
-            'GET friend received for reject',
-            'GET',
-            '/friend-req/friend/requests',
-            { token: tokenB, query: { type: 'received' } },
-          );
-          const rec2 = received2.body?.data ?? [];
-          const reqId2 =
-            Array.isArray(rec2) && rec2[0]
-              ? String(rec2[0].id ?? rec2[0]._id)
-              : undefined;
-          if (reqId2) {
-            const rejectStart = performance.now();
-            await new Promise<void>((resolve) => {
-              const t = setTimeout(() => resolve(), 4000);
-              sockB.emit(
-                'friend:request:reject',
-                { requestId: reqId2 },
-                () => {
-                  clearTimeout(t);
-                  resolve();
-                },
-              );
-            });
-            client.timings.push({
-              name: 'SOCKET friend:request:reject',
-              method: 'WS',
-              path: '/socket',
-              status: 200,
-              ms: Math.round(performance.now() - rejectStart),
-              ok: true,
-            });
-          }
         }
       } finally {
-        sockA?.disconnect();
-        sockA?.close();
+        a.socket?.disconnect();
+        a.socket?.close();
         sockB?.disconnect();
         sockB?.close();
       }

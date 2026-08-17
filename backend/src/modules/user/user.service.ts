@@ -32,6 +32,7 @@ import { FriendReqService } from '../friend-req/friend-req.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { LevelProgressService } from '../level-progress/level-progress.service';
+import { LevelProgressPopUp } from '../level-progress/types/level-progress.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -571,6 +572,7 @@ export class UserService {
   async updateById(
     id: string,
     updateUserDto: UpdateUserDto,
+    levelPopUpOut?: { data?: Partial<LevelProgressPopUp> },
   ): Promise<UserDocument> {
     try {
       let updated = await this.userRepo.update(id, updateUserDto);
@@ -591,12 +593,15 @@ export class UserService {
 
       // Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
-        const updatedDoc =
+        const levelResult =
           await this.levelProgressService.updatePlayerLevel(id);
 
-        if (updatedDoc) {
-          await this.writeThroughCanonicalUser(id, updatedDoc);
-          return updatedDoc;
+        if (levelResult?.user) {
+          if (levelPopUpOut && levelResult.levelPopUp) {
+            levelPopUpOut.data = levelResult.levelPopUp;
+          }
+          await this.writeThroughCanonicalUser(id, levelResult.user);
+          return levelResult.user;
         }
       }
 

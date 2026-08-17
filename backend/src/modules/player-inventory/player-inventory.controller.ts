@@ -26,6 +26,18 @@ export class PlayerInventoryController {
     return this.playerInventoryService.findByUserId(req.user);
   }
 
+  @Get('profile/:playerId')
+  @HttpCode(HttpStatus.OK)
+  findOtherPlayerProfile(
+    @Req() req: FastifyRequest,
+    @Param('playerId') playerId: string,
+  ) {
+    return this.playerInventoryService.findOtherPlayerProfile(
+      req.user,
+      playerId,
+    );
+  }
+
   @Patch('user/update')
   @HttpCode(HttpStatus.OK)
   updateByUserId(

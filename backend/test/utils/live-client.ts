@@ -35,6 +35,7 @@ export type LiveClient = {
     headers: Headers;
   }>;
   printTimingReport: () => void;
+  writeTimingReport: (filePath: string) => void;
 };
 
 export function createLiveClient(baseUrl: string): LiveClient {
@@ -142,7 +143,32 @@ export function createLiveClient(baseUrl: string): LiveClient {
     console.log('================================================\n');
   };
 
-  return { baseUrl: base, timings, request, printTimingReport };
+  const writeTimingReport = (filePath: string) => {
+    const fs = require('fs') as typeof import('fs');
+    const path = require('path') as typeof import('path');
+    const dir = path.dirname(filePath);
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const sorted = [...timings].map((t) => t.ms).sort((a, b) => a - b);
+    const n = timings.length;
+    const sum = timings.reduce((a, t) => a + t.ms, 0);
+    const report = {
+      generatedAt: new Date().toISOString(),
+      baseUrl: base,
+      count: n,
+      passed: timings.filter((t) => t.ok).length,
+      failed: timings.filter((t) => !t.ok).length,
+      avgMs: n ? Math.round(sum / n) : 0,
+      p95Ms: n
+        ? sorted[Math.min(sorted.length - 1, Math.floor(n * 0.95))]
+        : 0,
+      maxMs: n ? sorted[sorted.length - 1] : 0,
+      minMs: n ? sorted[0] : 0,
+      rows: timings,
+    };
+    fs.writeFileSync(filePath, JSON.stringify(report, null, 2));
+  };
+
+  return { baseUrl: base, timings, request, printTimingReport, writeTimingReport };
 }
 
 export function extractId(body: unknown): string | undefined {

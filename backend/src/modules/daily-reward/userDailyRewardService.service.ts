@@ -212,24 +212,18 @@ export class UserDailyRewardService {
 
   async claimReward(user_id: string, isBumper: boolean = false) {
     try {
-      const [userLang, userProgress] = await Promise.all([
-        this.gameSettService.getUserLang(user_id),
+      const [userProgress, activeCycle] = await Promise.all([
         this.rewardProgressService.findByUserId(user_id),
+        this.dailyRewardService.getActiveCycle(Language.ENGLISH),
       ]);
 
-      let reward_date: Date = new Date(Date.now());
-
-      //Check if user already claimed the reward or not!!
       if (isBumper) {
         if (userProgress.data.bumperRewardClaimed) {
           throw new BadRequestException('User already claimed reward!');
         }
 
-        let steak = this.countClaims(userProgress.data.claimStateMask);
-
-        // console.log('bumper-steak: ', steak);
-
-        if (steak < 5) {
+        const streak = this.countClaims(userProgress.data.claimStateMask);
+        if (streak < 5) {
           throw new BadRequestException(
             'User is not eligible for bumper reward!',
           );
@@ -243,40 +237,27 @@ export class UserDailyRewardService {
         throw new BadRequestException('User already claimed reward!');
       }
 
-      //Fetching reward IDs
-      let getRewardIds: string[] = [];
+      const cycleRewards = activeCycle.data.rewards;
+      const getRewardIds: string[] = isBumper
+        ? (
+            cycleRewards[cycleRewards.length - 1]?.bumper_reward
+              ?.bumper_reward_ids ?? []
+          ).map(String)
+        : (
+            cycleRewards[(userProgress.data.currentDay as number) - 1]
+              ?.reward_ids ?? []
+          ).map(String);
 
-      if (isBumper) {
-        const getBumperReward =
-          await this.dailyRewardService.findBumperReward(userLang);
-
-        getRewardIds = getBumperReward?.bumper_reward?.bumper_reward_ids?.map(
-          (brId) => String(brId),
-        ) as string[];
-      } else {
-        const getDailyRewardData = await this.dailyRewardService.findByDay(
-          userProgress.data.currentDay as number,
-          Language.ENGLISH,
-        );
-
-        getRewardIds = getDailyRewardData.reward_ids.map((rwId) =>
-          String(rwId),
-        );
-        reward_date = getDailyRewardData.date;
+      if (!getRewardIds.length) {
+        throw new BadRequestException('No rewards found to claim!');
       }
 
-      //Fetching rewards data
-      const docData = await Promise.all(
-        getRewardIds.map((rwdId) =>
-          this.gameDataService.getGameAndAssetFullDoc(rwdId),
-        ),
-      );
+      const docData =
+        await this.gameDataService.getGameAndAssetFullDocs(getRewardIds);
 
-      //giving rewards to User
       await Promise.all(
-        docData.map(async (rwd) => {
-          // create rewards transactions
-          let payload: CreateGameDataTrxnDto = {
+        docData.map((rwd) => {
+          const payload: CreateGameDataTrxnDto = {
             userId: user_id,
             source: GameDataSource.REWARD_SYSTEM,
             assetName: rwd.assetData.assetName,
@@ -301,36 +282,24 @@ export class UserDailyRewardService {
             payload.rarity = rwd.assetData.rarity;
           }
 
-          await this.gameDataTrxnService.create(payload);
-
-          // update user reward progress
-          if (isBumper) {
-            userProgress.data.bumperRewardClaimed = true;
-            await this.rewardProgressService.updateById(
-              String(userProgress.data._id),
-              {
-                lastClaimedAt: new Date(Date.now()),
-                bumperRewardClaimed: true,
-              },
-            );
-          } else {
-            await this.rewardProgressService.updateById(
-              String(userProgress.data._id),
-              {
-                lastClaimedAt: new Date(Date.now()),
-                claimStateMask: this.claimIt(
-                  userProgress.data.claimStateMask,
-                  userProgress.data.currentDay,
-                ),
-              },
-            );
-          }
-
-          await Promise.all([
-            this.redisService.delPattern(`getDailyReward:user:${user_id}:*`),
-            this.redisService.del(`dailyRewardProgressData:user:${user_id}`),
-          ]);
+          return this.gameDataTrxnService.create(payload);
         }),
+      );
+
+      await this.rewardProgressService.updateById(
+        String(userProgress.data._id),
+        isBumper
+          ? {
+              lastClaimedAt: new Date(Date.now()),
+              bumperRewardClaimed: true,
+            }
+          : {
+              lastClaimedAt: new Date(Date.now()),
+              claimStateMask: this.claimIt(
+                userProgress.data.claimStateMask,
+                userProgress.data.currentDay,
+              ),
+            },
       );
 
       return { message: 'Reward claimed successfully!' };

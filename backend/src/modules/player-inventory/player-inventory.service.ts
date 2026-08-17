@@ -16,9 +16,11 @@ import {
   EquippedInventoryDoc,
   EquippedSlots,
   EquippedSlotsRes,
+  OtherPlayerProfileDoc,
   PlayerAssetLocalized,
   PlayerAssetRes,
   PlayerCarRes,
+  PlayerCarSkinProfileRes,
   PlayerCarSkinRes,
   PlayerCarThemeLoadout,
   PlayerInvetoryByUser,
@@ -399,6 +401,21 @@ export class PlayerInventoryService implements OnModuleInit {
     };
   }
 
+  private toEquippedSkinProfile(
+    skin: PlayerAsset,
+    catalog: Map<string, MongoEntity<AssetData>>,
+    lang: Language,
+    config?: MongoEntity<CarConfig>,
+  ): PlayerCarSkinProfileRes {
+    const { defaultConfig: _defaultConfig, ...profile } = this.toCarSkinRes(
+      skin,
+      catalog,
+      lang,
+      config,
+    );
+    return profile;
+  }
+
   /**
    * Unique catalog refs for owned assets only.
    * Equipped slots reference members of the matching own* arrays, so they
@@ -535,6 +552,96 @@ export class PlayerInventoryService implements OnModuleInit {
       );
 
       return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findOtherPlayerProfile(
+    viewerId: string,
+    playerId: string,
+  ): Promise<{ data: OtherPlayerProfileDoc }> {
+    try {
+      if (!/^\d{10}$/.test(playerId)) {
+        throw new BadRequestException('Invalid player id');
+      }
+
+      const [existing, viewerLang] = await Promise.all([
+        this.userService.existsByPlayerId(playerId),
+        this.gameSettingService.getUserLang(viewerId),
+      ]);
+
+      if (!existing) {
+        throw new NotFoundException('User do not found!');
+      }
+
+      const targetUserId = String(existing._id);
+
+      const [userRes, inventory, carConfigs] = await Promise.all([
+        this.userService.findById(targetUserId, false, viewerLang),
+        this.findByUserIdMongoDoc(targetUserId),
+        this.carConfigService.findByUserId(targetUserId),
+      ]);
+
+      if (!userRes?.data) {
+        throw new NotFoundException('User do not found!');
+      }
+
+      const equipped_character =
+        typeof inventory.eqpCharacter === 'number'
+          ? inventory.eqpCharacter
+          : null;
+      const equipped_car =
+        typeof inventory.eqpCar === 'number' ? inventory.eqpCar : null;
+      const equipped_globalSkin =
+        typeof inventory.eqpGlobalSkin === 'number'
+          ? inventory.eqpGlobalSkin
+          : null;
+
+      let owned_carSkins: PlayerCarSkinProfileRes | null = null;
+
+      if (equipped_globalSkin !== null) {
+        const catalog = await this.assetDataService.fetchFullDocs([
+          { assetType: AssetType.CAR_SKIN, assetId: equipped_globalSkin },
+        ]);
+        const skinField = FIELD_BY_TYPE.get(AssetType.CAR_SKIN);
+        const ownedSkin = skinField
+          ? this.ownedOf(inventory, skinField).find(
+              (skin) => skin.assetId === equipped_globalSkin,
+            )
+          : undefined;
+        const carAssetId = this.parentCarId(
+          catalog,
+          AssetType.CAR_SKIN,
+          equipped_globalSkin,
+        );
+        const config = carConfigs.data.find(
+          (doc) =>
+            doc.skinAssetId === equipped_globalSkin &&
+            (carAssetId === 0 || doc.carAssetId === carAssetId),
+        );
+
+        owned_carSkins = this.toEquippedSkinProfile(
+          ownedSkin ?? { assetId: equipped_globalSkin, isNew: false },
+          catalog,
+          viewerLang,
+          config,
+        );
+      }
+
+      return {
+        data: {
+          level: userRes.data.level,
+          level_target: userRes.data.level_target,
+          currentBase_XP: userRes.data.currentBase_XP,
+          xpFillImage_Percentage: userRes.data.xpFillImage_Percentage,
+          equipped_character,
+          equipped_car,
+          equipped_globalSkin,
+          car_config: owned_carSkins,
+        },
+      };
     } catch (error) {
       console.log(error);
       throw error;

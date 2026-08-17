@@ -16,6 +16,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const INVENTORY_ID = '507f1f77bcf86cd799439012';
+const PLAYER_ID = '1000000001';
 
 const names: Record<string, Record<number, string>> = {
   [AssetType.CHARACTER]: { 1: 'Salik', 4: 'Habeeb' },
@@ -146,7 +147,11 @@ describe('PlayerInventoryService', () => {
     updateByCarAssetId: jest.Mock;
   };
   let carService: { findAll: jest.Mock };
-  let userService: { findAll: jest.Mock };
+  let userService: {
+    findAll: jest.Mock;
+    existsByPlayerId: jest.Mock;
+    findById: jest.Mock;
+  };
   let queueService: { addJob: jest.Mock };
 
   beforeEach(async () => {
@@ -207,7 +212,31 @@ describe('PlayerInventoryService', () => {
       findAll: jest.fn().mockResolvedValue({ data: [] }),
     };
 
-    userService = { findAll: jest.fn().mockResolvedValue([]) };
+    userService = {
+      findAll: jest.fn().mockResolvedValue([]),
+      existsByPlayerId: jest.fn().mockResolvedValue({ _id: USER_ID }),
+      findById: jest.fn().mockResolvedValue({
+        data: {
+          id: PLAYER_ID,
+          first_name: 'Ali',
+          last_name: 'S',
+          picture: null,
+          avatar_id: 1,
+          totalCoins: 10,
+          totalTickets: 0,
+          totalXp: 150,
+          totalDriftScore: 0,
+          rank_text: 'Bronze',
+          rank_id: 1,
+          level: 2,
+          level_target: 200,
+          currentBase_XP: 100,
+          xpFillImage_Percentage: 0.5,
+          tutorial_progress: 1,
+          live_status: 1,
+        },
+      }),
+    };
     queueService = { addJob: jest.fn().mockResolvedValue(undefined) };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -406,6 +435,78 @@ describe('PlayerInventoryService', () => {
 
       expect(data).toEqual({ owned_character: [] });
       expect(repo.findByUserId).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('findOtherPlayerProfile', () => {
+    const viewerId = '507f1f77bcf86cd799439099';
+
+    it('merges user findById fields with equipped garage keys', async () => {
+      const { data } = await service.findOtherPlayerProfile(
+        viewerId,
+        PLAYER_ID,
+      );
+
+      expect(userService.findById).toHaveBeenCalledWith(
+        USER_ID,
+        false,
+        Language.ENGLISH,
+      );
+      expect(data.id).toBe(PLAYER_ID);
+      expect(data.level).toBe(2);
+      expect(data.level_target).toBe(200);
+      expect(data.currentBase_XP).toBe(100);
+      expect(data.xpFillImage_Percentage).toBe(0.5);
+      expect(data.equipped_character).toBe(1);
+      expect(data.equipped_car).toBe(5);
+      expect(data.equipped_globalSkin).toBe(9);
+    });
+
+    it('returns only the equipped global skin current config, not defaultConfig', async () => {
+      const { data } = await service.findOtherPlayerProfile(
+        viewerId,
+        PLAYER_ID,
+      );
+
+      expect(Array.isArray(data.owned_carSkins)).toBe(false);
+      expect(data.owned_carSkins).toMatchObject({
+        assetId: 9,
+        assetUniqueId: `${AssetType.CAR_SKIN}9`,
+        assetName: 'Sand Storm Skin',
+        carAssetId: 5,
+        eqpRims: 3,
+        eqpDecals: [decalPlacement(1)],
+      });
+      expect(data.owned_carSkins).not.toHaveProperty('defaultConfig');
+    });
+
+    it('returns null owned_carSkins when no global skin is equipped', async () => {
+      repo.findByUserId.mockResolvedValue({
+        ...baseInventory(),
+        eqpGlobalSkin: null,
+      });
+
+      const { data } = await service.findOtherPlayerProfile(
+        viewerId,
+        PLAYER_ID,
+      );
+
+      expect(data.equipped_globalSkin).toBeNull();
+      expect(data.owned_carSkins).toBeNull();
+    });
+
+    it('rejects an invalid player id', async () => {
+      await expect(
+        service.findOtherPlayerProfile(viewerId, 'bad-id'),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('throws when the player does not exist', async () => {
+      userService.existsByPlayerId.mockResolvedValue(null);
+
+      await expect(
+        service.findOtherPlayerProfile(viewerId, PLAYER_ID),
+      ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
 
