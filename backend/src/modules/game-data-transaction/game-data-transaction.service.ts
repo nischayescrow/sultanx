@@ -24,6 +24,7 @@ import { CarConfigService } from '../car-config/car-config.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { UserService } from '../user/user.service';
+import { AssetDataService } from '../assetData/assetData.service';
 
 @Injectable()
 export class GameDataTrxnService {
@@ -36,6 +37,8 @@ export class GameDataTrxnService {
     @Inject(forwardRef(() => CarConfigService))
     private readonly carConfigService: CarConfigService,
     private readonly gameDataService: GameDataService,
+    @Inject(forwardRef(() => AssetDataService))
+    private readonly assetDataService: AssetDataService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
@@ -102,10 +105,32 @@ export class GameDataTrxnService {
           });
         }
 
-        if (createGameDataTrxnDto.assetType === AssetType.CAR_MODEL) {
+        if (createGameDataTrxnDto.assetType === AssetType.CAR_SKIN) {
+          const carAssetId = await this.assetDataService.getParentAssetId(
+            AssetType.CAR_SKIN,
+            created.assetId,
+          );
+
+          if (carAssetId === undefined) {
+            throw new BadRequestException(
+              `Car skin ${created.assetId} has no parent car!`,
+            );
+          }
+
+          const ownedCars = findInvetory.ownCars ?? [];
+          if (!ownedCars.some((car) => car.assetId === carAssetId)) {
+            await this.playerInvService.updateById(String(findInvetory._id), {
+              ownCars: [
+                ...ownedCars,
+                { assetId: carAssetId, isNew: true },
+              ],
+            });
+          }
+
           await this.carConfigService.create({
             userId: String(created.userId),
-            assetId: created.assetId,
+            carAssetId,
+            skinAssetId: created.assetId,
           });
         }
       } else if (

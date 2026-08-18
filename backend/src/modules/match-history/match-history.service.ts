@@ -152,9 +152,9 @@ export class MatchHistoryService {
           throw new NotFoundException('Game mode do not found!');
         }
 
-        await new Promise((resolve) => {
-          setTimeout(resolve, 50);
-        });
+        // await new Promise((resolve) => {
+        //   setTimeout(resolve, 50);
+        // });
 
         createdMatch = await this.matchHistoryRepo.create(
           removeUndefined<MatchHistoryPayload>({
@@ -184,6 +184,7 @@ export class MatchHistoryService {
           'Error occured while creating match!',
         );
 
+<<<<<<< HEAD
       const gameModeId = findmatch
         ? String(findmatch.gameMode)
         : createMatchHistoryDto.game_mode;
@@ -197,6 +198,10 @@ export class MatchHistoryService {
 
       const [_, __] = await Promise.all([
         this.matchPlayerDataService.ensureJoinPlayerRow(
+=======
+      await Promise.all([
+        this.matchPlayerDataService.create(
+>>>>>>> main
           user_id,
           {
             match_id: matchId,
@@ -217,7 +222,11 @@ export class MatchHistoryService {
             nitro_usage: 0,
             crashes: 0,
           },
+<<<<<<< HEAD
           modeIdentity,
+=======
+          { knownMatchId: matchId },
+>>>>>>> main
         ),
         // update user live_status
         this.userService.updateById(user_id, {

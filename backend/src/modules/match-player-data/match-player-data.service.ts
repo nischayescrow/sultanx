@@ -36,6 +36,7 @@ import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { CompletedAchmDoc } from '../achievement-progress/types/achievement-progress.type';
+import { LevelProgressPopUp } from '../level-progress/types/level-progress.type';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
@@ -134,88 +135,29 @@ export class MatchPlayerDataService {
     }
   }
 
-  // async findByUserId(
-  //   id: string,
-  //   room_type: RoomType = RoomType.ONLINE_ROOM,
-  //   game_mode: number = 0,
-  //   limit: number = 50,
-  //   page: number = 1,
-  // ) {
-  //   try {
-  //     const [userLang, findGameMode] = await Promise.all([
-  //       this.gameSettService.getUserLang(id),
-  //       this.gameModeService.findByIdentity(
-  //         MatchDataHistoryGameMode[game_mode],
-  //         true,
-  //       ),
-  //     ]);
-
-  //     const findMatchs = await this.matchPlayerDataRepo.findByUserId(
-  //       id,
-  //       room_type,
-  //       String(findGameMode._id),
-  //       limit,
-  //       page,
-  //     );
-
-  //     // console.log('findMatchs: ', findMatchs);
-
-  //     if (!findMatchs || !findMatchs.data || findMatchs.data.length <= 0) {
-  //       return { data: [], total: 0, page, limit };
-  //     }
-
-  //     let data: UserMatchHistoryDocs[] = [];
-
-  //     const results: (UserMatchHistoryDocs | null)[] = await Promise.all(
-  //       findMatchs.data.map(async (mt) => {
-  //         try {
-  //           return {
-  //             id: String(mt._id),
-  //             match_id: String(mt.matchId),
-  //             mode_name: this.localService.translate(
-  //               findGameMode.name,
-  //               userLang,
-  //             ) as string,
-  //             drift_score: mt.driftScore,
-  //             xp: mt.xp,
-  //             coins: mt.coins,
-  //             play_time: ConvertSeconds(mt.finishTimeSec),
-  //             createdAt: mt.createdAt as Date,
-  //           };
-  //         } catch (error) {
-  //           console.log(error);
-  //           if (error instanceof NotFoundException) {
-  //             return null;
-  //           }
-  //           throw error;
-  //         }
-  //       }),
-  //     );
-
-  //     data.push(...results.filter((result) => result !== null));
-
-  //     return {
-  //       data,
-  //       total: findMatchs.total,
-  //       page,
-  //       limit,
-  //     };
-  //   } catch (error) {
-  //     console.log(error);
-  //     throw error;
-  //   }
-  // }
-
   async findByUserId(
     userId: string,
     room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
     game_mode: FindByUserGameMode = FindByUserGameMode.DRIFT_DUAL,
+    playerId?: string,
   ): Promise<{ data: FindByUserMatchPlyDataResDoc[] }> {
     try {
       const findGameMode = await this.gameModeService.findByIdentity(
         MatchDataHistoryGameMode[game_mode],
         true,
       );
+
+      if (playerId) {
+        const findUser = await this.userService.existsByPlayerId(playerId);
+
+        if (!findUser) {
+          throw new NotFoundException('User not found');
+        }
+
+        userId = String(findUser._id);
+      }
+
+      // console.log('playerId: ', userId);
 
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         userId,
@@ -305,16 +247,18 @@ export class MatchPlayerDataService {
   async create(
     userId: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
+    opts?: { knownMatchId?: string },
   ): Promise<MatchPlayerDataDocument> {
     try {
-      const findMatch = await this.matchHistoryService.findById(
-        createMatchPlayerDataDto.match_id,
-      );
-
-      if (!findMatch) {
-        console.log('Match do not found!', createMatchPlayerDataDto.match_id);
-        throw new NotFoundException('Match do not found!');
-      }
+      const matchIdForCache =
+        opts?.knownMatchId ??
+        String(
+          (
+            await this.matchHistoryService.findById(
+              createMatchPlayerDataDto.match_id,
+            )
+          )._id,
+        );
 
       const payload: Partial<MatchDataPayloadType> = {
         userId,
@@ -334,9 +278,7 @@ export class MatchPlayerDataService {
         coins: createMatchPlayerDataDto.coins,
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
-        activeDriftTimeSec: createMatchPlayerDataDto.active_drift_time_sec ?? 0,
-        highestOneDriftScore:
-          createMatchPlayerDataDto.highest_one_drift_score ?? 0,
+        longestDriftTime: createMatchPlayerDataDto.longest_drift_time ?? 0,
         nitroUsage: createMatchPlayerDataDto.nitro_usage,
         crashes: createMatchPlayerDataDto.crashes,
         settled: false,
@@ -350,9 +292,9 @@ export class MatchPlayerDataService {
       //remove data in redis
       await Promise.all([
         this.redisService.del(
-          `matchPlayersData:match:${findMatch._id}:${userId}`,
+          `matchPlayersData:match:${matchIdForCache}:${userId}`,
         ),
-        this.redisService.del(`matchScoreBoardData:match:${findMatch._id}`),
+        this.redisService.del(`matchScoreBoardData:match:${matchIdForCache}`),
       ]);
 
       return created;
@@ -458,7 +400,13 @@ export class MatchPlayerDataService {
     };
   }
 
-  async savePlayerMatchData(
+  //  * Option A settlement:
+  //  * Phase A — await match-player write only
+  //  * Phase B — await parallel progression (achievements, wallet/level, leaderboard)
+  //  * Phase C — background recent-players
+  //  * Response: { status, userAchieved, levelPopUp }
+  //  */
+  async addPlayerMatchData(
     userId: string,
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
   ) {
@@ -513,6 +461,202 @@ export class MatchPlayerDataService {
         };
       }
 
+      // ==================================================
+
+      const findMatch = await this.matchHistoryService.findById(
+        updateMatchHistoryDto.match_id,
+      );
+      const matchId = String(findMatch._id);
+
+      const payload = removeUndefined<Partial<MatchDataPayloadType>>({
+        userId,
+        matchId: updateMatchHistoryDto.match_id,
+        roomType: updateMatchHistoryDto.room_type,
+        isPrivateRoom: updateMatchHistoryDto.isPrivateRoom,
+        isMaster: updateMatchHistoryDto.is_master,
+        carId: updateMatchHistoryDto.car_id,
+        position: updateMatchHistoryDto.position,
+        stayTop2: updateMatchHistoryDto.stayTop2,
+        photoSnaps: updateMatchHistoryDto.photoSnaps,
+        microChlWon: updateMatchHistoryDto.microChlWon,
+        finished: updateMatchHistoryDto.finished,
+        finishTimeSec: updateMatchHistoryDto.finish_time_ms,
+        dnfReason: updateMatchHistoryDto.dnf_reason,
+        xp: updateMatchHistoryDto.xp,
+        coins: updateMatchHistoryDto.coins,
+        driftScore: updateMatchHistoryDto.drift_score,
+        topSpeed: updateMatchHistoryDto.top_speed,
+        longestDriftTime: updateMatchHistoryDto.longest_drift_time,
+        nitroUsage: updateMatchHistoryDto.nitro_usage,
+        crashes: updateMatchHistoryDto.crashes,
+      });
+
+      // ── Phase A: durable match write (must succeed first) ──────────────
+      const savedMatchData = await this.saveMatchPlayerDataOnly(
+        userId,
+        matchId,
+        updateMatchHistoryDto,
+        payload,
+      );
+
+      const hasRewards =
+        (payload.xp != null && payload.xp > 0) ||
+        (payload.coins != null && payload.coins > 0) ||
+        (payload.driftScore != null && payload.driftScore > 0);
+
+      // ── Phase B: progression fan-out (parallel) ────────────────────────
+      const [userAchievement, levelPopUp] = await Promise.all([
+        this.achmProgressService.updateAchievement(savedMatchData),
+        hasRewards
+          ? this.applyMatchUserRewards(userId, payload)
+          : Promise.resolve(undefined),
+        hasRewards && (payload.driftScore || payload.xp)
+          ? this.leaderboardService.updateUserLeaderBoards(userId, {
+              gameMode: String(findMatch.gameMode),
+              totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
+              totalXp: updateMatchHistoryDto.xp ?? 0,
+            })
+          : Promise.resolve(),
+      ]);
+
+      // ── Phase C: best-effort social (non-blocking) ──────────────────────
+      void this.linkRecentPlayersAfterMatch(userId, matchId).catch((err) =>
+        console.error('linkRecentPlayersAfterMatch failed', err),
+      );
+
+      return {
+        status: true,
+        userAchieved:
+          userAchievement.userAchieved.length > 0
+            ? userAchievement.userAchieved
+            : undefined,
+        levelPopUp,
+      };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /** Phase A helper: create/update match-player row only (no progression). */
+  private async saveMatchPlayerDataOnly(
+    userId: string,
+    matchId: string,
+    updateMatchHistoryDto: UpdateMatchPlayerDataDto,
+    payload: Partial<MatchDataPayloadType>,
+  ): Promise<MatchPlayerDataDocument> {
+    const existing = await this.matchPlayerDataRepo.findByUserIdAndMatchId(
+      userId,
+      matchId,
+      { _id: 1 },
+    );
+
+    if (!existing) {
+      return this.create(
+        userId,
+        {
+          match_id: updateMatchHistoryDto.match_id!,
+          room_type: updateMatchHistoryDto.room_type,
+          isPrivateRoom: updateMatchHistoryDto.isPrivateRoom,
+          is_master: updateMatchHistoryDto.is_master ?? false,
+          car_id: updateMatchHistoryDto.car_id,
+          position: updateMatchHistoryDto.position ?? 0,
+          stayTop2: updateMatchHistoryDto.stayTop2,
+          photoSnaps: updateMatchHistoryDto.photoSnaps,
+          microChlWon: updateMatchHistoryDto.microChlWon,
+          finished: updateMatchHistoryDto.finished ?? false,
+          finish_time_ms: updateMatchHistoryDto.finish_time_ms ?? 0,
+          dnf_reason: updateMatchHistoryDto.dnf_reason,
+          xp: updateMatchHistoryDto.xp ?? 0,
+          coins: updateMatchHistoryDto.coins ?? 0,
+          drift_score: updateMatchHistoryDto.drift_score ?? 0,
+          top_speed: updateMatchHistoryDto.top_speed ?? 0,
+          longest_drift_time: updateMatchHistoryDto.longest_drift_time,
+          nitro_usage: updateMatchHistoryDto.nitro_usage ?? 0,
+          crashes: updateMatchHistoryDto.crashes ?? 0,
+        },
+        { knownMatchId: matchId },
+      );
+    }
+
+    const [findPlayerData, updatedMatchData] = await Promise.all([
+      this.findById(String(existing._id)),
+      this.matchPlayerDataRepo.update(String(existing._id), payload),
+    ]);
+
+    if (!updatedMatchData) {
+      throw new InternalServerErrorException(
+        'Error occured while updating Player Match Data!',
+      );
+    }
+
+    await Promise.all([
+      this.redisService.del(`matchPlayersData:${String(existing._id)}`),
+      this.redisService.del(
+        `matchPlayersData:match:${findPlayerData.matchId}:${findPlayerData.userId}`,
+      ),
+      this.redisService.del(
+        `matchScoreBoardData:match:${findPlayerData.matchId}`,
+      ),
+    ]);
+
+    return updatedMatchData as MatchPlayerDataDocument;
+  }
+
+  /**
+   * Phase B helper: wallet + live status.
+   * Level progress runs inside userService.updateById when totalXp is set.
+   * Returns getUserLevelPopUp-shaped payload only when this match caused a level-up.
+   */
+  private async applyMatchUserRewards(
+    userId: string,
+    payload: Partial<MatchDataPayloadType>,
+  ): Promise<Partial<LevelProgressPopUp> | undefined> {
+    const findUser = await this.userService.findByIdFullDoc(userId);
+
+    const userPayload: UpdateUserDto = {
+      totalXp: payload.xp ? findUser.totalXp + payload.xp : undefined,
+      totalCoins: payload.coins
+        ? findUser.totalCoins + payload.coins
+        : undefined,
+      totalDriftScore: payload.driftScore
+        ? findUser.totalDriftScore + payload.driftScore
+        : undefined,
+      liveStatus: UserLiveStatus.ONLINE,
+    };
+
+    const levelPopUpOut: { data?: Partial<LevelProgressPopUp> } = {};
+    await this.userService.updateById(
+      userId,
+      removeUndefined(userPayload),
+      levelPopUpOut,
+    );
+
+    return levelPopUpOut.data;
+  }
+
+  /*
+  // ── Previous addPlayerMatchData (kept for reference) ───────────────────
+  async addPlayerMatchData(
+    userId: string,
+    updateMatchHistoryDto: UpdateMatchPlayerDataDto,
+  ) {
+    try {
+      if (!updateMatchHistoryDto.match_id) {
+        throw new BadRequestException('Match id required!');
+      }
+
+      const findMatch = await this.matchHistoryService.findById(
+        updateMatchHistoryDto.match_id,
+      );
+      const matchId = String(findMatch._id);
+
+      // <==================== Update match data document ===================>
+      const findMatchDataDocId =
+        await this.matchPlayerDataRepo.findByUserIdAndMatchId(userId, matchId, {
+          _id: 1,
+        });
+
       let payload: Partial<MatchDataPayloadType> = {
         userId: userId,
         matchId: updateMatchHistoryDto.match_id,
@@ -531,8 +675,7 @@ export class MatchPlayerDataService {
         coins: updateMatchHistoryDto.coins,
         driftScore: updateMatchHistoryDto.drift_score,
         topSpeed: updateMatchHistoryDto.top_speed,
-        activeDriftTimeSec: updateMatchHistoryDto.active_drift_time_sec,
-        highestOneDriftScore: updateMatchHistoryDto.highest_one_drift_score,
+        longestDriftTime: updateMatchHistoryDto.longest_drift_time,
         nitroUsage: updateMatchHistoryDto.nitro_usage,
         crashes: updateMatchHistoryDto.crashes,
       };
@@ -590,6 +733,8 @@ export class MatchPlayerDataService {
         (payload.coins && payload.coins > 0) ||
         (payload.driftScore && payload.driftScore > 0)
       ) {
+        const findUser = await this.userService.findByIdFullDoc(userId);
+
         const userPayload: UpdateUserDto = {
           totalXp: payload.xp ? findUser.data.totalXp + payload.xp : undefined,
           totalCoins: payload.coins
@@ -649,6 +794,26 @@ export class MatchPlayerDataService {
       console.log(error);
       throw error;
     }
+  }
+  */
+
+  private async linkRecentPlayersAfterMatch(
+    userId: string,
+    matchId: string,
+  ): Promise<void> {
+    const players = await this.matchPlayerDataRepo.findByMatchId(matchId);
+    if (!players || players.length <= 1) return;
+
+    await Promise.all(
+      players.map(async (ply) => {
+        if (String(ply.userId) === userId) return;
+        await this.recentPlayerService.create(String(ply.userId), {
+          recentPlayerId: userId,
+          recentActivity: RecentActivityType.MATCH,
+          metaData: { match_id: matchId },
+        });
+      }),
+    );
   }
 
   async deleteById(id: string) {
@@ -775,13 +940,14 @@ export class MatchPlayerDataService {
     userId: string,
     gameMode: UserStateGameMode = UserStateGameMode.DRIFT_DUAL,
     season: UserStateSeasons = UserStateSeasons.ALL,
+    playerId?: string,
   ): Promise<UserMatchStatsResponse> {
     try {
       let response: UserMatchStatsResponse = {
         totalMatches: 0,
         totalWins: 0,
         winRate: 0,
-        maxGraphHeight: 0,
+        maxGraphHeight: 10,
         placeDistribution: {},
       };
 
@@ -789,6 +955,16 @@ export class MatchPlayerDataService {
         UserStateGameModes[gameMode] as string,
         true,
       );
+
+      if (playerId) {
+        const findUser = await this.userService.existsByPlayerId(playerId);
+
+        if (!findUser) {
+          throw new NotFoundException('User not found');
+        }
+
+        userId = String(findUser._id);
+      }
 
       const findMatchStats = await this.matchPlayerDataRepo.findUserMatchStats(
         userId,
@@ -813,11 +989,17 @@ export class MatchPlayerDataService {
             (response.placeDistribution[stat.position] || 0) + 1;
         });
 
-        const maxCount = Math.max(...Object.values(response.placeDistribution));
-        const baseHeight = Math.ceil(maxCount / 50) * 50;
+        const counts = Object.values(response.placeDistribution);
+        const maxCount = counts.length ? Math.max(...counts) : 0;
+        let height = 10;
 
-        response.maxGraphHeight =
-          maxCount >= baseHeight * 0.9 ? baseHeight + 50 : baseHeight;
+        while (maxCount >= height * 0.8) {
+          if (height <= 10) height = 20;
+          else if (height <= 20) height = 40;
+          else height += 50;
+        }
+
+        response.maxGraphHeight = height;
       }
 
       return response;

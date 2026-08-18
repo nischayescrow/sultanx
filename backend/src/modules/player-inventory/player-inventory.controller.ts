@@ -9,12 +9,10 @@ import {
   Req,
 } from '@nestjs/common';
 import { PlayerInventoryService } from './player-inventory.service';
-import { UpdatePlayerInventoryDto } from './dto/create-player-inventory.dto';
 
 import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { Public } from '@/common/decorators/public.decorator';
-import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 
 @Controller('inventory')
 export class PlayerInventoryController {
@@ -22,26 +20,23 @@ export class PlayerInventoryController {
     private readonly playerInventoryService: PlayerInventoryService,
   ) {}
 
-  // @Get('find/:id')
-  // @HttpCode(HttpStatus.OK)
-  // findById(@Param('id', ParseMongoIdPipe) id: string) {
-  //   return this.playerInventoryService.findById(id);
-  // }
-
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Req() req: FastifyRequest) {
     return this.playerInventoryService.findByUserId(req.user);
   }
 
-  // @Patch('update/:id')
-  // @HttpCode(HttpStatus.OK)
-  // updateById(
-  //   @Param('id', ParseMongoIdPipe) id: string,
-  //   @Body() updatePlayerInventoryDto: UpdatePlayerInventoryDto,
-  // ) {
-  //   return this.playerInventoryService.updateById(id, updatePlayerInventoryDto);
-  // }
+  @Get('profile/:playerId')
+  @HttpCode(HttpStatus.OK)
+  findOtherPlayerProfile(
+    @Req() req: FastifyRequest,
+    @Param('playerId') playerId: string,
+  ) {
+    return this.playerInventoryService.findOtherPlayerProfile(
+      req.user,
+      playerId,
+    );
+  }
 
   @Patch('user/update')
   @HttpCode(HttpStatus.OK)

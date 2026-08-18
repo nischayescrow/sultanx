@@ -17,6 +17,7 @@ import {
   AppleUserData,
   GoogleUserData,
   LoginUserRes,
+  RefreshTokenRes,
   NewSessionResType,
   SessionHash,
   SessionStatus,
@@ -54,6 +55,10 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { DailyRewardService } from '../daily-reward/daily-reward.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { UserDailyRewardService } from '../daily-reward/userDailyRewardService.service';
+import {
+  parseLanguage,
+  setContextLang,
+} from '@/common/request-context/request-context';
 
 const nanoIdAlnum = customAlphabet(
   '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
@@ -109,73 +114,6 @@ export class AuthService {
     return `${prefix}#${nanoIdAlnum()}`;
   }
 
-  // auth helper functions
-  // Old implementation using raw axios calls
-  // async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
-  //   console.log('authCode: ', authCode);
-
-  //   const googleAccessTokenPayload = {
-  //     code: authCode,
-  //     client_id: process.env.GOOGLE_CLIENT_ID!,
-  //     client_secret: process.env.GOOGLE_CLIENT_SECRET!,
-  //     grant_type: 'authorization_code',
-  //   };
-
-  //   try {
-  //     // Exchange Auth-code with Access_token
-  //     const googleAccessTokenRes = await axios.post(
-  //       'https://oauth2.googleapis.com/token',
-  //       googleAccessTokenPayload,
-  //       {
-  //         headers: {
-  //           'Content-Type': 'application/x-www-form-urlencoded',
-  //         },
-  //       },
-  //     );
-
-  //     // console.log('googleAccessTokenRes: ', googleAccessTokenRes.data);
-
-  //     if (
-  //       !googleAccessTokenRes.data ||
-  //       !googleAccessTokenRes.data.access_token
-  //     ) {
-  //       throw new InternalServerErrorException('Failed to login with google!');
-  //     }
-
-  //     // Get Userinfo from google
-  //     const UserInfoRes = await axios.get(
-  //       'https://www.googleapis.com/oauth2/v3/userinfo',
-  //       {
-  //         headers: {
-  //           Authorization: `Bearer ${googleAccessTokenRes.data.access_token}`,
-  //         },
-  //       },
-  //     );
-
-  //     console.log('UserInfoRes: ', UserInfoRes.data);
-
-  //     const playGamesRes = await axios.get(
-  //       'https://games.googleapis.com/games/v1/players/me',
-  //       {
-  //         headers: {
-  //           Authorization: `Bearer ${googleAccessTokenRes.data.access_token}`,
-  //         },
-  //       },
-  //     );
-
-  //     console.log('playGamesRes: ', playGamesRes.data);
-
-  //     if (!UserInfoRes.data || !UserInfoRes.data.email) {
-  //       throw new InternalServerErrorException('Failed to login with google!');
-  //     }
-
-  //     return UserInfoRes.data;
-  //   } catch (error: any) {
-  //     console.log(error);
-  //     throw error;
-  //   }
-  // }
-
   // New implementation using google-auth-library
   async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
     console.log('authCode: ', authCode);
@@ -213,19 +151,19 @@ export class AuthService {
       }
 
       // Google Play Games player profile (requires games_lite scope in the auth code)
-      const playGamesRes = await client.request({
+      const playGamesRes = await client.request<{ playerId: string }>({
         url: 'https://games.googleapis.com/games/v1/players/me',
       });
 
       console.log('playGamesRes: ', playGamesRes.data);
 
       return {
-        sub: payload.sub,
-        email: payload.email,
-        picture: payload.picture ?? '',
-        name: payload.name ?? '',
-        given_name: payload.given_name ?? '',
-        family_name: payload.family_name,
+        sub: playGamesRes.data?.playerId ?? payload.sub,
+        // email: payload.email,
+        // picture: payload.picture ?? '',
+        // name: payload.name ?? '',
+        // given_name: payload.given_name ?? '',
+        // family_name: payload.family_name,
       };
     } catch (error: any) {
       console.log(error);
@@ -288,7 +226,10 @@ export class AuthService {
   //   }
   // }
 
-  async verifySession(session_id: string, user_id: string): Promise<boolean> {
+  async verifySession(
+    session_id: string,
+    user_id: string,
+  ): Promise<SessionHash | null> {
     try {
       const findSession = (await this.redisService.hgetall(
         `sessions:${user_id}`,
@@ -299,15 +240,15 @@ export class AuthService {
         findSession.session_id !== session_id ||
         Number(findSession.status) !== SessionStatus.ACTIVE
       ) {
-        return false;
+        return null;
       }
 
       if (findSession.expiresAt < new Date()) {
         await this.revokeSession(user_id);
-        return false;
+        return null;
       }
 
-      return true;
+      return findSession;
     } catch (error) {
       console.log(error);
       throw error;
@@ -317,7 +258,7 @@ export class AuthService {
   async createSession(user_id: string): Promise<NewSessionResType> {
     const createdSession = randomUUID();
 
-    const [access_token, refresh_token] = await Promise.all([
+    const [access_token, refresh_token, userLang] = await Promise.all([
       this.tokenService.signAccessToken({
         session_id: createdSession,
         user_id: user_id,
@@ -326,7 +267,10 @@ export class AuthService {
         session_id: createdSession,
         user_id: user_id,
       }),
+      this.gameSettingService.getUserLang(user_id),
     ]);
+
+    setContextLang(user_id, userLang);
 
     const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
 
@@ -339,6 +283,7 @@ export class AuthService {
         status: SessionStatus.ACTIVE,
         createdAt: new Date(Date.now()),
         expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
+        lang: userLang,
       }),
       this.redisService.pexpire(
         `sessions:${user_id}`,
@@ -385,105 +330,6 @@ export class AuthService {
     }
   }
 
-  // auth apis
-  // async singupWithEmail(createUserDto: EmailSignupDto) {
-  //   try {
-  //     // Create user
-  //     await this.userService.create({
-  //       authType: AuthType.EMAIL,
-  //       authId: createUserDto.email,
-  //       password: createUserDto.password,
-  //       firstName: createUserDto.first_name,
-  //       lastName: createUserDto.last_name,
-  //     });
-
-  //     return {
-  //       message: 'You have signed up successfully',
-  //     };
-  //   } catch (error) {
-  //     console.log('error: ', error);
-  //     throw error;
-  //   }
-  // }
-
-  // async singupWithGoogle(authCode: string) {
-  //   try {
-  //     // Login with GOOGLE with id_token
-  //     // const client = new OAuth2Client();
-  //     // const token = await client.verifyIdToken({
-  //     //   idToken: id_token,
-  //     //   audience: process.env.GOOGLE_CLIENT_ID!,
-  //     // });
-  //     // const payload = token.getPayload();
-  //     // console.log('GoogleUserData: ', payload);
-  //     // return { ok: true };
-
-  //     const userData = await this.getUserDataGoogle(authCode);
-
-  //     let findUser = await this.userService.findByAuthId(userData.id);
-
-  //     if (findUser) {
-  //       throw new BadRequestException('User is already registered!');
-  //     }
-
-  //     // Create user
-  //     const created = await this.userService.create({
-  //       authType: AuthType.GOOGLE,
-  //       authId: userData.id,
-  //       firstName: userData.first_name,
-  //       lastName: userData.last_name,
-  //       picture: userData.picture,
-  //     });
-
-  //     const playerRankData = await this.playerRankService.findByRank(
-  //       created.rank,
-  //       Language.ENGLISH,
-  //     );
-
-  //     const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-  //       created.level,
-  //     );
-
-  //     const xpFillImage_Percentage =
-  //       (created.totalXp - currLevel.requiredXp) /
-  //       (created.levelTarget - currLevel.requiredXp);
-
-  //     const { access_token, refresh_token } = await this.createSession(
-  //       created.id,
-  //     );
-
-  //     let data: UserDocType = {
-  //       id: created.id,
-  //       first_name: created.firstName,
-  //       last_name: created.lastName,
-  //       picture: created.picture,
-  //       avatar_id: created.avatarId,
-  //       totalCoins: created.totalCoins,
-  //       totalTickets: created.totalTickets,
-  //       totalXp: created.totalXp,
-  //       totalDriftScore: created.totalDriftScore,
-  //       rank_text: playerRankData.displayName as string,
-  //       rank_id: created.rank,
-  //       level: created.level,
-  //       level_target: created.levelTarget,
-  //       currentBase_XP: currLevel.requiredXp,
-  //       xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
-  //       tutorial_progress: created.tutorialProgress,
-  //       live_status: created.liveStatus,
-  //     };
-
-  //     return {
-  //       message: 'You have logged in successfully',
-  //       data,
-  //       access_token,
-  //       refresh_token,
-  //     };
-  //   } catch (error) {
-  //     console.log('error: ', error);
-  //     throw error;
-  //   }
-  // }
-
   async loginWithGoogle(
     googleLoginDto: GoogleLoginDto,
   ): Promise<LoginUserRes | any> {
@@ -505,9 +351,6 @@ export class AuthService {
         // Create new user and get player rank
         newUser = await this.userService.create({
           firstName: await this.generateUniqueUserName(AuthType.GOOGLE),
-          // firstName: userData.given_name,
-          // lastName: userData.family_name ?? undefined,
-          // picture: userData.picture,
           primaryPlatform: googleLoginDto.primaryPlatform,
         });
 
@@ -516,13 +359,6 @@ export class AuthService {
             userId: String(newUser._id),
             authType: AuthType.GOOGLE,
             authId: userData.sub,
-            // metaData: {
-            //   email: userData.email ?? null,
-            //   picture: userData.picture ?? null,
-            //   firstName: userData.given_name,
-            //   lastName: userData.family_name ?? undefined,
-            //   name: userData.name,
-            // },
           }),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
@@ -565,7 +401,7 @@ export class AuthService {
         ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: findUser ? String(findUser._id) : newUser.id,
+        id: findUser ? String(findUser.playerId) : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
@@ -627,10 +463,6 @@ export class AuthService {
         // on the first sign-in only.
         newUser = await this.userService.create({
           firstName: await this.generateUniqueUserName(AuthType.APPLE),
-          // firstName:
-          //   appleLoginDto.first_name ??
-          //   `Player_${Math.floor(Math.random() * 10000)}`,
-          // lastName: appleLoginDto.last_name ?? undefined,
           primaryPlatform: appleLoginDto.primaryPlatform,
         });
 
@@ -639,13 +471,6 @@ export class AuthService {
             userId: String(newUser._id),
             authType: AuthType.APPLE,
             authId: userData.sub,
-            // metaData: {
-            //   email: userData.email ?? null,
-            //   firstName: appleLoginDto.first_name ?? null,
-            //   lastName: appleLoginDto.last_name ?? null,
-            //   emailVerified: userData.email_verified ?? false,
-            //   isPrivateEmail: userData.is_private_email ?? false,
-            // },
           }),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
@@ -688,7 +513,7 @@ export class AuthService {
         ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: findUser ? String(findUser._id) : newUser.id,
+        id: findUser ? String(findUser.playerId) : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
@@ -728,83 +553,6 @@ export class AuthService {
     }
   }
 
-  // async loginWithEmail(emailLoginDto: EmailLoginDto): Promise<LoginUserRes> {
-  //   // console.log('emailLoginDto: ', emailLoginDto);
-  //   try {
-  //     let findUser = await this.userService.findByAuthId(
-  //       emailLoginDto.email,
-  //       false,
-  //     );
-
-  //     if (!findUser) {
-  //       throw new NotFoundException('User is not registered!');
-  //     }
-
-  //     // console.log('findUser.data: ', findUser.data);
-
-  //     if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-  //       throw new BadRequestException('User account is not active');
-  //     }
-
-  //     //check it user has account deletion request
-  //     await this.getUserAccDelReq(String(findUser._id));
-
-  //     if (!findUser.password) {
-  //       throw new BadRequestException(
-  //         'You have not set any password, try login with other options!',
-  //       );
-  //     }
-
-  //     // check password here
-  //     const isMatch = await bcrypt.compare(
-  //       emailLoginDto.password,
-  //       findUser.password,
-  //     );
-
-  //     // console.log('isMatch: ', isMatch);
-
-  //     if (!isMatch) {
-  //       throw new UnauthorizedException('Incorrect credentials!');
-  //     }
-
-  //     const { access_token, refresh_token } = await this.createSession(
-  //       String(findUser._id),
-  //     );
-
-  //     let data: UserDocType = {
-  //       id: String(findUser._id),
-  //       first_name: findUser.firstName,
-  //       last_name: findUser.lastName,
-  //       picture: findUser.picture,
-  //       avatar_id: findUser.avatarId,
-  //       totalCoins: findUser.totalCoins,
-  //       totalTickets: findUser.totalTickets,
-  //       totalXp: findUser.totalXp,
-  //       totalDriftScore: findUser.totalDriftScore,
-  //       rank_text: findUser.rankText,
-  //       rank_id: findUser.rank,
-  //       level: findUser.level,
-  //       level_target: findUser.levelTarget,
-  //       currentBase_XP: findUser.currentBaseXP,
-  //       xpFillImage_Percentage: findUser.xpFillImagePercentage,
-  //       tutorial_progress: findUser.tutorialProgress,
-  //       live_status: findUser.liveStatus,
-  //     };
-
-  //     // console.log('data: ', data);
-
-  //     return {
-  //       message: 'You have logged in successfully',
-  //       data,
-  //       access_token,
-  //       refresh_token,
-  //     };
-  //   } catch (error) {
-  //     console.log('error: ', error);
-  //     throw error;
-  //   }
-  // }
-
   async verifyFacebookToken(token: string): Promise<void> {
     try {
       // App access token = "app_id|app_secret"
@@ -822,7 +570,7 @@ export class AuthService {
 
       const tokenData = debugRes.data?.data;
 
-      console.log('facebook debug_token data: ', tokenData);
+      // console.log('facebook debug_token data: ', tokenData);
 
       // Ensure token is valid and was issued for OUR app (not another fb app)
       if (
@@ -905,9 +653,6 @@ export class AuthService {
       if (!findUserAuthProvider) {
         newUser = await this.userService.create({
           firstName: await this.generateUniqueUserName(AuthType.FACEBOOK),
-          // firstName: userFbProfile.first_name,
-          // lastName: userFbProfile.last_name,
-          // picture: userFbProfile.picture?.data?.url ?? null,
           primaryPlatform: facebookLoginDto.primaryPlatform,
         });
 
@@ -916,13 +661,6 @@ export class AuthService {
             userId: String(newUser._id),
             authType: AuthType.FACEBOOK,
             authId: userFbProfile.id,
-            // metaData: {
-            //   email: userFbProfile.email ?? null,
-            //   picture: userFbProfile.picture?.data?.url ?? null,
-            //   firstName: userFbProfile.first_name,
-            //   lastName: userFbProfile.last_name,
-            //   name: userFbProfile.name,
-            // },
           }),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
@@ -961,7 +699,7 @@ export class AuthService {
         ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: findUser ? String(findUser._id) : newUser.id,
+        id: findUser ? String(findUser.playerId) : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
@@ -998,12 +736,11 @@ export class AuthService {
   }
 
   async revokeSession(user_id: string): Promise<void> {
-    await this.socketService.finalizeLogoutPresence(user_id);
-
     await Promise.all([
       this.userService.updateById(user_id, {
         liveStatus: UserLiveStatus.OFFLINE,
       }),
+      this.socketService.finalizeLogoutPresence(user_id),
       this.redisService.del(`sessions:${user_id}`),
     ]);
   }
@@ -1021,7 +758,7 @@ export class AuthService {
     }
   }
 
-  async refreshToken(refresh_token: string): Promise<LoginUserRes> {
+  async refreshToken(refresh_token: string): Promise<RefreshTokenRes> {
     try {
       const tokenDecoded =
         await this.tokenService.verifyRefreshToken(refresh_token);
@@ -1030,20 +767,16 @@ export class AuthService {
         throw new UnauthorizedException();
       }
 
-      const isValidSession = await this.verifySession(
+      const findSession = await this.verifySession(
         tokenDecoded.session_id,
         tokenDecoded.user_id,
       );
 
-      if (!isValidSession) {
+      if (!findSession) {
         throw new UnauthorizedException(
           'No active session, please login again!',
         );
       }
-
-      const findSession = (await this.redisService.hgetall(
-        `sessions:${tokenDecoded.user_id}`,
-      )) as unknown as SessionHash;
 
       const isMatch = await bcrypt.compare(
         refresh_token,
@@ -1058,72 +791,38 @@ export class AuthService {
         throw new UnauthorizedException('Invalid refresh token!');
       }
 
-      const findUser = await this.userService.findByIdFullDoc(
-        findSession.user_id,
-      );
+      const sessionLang = parseLanguage(findSession.lang);
+      const userLangPromise = sessionLang
+        ? Promise.resolve(sessionLang)
+        : this.gameSettingService.getUserLang(tokenDecoded.user_id);
 
-      const [new_access_token, new_refresh_token, currLevel, _, __, providers] =
-        await Promise.all([
-          this.tokenService.signAccessToken({
-            session_id: tokenDecoded.session_id,
-            user_id: tokenDecoded.user_id,
-          }),
-          this.tokenService.signRefreshToken({
-            session_id: tokenDecoded.session_id,
-            user_id: tokenDecoded.user_id,
-          }),
-          this.playerLevelService.getPlayerLevelInfo(findUser.level),
-          //check it user has account deletion request
-          this.getUserAccDelReq(String(findUser._id)),
-          //Update user game log
-          this.gameOpenService.create({
-            user_id: String(findUser._id),
-            lastOpenedAt: new Date(Date.now()),
-          }),
-          this.getUserProviderTypes(findSession.user_id),
-        ]);
+      const [new_access_token, new_refresh_token, userLang] = await Promise.all([
+        this.tokenService.signAccessToken({
+          session_id: tokenDecoded.session_id,
+          user_id: tokenDecoded.user_id,
+        }),
+        this.tokenService.signRefreshToken({
+          session_id: tokenDecoded.session_id,
+          user_id: tokenDecoded.user_id,
+        }),
+        userLangPromise,
+      ]);
 
       const new_refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
 
-      //Store session data in redis
-      await this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
-        hashedToken: new_refresh_token_hashed,
-        expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
-      });
-
-      await this.redisService.pexpire(
-        `sessions:${tokenDecoded.user_id}`,
-        this.REFRESH_TOKEN_TTL_MS,
-      );
-
-      const xpFillImage_Percentage =
-        (findUser.totalXp - currLevel.requiredXp) /
-        (findUser.levelTarget - currLevel.requiredXp);
-
-      let data: UserDocType = {
-        id: String(findUser._id),
-        first_name: findUser.firstName,
-        last_name: findUser.lastName,
-        picture: findUser.picture,
-        avatar_id: findUser.avatarId,
-        totalCoins: findUser.totalCoins,
-        totalTickets: findUser.totalTickets,
-        totalXp: findUser.totalXp,
-        totalDriftScore: findUser.totalDriftScore,
-        rank_text: findUser.rankText,
-        rank_id: findUser.rank,
-        level: findUser.level,
-        level_target: findUser.levelTarget,
-        currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
-        tutorial_progress: findUser.tutorialProgress,
-        live_status: findUser.liveStatus,
-        providers,
-      };
+      await Promise.all([
+        this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
+          hashedToken: new_refresh_token_hashed,
+          expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
+          lang: userLang,
+        }),
+        this.redisService.pexpire(
+          `sessions:${tokenDecoded.user_id}`,
+          this.REFRESH_TOKEN_TTL_MS,
+        ),
+      ]);
 
       return {
-        message: 'You have logged in successfully',
-        data,
         access_token: new_access_token,
         refresh_token: new_refresh_token,
       };
@@ -1194,7 +893,7 @@ export class AuthService {
         ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: findUser ? String(findUser._id) : newUser.id,
+        id: findUser ? findUser.playerId : newUser.playerId,
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
@@ -1274,13 +973,6 @@ export class AuthService {
 
         const userData = await this.getUserDataGoogle(auth_code);
         authId = userData.sub;
-        // metaData = {
-        //   email: userData.email ?? null,
-        //   picture: userData.picture ?? null,
-        //   firstName: userData.given_name,
-        //   lastName: userData.family_name ?? undefined,
-        //   name: userData.name,
-        // };
       } else if (authType === AuthType.FACEBOOK) {
         if (!access_token) {
           throw new BadRequestException('Facebook token is required');
@@ -1288,13 +980,6 @@ export class AuthService {
 
         const userFbProfile = await this.getFacebookProfile(access_token);
         authId = userFbProfile.id;
-        // metaData = {
-        //   email: userFbProfile.email ?? null,
-        //   picture: userFbProfile.picture?.data?.url ?? null,
-        //   firstName: userFbProfile.first_name,
-        //   lastName: userFbProfile.last_name,
-        //   name: userFbProfile.name,
-        // };
       } else if (authType === AuthType.APPLE) {
         if (!access_token) {
           throw new BadRequestException('Apple token is required');
@@ -1324,7 +1009,6 @@ export class AuthService {
         userId,
         authType,
         authId,
-        // metaData,
       });
 
       //disable guest auth provider if it is active

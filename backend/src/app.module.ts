@@ -9,6 +9,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthGuard } from './common/guards/auth.guard';
+import { RequestContextHook } from './common/request-context/request-context.hook';
 import { ClientConfigModule } from './modules/client-config/client-config.module';
 import { SocketModule } from './modules/socket/socket.module';
 import { GameOpenModule } from './modules/game-open/game-open.module';
@@ -124,6 +125,7 @@ import { ChallengeModule } from './modules/challenge/challenge.module';
   controllers: [AppController],
   providers: [
     AppService,
+    RequestContextHook,
     {
       provide: APP_GUARD,
       useClass: AuthGuard,

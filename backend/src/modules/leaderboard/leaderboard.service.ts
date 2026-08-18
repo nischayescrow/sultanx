@@ -12,13 +12,11 @@ import {
 import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { UserService } from '../user/user.service';
 import { Leaderboard, LeaderboardPeriod } from './schemas/leaderboard.schema';
-import { LeaderBaordResDoc } from './types/leaderboard.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
-import { FindByIdFullUserType } from '../user/types/user.type';
 
 @Injectable()
 export class LeaderboardService {
@@ -212,15 +210,14 @@ export class LeaderboardService {
     limit: number = 50,
     page: number = 1,
     user_id: string,
-    projection?: MongoProjection,
+    _projection?: MongoProjection,
   ) {
     try {
-      const leaderBoard = await this.leaderboardRepo.getLeaderboard(
+      const leaderBoard = await this.leaderboardRepo.getLeaderboardWithUsers(
         mode ?? null,
         period,
         limit,
         page,
-        projection,
       );
 
       if (!leaderBoard || leaderBoard.data.length <= 0) {
@@ -233,68 +230,24 @@ export class LeaderboardService {
         };
       }
 
-      if (leaderBoard && leaderBoard.data.length > 0) {
-        const result: (Partial<LeaderBaordResDoc> | null)[] = await Promise.all(
-          leaderBoard.data.map(async (doc, inx: number) => {
-            let findUser: FindByIdFullUserType | null = null;
-            try {
-              findUser = await this.userService.findByIdFullDoc(
-                String(doc.userId),
-                true,
-              );
-            } catch {
-              return null;
-            }
+      const user = await this.leaderboardRepo.getUserRank(
+        user_id,
+        mode ?? null,
+        period,
+      );
 
-            if (!findUser) {
-              return null;
-            }
-
-            const response: Partial<LeaderBaordResDoc> = {
-              id: String(doc._id),
-              rank: (page - 1) * limit + inx + 1,
-              user_id: String(doc.userId),
-              first_name: findUser.firstName,
-              last_name: findUser.lastName,
-              picture: findUser.picture,
-              avatar_id: findUser.avatarId,
-              totalDriftScore: doc.totalDriftScore,
-              totalXp: doc.totalXp,
-              matchesPlayed: doc.matchesPlayed,
-              wins: doc.wins,
-              leaderboardScore: doc.leaderboardScore,
-            };
-
-            return removeUndefined<Partial<LeaderBaordResDoc>>(response);
-          }),
-        );
-
-        const data: Partial<LeaderBaordResDoc>[] = result.filter(
-          (rs) => rs !== null,
-        );
-
-        // Get user own rank info
-        const user = await this.leaderboardRepo.getUserRank(
-          user_id,
-          mode ?? null,
-          period,
-        );
-
-        // console.log('leaderboard-user: ', user);
-
-        return {
-          total: leaderBoard.total,
-          user: {
-            rank: user.rank,
-            totalDriftScore: user.totalDriftScore,
-            totalXp: user.totalXp,
-            leaderboardScore: user.leaderboardScore,
-          },
-          data,
-          limit,
-          page,
-        };
-      }
+      return {
+        total: leaderBoard.total,
+        user: {
+          rank: user.rank,
+          totalDriftScore: user.totalDriftScore,
+          totalXp: user.totalXp,
+          leaderboardScore: user.leaderboardScore,
+        },
+        data: leaderBoard.data,
+        limit,
+        page,
+      };
     } catch (error) {
       console.log(error);
       throw error;

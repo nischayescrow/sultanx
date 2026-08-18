@@ -747,6 +747,15 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       expect(okStatus(res.status, [200, 404])).toBe(true);
     });
 
+    it('GET /inventory/profile/:playerId', async () => {
+      const res = await request(h.server)
+        .get(`/inventory/profile/${primary.userId}`)
+        .set(h.authHeader(primary.accessToken));
+      if (okStatus(res.status, [200, 400, 404])) m.passed++;
+      else m.failed++;
+      expect(okStatus(res.status, [200, 400, 404])).toBe(true);
+    });
+
     it('POST /inventory/create when missing', async () => {
       invId = invId ?? (await resolveInventoryId(primary.userId));
       if (invId) {

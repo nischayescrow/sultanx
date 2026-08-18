@@ -22,38 +22,11 @@ export class AchievementProgressController {
     private readonly achmtProgressService: AchievementProgressService,
   ) {}
 
-  // @Get('find/:id')
-  // @HttpCode(HttpStatus.OK)
-  // findById(@Param('id', ParseMongoIdPipe) id: string) {
-  //   return this.achmtProgressService.findById(id);
-  // }
-
   @Get('user')
   @HttpCode(HttpStatus.OK)
-  async findByUserId(@Query('id') id: string, @Req() req: FastifyRequest) {
-    return await this.achmtProgressService.getUserAchmts(id ?? req.user);
+  async findByUserId(@Req() req: FastifyRequest) {
+    return await this.achmtProgressService.getUserAchmts(req.user);
   }
-
-  // @Post('create')
-  // @HttpCode(HttpStatus.CREATED)
-  // create(@Body() createAchmtProgressDto: CreateAchmtProgressDto) {
-  //   return this.achmtProgressService.create(createAchmtProgressDto);
-  // }
-
-  // @Patch('update/:id')
-  // @HttpCode(HttpStatus.OK)
-  // updateById(
-  //   @Param('id', ParseMongoIdPipe) id: string,
-  //   @Body() updateAchmtProgressDto: UpdateAchmtProgressDto,
-  // ) {
-  //   return this.achmtProgressService.updateById(id, updateAchmtProgressDto);
-  // }
-
-  // @Delete('delete/:id')
-  // @HttpCode(HttpStatus.OK)
-  // deleteById(@Param('id', ParseMongoIdPipe) id: string) {
-  //   return this.achmtProgressService.deleteById(id);
-  // }
 
   @Public()
   @Get('seed')

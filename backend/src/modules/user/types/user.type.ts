@@ -1,5 +1,3 @@
-import { EquippedBadgesResType } from '@/modules/player-inventory/types/player-inventory.type';
-import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 import {
   PlayerRankNo,
   User,
@@ -7,6 +5,7 @@ import {
   UserLiveStatus,
 } from '../schemas/user.schema';
 import { MongoEntity } from '@/types/common.type';
+import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
 
 export interface UserDocType {
   id: string;
@@ -27,7 +26,7 @@ export interface UserDocType {
   acc_status?: UserAccStatus;
   live_status: UserLiveStatus;
   tutorial_progress: number;
-  providers: AuthType[];
+  providers?: AuthType[];
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -52,7 +51,6 @@ export interface UserWithEqpInvDocType {
   equipped_avatarFrame: number;
   equipped_nameFrame: number;
   equipped_title: Record<number, string>;
-  equipped_badges: EquippedBadgesResType;
   rank_text: string;
   rank_id: PlayerRankNo;
   level: number;

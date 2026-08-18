@@ -7,6 +7,7 @@ import {
 import { CarConfigRepository } from './repository/car-config.repository';
 import { RedisService } from '../redis/redis.service';
 import {
+  CarThemeLoadoutDto,
   CreateCarConfigDto,
   UpdateCarConfigDto,
   UpdateUserCarConfigDto,
@@ -18,8 +19,23 @@ import {
   PlayerAsset,
   PlayerInventory,
 } from '../player-inventory/schema/player-inventory.schema';
-import { CAR_ACCESSORY_FIELDS } from '../player-inventory/inventory.fields';
+import {
+  CAR_ACCESSORY_FIELDS,
+  carSlotAssetIds,
+} from '../player-inventory/inventory.fields';
 import { AssetDataService } from '../assetData/assetData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+
+const THEME_LOADOUT_KEYS = [
+  'eqpDecals',
+  'eqpRims',
+  'eqpExhaustFx',
+  'eqpUnderglow',
+  'eqpPlateNumber',
+  'eqpDriftTail',
+  'eqpEngineSound',
+  'eqpHornSound',
+] as const satisfies ReadonlyArray<keyof CarThemeLoadoutDto>;
 
 @Injectable()
 export class CarConfigService {
@@ -54,6 +70,42 @@ export class CarConfigService {
       this.redisService.set(`carConfigData:user:${userId}`, userConfigs),
       this.invalidateInventoryDerivedCaches(userId),
     ]);
+  }
+
+  private normalizeLoadout(
+    loadout?: CarThemeLoadoutDto,
+  ): Required<CarThemeLoadoutDto> {
+    return {
+      eqpDecals: loadout?.eqpDecals ?? [],
+      eqpRims: loadout?.eqpRims ?? 0,
+      eqpExhaustFx: loadout?.eqpExhaustFx ?? 0,
+      eqpUnderglow: loadout?.eqpUnderglow ?? 0,
+      eqpPlateNumber: loadout?.eqpPlateNumber ?? 0,
+      eqpDriftTail: loadout?.eqpDriftTail ?? 0,
+      eqpEngineSound: loadout?.eqpEngineSound ?? 0,
+      eqpHornSound: loadout?.eqpHornSound ?? 0,
+    };
+  }
+
+  private currentLoadout(
+    dto: CreateCarConfigDto,
+  ): Required<CarThemeLoadoutDto> {
+    return this.normalizeLoadout(
+      Object.fromEntries(
+        THEME_LOADOUT_KEYS.map((key) => [key, dto[key]]),
+      ) as CarThemeLoadoutDto,
+    );
+  }
+
+  private updateLoadout(
+    dto: UpdateUserCarConfigDto,
+  ): CarThemeLoadoutDto {
+    return Object.fromEntries(
+      THEME_LOADOUT_KEYS.filter((key) => dto[key] !== undefined).map((key) => [
+        key,
+        dto[key],
+      ]),
+    ) as CarThemeLoadoutDto;
   }
 
   private async deleteConfigCaches(
@@ -146,39 +198,43 @@ export class CarConfigService {
 
   async create(createCarConfigDto: CreateCarConfigDto) {
     try {
+      let skinAssetId =
+        createCarConfigDto.skinAssetId ?? createCarConfigDto.eqpCarSkins;
+      if (skinAssetId === undefined || skinAssetId === null) {
+        skinAssetId = await this.assetDataService.getDefaultSkinAssetId(
+          createCarConfigDto.carAssetId,
+        );
+      }
+
+      if (skinAssetId === undefined || skinAssetId === null) {
+        throw new BadRequestException(
+          `Car ${createCarConfigDto.carAssetId} has no skin for theme config!`,
+        );
+      }
+
       const findUserConfigs = await this.findByUserId(
         createCarConfigDto.userId,
       );
 
       const alreadyExists = findUserConfigs.data.some(
-        (doc) => doc.assetId === createCarConfigDto.assetId,
+        (doc) =>
+          doc.carAssetId === createCarConfigDto.carAssetId &&
+          doc.skinAssetId === skinAssetId,
       );
 
       if (alreadyExists) {
         return;
       }
 
-      // Prefer explicit DTO skin; otherwise catalog metaData.defaultSkinAssetId.
-      let eqpCarSkins = createCarConfigDto.eqpCarSkins;
-      if (eqpCarSkins === undefined || eqpCarSkins === null) {
-        eqpCarSkins =
-          (await this.assetDataService.getDefaultSkinAssetId(
-            createCarConfigDto.assetId,
-          )) ?? 0;
-      }
-
-      // Numeric equip slots use 0 for empty (never null); multi slot uses [].
+      const { eqpCarSkins: _selector, ...createDto } = createCarConfigDto;
+      const current = this.currentLoadout(createCarConfigDto);
       const payload: CreateCarConfigDto = {
-        ...createCarConfigDto,
-        eqpDecals: createCarConfigDto.eqpDecals ?? [],
-        eqpRims: createCarConfigDto.eqpRims ?? 0,
-        eqpCarSkins,
-        eqpExhaustFx: createCarConfigDto.eqpExhaustFx ?? 0,
-        eqpUnderglow: createCarConfigDto.eqpUnderglow ?? 0,
-        eqpPlateNumber: createCarConfigDto.eqpPlateNumber ?? 0,
-        eqpDriftTail: createCarConfigDto.eqpDriftTail ?? 0,
-        eqpEngineSound: createCarConfigDto.eqpEngineSound ?? 0,
-        eqpHornSound: createCarConfigDto.eqpHornSound ?? 0,
+        ...createDto,
+        ...current,
+        skinAssetId,
+        defaultConfig: this.normalizeLoadout(
+          createCarConfigDto.defaultConfig ?? current,
+        ),
       };
 
       const created = await this.carConfigRepo.create(payload);
@@ -231,9 +287,16 @@ export class CarConfigService {
 
       if (requested === undefined || requested === null) continue;
 
-      const assetIds = (
-        field.multi ? (requested as number[]) : [requested as number]
-      ).filter((assetId) => assetId > 0);
+      const assetIds =
+        field.type === AssetType.DECAL
+          ? (
+              requested as Array<{
+                decalAssetId: number;
+              }>
+            ).map((decal) => decal.decalAssetId)
+          : (
+              field.multi ? (requested as number[]) : [requested as number]
+            ).filter((assetId) => assetId > 0);
 
       if (assetIds.length < 1) continue;
 
@@ -270,24 +333,60 @@ export class CarConfigService {
     updateCarConfigDto: UpdateUserCarConfigDto,
   ): Promise<{ status: boolean }> {
     try {
-      const carConfigs = await this.findByUserId(userId);
-
-      const updatedConfig = carConfigs.data.find(
-        (config) => carAssetId === config.assetId,
-      );
-
-      if (!updatedConfig) {
-        throw new BadRequestException('User do not own given car!');
-      }
-
       const findInvetory =
         await this.playerInventoryService.findByUserIdMongoDoc(userId);
 
+      const skinAssetId =
+        updateCarConfigDto.eqpCarSkins ?? findInvetory.eqpGlobalSkin;
+      if (skinAssetId === undefined || skinAssetId === null) {
+        throw new BadRequestException('No car skin/theme selected!');
+      }
+
+      const ownsSkin = (findInvetory.ownCarSkins ?? []).some(
+        (skin) => skin.assetId === skinAssetId,
+      );
+      if (
+        !ownsSkin ||
+        !(await this.assetDataService.isCompatible(
+          AssetType.CAR_SKIN,
+          skinAssetId,
+          carAssetId,
+        ))
+      ) {
+        throw new BadRequestException(
+          `User does not own car skin ${skinAssetId} for car ${carAssetId}!`,
+        );
+      }
+
       await this.validateLoadout(findInvetory, carAssetId, updateCarConfigDto);
+
+      const carConfigs = await this.findByUserId(userId);
+      let updatedConfig = carConfigs.data.find(
+        (config) =>
+          carAssetId === config.carAssetId &&
+          skinAssetId === config.skinAssetId,
+      );
+
+      if (!updatedConfig) {
+        updatedConfig = await this.create({
+          userId,
+          carAssetId,
+          skinAssetId,
+        });
+      }
+
+      if (!updatedConfig) {
+        throw new BadRequestException('Car theme config could not be created!');
+      }
+
+      const loadout = this.updateLoadout(updateCarConfigDto);
+      if (Object.keys(loadout).length < 1) {
+        return { status: true };
+      }
 
       const updated = await this.carConfigRepo.updateById(
         String(updatedConfig._id),
-        updateCarConfigDto,
+        loadout,
       );
 
       await this.writeThroughConfig(updated, userId);

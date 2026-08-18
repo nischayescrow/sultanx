@@ -9,6 +9,7 @@ import {
   FindByUserRoomType,
   MatchPlayerData,
   MatchPlayerDataDocument,
+  RoomType,
 } from '../schemas/match-players-data.schema';
 import { UpdateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
 import {
@@ -137,7 +138,9 @@ export class MatchPlayerDataRepository {
       {
         $match: {
           userId: new Types.ObjectId(user_id),
-          roomType: Number(room_type),
+          ...(room_type === FindByUserRoomType.ONLINE
+            ? { roomType: RoomType.ONLINE_ROOM }
+            : { roomType: { $ne: RoomType.ONLINE_ROOM } }),
           'mt.gameMode': new Types.ObjectId(game_mode_id),
         },
       },
@@ -165,8 +168,8 @@ export class MatchPlayerDataRepository {
           position: '$position',
           drift_score: '$driftScore',
           xp: '$xp',
-          longest_drift_time: { $literal: 0 },
-          peak_drift_speed: { $literal: 0 },
+          longest_drift_time: '$longestDriftTime',
+          peak_drift_speed: '$topSpeed',
           total_players: {
             $ifNull: [{ $arrayElemAt: ['$playersInMatch.count', 0] }, 0],
           },

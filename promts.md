@@ -1057,4 +1057,118 @@ Achievement
 DailyReward
 PlayerLevel
 PlayerRank
+<<<<<<< HEAD
+>>>>>>> main
+=======
+
+---
+
+Critical (broken now)
+
+1. Friend request send stores playerId as receiverId
+2. Unfriend route still validates mongoI
+3. Offline presence emits mongoId as friend id
+4. Leaderboard still returns mongoId
+5. Game settings still return mongoId in user_id
+6. User search by playerId does not work
+7. existsByPlayerId calls the wrong repo method
+8. Existing users without playerId
+9. Stale Redis user caches
+
+above all bugs i have fixed it please check all those files if any changes required or any bug is api or flow have?
+
+write one migrate-mongo script to add unique playerId field as current user create code so we can give existing user a playerId.
+
+check if any possible bug are there before i deploy this code??
+
+---
+
+now perform the full project test which include all apis and socket events.
+all apis must be tested => unit test(DTO test) + E2E test(clean data after test)
+all socket events => also tested with payloads and responses.
+
+check if in project any this has bug or error related to syntaxt or logical.
+
+i also want the whole report on changes we have made in this git branch: feature/otherUserProfile
+and current production server : http://64.227.171.181:5000 api & socket inputs or url or response coparision in brief
+so that after test i can inform the unity dev. what changes we have done so they can also make changes accrodingly to match backend requirement so when deployed after this branch merged in main then we get no error due to this changes.
+
+test every this and give me final test report and detailed comparision report.
+
+during executing this task just execute the task do not ask uneccesary permission, jusr test and give report do not change in code or anything. you have all freedom and permission to test and build report.
+
+<<<<<<< HEAD
+after lunch i will review it.
+
+---
+
+Let the start these inventory changes:
+
+first things make md file for this branch feature/invCarThemeFlow to note the what changes we have made like urls, api resonces or socket events payload or responses changes so after deployment i have to give what changes unity team have to do at their side precisely where and what changes so keep note of every changes we do in branch in this file.
+
+badgeRemove process:
+
+1. Core schema & catalog (must change)
+2. DTOs & types (must change)
+3. Services with badge-specific logic (must change)
+4. Indirect consumers (types/API shape only)
+5. Tests & scripts (must update)
+6. Docs => prompt.md => ignore this file DO NOT CHANGE HERE ANYTHING!!
+7. Data / ops (not code, but required)
+   Mongo player-inventory & Mongo asset catalog:
+   write one migrate mongo script to remove badge related fields from inventory schema and remove all assetData, gameData from respective collection of assetType:"badge"
+   Redis: we will do at deployment time, not need right now.
+   Game client: before deployment i will inform what changes to make from report file
+8. Safe to leave alone
+
+let implement it.
+
+---
+
+=======
+
+## after lunch i will review it.
+
+I want to make one method in inventory for assigning the any asset to user as per all AsseType enum we have.
+
+should we much such single mathod??
+
+because in whole project just go through and understand how we have assigned the any asset to user then suggest best approach here as per mutlitpler game industry standard.
+
+we can categorie the assetType in 3 categrory:
+
+1. single item(no combo, no current, no xp)
+2. currency and xp
+3. combos
+
+---
+
+Match player data schema: @match-players-data.schema.ts (1-170)
+here in match player data schema remove these fields: activeDriftTimeSec, highestOneDriftScore from schema and everywhere in module and other dependencies if used.
+
+I want to add new field in match player data schema:
+longestDriftTime: this field is number type store seconds we get from client set default value to zero on creation time.
+
+wire it properly in match player data module
+
+> > > > > > > main
+
+---
+
+changes in car-config schema:
+
+keep skinAssetId & rename assetId => carAssetId
+
+change the type of eqpDecals field here we will store the array of object given below:
+[{
+"decalAssetId": 0,
+"location": 3,
+"radius": 0.5,
+"angle": 15
+}]
+every where we have used eqpDecals change there as per above structure.
+
+when we assign the car skin combos to user in creating the inventory at that time we must add the car-config docs as per skin user own in owned_carSkins fields not based on no. car models user own but theme.
+
+make appropriate cahnges and also perform testes on inventory module then give me final structure of findByUserId and updateByUserId input strucutre with field and types.
 >>>>>>> main

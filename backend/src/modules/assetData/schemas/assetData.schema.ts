@@ -11,7 +11,6 @@ export enum AssetType {
   PHOTO_FRAME = 'photo_frame',
   PLAYER_TITLE = 'player_title',
   AURA = 'aura',
-  BADGE = 'badge',
 
   //Car accesories
   EXHAUST_FX = 'exhaust_fx',
@@ -50,7 +49,6 @@ export enum AssetRarity {
   RARE = 'rare',
   EPIC = 'epic',
   LEGENDARY = 'legendary',
-  MYTHIC = 'mythic',
   ROYAL = 'royal',
 }
 

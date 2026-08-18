@@ -6,16 +6,11 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import {
-  EquippedBadgesDto,
-  EquippedPlayerEmotesDto,
-} from './create-player-inventory.dto';
+import { EquippedPlayerEmotesDto } from './create-player-inventory.dto';
+import { EquippedDecalDto } from '@/modules/car-config/dto/create-car-config.dto';
 
-/**
- * One car loadout patch inside PATCH /inventory/user/update.
- * Target car: carAssetId → else skin parent → else currently equipped car.
- */
 export class UpdateCarConfigByUserItemDto {
+  /** Ignored. Theme is selected by `eqpCarSkins` only. */
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -23,19 +18,19 @@ export class UpdateCarConfigByUserItemDto {
 
   @IsOptional()
   @IsArray()
-  @IsNumber({}, { each: true })
-  @Min(0, { each: true })
-  eqpDecals?: number[];
+  @ValidateNested({ each: true })
+  @Type(() => EquippedDecalDto)
+  eqpDecals?: EquippedDecalDto[];
 
   @IsOptional()
   @IsNumber()
   @Min(0)
   eqpRims?: number;
 
-  @IsOptional()
+  /** Theme id: which car-config document to patch. */
   @IsNumber()
   @Min(0)
-  eqpCarSkins?: number;
+  eqpCarSkins: number;
 
   @IsOptional()
   @IsNumber()
@@ -68,12 +63,6 @@ export class UpdateCarConfigByUserItemDto {
   eqpHornSound?: number;
 }
 
-/**
- * PATCH /inventory/user/update — global `equipped_*` slots (including
- * `equipped_car` → inventory `eqpCar` and `equipped_globalSkin` →
- * inventory `eqpGlobalSkin` + active car-config `eqpCarSkins`) plus optional
- * `car_configs` loadout patches keyed by `carAssetId`.
- */
 export class UpdatePlayerInvByUserDto {
   @IsOptional()
   @IsNumber()
@@ -102,11 +91,6 @@ export class UpdatePlayerInvByUserDto {
 
   @IsOptional()
   @ValidateNested()
-  @Type(() => EquippedBadgesDto)
-  equipped_badges?: EquippedBadgesDto;
-
-  @IsOptional()
-  @ValidateNested()
   @Type(() => EquippedPlayerEmotesDto)
   equipped_playerEmotes?: EquippedPlayerEmotesDto;
 
@@ -120,6 +104,7 @@ export class UpdatePlayerInvByUserDto {
   @Min(0)
   equipped_companion?: number;
 
+  /** Ignored. Active car is derived from `equipped_globalSkin`. */
   @IsOptional()
   @IsNumber()
   @Min(0)

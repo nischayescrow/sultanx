@@ -7,6 +7,10 @@ import {
 import { Reflector } from '@nestjs/core';
 import type { FastifyRequest } from 'fastify';
 import { IS_PUBLIC_KEY } from '@/common/decorators/public.decorator';
+import {
+  parseLanguage,
+  requestContext,
+} from '@/common/request-context/request-context';
 import { AuthService } from '@/modules/auth/auth.service';
 import { TokenService } from '@/modules/auth/token.service';
 
@@ -53,18 +57,28 @@ export class AuthGuard implements CanActivate {
       throw new UnauthorizedException();
     }
 
-    const isValidSession = await this.authService.verifySession(
+    const session = await this.authService.verifySession(
       tokenDecoded.session_id,
       tokenDecoded.user_id,
     );
 
-    if (!isValidSession) {
+    if (!session) {
       throw new UnauthorizedException(
         'No active session, please login again!',
       );
     }
 
     req.user = tokenDecoded.user_id;
+
+    const store = requestContext.getStore();
+    if (store) {
+      store.userId = tokenDecoded.user_id;
+      const lang = parseLanguage(session.lang);
+      if (lang) {
+        store.lang = lang;
+      }
+    }
+
     return true;
   }
 }

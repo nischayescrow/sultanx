@@ -270,11 +270,61 @@ export class GameDataService {
     }
   }
 
+  /**
+   * Batch load GameData + AssetData full docs (Redis MGET → Mongo `$in`).
+   * Preserves input order. Throws if any id or its asset is missing.
+   */
+  async getGameAndAssetFullDocs(
+    rewardIds: string[],
+  ): Promise<GetGameAssetFullDataType[]> {
+    try {
+      if (!rewardIds.length) return [];
+
+      const gameDataById = await this.findManyByIds(rewardIds);
+      const assetRefIds = [
+        ...new Set(
+          [...gameDataById.values()]
+            .map((g) => (g.assetRefId ? String(g.assetRefId) : ''))
+            .filter(Boolean),
+        ),
+      ];
+
+      const assetsById =
+        await this.assetDataService.fetchFullDocsByMongoIds(assetRefIds);
+
+      return rewardIds.map((id) => {
+        const gameData = gameDataById.get(String(id));
+        if (!gameData) {
+          throw new BadRequestException(`GameData ${id} not found`);
+        }
+        if (!gameData.assetRefId) {
+          throw new BadRequestException(
+            `GameData ${id} is missing assetRefId`,
+          );
+        }
+
+        const assetData = assetsById.get(String(gameData.assetRefId));
+        if (!assetData) {
+          throw new BadRequestException(`Reward asset not found for id ${id}`);
+        }
+
+        return { gameData, assetData };
+      });
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async getAllDefaultAsset(
     projection?: MongoProjection,
+    includeComboItems = false,
   ): Promise<GameDataPopDocType[]> {
     try {
-      const findDocs = await this.gameDataRepo.getAllDefaultAssets(projection);
+      const findDocs = await this.gameDataRepo.getAllDefaultAssets(
+        projection,
+        includeComboItems,
+      );
 
       return findDocs;
     } catch (error) {

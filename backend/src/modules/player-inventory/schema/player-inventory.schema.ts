@@ -16,19 +16,6 @@ export class PlayerAsset {
   isNew: boolean;
 }
 
-/** Badge slots store owned assetIds (or null when empty). */
-@Schema({ _id: false, timestamps: false })
-export class EquippedBadges {
-  @Prop({ type: Number, required: false, default: null })
-  '1': number | null;
-
-  @Prop({ type: Number, required: false, default: null })
-  '2': number | null;
-
-  @Prop({ type: Number, required: false, default: null })
-  '3': number | null;
-}
-
 /** Emote slots store owned assetIds (or null when empty). */
 @Schema({ _id: false, timestamps: false })
 export class EquippedPlayerEmotes {
@@ -48,7 +35,6 @@ export class EquippedPlayerEmotes {
   '5': number | null;
 }
 
-export const EMPTY_BADGE_SLOTS = { 1: null, 2: null, 3: null };
 export const EMPTY_EMOTE_SLOTS = {
   1: null,
   2: null,
@@ -70,8 +56,6 @@ export class PlayerInventory {
     index: true,
   })
   userId: Types.ObjectId;
-
-  // Global equip slots store assetIds into the matching own* list (or null).
 
   //Player identity
   @Prop({ type: Number, required: false, default: null, nullable: true })
@@ -104,16 +88,6 @@ export class PlayerInventory {
 
   @Prop({ type: [PlayerAsset], required: false, default: [] })
   ownTitles: PlayerAsset[];
-
-  @Prop({
-    type: EquippedBadges,
-    required: false,
-    default: () => ({ ...EMPTY_BADGE_SLOTS }),
-  })
-  eqpBadges: EquippedBadges;
-
-  @Prop({ type: [PlayerAsset], required: false, default: [] })
-  ownBadges: PlayerAsset[];
 
   @Prop({
     type: EquippedPlayerEmotes,
