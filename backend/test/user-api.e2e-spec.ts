@@ -392,7 +392,7 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     });
   });
 
-  // ───────────────────────────── Match history + player data ─────────────────────────────
+    // ───────────────────────────── Match history + player data ─────────────────────────────
   describe('MatchHistory + MatchPlayerData', () => {
     const mHist = trackModule('match-history');
     const mPlayer = trackModule('match-player-data');
@@ -430,27 +430,12 @@ describe('DriftGame User Backend APIs (e2e)', () => {
           room_type: 0,
           isPrivateRoom: false,
         });
-      matchId =
-        h.extractId(res.body) ??
-        (res.body?.data?._id ? String(res.body.data._id) : undefined) ??
-        (res.body?.data?.id ? String(res.body.data.id) : undefined);
+      matchId = res.body?.match_id ? String(res.body.match_id) : undefined;
       if (matchId) h.cleanup.trackMatch(matchId);
       if (okStatus(res.status, [200, 201]) && matchId) mHist.passed++;
-      else if (okStatus(res.status, [200, 201])) {
-        // some APIs return message only — fetch by room
-        const byRoom = await request(h.server)
-          .get(`/match-history/room/${roomId}`)
-          .set(h.authHeader(primary.accessToken));
-        matchId =
-          h.extractId(byRoom.body) ??
-          (byRoom.body?.data?._id
-            ? String(byRoom.body.data._id)
-            : undefined);
-        if (matchId) h.cleanup.trackMatch(matchId);
-        if (matchId) mHist.passed++;
-        else mHist.failed++;
-      } else mHist.failed++;
+      else mHist.failed++;
       expect(okStatus(res.status, [200, 201])).toBe(true);
+      expect(matchId).toBeDefined();
     });
 
     it('GET /match-history/find/:id', async () => {
@@ -480,13 +465,13 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       expect(res.status).toBe(200);
     });
 
-    it('POST /match-player-data/create', async () => {
+    it('PATCH /match-player-data/update (settle)', async () => {
       if (!matchId) {
         mPlayer.skipped++;
         return;
       }
       const res = await request(h.server)
-        .post('/match-player-data/create')
+        .patch('/match-player-data/update')
         .set(h.authHeader(primary.accessToken))
         .send({
           match_id: matchId,
@@ -502,48 +487,30 @@ describe('DriftGame User Backend APIs (e2e)', () => {
           crashes: 0,
           room_type: 0,
         });
-      const mpId = h.extractId(res.body);
-      if (mpId) h.cleanup.trackDoc('match-player-data', mpId);
-      if (okStatus(res.status, [200, 201])) mPlayer.passed++;
+      if (okStatus(res.status, [200])) mPlayer.passed++;
       else mPlayer.failed++;
-      expect(okStatus(res.status, [200, 201])).toBe(true);
+      expect(res.status).toBe(200);
+      expect(res.body?.status).toBe(true);
     });
 
     it('GET /match-player-data/user', async () => {
       const res = await request(h.server)
         .get('/match-player-data/user')
-        .query({ room_type: 0, game_mode: 0, limit: 10, page: 1 })
+        .query({ room_type: 0, game_mode: 1 })
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200])) mPlayer.passed++;
       else mPlayer.failed++;
       expect(res.status).toBe(200);
     });
 
-    it('GET /match-player-data/match/:id', async () => {
-      if (!matchId) {
-        mPlayer.skipped++;
-        return;
-      }
+    it('GET /match-player-data/user-stats', async () => {
       const res = await request(h.server)
-        .get(`/match-player-data/match/${matchId}`)
+        .get('/match-player-data/user-stats')
+        .query({ game_mode: 1, season: 0 })
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200])) mPlayer.passed++;
       else mPlayer.failed++;
       expect(res.status).toBe(200);
-    });
-
-    it('DELETE /match-history/delete/:id', async () => {
-      if (!matchId) {
-        mHist.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .delete(`/match-history/delete/${matchId}`)
-        .set(h.authHeader(primary.accessToken));
-      // 404 acceptable if earlier step already removed row / redis miss
-      if (okStatus(res.status, [200, 404])) mHist.passed++;
-      else mHist.failed++;
-      expect(okStatus(res.status, [200, 404])).toBe(true);
     });
   });
 

@@ -118,6 +118,18 @@ export class PlayerlevelService {
     }
   }
 
+  async findByLevelNos(
+    levels: number[],
+  ): Promise<MongoEntity<PlayerLevel>[]> {
+    try {
+      if (!levels.length) return [];
+      return this.playerLevelRepo.findByLevelNos(levels);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   //All player level information calculated from formula or redis
   async findAllFromRedis(user_id?: string) {
     try {

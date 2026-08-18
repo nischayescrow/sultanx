@@ -76,6 +76,13 @@ export class CreateGameDataTrxnDto {
   @Type(() => Date)
   @IsDate()
   expiresAt?: Date;
+
+  /** Pre-allocated id so level-progress can reference the trxn before the worker inserts it. */
+  @IsOptional()
+  @IsMongoId()
+  _id?: string;
 }
+
+export type GameDataTrxnCreatePayload = CreateGameDataTrxnDto & { _id?: string };
 
 export class UpdateGameDataTrxnDto extends PartialType(CreateGameDataTrxnDto) {}

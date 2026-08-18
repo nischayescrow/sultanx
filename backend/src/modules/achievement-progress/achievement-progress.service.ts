@@ -38,7 +38,13 @@ import { Achievement } from '../achievement/schemas/achievement.schema';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { AssetDataService } from '../assetData/assetData.service';
 import { GameDataService } from '../gameData/gameData.service';
-import { UpdateQuery } from 'mongoose';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import { GameDataTrxnCreatePayload } from '../game-data-transaction/dto/game-data-transaction.dto';
+import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
+import { GameDataSource } from '../gameData/schemas/gameData.schema';
+import { QueueService } from '../queue/queue.service';
+import { JobName, QueueName } from '../queue/queue.constants';
+import { Types, UpdateQuery } from 'mongoose';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
@@ -56,6 +62,9 @@ export class AchievementProgressService {
     private readonly gameSettService: GameSettingService,
     private readonly localService: LocalizationService,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => GameDataTrxnService))
+    private readonly gameDataTrxnService: GameDataTrxnService,
+    private readonly queueService: QueueService,
   ) {}
 
   private userCacheKey(userId: string, lang: string) {
@@ -64,45 +73,24 @@ export class AchievementProgressService {
 
   /**
    * Map GameMode Mongo id → identity for achievement modes.
-   * Prefers Redis-warmed findAll (EN); Mongo findByIdentity only for missing identities.
+   * Redis identity map first; Mongo only on cache miss.
    */
   private async getModeIdToIdentity(): Promise<Map<string, string>> {
     const needed = new Set<string>(ACHIEVEMENT_MODE_ORDER);
-    const modeIdToIdentity = new Map<string, string>();
+    const modeIdToIdentity = await this.gamemodeService.getIdToIdentityMap();
 
-    try {
-      const cached = await this.gamemodeService.findAll(
-        100,
-        0,
-        false,
-        undefined,
-        Language.ENGLISH,
-      );
-
-      for (const mode of cached.data ?? []) {
-        if (!mode?.id || !mode.identity) continue;
-        if (!needed.has(mode.identity)) continue;
-        modeIdToIdentity.set(String(mode.id), mode.identity);
-        needed.delete(mode.identity);
+    for (const [id, identity] of modeIdToIdentity) {
+      if (needed.has(identity)) {
+        needed.delete(identity);
       }
-    } catch (error) {
-      console.log(error);
     }
 
     if (needed.size) {
-      const missing = await Promise.all(
-        [...needed].map(async (identity) => {
-          const mode = await this.gamemodeService.findByIdentity(
-            identity,
-            true,
-            { _id: 1, identity: 1 },
-          );
-          return mode;
-        }),
-      );
-
-      for (const mode of missing) {
-        modeIdToIdentity.set(String(mode._id), mode.identity);
+      const missing = await this.gamemodeService.getIdsByIdentities([
+        ...needed,
+      ]);
+      for (const [identity, id] of missing) {
+        modeIdToIdentity.set(id, identity);
       }
     }
 
@@ -599,14 +587,19 @@ export class AchievementProgressService {
     const rewardIds = [...unlockByTask.values()].flatMap((b) =>
       b.tiers.map((t) => String(t.rewardId)),
     );
-    const rewardsByRewardId = await this.resolveRewardsByRewardIds(
-      rewardIds,
-      userLang,
+    const uniqueRewardIds = [...new Set(rewardIds)];
+    const [rewardsByRewardId, fullRewards] = await Promise.all([
+      this.resolveRewardsByRewardIds(uniqueRewardIds, userLang),
+      this.gameDataService.getGameAndAssetFullDocs(uniqueRewardIds),
+    ]);
+    const fullByRewardId = new Map(
+      uniqueRewardIds.map((id, i) => [id, fullRewards[i]] as const),
     );
 
     const completed: CompletedAchmDoc[] = [];
     const $addToSet: Record<string, { $each: number[] }> = {};
     const $set: Record<string, Date> = {};
+    const trxns: GameDataTrxnCreatePayload[] = [];
 
     for (const [taskKey, bucket] of unlockByTask) {
       const tierNums = bucket.tiers.map((t) => t.tier);
@@ -615,7 +608,9 @@ export class AchievementProgressService {
       for (const tier of bucket.tiers) {
         $set[`tasks.${taskKey}.unlockedAt.${tier.tier}`] = new Date();
 
-        const reward = rewardsByRewardId.get(String(tier.rewardId));
+        const rewardId = String(tier.rewardId);
+        const reward = rewardsByRewardId.get(rewardId);
+        const getData = fullByRewardId.get(rewardId);
 
         completed.push({
           taskKey: bucket.family.taskKey,
@@ -630,38 +625,101 @@ export class AchievementProgressService {
           assetId: reward?.assetId ?? 0,
           assetType: reward?.assetType ?? AssetType.PLAYER_TITLE,
         });
+
+        if (getData) {
+          const trxnId = new Types.ObjectId();
+          const payload: GameDataTrxnCreatePayload = {
+            _id: String(trxnId),
+            userId,
+            source: GameDataSource.REWARD_SYSTEM,
+            assetName: getData.assetData.assetName,
+            assetType: getData.assetData.assetType,
+            assetId: getData.assetData.assetId,
+            assetDescription:
+              getData.assetData.description !== null
+                ? getData.assetData.description
+                : undefined,
+            quantity: getData.gameData.quantity,
+            transactionType: GameDataTrxnType.CREDIT,
+            isConsumable: getData.gameData.isConsumable,
+            isTradable: getData.gameData.isTradable,
+            expiresAt: getData.gameData.expiresAt,
+          };
+
+          if (getData.assetData.currencyType !== undefined) {
+            payload.currencyType = getData.assetData.currencyType;
+          }
+          if (getData.assetData.rarity !== undefined) {
+            payload.rarity = getData.assetData.rarity;
+          }
+
+          trxns.push(payload);
+        }
       }
     }
 
-    await this.achmtProgressRepo.findOneAndUpdateByUserId(userId, {
-      $addToSet,
-      $set,
-    });
+    await Promise.all([
+      this.achmtProgressRepo.findOneAndUpdateByUserId(userId, {
+        $addToSet,
+        $set,
+      }),
+      this.gameDataTrxnService.grantInventoryCredits(trxns),
+    ]);
 
     await this.invalidateUserCache(userId);
+    await this.enqueueAchievementRewardTrxns(userId, trxns);
     return completed;
   }
 
-  async updateAchievement(matchData: MatchPlayerDataDocument): Promise<{
+  private async enqueueAchievementRewardTrxns(
+    userId: string,
+    trxns: GameDataTrxnCreatePayload[],
+  ): Promise<void> {
+    if (!trxns.length) return;
+
+    const jobId = `achm-rewards:${userId}:${trxns[0]?._id}:${trxns.length}`;
+
+    try {
+      await this.queueService.addJob(
+        QueueName.GAME_DATA_TRXN,
+        JobName.CREATE_ASSET_TRXNS,
+        { userId, trxns },
+        {
+          jobId,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+          removeOnComplete: 100,
+          removeOnFail: 50,
+        },
+      );
+    } catch (error) {
+      const msg = String((error as Error)?.message ?? error).toLowerCase();
+      if (msg.includes('already') || msg.includes('exists')) {
+        return;
+      }
+      console.error(
+        'enqueueAchievementRewardTrxns failed, inserting audit trxns inline',
+        error,
+      );
+      await this.gameDataTrxnService.createAuditOnlyMany(trxns);
+    }
+  }
+
+  async updateAchievement(
+    matchData: MatchPlayerDataDocument,
+    opts?: { gameModeId?: string; userLang?: Language },
+  ): Promise<{
     userAchieved: CompletedAchmDoc[];
   }> {
     const userId = String(matchData.userId);
 
-    const [
-      userLang,
-      findMatch,
-      DriftDualMode,
-      EliminationMode,
-      FreeToPlayMode,
-      progressResult,
-    ] = await Promise.all([
-      this.gameSettService.getUserLang(userId),
-      this.matchHistoryService.findById(String(matchData.matchId), {
-        gameMode: 1,
-      }),
-      this.gamemodeService.findByIdentity('DriftDual', true, { _id: 1 }),
-      this.gamemodeService.findByIdentity('Eliminate', true, { _id: 1 }),
-      this.gamemodeService.findByIdentity('FreeToPlay', true, { _id: 1 }),
+    const [userLang, modeId, progressResult] = await Promise.all([
+      opts?.userLang ?? this.gameSettService.getUserLang(userId),
+      opts?.gameModeId
+        ? Promise.resolve(opts.gameModeId)
+        : this.matchHistoryService
+            .findById(String(matchData.matchId), { gameMode: 1 })
+            .then((match) => String(match.gameMode)),
       this.findByUserId(userId),
     ]);
 
@@ -672,11 +730,11 @@ export class AchievementProgressService {
     const progress =
       progressResult.data ?? (await this.findByUserId(userId)).data;
 
-    const modeId = String(findMatch.gameMode);
+    const identity = await this.gamemodeService.getIdentityById(modeId);
     const updates: TaskProgressUpdate[] = [];
 
     // Drift Dual
-    if (modeId === String(DriftDualMode._id)) {
+    if (identity === 'DriftDual') {
       const won = matchData.position === 1;
       if (won) {
         const duel = await this.updateWinDuels();
@@ -689,7 +747,7 @@ export class AchievementProgressService {
     }
 
     // Elimination
-    if (modeId === String(EliminationMode._id)) {
+    if (identity === 'Eliminate') {
       if (matchData.position === 1) {
         const elim = await this.updateWinElimination();
         if (elim) updates.push(elim);
@@ -701,7 +759,7 @@ export class AchievementProgressService {
     }
 
     // Free to Play
-    if (modeId === String(FreeToPlayMode._id)) {
+    if (identity === 'FreeToPlay') {
       if (matchData.photoSnaps) {
         const snaps = await this.updatePhotoSnaps();
         if (snaps) updates.push(snaps);

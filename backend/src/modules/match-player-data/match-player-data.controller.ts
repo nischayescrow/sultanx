@@ -53,7 +53,7 @@ export class MatchPlayerDataController {
       throw new UnauthorizedException();
     }
 
-    return this.matchPlayerDataService.savePlayerMatchData(
+    return this.matchPlayerDataService.addPlayerMatchData(
       req.user,
       updateMatchPlayerDataDto,
     );
@@ -72,12 +72,6 @@ export class MatchPlayerDataController {
     return this.matchPlayerDataService.generateScoreBoard(req.user, dto);
   }
 
-  @Get('seed')
-  // @Get('seed')
-  // @HttpCode(HttpStatus.OK)
-  // seedData() {
-  //   return this.matchPlayerDataService.seedPlayerData();
-  // }
   @Get('user-stats')
   @HttpCode(HttpStatus.OK)
   getUserMatchStats(

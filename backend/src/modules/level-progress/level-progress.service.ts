@@ -5,28 +5,26 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isObjectIdOrHexString } from 'mongoose';
+import { Types } from 'mongoose';
 import { LevelProgressRepository } from './repositories/level-progress.repository';
 import {
   CreateLevelProgressDto,
   UpdateLevelProgressDto,
 } from './dto/level-progress.dto';
-import {
-  LevelProgressDoc,
-  LevelProgressPopUp,
-} from './types/level-progress.type';
+import { LevelProgressPopUp } from './types/level-progress.type';
 import { UserService } from '../user/user.service';
 import { UserDocument } from '../user/schemas/user.schema';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
-import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
+import { GameDataTrxnCreatePayload } from '../game-data-transaction/dto/game-data-transaction.dto';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { LevelProgress } from './schemas/level-progress.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { QueueService } from '../queue/queue.service';
+import { JobName, QueueName } from '../queue/queue.constants';
 
 @Injectable()
 export class LevelProgressService {
@@ -37,6 +35,7 @@ export class LevelProgressService {
     private readonly pLevelService: PlayerlevelService,
     private readonly gameDataService: GameDataService,
     private readonly gameDataTrxnService: GameDataTrxnService,
+    private readonly queueService: QueueService,
   ) {}
 
   async findById(
@@ -160,43 +159,74 @@ export class LevelProgressService {
     levelPopUp: Partial<LevelProgressPopUp>;
   } | void> {
     const findUser = await this.userService.findByIdFullDoc(userId);
+    return this.applyLevelUpsFromUser(findUser);
+  }
 
+  /**
+   * Level-up from an already-loaded user doc (post $inc wallet).
+   * Claims { level, levelTarget } with $set only — never writes totalXp.
+   * Builds levelPopUp synchronously and grants inventory in the request.
+   * Game-data-trxn rows are queued for audit only.
+   */
+  async applyLevelUpsFromUser(findUser: {
+    _id: unknown;
+    totalXp?: number;
+    level?: number;
+    levelTarget?: number;
+  }): Promise<{
+    user: UserDocument;
+    levelPopUp: Partial<LevelProgressPopUp>;
+  } | void> {
     if (
       findUser.totalXp === undefined ||
       findUser.levelTarget === undefined ||
+      findUser.level === undefined ||
       findUser.totalXp < findUser.levelTarget
     ) {
       return;
     }
 
+    const currentLevel = findUser.level;
+    const userId = String(findUser._id);
     const findPlayerNewLevel = await this.pLevelService.findPlayerLevelFromXp(
       findUser.totalXp,
     );
 
     const levelArr = Array.from(
-      { length: findPlayerNewLevel.level - findUser.level },
-      (_, i) => i + findUser.level + 1,
+      { length: findPlayerNewLevel.level - currentLevel },
+      (_, i) => i + currentLevel + 1,
     );
-
-    console.log('levelArr: ', levelArr);
 
     if (levelArr.length < 1) {
       return;
     }
 
+    const levelDocs = await this.pLevelService.findByLevelNos(levelArr);
+    const levelByNo = new Map(levelDocs.map((lvl) => [lvl.level, lvl]));
+    const rewardIds = levelArr.map((lvl) => {
+      const doc = levelByNo.get(lvl);
+      if (!doc?.rewardId) {
+        throw new NotFoundException(`Level ${lvl} reward not found`);
+      }
+      return String(doc.rewardId);
+    });
+
+    const rewards = await this.gameDataService.getGameAndAssetFullDocs(
+      rewardIds,
+    );
+
+    const now = new Date();
+    const progressDocs: CreateLevelProgressDto[] = [];
+    const trxns: GameDataTrxnCreatePayload[] = [];
     let levelPopUp: Partial<LevelProgressPopUp> | undefined;
 
-    for (let lvl of levelArr) {
-      const findLevel = await this.pLevelService.findByLevelNo(
-        lvl,
-        Language.ENGLISH,
-      );
+    for (let i = 0; i < levelArr.length; i++) {
+      const lvl = levelArr[i];
+      const getData = rewards[i];
+      const trxnId = new Types.ObjectId();
 
-      const getData = await this.gameDataService.getGameAndAssetFullDoc(
-        String(findLevel.rewardId),
-      );
-
-      let payload: CreateGameDataTrxnDto = {
+      const payload: GameDataTrxnCreatePayload = {
+        _id: String(trxnId),
         userId,
         source: GameDataSource.REWARD_SYSTEM,
         assetName: getData.assetData.assetName,
@@ -221,20 +251,15 @@ export class LevelProgressService {
         payload.rarity = getData.assetData.rarity;
       }
 
-      // create reward history transaction
-      const rewardTrxn = await this.gameDataTrxnService.create(payload);
-
-      // console.log(`rewardTrxn-for-levle-${lvl}: `, rewardTrxn);
-
-      await this.create({
-        userId: String(findUser._id),
+      trxns.push(payload);
+      progressDocs.push({
+        userId,
         prevLevel: lvl - 1,
         currentLevel: lvl,
-        changedAt: new Date(Date.now()),
-        gameDataTrnxId: rewardTrxn.id,
+        changedAt: now,
+        gameDataTrnxId: String(trxnId),
       });
 
-      // Latest leveled reward — same payload as getUserLevelPopUp
       levelPopUp = {
         current_level: lvl,
         assetType: getData.assetData.assetType,
@@ -251,14 +276,56 @@ export class LevelProgressService {
       findPlayerNewLevel.level + 1,
     );
 
-    const user = await this.userService.updateById(String(findUser._id), {
-      level: findPlayerNewLevel.level,
-      levelTarget: findPlayerNextLevel.requiredXp,
-    });
+    const user = await this.userService.setLevelIfHigher(
+      userId,
+      findPlayerNewLevel.level,
+      findPlayerNextLevel.requiredXp,
+    );
+
+    if (!user) {
+      return;
+    }
+
+    await Promise.all([
+      this.levelProgressRepo.createMany(progressDocs),
+      this.gameDataTrxnService.grantInventoryCredits(trxns),
+    ]);
+    await this.enqueueLevelRewardTrxns(userId, trxns);
 
     return {
       user,
       levelPopUp: removeUndefined<Partial<LevelProgressPopUp>>(levelPopUp),
     };
+  }
+
+  private async enqueueLevelRewardTrxns(
+    userId: string,
+    trxns: GameDataTrxnCreatePayload[],
+  ): Promise<void> {
+    if (!trxns.length) return;
+
+    const jobId = `level-rewards:${userId}:${trxns[0]?._id}:${trxns.length}`;
+
+    try {
+      await this.queueService.addJob(
+        QueueName.GAME_DATA_TRXN,
+        JobName.CREATE_ASSET_TRXNS,
+        { userId, trxns },
+        {
+          jobId,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+          removeOnComplete: 100,
+          removeOnFail: 50,
+        },
+      );
+    } catch (error) {
+      const msg = String((error as Error)?.message ?? error).toLowerCase();
+      if (msg.includes('already') || msg.includes('exists')) {
+        return;
+      }
+      console.error('enqueueLevelRewardTrxns failed, inserting audit trxns inline', error);
+      await this.gameDataTrxnService.createAuditOnlyMany(trxns);
+    }
   }
 }

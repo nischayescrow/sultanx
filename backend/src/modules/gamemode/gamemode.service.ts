@@ -18,6 +18,13 @@ import { GameMode } from './schemas/gameMode.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
+const IDENTITY_MAP_KEY = 'gameModeData:identityMap';
+
+type IdentityMaps = {
+  identityToId: Record<string, string>;
+  idToIdentity: Record<string, string>;
+};
+
 @Injectable()
 export class GamemodeService implements OnModuleInit {
   constructor(
@@ -32,11 +39,86 @@ export class GamemodeService implements OnModuleInit {
       await Promise.all([
         this.findAll(100, 0, false, undefined, Language.ENGLISH),
         this.findAll(100, 0, false, undefined, Language.ARABIC),
+        this.getIdentityMaps(),
       ]);
     } catch (error) {
       console.log(error);
       process.exit(1);
     }
+  }
+
+  private async getIdentityMaps(): Promise<IdentityMaps> {
+    const cached = await this.redisService.get(IDENTITY_MAP_KEY);
+    if (cached) {
+      return JSON.parse(cached);
+    }
+
+    const all = await this.gameModeRepo.findAll(100, 0, true, {
+      identity: 1,
+    });
+
+    const maps: IdentityMaps = { identityToId: {}, idToIdentity: {} };
+    for (const mode of all.data ?? []) {
+      if (!mode?.identity) continue;
+      const id = String(mode._id);
+      maps.identityToId[mode.identity] = id;
+      maps.idToIdentity[id] = mode.identity;
+    }
+
+    await this.redisService.set(IDENTITY_MAP_KEY, maps);
+    return maps;
+  }
+
+  private async rememberIdentity(id: string, identity?: string) {
+    if (!id || !identity) return;
+    const maps = await this.getIdentityMaps();
+    if (
+      maps.identityToId[identity] === id &&
+      maps.idToIdentity[id] === identity
+    ) {
+      return;
+    }
+
+    maps.identityToId[identity] = id;
+    maps.idToIdentity[id] = identity;
+    await this.redisService.set(IDENTITY_MAP_KEY, maps);
+  }
+
+  async getIdentityById(id: string): Promise<string | undefined> {
+    const maps = await this.getIdentityMaps();
+    const cached = maps.idToIdentity[id];
+    if (cached) return cached;
+
+    const found = await this.findById(id, true, { identity: 1 });
+    await this.rememberIdentity(id, found.data.identity);
+    return found.data.identity;
+  }
+
+  async getIdsByIdentities(
+    identities: string[],
+  ): Promise<Map<string, string>> {
+    const maps = await this.getIdentityMaps();
+    const result = new Map<string, string>();
+
+    for (const identity of identities) {
+      let id = maps.identityToId[identity];
+      if (!id) {
+        const mode = await this.gameModeRepo.findByIdentity(identity, true, {
+          _id: 1,
+          identity: 1,
+        });
+        id = String(mode._id);
+        await this.rememberIdentity(id, mode.identity);
+      }
+      result.set(identity, id);
+    }
+
+    return result;
+  }
+
+  async getIdToIdentityMap(): Promise<Map<string, string>> {
+    const maps = await this.getIdentityMaps();
+    return new Map(Object.entries(maps.idToIdentity));
   }
 
   async findById(
@@ -85,12 +167,35 @@ export class GamemodeService implements OnModuleInit {
     projection?: MongoProjection,
   ): Promise<MongoEntity<GameMode>> {
     try {
+      const maps = await this.getIdentityMaps();
+      const cachedId = maps.identityToId[identity];
+
+      if (cachedId) {
+        const projectionKeys = projection ? Object.keys(projection) : [];
+        const idOnly =
+          projectionKeys.length > 0 &&
+          projectionKeys.every((key) => key === '_id' || key === 'identity');
+
+        if (idOnly) {
+          return {
+            _id: cachedId,
+            identity,
+          } as unknown as MongoEntity<GameMode>;
+        }
+
+        return (await this.findById(cachedId, all, projection)).data;
+      }
+
       const findGameMode = await this.gameModeRepo.findByIdentity(
         identity,
         all,
         projection,
       );
 
+      await this.rememberIdentity(
+        String(findGameMode._id),
+        findGameMode.identity,
+      );
       return findGameMode;
     } catch (error) {
       console.log(error);
