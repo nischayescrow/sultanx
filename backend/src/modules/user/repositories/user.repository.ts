@@ -23,7 +23,7 @@ export class UserRepository {
     private readonly userModel: Model<UserDocument>,
   ) {}
 
-  async create(data: CreateUserDto): Promise<MongoEntity<User>> {
+  async create(data: CreateUserDto | UserPayload): Promise<MongoEntity<User>> {
     const user = await this.userModel.create(data);
     return user.toObject();
   }
@@ -95,6 +95,8 @@ export class UserRepository {
 
     if (isValidObjectId(searchText)) {
       matchConditions.push({ _id: new Types.ObjectId(searchText) });
+    } else if (/^\d{10}$/.test(text.trim())) {
+      matchConditions.push({ playerId: text.trim() });
     } else {
       matchConditions.push(
         { firstName: { $regex: searchText, $options: 'i' } },

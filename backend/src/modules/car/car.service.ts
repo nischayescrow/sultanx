@@ -80,12 +80,9 @@ export class CarService {
 
     const payload: CarPayload = {
       name: await this.localize(dto.name.trim()),
-      topSpeed: dto.topSpeed,
-      breaking: dto.breaking,
-      fuel: dto.fuel,
-      unlockedAtLevel: dto.unlockedAtLevel,
       assetId: dto.assetId,
       status: dto.status ?? CarStatus.ACTIVE,
+      defaultDecalPlacement: dto.defaultDecalPlacement ?? [],
     };
 
     await this.carRepo.create(payload);
@@ -99,12 +96,9 @@ export class CarService {
     const current = await this.carRepo.findById(carId);
 
     const payload: Partial<CarPayload> = {
-      topSpeed: dto.topSpeed,
-      breaking: dto.breaking,
-      fuel: dto.fuel,
-      unlockedAtLevel: dto.unlockedAtLevel,
       assetId: dto.assetId,
       status: dto.status,
+      defaultDecalPlacement: dto.defaultDecalPlacement,
     };
 
     if (dto.name !== undefined) {
@@ -150,12 +144,9 @@ export class CarService {
     return {
       id: String(car._id),
       name: car.name as LocalizedTextType,
-      topSpeed: car.topSpeed,
-      breaking: car.breaking,
-      fuel: car.fuel,
-      unlockedAtLevel: car.unlockedAtLevel,
       assetId: car.assetId,
       status: car.status as CarStatus,
+      defaultDecalPlacement: car.defaultDecalPlacement ?? [],
       createdAt: car.createdAt,
       updatedAt: car.updatedAt,
     };

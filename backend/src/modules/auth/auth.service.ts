@@ -291,6 +291,7 @@ export class AuthService {
   private toAuthUserDoc(user: UserFullDoc): UserDoc {
     return {
       id: user.id,
+      playerId: user.playerId,
       firstName: user.firstName,
       lastName: user.lastName,
       picture: user.picture,

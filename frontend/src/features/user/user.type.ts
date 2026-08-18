@@ -1,5 +1,6 @@
 export interface UserDoc {
   id: string;
+  playerId: string;
   firstName: string | null;
   lastName: string | null;
   picture: string | null;

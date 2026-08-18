@@ -8,7 +8,6 @@ export const AssetType = [
   "photo_frame",
   "player_title",
   "aura",
-  "badge",
   "exhaust_fx",
   "neon_underglow",
   "number_plate_number",
@@ -32,7 +31,6 @@ export const AssetRarity = [
   "rare",
   "epic",
   "legendary",
-  "mythic",
   "royal",
 ] as const;
 

@@ -1,32 +1,14 @@
+import { IsMongoId, IsNotEmpty, IsObject, IsOptional } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
-import { Type } from 'class-transformer';
-import {
-  IsDate,
-  IsMongoId,
-  IsNotEmpty,
-  IsNumber,
-  IsOptional,
-  Min,
-} from 'class-validator';
 
 export class CreateAchievementProgressDto {
   @IsNotEmpty()
   @IsMongoId()
   userId: string;
 
-  @IsNotEmpty()
-  @IsMongoId()
-  achievementId: string;
-
   @IsOptional()
-  @IsNumber()
-  @Min(0)
-  progress?: number;
-
-  @IsOptional()
-  @Type(() => Date)
-  @IsDate()
-  completedAt?: Date | null;
+  @IsObject()
+  tasks?: Record<string, { value?: number; unlockedTiers?: number[] }>;
 }
 
 export class UpdateAchievementProgressDto extends PartialType(

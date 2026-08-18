@@ -10,6 +10,7 @@ import {
 export interface UserFullDoc {
   id: string;
   fcmToken: string | null;
+  playerId: string;
   firstName: string | null;
   lastName: string | null;
   picture: string | null;
@@ -34,6 +35,7 @@ export interface UserFullDoc {
 
 export interface UserDoc {
   id: string;
+  playerId: string;
   firstName: string | null;
   lastName: string | null;
   picture: string | null;
@@ -65,6 +67,7 @@ export type UserPayload = Partial<
   Pick<
     User,
     | 'fcmToken'
+    | 'playerId'
     | 'firstName'
     | 'lastName'
     | 'picture'

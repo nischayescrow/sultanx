@@ -342,6 +342,14 @@ const CustomRoom = () => {
       width: 120,
     },
     {
+      field: "longestDriftTime",
+      headerName: "Longest drift",
+      type: "number",
+      headerAlign: "left",
+      align: "left",
+      width: 130,
+    },
+    {
       field: "nitroUsage",
       headerName: "Nitro usage",
       type: "number",

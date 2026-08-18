@@ -1,45 +1,18 @@
-import { AssetType } from '@/modules/asset-data/schemas/assetData.schema';
-import { AchievementProgressDocument } from '../schemas/achievement-progress.schema';
+import { AchievementTaskKey } from '@/modules/achievement/types/achievement.type';
+import { AchievementTaskProgress } from '../schemas/achievement-progress.schema';
 
-export interface SingleAchievementProgress {
-  assetName: string;
-  assetId: number;
-  progress: number;
-  requiredAmount: number;
-  isCompleted: boolean;
-  isCurrent: boolean;
+export interface AchievementTaskProgressType {
+  value: number;
+  unlockedTiers: number[];
+  unlockedAt: Record<string, Date>;
 }
 
-export interface UserAchievement {
-  name: string;
-  achievements: SingleAchievementProgress[];
-  requiredTask: string;
-  achievementType?: AssetType;
-}
-
-export interface CompletedAchievement {
-  achievementName: string;
-  task: string;
-  requiredAmount: number;
-  assetName: string;
-  assetType: AssetType;
-  assetId: number;
-}
+export type AchievementTasksMap = Record<
+  AchievementTaskKey,
+  AchievementTaskProgress | AchievementTaskProgressType
+>;
 
 export interface AchievementSeedResult {
   usersProcessed: number;
-  achievementsProcessed: number;
-  upserted: number;
+  created: number;
 }
-
-export type AchievementProgressDocumentType = Omit<
-  AchievementProgressDocument,
-  'id'
->;
-
-// DriftGame-compatible aliases.
-export type SingleAchmType = SingleAchievementProgress;
-export type UserAchivementsType = UserAchievement;
-export type UserFullAchivementsType = UserAchievement;
-export type CompletedAchmDoc = CompletedAchievement;
-export type AchievementDocType = AchievementProgressDocumentType;

@@ -1,20 +1,14 @@
 import {
-  BadRequestException,
-  Body,
   Controller,
-  DefaultValuePipe,
   Delete,
   Get,
   HttpCode,
   HttpStatus,
   Param,
-  ParseIntPipe,
   Patch,
   Post,
-  Query,
-  Req,
+  Body,
 } from '@nestjs/common';
-import type { Request } from 'express';
 import {
   CreateAchievementProgressDto,
   UpdateAchievementProgressDto,
@@ -56,10 +50,7 @@ export class AchievementProgressController {
 
   @Get('seed')
   @HttpCode(HttpStatus.OK)
-  seedAchievement(
-    @Query('batchSize', new DefaultValuePipe(1000), ParseIntPipe)
-    batchSize: number,
-  ) {
-    return this.achievementProgressService.seedAchievement(batchSize);
+  seedAchievement() {
+    return this.achievementProgressService.seedAchievement();
   }
 }

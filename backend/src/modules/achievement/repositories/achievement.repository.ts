@@ -9,6 +9,7 @@ import {
 import { CreateAchmDocDto, UpdateAchmDocDto } from '../dto/achievementDoc.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { AchievementTaskKey } from '../types/achievement.type';
 
 @Injectable()
 export class AchievementRepository {
@@ -39,6 +40,19 @@ export class AchievementRepository {
     }
 
     return findDoc;
+  }
+
+  async findByTaskKey(
+    taskKey: AchievementTaskKey,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Achievement> | null> {
+    const query = this.achievementModel.findOne({ taskKey });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
   }
 
   async findAll(
@@ -86,9 +100,11 @@ export class AchievementRepository {
       findQuery.push(
         { _id: new Types.ObjectId(text) },
         { gameMode: new Types.ObjectId(text) },
+        { 'tiers.rewardId': new Types.ObjectId(text) },
       );
     } else {
       findQuery.push(
+        { taskKey: { $regex: text, $options: 'i' } },
         { 'name.en': { $regex: text, $options: 'i' } },
         { 'requiredTask.en': { $regex: text, $options: 'i' } },
       );
@@ -145,7 +161,7 @@ export class AchievementRepository {
     if (!Types.ObjectId.isValid(rewardId)) return [];
 
     const achievements = await this.achievementModel
-      .find({ rewardId: new Types.ObjectId(rewardId) })
+      .find({ 'tiers.rewardId': new Types.ObjectId(rewardId) })
       .select('name.en')
       .lean();
 

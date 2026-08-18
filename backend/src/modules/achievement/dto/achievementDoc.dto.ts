@@ -1,31 +1,24 @@
 import {
+  ArrayMinSize,
+  IsArray,
   IsEnum,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
-  IsOptional,
   IsPositive,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
 import { Type } from 'class-transformer';
-import { AchievementStatus } from '../schemas/achievement.schema';
+import { AchievementTaskKey } from '../types/achievement.type';
 
-export class CreateAchmDocDto {
+export class CreateAchmTierDocDto {
   @IsNotEmpty()
-  @ValidateNested()
-  @Type(() => CreateLocalizedTextDto)
-  name: CreateLocalizedTextDto;
-
-  @IsOptional()
-  @IsMongoId()
-  gameMode?: string | null;
-
-  @IsNotEmpty()
-  @ValidateNested()
-  @Type(() => CreateLocalizedTextDto)
-  requiredTask: CreateLocalizedTextDto;
+  @IsNumber()
+  @Min(1)
+  tier: number;
 
   @IsNotEmpty()
   @IsNumber()
@@ -33,12 +26,39 @@ export class CreateAchmDocDto {
   requiredAmount: number;
 
   @IsNotEmpty()
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  requiredTask: CreateLocalizedTextDto;
+
+  @IsNotEmpty()
   @IsMongoId()
   rewardId: string;
+}
 
-  @IsOptional()
-  @IsEnum(AchievementStatus)
-  status?: AchievementStatus;
+export class CreateAchmDocDto {
+  @IsNotEmpty()
+  @IsEnum(AchievementTaskKey)
+  taskKey: AchievementTaskKey;
+
+  @IsNotEmpty()
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  name: CreateLocalizedTextDto;
+
+  @IsNotEmpty()
+  @ValidateNested()
+  @Type(() => CreateLocalizedTextDto)
+  requiredTask: CreateLocalizedTextDto;
+
+  @IsNotEmpty()
+  @IsMongoId()
+  gameMode: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CreateAchmTierDocDto)
+  tiers: CreateAchmTierDocDto[];
 }
 
 export class UpdateAchmDocDto extends PartialType(CreateAchmDocDto) {}

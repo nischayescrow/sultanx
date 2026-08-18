@@ -10,7 +10,6 @@ export enum AssetType {
   PHOTO_FRAME = 'photo_frame',
   PLAYER_TITLE = 'player_title',
   AURA = 'aura',
-  BADGE = 'badge',
   EXHAUST_FX = 'exhaust_fx',
   NEON_UNDERGLOW = 'neon_underglow',
   NUMBER_PLATE_NUMBER = 'number_plate_number',
@@ -39,7 +38,6 @@ export enum AssetRarity {
   RARE = 'rare',
   EPIC = 'epic',
   LEGENDARY = 'legendary',
-  MYTHIC = 'mythic',
   ROYAL = 'royal',
 }
 

@@ -99,6 +99,12 @@ export class CreateMatchPlayerDataDto {
   @Type(() => Number)
   @IsNumber()
   @Min(0)
+  longestDriftTime: number;
+
+  @IsNotEmpty()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
   nitroUsage: number;
 
   @IsNotEmpty()

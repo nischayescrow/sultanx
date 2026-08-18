@@ -1,56 +1,55 @@
 import * as z from "zod";
-import {
-  AchievementStatus,
-  RequiredTask,
-} from "../achievement.type";
+import { AchievementTaskKey } from "../achievement.type";
 
-export const RequiredTaskOptions = Object.values(RequiredTask).map((value) => ({
-  value,
-  label: value,
-}));
-
-export const AchievementStatusOptions = [
-  { value: AchievementStatus.INACTIVE, label: "Inactive" },
-  { value: AchievementStatus.ACTIVE, label: "Active" },
-] as const;
-
-const requiredTaskEnum = z.enum(
-  Object.values(RequiredTask) as [string, ...string[]],
+export const AchievementTaskKeyOptions = Object.values(AchievementTaskKey).map(
+  (value) => ({
+    value,
+    label: value.replaceAll("_", " "),
+  }),
 );
 
-export const AddAchmSchema = z.object({
-  name: z.string().min(1, "Achievement name is required!"),
-  gameMode: z.string().nullable().optional(),
-  requiredTask: requiredTaskEnum,
+const taskKeyEnum = z.enum(
+  Object.values(AchievementTaskKey) as [string, ...string[]],
+);
+
+const tierSchema = z.object({
+  tier: z.coerce.number().min(1, "Tier must be at least 1"),
   requiredAmount: z.coerce
     .number()
     .min(1, "Required amount must be greater than 0!"),
+  requiredTask: z.string().min(1, "Required task is required!"),
   rewardId: z.string().min(1, "Reward id is required!"),
+});
+
+export const AddAchmSchema = z.object({
+  taskKey: taskKeyEnum,
+  name: z.string().min(1, "Achievement name is required!"),
+  requiredTask: z.string().min(1, "Family required task is required!"),
+  gameMode: z.string().min(1, "Game mode is required!"),
+  tiers: z.array(tierSchema).min(1, "At least one tier is required!"),
 });
 
 export type AddAchmSchemaType = z.infer<typeof AddAchmSchema>;
 
 export const EditAchmSchema = z.object({
+  taskKey: taskKeyEnum.optional(),
   name: z.string().min(1, "Achievement name is required!").optional(),
-  gameMode: z.string().nullable().optional(),
-  requiredTask: requiredTaskEnum.optional(),
-  requiredAmount: z.coerce
-    .number()
-    .min(1, "Required amount must be greater than 0!")
+  requiredTask: z
+    .string()
+    .min(1, "Family required task is required!")
     .optional(),
-  rewardId: z.string().min(1, "Reward id is required!").optional(),
-  status: z.coerce
-    .number()
-    .refine((val) => [0, 1].includes(val), "Invalid status")
+  gameMode: z.string().min(1, "Game mode is required!").optional(),
+  tiers: z
+    .array(tierSchema)
+    .min(1, "At least one tier is required!")
     .optional(),
 });
 
 export type EditAchmSchemaType = z.infer<typeof EditAchmSchema>;
 
-/** Empty gameMode string → null for backend IsMongoId / IsOptional */
-export const toAchmPayload = <T extends { gameMode?: string | null }>(
-  data: T,
-): T => ({
-  ...data,
-  gameMode: data.gameMode ? data.gameMode : null,
+export const emptyTier = (): z.infer<typeof tierSchema> => ({
+  tier: 1,
+  requiredAmount: 1,
+  requiredTask: "",
+  rewardId: "",
 });

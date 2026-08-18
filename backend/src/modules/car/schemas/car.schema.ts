@@ -1,11 +1,11 @@
 import { LocalizedText } from '../../localization/schema/localizedText.schema';
+import { EquippedDecal } from '@/modules/car-config/schemas/car-config.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 
 export enum CarStatus {
   NOTACTIVE = 0,
   ACTIVE = 1,
-  DELETED = 2,
 }
 
 @Schema({
@@ -16,18 +16,6 @@ export class Car {
   @Prop({ type: LocalizedText, required: true })
   name: LocalizedText;
 
-  @Prop({ type: Number, required: true })
-  topSpeed: number;
-
-  @Prop({ type: Number, required: true })
-  breaking: number;
-
-  @Prop({ type: Number, required: true })
-  fuel: number;
-
-  @Prop({ type: Number, required: true })
-  unlockedAtLevel: number;
-
   @Prop({ required: true, unique: true })
   assetId: number;
 
@@ -37,6 +25,9 @@ export class Car {
     default: CarStatus.ACTIVE,
   })
   status: number;
+
+  @Prop({ type: [EquippedDecal], required: false, default: [] })
+  defaultDecalPlacement: EquippedDecal[];
 
   createdAt: Date;
   updatedAt: Date;

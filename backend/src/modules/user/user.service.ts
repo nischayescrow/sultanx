@@ -35,6 +35,7 @@ import {
   UserRole,
 } from './schemas/user.schema';
 import { UserDoc, UserFindAllResType, UserFullDoc } from './types/user.type';
+import { randomInt } from 'node:crypto';
 
 @Injectable()
 export class UserService {
@@ -159,10 +160,32 @@ export class UserService {
   }
 
   async create(dto: CreateUserDto) {
-    const created = await this.userRepo.create({
-      ...dto,
-      accStatus: dto.accStatus ?? UserAccStatus.ACTIVE,
-    });
+    let created: Awaited<ReturnType<UserRepository['create']>> | null = null;
+
+    for (let attempt = 0; attempt < 10; attempt++) {
+      const playerId = randomInt(0, 10_000_000_000)
+        .toString()
+        .padStart(10, '0');
+
+      try {
+        created = await this.userRepo.create({
+          ...dto,
+          playerId,
+          accStatus: dto.accStatus ?? UserAccStatus.ACTIVE,
+        });
+        break;
+      } catch (error: any) {
+        if (error?.code === 11000 && error?.keyPattern?.playerId) {
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    if (created === null) {
+      throw new BadRequestException('Unable to generate unique player ID');
+    }
+
     const userId = String(created._id);
     const isAdmin = dto.role === UserRole.ADMIN;
 
@@ -268,6 +291,7 @@ export class UserService {
     return {
       id: String(user._id),
       fcmToken: user.fcmToken ?? null,
+      playerId: user.playerId,
       firstName: user.firstName ?? null,
       lastName: user.lastName ?? null,
       picture: user.picture ?? null,
@@ -296,6 +320,7 @@ export class UserService {
 
     return {
       id: String(user._id),
+      playerId: user.playerId,
       firstName: user.firstName ?? null,
       lastName: user.lastName ?? null,
       picture: user.picture ?? null,

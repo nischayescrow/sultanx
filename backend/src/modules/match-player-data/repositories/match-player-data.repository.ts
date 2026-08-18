@@ -343,6 +343,7 @@ export class MatchPlayerDataRepository {
                 coins: 1,
                 driftScore: 1,
                 topSpeed: 1,
+                longestDriftTime: 1,
                 nitroUsage: 1,
                 crashes: 1,
                 createdAt: 1,

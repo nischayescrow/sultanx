@@ -1,27 +1,31 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
-import { Types } from 'mongoose';
+import {
+  BadRequestException,
+  ConflictException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { Language } from '@/types/common.type';
-import { AchievementProgressRepository } from '../achievement-progress/repositories/achievement-progress.repository';
 import { GameDataService } from '../game-data/game-data.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
-import { UserRepository } from '../user/repositories/user.repository';
 import {
   CreateAchievementDto,
+  CreateAchievementTierDto,
   UpdateAchievementDto,
 } from './dto/achievement.dto';
 import { CreateAchmDocDto, UpdateAchmDocDto } from './dto/achievementDoc.dto';
 import { AchievementRepository } from './repositories/achievement.repository';
-import { Achievement, AchievementStatus } from './schemas/achievement.schema';
+import { Achievement } from './schemas/achievement.schema';
 import {
   AchmDocType,
   AchievementFindAllResType,
   AchmFullDocType,
+  AchievementTaskKey,
+  AchievementTierType,
 } from './types/achievement.type';
 import { MongoEntity } from '../../types/common.type';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import { UserService } from '../user/user.service';
-import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 
 @Injectable()
 export class AchievementService {
@@ -30,12 +34,8 @@ export class AchievementService {
     private readonly gameModeService: GamemodeService,
     @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
-    @Inject(forwardRef(() => AchievementProgressService))
-    private readonly achievementProgressService: AchievementProgressRepository,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
-    @Inject(forwardRef(() => UserService))
-    private readonly userService: UserService,
   ) {}
 
   async findById(id: string): Promise<{ data: AchmFullDocType }> {
@@ -77,36 +77,27 @@ export class AchievementService {
   async create(createAchievementDto: CreateAchievementDto) {
     const name = createAchievementDto.name.trim();
     const requiredTask = createAchievementDto.requiredTask.trim();
+    const taskKey = createAchievementDto.taskKey;
 
-    await Promise.all([
-      this.gameDataService.findById(createAchievementDto.rewardId),
-      createAchievementDto.gameMode
-        ? this.gameModeService.findById(createAchievementDto.gameMode)
-        : Promise.resolve(),
-    ]);
+    await this.assertTaskKeyAvailable(taskKey);
+    await this.gameModeService.findById(createAchievementDto.gameMode);
+    await this.validateTiers(createAchievementDto.tiers);
 
-    const [arabicName, arabicRequiredTask] = await Promise.all([
+    const [arabicName, arabicRequiredTask, localizedTiers] = await Promise.all([
       this.localService.translateText(name, Language.ARABIC),
       this.localService.translateText(requiredTask, Language.ARABIC),
+      this.localizeTiers(createAchievementDto.tiers),
     ]);
 
     const payload: CreateAchmDocDto = {
+      taskKey,
       name: { en: name, ar: arabicName },
-      gameMode: createAchievementDto.gameMode ?? null,
       requiredTask: { en: requiredTask, ar: arabicRequiredTask },
-      requiredAmount: createAchievementDto.requiredAmount,
-      rewardId: createAchievementDto.rewardId,
-      status: createAchievementDto.status ?? AchievementStatus.ACTIVE,
+      gameMode: createAchievementDto.gameMode,
+      tiers: localizedTiers,
     };
 
     const created = await this.achievementRepo.create(payload);
-    const userIds = await this.userService.findAllIds();
-    await this.achievementProgressService.seedBatch(
-      userIds.map((userId) => ({
-        userId,
-        achievementId: created._id,
-      })),
-    );
     await this.invalidateCaches();
 
     return {
@@ -120,6 +111,14 @@ export class AchievementService {
     await this.achievementRepo.findById(achievementId);
     const payload: UpdateAchmDocDto = {};
 
+    if (updateAchievementDto.taskKey !== undefined) {
+      await this.assertTaskKeyAvailable(
+        updateAchievementDto.taskKey,
+        achievementId,
+      );
+      payload.taskKey = updateAchievementDto.taskKey;
+    }
+
     if (updateAchievementDto.name !== undefined) {
       const name = updateAchievementDto.name.trim();
       payload.name = {
@@ -129,9 +128,7 @@ export class AchievementService {
     }
 
     if (updateAchievementDto.gameMode !== undefined) {
-      if (updateAchievementDto.gameMode) {
-        await this.gameModeService.findById(updateAchievementDto.gameMode);
-      }
+      await this.gameModeService.findById(updateAchievementDto.gameMode);
       payload.gameMode = updateAchievementDto.gameMode;
     }
 
@@ -146,17 +143,9 @@ export class AchievementService {
       };
     }
 
-    if (updateAchievementDto.requiredAmount !== undefined) {
-      payload.requiredAmount = updateAchievementDto.requiredAmount;
-    }
-
-    if (updateAchievementDto.rewardId !== undefined) {
-      await this.gameDataService.findById(updateAchievementDto.rewardId);
-      payload.rewardId = updateAchievementDto.rewardId;
-    }
-
-    if (updateAchievementDto.status !== undefined) {
-      payload.status = updateAchievementDto.status;
+    if (updateAchievementDto.tiers !== undefined) {
+      await this.validateTiers(updateAchievementDto.tiers);
+      payload.tiers = await this.localizeTiers(updateAchievementDto.tiers);
     }
 
     await this.achievementRepo.update(achievementId, payload);
@@ -175,6 +164,55 @@ export class AchievementService {
 
   async getLinkedRewardNames(gameDataId: string): Promise<string[]> {
     return this.achievementRepo.findNamesByRewardId(gameDataId.trim());
+  }
+
+  private async assertTaskKeyAvailable(
+    taskKey: AchievementTaskKey,
+    excludeId?: string,
+  ): Promise<void> {
+    const existing = await this.achievementRepo.findByTaskKey(taskKey);
+    if (existing && (!excludeId || String(existing._id) !== excludeId)) {
+      throw new ConflictException(
+        `Achievement with taskKey ${taskKey} already exists`,
+      );
+    }
+  }
+
+  private async validateTiers(
+    tiers: CreateAchievementTierDto[],
+  ): Promise<void> {
+    if (!tiers?.length) {
+      throw new BadRequestException('At least one tier is required');
+    }
+
+    const tierNumbers = new Set<number>();
+    for (const tier of tiers) {
+      if (tierNumbers.has(tier.tier)) {
+        throw new BadRequestException(`Duplicate tier number: ${tier.tier}`);
+      }
+      tierNumbers.add(tier.tier);
+      await this.gameDataService.findById(tier.rewardId);
+    }
+  }
+
+  private async localizeTiers(tiers: CreateAchievementTierDto[]) {
+    return Promise.all(
+      tiers.map(async (tier) => {
+        const requiredTask = tier.requiredTask.trim();
+        return {
+          tier: tier.tier,
+          requiredAmount: tier.requiredAmount,
+          requiredTask: {
+            en: requiredTask,
+            ar: await this.localService.translateText(
+              requiredTask,
+              Language.ARABIC,
+            ),
+          },
+          rewardId: tier.rewardId,
+        };
+      }),
+    );
   }
 
   private async toListResponse(
@@ -197,20 +235,29 @@ export class AchievementService {
   private async toFullDocument(
     achievement: MongoEntity<Achievement>,
   ): Promise<AchmFullDocType> {
-    const reward = await this.gameDataService.findById(
-      String(achievement.rewardId),
+    const tiers: AchievementTierType[] = await Promise.all(
+      (achievement.tiers ?? []).map(async (tier) => {
+        const reward = await this.gameDataService.findById(
+          String(tier.rewardId),
+        );
+        return {
+          tier: tier.tier,
+          requiredAmount: tier.requiredAmount,
+          requiredTask: tier.requiredTask,
+          rewardId: tier.rewardId,
+          rewardName: reward.data.assetData.assetName,
+          quantity: reward.data.quantity,
+        };
+      }),
     );
 
     return {
       id: String(achievement._id),
+      taskKey: achievement.taskKey,
       name: achievement.name,
-      gameMode: achievement.gameMode ?? null,
       requiredTask: achievement.requiredTask,
-      requiredAmount: achievement.requiredAmount,
-      rewardId: achievement.rewardId,
-      rewardName: reward.data.assetData.assetName,
-      quantity: reward.data.quantity,
-      status: achievement.status ?? AchievementStatus.ACTIVE,
+      gameMode: achievement.gameMode,
+      tiers,
       createdAt: achievement.createdAt,
       updatedAt: achievement.updatedAt,
     };
@@ -219,24 +266,18 @@ export class AchievementService {
   private async toEnglishDocument(
     achievement: MongoEntity<Achievement>,
   ): Promise<AchmDocType> {
-    const [reward, gameMode] = await Promise.all([
-      this.gameDataService.findById(String(achievement.rewardId)),
-      achievement.gameMode
-        ? this.gameModeService.findById(String(achievement.gameMode))
-        : Promise.resolve(null),
-    ]);
+    const gameMode = await this.gameModeService.findById(
+      String(achievement.gameMode),
+    );
 
     return {
       id: String(achievement._id),
+      taskKey: achievement.taskKey,
       name: achievement.name.en,
-      gameMode: achievement.gameMode ?? null,
-      gameModeName: gameMode?.data.name.en,
       requiredTask: achievement.requiredTask.en,
-      requiredAmount: achievement.requiredAmount,
-      rewardId: achievement.rewardId,
-      rewardName: reward.data.assetData.assetName.en,
-      quantity: reward.data.quantity,
-      status: achievement.status ?? AchievementStatus.ACTIVE,
+      gameMode: achievement.gameMode,
+      gameModeName: gameMode?.data.name.en,
+      tierCount: achievement.tiers?.length ?? 0,
       createdAt: achievement.createdAt,
       updatedAt: achievement.updatedAt,
     };

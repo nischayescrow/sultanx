@@ -253,6 +253,7 @@ export class MatchPlayerDataService {
       coins: playerData.coins,
       driftScore: playerData.driftScore,
       topSpeed: playerData.topSpeed,
+      longestDriftTime: playerData.longestDriftTime ?? 0,
       nitroUsage: playerData.nitroUsage,
       crashes: playerData.crashes,
       createdAt: playerData.createdAt,

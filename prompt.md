@@ -157,3 +157,13 @@ updatedAt: ISODate('2026-08-07T07:33:05.890Z') // keeps same for all
 after this generate single gameData seed file for all gameData to import in mongoDb.
 
 ---
+
+implemete changes in admin panel UI + backend:
+achievement (+ progress), car, user : sycn schema with user backend and do changes in front-end and back-end as per new schema
+
+match-player-data: compare again admin schema with user backend main branch only and make appropriate changes,
+longestDriftTime => this change present in main, but these changes are not present settled, settledAt (+ index) in main currently i think first check and let me know i will tell you what to do?
+
+gamemode: remove DELETED = 2 from enum
+
+asset-data: remove badge / mythic enum from admin

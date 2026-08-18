@@ -9,7 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import BlockLoader from "../components/common/loader/BlockLoader";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
@@ -34,6 +34,13 @@ import {
 import type { CarDoc, CarFullDoc } from "../features/car/car.type";
 import { PaginationOption } from "../components/common/Constants";
 import TranslationsBox from "../components/ui/TranslationsBox";
+
+const emptyDecal = () => ({
+  decalAssetId: "" as unknown as number,
+  location: "" as unknown as number,
+  radius: "" as unknown as number,
+  angle: "" as unknown as number,
+});
 
 const Car = () => {
   const debounceTimerRef = useRef<number | null>(null);
@@ -86,36 +93,16 @@ const Car = () => {
       width: 110,
     },
     {
-      field: "topSpeed",
-      headerName: "Top speed",
+      field: "defaultDecalPlacement",
+      headerName: "Default Decals",
       type: "number",
       headerAlign: "left",
       align: "left",
       width: 130,
-    },
-    {
-      field: "breaking",
-      headerName: "Breaking",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 130,
-    },
-    {
-      field: "fuel",
-      headerName: "Fuel",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 130,
-    },
-    {
-      field: "unlockedAtLevel",
-      headerName: "Unlocked at level",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 150,
+      valueGetter: (_value, row) =>
+        Array.isArray(row.defaultDecalPlacement)
+          ? row.defaultDecalPlacement.length
+          : 0,
     },
     {
       field: "status",
@@ -131,9 +118,6 @@ const Car = () => {
           )}
           {value === 1 && (
             <p className="text-green-600 font-semibold">Active</p>
-          )}
-          {value === 2 && (
-            <p className="text-orange-600 font-semibold">Deleted</p>
           )}
         </>
       ),
@@ -227,12 +211,18 @@ const Car = () => {
     resolver: zodResolver(AddCarSchema),
     defaultValues: {
       name: "",
-      topSpeed: "" as unknown as number,
-      breaking: "" as unknown as number,
-      fuel: "" as unknown as number,
-      unlockedAtLevel: "" as unknown as number,
       assetId: "" as unknown as number,
+      defaultDecalPlacement: [],
     },
+  });
+
+  const {
+    fields: addDecalFields,
+    append: addDecalAppend,
+    remove: addDecalRemove,
+  } = useFieldArray({
+    control: addCarControl,
+    name: "defaultDecalPlacement",
   });
 
   const openAddDialog = () => {
@@ -279,13 +269,20 @@ const Car = () => {
     resolver: zodResolver(EditCarSchema),
     defaultValues: {
       name: "",
-      topSpeed: 0,
-      breaking: 0,
-      fuel: 0,
-      unlockedAtLevel: 0,
       assetId: 0,
       status: 1,
+      defaultDecalPlacement: [],
     },
+  });
+
+  const {
+    fields: editDecalFields,
+    append: editDecalAppend,
+    remove: editDecalRemove,
+    replace: editDecalReplace,
+  } = useFieldArray({
+    control: editCarControl,
+    name: "defaultDecalPlacement",
   });
 
   const openEditDialog = async (carId: string) => {
@@ -302,12 +299,9 @@ const Car = () => {
             "name",
             typeof doc.name === "string" ? doc.name : doc.name.en,
           );
-          editCarSetVal("topSpeed", doc.topSpeed);
-          editCarSetVal("breaking", doc.breaking);
-          editCarSetVal("fuel", doc.fuel);
-          editCarSetVal("unlockedAtLevel", doc.unlockedAtLevel);
           editCarSetVal("assetId", doc.assetId);
           editCarSetVal("status", doc.status);
+          editDecalReplace(doc.defaultDecalPlacement ?? []);
         }
       }
     } catch (error: any) {
@@ -398,6 +392,161 @@ const Car = () => {
       }
     }
   }, [editDialog]);
+
+  const renderDecalFields = (
+    fields: { id: string }[],
+    control: any,
+    errors: any,
+    append: (value: ReturnType<typeof emptyDecal>) => void,
+    remove: (index: number) => void,
+    disabled: boolean,
+  ) => (
+    <div className="mb-3">
+      <div className="flex items-center justify-between mb-2">
+        <p className="font-semibold text-sm">Default Decal Placement</p>
+        <Button
+          type="button"
+          size="small"
+          variant="outlined"
+          disabled={disabled}
+          onClick={() => append(emptyDecal())}
+        >
+          Add Decal
+        </Button>
+      </div>
+      {typeof errors.defaultDecalPlacement?.message === "string" && (
+        <p className="min-h-5 text-sm text-red-600">
+          {errors.defaultDecalPlacement.message}
+        </p>
+      )}
+      {fields.length === 0 && (
+        <p className="text-xs text-slate-500 mb-2">No default decals</p>
+      )}
+      {fields.map((field, index) => (
+        <div
+          key={field.id}
+          className="mb-3 border border-slate-200 rounded-sm p-3"
+        >
+          <div className="flex items-center justify-between mb-2">
+            <p className="text-xs font-semibold text-slate-600">
+              Decal #{index + 1}
+            </p>
+            <Button
+              type="button"
+              color="error"
+              size="small"
+              disabled={disabled}
+              onClick={() => remove(index)}
+            >
+              Remove
+            </Button>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <Controller
+                name={`defaultDecalPlacement.${index}.decalAssetId`}
+                control={control}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Decal Asset Id"
+                      variant="outlined"
+                      name={name}
+                      value={value ?? ""}
+                      onChange={onChange}
+                      disabled={disabled}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {errors.defaultDecalPlacement?.[index]?.decalAssetId
+                        ?.message ?? ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+            <div>
+              <Controller
+                name={`defaultDecalPlacement.${index}.location`}
+                control={control}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Location"
+                      variant="outlined"
+                      name={name}
+                      value={value ?? ""}
+                      onChange={onChange}
+                      disabled={disabled}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {errors.defaultDecalPlacement?.[index]?.location
+                        ?.message ?? ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+            <div>
+              <Controller
+                name={`defaultDecalPlacement.${index}.radius`}
+                control={control}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Radius"
+                      variant="outlined"
+                      name={name}
+                      value={value ?? ""}
+                      onChange={onChange}
+                      disabled={disabled}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {errors.defaultDecalPlacement?.[index]?.radius
+                        ?.message ?? ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+            <div>
+              <Controller
+                name={`defaultDecalPlacement.${index}.angle`}
+                control={control}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Angle"
+                      variant="outlined"
+                      name={name}
+                      value={value ?? ""}
+                      onChange={onChange}
+                      disabled={disabled}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {errors.defaultDecalPlacement?.[index]?.angle?.message ??
+                        ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="flex-1 flex flex-col">
@@ -545,107 +694,14 @@ const Car = () => {
             />
           </div>
 
-          <div className="mb-3">
-            <Controller
-              name="topSpeed"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Top speed"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.topSpeed ? addCarError.topSpeed.message : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          <div className="mb-3">
-            <Controller
-              name="breaking"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Breaking"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.breaking ? addCarError.breaking.message : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          <div className="mb-3">
-            <Controller
-              name="fuel"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Fuel"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.fuel ? addCarError.fuel.message : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
-          <div className="mb-3">
-            <Controller
-              name="unlockedAtLevel"
-              control={addCarControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Unlocked at level"
-                    variant="outlined"
-                    name={name}
-                    value={value}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addCarError.unlockedAtLevel
-                      ? addCarError.unlockedAtLevel.message
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
+          {renderDecalFields(
+            addDecalFields,
+            addCarControl,
+            addCarError,
+            addDecalAppend,
+            addDecalRemove,
+            adding,
+          )}
 
           <div className="mb-7 flex gap-7">
             <Button
@@ -756,112 +812,6 @@ const Car = () => {
 
             <div className="mb-3">
               <Controller
-                name="topSpeed"
-                control={editCarControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Top speed"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editCarError.topSpeed
-                        ? editCarError.topSpeed.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            <div className="mb-3">
-              <Controller
-                name="breaking"
-                control={editCarControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Breaking"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editCarError.breaking
-                        ? editCarError.breaking.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            <div className="mb-3">
-              <Controller
-                name="fuel"
-                control={editCarControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Fuel"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editCarError.fuel ? editCarError.fuel.message : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            <div className="mb-3">
-              <Controller
-                name="unlockedAtLevel"
-                control={editCarControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Unlocked at level"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editCarError.unlockedAtLevel
-                        ? editCarError.unlockedAtLevel.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            <div className="mb-3">
-              <Controller
                 name="status"
                 control={editCarControl}
                 render={({ field: { onChange, value, name } }) => (
@@ -888,6 +838,15 @@ const Car = () => {
                 )}
               />
             </div>
+
+            {renderDecalFields(
+              editDecalFields,
+              editCarControl,
+              editCarError,
+              editDecalAppend,
+              editDecalRemove,
+              adding,
+            )}
 
             <div className="mb-7 flex gap-7">
               <Button

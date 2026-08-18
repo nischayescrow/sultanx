@@ -121,6 +121,9 @@ export class MatchPlayerData {
   topSpeed: number;
 
   @Prop({ type: Number, required: true, default: 0 })
+  longestDriftTime: number;
+
+  @Prop({ type: Number, required: true, default: 0 })
   nitroUsage: number;
 
   @Prop({ type: Number, required: true, default: 0 })

@@ -1,5 +1,5 @@
 import toast from "react-hot-toast";
-import { FiPlus } from "react-icons/fi";
+import { FiPlus, FiTrash2 } from "react-icons/fi";
 import { LuRefreshCcw } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
@@ -12,7 +12,7 @@ import MenuItem from "@mui/material/MenuItem";
 import InputLabel from "@mui/material/InputLabel";
 import FormControl from "@mui/material/FormControl";
 import Select from "@mui/material/Select";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useFieldArray, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import CircularProgress from "@mui/material/CircularProgress";
 import MyDialog from "../components/ui/MyDialog";
@@ -27,9 +27,9 @@ import {
 } from "../features/achievement/services/achievement.service";
 import {
   AddAchmSchema,
-  AchievementStatusOptions,
+  AchievementTaskKeyOptions,
   EditAchmSchema,
-  RequiredTaskOptions,
+  emptyTier,
   type AddAchmSchemaType,
   type EditAchmSchemaType,
 } from "../features/achievement/schemas/achievement.schema";
@@ -47,7 +47,9 @@ const Achievement = () => {
   const [adding, setAdding] = useState(false);
   const [fetchingAchm, setFetchingAchm] = useState(false);
   const [gameMode, setGameMode] = useState<string | null>();
-  const [reward, setReward] = useState<string | null>(null);
+  const [tierRewardNames, setTierRewardNames] = useState<
+    Record<number, string | null>
+  >({});
   const [searchText, setSearchText] = useState("");
 
   const [totalAchms, setTotalAchms] = useState<number>(0);
@@ -78,20 +80,20 @@ const Achievement = () => {
       width: 210,
     },
     {
+      field: "taskKey",
+      headerName: "Task Key",
+      type: "string",
+      headerAlign: "left",
+      align: "left",
+      width: 220,
+    },
+    {
       field: "name",
       headerName: "Name",
       type: "string",
       headerAlign: "left",
       align: "left",
-      width: 200,
-    },
-    {
-      field: "gameMode",
-      headerName: "Game Mode Id",
-      type: "string",
-      headerAlign: "left",
-      align: "left",
-      width: 150,
+      width: 180,
     },
     {
       field: "gameModeName",
@@ -107,57 +109,15 @@ const Achievement = () => {
       type: "string",
       headerAlign: "left",
       align: "left",
-      width: 210,
+      width: 250,
     },
     {
-      field: "requiredAmount",
-      headerName: "Required Amount",
+      field: "tierCount",
+      headerName: "Tiers",
       type: "number",
       headerAlign: "left",
       align: "left",
-      width: 150,
-    },
-    {
-      field: "rewardId",
-      headerName: "Reward Id",
-      type: "string",
-      headerAlign: "left",
-      align: "left",
-      width: 210,
-    },
-    {
-      field: "rewardName",
-      headerName: "Reward Name",
-      type: "string",
-      headerAlign: "left",
-      align: "left",
-      width: 210,
-    },
-    {
-      field: "quantity",
-      headerName: "Quantity",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 100,
-    },
-    {
-      field: "status",
-      headerName: "Status",
-      type: "number",
-      width: 110,
-      headerAlign: "center",
-      align: "center",
-      renderCell: ({ value }) => (
-        <>
-          {value === 0 && (
-            <p className="text-slate-500 font-semibold">Inactive</p>
-          )}
-          {value === 1 && (
-            <p className="text-green-600 font-semibold">Active</p>
-          )}
-        </>
-      ),
+      width: 90,
     },
     {
       field: "createdAt",
@@ -235,47 +195,34 @@ const Achievement = () => {
     handleSearch(searchText);
   }, [paginationModel, searchText]);
 
-  // <==================== Add Achievement ====================>
-  let {
-    control: addAchmControl,
-    handleSubmit: addAchmSubmit,
-    watch: addAchmWatch,
-    reset: addAchmReset,
-    formState: { errors: addAchmError },
-  } = useForm({
-    resolver: zodResolver(AddAchmSchema),
-    defaultValues: {
-      name: "",
-      gameMode: "",
-      requiredTask: "" as AddAchmSchemaType["requiredTask"],
-      requiredAmount: "" as unknown as number,
-      rewardId: "",
-    },
-  });
-
-  const watchGmInAddForm = addAchmWatch("gameMode");
-  const watchRwdInAddForm = addAchmWatch("rewardId");
-
-  const fetchReward = async (rewardId: string) => {
-    if (rewardId) {
-      try {
-        const fetchRewardRes = await searchGameDataDocs({
-          text: rewardId,
-          limit: 10,
-          page: 0,
-        });
-
-        if (fetchRewardRes?.data.data[0]) {
-          setReward(fetchRewardRes.data.data[0].assetName ?? null);
-        } else {
-          setReward(null);
-        }
-      } catch {
-        setReward(null);
-      }
-    } else {
-      setReward(null);
+  const fetchRewardName = async (rewardId: string): Promise<string | null> => {
+    if (!rewardId) return null;
+    try {
+      const fetchRewardRes = await searchGameDataDocs({
+        text: rewardId,
+        limit: 10,
+        page: 0,
+      });
+      return fetchRewardRes?.data.data[0]?.assetName ?? null;
+    } catch {
+      return null;
     }
+  };
+
+  const refreshTierRewardNames = async (
+    tiers: { rewardId?: string }[] | undefined,
+  ) => {
+    if (!tiers?.length) {
+      setTierRewardNames({});
+      return;
+    }
+    const entries = await Promise.all(
+      tiers.map(async (tier, index) => {
+        const name = await fetchRewardName(tier.rewardId ?? "");
+        return [index, name] as const;
+      }),
+    );
+    setTierRewardNames(Object.fromEntries(entries));
   };
 
   const fetchGameMode = async (modeId: string) => {
@@ -296,6 +243,36 @@ const Achievement = () => {
     }
   };
 
+  // <==================== Add Achievement ====================>
+  let {
+    control: addAchmControl,
+    handleSubmit: addAchmSubmit,
+    watch: addAchmWatch,
+    reset: addAchmReset,
+    formState: { errors: addAchmError },
+  } = useForm({
+    resolver: zodResolver(AddAchmSchema),
+    defaultValues: {
+      taskKey: "" as AddAchmSchemaType["taskKey"],
+      name: "",
+      requiredTask: "",
+      gameMode: "",
+      tiers: [emptyTier()],
+    },
+  });
+
+  const {
+    fields: addTierFields,
+    append: addTierAppend,
+    remove: addTierRemove,
+  } = useFieldArray({
+    control: addAchmControl,
+    name: "tiers",
+  });
+
+  const watchGmInAddForm = addAchmWatch("gameMode");
+  const watchTiersInAddForm = addAchmWatch("tiers");
+
   useEffect(() => {
     if (typeof watchGmInAddForm === "string" && watchGmInAddForm) {
       fetchGameMode(watchGmInAddForm);
@@ -305,10 +282,20 @@ const Achievement = () => {
   }, [watchGmInAddForm]);
 
   useEffect(() => {
-    if (watchRwdInAddForm) fetchReward(watchRwdInAddForm);
-  }, [watchRwdInAddForm]);
+    if (addDialog) {
+      void refreshTierRewardNames(watchTiersInAddForm);
+    }
+  }, [watchTiersInAddForm, addDialog]);
 
   const openAddDialog = () => {
+    addAchmReset({
+      taskKey: "" as AddAchmSchemaType["taskKey"],
+      name: "",
+      requiredTask: "",
+      gameMode: "",
+      tiers: [emptyTier()],
+    });
+    setTierRewardNames({});
     setAddDialog(true);
   };
 
@@ -317,7 +304,7 @@ const Achievement = () => {
       setAddDialog(false);
       addAchmReset();
       setGameMode(null);
-      setReward(null);
+      setTierRewardNames({});
     }
   };
 
@@ -350,22 +337,30 @@ const Achievement = () => {
     handleSubmit: editAchmSubmit,
     reset: editAchmReset,
     watch: editAchmWatch,
-    setValue: editAchmSetVal,
     formState: { errors: editAchmError },
   } = useForm({
     resolver: zodResolver(EditAchmSchema),
     defaultValues: {
+      taskKey: "" as EditAchmSchemaType["taskKey"],
       name: "",
+      requiredTask: "",
       gameMode: "",
-      requiredTask: "" as EditAchmSchemaType["requiredTask"],
-      requiredAmount: 0,
-      rewardId: "",
-      status: 1,
+      tiers: [emptyTier()],
     },
   });
 
+  const {
+    fields: editTierFields,
+    append: editTierAppend,
+    remove: editTierRemove,
+    replace: editTierReplace,
+  } = useFieldArray({
+    control: editAchmControl,
+    name: "tiers",
+  });
+
   const watchGmInEditForm = editAchmWatch("gameMode");
-  const watchRwdInEditForm = editAchmWatch("rewardId");
+  const watchTiersInEditForm = editAchmWatch("tiers");
 
   const openEditDialog = async (achmId: string) => {
     setFetchingAchm(true);
@@ -376,20 +371,26 @@ const Achievement = () => {
         if (fetchAchm && fetchAchm.data.data) {
           const doc: AchmFullDoc = fetchAchm.data.data;
           setFetchedDoc(doc);
-          editAchmSetVal(
-            "name",
-            typeof doc.name === "string" ? doc.name : doc.name.en,
-          );
-          editAchmSetVal("gameMode", doc.gameMode ? String(doc.gameMode) : "");
-          editAchmSetVal(
-            "requiredTask",
-            (typeof doc.requiredTask === "string"
-              ? doc.requiredTask
-              : doc.requiredTask.en) as EditAchmSchemaType["requiredTask"],
-          );
-          editAchmSetVal("requiredAmount", doc.requiredAmount);
-          editAchmSetVal("rewardId", String(doc.rewardId));
-          editAchmSetVal("status", doc.status);
+          const tiers = (doc.tiers ?? []).map((tier) => ({
+            tier: tier.tier,
+            requiredAmount: tier.requiredAmount,
+            requiredTask:
+              typeof tier.requiredTask === "string"
+                ? tier.requiredTask
+                : (tier.requiredTask?.en ?? ""),
+            rewardId: String(tier.rewardId),
+          }));
+          editAchmReset({
+            taskKey: doc.taskKey,
+            name: typeof doc.name === "string" ? doc.name : doc.name.en,
+            requiredTask:
+              typeof doc.requiredTask === "string"
+                ? doc.requiredTask
+                : doc.requiredTask.en,
+            gameMode: doc.gameMode ? String(doc.gameMode) : "",
+            tiers: tiers.length ? tiers : [emptyTier()],
+          });
+          editTierReplace(tiers.length ? tiers : [emptyTier()]);
         }
       }
     } catch (error: any) {
@@ -406,14 +407,16 @@ const Achievement = () => {
   useEffect(() => {
     if (typeof watchGmInEditForm === "string" && watchGmInEditForm) {
       fetchGameMode(watchGmInEditForm);
-    } else {
+    } else if (editDialog.status) {
       setGameMode(null);
     }
   }, [watchGmInEditForm]);
 
   useEffect(() => {
-    if (watchRwdInEditForm) fetchReward(watchRwdInEditForm);
-  }, [watchRwdInEditForm]);
+    if (editDialog.status && editDialog.actionType === "edit") {
+      void refreshTierRewardNames(watchTiersInEditForm);
+    }
+  }, [watchTiersInEditForm, editDialog.status, editDialog.actionType]);
 
   const closeEditDialog = () => {
     if (!adding) {
@@ -424,7 +427,7 @@ const Achievement = () => {
       });
       editAchmReset();
       setGameMode(null);
-      setReward(null);
+      setTierRewardNames({});
       setFetchedDoc(null);
     }
   };
@@ -494,6 +497,171 @@ const Achievement = () => {
       }
     }
   }, [editDialog]);
+
+  const renderTierFields = (
+    fields: { id: string }[],
+    control: typeof addAchmControl,
+    errors: typeof addAchmError,
+    append: (value: ReturnType<typeof emptyTier>) => void,
+    remove: (index: number) => void,
+    disabled: boolean,
+  ) => (
+    <div className="mb-3">
+      <div className="mb-2 flex items-center justify-between">
+        <p className="text-sm font-semibold">Tiers</p>
+        <button
+          type="button"
+          className="text-sm text-primary font-semibold flex items-center gap-1 cursor-pointer border border-slate-200 rounded-sm p-1 
+          hover:bg-slate-100"
+          onClick={() =>
+            append({
+              ...emptyTier(),
+              tier: fields.length + 1,
+            })
+          }
+          disabled={disabled}
+        >
+          <FiPlus />
+          Add Tier
+        </button>
+      </div>
+      {typeof errors.tiers?.message === "string" && (
+        <p className="min-h-5 text-sm text-red-600">{errors.tiers.message}</p>
+      )}
+      <div className="flex flex-col gap-4 pr-1">
+        {fields.map((field, index) => (
+          <div
+            key={field.id}
+            className="border border-slate-200 rounded-sm p-3"
+          >
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-xs font-semibold text-slate-600">
+                Tier #{index + 1}
+              </p>
+              {fields.length > 1 && (
+                <button
+                  type="button"
+                  className="text-red-600 cursor-pointer"
+                  onClick={() => remove(index)}
+                  disabled={disabled}
+                >
+                  <FiTrash2 />
+                </button>
+              )}
+            </div>
+            <div className="grid grid-cols-2 gap-2 mb-2">
+              <div>
+                <Controller
+                  name={`tiers.${index}.tier`}
+                  control={control}
+                  render={({ field: { onChange, value, name } }) => (
+                    <>
+                      <TextField
+                        type="number"
+                        fullWidth
+                        size="small"
+                        label="Tier"
+                        variant="outlined"
+                        name={name}
+                        value={value}
+                        onChange={(ele) => onChange(Number(ele.target.value))}
+                        disabled={disabled}
+                      />
+                      <p className="min-h-5 text-sm text-red-600">
+                        {errors.tiers?.[index]?.tier?.message ?? ""}
+                      </p>
+                    </>
+                  )}
+                />
+              </div>
+              <div>
+                <Controller
+                  name={`tiers.${index}.requiredAmount`}
+                  control={control}
+                  render={({ field: { onChange, value, name } }) => (
+                    <>
+                      <TextField
+                        type="number"
+                        fullWidth
+                        size="small"
+                        label="Required Amount"
+                        variant="outlined"
+                        name={name}
+                        value={value}
+                        onChange={(ele) => onChange(Number(ele.target.value))}
+                        disabled={disabled}
+                      />
+                      <p className="min-h-5 text-sm text-red-600">
+                        {errors.tiers?.[index]?.requiredAmount?.message ?? ""}
+                      </p>
+                    </>
+                  )}
+                />
+              </div>
+            </div>
+            <div className="mb-2">
+              <Controller
+                name={`tiers.${index}.requiredTask`}
+                control={control}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="text"
+                      fullWidth
+                      size="small"
+                      label="Required Task"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={disabled}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {errors.tiers?.[index]?.requiredTask?.message ?? ""}
+                    </p>
+                    {fetchedDoc?.tiers?.[index]?.requiredTask &&
+                      typeof fetchedDoc.tiers[index].requiredTask !==
+                        "string" && (
+                        <TranslationsBox
+                          data={fetchedDoc.tiers[index].requiredTask}
+                        />
+                      )}
+                  </>
+                )}
+              />
+            </div>
+            <div>
+              <Controller
+                name={`tiers.${index}.rewardId`}
+                control={control}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="text"
+                      fullWidth
+                      size="small"
+                      label="Reward Id (GameData)"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={onChange}
+                      disabled={disabled}
+                    />
+                    {tierRewardNames[index] && (
+                      <p className="text-xs">{tierRewardNames[index]}</p>
+                    )}
+                    <p className="min-h-5 text-sm text-red-600">
+                      {errors.tiers?.[index]?.rewardId?.message ?? ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
 
   return (
     <div className="flex-1 flex flex-col">
@@ -595,7 +763,36 @@ const Achievement = () => {
             className="w-lg p-7 bg-white rounded-sm shadow-md"
             onSubmit={addAchmSubmit(handleAddAchm)}
           >
-            {/* Name */}
+            <div className="mb-3">
+              <Controller
+                name="taskKey"
+                control={addAchmControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <FormControl fullWidth size="small">
+                    <InputLabel id="add-task-key-label">Task Key</InputLabel>
+                    <Select
+                      name={name}
+                      labelId="add-task-key-label"
+                      id="add-task-key"
+                      value={value}
+                      label="Task Key"
+                      onChange={onChange}
+                      disabled={adding}
+                    >
+                      {AchievementTaskKeyOptions.map((opt) => (
+                        <MenuItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
+                    <p className="min-h-5 text-sm text-red-600">
+                      {addAchmError.taskKey ? addAchmError.taskKey.message : ""}
+                    </p>
+                  </FormControl>
+                )}
+              />
+            </div>
+
             <div className="mb-3">
               <Controller
                 name="name"
@@ -622,7 +819,6 @@ const Achievement = () => {
               />
             </div>
 
-            {/* Game mode Id */}
             <div className="mb-3">
               <Controller
                 name="gameMode"
@@ -651,73 +847,9 @@ const Achievement = () => {
               />
             </div>
 
-            {/* Required Task */}
             <div className="mb-3">
               <Controller
                 name="requiredTask"
-                control={addAchmControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <FormControl fullWidth size="small">
-                    <InputLabel id="add-required-task-label">
-                      Required Task
-                    </InputLabel>
-                    <Select
-                      name={name}
-                      labelId="add-required-task-label"
-                      id="add-required-task"
-                      value={value}
-                      label="Required Task"
-                      onChange={onChange}
-                      disabled={adding}
-                    >
-                      {RequiredTaskOptions.map((opt) => (
-                        <MenuItem key={opt.value} value={opt.value}>
-                          {opt.label}
-                        </MenuItem>
-                      ))}
-                    </Select>
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addAchmError.requiredTask
-                        ? addAchmError.requiredTask.message
-                        : ""}
-                    </p>
-                  </FormControl>
-                )}
-              />
-            </div>
-
-            {/* Required Amount */}
-            <div className="mb-3">
-              <Controller
-                name="requiredAmount"
-                control={addAchmControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Required Amount"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={(ele) => onChange(Number(ele.target.value))}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addAchmError.requiredAmount
-                        ? addAchmError.requiredAmount.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            {/* Reward Id */}
-            <div className="mb-3">
-              <Controller
-                name="rewardId"
                 control={addAchmControl}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -725,23 +857,31 @@ const Achievement = () => {
                       type="text"
                       fullWidth
                       size="small"
-                      label="Reward Id (GameData)"
+                      label="Family Required Task"
                       variant="outlined"
                       name={name}
                       value={value}
                       onChange={onChange}
                       disabled={adding}
                     />
-                    {reward && <p className="text-xs">{reward}</p>}
                     <p className="min-h-5 text-sm text-red-600">
-                      {addAchmError.rewardId
-                        ? addAchmError.rewardId.message
+                      {addAchmError.requiredTask
+                        ? addAchmError.requiredTask.message
                         : ""}
                     </p>
                   </>
                 )}
               />
             </div>
+
+            {renderTierFields(
+              addTierFields,
+              addAchmControl,
+              addAchmError,
+              addTierAppend,
+              addTierRemove,
+              adding,
+            )}
 
             <div className="mb-7 flex gap-7">
               <Button
@@ -779,7 +919,7 @@ const Achievement = () => {
           </form>
         </MyDialog>
 
-        {/* Edit Level dialog */}
+        {/* Edit Achievement dialog */}
         <MyDialog
           onClose={closeEditDialog}
           open={editDialog.status && editDialog.actionType === "edit"}
@@ -792,7 +932,38 @@ const Achievement = () => {
               className="w-lg p-7 bg-white rounded-sm shadow-md"
               onSubmit={editAchmSubmit(handleSaveAchm)}
             >
-              {/* Name */}
+              <div className="mb-3">
+                <Controller
+                  name="taskKey"
+                  control={editAchmControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <FormControl fullWidth size="small">
+                      <InputLabel id="edit-task-key-label">Task Key</InputLabel>
+                      <Select
+                        name={name}
+                        labelId="edit-task-key-label"
+                        id="edit-task-key"
+                        value={value ?? ""}
+                        label="Task Key"
+                        onChange={onChange}
+                        disabled={adding}
+                      >
+                        {AchievementTaskKeyOptions.map((opt) => (
+                          <MenuItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                      <p className="min-h-5 text-sm text-red-600">
+                        {editAchmError.taskKey
+                          ? editAchmError.taskKey.message
+                          : ""}
+                      </p>
+                    </FormControl>
+                  )}
+                />
+              </div>
+
               <div className="mb-3">
                 <Controller
                   name="name"
@@ -823,7 +994,6 @@ const Achievement = () => {
                 />
               </div>
 
-              {/* Game mode Id */}
               <div className="mb-3">
                 <Controller
                   name="gameMode"
@@ -852,76 +1022,9 @@ const Achievement = () => {
                 />
               </div>
 
-              {/* Required Task */}
               <div className="mb-3">
                 <Controller
                   name="requiredTask"
-                  control={editAchmControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <FormControl fullWidth size="small">
-                      <InputLabel id="edit-required-task-label">
-                        Required Task
-                      </InputLabel>
-                      <Select
-                        name={name}
-                        labelId="edit-required-task-label"
-                        id="edit-required-task"
-                        value={value ?? ""}
-                        label="Required Task"
-                        onChange={onChange}
-                        disabled={adding}
-                      >
-                        {RequiredTaskOptions.map((opt) => (
-                          <MenuItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                      <p className="text-sm text-red-600">
-                        {editAchmError.requiredTask
-                          ? editAchmError.requiredTask.message
-                          : ""}
-                      </p>
-                      <TranslationsBox
-                        data={fetchedDoc ? fetchedDoc.requiredTask : null}
-                      />
-                    </FormControl>
-                  )}
-                />
-              </div>
-
-              {/* Required Amount */}
-              <div className="mb-3">
-                <Controller
-                  name="requiredAmount"
-                  control={editAchmControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <>
-                      <TextField
-                        type="number"
-                        fullWidth
-                        size="small"
-                        label="Required Amount"
-                        variant="outlined"
-                        name={name}
-                        value={value}
-                        onChange={(ele) => onChange(Number(ele.target.value))}
-                        disabled={adding}
-                      />
-                      <p className="min-h-5 text-sm text-red-600">
-                        {editAchmError.requiredAmount
-                          ? editAchmError.requiredAmount.message
-                          : ""}
-                      </p>
-                    </>
-                  )}
-                />
-              </div>
-
-              {/* Reward Id */}
-              <div className="mb-3">
-                <Controller
-                  name="rewardId"
                   control={editAchmControl}
                   render={({ field: { onChange, value, name } }) => (
                     <>
@@ -929,58 +1032,34 @@ const Achievement = () => {
                         type="text"
                         fullWidth
                         size="small"
-                        label="Reward Id (GameData)"
+                        label="Family Required Task"
                         variant="outlined"
                         name={name}
                         value={value}
                         onChange={onChange}
                         disabled={adding}
                       />
-                      {reward && <p className="text-xs">{reward}</p>}
                       <p className="min-h-5 text-sm text-red-600">
-                        {editAchmError.rewardId
-                          ? editAchmError.rewardId.message
+                        {editAchmError.requiredTask
+                          ? editAchmError.requiredTask.message
                           : ""}
                       </p>
+                      <TranslationsBox
+                        data={fetchedDoc ? fetchedDoc.requiredTask : null}
+                      />
                     </>
                   )}
                 />
               </div>
 
-              {/* Status */}
-              <div className="mb-3">
-                <Controller
-                  name="status"
-                  control={editAchmControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <FormControl fullWidth size="small">
-                      <InputLabel id="achm-status-select-label">
-                        Status
-                      </InputLabel>
-                      <Select
-                        name={name}
-                        labelId="achm-status-select-label"
-                        id="achm-status-select"
-                        value={value}
-                        label="Status"
-                        onChange={onChange}
-                        disabled={adding}
-                      >
-                        {AchievementStatusOptions.map((opt) => (
-                          <MenuItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </MenuItem>
-                        ))}
-                      </Select>
-                      <p className="min-h-5 text-sm text-red-600">
-                        {editAchmError.status
-                          ? editAchmError.status.message
-                          : ""}
-                      </p>
-                    </FormControl>
-                  )}
-                />
-              </div>
+              {renderTierFields(
+                editTierFields,
+                editAchmControl as typeof addAchmControl,
+                editAchmError as typeof addAchmError,
+                editTierAppend,
+                editTierRemove,
+                adding,
+              )}
 
               <div className="mb-7 flex gap-7">
                 <Button
@@ -1033,7 +1112,6 @@ const Achievement = () => {
               might break the game.
             </p>
 
-            {/* Action buttons */}
             <div className=" flex gap-7">
               <Button
                 fullWidth

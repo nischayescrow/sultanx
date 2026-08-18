@@ -1,28 +1,24 @@
 import {
+  ArrayMinSize,
+  IsArray,
   IsEnum,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
-  IsOptional,
   IsPositive,
   IsString,
+  Min,
+  ValidateNested,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
-import { AchievementStatus } from '../schemas/achievement.schema';
-import { RequiredTask } from '../types/required-task.type';
+import { Type } from 'class-transformer';
+import { AchievementTaskKey } from '../types/achievement.type';
 
-export class CreateAchievementDto {
+export class CreateAchievementTierDto {
   @IsNotEmpty()
-  @IsString()
-  name: string;
-
-  @IsOptional()
-  @IsMongoId()
-  gameMode?: string | null;
-
-  @IsNotEmpty()
-  @IsEnum(RequiredTask)
-  requiredTask: RequiredTask;
+  @IsNumber()
+  @Min(1)
+  tier: number;
 
   @IsNotEmpty()
   @IsNumber()
@@ -30,12 +26,36 @@ export class CreateAchievementDto {
   requiredAmount: number;
 
   @IsNotEmpty()
+  @IsString()
+  requiredTask: string;
+
+  @IsNotEmpty()
   @IsMongoId()
   rewardId: string;
+}
 
-  @IsOptional()
-  @IsEnum(AchievementStatus)
-  status?: AchievementStatus;
+export class CreateAchievementDto {
+  @IsNotEmpty()
+  @IsEnum(AchievementTaskKey)
+  taskKey: AchievementTaskKey;
+
+  @IsNotEmpty()
+  @IsString()
+  name: string;
+
+  @IsNotEmpty()
+  @IsString()
+  requiredTask: string;
+
+  @IsNotEmpty()
+  @IsMongoId()
+  gameMode: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CreateAchievementTierDto)
+  tiers: CreateAchievementTierDto[];
 }
 
 export class UpdateAchievementDto extends PartialType(CreateAchievementDto) {}

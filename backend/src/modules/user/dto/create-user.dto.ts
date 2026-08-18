@@ -20,6 +20,10 @@ export class CreateUserDto {
   fcmToken?: string;
 
   @IsOptional()
+  @IsString()
+  playerId?: string;
+
+  @IsOptional()
   @IsEnum(UserRole)
   role?: UserRole;
 
@@ -89,7 +93,7 @@ export class CreateUserDto {
   battlePassXp?: number;
 }
 
-/** Role cannot be changed via user update APIs. */
+/** Role and playerId cannot be changed via user update APIs. */
 export class UpdateUserDto extends PartialType(
-  OmitType(CreateUserDto, ['role'] as const),
+  OmitType(CreateUserDto, ['role', 'playerId'] as const),
 ) {}

@@ -1,12 +1,10 @@
 import {
   BadRequestException,
-  ConflictException,
   Injectable,
-  InternalServerErrorException,
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import {
   CreateAchievementProgressDto,
@@ -15,13 +13,9 @@ import {
 import {
   AchievementProgress,
   AchievementProgressDocument,
+  createEmptyAchievementTasks,
 } from '../schemas/achievement-progress.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
-
-export interface AchievementProgressSeed {
-  userId: string | Types.ObjectId;
-  achievementId: string | Types.ObjectId;
-}
 
 @Injectable()
 export class AchievementProgressRepository {
@@ -34,7 +28,11 @@ export class AchievementProgressRepository {
     data: CreateAchievementProgressDto,
   ): Promise<AchievementProgressDocument> {
     try {
-      return await this.achievementProgressModel.create(data);
+      const doc = new this.achievementProgressModel({
+        userId: data.userId,
+        tasks: data.tasks ?? createEmptyAchievementTasks(),
+      });
+      return await doc.save();
     } catch (error: any) {
       if (error?.code === 11000) {
         throw new BadRequestException(
@@ -48,8 +46,8 @@ export class AchievementProgressRepository {
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<AchievementProgress>[]> {
-    const query = this.achievementProgressModel.find({ userId });
+  ): Promise<MongoEntity<AchievementProgress> | null> {
+    const query = this.achievementProgressModel.findOne({ userId });
     if (projection) query.select(projection);
     return await query.lean();
   }
@@ -68,28 +66,6 @@ export class AchievementProgressRepository {
     }
 
     return document;
-  }
-
-  async findByAchievementId(
-    achievementId: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<AchievementProgress>[]> {
-    const query = this.achievementProgressModel.find({ achievementId });
-    if (projection) query.select(projection);
-    return await query.lean();
-  }
-
-  async findByUserAndAchievement(
-    userId: string,
-    achievementId: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<AchievementProgress> | null> {
-    const query = this.achievementProgressModel.findOne({
-      userId,
-      achievementId,
-    });
-    if (projection) query.select(projection);
-    return await query.lean();
   }
 
   async update(
@@ -119,50 +95,6 @@ export class AchievementProgressRepository {
   async deleteByUserId(userId: string): Promise<number> {
     const result = await this.achievementProgressModel.deleteMany({ userId });
     return result.deletedCount;
-  }
-
-  async seedBatch(
-    records: AchievementProgressSeed[],
-    batchSize = 1000,
-  ): Promise<number> {
-    if (!Number.isInteger(batchSize) || batchSize < 1) {
-      throw new InternalServerErrorException(
-        'Seed batch size must be positive.',
-      );
-    }
-
-    let upserted = 0;
-
-    for (let offset = 0; offset < records.length; offset += batchSize) {
-      const batch = records.slice(offset, offset + batchSize);
-      const result = await this.achievementProgressModel.bulkWrite(
-        batch.map(({ userId, achievementId }) => {
-          const normalizedUserId = new Types.ObjectId(userId);
-          const normalizedAchievementId = new Types.ObjectId(achievementId);
-
-          return {
-            updateOne: {
-              filter: {
-                userId: normalizedUserId,
-                achievementId: normalizedAchievementId,
-              },
-              update: {
-                $setOnInsert: {
-                  userId: normalizedUserId,
-                  achievementId: normalizedAchievementId,
-                  progress: 0,
-                  completedAt: null,
-                },
-              },
-              upsert: true,
-            },
-          };
-        }),
-        { ordered: false },
-      );
-      upserted += result.upsertedCount;
-    }
-    return upserted;
   }
 }
 

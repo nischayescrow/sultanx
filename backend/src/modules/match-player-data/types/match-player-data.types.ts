@@ -24,6 +24,7 @@ export interface MatchPlayerDataFullDoc {
   coins: number;
   driftScore: number;
   topSpeed: number;
+  longestDriftTime: number;
   nitroUsage: number;
   crashes: number;
   createdAt?: Date;
@@ -61,6 +62,7 @@ export interface MatchPlayerDataPayload {
   coins: number;
   driftScore: number;
   topSpeed: number;
+  longestDriftTime: number;
   nitroUsage: number;
   crashes: number;
 }
@@ -92,6 +94,7 @@ export interface CustomRoomSearchDoc {
   microChlWon: number;
   dnfReason: DoNotFinishReason;
   topSpeed: number;
+  longestDriftTime: number;
   nitroUsage: number;
   crashes: number;
   createdAt: Date;

@@ -1,8 +1,7 @@
 import api from "../../../lib/api";
-import {
-  toAchmPayload,
-  type AddAchmSchemaType,
-  type EditAchmSchemaType,
+import type {
+  AddAchmSchemaType,
+  EditAchmSchemaType,
 } from "../schemas/achievement.schema";
 
 export const searchAchms = async (
@@ -24,19 +23,13 @@ export const fetchAchmById = async (id: string) => {
 };
 
 export const addAchm = async (data: AddAchmSchemaType) => {
-  const addRes = await api.post(
-    `/admin/achievement/create`,
-    toAchmPayload(data),
-  );
+  const addRes = await api.post(`/admin/achievement/create`, data);
 
   return addRes;
 };
 
 export const editAchm = async (id: string, data: EditAchmSchemaType) => {
-  const editRes = await api.patch(
-    `/admin/achievement/update/${id}`,
-    toAchmPayload(data),
-  );
+  const editRes = await api.patch(`/admin/achievement/update/${id}`, data);
 
   return editRes;
 };

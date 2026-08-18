@@ -70,6 +70,7 @@ const Users = () => {
   const columns: GridColDef[] = useMemo(
     () => [
       { field: "id", headerName: "Id", width: 210 },
+      { field: "playerId", headerName: "Player Id", width: 130 },
       {
         field: "picture",
         headerName: "Picture",
@@ -481,7 +482,7 @@ const Users = () => {
                 setSearchText(event.target.value)
               }
               className="border border-slate-200 rounded-sm h-10 px-10 w-full placeholder:font-semibold placeholder:text-sm"
-              placeholder="Search for user..."
+              placeholder="Search for user / player id..."
             />
 
             <button

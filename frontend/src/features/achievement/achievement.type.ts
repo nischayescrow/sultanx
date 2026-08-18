@@ -1,39 +1,46 @@
 import type { LocalizedTextType } from "../../types/common.type";
 
-export const RequiredTask = {
-  WIN_DUELS: "Win Duels",
-  WIN_IN_A_ROW: "Win in a Row",
-  WIN_ELIMINATION: "Win Elimination",
-  STAY_TOP_2_FULL_MATCH: "Stay Top 2 (full match)",
-  PHOTO_SNAPS: "Photo Snaps",
-  WIN_MICRO_CHALLENGES: "Win Micro Challenges",
-  DRIFT_POINTS: "Drift Points",
-  CREDITS_EARNED_LIFETIME: "Credits Earned (Lifetime)",
+/** Stable task keys used on hot path (match progress updates). */
+export const AchievementTaskKey = {
+  WIN_DUELS: "WIN_DUELS",
+  WIN_IN_ROW: "WIN_IN_ROW",
+  WIN_ELIMINATION: "WIN_ELIMINATION",
+  STAY_TOP_2: "STAY_TOP_2",
+  PHOTO_SNAPS: "PHOTO_SNAPS",
+  WIN_MICRO_CHALLENGES: "WIN_MICRO_CHALLENGES",
+  DRIFT_POINTS: "DRIFT_POINTS",
 } as const;
 
-export type RequiredTaskValue =
-  (typeof RequiredTask)[keyof typeof RequiredTask];
+export type AchievementTaskKeyValue =
+  (typeof AchievementTaskKey)[keyof typeof AchievementTaskKey];
 
-export const AchievementStatus = {
-  INACTIVE: 0,
-  ACTIVE: 1,
-} as const;
+export interface AchievementTierDoc {
+  tier: number;
+  requiredAmount: number;
+  requiredTask: string;
+  rewardId: string;
+  rewardName?: string;
+  quantity?: number;
+}
 
-export type AchievementStatusValue =
-  (typeof AchievementStatus)[keyof typeof AchievementStatus];
+export interface AchievementTierFullDoc {
+  tier: number;
+  requiredAmount: number;
+  requiredTask: LocalizedTextType;
+  rewardId: string;
+  rewardName?: LocalizedTextType;
+  quantity?: number;
+}
 
 /** English-only list/search row */
 export interface AchmDoc {
   id: string;
+  taskKey: AchievementTaskKeyValue;
   name: string;
-  gameMode: string | null;
-  gameModeName?: string;
   requiredTask: string;
-  requiredAmount: number;
-  rewardId: string;
-  rewardName?: string;
-  quantity?: number;
-  status: AchievementStatusValue;
+  gameMode: string;
+  gameModeName?: string;
+  tierCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -41,14 +48,11 @@ export interface AchmDoc {
 /** Full localized find-by-id doc */
 export interface AchmFullDoc {
   id: string;
+  taskKey: AchievementTaskKeyValue;
   name: LocalizedTextType;
-  gameMode: string | null;
   requiredTask: LocalizedTextType;
-  requiredAmount: number;
-  rewardId: string;
-  rewardName?: LocalizedTextType;
-  quantity?: number;
-  status: AchievementStatusValue;
+  gameMode: string;
+  tiers: AchievementTierFullDoc[];
   createdAt: string;
   updatedAt: string;
 }
