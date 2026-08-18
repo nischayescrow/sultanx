@@ -7,13 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
-import {
-  User,
-  UserAccStatus,
-  UserDocument,
-  UserLiveStatus,
-  UserRole,
-} from './schemas/user.schema';
+import { User, UserDocument, UserRole } from './schemas/user.schema';
 import {
   FindByIdFullUserType,
   FriendProfileField,
@@ -614,15 +608,15 @@ export class UserService {
 
   async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
     try {
-      const [userLang, updated] = await Promise.all([
+      const [userLang, updated, providers] = await Promise.all([
         this.gameSettingService.getUserLang(id),
         this.updateById(id, updateUserDto),
+        this.authService.getUserProviderTypes(id),
       ]);
 
-      const [currLevel, playerRankData, providers] = await Promise.all([
+      const [currLevel, playerRankData] = await Promise.all([
         this.playerLevelService.getPlayerLevelInfo(updated.level),
         this.playerRankService.findByRank(updated.rank, userLang),
-        this.authService.getUserProviderTypes(id),
       ]);
 
       const xpFillImage_Percentage =

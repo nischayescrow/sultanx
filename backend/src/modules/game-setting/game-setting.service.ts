@@ -19,6 +19,12 @@ import { GameSettDocType } from './types/gameSetting.type';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+import {
+  getContextLang,
+  parseLanguage,
+  requestContext,
+  setContextLang,
+} from '@/common/request-context/request-context';
 
 @Injectable()
 export class GameSettingService {
@@ -51,7 +57,16 @@ export class GameSettingService {
       this.redisService.set(`gameSettingData:${id}`, cacheDoc),
       this.redisService.set(`gameSettingData:user:${userId}`, cacheDoc),
       this.redisService.set(`userLang:user:${userId}`, language),
+      this.syncSessionLang(userId, language),
     ]);
+    setContextLang(userId, language);
+  }
+
+  private async syncSessionLang(userId: string, language: Language) {
+    const sessionKey = `sessions:${userId}`;
+    if (await this.redisService.exists(sessionKey)) {
+      await this.redisService.hset(sessionKey, { lang: language });
+    }
   }
 
   private async deleteSettingCaches(id: string, userId: string) {
@@ -163,22 +178,44 @@ export class GameSettingService {
         return Language.ENGLISH;
       }
 
+      const fromContext = getContextLang(user_id);
+      if (fromContext) {
+        return fromContext;
+      }
+
+      const store = requestContext.getStore();
+      const canBackfillSession = store?.userId === user_id;
+
       //Get data from redis if exist
       const getDataFromRedis = await this.redisService.get(
         `userLang:user:${user_id}`,
       );
 
       if (getDataFromRedis) {
-        const data: Language = JSON.parse(getDataFromRedis);
-
-        return data;
+        const data = parseLanguage(JSON.parse(getDataFromRedis));
+        if (data) {
+          setContextLang(user_id, data);
+          if (canBackfillSession) {
+            void this.redisService
+              .hset(`sessions:${user_id}`, { lang: data })
+              .catch((error) => console.log(error));
+          }
+          return data;
+        }
       }
 
       const findLang = await this.gameSettingRepo.getUserLang(user_id);
+      const language = findLang ?? Language.ENGLISH;
 
-      await this.redisService.set(`userLang:user:${user_id}`, findLang);
+      await this.redisService.set(`userLang:user:${user_id}`, language);
+      setContextLang(user_id, language);
+      if (canBackfillSession) {
+        void this.redisService
+          .hset(`sessions:${user_id}`, { lang: language })
+          .catch((error) => console.log(error));
+      }
 
-      return findLang ?? Language.ENGLISH;
+      return language;
     } catch (error) {
       console.log(error);
       throw error;

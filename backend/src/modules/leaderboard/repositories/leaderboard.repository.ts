@@ -14,6 +14,8 @@ import {
   CreateLeaderboardDto,
   UpdateLeaderboardDto,
 } from '../dto/create-leaderboard.dto';
+import { LeaderBaordResDoc } from '../types/leaderboard.type';
+import { UserAccStatus, UserRole } from '@/modules/user/schemas/user.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 
@@ -191,6 +193,108 @@ export class LeaderboardRepository {
     ]);
 
     return { data: findDocs, total: totalDocs };
+  }
+
+  async getLeaderboardWithUsers(
+    mode: string | null,
+    period: LeaderboardPeriod,
+    limit: number = 5,
+    page: number = 1,
+  ): Promise<{
+    data: Partial<LeaderBaordResDoc>[];
+    total: number;
+  }> {
+    const skip = (page - 1) * limit;
+    const findQuery = {
+      period,
+      gameMode: mode !== null ? new Types.ObjectId(mode) : null,
+    };
+
+    const result = await this.leaderboardModel.aggregate([
+      {
+        $match: findQuery,
+      },
+      {
+        $sort: {
+          totalDriftScore: -1,
+          _id: 1,
+        },
+      },
+      {
+        $facet: {
+          data: [
+            { $skip: skip },
+            { $limit: limit },
+            {
+              $group: {
+                _id: null,
+                rows: { $push: '$$ROOT' },
+              },
+            },
+            {
+              $unwind: {
+                path: '$rows',
+                includeArrayIndex: 'pageIndex',
+              },
+            },
+            {
+              $replaceRoot: {
+                newRoot: {
+                  $mergeObjects: [
+                    '$rows',
+                    {
+                      rank: {
+                        $add: [skip, '$pageIndex', 1],
+                      },
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              $lookup: {
+                from: 'users',
+                localField: 'userId',
+                foreignField: '_id',
+                as: 'user',
+              },
+            },
+            {
+              $unwind: '$user',
+            },
+            {
+              $match: {
+                'user.accStatus': UserAccStatus.ACTIVE,
+                'user.role': { $ne: UserRole.ADMIN },
+              },
+            },
+            {
+              $project: {
+                _id: 0,
+                id: { $toString: '$_id' },
+                rank: 1,
+                user_id: '$user.playerId',
+                first_name: '$user.firstName',
+                last_name: '$user.lastName',
+                picture: '$user.picture',
+                avatar_id: '$user.avatarId',
+                totalDriftScore: 1,
+                totalXp: 1,
+                matchesPlayed: 1,
+                wins: 1,
+                leaderboardScore: 1,
+              },
+            },
+          ],
+          totalCount: [{ $count: 'count' }],
+        },
+      },
+    ]);
+
+    return {
+      data: result[0]?.data ?? [],
+      total: result[0]?.totalCount?.[0]?.count ?? 0,
+    };
   }
 
   async resetBoardsByPeriod(period: LeaderboardPeriod) {

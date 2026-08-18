@@ -1,3 +1,4 @@
+import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { SocketStatus } from '@/modules/socket/enums/socket.enum';
 import {
   FindByIdFullUserType,
@@ -7,6 +8,11 @@ import {
 export interface LoginUserRes {
   message: string;
   data: UserDocType;
+  access_token: string;
+  refresh_token: string;
+}
+
+export interface RefreshTokenRes {
   access_token: string;
   refresh_token: string;
 }
@@ -33,6 +39,7 @@ export interface SessionHash {
   createdAt: Date;
   expiresAt: Date;
   lastSeen?: Date;
+  lang?: Language | string;
 }
 
 export interface verifySessionRes {
