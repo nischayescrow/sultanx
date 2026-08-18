@@ -16,6 +16,7 @@ import {
   LevelProgressPopUp,
 } from './types/level-progress.type';
 import { UserService } from '../user/user.service';
+import { UserDocument } from '../user/schemas/user.schema';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameDataService } from '../gameData/gameData.service';
@@ -154,7 +155,10 @@ export class LevelProgressService {
     }
   }
 
-  async updatePlayerLevel(userId: string) {
+  async updatePlayerLevel(userId: string): Promise<{
+    user: UserDocument;
+    levelPopUp: Partial<LevelProgressPopUp>;
+  } | void> {
     const findUser = await this.userService.findByIdFullDoc(userId);
 
     if (
@@ -179,6 +183,8 @@ export class LevelProgressService {
     if (levelArr.length < 1) {
       return;
     }
+
+    let levelPopUp: Partial<LevelProgressPopUp> | undefined;
 
     for (let lvl of levelArr) {
       const findLevel = await this.pLevelService.findByLevelNo(
@@ -227,15 +233,32 @@ export class LevelProgressService {
         changedAt: new Date(Date.now()),
         gameDataTrnxId: rewardTrxn.id,
       });
+
+      // Latest leveled reward — same payload as getUserLevelPopUp
+      levelPopUp = {
+        current_level: lvl,
+        assetType: getData.assetData.assetType,
+        assetId: getData.assetData.assetId,
+        amt_text: `+${getData.gameData.quantity}`,
+      };
+    }
+
+    if (!levelPopUp) {
+      return;
     }
 
     const findPlayerNextLevel = await this.pLevelService.getPlayerLevelInfo(
       findPlayerNewLevel.level + 1,
     );
 
-    return await this.userService.updateById(String(findUser._id), {
+    const user = await this.userService.updateById(String(findUser._id), {
       level: findPlayerNewLevel.level,
       levelTarget: findPlayerNextLevel.requiredXp,
     });
+
+    return {
+      user,
+      levelPopUp: removeUndefined<Partial<LevelProgressPopUp>>(levelPopUp),
+    };
   }
 }

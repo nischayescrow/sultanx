@@ -1,4 +1,3 @@
-import { EquippedBadgesResType } from '@/modules/player-inventory/types/player-inventory.type';
 import {
   RecentActivityType,
   RecentPlayerDocument,
@@ -26,7 +25,6 @@ export interface RecentPlayerResType {
   equipped_avatarFrame: number;
   equipped_nameFrame: number;
   equipped_title: Record<number, string>;
-  equipped_badges: EquippedBadgesResType;
   rank_text: string;
   rank_id: PlayerRankNo;
   level: number;

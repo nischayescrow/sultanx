@@ -1,4 +1,9 @@
 import { AssetRarity } from '@/modules/assetData/schemas/assetData.schema';
+import {
+  CarThemeLoadout,
+  EquippedDecal,
+} from '@/modules/car-config/schema/car-config.schema';
+import { UserDocType } from '@/modules/user/types/user.type';
 
 /** Equipped cosmetic with optional catalog name (friend list / profile batch). */
 export interface PlayerAssetLocalized {
@@ -11,11 +16,6 @@ export interface EquippedInventoryDoc {
   eqpAvatarFrame: number;
   eqpNameFrame: number;
   eqpTitle: PlayerAssetLocalized | null;
-  eqpBadges: {
-    1: PlayerAssetLocalized | null;
-    2: PlayerAssetLocalized | null;
-    3: PlayerAssetLocalized | null;
-  };
 }
 
 /** One owned asset as the client receives it. */
@@ -27,16 +27,9 @@ export interface PlayerAssetRes {
   isNew?: boolean;
 }
 
-/** Car skins additionally carry the car they belong to. */
-export interface PlayerCarSkinRes extends PlayerAssetRes {
-  carAssetId: number;
-}
-
-/** A car plus its per-car loadout (owned list only). */
-export interface PlayerCarRes extends PlayerAssetRes {
-  eqpDecals: number[];
+export interface PlayerCarThemeLoadout {
+  eqpDecals: EquippedDecal[];
   eqpRims: number;
-  eqpCarSkins: number;
   eqpExhaustFx: number;
   eqpUnderglow: number;
   eqpPlateNumber: number;
@@ -45,14 +38,29 @@ export interface PlayerCarRes extends PlayerAssetRes {
   eqpHornSound: number;
 }
 
+/** Car skins carry their independent current and reset loadouts. */
+export interface PlayerCarSkinRes
+  extends PlayerAssetRes, PlayerCarThemeLoadout {
+  carAssetId: number;
+  defaultConfig: CarThemeLoadout;
+}
+
+/** Equipped global skin on another player's profile: current loadout only. */
+export type PlayerCarSkinProfileRes = Omit<PlayerCarSkinRes, 'defaultConfig'>;
+
+/** Other-player profile: user findById fields + selected garage keys. */
+export type OtherPlayerProfileDoc = Partial<UserDocType> & {
+  equipped_character: number | null;
+  equipped_car: number | null;
+  equipped_globalSkin: number | null;
+  car_config: PlayerCarSkinProfileRes | null;
+};
+
+/** Car models now expose catalog identity only. */
+export type PlayerCarRes = PlayerAssetRes;
+
 /** Slot container response: slot -> owned assetId (or null). */
 export type EquippedSlotsRes = Record<string, number | null>;
-
-/** Profile-facing slot shape: `{ [assetId]: assetName }` per slot. */
-export type EquippedBadgesResType = Record<
-  string,
-  Record<string, string> | null
->;
 
 export type PlayerInventoryResValue =
   | number

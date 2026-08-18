@@ -6,6 +6,7 @@ import {
   IsNumber,
   IsNumberString,
   IsOptional,
+  IsString,
   Max,
   Min,
 } from 'class-validator';
@@ -18,6 +19,10 @@ import {
 } from '../schemas/match-players-data.schema';
 
 export class FindByUserIdDto {
+  @IsOptional()
+  @IsString()
+  playerId?: string;
+
   @IsNotEmpty()
   @IsInt()
   @Transform(({ value }) => Number(value))
@@ -32,6 +37,10 @@ export class FindByUserIdDto {
 }
 
 export class FindByUserIdStatsDto {
+  @IsOptional()
+  @IsString()
+  playerId?: string;
+
   @IsNotEmpty()
   @IsInt()
   @Transform(({ value }) => Number(value))

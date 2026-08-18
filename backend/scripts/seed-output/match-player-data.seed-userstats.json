@@ -1,7 +1,11 @@
 [
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281a3"
@@ -23,8 +27,7 @@
     "coins": 100,
     "driftScore": 12000,
     "topSpeed": 160,
-    "activeDriftTimeSec": 40,
-    "highestOneDriftScore": 800,
+    "longestDriftTime": 40,
     "nitroUsage": 2,
     "crashes": 0,
     "createdAt": {
@@ -36,7 +39,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281a5"
@@ -58,8 +65,7 @@
     "coins": 110,
     "driftScore": 12500,
     "topSpeed": 162,
-    "activeDriftTimeSec": 41,
-    "highestOneDriftScore": 840,
+    "longestDriftTime": 41,
     "nitroUsage": 3,
     "crashes": 1,
     "createdAt": {
@@ -71,7 +77,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281a7"
@@ -93,8 +103,7 @@
     "coins": 120,
     "driftScore": 13000,
     "topSpeed": 164,
-    "activeDriftTimeSec": 42,
-    "highestOneDriftScore": 880,
+    "longestDriftTime": 42,
     "nitroUsage": 4,
     "crashes": 2,
     "createdAt": {
@@ -106,7 +115,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281a9"
@@ -128,8 +141,7 @@
     "coins": 130,
     "driftScore": 13500,
     "topSpeed": 166,
-    "activeDriftTimeSec": 43,
-    "highestOneDriftScore": 920,
+    "longestDriftTime": 43,
     "nitroUsage": 5,
     "crashes": 0,
     "createdAt": {
@@ -141,7 +153,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281ab"
@@ -163,8 +179,7 @@
     "coins": 140,
     "driftScore": 14000,
     "topSpeed": 168,
-    "activeDriftTimeSec": 44,
-    "highestOneDriftScore": 960,
+    "longestDriftTime": 44,
     "nitroUsage": 6,
     "crashes": 1,
     "createdAt": {
@@ -176,7 +191,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281ad"
@@ -198,8 +217,7 @@
     "coins": 150,
     "driftScore": 14500,
     "topSpeed": 170,
-    "activeDriftTimeSec": 45,
-    "highestOneDriftScore": 1000,
+    "longestDriftTime": 45,
     "nitroUsage": 2,
     "crashes": 2,
     "createdAt": {
@@ -211,7 +229,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281af"
@@ -233,8 +255,7 @@
     "coins": 160,
     "driftScore": 15000,
     "topSpeed": 172,
-    "activeDriftTimeSec": 46,
-    "highestOneDriftScore": 1040,
+    "longestDriftTime": 46,
     "nitroUsage": 3,
     "crashes": 0,
     "createdAt": {
@@ -246,7 +267,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b1"
@@ -268,8 +293,7 @@
     "coins": 170,
     "driftScore": 15500,
     "topSpeed": 174,
-    "activeDriftTimeSec": 47,
-    "highestOneDriftScore": 1080,
+    "longestDriftTime": 47,
     "nitroUsage": 4,
     "crashes": 1,
     "createdAt": {
@@ -281,7 +305,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b3"
@@ -303,8 +331,7 @@
     "coins": 180,
     "driftScore": 16000,
     "topSpeed": 176,
-    "activeDriftTimeSec": 48,
-    "highestOneDriftScore": 1120,
+    "longestDriftTime": 48,
     "nitroUsage": 5,
     "crashes": 2,
     "createdAt": {
@@ -316,7 +343,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b5"
@@ -338,8 +369,7 @@
     "coins": 190,
     "driftScore": 16500,
     "topSpeed": 178,
-    "activeDriftTimeSec": 49,
-    "highestOneDriftScore": 1160,
+    "longestDriftTime": 49,
     "nitroUsage": 6,
     "crashes": 0,
     "createdAt": {
@@ -351,7 +381,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b7"
@@ -373,8 +407,7 @@
     "coins": 200,
     "driftScore": 17000,
     "topSpeed": 180,
-    "activeDriftTimeSec": 50,
-    "highestOneDriftScore": 1200,
+    "longestDriftTime": 40,
     "nitroUsage": 2,
     "crashes": 1,
     "createdAt": {
@@ -386,7 +419,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281b9"
@@ -408,8 +445,7 @@
     "coins": 210,
     "driftScore": 17500,
     "topSpeed": 182,
-    "activeDriftTimeSec": 51,
-    "highestOneDriftScore": 1240,
+    "longestDriftTime": 41,
     "nitroUsage": 3,
     "crashes": 2,
     "createdAt": {
@@ -421,7 +457,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281bb"
@@ -443,8 +483,7 @@
     "coins": 220,
     "driftScore": 18000,
     "topSpeed": 184,
-    "activeDriftTimeSec": 52,
-    "highestOneDriftScore": 1280,
+    "longestDriftTime": 42,
     "nitroUsage": 4,
     "crashes": 0,
     "createdAt": {
@@ -456,7 +495,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281bd"
@@ -478,8 +521,7 @@
     "coins": 230,
     "driftScore": 18500,
     "topSpeed": 186,
-    "activeDriftTimeSec": 53,
-    "highestOneDriftScore": 1320,
+    "longestDriftTime": 43,
     "nitroUsage": 5,
     "crashes": 1,
     "createdAt": {
@@ -491,7 +533,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281bf"
@@ -513,8 +559,7 @@
     "coins": 240,
     "driftScore": 19000,
     "topSpeed": 188,
-    "activeDriftTimeSec": 54,
-    "highestOneDriftScore": 1360,
+    "longestDriftTime": 44,
     "nitroUsage": 6,
     "crashes": 2,
     "createdAt": {
@@ -526,7 +571,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c1"
@@ -548,8 +597,7 @@
     "coins": 250,
     "driftScore": 19500,
     "topSpeed": 190,
-    "activeDriftTimeSec": 55,
-    "highestOneDriftScore": 1400,
+    "longestDriftTime": 45,
     "nitroUsage": 2,
     "crashes": 0,
     "createdAt": {
@@ -561,7 +609,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c3"
@@ -583,8 +635,7 @@
     "coins": 260,
     "driftScore": 20000,
     "topSpeed": 192,
-    "activeDriftTimeSec": 56,
-    "highestOneDriftScore": 1440,
+    "longestDriftTime": 46,
     "nitroUsage": 3,
     "crashes": 1,
     "createdAt": {
@@ -596,7 +647,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c5"
@@ -618,8 +673,7 @@
     "coins": 270,
     "driftScore": 20500,
     "topSpeed": 194,
-    "activeDriftTimeSec": 57,
-    "highestOneDriftScore": 1480,
+    "longestDriftTime": 47,
     "nitroUsage": 4,
     "crashes": 2,
     "createdAt": {
@@ -631,7 +685,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c7"
@@ -653,8 +711,7 @@
     "coins": 280,
     "driftScore": 21000,
     "topSpeed": 196,
-    "activeDriftTimeSec": 58,
-    "highestOneDriftScore": 1520,
+    "longestDriftTime": 48,
     "nitroUsage": 5,
     "crashes": 0,
     "createdAt": {
@@ -666,7 +723,11 @@
   },
   {
     "userId": {
+<<<<<<< HEAD
       "$oid": "6a702fe686f8e674916a64bf"
+=======
+      "$oid": "6a7dcab1387d638fc8b8925a"
+>>>>>>> main
     },
     "matchId": {
       "$oid": "6a7b25e1f0f7f8a1b90281c9"
@@ -688,8 +749,7 @@
     "coins": 290,
     "driftScore": 21500,
     "topSpeed": 198,
-    "activeDriftTimeSec": 59,
-    "highestOneDriftScore": 1560,
+    "longestDriftTime": 49,
     "nitroUsage": 6,
     "crashes": 1,
     "createdAt": {

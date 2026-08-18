@@ -86,12 +86,7 @@ export class CreateMatchPlayerDataDto {
   @IsOptional()
   @IsNumber()
   @Min(0)
-  active_drift_time_sec?: number;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  highest_one_drift_score?: number;
+  longest_drift_time?: number;
 
   @IsNotEmpty()
   @IsNumber()

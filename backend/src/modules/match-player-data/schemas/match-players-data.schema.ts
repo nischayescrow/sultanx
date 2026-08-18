@@ -19,7 +19,7 @@ export enum FindByUserGameMode {
   FREE_TO_PLAY = 2,
 }
 
-export const UserStateGameModes = ['DriftDual', 'Eliminate'] as const;
+export const UserStateGameModes = ['Eliminate', 'DriftDual'] as const;
 
 export enum UserStateGameMode {
   ELIMINATE = 0,
@@ -142,13 +142,8 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   topSpeed: number;
 
-  /** Active drift time in seconds (excludes idle) — required for mission SR1. */
-  @Prop({ type: Number, required: false, default: 0 })
-  activeDriftTimeSec: number;
-
-  /** Peak unbroken one-drift chain score — required for mission SR3. */
-  @Prop({ type: Number, required: false, default: 0 })
-  highestOneDriftScore: number;
+  @Prop({ type: Number, required: true, default: 0 })
+  longestDriftTime: number;
 
   @Prop({ type: Number, required: true, default: 0 })
   nitroUsage: number;

@@ -59,6 +59,8 @@ describe('SocketService', () => {
 
   const mockUserService = {
     updateById: jest.fn(),
+    findByIdFullDoc: jest.fn(),
+    getPlayerIdByUserId: jest.fn(),
   };
 
   const mockFriendReqService = {
@@ -87,6 +89,10 @@ describe('SocketService', () => {
     mockRedisService.listDuePresenceDeadlines.mockResolvedValue([]);
     mockRedisService.incr.mockResolvedValue(1);
     mockUserService.updateById.mockResolvedValue({});
+    mockUserService.findByIdFullDoc.mockResolvedValue({ playerId: '1000000001' });
+    mockUserService.getPlayerIdByUserId.mockImplementation((userId: string) =>
+      Promise.resolve(userId === 'u1' ? '1000000001' : '1000000002'),
+    );
     mockFriendReqService.getAllFriendIds.mockResolvedValue([]);
     mockFriendReqService.getFriendPresenceProfiles.mockResolvedValue([]);
     mockFriendReqService.groupUserIdsByLanguage.mockResolvedValue(new Map());
@@ -313,7 +319,7 @@ describe('SocketService', () => {
         {
           version: 7,
           online: false,
-          friend: { id: 'u1' },
+          friend: { id: '1000000001' },
         },
       );
       expect(mockGateway.server.in).toHaveBeenCalledWith('socket-1');
@@ -344,7 +350,7 @@ describe('SocketService', () => {
         {
           version: 8,
           online: false,
-          friend: { id: 'u1' },
+          friend: { id: '1000000001' },
         },
       );
     });
@@ -483,7 +489,7 @@ describe('SocketService', () => {
         {
           version: 11,
           online: false,
-          friend: { id: 'u2' },
+          friend: { id: '1000000002' },
           totalFriends: 1,
         },
       );
@@ -492,7 +498,7 @@ describe('SocketService', () => {
         {
           version: 11,
           online: false,
-          friend: { id: 'u1' },
+          friend: { id: '1000000001' },
           totalFriends: 0,
         },
       );
@@ -513,7 +519,7 @@ describe('SocketService', () => {
         {
           version: 12,
           online: false,
-          friend: { id: 'u2' },
+          friend: { id: '1000000002' },
           totalFriends: 1,
         },
       );
@@ -531,7 +537,6 @@ describe('SocketService', () => {
         equipped_avatarFrame: 3,
         equipped_nameFrame: 1,
         equipped_title: { 1: 'Ace' },
-        equipped_badges: {},
         rank_text: 'Salik',
         rank_id: 1,
         level: 12,
@@ -587,7 +592,6 @@ describe('SocketService', () => {
             equipped_title: {
               2: language === Language.ARABIC ? 'بطل' : 'Champion',
             },
-            equipped_badges: {},
             rank_text: language === Language.ARABIC ? 'سالك' : 'Salik',
             rank_id: 1,
             level: 5,

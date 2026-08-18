@@ -7,13 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
-import {
-  User,
-  UserAccStatus,
-  UserDocument,
-  UserLiveStatus,
-  UserRole,
-} from './schemas/user.schema';
+import { User, UserDocument, UserRole } from './schemas/user.schema';
 import {
   FindByIdFullUserType,
   FriendProfileField,
@@ -21,7 +15,7 @@ import {
   UserWithEqpInvDocType,
 } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
-import { isObjectIdOrHexString } from 'mongoose';
+import { isObjectIdOrHexString, isValidObjectId, Types } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import {
@@ -32,6 +26,7 @@ import { FriendReqService } from '../friend-req/friend-req.service';
 import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { LevelProgressService } from '../level-progress/level-progress.service';
+import { LevelProgressPopUp } from '../level-progress/types/level-progress.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -53,6 +48,7 @@ import { AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
 import { SocketService } from '../socket/socket.service';
 import { AuthService } from '../auth/auth.service';
+import { randomInt } from 'node:crypto';
 
 @Injectable()
 export class UserService {
@@ -211,9 +207,9 @@ export class UserService {
     all: boolean = false,
     lang?: Language,
     projection?: MongoProjection,
-  ): Promise<{ data: Partial<UserDocType> } | null> {
+  ): Promise<{ data: UserDocType } | null> {
     try {
-      let data: Partial<UserDocType> = {};
+      let data: UserDocType | null = null;
 
       const userLang =
         lang !== undefined
@@ -227,7 +223,7 @@ export class UserService {
         );
 
         if (getDataFromRedis) {
-          const cached: Partial<UserDocType> = JSON.parse(getDataFromRedis);
+          const cached: UserDocType = JSON.parse(getDataFromRedis);
 
           return { data: cached };
         }
@@ -253,7 +249,7 @@ export class UserService {
         (findUser.levelTarget - currLevel.requiredXp);
 
       data = {
-        id: String(findUser._id),
+        id: findUser.playerId,
         first_name: findUser.firstName,
         last_name: findUser.lastName,
         picture: findUser.picture,
@@ -272,7 +268,7 @@ export class UserService {
         live_status: findUser.liveStatus,
       };
 
-      data = removeUndefined(data);
+      data = removeUndefined(data) as UserDocType;
 
       if (!projection) {
         //Store data in redis for 4 hr
@@ -289,6 +285,28 @@ export class UserService {
     }
   }
 
+  async findUserByPlayerId(
+    playerId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    try {
+      return this.userRepo.findUserByPlayerId(playerId, projection);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async getPlayerIdByUserId(userId: string): Promise<string | null> {
+    try {
+      const user = await this.userRepo.findById(userId, true, { playerId: 1 });
+      return user?.playerId ?? null;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async getUserWithEqpInventory(
     userId: string,
     lang: Language = Language.ENGLISH,
@@ -296,10 +314,6 @@ export class UserService {
     try {
       const NoTitleRes = {
         20: this.localService.translateByI18('common.NO_TITLE', lang),
-      };
-
-      const NoBadgeRes = {
-        20: this.localService.translateByI18('common.NO_BADGE', lang),
       };
 
       let findUser: FindByIdFullUserType;
@@ -322,12 +336,6 @@ export class UserService {
               assetId: userInventory.eqpTitle,
             }
           : null,
-        ...([1, 2, 3] as const).map((slot) => {
-          const badgeId = userInventory?.eqpBadges?.[slot];
-          return badgeId != null
-            ? { assetType: AssetType.BADGE, assetId: badgeId }
-            : null;
-        }),
       ].filter((ref): ref is { assetType: AssetType; assetId: number } =>
         Boolean(ref),
       );
@@ -340,18 +348,8 @@ export class UserService {
       const assetName = (assetType: AssetType, assetId: number) =>
         catalog.get(assetRefKey(assetType, assetId))?.assetName ?? '';
 
-      const badgeRes = (slot: 1 | 2 | 3) => {
-        const badgeId = userInventory?.eqpBadges?.[slot];
-
-        return badgeId != null
-          ? {
-              [badgeId]: assetName(AssetType.BADGE, badgeId),
-            }
-          : NoBadgeRes;
-      };
-
       return {
-        id: String(findUser._id),
+        id: findUser.playerId,
         first_name: findUser.firstName,
         last_name: findUser.lastName,
         equipped_avatarFrame: userInventory?.eqpAvatarFrame ?? 0,
@@ -365,11 +363,6 @@ export class UserService {
                 ),
               }
             : NoTitleRes,
-        equipped_badges: {
-          1: badgeRes(1),
-          2: badgeRes(2),
-          3: badgeRes(3),
-        },
         rank_text: findUser.rankText,
         rank_id: findUser.rank,
         level: findUser.level,
@@ -410,9 +403,6 @@ export class UserService {
     const noTitle = {
       20: this.localService.translateByI18('common.NO_TITLE', lang),
     };
-    const noBadge = {
-      20: this.localService.translateByI18('common.NO_BADGE', lang),
-    };
 
     return userIds.flatMap((userId) => {
       const user = userById.get(userId);
@@ -420,11 +410,10 @@ export class UserService {
 
       const inventory = inventories.get(userId);
       const equippedTitle = inventory?.eqpTitle;
-      const equippedBadges = inventory?.eqpBadges;
 
       return [
         {
-          id: userId,
+          id: user.playerId,
           first_name: user.firstName,
           last_name: user.lastName,
           equipped_avatarFrame: inventory?.eqpAvatarFrame ?? 0,
@@ -432,26 +421,6 @@ export class UserService {
           equipped_title: equippedTitle
             ? { [equippedTitle.assetId]: equippedTitle.assetName as string }
             : noTitle,
-          equipped_badges: {
-            1: equippedBadges?.[1]
-              ? {
-                  [equippedBadges[1].assetId]: equippedBadges[1]
-                    .assetName as string,
-                }
-              : noBadge,
-            2: equippedBadges?.[2]
-              ? {
-                  [equippedBadges[2].assetId]: equippedBadges[2]
-                    .assetName as string,
-                }
-              : noBadge,
-            3: equippedBadges?.[3]
-              ? {
-                  [equippedBadges[3].assetId]: equippedBadges[3]
-                    .assetName as string,
-                }
-              : noBadge,
-          },
           rank_text: rankById.get(user.rank)?.displayName ?? '',
           rank_id: user.rank,
           level: user.level,
@@ -490,9 +459,6 @@ export class UserService {
         this.gameSettingService.getUserLang(user_id),
         this.userRepo.search(user_id, text, limit, page, {
           _id: 1,
-          firstName: 1,
-          avatarId: 1,
-          picture: 1,
         }),
       ]);
 
@@ -529,9 +495,47 @@ export class UserService {
     }
   }
 
+  async existsByPlayerId(playerId: string): Promise<{
+    _id: Types.ObjectId;
+  } | null> {
+    try {
+      return this.userRepo.existsByPlayerId(playerId);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
-      const created = await this.userRepo.create(createUserDto);
+      let created: UserDocument | null = null;
+
+      for (let attempt = 0; attempt < 10; attempt++) {
+        const playerId = randomInt(0, 10_000_000_000)
+          .toString()
+          .padStart(10, '0');
+
+        try {
+          created = await this.userRepo.create({
+            ...createUserDto,
+            playerId,
+          });
+
+          break;
+        } catch (error: any) {
+          if (error?.code === 11000 && error?.keyPattern?.playerId) {
+            continue;
+          }
+
+          throw error;
+        }
+      }
+
+      if (created === null) {
+        throw new Error('Unable to generate unique player ID');
+      }
+
+      // const created = await this.userRepo.create(createUserDto);
 
       await Promise.all([
         // create user default Game settings
@@ -562,6 +566,7 @@ export class UserService {
   async updateById(
     id: string,
     updateUserDto: UpdateUserDto,
+    levelPopUpOut?: { data?: Partial<LevelProgressPopUp> },
   ): Promise<UserDocument> {
     try {
       let updated = await this.userRepo.update(id, updateUserDto);
@@ -582,12 +587,15 @@ export class UserService {
 
       // Update user level
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
-        const updatedDoc =
+        const levelResult =
           await this.levelProgressService.updatePlayerLevel(id);
 
-        if (updatedDoc) {
-          await this.writeThroughCanonicalUser(id, updatedDoc);
-          return updatedDoc;
+        if (levelResult?.user) {
+          if (levelPopUpOut && levelResult.levelPopUp) {
+            levelPopUpOut.data = levelResult.levelPopUp;
+          }
+          await this.writeThroughCanonicalUser(id, levelResult.user);
+          return levelResult.user;
         }
       }
 
@@ -600,15 +608,15 @@ export class UserService {
 
   async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
     try {
-      const [userLang, updated] = await Promise.all([
+      const [userLang, updated, providers] = await Promise.all([
         this.gameSettingService.getUserLang(id),
         this.updateById(id, updateUserDto),
+        this.authService.getUserProviderTypes(id),
       ]);
 
-      const [currLevel, playerRankData, providers] = await Promise.all([
+      const [currLevel, playerRankData] = await Promise.all([
         this.playerLevelService.getPlayerLevelInfo(updated.level),
         this.playerRankService.findByRank(updated.rank, userLang),
-        this.authService.getUserProviderTypes(id),
       ]);
 
       const xpFillImage_Percentage =
@@ -616,7 +624,7 @@ export class UserService {
         (updated.levelTarget - currLevel.requiredXp);
 
       let data: UserDocType = {
-        id: String(updated._id),
+        id: updated.playerId,
         first_name: updated.firstName,
         last_name: updated.lastName,
         picture: updated.picture,
@@ -700,7 +708,7 @@ export class UserService {
         userId: String(id),
         requestedAt: new Date(Date.now()),
         // deleteAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-        deleteAt: new Date(Date.now() + 2 * 60 * 1000),
+        deleteAt: new Date(Date.now() + 30 * 1000),
       });
 
       return {

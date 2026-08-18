@@ -1,6 +1,5 @@
 import {
   CreatePlayerInventoryDto,
-  EquippedBadgesDto,
   EquippedPlayerEmotesDto,
   PlayerAssetDto,
 } from './create-player-inventory.dto';
@@ -61,7 +60,6 @@ describe('CreatePlayerInventoryDto', () => {
       userId: '507f1f77bcf86cd799439011',
       eqpCharacter: 1,
       ownCharacters: [{ assetId: 1, isNew: false }],
-      eqpBadges: { 1: 2, 2: null },
       ownPlayerEmotes: [{ assetId: 5, isNew: true }],
       eqpPlayerEmotes: { 1: 5 },
       ownHornSounds: [{ assetId: 2, isNew: true }],
@@ -109,10 +107,10 @@ describe('UpdatePlayerInvByUserDto', () => {
     expect(EQUIP_RES_KEYS).toEqual(
       expect.arrayContaining([
         ...patchEquipKeys,
-        'equipped_badges',
         'equipped_playerEmotes',
       ]),
     );
+    expect(EQUIP_RES_KEYS).not.toContain('equipped_badges');
   });
 
   it.each(patchEquipKeys)('accepts %s as an assetId', async (key) => {
@@ -150,7 +148,14 @@ describe('UpdatePlayerInvByUserDto', () => {
         car_configs: [
           {
             carAssetId: 1,
-            eqpDecals: [1001, 1002],
+            eqpDecals: [
+              {
+                decalAssetId: 1001,
+                location: 3,
+                radius: 0.5,
+                angle: 15,
+              },
+            ],
             eqpRims: 1101,
             eqpCarSkins: 1201,
             eqpExhaustFx: 1301,
@@ -167,9 +172,19 @@ describe('UpdatePlayerInvByUserDto', () => {
 
     it('accepts multiple car config items', async () => {
       const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        car_configs: [{ carAssetId: 1, eqpRims: 2 }, { eqpCarSkins: 9 }],
+        car_configs: [
+          { carAssetId: 1, eqpCarSkins: 9, eqpRims: 2 },
+          { eqpCarSkins: 9 },
+        ],
       });
       expect(errors).toHaveLength(0);
+    });
+
+    it('rejects a car_configs item without eqpCarSkins', async () => {
+      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+        car_configs: [{ eqpRims: 2 }],
+      });
+      expect(hasErrorOn(errors, 'car_configs')).toBe(true);
     });
 
     it('rejects a non-array car_configs value', async () => {
@@ -181,7 +196,7 @@ describe('UpdatePlayerInvByUserDto', () => {
 
     it('rejects a non-numeric loadout field', async () => {
       const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        car_configs: [{ eqpRims: 'chrome' }],
+        car_configs: [{ eqpCarSkins: 9, eqpRims: 'chrome' }],
       });
       expect(hasErrorOn(errors, 'car_configs')).toBe(true);
     });
@@ -191,34 +206,6 @@ describe('UpdatePlayerInvByUserDto', () => {
         car_configs: [{ eqpCar: 1, eqpRims: 2 }],
       });
       expect(hasErrorOn(errors, 'car_configs')).toBe(true);
-    });
-  });
-
-  describe('badge slots', () => {
-    it.each([1, 2, 3])('accepts slot %s', async (slot) => {
-      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        equipped_badges: { [slot]: 7 },
-      });
-      expect(errors).toHaveLength(0);
-    });
-
-    it('accepts null to clear a slot', async () => {
-      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        equipped_badges: { 1: null },
-      });
-      expect(errors).toHaveLength(0);
-    });
-
-    it('rejects slot 4', async () => {
-      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
-        equipped_badges: { 4: 7 },
-      });
-      expect(hasErrorOn(errors, 'equipped_badges')).toBe(true);
-    });
-
-    it('rejects a non-numeric slot value', async () => {
-      const errors = await validateDto(EquippedBadgesDto, { 1: 'seven' });
-      expect(hasErrorOn(errors, '1')).toBe(true);
     });
   });
 
@@ -235,6 +222,18 @@ describe('UpdatePlayerInvByUserDto', () => {
         equipped_playerEmotes: { 6: 2 },
       });
       expect(hasErrorOn(errors, 'equipped_playerEmotes')).toBe(true);
+    });
+
+    it('accepts null to clear a slot', async () => {
+      const errors = await validateStrict(UpdatePlayerInvByUserDto, {
+        equipped_playerEmotes: { 1: null },
+      });
+      expect(errors).toHaveLength(0);
+    });
+
+    it('rejects a non-numeric slot value', async () => {
+      const errors = await validateDto(EquippedPlayerEmotesDto, { 1: 'seven' });
+      expect(hasErrorOn(errors, '1')).toBe(true);
     });
 
     it('accepts all five slots at once', async () => {

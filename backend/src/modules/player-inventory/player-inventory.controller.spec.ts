@@ -10,6 +10,7 @@ describe('PlayerInventoryController', () => {
 
   const service = {
     findByUserId: jest.fn().mockResolvedValue({ data: {} }),
+    findOtherPlayerProfile: jest.fn().mockResolvedValue({ data: {} }),
     updateByUserId: jest
       .fn()
       .mockResolvedValue({ message: 'Inventory updated successfully' }),
@@ -41,6 +42,14 @@ describe('PlayerInventoryController', () => {
     expect(service.findByUserId).toHaveBeenCalledWith(USER_ID);
   });
 
+  it('reads another player profile by playerId', async () => {
+    await controller.findOtherPlayerProfile(req, '1000000001');
+    expect(service.findOtherPlayerProfile).toHaveBeenCalledWith(
+      USER_ID,
+      '1000000001',
+    );
+  });
+
   it('forwards the equip payload for the authenticated user', async () => {
     const dto = { equipped_character: 4 };
 
@@ -51,7 +60,7 @@ describe('PlayerInventoryController', () => {
   });
 
   it('forwards car_configs on user update', async () => {
-    const dto = { car_configs: [{ carAssetId: 1, eqpRims: 3 }] };
+    const dto = { car_configs: [{ eqpCarSkins: 21, eqpRims: 3 }] };
 
     await controller.updateByUserId(req, dto);
 

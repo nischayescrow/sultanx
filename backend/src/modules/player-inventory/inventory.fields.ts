@@ -4,7 +4,9 @@ import { PlayerInventory } from './schema/player-inventory.schema';
 
 export type OwnFieldName = Extract<keyof PlayerInventory, `own${string}`>;
 export type EqpFieldName = Extract<keyof PlayerInventory, `eqp${string}`>;
-export type CarSlotName = Extract<keyof CarConfig, `eqp${string}`>;
+export type CarSlotName =
+  | Extract<keyof CarConfig, `eqp${string}`>
+  | 'eqpCarSkins';
 
 export interface InventoryField {
   /** Catalog type granted into this category. */
@@ -17,11 +19,11 @@ export interface InventoryField {
   car?: CarSlotName;
   /** Slot numbers, when `eqp` holds a slot container instead of one asset. */
   slots?: readonly number[];
-  /** The car slot holds a list of assetIds rather than one. */
+  /** The car slot holds a list (equipped decal placements) rather than one id. */
   multi?: boolean;
   /** Only equippable on the car declared by catalog metaData.parentAssetId. */
   carBound?: boolean;
-  /** New inventories auto-equip owned defaults here (skipped for badges/titles). */
+  /** New inventories auto-equip owned defaults here. */
   defaultEquip?: boolean;
   /** Response key for the owned list. */
   resOwn: string;
@@ -29,7 +31,6 @@ export interface InventoryField {
   resEqp?: string;
 }
 
-export const BADGE_SLOTS = [1, 2, 3] as const;
 export const EMOTE_SLOTS = [1, 2, 3, 4, 5] as const;
 
 export const INVENTORY_FIELDS: readonly InventoryField[] = [
@@ -72,14 +73,6 @@ export const INVENTORY_FIELDS: readonly InventoryField[] = [
     defaultEquip: true,
     resOwn: 'owned_titles',
     resEqp: 'equipped_title',
-  },
-  {
-    type: AssetType.BADGE,
-    own: 'ownBadges',
-    eqp: 'eqpBadges',
-    slots: BADGE_SLOTS,
-    resOwn: 'owned_badges',
-    resEqp: 'equipped_badges',
   },
   {
     type: AssetType.EMOTE,
@@ -216,3 +209,28 @@ export const EQUIP_DOC_KEYS = [...FIELD_BY_EQP.keys()];
 export const EQUIP_RES_KEYS = [...FIELD_BY_EQP_RES_KEY.keys()];
 export const OWN_RES_KEYS = [...FIELD_BY_OWN_RES_KEY.keys()];
 export const CAR_SLOT_NAMES = [...FIELD_BY_CAR_SLOT.keys()];
+
+/**
+ * Asset ids referenced by a car-config loadout value.
+ * Multi slots (decals) store placement objects; other slots store one id.
+ */
+export function carSlotAssetIds(
+  field: InventoryField,
+  requested: unknown,
+): number[] {
+  if (field.multi) {
+    if (!Array.isArray(requested)) return [];
+
+    return requested
+      .map((item) =>
+        item !== null &&
+        typeof item === 'object' &&
+        typeof (item as { decalAssetId?: unknown }).decalAssetId === 'number'
+          ? (item as { decalAssetId: number }).decalAssetId
+          : null,
+      )
+      .filter((assetId): assetId is number => assetId !== null && assetId > 0);
+  }
+
+  return typeof requested === 'number' && requested > 0 ? [requested] : [];
+}

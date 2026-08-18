@@ -22,6 +22,7 @@ import {
   UpdateFriendReqDto,
 } from './dto/create-friend-req.dto';
 import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
+import { isValidObjectId } from 'mongoose';
 
 @Controller('friend-req')
 export class FriendReqController {
@@ -29,37 +30,6 @@ export class FriendReqController {
     private readonly friendReqService: FriendReqService,
     private readonly userService: UserService,
   ) {}
-
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  async findById(@Param('id', ParseMongoIdPipe) id: string) {
-    const findReq = await this.friendReqService.findById(id);
-
-    if (!findReq) throw new NotFoundException('Request do not found!');
-
-    return findReq;
-  }
-
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  create(@Body() createFriendReqDto: CreateFriendReqDto) {
-    return this.friendReqService.create(createFriendReqDto);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateById(
-    @Param('id', ParseMongoIdPipe) id: string,
-    @Body() updateFriendReqDto: UpdateFriendReqDto,
-  ) {
-    return this.friendReqService.update(id, updateFriendReqDto);
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  deleteById(@Param('id', ParseMongoIdPipe) id: string) {
-    return this.friendReqService.deleteById(id);
-  }
 
   // Friends
   @Get('friends/status')
@@ -94,16 +64,20 @@ export class FriendReqController {
   }
 
   // Unfriend request
-  @Get('friend/remove/:friend_id')
+  @Get('friend/remove/:friend_playerId')
   @HttpCode(HttpStatus.OK)
   async removeFriend(
     @Req() req: FastifyRequest,
-    @Param('friend_id', ParseMongoIdPipe) friend_id: string,
+    @Param('friend_playerId') friend_playerId: string,
   ) {
     if (!req.user || !req.user) {
       throw new UnauthorizedException();
     }
 
-    return await this.friendReqService.removeFriend(req.user, friend_id);
+    if (!friend_playerId) {
+      throw new BadRequestException('Invalid friend player ID!');
+    }
+
+    return await this.friendReqService.removeFriend(req.user, friend_playerId);
   }
 }

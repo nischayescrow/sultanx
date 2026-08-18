@@ -24,6 +24,13 @@ describe('Auth DTOs (unit)', () => {
       expect(errors).toHaveLength(0);
     });
 
+    it('accepts production guest payload { auth_id: testClient1 }', async () => {
+      const errors = await validateDto(GuestLoginDto, {
+        auth_id: 'testClient1',
+      });
+      expect(errors).toHaveLength(0);
+    });
+
     it('rejects missing auth_id', async () => {
       const errors = await validateDto(GuestLoginDto, {});
       expect(hasErrorOn(errors, 'auth_id')).toBe(true);
