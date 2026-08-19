@@ -247,23 +247,23 @@ export class ScoreCalculatorService {
     let first_match_of_day_xp = 0;
     let play_time_xp = 0;
 
-    if (!isEarlyExit) {
-      if (config.enableMatchResult) {
-        match_result_xp =
-          raw.outcome !== undefined
-            ? roundXp(calcMatchResultExp(raw.outcome, config))
-            : 0;
-      }
-      if (config.enableWinStreak) {
-        win_streak_xp = roundXp(calcWinStreakExp(winStreak, config));
-      }
-      if (config.enableFirstMatchOfDay && raw.isFirstMatchOfDay) {
-        first_match_of_day_xp = roundXp(config.firstMatchOfDayExp);
-      }
-      if (config.enablePlayTime) {
-        play_time_xp = roundXp(calcPlayTimeExp(playTimeSec, config));
-      }
+    // if (!isEarlyExit) {
+    if (config.enableMatchResult) {
+      match_result_xp =
+        raw.outcome !== undefined
+          ? roundXp(calcMatchResultExp(raw.outcome, config))
+          : 0;
     }
+    if (config.enableWinStreak) {
+      win_streak_xp = roundXp(calcWinStreakExp(winStreak, config));
+    }
+    if (config.enableFirstMatchOfDay && raw.isFirstMatchOfDay) {
+      first_match_of_day_xp = roundXp(config.firstMatchOfDayExp);
+    }
+    if (config.enablePlayTime) {
+      play_time_xp = roundXp(calcPlayTimeExp(playTimeSec, config));
+    }
+    // }
 
     // enableChallengeExp reserved — never included in this phase
     let challenges_xp = 0,

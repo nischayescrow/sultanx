@@ -18,6 +18,8 @@ import { RedisModule } from '../redis/redis.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { AssetDataModule } from '../assetData/assetData.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
+import { LevelProgressModule } from '../level-progress/level-progress.module';
+import { QueueModule } from '../queue/queue.module';
 
 @Module({
   imports: [
@@ -32,6 +34,8 @@ import { GameDataTrxnModule } from '../game-data-transaction/game-data-transacti
     GameSettingModule,
     LocalizationModule,
     RedisModule,
+    forwardRef(() => LevelProgressModule),
+    QueueModule,
   ],
   controllers: [DailyRewardController],
   providers: [

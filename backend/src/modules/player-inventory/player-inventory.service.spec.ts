@@ -132,6 +132,7 @@ describe('PlayerInventoryService', () => {
     set: jest.Mock;
     del: jest.Mock;
     delPattern: jest.Mock;
+    delLangKeys: jest.Mock;
   };
   let gameData: { getAllDefaultAsset: jest.Mock };
   let assetData: {
@@ -170,6 +171,7 @@ describe('PlayerInventoryService', () => {
       set: jest.fn().mockResolvedValue('OK'),
       del: jest.fn().mockResolvedValue(1),
       delPattern: jest.fn().mockResolvedValue(undefined),
+      delLangKeys: jest.fn().mockResolvedValue(undefined),
     };
 
     gameData = { getAllDefaultAsset: jest.fn().mockResolvedValue([]) };
@@ -570,8 +572,8 @@ describe('PlayerInventoryService', () => {
     it('invalidates the garage payload after an equip', async () => {
       await service.updateByUserId(USER_ID, { equipped_character: 4 });
 
-      expect(redis.delPattern).toHaveBeenCalledWith(
-        `playerInventoryData:user:${USER_ID}:*`,
+      expect(redis.delLangKeys).toHaveBeenCalledWith(
+        `playerInventoryData:user:${USER_ID}`,
       );
     });
 
@@ -1177,8 +1179,8 @@ describe('PlayerInventoryService', () => {
 
       expect(repo.deleteByUserId).toHaveBeenCalledWith(USER_ID);
       expect(redis.del).toHaveBeenCalled();
-      expect(redis.delPattern).toHaveBeenCalledWith(
-        `playerInventoryData:user:${USER_ID}:*`,
+      expect(redis.delLangKeys).toHaveBeenCalledWith(
+        `playerInventoryData:user:${USER_ID}`,
       );
       expect(res).toEqual({ status: true });
     });

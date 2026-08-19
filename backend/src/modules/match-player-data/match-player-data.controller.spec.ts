@@ -19,14 +19,8 @@ describe('MatchPlayerDataController', () => {
   const service = {
     findByUserId: jest.fn().mockResolvedValue({ data: [] }),
     addPlayerMatchData: jest.fn().mockResolvedValue({
-      status: true,
-      already_settled: false,
-      match_player_data_id: '507f1f77bcf86cd799439013',
-    }),
-    generateScoreBoard: jest.fn().mockResolvedValue({
-      xp: 10,
-      coins: 5,
-      level: 1,
+      message: 'Match settled successfully',
+      scoreBoard: { total_xp: 10, level: 1 },
     }),
     getUserMatchStats: jest.fn().mockResolvedValue({
       totalMatches: 0,
@@ -97,28 +91,13 @@ describe('MatchPlayerDataController', () => {
     const res = await controller.savePlayerMatchData(dto, req);
 
     expect(service.addPlayerMatchData).toHaveBeenCalledWith(USER_ID, dto);
-    expect(res.status).toBe(true);
+    expect(res.message).toContain('settled');
   });
 
   it('PATCH /match-player-data/update rejects missing auth user', () => {
     expect(() =>
       controller.savePlayerMatchData({ match_id: MATCH_ID }, {} as FastifyRequest),
     ).toThrow(UnauthorizedException);
-  });
-
-  it('POST /match-player-data/generate-scoreboard forwards dto', async () => {
-    const dto = {
-      match_id: MATCH_ID,
-      drift_score: 100,
-      longest_drift_sec: 5,
-      peak_speed: 180,
-      win_streak: 0,
-      is_first_match_of_day: false,
-    };
-
-    await controller.generateScoreBoard(dto, req);
-
-    expect(service.generateScoreBoard).toHaveBeenCalledWith(USER_ID, dto);
   });
 
   it('GET /match-player-data/user-stats forwards query params', async () => {

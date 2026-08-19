@@ -56,6 +56,15 @@ export type ScoreCalcInput = {
   challengesResults?: ChallengeResultDto[];
 };
 
+/** Pre-match XP bar fields attached to scoreboard responses. */
+export type ScoreboardLevelSnapshot = {
+  level: number;
+  current_xp: number;
+  level_target: number;
+  currentBase_XP: number;
+  xpFillImage_Percentage: number;
+};
+
 export type ScoreBoardFlat = {
   drift_score: number;
   drift_score_xp: number;

@@ -364,9 +364,14 @@ describe('MatchHistory + MatchPlayerData modules (e2e)', () => {
         [200],
       );
 
-      expect(res.body?.status).toBe(true);
-      expect(res.body?.already_settled).toBe(false);
-      expect(res.body?.match_player_data_id).toBeDefined();
+      expect(res.body?.message).toContain('settled');
+      expect(res.body?.scoreBoard).toBeDefined();
+      expect(res.body.scoreBoard).toMatchObject({
+        drift_score: expect.any(Number),
+        total_xp: expect.any(Number),
+        level: expect.any(Number),
+        current_xp: expect.any(Number),
+      });
     });
 
     it('PATCH /match-player-data/update — idempotent second settle', async () => {
@@ -398,8 +403,7 @@ describe('MatchHistory + MatchPlayerData modules (e2e)', () => {
         [200],
       );
 
-      expect(res.body?.status).toBe(true);
-      expect(res.body?.already_settled).toBe(true);
+      expect(res.body?.message).toContain('already settled');
     });
 
     it('PATCH /match-player-data/update — settle without join stub', async () => {
@@ -540,54 +544,6 @@ describe('MatchHistory + MatchPlayerData modules (e2e)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body?.totalMatches).toBeDefined();
-    });
-
-    it('POST /match-player-data/generate-scoreboard — via match_id', async () => {
-      if (!matchId) {
-        skipCase(
-          'generate scoreboard (skipped — no match)',
-          'POST',
-          '/match-player-data/generate-scoreboard',
-        );
-        return;
-      }
-
-      const res = await timed(
-        'generate scoreboard',
-        'POST',
-        '/match-player-data/generate-scoreboard',
-        () =>
-          request(h.server)
-            .post('/match-player-data/generate-scoreboard')
-            .set(h.authHeader(primary.accessToken))
-            .send({
-              match_id: matchId,
-              drift_score: 250,
-              longest_drift_sec: 4,
-              peak_speed: 190,
-              win_streak: 0,
-              is_first_match_of_day: false,
-            }),
-        [200, 404],
-      );
-
-      expect(okStatus(res.status, [200, 404])).toBe(true);
-    });
-
-    it('POST /match-player-data/generate-scoreboard — invalid body', async () => {
-      const res = await timed(
-        'scoreboard invalid body',
-        'POST',
-        '/match-player-data/generate-scoreboard',
-        () =>
-          request(h.server)
-            .post('/match-player-data/generate-scoreboard')
-            .set(h.authHeader(primary.accessToken))
-            .send({ drift_score: -1 }),
-        [400],
-      );
-
-      expect(res.status).toBe(400);
     });
   });
 });

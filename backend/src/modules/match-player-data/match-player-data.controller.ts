@@ -8,9 +8,6 @@ import {
   Query,
   Req,
   UnauthorizedException,
-  BadRequestException,
-  ParseEnumPipe,
-  Post,
 } from '@nestjs/common';
 import { UpdateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
@@ -19,7 +16,6 @@ import {
   FindByUserIdDto,
   FindByUserIdStatsDto,
 } from './dto/matchData-other.dto';
-import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
 
 @Controller('match-player-data')
 export class MatchPlayerDataController {
@@ -53,23 +49,10 @@ export class MatchPlayerDataController {
       throw new UnauthorizedException();
     }
 
-    return this.matchPlayerDataService.addPlayerMatchData(
+    return this.matchPlayerDataService.savePlayerMatchData(
       req.user,
       updateMatchPlayerDataDto,
     );
-  }
-
-  @Post('generate-scoreboard')
-  @HttpCode(HttpStatus.OK)
-  generateScoreBoard(
-    @Body() dto: GenerateScoreBoardDto,
-    @Req() req: FastifyRequest,
-  ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-
-    return this.matchPlayerDataService.generateScoreBoard(req.user, dto);
   }
 
   @Get('user-stats')

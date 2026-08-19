@@ -17,10 +17,41 @@ import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { ScoreConfigService } from '../score-config/score-config.service';
 import { ScoreCalculatorService } from '../score-config/score-calculator.service';
+import { MatchOutcome } from '../score-config/types/score-config.types';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const MATCH_ID = '507f1f77bcf86cd799439012';
 const PLAYER_ROW_ID = '507f1f77bcf86cd799439013';
+const GAME_MODE_ID = '507f1f77bcf86cd799439014';
+
+const PRE_MATCH_LEVEL = {
+  level: 3,
+  current_xp: 450,
+  level_target: 600,
+  currentBase_XP: 300,
+  xpFillImage_Percentage: 0.5,
+};
+
+const SCORED = {
+  drift_score: 100,
+  drift_score_xp: 10,
+  longest_drift_sec: 5,
+  longest_drift_xp: 2,
+  peak_speed: 180,
+  peak_speed_xp: 4,
+  play_time_sec: 120,
+  play_time_xp: 1,
+  match_result: MatchOutcome.WIN,
+  match_result_xp: 30,
+  win_streak: 0,
+  win_streak_xp: 0,
+  first_match_of_day: true,
+  first_match_of_day_xp: 15,
+  total_challenges: 0,
+  challenges_xp: 0,
+  total_xp: 62,
+  coins: 6,
+};
 
 describe('MatchPlayerDataService settlement flow (unit)', () => {
   let service: MatchPlayerDataService;
@@ -30,20 +61,19 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     findLatestByUserAndMatch: jest.fn(),
     claimSettle: jest.fn(),
     findByMatchId: jest.fn().mockResolvedValue([]),
+    getWinStreakForGameMode: jest.fn().mockResolvedValue(0),
+    isFirstMatchOfDayForGameMode: jest.fn().mockResolvedValue(true),
   };
 
   const matchHistoryService = {
     findById: jest.fn().mockResolvedValue({
       _id: MATCH_ID,
-      gameMode: '507f1f77bcf86cd799439014',
+      gameMode: GAME_MODE_ID,
     }),
   };
 
   const userService = {
-    findLeanById: jest.fn().mockResolvedValue({
-      _id: USER_ID,
-      liveStatus: 0,
-    }),
+    getScoreboardLevelSnapshot: jest.fn().mockResolvedValue(PRE_MATCH_LEVEL),
     applyMatchWalletInc: jest.fn().mockResolvedValue(undefined),
     setLiveStatus: jest.fn().mockResolvedValue(undefined),
   };
@@ -54,6 +84,14 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
 
   const leaderboardService = {
     updateUserLeaderBoards: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const scoreConfigService = {
+    getActive: jest.fn().mockResolvedValue({ gameMode: GAME_MODE_ID }),
+  };
+
+  const scoreCalculatorService = {
+    calculateMatchScore: jest.fn().mockResolvedValue(SCORED),
   };
 
   const redisService = {
@@ -89,8 +127,8 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         { provide: GameSettingService, useValue: {} },
         { provide: LocalizationService, useValue: {} },
         { provide: RedisService, useValue: redisService },
-        { provide: ScoreConfigService, useValue: {} },
-        { provide: ScoreCalculatorService, useValue: {} },
+        { provide: ScoreConfigService, useValue: scoreConfigService },
+        { provide: ScoreCalculatorService, useValue: scoreCalculatorService },
       ],
     }).compile();
 
@@ -101,14 +139,6 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     await expect(service.addPlayerMatchData(USER_ID, {})).rejects.toBeInstanceOf(
       BadRequestException,
     );
-  });
-
-  it('rejects settle when user is missing', async () => {
-    userService.findLeanById.mockResolvedValueOnce(null);
-
-    await expect(
-      service.addPlayerMatchData(USER_ID, { match_id: MATCH_ID }),
-    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it('rejects settle when join stub is missing', async () => {
@@ -136,28 +166,47 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     });
 
     expect(res).toEqual({
-      status: true,
-      already_settled: true,
-      match_player_data_id: PLAYER_ROW_ID,
+      message: 'Match already settled',
     });
     expect(matchPlayerDataRepo.claimSettle).not.toHaveBeenCalled();
-    expect(achmProgressService.updateAchievement).not.toHaveBeenCalled();
+    expect(scoreCalculatorService.calculateMatchScore).not.toHaveBeenCalled();
   });
 
-  it('settles row and runs progression side-effects on first claim', async () => {
+  it('settles row, attaches pre-match scoreBoard, and runs progression side-effects', async () => {
     const res = await service.addPlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
       position: 1,
       finished: true,
-      finish_time_ms: 12000,
+      finish_time_ms: 120,
       xp: 10,
       coins: 5,
       drift_score: 100,
       top_speed: 180,
+      longest_drift_time: 5,
       nitro_usage: 1,
       crashes: 0,
     });
 
+    expect(userService.getScoreboardLevelSnapshot).toHaveBeenCalledWith(USER_ID);
+    expect(matchPlayerDataRepo.getWinStreakForGameMode).toHaveBeenCalledWith(
+      USER_ID,
+      GAME_MODE_ID,
+      MATCH_ID,
+    );
+    expect(
+      matchPlayerDataRepo.isFirstMatchOfDayForGameMode,
+    ).toHaveBeenCalledWith(USER_ID, GAME_MODE_ID, MATCH_ID);
+    expect(scoreCalculatorService.calculateMatchScore).toHaveBeenCalledWith(
+      expect.objectContaining({
+        driftScore: 100,
+        longestDriftSec: 5,
+        peakSpeed: 180,
+        playTimeSec: 120,
+        winStreak: 0,
+        isFirstMatchOfDay: true,
+      }),
+      expect.any(Object),
+    );
     expect(matchPlayerDataRepo.claimSettle).toHaveBeenCalledWith(
       PLAYER_ROW_ID,
       expect.objectContaining({
@@ -170,9 +219,11 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     expect(userService.applyMatchWalletInc).toHaveBeenCalled();
     expect(leaderboardService.updateUserLeaderBoards).toHaveBeenCalled();
     expect(res).toMatchObject({
-      status: true,
-      already_settled: false,
-      match_player_data_id: PLAYER_ROW_ID,
+      message: 'Match settled successfully',
+      scoreBoard: {
+        ...SCORED,
+        ...PRE_MATCH_LEVEL,
+      },
     });
   });
 
@@ -187,10 +238,18 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     });
 
     expect(res).toEqual({
-      status: true,
-      already_settled: true,
-      match_player_data_id: PLAYER_ROW_ID,
+      message: 'Match already settled',
     });
     expect(achmProgressService.updateAchievement).not.toHaveBeenCalled();
+  });
+
+  it('throws when pre-match level snapshot is unavailable', async () => {
+    userService.getScoreboardLevelSnapshot.mockRejectedValueOnce(
+      new NotFoundException('User do not found!'),
+    );
+
+    await expect(
+      service.addPlayerMatchData(USER_ID, { match_id: MATCH_ID }),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

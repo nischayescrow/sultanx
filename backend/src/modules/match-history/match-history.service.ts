@@ -10,6 +10,7 @@ import { MatchHistoryRepository } from './repositories/match-history.repository'
 import {
   MatchHistory,
   MatchHistoryDocument,
+  MatchStatus,
 } from './schemas/match-history.schema';
 import {
   CreateMatchHistoryDto,
@@ -141,7 +142,6 @@ export class MatchHistoryService {
         // Game mode validation
         const findGameMode = await this.gameModeService.findById(
           createMatchHistoryDto.game_mode,
-          true,
         );
 
         if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {
@@ -152,17 +152,12 @@ export class MatchHistoryService {
           throw new NotFoundException('Game mode do not found!');
         }
 
-        // await new Promise((resolve) => {
-        //   setTimeout(resolve, 50);
-        // });
-
         createdMatch = await this.matchHistoryRepo.create(
           removeUndefined<MatchHistoryPayload>({
             roomId: createMatchHistoryDto.room_id,
             gameMode: createMatchHistoryDto.game_mode,
-            status: createMatchHistoryDto.status,
+            status: createMatchHistoryDto.status ?? MatchStatus.CREATED,
             startedAt: createMatchHistoryDto.started_at,
-            endedAt: createMatchHistoryDto.ended_at,
           }),
         );
 
@@ -187,9 +182,8 @@ export class MatchHistoryService {
       const gameModeId = findmatch
         ? String(findmatch.gameMode)
         : createMatchHistoryDto.game_mode;
-      const gameMode = await this.gameModeService.findById(gameModeId, true, {
-        identity: 1,
-      });
+
+      const gameMode = await this.gameModeService.findById(gameModeId);
 
       const joinStub = {
         match_id: matchId,
@@ -289,7 +283,6 @@ export class MatchHistoryService {
       if (updateMatchHistoryDto.game_mode) {
         const findGameMode = await this.gameModeService.findById(
           updateMatchHistoryDto.game_mode,
-          true,
         );
 
         if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {

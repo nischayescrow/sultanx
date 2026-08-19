@@ -27,6 +27,7 @@ import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { LevelProgressService } from '../level-progress/level-progress.service';
 import { LevelProgressPopUp } from '../level-progress/types/level-progress.type';
+import { ScoreboardLevelSnapshot } from '../score-config/types/score-config.types';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -112,16 +113,18 @@ export class UserService {
     const cacheDoc = this.toCacheDoc(doc);
     await Promise.all([
       this.redisService.set(`userData:${id}:canonical`, cacheDoc),
-      // Derived localized responses still depend on rank/level text
-      this.redisService.delPattern(`userData:${id}:full:*`),
-      this.redisService.delPattern(`userData:${id}:user:*`),
+      this.redisService.del(`userData:${id}:full:lang:en`),
+      this.redisService.del(`userData:${id}:full:lang:ar`),
+      this.redisService.del(`userData:${id}:user:lang:en`),
+      this.redisService.del(`userData:${id}:user:lang:ar`),
     ]);
   }
 
   private async deleteUserCaches(userId: string) {
     await Promise.all([
       this.redisService.del(`userData:${userId}:canonical`),
-      this.redisService.delPattern(`userData:${userId}:*`),
+      this.redisService.delLangKeys(`userData:${userId}:full`),
+      this.redisService.delLangKeys(`userData:${userId}:user`),
     ]);
   }
 
@@ -653,6 +656,39 @@ export class UserService {
 
     await this.writeThroughCanonicalUser(id, updated);
     return updated;
+  }
+
+  /** Pre-match XP bar snapshot for scoreboard (before wallet / level-up). */
+  async getScoreboardLevelSnapshot(
+    userId: string,
+  ): Promise<ScoreboardLevelSnapshot> {
+    const user = await this.findLeanById(userId, {
+      level: 1,
+      totalXp: 1,
+      levelTarget: 1,
+    });
+
+    if (!user?.level || user.totalXp === undefined || !user.levelTarget) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+      user.level,
+    );
+    const xpFillImage_Percentage =
+      user.levelTarget > currLevel.requiredXp
+        ? (user.totalXp - currLevel.requiredXp) /
+          (user.levelTarget - currLevel.requiredXp)
+        : 0;
+
+    return {
+      level: user.level,
+      current_xp: user.totalXp,
+      level_target: user.levelTarget,
+      currentBase_XP: currLevel.requiredXp,
+      xpFillImage_Percentage:
+        Math.round(xpFillImage_Percentage * 100) / 100,
+    };
   }
 
   /**

@@ -151,8 +151,6 @@ export class AchievementService implements OnModuleInit {
     for (const family of ACHIEVEMENT_CATALOG_SEED) {
       const mode = await this.gamemodeService.findByIdentity(
         family.gameModeIdentity,
-        true,
-        { _id: 1 },
       );
 
       const tiers = family.tiers.map((tier) => {

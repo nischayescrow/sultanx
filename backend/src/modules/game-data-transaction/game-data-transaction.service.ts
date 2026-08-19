@@ -225,8 +225,8 @@ export class GameDataTrxnService {
         this.redisService.del(
           `playerInventoryData:user:mongo:${updated.userId}`,
         ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${updated.userId}:*`,
+        this.redisService.delLangKeys(
+          `playerInventoryData:user:${updated.userId}`,
         ),
       ]);
 
@@ -255,8 +255,8 @@ export class GameDataTrxnService {
         this.redisService.del(
           `playerInventoryData:user:mongo:${findTrnx.userId}`,
         ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${findTrnx.userId}:*`,
+        this.redisService.delLangKeys(
+          `playerInventoryData:user:${findTrnx.userId}`,
         ),
       ]);
 

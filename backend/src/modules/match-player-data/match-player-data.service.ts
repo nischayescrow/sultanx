@@ -46,9 +46,14 @@ import { ScoreConfigService } from '../score-config/score-config.service';
 import {
   MatchOutcome,
   ScoreBoardFlat,
+  ScoreboardLevelSnapshot,
+  ScoreCalcInput,
+  ScoreConfigConstants,
 } from '../score-config/types/score-config.types';
-import { GenerateScoreBoardDto } from './dto/generate-scoreboard.dto';
-import { ScoreCalculatorService } from '../score-config/score-calculator.service';
+import {
+  ScoreCalcResult,
+  ScoreCalculatorService,
+} from '../score-config/score-calculator.service';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -405,7 +410,7 @@ export class MatchPlayerDataService {
    * Phase B — parallel progression (achievements, wallet/level, leaderboard)
    * Phase C — background recent-players
    */
-  async addPlayerMatchData(
+  async savePlayerMatchData(
     userId: string,
     updateMatchHistoryDto: UpdateMatchPlayerDataDto,
   ) {
@@ -414,26 +419,35 @@ export class MatchPlayerDataService {
         throw new BadRequestException('Match id required!');
       }
 
-      const [findMatch, findUser] = await Promise.all([
-        this.matchHistoryService.findById(updateMatchHistoryDto.match_id),
-        this.userService.findLeanById(userId, { _id: 1, liveStatus: 1 }),
-      ]);
-
-      if (!findUser) {
-        throw new NotFoundException('User do not found!');
-      }
+      const findMatch = await this.matchHistoryService.findById(
+        updateMatchHistoryDto.match_id,
+      );
 
       const matchId = String(findMatch._id);
+      const gameModeId = String(findMatch.gameMode);
       const { playerRowId, alreadySettled } =
         await this.resolveUnsettledPlayerRowId(userId, matchId);
 
       if (alreadySettled) {
         return {
-          status: true,
-          already_settled: true,
-          match_player_data_id: playerRowId,
+          message: 'Match already settled',
         };
       }
+
+      const [preMatchLevel, config, settleScoreContext] = await Promise.all([
+        this.userService.getScoreboardLevelSnapshot(userId),
+        this.scoreConfigService.getActive(gameModeId),
+        this.resolveSettleScoreContext(userId, gameModeId, matchId),
+      ]);
+
+      const scoreCalcInput = this.buildSettleScoreCalcInput(
+        updateMatchHistoryDto,
+        settleScoreContext,
+      );
+      const scoreBoardPromise = this.computeScoreBoardBreakdown(
+        config,
+        scoreCalcInput,
+      );
 
       const payload = removeUndefined<Partial<MatchDataPayloadType>>({
         userId,
@@ -468,9 +482,7 @@ export class MatchPlayerDataService {
 
       if (!savedMatchData) {
         return {
-          status: true,
-          already_settled: true,
-          match_player_data_id: playerRowId,
+          message: 'Match already settled',
         };
       }
 
@@ -480,13 +492,14 @@ export class MatchPlayerDataService {
         (payload.driftScore != null && payload.driftScore > 0);
 
       // ── Phase B: progression fan-out (parallel) ────────────────────────
-      const [userAchievement, levelPopUp] = await Promise.all([
+      const [userAchievement, levelPopUp, scored] = await Promise.all([
         this.achmProgressService.updateAchievement(savedMatchData, {
-          gameModeId: String(findMatch.gameMode),
+          gameModeId,
         }),
         hasRewards
           ? this.applyMatchUserRewards(userId, payload)
           : Promise.resolve(undefined),
+        scoreBoardPromise,
       ]);
 
       if (!hasRewards) {
@@ -498,13 +511,11 @@ export class MatchPlayerDataService {
       if (hasRewards && (payload.driftScore || payload.xp)) {
         void this.leaderboardService
           .updateUserLeaderBoards(userId, {
-            gameMode: String(findMatch.gameMode),
+            gameMode: gameModeId,
             totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
             totalXp: updateMatchHistoryDto.xp ?? 0,
           })
-          .catch((err) =>
-            console.error('updateUserLeaderBoards failed', err),
-          );
+          .catch((err) => console.error('updateUserLeaderBoards failed', err));
       }
 
       // ── Phase C: best-effort social (non-blocking) ──────────────────────
@@ -513,19 +524,80 @@ export class MatchPlayerDataService {
       );
 
       return {
-        status: true,
-        already_settled: false,
-        match_player_data_id: playerRowId,
+        message: 'Match settled successfully',
         userAchieved:
           userAchievement.userAchieved.length > 0
             ? userAchievement.userAchieved
             : undefined,
         levelPopUp,
+        scoreBoard: this.attachPreMatchLevelFields(scored, preMatchLevel),
       };
     } catch (error) {
       console.log(error);
       throw error;
     }
+  }
+
+  private async resolveSettleScoreContext(
+    userId: string,
+    gameModeId: string,
+    excludeMatchId: string,
+  ): Promise<{ winStreak: number; isFirstMatchOfDay: boolean }> {
+    const [winStreak, isFirstMatchOfDay] = await Promise.all([
+      this.matchPlayerDataRepo.getWinStreakForGameMode(
+        userId,
+        gameModeId,
+        excludeMatchId,
+      ),
+      this.matchPlayerDataRepo.isFirstMatchOfDayForGameMode(
+        userId,
+        gameModeId,
+        excludeMatchId,
+      ),
+    ]);
+
+    return { winStreak, isFirstMatchOfDay };
+  }
+
+  private buildSettleScoreCalcInput(
+    dto: UpdateMatchPlayerDataDto,
+    ctx: { winStreak: number; isFirstMatchOfDay: boolean },
+  ): ScoreCalcInput {
+    const outcome: MatchOutcome | undefined =
+      dto.position !== undefined
+        ? dto.position === 1
+          ? MatchOutcome.WIN
+          : MatchOutcome.LOSS
+        : undefined;
+
+    return {
+      driftScore: dto.drift_score ?? 0,
+      longestDriftSec: dto.longest_drift_time ?? 0,
+      peakSpeed: dto.top_speed ?? 0,
+      playTimeSec: dto.finish_time_ms ?? 0,
+      outcome,
+      winStreak: ctx.winStreak,
+      isFirstMatchOfDay: ctx.isFirstMatchOfDay,
+      isEarlyExit: dto.finished === false ? true : undefined,
+      challengesResults: undefined,
+    };
+  }
+
+  private async computeScoreBoardBreakdown(
+    config: ScoreConfigConstants,
+    input: ScoreCalcInput,
+  ): Promise<ScoreCalcResult> {
+    return this.scoreCalculatorService.calculateMatchScore(input, config);
+  }
+
+  private attachPreMatchLevelFields(
+    scored: ScoreCalcResult,
+    preMatchLevel: ScoreboardLevelSnapshot,
+  ): ScoreBoardFlat {
+    return {
+      ...scored,
+      ...preMatchLevel,
+    };
   }
 
   /** Latest unsettled row for settle; throws if join stub is missing. */
@@ -684,77 +756,6 @@ export class MatchPlayerDataService {
     );
 
     return { ok: true };
-  }
-
-  /**
-   * Calc-only scoreboard preview. Does not credit XP/coins or change settle flow.
-   * Level fields reflect pre-match user profile state.
-   */
-  async generateScoreBoard(
-    userId: string,
-    dto: GenerateScoreBoardDto,
-  ): Promise<ScoreBoardFlat> {
-    try {
-      let gameModeId = dto.game_mode?.trim();
-
-      if (dto.match_id) {
-        const findMatch = await this.matchHistoryService.findById(
-          dto.match_id.trim(),
-        );
-        gameModeId = String(findMatch.gameMode);
-      }
-
-      if (!gameModeId) {
-        throw new BadRequestException(
-          'match_id or game_mode (gameModes _id) is required',
-        );
-      }
-
-      const [config, user] = await Promise.all([
-        this.scoreConfigService.getActive(gameModeId),
-        this.userService.findById(userId),
-      ]);
-
-      if (!config || !user || !user.data) {
-        throw new NotFoundException('User or config do not found!');
-      }
-
-      console.log('config: ', config);
-
-      const outcome: MatchOutcome | undefined =
-        dto.position !== undefined
-          ? dto.position === 1
-            ? MatchOutcome.WIN
-            : MatchOutcome.LOSS
-          : undefined;
-
-      const scored = await this.scoreCalculatorService.calculateMatchScore(
-        {
-          driftScore: dto.drift_score,
-          longestDriftSec: dto.longest_drift_sec,
-          peakSpeed: dto.peak_speed,
-          playTimeSec: dto.play_time_sec ?? 0,
-          outcome: outcome,
-          winStreak: dto.win_streak,
-          isFirstMatchOfDay: dto.is_first_match_of_day,
-          isEarlyExit: dto.is_early_exit,
-          challengesResults: dto.challenges_results,
-        },
-        config,
-      );
-
-      return {
-        ...scored,
-        level: user.data.level,
-        current_xp: user.data.totalXp,
-        level_target: user.data.level_target,
-        currentBase_XP: user.data.currentBase_XP,
-        xpFillImage_Percentage: user.data.xpFillImage_Percentage,
-      };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
   }
 
   async getUserMatchStats(
