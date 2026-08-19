@@ -31,7 +31,6 @@ import {
   AssetMetaDataPayload,
 } from './types/assetData.type';
 import { MongoEntity } from '../../types/common.type';
-import { GameDataSource } from '../game-data/schemas/gameData.schema';
 
 @Injectable()
 export class AssetDataService {
@@ -221,13 +220,6 @@ export class AssetDataService {
 
     await this.assetDataRepo.update(assetId, payload);
 
-    if (await this.gameDataService.isLinkedByAssetRefId(assetId)) {
-      const gameData = await this.gameDataService.findByAssetRefId(assetId);
-      if (gameData.source === GameDataSource.DEFAULT_SYSTEM) {
-        await this.redisService.del(`playerInventoryData:defaultInventory`);
-      }
-    }
-
     await this.invalidateCaches(
       assetId,
       dto.assetType ?? current.assetType,
@@ -388,6 +380,12 @@ export class AssetDataService {
       this.redisService.delPattern('gameData:*'),
       this.redisService.delPattern('store:list:*'),
       this.redisService.delPattern('achievement:*'),
+      this.redisService.delPattern('achievement-progress:*'),
+      this.redisService.delPattern('playerInventoryData:*'),
+      this.redisService.delPattern('dailyRewardData:*'),
+      this.redisService.delPattern('getDailyReward:user:*'),
+      this.redisService.delPattern('playerLevelData:*'),
+      this.redisService.delPattern('playerRank:*'),
     ]);
   }
 }
