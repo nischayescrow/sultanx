@@ -349,8 +349,8 @@ export class UserService {
 
   private async invalidateCaches(userId: string): Promise<void> {
     await Promise.all([
+      this.redisService.del(`userData:${userId}:canonical`),
       this.redisService.delPattern(`userData:${userId}:*`),
-      this.redisService.delPattern(`userData:${userId}:full:*`),
     ]);
   }
 }

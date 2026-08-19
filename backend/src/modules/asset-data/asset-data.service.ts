@@ -141,8 +141,12 @@ export class AssetDataService {
     const metaData = this.toMetaDataPayload(dto.metaData);
     if (metaData) payload.metaData = metaData;
 
-    await this.assetDataRepo.create(payload);
-    await this.invalidateListCaches();
+    const created = await this.assetDataRepo.create(payload);
+    await this.invalidateCaches(
+      String(created._id),
+      dto.assetType,
+      dto.assetId,
+    );
 
     return { message: 'Asset data created successfully' };
   }
@@ -224,7 +228,13 @@ export class AssetDataService {
       }
     }
 
-    await this.invalidateCaches(assetId);
+    await this.invalidateCaches(
+      assetId,
+      dto.assetType ?? current.assetType,
+      dto.assetId ?? current.assetId,
+      current.assetType,
+      current.assetId,
+    );
     return { message: 'Asset data updated successfully' };
   }
 
@@ -237,8 +247,13 @@ export class AssetDataService {
       );
     }
 
+    const current = await this.assetDataRepo.findById(assetId);
     await this.assetDataRepo.deleteById(assetId);
-    await this.invalidateCaches(assetId);
+    await this.invalidateCaches(
+      assetId,
+      current.assetType,
+      current.assetId,
+    );
     return { message: 'Asset data deleted successfully' };
   }
 
@@ -351,19 +366,27 @@ export class AssetDataService {
     };
   }
 
-  private async invalidateListCaches(): Promise<void> {
-    await Promise.all([
-      this.redisService.delPattern('assetData:all:*'),
-      this.redisService.delPattern('gameData:*'),
-    ]);
-  }
+  private async invalidateCaches(
+    id?: string,
+    assetType?: AssetType,
+    assetId?: number,
+    prevAssetType?: AssetType,
+    prevAssetId?: number,
+  ): Promise<void> {
+    const typeKeys = new Set<string>();
+    if (assetType !== undefined && assetId !== undefined) {
+      typeKeys.add(`assetData:type:${assetType}:${assetId}`);
+    }
+    if (prevAssetType !== undefined && prevAssetId !== undefined) {
+      typeKeys.add(`assetData:type:${prevAssetType}:${prevAssetId}`);
+    }
 
-  private async invalidateCaches(id: string): Promise<void> {
     await Promise.all([
-      this.redisService.del(`assetData:${id}`),
-      this.redisService.delPattern(`assetData:${id}:lang:*`),
-      this.redisService.delPattern('assetData:all:*'),
+      id ? this.redisService.del(`assetData:${id}`) : Promise.resolve(),
+      ...[...typeKeys].map((key) => this.redisService.del(key)),
+      this.redisService.delPattern('assetData:*'),
       this.redisService.delPattern('gameData:*'),
+      this.redisService.delPattern('store:list:*'),
       this.redisService.delPattern('achievement:*'),
     ]);
   }

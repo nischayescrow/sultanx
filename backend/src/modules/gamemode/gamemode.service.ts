@@ -137,7 +137,7 @@ export class GamemodeService {
     };
 
     const created = await this.gameModeRepo.create(payload);
-    await this.redisService.delPattern('gameModeData:all:lang:*');
+    await this.invalidateCaches(String(created._id));
     await this.leaderboardService.seedGameModeLeaderboards(
       String(created._id),
     );
@@ -252,8 +252,11 @@ export class GamemodeService {
   private async invalidateCaches(id: string): Promise<void> {
     await Promise.all([
       this.redisService.del(`gameModeData:${id}`),
+      this.redisService.del('gameModeData:identityMap'),
       this.redisService.delPattern('gameModeData:all:lang:*'),
       this.redisService.delPattern('matchPlayersData:user:*'),
+      this.redisService.delPattern('challenge:*'),
+      this.redisService.delPattern('scoreConfig:*'),
     ]);
   }
 }

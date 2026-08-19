@@ -354,6 +354,7 @@ export class DailyRewardService {
     await Promise.all([
       id ? this.redisService.del(`dailyRewardData:${id}`) : Promise.resolve(),
       this.redisService.del('dailyRewardData:currentCycle'),
+      this.redisService.delPattern('dailyRewardData:*'),
       this.redisService.delPattern('getDailyReward:user:*'),
     ]);
   }

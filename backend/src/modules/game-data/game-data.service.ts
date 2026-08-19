@@ -361,11 +361,15 @@ export class GameDataService {
   private async invalidateCaches(id?: string): Promise<void> {
     await Promise.all([
       id ? this.redisService.del(`gameData:${id}`) : Promise.resolve(),
+      id ? this.redisService.del(`gameData:${id}:combo`) : Promise.resolve(),
       this.redisService.del('gameData:default'),
-      this.redisService.delPattern('gameData:all:*'),
+      this.redisService.delPattern('gameData:*'),
+      this.redisService.delPattern('store:list:*'),
       this.redisService.delPattern('achievement:*'),
       this.redisService.delPattern('dailyRewardData:*'),
       this.redisService.delPattern('getDailyReward:user:*'),
+      this.redisService.delPattern('playerLevelData:all:lang:*'),
+      this.redisService.delPattern('playerRank:*'),
     ]);
   }
 }

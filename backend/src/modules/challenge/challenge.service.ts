@@ -183,7 +183,8 @@ export class ChallengeService {
     };
 
     const created = await this.challengeRepo.create(payload);
-    await this.invalidateCaches();
+    await this.invalidateCaches(String(created._id));
+    await this.invalidateScoreConfigCaches();
 
     return {
       message: 'Challenge created successfully',
@@ -269,6 +270,7 @@ export class ChallengeService {
 
     await this.challengeRepo.deleteById(challengeId);
     await this.invalidateCaches(challengeId);
+    await this.invalidateScoreConfigCaches();
 
     return { message: 'Challenge deleted successfully' };
   }

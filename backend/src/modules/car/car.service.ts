@@ -85,8 +85,8 @@ export class CarService {
       defaultDecalPlacement: dto.defaultDecalPlacement ?? [],
     };
 
-    await this.carRepo.create(payload);
-    await this.invalidateListCaches();
+    const created = await this.carRepo.create(payload);
+    await this.invalidateCaches(String(created._id), dto.assetId);
 
     return { message: 'Car created successfully' };
   }
@@ -159,13 +159,6 @@ export class CarService {
     };
   }
 
-  private async invalidateListCaches(): Promise<void> {
-    await Promise.all([
-      this.redisService.delPattern('car:all:*'),
-      this.redisService.delPattern('gameData:*'),
-    ]);
-  }
-
   private async invalidateCaches(
     id: string,
     assetId?: number,
@@ -173,15 +166,18 @@ export class CarService {
   ): Promise<void> {
     const tasks = [
       this.redisService.del(`car:${id}`),
+      this.redisService.del(`carData:${id}`),
       this.redisService.delPattern('car:all:*'),
       this.redisService.delPattern('gameData:*'),
     ];
 
     if (assetId !== undefined) {
       tasks.push(this.redisService.del(`car:assetId:${assetId}`));
+      tasks.push(this.redisService.del(`carData:assetId:${assetId}`));
     }
     if (nextAssetId !== undefined && nextAssetId !== assetId) {
       tasks.push(this.redisService.del(`car:assetId:${nextAssetId}`));
+      tasks.push(this.redisService.del(`carData:assetId:${nextAssetId}`));
     }
 
     await Promise.all(tasks);

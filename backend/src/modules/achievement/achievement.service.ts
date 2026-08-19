@@ -286,9 +286,9 @@ export class AchievementService {
   private async invalidateCaches(id?: string): Promise<void> {
     await Promise.all([
       id ? this.redisService.del(`achievement:${id}`) : Promise.resolve(),
+      this.redisService.del('achievement:all'),
       this.redisService.delPattern('achievement:*'),
-      this.redisService.delPattern('achievement-progress:user:*'),
-      this.redisService.delPattern('achievement-progress:userId:*'),
+      this.redisService.delPattern('achievement-progress:*'),
     ]);
   }
 }

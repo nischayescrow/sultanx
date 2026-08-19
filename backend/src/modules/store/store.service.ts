@@ -217,8 +217,8 @@ export class StoreService {
 
   private async invalidateListCaches(): Promise<void> {
     await Promise.all([
+      this.redisService.del('store:list:active'),
       this.redisService.delPattern('store:list:*'),
-      this.redisService.delPattern('store:list:all:*'),
     ]);
   }
 
