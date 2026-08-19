@@ -523,6 +523,10 @@ export class MatchPlayerDataService {
         console.error('linkRecentPlayersAfterMatch failed', err),
       );
 
+      console.log('userAchievement', userAchievement.userAchieved);
+      console.log('levelPopUp', levelPopUp);
+      console.log('scored', scored);
+
       return {
         message: 'Match settled successfully',
         userAchieved:
