@@ -677,7 +677,7 @@ export class AchievementProgressService {
   ): Promise<void> {
     if (!trxns.length) return;
 
-    const jobId = `achm-rewards:${userId}:${trxns[0]?._id}:${trxns.length}`;
+    const jobId = `achm-rewards-${userId}-${trxns[0]?._id}-${trxns.length}`;
 
     try {
       await this.queueService.addJob(

@@ -440,8 +440,9 @@ export class MatchPlayerDataRepository {
   }
 
   /**
-   * Consecutive wins (position === 1) from most recent settled rows in a game mode,
-   * excluding the match currently being settled.
+   * Consecutive wins (position === 1) from most recent *already settled* rows
+   * in a game mode. The match currently being settled is excluded so this is
+   * the prior streak; callers must add 1 when the current result is a win.
    */
   async getWinStreakForGameMode(
     userId: string,

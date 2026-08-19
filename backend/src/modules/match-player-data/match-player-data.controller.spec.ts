@@ -18,7 +18,7 @@ describe('MatchPlayerDataController', () => {
 
   const service = {
     findByUserId: jest.fn().mockResolvedValue({ data: [] }),
-    addPlayerMatchData: jest.fn().mockResolvedValue({
+    savePlayerMatchData: jest.fn().mockResolvedValue({
       message: 'Match settled successfully',
       scoreBoard: { total_xp: 10, level: 1 },
     }),
@@ -90,7 +90,7 @@ describe('MatchPlayerDataController', () => {
 
     const res = await controller.savePlayerMatchData(dto, req);
 
-    expect(service.addPlayerMatchData).toHaveBeenCalledWith(USER_ID, dto);
+    expect(service.savePlayerMatchData).toHaveBeenCalledWith(USER_ID, dto);
     expect(res.message).toContain('settled');
   });
 

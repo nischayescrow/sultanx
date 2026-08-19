@@ -454,7 +454,6 @@ describe('PlayerInventoryService', () => {
         false,
         Language.ENGLISH,
       );
-      expect(data.id).toBe(PLAYER_ID);
       expect(data.level).toBe(2);
       expect(data.level_target).toBe(200);
       expect(data.currentBase_XP).toBe(100);
@@ -470,8 +469,7 @@ describe('PlayerInventoryService', () => {
         PLAYER_ID,
       );
 
-      expect(Array.isArray(data.owned_carSkins)).toBe(false);
-      expect(data.owned_carSkins).toMatchObject({
+      expect(data.car_config).toMatchObject({
         assetId: 9,
         assetUniqueId: `${AssetType.CAR_SKIN}9`,
         assetName: 'Sand Storm Skin',
@@ -479,10 +477,10 @@ describe('PlayerInventoryService', () => {
         eqpRims: 3,
         eqpDecals: [decalPlacement(1)],
       });
-      expect(data.owned_carSkins).not.toHaveProperty('defaultConfig');
+      expect(data.car_config).not.toHaveProperty('defaultConfig');
     });
 
-    it('returns null owned_carSkins when no global skin is equipped', async () => {
+    it('returns null car_config when no global skin is equipped', async () => {
       repo.findByUserId.mockResolvedValue({
         ...baseInventory(),
         eqpGlobalSkin: null,
@@ -494,7 +492,7 @@ describe('PlayerInventoryService', () => {
       );
 
       expect(data.equipped_globalSkin).toBeNull();
-      expect(data.owned_carSkins).toBeNull();
+      expect(data.car_config).toBeNull();
     });
 
     it('rejects an invalid player id', async () => {

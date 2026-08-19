@@ -580,7 +580,8 @@ export class MatchPlayerDataService {
       peakSpeed: dto.top_speed ?? 0,
       playTimeSec: dto.finish_time_ms ?? 0,
       outcome,
-      winStreak: ctx.winStreak,
+      // Repo returns prior settled streak only (current match is excluded).
+      winStreak: outcome === MatchOutcome.WIN ? ctx.winStreak + 1 : 0,
       isFirstMatchOfDay: ctx.isFirstMatchOfDay,
       isEarlyExit: dto.finished === false ? true : undefined,
       challengesResults: undefined,

@@ -7,7 +7,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
-import { User, UserDocument, UserLiveStatus, UserRole } from './schemas/user.schema';
+import {
+  User,
+  UserDocument,
+  UserLiveStatus,
+  UserRole,
+} from './schemas/user.schema';
 import {
   FindByIdFullUserType,
   FriendProfileField,
@@ -391,7 +396,7 @@ export class UserService {
         rank_id: findUser.rank,
         level: findUser.level,
         picture: findUser.picture,
-        avatar_id: findUser.avatarId,
+        avatar_id: userInventory?.eqpAvatar ?? 0,
         live_status: findUser.liveStatus,
       };
     } catch (error) {
@@ -686,8 +691,7 @@ export class UserService {
       current_xp: user.totalXp,
       level_target: user.levelTarget,
       currentBase_XP: currLevel.requiredXp,
-      xpFillImage_Percentage:
-        Math.round(xpFillImage_Percentage * 100) / 100,
+      xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
     };
   }
 
@@ -736,10 +740,7 @@ export class UserService {
     return updated;
   }
 
-  async setLiveStatus(
-    id: string,
-    liveStatus: UserLiveStatus,
-  ): Promise<void> {
+  async setLiveStatus(id: string, liveStatus: UserLiveStatus): Promise<void> {
     await this.incrementWallet(id, {}, { liveStatus });
   }
 

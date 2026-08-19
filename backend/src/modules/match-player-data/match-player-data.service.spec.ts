@@ -136,7 +136,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   });
 
   it('rejects settle when match_id is missing', async () => {
-    await expect(service.addPlayerMatchData(USER_ID, {})).rejects.toBeInstanceOf(
+    await expect(service.savePlayerMatchData(USER_ID, {})).rejects.toBeInstanceOf(
       BadRequestException,
     );
   });
@@ -148,7 +148,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     matchPlayerDataRepo.findLatestByUserAndMatch.mockResolvedValueOnce(null);
 
     await expect(
-      service.addPlayerMatchData(USER_ID, { match_id: MATCH_ID }),
+      service.savePlayerMatchData(USER_ID, { match_id: MATCH_ID }),
     ).rejects.toThrow(/join match before settling/i);
   });
 
@@ -161,7 +161,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       settled: true,
     });
 
-    const res = await service.addPlayerMatchData(USER_ID, {
+    const res = await service.savePlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
     });
 
@@ -173,7 +173,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   });
 
   it('settles row, attaches pre-match scoreBoard, and runs progression side-effects', async () => {
-    const res = await service.addPlayerMatchData(USER_ID, {
+    const res = await service.savePlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
       position: 1,
       finished: true,
@@ -202,7 +202,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         longestDriftSec: 5,
         peakSpeed: 180,
         playTimeSec: 120,
-        winStreak: 0,
+        winStreak: 1,
         isFirstMatchOfDay: true,
       }),
       expect.any(Object),
@@ -230,7 +230,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   it('returns idempotent response when atomic claim loses race', async () => {
     matchPlayerDataRepo.claimSettle.mockResolvedValueOnce(null);
 
-    const res = await service.addPlayerMatchData(USER_ID, {
+    const res = await service.savePlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
       xp: 10,
       coins: 5,
@@ -249,7 +249,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     );
 
     await expect(
-      service.addPlayerMatchData(USER_ID, { match_id: MATCH_ID }),
+      service.savePlayerMatchData(USER_ID, { match_id: MATCH_ID }),
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

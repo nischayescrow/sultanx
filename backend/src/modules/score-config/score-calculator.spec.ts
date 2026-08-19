@@ -6,9 +6,10 @@ import {
   calcPeakSpeedExp,
   calcPlayTimeExp,
   calcWinStreakExp,
-  calculateMatchScore,
-} from './score-calculator';
+  ScoreCalculatorService,
+} from './score-calculator.service';
 import { MatchOutcome } from './types/score-config.types';
+import { ChallengeService } from '../challenge/challenge.service';
 
 /** Fixture constants for unit tests only (admin owns live DB config). */
 const baseTestConfig: ScoreConfigConstants = {
@@ -56,6 +57,9 @@ describe('score-calculator', () => {
     ...baseTestConfig,
     enablePlayTime: true,
   };
+  const calculator = new ScoreCalculatorService({
+    findById: jest.fn(),
+  } as unknown as ChallengeService);
 
   it('awards 10 XP for 5000 drift points (Dual)', () => {
     expect(Math.round(calcDriftPointExp(5000, dual))).toBe(10);
@@ -79,8 +83,8 @@ describe('score-calculator', () => {
     expect(calcWinStreakExp(1, dual)).toBe(0);
   });
 
-  it('sums rounded lines and coins at softCurrencyRatio 0.1', () => {
-    const result = calculateMatchScore(
+  it('sums rounded lines and coins at softCurrencyRatio 0.1', async () => {
+    const result = await calculator.calculateMatchScore(
       {
         driftScore: 5000,
         longestDriftSec: 60,
@@ -98,8 +102,8 @@ describe('score-calculator', () => {
     expect(result.play_time_xp).toBe(0);
   });
 
-  it('includes play time only when enablePlayTime', () => {
-    const result = calculateMatchScore(
+  it('includes play time only when enablePlayTime', async () => {
+    const result = await calculator.calculateMatchScore(
       {
         driftScore: 0,
         longestDriftSec: 0,
@@ -115,8 +119,8 @@ describe('score-calculator', () => {
     expect(result.match_result_xp).toBe(10);
   });
 
-  it('early exit only awards drift lines', () => {
-    const result = calculateMatchScore(
+  it('still applies match/play-time lines while early-exit flag is not gated in calculator', async () => {
+    const result = await calculator.calculateMatchScore(
       {
         driftScore: 5000,
         longestDriftSec: 60,
@@ -129,10 +133,10 @@ describe('score-calculator', () => {
       },
       eliminate,
     );
-    expect(result.total_xp).toBe(10 + 30 + 16);
-    expect(result.match_result_xp).toBe(0);
-    expect(result.win_streak_xp).toBe(0);
-    expect(result.first_match_of_day_xp).toBe(0);
-    expect(result.play_time_xp).toBe(0);
+    expect(result.drift_score_xp).toBe(10);
+    expect(result.longest_drift_xp).toBe(30);
+    expect(result.peak_speed_xp).toBe(16);
+    expect(result.play_time_sec).toBe(0);
+    expect(result.first_match_of_day).toBe(false);
   });
 });

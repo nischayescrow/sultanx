@@ -304,7 +304,7 @@ export class LevelProgressService {
   ): Promise<void> {
     if (!trxns.length) return;
 
-    const jobId = `level-rewards:${userId}:${trxns[0]?._id}:${trxns.length}`;
+    const jobId = `level-rewards-${userId}-${trxns[0]?._id}-${trxns.length}`;
 
     try {
       await this.queueService.addJob(
