@@ -529,7 +529,7 @@ export class MatchPlayerDataService {
           userAchievement.userAchieved.length > 0
             ? userAchievement.userAchieved
             : undefined,
-        levelPopUp,
+        levelPopUp: levelPopUp ?? undefined,
         scoreBoard: this.attachPreMatchLevelFields(scored, preMatchLevel),
       };
     } catch (error) {

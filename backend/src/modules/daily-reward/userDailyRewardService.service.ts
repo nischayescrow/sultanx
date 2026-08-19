@@ -325,7 +325,7 @@ export class UserDailyRewardService {
 
       return {
         message: 'Reward claimed successfully!',
-        levelPopUp,
+        levelPopUp: levelPopUp ?? undefined,
       };
     } catch (error) {
       console.log(error);

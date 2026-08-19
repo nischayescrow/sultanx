@@ -692,8 +692,8 @@ so by addinf one fields in match-player-data schema we can resolve both issues h
 
 2. FreeToPlay player multiple rounds or attempts in same match/room so we can created new match data doc each time and settle is one time at exist of player from match instead of overwrite player previous match data.
 
-implement this settled flag approach.
-=======
+# implement this settled flag approach.
+
 simple flow for inventory:
 
 1. we load the inventory from mongoDb first because it is first time
@@ -890,9 +890,10 @@ gameData structure:
 give me the array of all new default asset game data docs in single array.
 
 ---
+
 <<<<<<< HEAD
->>>>>>> main
-=======
+
+> > > > > > > # main
 
 I want to change achievement & achievement-progress modules as per new achievement system explained in pdf and new achievement screen shown in image.
 
@@ -1058,8 +1059,8 @@ DailyReward
 PlayerLevel
 PlayerRank
 <<<<<<< HEAD
->>>>>>> main
-=======
+
+> > > > > > > # main
 
 ---
 
@@ -1171,4 +1172,14 @@ every where we have used eqpDecals change there as per above structure.
 when we assign the car skin combos to user in creating the inventory at that time we must add the car-config docs as per skin user own in owned_carSkins fields not based on no. car models user own but theme.
 
 make appropriate cahnges and also perform testes on inventory module then give me final structure of findByUserId and updateByUserId input strucutre with field and types.
->>>>>>> main
+
+> > > > > > > main
+
+---
+
+I have changes lot of code in main by merging one separate branch into it in local main.
+and in prodcution server: http://64.227.171.181:5000 still runs old code before merger main code.
+
+now test each api endpoint except seed and other unecessaory one then note down each api url, input structure, response structure and res. time for live prodcution server and local main server then create one changelog file and list all endpoint in which anything changes in latest local main branch which i have to inform to unity side before deployment so they can make changes their side so after deployment there will no error due to structure mismatch between backend and unity.
+
+run the test on both server and local main branch and give me report + changelog file.
