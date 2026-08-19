@@ -8,10 +8,12 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerAsset } from '../player-inventory/schema/player-inventory.schema';
 import { FIELD_BY_TYPE } from '../player-inventory/inventory.fields';
+import { UpdatePlayerInventoryDto } from '../player-inventory/dto/create-player-inventory.dto';
 import { RedisService } from '../redis/redis.service';
 import { GameDataTrxnRepository } from './repositories/game-data-transaction.repository';
 import {
   CreateGameDataTrxnDto,
+  GameDataTrxnCreatePayload,
   UpdateGameDataTrxnDto,
 } from './dto/game-data-transaction.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -75,92 +77,126 @@ export class GameDataTrxnService {
     }
   }
 
-  async create(createGameDataTrxnDto: CreateGameDataTrxnDto) {
+  async create(createGameDataTrxnDto: GameDataTrxnCreatePayload) {
     try {
-      const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
-        String(createGameDataTrxnDto.userId),
-      );
-
       const created = await this.gameDataTrxnRepo.create(createGameDataTrxnDto);
-
-      //assign reward item into player inventory:
-      const grantField = FIELD_BY_TYPE.get(created.assetType);
-
-      if (created.transactionType === GameDataTrxnType.CREDIT && grantField) {
-        const owned =
-          ((findInvetory as unknown as Record<string, PlayerAsset[]>)[
-            grantField.own
-          ] ?? []) as PlayerAsset[];
-
-        const alreadyOwned = owned.some(
-          (asset) => asset.assetId === created.assetId,
-        );
-
-        if (!alreadyOwned) {
-          await this.playerInvService.updateById(String(findInvetory._id), {
-            [grantField.own]: [
-              ...owned,
-              { assetId: created.assetId, isNew: true },
-            ],
-          });
-        }
-
-        if (createGameDataTrxnDto.assetType === AssetType.CAR_SKIN) {
-          const carAssetId = await this.assetDataService.getParentAssetId(
-            AssetType.CAR_SKIN,
-            created.assetId,
-          );
-
-          if (carAssetId === undefined) {
-            throw new BadRequestException(
-              `Car skin ${created.assetId} has no parent car!`,
-            );
-          }
-
-          const ownedCars = findInvetory.ownCars ?? [];
-          if (!ownedCars.some((car) => car.assetId === carAssetId)) {
-            await this.playerInvService.updateById(String(findInvetory._id), {
-              ownCars: [
-                ...ownedCars,
-                { assetId: carAssetId, isNew: true },
-              ],
-            });
-          }
-
-          await this.carConfigService.create({
-            userId: String(created.userId),
-            carAssetId,
-            skinAssetId: created.assetId,
-          });
-        }
-      } else if (
-        createGameDataTrxnDto.assetType === AssetType.CURRENCY &&
-        createGameDataTrxnDto.currencyType !== undefined &&
-        createGameDataTrxnDto.currencyType === CurrencyType.COIN
-      ) {
-        // update user profile
-        const getUser = await this.userService.findByIdFullDoc(
-          createGameDataTrxnDto.userId,
-        );
-
-        await this.userService.updateById(createGameDataTrxnDto.userId, {
-          totalCoins:
-            (getUser.totalCoins ?? 0) + createGameDataTrxnDto.quantity,
-        });
-      } else if (createGameDataTrxnDto.assetType === AssetType.XP) {
-        const getUser = await this.userService.findByIdFullDoc(
-          createGameDataTrxnDto.userId,
-        );
-
-        await this.userService.updateById(createGameDataTrxnDto.userId, {
-          totalXp: (getUser.totalXp ?? 0) + createGameDataTrxnDto.quantity,
-        });
-      }
-
+      await this.grantInventoryCredits([createGameDataTrxnDto]);
       return created;
     } catch (error) {
       console.log(error);
       throw error;
+    }
+  }
+
+  async createMany(trxns: GameDataTrxnCreatePayload[]) {
+    for (const trxn of trxns) {
+      await this.create(trxn);
+    }
+    return { status: true };
+  }
+
+  /** Audit-only insert. Does not grant inventory (caller already granted sync). */
+  async createAuditOnlyMany(trxns: GameDataTrxnCreatePayload[]) {
+    for (const trxn of trxns) {
+      if (trxn._id) {
+        const existing = await this.gameDataTrxnRepo.findDocumentById(trxn._id);
+        if (existing) continue;
+      }
+      await this.gameDataTrxnRepo.create(trxn);
+    }
+    return { status: true };
+  }
+
+  /**
+   * Grant owned inventory / wallet effects in the request (idempotent).
+   * Used by level-up and achievement unlocks; game-data-trxn rows stay queued.
+   */
+  async grantInventoryCredits(
+    payloads: GameDataTrxnCreatePayload[],
+  ): Promise<void> {
+    if (!payloads.length) return;
+
+    const userId = String(payloads[0].userId);
+    const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
+      userId,
+    );
+    const owned = findInvetory as unknown as Record<string, PlayerAsset[]>;
+    const patch: UpdatePlayerInventoryDto = {};
+
+    const currentOwned = (fieldName: keyof UpdatePlayerInventoryDto): PlayerAsset[] =>
+      (patch[fieldName] as PlayerAsset[] | undefined) ??
+      [...((owned[fieldName as string] ?? []) as PlayerAsset[])];
+
+    const carConfigJobs: Promise<unknown>[] = [];
+    let coins = 0;
+    let xp = 0;
+
+    for (const payload of payloads) {
+      const txType =
+        payload.transactionType ?? GameDataTrxnType.CREDIT;
+      const grantField = FIELD_BY_TYPE.get(payload.assetType);
+
+      if (txType === GameDataTrxnType.CREDIT && grantField) {
+        const list = currentOwned(grantField.own);
+        if (!list.some((asset) => asset.assetId === payload.assetId)) {
+          list.push({ assetId: payload.assetId, isNew: true });
+          patch[grantField.own] = list;
+        }
+
+        if (payload.assetType === AssetType.CAR_SKIN) {
+          const carAssetId = await this.assetDataService.getParentAssetId(
+            AssetType.CAR_SKIN,
+            payload.assetId,
+          );
+
+          if (carAssetId === undefined) {
+            throw new BadRequestException(
+              `Car skin ${payload.assetId} has no parent car!`,
+            );
+          }
+
+          const cars = currentOwned('ownCars');
+          if (!cars.some((car) => car.assetId === carAssetId)) {
+            cars.push({ assetId: carAssetId, isNew: true });
+            patch.ownCars = cars;
+          }
+
+          carConfigJobs.push(
+            this.carConfigService.create({
+              userId,
+              carAssetId,
+              skinAssetId: payload.assetId,
+            }),
+          );
+        }
+      } else if (
+        payload.assetType === AssetType.CURRENCY &&
+        payload.currencyType === CurrencyType.COIN
+      ) {
+        coins += payload.quantity;
+      } else if (payload.assetType === AssetType.XP) {
+        xp += payload.quantity;
+      }
+    }
+
+    const writes: Promise<unknown>[] = [];
+    if (Object.keys(patch).length) {
+      writes.push(
+        this.playerInvService.updateById(String(findInvetory._id), patch),
+      );
+    }
+    if (coins > 0) {
+      writes.push(
+        this.userService.incrementWallet(userId, { totalCoins: coins }),
+      );
+    }
+    if (xp > 0) {
+      writes.push(this.userService.incrementWallet(userId, { totalXp: xp }));
+    }
+    writes.push(...carConfigJobs);
+
+    if (writes.length) {
+      await Promise.all(writes);
     }
   }
 
@@ -189,8 +225,8 @@ export class GameDataTrxnService {
         this.redisService.del(
           `playerInventoryData:user:mongo:${updated.userId}`,
         ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${updated.userId}:*`,
+        this.redisService.delLangKeys(
+          `playerInventoryData:user:${updated.userId}`,
         ),
       ]);
 
@@ -219,8 +255,8 @@ export class GameDataTrxnService {
         this.redisService.del(
           `playerInventoryData:user:mongo:${findTrnx.userId}`,
         ),
-        this.redisService.delPattern(
-          `playerInventoryData:user:${findTrnx.userId}:*`,
+        this.redisService.delLangKeys(
+          `playerInventoryData:user:${findTrnx.userId}`,
         ),
       ]);
 

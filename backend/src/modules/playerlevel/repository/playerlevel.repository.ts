@@ -38,6 +38,23 @@ export class PlayerLevelRepository {
     return findDoc;
   }
 
+  async findByLevelNos(
+    levels: number[],
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerLevel>[]> {
+    if (!levels.length) return [];
+
+    const query = this.plLevelModel.find({
+      level: { $in: levels },
+    });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
+  }
+
   async findByLevelNo(
     level: number,
     projection?: MongoProjection,

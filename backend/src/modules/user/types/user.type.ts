@@ -20,9 +20,9 @@ export interface UserDocType {
   rank_text: string;
   rank_id: PlayerRankNo;
   level: number;
-  level_target?: number;
-  currentBase_XP?: number;
-  xpFillImage_Percentage?: number;
+  level_target: number;
+  currentBase_XP: number;
+  xpFillImage_Percentage: number;
   acc_status?: UserAccStatus;
   live_status: UserLiveStatus;
   tutorial_progress: number;

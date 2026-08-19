@@ -151,6 +151,16 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   crashes: number;
 
+  /**
+   * True once end-of-match stats have been applied (and rewards credited).
+   * Further saves for this row are ignored (idempotent settle).
+   */
+  @Prop({ type: Boolean, required: true, default: false, index: true })
+  settled: boolean;
+
+  @Prop({ type: Date, default: null })
+  settledAt?: Date | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -160,5 +170,10 @@ export type MatchPlayerDataDocument = HydratedDocument<MatchPlayerData>;
 export const MatchPlayerDataSchema =
   SchemaFactory.createForClass(MatchPlayerData);
 
-MatchPlayerDataSchema.index({ userId: 1, matchId: 1 });
+MatchPlayerDataSchema.index({
+  userId: 1,
+  matchId: 1,
+  settled: 1,
+  createdAt: -1,
+});
 MatchPlayerDataSchema.index({ userId: 1, roomType: 1 });

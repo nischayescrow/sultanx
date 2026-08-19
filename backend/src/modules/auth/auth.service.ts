@@ -1030,8 +1030,11 @@ export class AuthService {
         );
       }
 
+      const providers = await this.getUserProviderTypes(userId);
+
       return {
         message: 'Auth provider linked successfully',
+        providers: providers,
       };
     } catch (error) {
       console.log('error: ', error);

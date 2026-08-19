@@ -143,7 +143,9 @@ export class PlayerInventoryService implements OnModuleInit {
   }
 
   private async invalidateDerivedInventoryCaches(userId: string) {
-    await this.redisService.delPattern(`playerInventoryData:user:${userId}:*`);
+    await this.redisService.delLangKeys(
+      `playerInventoryData:user:${userId}`,
+    );
   }
 
   private async writeThroughCanonicalInventory(doc: any) {

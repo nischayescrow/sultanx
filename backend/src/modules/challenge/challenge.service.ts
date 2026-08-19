@@ -88,19 +88,15 @@ export class ChallengeService {
 
   async findById(
     id: string,
-    userId?: string,
     projection?: MongoProjection,
-  ): Promise<{ data: ChallengeResDoc }> {
-    const lang = await this.resolveLang(userId);
-    const challenge = await this.getEntityById(id, projection);
-    return { data: await this.toResDoc(challenge, lang) };
+  ): Promise<MongoEntity<Challenge>> {
+    return await this.getEntityById(id, projection);
   }
 
   async findByCode(
     code: string,
-    userId?: string,
-  ): Promise<{ data: ChallengeResDoc }> {
-    const lang = await this.resolveLang(userId);
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Challenge>> {
     const normalized = code.trim().toUpperCase();
     const cacheKey = `challenge:code:${normalized}`;
 
@@ -111,15 +107,17 @@ export class ChallengeService {
     }
 
     if (!challenge) {
-      challenge = await this.challengeRepo.findByCode(normalized);
-      await this.redisService.set(cacheKey, challenge);
-      await this.redisService.set(
-        `challenge:${String(challenge._id)}`,
-        challenge,
-      );
+      challenge = await this.challengeRepo.findByCode(normalized, projection);
+      if (!projection) {
+        await this.redisService.set(cacheKey, challenge);
+        await this.redisService.set(
+          `challenge:${String(challenge._id)}`,
+          challenge,
+        );
+      }
     }
 
-    return { data: await this.toResDoc(challenge, lang) };
+    return challenge;
   }
 
   async findAll(

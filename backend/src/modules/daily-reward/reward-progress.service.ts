@@ -37,8 +37,7 @@ export class RewardProgressService {
     await Promise.all([
       this.redisService.set(`dailyRewardProgressData:${id}`, cacheDoc),
       this.redisService.set(`dailyRewardProgressData:user:${userId}`, cacheDoc),
-      // Derived composite response still depends on cycle + localization
-      this.redisService.delPattern(`getDailyReward:user:${userId}:*`),
+      this.redisService.delLangKeys(`getDailyReward:user:${userId}`),
     ]);
   }
 
@@ -46,7 +45,7 @@ export class RewardProgressService {
     await Promise.all([
       this.redisService.del(`dailyRewardProgressData:${id}`),
       this.redisService.del(`dailyRewardProgressData:user:${userId}`),
-      this.redisService.delPattern(`getDailyReward:user:${userId}:*`),
+      this.redisService.delLangKeys(`getDailyReward:user:${userId}`),
     ]);
   }
 
@@ -162,7 +161,6 @@ export class RewardProgressService {
         updateRewardProgressDto,
       );
 
-      // Write-through canonical progress keys; invalidate derived daily reward UI cache
       await this.writeThroughProgress(updated);
 
       return updated;
@@ -208,7 +206,7 @@ export class RewardProgressService {
       } else {
         await Promise.all([
           this.redisService.del(`dailyRewardProgressData:user:${user_id}`),
-          this.redisService.delPattern(`getDailyReward:user:${user_id}:*`),
+          this.redisService.delLangKeys(`getDailyReward:user:${user_id}`),
         ]);
       }
 

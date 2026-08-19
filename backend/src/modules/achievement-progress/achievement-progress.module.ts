@@ -17,6 +17,8 @@ import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
 import { AssetDataModule } from '../assetData/assetData.module';
 import { GameDataModule } from '../gameData/gameData.module';
+import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
+import { QueueModule } from '../queue/queue.module';
 
 @Module({
   imports: [
@@ -30,6 +32,8 @@ import { GameDataModule } from '../gameData/gameData.module';
     forwardRef(() => MatchPlayerDataModule),
     AssetDataModule,
     GameDataModule,
+    forwardRef(() => GameDataTrxnModule),
+    QueueModule,
     GameSettingModule,
     LocalizationModule,
     RedisModule,

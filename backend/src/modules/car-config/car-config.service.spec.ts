@@ -13,6 +13,7 @@ describe('CarConfigService theme configs', () => {
     get: jest.Mock;
     set: jest.Mock;
     delPattern: jest.Mock;
+    delLangKeys: jest.Mock;
   };
   let inventoryService: { findByUserIdMongoDoc: jest.Mock };
   let assetDataService: {
@@ -39,6 +40,7 @@ describe('CarConfigService theme configs', () => {
       get: jest.fn().mockResolvedValue(null),
       set: jest.fn().mockResolvedValue('OK'),
       delPattern: jest.fn().mockResolvedValue(undefined),
+      delLangKeys: jest.fn().mockResolvedValue(undefined),
     };
     inventoryService = {
       findByUserIdMongoDoc: jest.fn().mockResolvedValue({

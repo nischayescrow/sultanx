@@ -57,6 +57,8 @@ export interface MatchDataPayloadType {
   longestDriftTime: number;
   nitroUsage: number;
   crashes: number;
+  settled?: boolean;
+  settledAt?: Date | null;
 }
 
 export interface UserMatchStatsResponse {

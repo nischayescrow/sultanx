@@ -58,7 +58,9 @@ export class CarConfigService {
   }
 
   private async invalidateInventoryDerivedCaches(userId: string) {
-    await this.redisService.delPattern(`playerInventoryData:user:${userId}:*`);
+    await this.redisService.delLangKeys(
+      `playerInventoryData:user:${userId}`,
+    );
   }
 
   private async writeThroughConfig(doc: any, userId: string) {

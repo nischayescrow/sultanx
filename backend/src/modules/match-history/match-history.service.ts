@@ -10,6 +10,7 @@ import { MatchHistoryRepository } from './repositories/match-history.repository'
 import {
   MatchHistory,
   MatchHistoryDocument,
+  MatchStatus,
 } from './schemas/match-history.schema';
 import {
   CreateMatchHistoryDto,
@@ -141,7 +142,6 @@ export class MatchHistoryService {
         // Game mode validation
         const findGameMode = await this.gameModeService.findById(
           createMatchHistoryDto.game_mode,
-          true,
         );
 
         if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {
@@ -152,17 +152,12 @@ export class MatchHistoryService {
           throw new NotFoundException('Game mode do not found!');
         }
 
-        // await new Promise((resolve) => {
-        //   setTimeout(resolve, 50);
-        // });
-
         createdMatch = await this.matchHistoryRepo.create(
           removeUndefined<MatchHistoryPayload>({
             roomId: createMatchHistoryDto.room_id,
             gameMode: createMatchHistoryDto.game_mode,
-            status: createMatchHistoryDto.status,
+            status: createMatchHistoryDto.status ?? MatchStatus.CREATED,
             startedAt: createMatchHistoryDto.started_at,
-            endedAt: createMatchHistoryDto.ended_at,
           }),
         );
 
@@ -184,31 +179,38 @@ export class MatchHistoryService {
           'Error occured while creating match!',
         );
 
+      const gameModeId = findmatch
+        ? String(findmatch.gameMode)
+        : createMatchHistoryDto.game_mode;
+
+      const gameMode = await this.gameModeService.findById(gameModeId);
+
+      const joinStub = {
+        match_id: matchId,
+        room_type: createMatchHistoryDto.room_type,
+        isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
+        is_master: false,
+        position: 0,
+        stayTop2: false,
+        photoSnaps: false,
+        microChlWon: 0,
+        finished: false,
+        finish_time_ms: 0,
+        dnf_reason: 0,
+        xp: 0,
+        coins: 0,
+        drift_score: 0,
+        top_speed: 0,
+        nitro_usage: 0,
+        crashes: 0,
+      };
+
       await Promise.all([
-        this.matchPlayerDataService.create(
+        this.matchPlayerDataService.ensureJoinPlayerRow(
           user_id,
-          {
-            match_id: matchId,
-            room_type: createMatchHistoryDto.room_type,
-            isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
-            is_master: false,
-            position: 0,
-            stayTop2: false,
-            photoSnaps: false,
-            microChlWon: 0,
-            finished: false,
-            finish_time_ms: 0,
-            dnf_reason: 0,
-            xp: 0,
-            coins: 0,
-            drift_score: 0,
-            top_speed: 0,
-            nitro_usage: 0,
-            crashes: 0,
-          },
-          { knownMatchId: matchId },
+          joinStub,
+          gameMode.data.identity,
         ),
-        // update user live_status
         this.userService.updateById(user_id, {
           liveStatus: UserLiveStatus.IN_GAME,
         }),
@@ -281,7 +283,6 @@ export class MatchHistoryService {
       if (updateMatchHistoryDto.game_mode) {
         const findGameMode = await this.gameModeService.findById(
           updateMatchHistoryDto.game_mode,
-          true,
         );
 
         if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {

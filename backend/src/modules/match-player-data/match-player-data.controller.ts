@@ -41,7 +41,7 @@ export class MatchPlayerDataController {
 
   @Patch('update')
   @HttpCode(HttpStatus.OK)
-  addPlayerMatchData(
+  savePlayerMatchData(
     @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
     @Req() req: FastifyRequest,
   ) {
@@ -49,7 +49,7 @@ export class MatchPlayerDataController {
       throw new UnauthorizedException();
     }
 
-    return this.matchPlayerDataService.addPlayerMatchData(
+    return this.matchPlayerDataService.savePlayerMatchData(
       req.user,
       updateMatchPlayerDataDto,
     );
