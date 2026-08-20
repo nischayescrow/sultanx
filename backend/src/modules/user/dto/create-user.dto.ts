@@ -41,10 +41,6 @@ export class CreateUserDto {
   picture?: string;
 
   @IsOptional()
-  @IsNumber()
-  avatarId?: number;
-
-  @IsOptional()
   @IsEnum(UserLiveStatus)
   liveStatus?: UserLiveStatus;
 
@@ -88,10 +84,6 @@ export class CreateUserDto {
   @IsOptional()
   @IsNumber()
   tutorialProgress?: number;
-
-  @IsOptional()
-  @IsNumber()
-  battlePassXp?: number;
 }
 
 export class UpdateUserDto extends PartialType(

@@ -10,35 +10,15 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-// import { DecalLocation } from '../schema/car-config.schema';
-
-// export class EquippedDecalDto {
-//   @IsNotEmpty()
-//   @IsNumber()
-//   @Min(0)
-//   decalAssetId: number;
-
-//   @IsNotEmpty()
-//   @IsEnum(DecalLocation)
-//   location: DecalLocation;
-
-//   @IsNotEmpty()
-//   @IsNumber()
-//   radius: number;
-
-//   @IsNotEmpty()
-//   @IsNumber()
-//   angle: number;
-// }
+import { DecalLocation } from '../schema/car-config.schema';
 
 export class EquippedDecalDto {
   @IsNumber()
   @Min(0)
   decalAssetId: number;
 
-  @IsNumber()
-  @Min(0)
-  location: number;
+  @IsEnum(DecalLocation)
+  location: DecalLocation;
 
   @IsNumber()
   @Min(0)

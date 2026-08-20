@@ -1,13 +1,21 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
+export enum DecalLocation {
+  FRONT = 0,
+  REAR = 1,
+  LEFT = 2,
+  RIGHT = 3,
+  TOP = 4,
+}
+
 @Schema({ _id: false })
 export class EquippedDecal {
   @Prop({ type: Number, required: true, min: 0 })
   decalAssetId: number;
 
-  @Prop({ type: Number, required: true, min: 0 })
-  location: number;
+  @Prop({ type: Number, enum: DecalLocation, required: true })
+  location: DecalLocation;
 
   @Prop({ type: Number, required: true, min: 0 })
   radius: number;

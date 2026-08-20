@@ -13,6 +13,7 @@ export interface PlayerAssetLocalized {
 
 /** Equipped cosmetics used by friend list and profile batch reads. */
 export interface EquippedInventoryDoc {
+  eqpAvatar: number;
   eqpAvatarFrame: number;
   eqpNameFrame: number;
   eqpTitle: PlayerAssetLocalized | null;
@@ -50,6 +51,7 @@ export type PlayerCarSkinProfileRes = Omit<PlayerCarSkinRes, 'defaultConfig'>;
 
 /** Other-player profile: user findById fields + selected garage keys. */
 export type OtherPlayerProfileDoc = Partial<UserDocType> & {
+  current_XP: number;
   equipped_character: number | null;
   equipped_car: number | null;
   equipped_globalSkin: number | null;

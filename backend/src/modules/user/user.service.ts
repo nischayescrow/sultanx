@@ -118,10 +118,10 @@ export class UserService {
     const cacheDoc = this.toCacheDoc(doc);
     await Promise.all([
       this.redisService.set(`userData:${id}:canonical`, cacheDoc),
-      this.redisService.del(`userData:${id}:full:lang:en`),
-      this.redisService.del(`userData:${id}:full:lang:ar`),
-      this.redisService.del(`userData:${id}:user:lang:en`),
-      this.redisService.del(`userData:${id}:user:lang:ar`),
+      this.redisService.del(`userData:${id}:full:lang:${Language.ENGLISH}`),
+      this.redisService.del(`userData:${id}:full:lang:${Language.ARABIC}`),
+      this.redisService.del(`userData:${id}:user:lang:${Language.ENGLISH}`),
+      this.redisService.del(`userData:${id}:user:lang:${Language.ARABIC}`),
     ]);
   }
 
@@ -282,7 +282,6 @@ export class UserService {
         first_name: findUser.firstName,
         last_name: findUser.lastName,
         picture: findUser.picture,
-        avatar_id: findUser.avatarId,
         totalCoins: findUser.totalCoins,
         totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
@@ -454,7 +453,7 @@ export class UserService {
           rank_id: user.rank,
           level: user.level,
           picture: user.picture,
-          avatar_id: user.avatarId,
+          avatar_id: inventory?.eqpAvatar ?? 0,
           live_status: user.liveStatus,
         },
       ];
@@ -495,13 +494,8 @@ export class UserService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data: UserWithEqpInvDocType[] = (
-        await Promise.all(
-          findUsers.data.map(async (usr) =>
-            this.getUserWithEqpInventory(String(usr._id), userLang),
-          ),
-        )
-      ).filter((usr): usr is UserWithEqpInvDocType => usr !== null);
+      const userIds = findUsers.data.map((usr) => String(usr._id));
+      const data = await this.getUsersWithEqpInventory(userIds, userLang);
 
       return {
         data,
@@ -766,7 +760,6 @@ export class UserService {
         first_name: updated.firstName,
         last_name: updated.lastName,
         picture: updated.picture,
-        avatar_id: updated.avatarId,
         totalCoins: updated.totalCoins,
         totalTickets: updated.totalTickets,
         totalXp: updated.totalXp,
@@ -801,21 +794,22 @@ export class UserService {
     if (updateUserDto.firstName !== undefined) {
       fields.push('first_name');
     }
+
     if (updateUserDto.lastName !== undefined) {
       fields.push('last_name');
     }
+
     if (updateUserDto.picture !== undefined) {
       fields.push('picture');
     }
-    if (updateUserDto.avatarId !== undefined) {
-      fields.push('avatar_id');
-    }
+
     if (
       'level' in updateUserDto &&
       (updateUserDto as UpdateUserDto).level !== undefined
     ) {
       fields.push('level');
     }
+
     if (
       'rank' in updateUserDto &&
       (updateUserDto as UpdateUserDto).rank !== undefined

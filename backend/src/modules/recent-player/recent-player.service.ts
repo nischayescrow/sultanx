@@ -85,9 +85,7 @@ export class RecentPlayerService {
     user_id: string,
   ): Promise<{ data: RecentPlayerResType[] }> {
     try {
-      let findPlayers = await this.getCurrRecentPlayers(user_id);
-
-      const userLang = await this.gameSettingService.getUserLang(user_id);
+      const findPlayers = await this.getCurrRecentPlayers(user_id);
 
       if (!findPlayers || findPlayers.length < 1) {
         return {
@@ -95,24 +93,17 @@ export class RecentPlayerService {
         };
       }
 
-      const data: RecentPlayerResType[] = (
-        await Promise.all(
-          findPlayers.map(async (pl) => {
-            let recentPlayerId: string = '';
+      const userLang = await this.gameSettingService.getUserLang(user_id);
+      const recentPlayerIds = findPlayers.map((pl) =>
+        String(pl.userId) === user_id
+          ? String(pl.recentPlayerId)
+          : String(pl.userId),
+      );
 
-            if (String(pl.userId) === user_id) {
-              recentPlayerId = String(pl.recentPlayerId);
-            } else {
-              recentPlayerId = String(pl.userId);
-            }
-
-            return this.userService.getUserWithEqpInventory(
-              String(recentPlayerId),
-              userLang,
-            );
-          }),
-        )
-      ).filter((pl): pl is RecentPlayerResType => pl !== null);
+      const data = await this.userService.getUsersWithEqpInventory(
+        recentPlayerIds,
+        userLang,
+      );
 
       return { data };
     } catch (error) {

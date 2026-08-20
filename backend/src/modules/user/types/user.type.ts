@@ -12,7 +12,6 @@ export interface UserDocType {
   first_name: string;
   last_name: string;
   picture: string | null;
-  avatar_id: number;
   totalCoins: number;
   totalTickets: number;
   totalXp: number;

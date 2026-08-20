@@ -1183,3 +1183,20 @@ and in prodcution server: http://64.227.171.181:5000 still runs old code before 
 now test each api endpoint except seed and other unecessaory one then note down each api url, input structure, response structure and res. time for live prodcution server and local main server then create one changelog file and list all endpoint in which anything changes in latest local main branch which i have to inform to unity side before deployment so they can make changes their side so after deployment there will no error due to structure mismatch between backend and unity.
 
 run the test on both server and local main branch and give me report + changelog file.
+
+---
+
+in car schema we are storing the defaultDecalPlacement with decalAssetId which is redendent because in in car schema we only have to store the geomertry of default decal only.
+
+i want to remove this field from car schema and also we have to use this decal geometry for all car side. Also when user signup or reset any car config then we have to use this default geomatry to restore. One more thing to note we create car-config as per given decals in pack if in default car theme pack we are giving the 3 decal for example then we assign the default geometry from particular parent car model then created the car-config with default config too for 3 decal we can assign the geomertry from from, rear -> top(0-4) based on number of decals.
+
+also change the location type number to enum as given below values:
+0 = Front
+1 = Rear
+2 = Left
+3 = Right
+4 = Top
+
+do not remove the decalAssetId from car-config!!
+
+keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??

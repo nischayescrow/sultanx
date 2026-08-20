@@ -61,9 +61,6 @@ export class User {
   @Prop({ type: String, default: null })
   picture: string;
 
-  @Prop({ type: Number, default: 0 })
-  avatarId: number;
-
   @Prop({ type: Number, enum: UserLiveStatus, default: UserLiveStatus.OFFLINE })
   liveStatus: UserLiveStatus;
 
@@ -105,10 +102,6 @@ export class User {
 
   @Prop({ type: Number, default: 0 })
   tutorialProgress: number;
-
-  /** Battle Pass XP earned from missions (until full BP module exists). */
-  @Prop({ type: Number, default: 0 })
-  battlePassXp: number;
 
   createdAt?: Date;
   updatedAt?: Date;

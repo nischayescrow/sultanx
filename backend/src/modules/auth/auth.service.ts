@@ -52,7 +52,6 @@ import {
   AuthType,
 } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
-import { DailyRewardService } from '../daily-reward/daily-reward.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { UserDailyRewardService } from '../daily-reward/userDailyRewardService.service';
 import {
@@ -405,7 +404,6 @@ export class AuthService {
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
-        avatar_id: findUser ? findUser.avatarId : newUser.avatarId,
         totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
         totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
         totalXp: findUser ? findUser.totalXp : newUser.totalXp,
@@ -517,7 +515,6 @@ export class AuthService {
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
-        avatar_id: findUser ? findUser.avatarId : newUser.avatarId,
         totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
         totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
         totalXp: findUser ? findUser.totalXp : newUser.totalXp,
@@ -703,7 +700,6 @@ export class AuthService {
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
-        avatar_id: findUser ? findUser.avatarId : newUser.avatarId,
         totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
         totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
         totalXp: findUser ? findUser.totalXp : newUser.totalXp,
@@ -796,17 +792,19 @@ export class AuthService {
         ? Promise.resolve(sessionLang)
         : this.gameSettingService.getUserLang(tokenDecoded.user_id);
 
-      const [new_access_token, new_refresh_token, userLang] = await Promise.all([
-        this.tokenService.signAccessToken({
-          session_id: tokenDecoded.session_id,
-          user_id: tokenDecoded.user_id,
-        }),
-        this.tokenService.signRefreshToken({
-          session_id: tokenDecoded.session_id,
-          user_id: tokenDecoded.user_id,
-        }),
-        userLangPromise,
-      ]);
+      const [new_access_token, new_refresh_token, userLang] = await Promise.all(
+        [
+          this.tokenService.signAccessToken({
+            session_id: tokenDecoded.session_id,
+            user_id: tokenDecoded.user_id,
+          }),
+          this.tokenService.signRefreshToken({
+            session_id: tokenDecoded.session_id,
+            user_id: tokenDecoded.user_id,
+          }),
+          userLangPromise,
+        ],
+      );
 
       const new_refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
 
@@ -897,7 +895,6 @@ export class AuthService {
         first_name: findUser ? findUser.firstName : newUser.firstName,
         last_name: findUser ? findUser.lastName : newUser.lastName,
         picture: findUser ? findUser.picture : newUser.picture,
-        avatar_id: findUser ? findUser.avatarId : newUser.avatarId,
         totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
         totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
         totalXp: findUser ? findUser.totalXp : newUser.totalXp,

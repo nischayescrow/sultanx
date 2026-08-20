@@ -14,12 +14,11 @@ describe('Car DTOs (unit)', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('CreateCarDto accepts defaultDecalPlacement', async () => {
+  it('CreateCarDto accepts defaultDecalGeometry', async () => {
     const errors = await validateDto(CreateCarDto, {
       ...valid,
-      defaultDecalPlacement: [
+      defaultDecalGeometry: [
         {
-          decalAssetId: 456,
           location: 2,
           radius: 0.5,
           angle: 15,
@@ -40,9 +39,9 @@ describe('Car DTOs (unit)', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('UpdateCarDto accepts defaultDecalPlacement', async () => {
+  it('UpdateCarDto accepts defaultDecalGeometry', async () => {
     const errors = await validateDto(UpdateCarDto, {
-      defaultDecalPlacement: [],
+      defaultDecalGeometry: [],
     });
     expect(errors).toHaveLength(0);
   });
