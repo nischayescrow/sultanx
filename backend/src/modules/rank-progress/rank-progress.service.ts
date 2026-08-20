@@ -48,9 +48,11 @@ export class RankProgressService {
 
   async create(createRankProgressDto: CreateRankProgressDto) {
     try {
-      await this.gameDataTrxnService.findById(
-        String(createRankProgressDto.gameDataTrnxId),
-      );
+      if (createRankProgressDto.gameDataTrnxId) {
+        await this.gameDataTrxnService.findById(
+          String(createRankProgressDto.gameDataTrnxId),
+        );
+      }
 
       const created = await this.rankProgressRepo.create(createRankProgressDto);
 

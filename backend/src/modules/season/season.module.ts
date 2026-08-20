@@ -3,12 +3,12 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Season, SeasonSchema } from './schemas/season.schema';
 import { SeasonRepository } from './repositories/season.repository';
 import { SeasonService } from './season.service';
-// FUTURE: re-enable with AppModule when season APIs resume
+// HTTP controller stays off until admin/season APIs are needed.
 // import { SeasonController } from './season.controller';
 
 /**
- * Isolated for now — not registered in AppModule.
- * Re-enable AppModule import + controller when battle-pass work resumes.
+ * Temporary season foundation for RankXP (seasonId=1).
+ * Battle-pass / mission modules remain disabled in AppModule.
  */
 @Module({
   imports: [

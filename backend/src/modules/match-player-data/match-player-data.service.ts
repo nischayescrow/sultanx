@@ -283,6 +283,9 @@ export class MatchPlayerDataService {
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
         longestDriftTime: createMatchPlayerDataDto.longest_drift_time ?? 0,
+        highestSingleDriftScore:
+          createMatchPlayerDataDto.highest_single_drift_score ?? 0,
+        reachedFinal3: createMatchPlayerDataDto.reached_final_3 ?? false,
         nitroUsage: createMatchPlayerDataDto.nitro_usage,
         crashes: createMatchPlayerDataDto.crashes,
         settled: false,
@@ -468,6 +471,9 @@ export class MatchPlayerDataService {
         driftScore: updateMatchHistoryDto.drift_score,
         topSpeed: updateMatchHistoryDto.top_speed,
         longestDriftTime: updateMatchHistoryDto.longest_drift_time,
+        highestSingleDriftScore:
+          updateMatchHistoryDto.highest_single_drift_score,
+        reachedFinal3: updateMatchHistoryDto.reached_final_3,
         nitroUsage: updateMatchHistoryDto.nitro_usage,
         crashes: updateMatchHistoryDto.crashes,
       });

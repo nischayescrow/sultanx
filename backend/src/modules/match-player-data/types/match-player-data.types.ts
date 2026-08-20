@@ -55,6 +55,8 @@ export interface MatchDataPayloadType {
   driftScore: number;
   topSpeed: number;
   longestDriftTime: number;
+  highestSingleDriftScore?: number;
+  reachedFinal3?: boolean;
   nitroUsage: number;
   crashes: number;
   settled?: boolean;
