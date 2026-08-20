@@ -28,6 +28,17 @@ export class LevelProgressRepository {
     return await levelDoc.save();
   }
 
+  async createMany(docs: CreateLevelProgressDto[]): Promise<void> {
+    if (!docs.length) return;
+    try {
+      await this.levelProgressModel.insertMany(docs, { ordered: false });
+    } catch (error: any) {
+      if (error?.code !== 11000 && error?.name !== 'MongoBulkWriteError') {
+        throw error;
+      }
+    }
+  }
+
   async findByUserId(
     userId: string,
     projection?: MongoProjection,

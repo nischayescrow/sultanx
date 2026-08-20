@@ -7,7 +7,12 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
-import { User, UserDocument, UserRole } from './schemas/user.schema';
+import {
+  User,
+  UserDocument,
+  UserLiveStatus,
+  UserRole,
+} from './schemas/user.schema';
 import {
   FindByIdFullUserType,
   FriendProfileField,
@@ -27,6 +32,7 @@ import { RewardProgressService } from '../daily-reward/reward-progress.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { LevelProgressService } from '../level-progress/level-progress.service';
 import { LevelProgressPopUp } from '../level-progress/types/level-progress.type';
+import { ScoreboardLevelSnapshot } from '../score-config/types/score-config.types';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { PlayerRankService } from '../player-rank/player-rank.service';
@@ -112,16 +118,18 @@ export class UserService {
     const cacheDoc = this.toCacheDoc(doc);
     await Promise.all([
       this.redisService.set(`userData:${id}:canonical`, cacheDoc),
-      // Derived localized responses still depend on rank/level text
-      this.redisService.delPattern(`userData:${id}:full:*`),
-      this.redisService.delPattern(`userData:${id}:user:*`),
+      this.redisService.del(`userData:${id}:full:lang:${Language.ENGLISH}`),
+      this.redisService.del(`userData:${id}:full:lang:${Language.ARABIC}`),
+      this.redisService.del(`userData:${id}:user:lang:${Language.ENGLISH}`),
+      this.redisService.del(`userData:${id}:user:lang:${Language.ARABIC}`),
     ]);
   }
 
   private async deleteUserCaches(userId: string) {
     await Promise.all([
       this.redisService.del(`userData:${userId}:canonical`),
-      this.redisService.delPattern(`userData:${userId}:*`),
+      this.redisService.delLangKeys(`userData:${userId}:full`),
+      this.redisService.delLangKeys(`userData:${userId}:user`),
     ]);
   }
 
@@ -202,6 +210,27 @@ export class UserService {
     }
   }
 
+  async findLeanById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<User> | null> {
+    try {
+      if (!projection) {
+        const canonical = await this.redisService.get(
+          `userData:${id}:canonical`,
+        );
+        if (canonical) {
+          return JSON.parse(canonical);
+        }
+      }
+
+      return this.userRepo.findById(id, false, projection);
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findById(
     id: string,
     all: boolean = false,
@@ -253,7 +282,6 @@ export class UserService {
         first_name: findUser.firstName,
         last_name: findUser.lastName,
         picture: findUser.picture,
-        avatar_id: findUser.avatarId,
         totalCoins: findUser.totalCoins,
         totalTickets: findUser.totalTickets,
         totalXp: findUser.totalXp,
@@ -278,7 +306,7 @@ export class UserService {
         );
       }
 
-      return { data };
+      return { data: data as UserDocType };
     } catch (error) {
       console.log(error);
       throw error;
@@ -367,7 +395,7 @@ export class UserService {
         rank_id: findUser.rank,
         level: findUser.level,
         picture: findUser.picture,
-        avatar_id: findUser.avatarId,
+        avatar_id: userInventory?.eqpAvatar ?? 0,
         live_status: findUser.liveStatus,
       };
     } catch (error) {
@@ -425,7 +453,7 @@ export class UserService {
           rank_id: user.rank,
           level: user.level,
           picture: user.picture,
-          avatar_id: user.avatarId,
+          avatar_id: inventory?.eqpAvatar ?? 0,
           live_status: user.liveStatus,
         },
       ];
@@ -466,13 +494,8 @@ export class UserService {
         return { data: [], total: 0, page, limit };
       }
 
-      const data: UserWithEqpInvDocType[] = (
-        await Promise.all(
-          findUsers.data.map(async (usr) =>
-            this.getUserWithEqpInventory(String(usr._id), userLang),
-          ),
-        )
-      ).filter((usr): usr is UserWithEqpInvDocType => usr !== null);
+      const userIds = findUsers.data.map((usr) => String(usr._id));
+      const data = await this.getUsersWithEqpInventory(userIds, userLang);
 
       return {
         data,
@@ -585,10 +608,10 @@ export class UserService {
         this.friendFieldsFromUserUpdate(updateUserDto),
       );
 
-      // Update user level
+      // Absolute $set of totalXp (admin/profile) may still need a level check.
       if (updateUserDto.totalXp !== undefined && updateUserDto.totalXp > 0) {
         const levelResult =
-          await this.levelProgressService.updatePlayerLevel(id);
+          await this.levelProgressService.applyLevelUpsFromUser(updated);
 
         if (levelResult?.user) {
           if (levelPopUpOut && levelResult.levelPopUp) {
@@ -604,6 +627,115 @@ export class UserService {
       console.log(error);
       throw error;
     }
+  }
+
+  /**
+   * Atomic wallet $inc (+ optional liveStatus $set). Does not trigger level-up.
+   */
+  async incrementWallet(
+    id: string,
+    inc: {
+      totalXp?: number;
+      totalCoins?: number;
+      totalDriftScore?: number;
+    },
+    set?: { liveStatus?: UserLiveStatus },
+  ): Promise<UserDocument> {
+    const updated = await this.userRepo.incrementWallet(
+      id,
+      removeUndefined(inc),
+      set,
+    );
+
+    if (!updated) {
+      throw new InternalServerErrorException(
+        'Error occured while updating user wallet!',
+      );
+    }
+
+    await this.writeThroughCanonicalUser(id, updated);
+    return updated;
+  }
+
+  /** Pre-match XP bar snapshot for scoreboard (before wallet / level-up). */
+  async getScoreboardLevelSnapshot(
+    userId: string,
+  ): Promise<ScoreboardLevelSnapshot> {
+    const user = await this.findLeanById(userId, {
+      level: 1,
+      totalXp: 1,
+      levelTarget: 1,
+    });
+
+    if (!user?.level || user.totalXp === undefined || !user.levelTarget) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    const currLevel = await this.playerLevelService.getPlayerLevelInfo(
+      user.level,
+    );
+    const xpFillImage_Percentage =
+      user.levelTarget > currLevel.requiredXp
+        ? (user.totalXp - currLevel.requiredXp) /
+          (user.levelTarget - currLevel.requiredXp)
+        : 0;
+
+    return {
+      level: user.level,
+      current_xp: user.totalXp,
+      level_target: user.levelTarget,
+      currentBase_XP: currLevel.requiredXp,
+      xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
+    };
+  }
+
+  /**
+   * Match settle wallet path: $inc totals, $set liveStatus, then level-up only
+   * when post-increment XP crossed levelTarget. Never $set totalXp.
+   */
+  async applyMatchWalletInc(
+    id: string,
+    inc: {
+      totalXp?: number;
+      totalCoins?: number;
+      totalDriftScore?: number;
+    },
+    set?: { liveStatus?: UserLiveStatus },
+  ): Promise<Partial<LevelProgressPopUp> | undefined> {
+    const user = await this.incrementWallet(id, inc, set);
+
+    if (!inc.totalXp || user.totalXp < user.levelTarget) {
+      return undefined;
+    }
+
+    const levelResult =
+      await this.levelProgressService.applyLevelUpsFromUser(user);
+
+    return levelResult?.levelPopUp;
+  }
+
+  async setLevelIfHigher(
+    id: string,
+    level: number,
+    levelTarget: number,
+  ): Promise<UserDocument | null> {
+    const updated = await this.userRepo.setLevelIfHigher(
+      id,
+      level,
+      levelTarget,
+    );
+
+    if (!updated) {
+      return null;
+    }
+
+    await this.writeThroughCanonicalUser(id, updated);
+    this.emitFriendSnapshotFields(id, ['level']);
+    return updated;
+  }
+
+  async setLiveStatus(id: string, liveStatus: UserLiveStatus): Promise<void> {
+    await this.incrementWallet(id, {}, { liveStatus });
   }
 
   async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
@@ -628,7 +760,6 @@ export class UserService {
         first_name: updated.firstName,
         last_name: updated.lastName,
         picture: updated.picture,
-        avatar_id: updated.avatarId,
         totalCoins: updated.totalCoins,
         totalTickets: updated.totalTickets,
         totalXp: updated.totalXp,
@@ -663,21 +794,22 @@ export class UserService {
     if (updateUserDto.firstName !== undefined) {
       fields.push('first_name');
     }
+
     if (updateUserDto.lastName !== undefined) {
       fields.push('last_name');
     }
+
     if (updateUserDto.picture !== undefined) {
       fields.push('picture');
     }
-    if (updateUserDto.avatarId !== undefined) {
-      fields.push('avatar_id');
-    }
+
     if (
       'level' in updateUserDto &&
       (updateUserDto as UpdateUserDto).level !== undefined
     ) {
       fields.push('level');
     }
+
     if (
       'rank' in updateUserDto &&
       (updateUserDto as UpdateUserDto).rank !== undefined

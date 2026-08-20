@@ -23,9 +23,15 @@ export class GameDataTrxnRepository {
     private gameDataTrxnModel: Model<GameDataTrxnDocument>,
   ) {}
 
-  async create(data: CreateGameDataTrxnDto): Promise<GameDataTrxnDocument> {
+  async create(
+    data: CreateGameDataTrxnDto & { _id?: string },
+  ): Promise<GameDataTrxnDocument> {
     const doc = new this.gameDataTrxnModel(data);
     return await doc.save();
+  }
+
+  async findDocumentById(id: string): Promise<GameDataTrxnDocument | null> {
+    return this.gameDataTrxnModel.findById(id);
   }
 
   async findById(

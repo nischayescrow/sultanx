@@ -12,16 +12,21 @@ const BASE = (
   process.env.API_BASE_URL || `http://localhost:${process.env.PORT || 5000}`
 ).replace(/\/$/, '');
 
-const redis = new Redis({
-  host: process.env.REDIS_HOST,
-  port: Number(process.env.REDIS_PORT),
-  username: process.env.REDIS_USERNAME,
-  password: process.env.REDIS_PASSWORD,
-  keyPrefix: 'driftgame:',
-  lazyConnect: true,
-});
+const skipRedisFlush = process.env.SKIP_REDIS_FLUSH === '1';
+
+const redis = skipRedisFlush
+  ? null
+  : new Redis({
+      host: process.env.REDIS_HOST,
+      port: Number(process.env.REDIS_PORT),
+      username: process.env.REDIS_USERNAME,
+      password: process.env.REDIS_PASSWORD,
+      keyPrefix: 'driftgame:',
+      lazyConnect: true,
+    });
 
 async function delPattern(pattern) {
+  if (!redis) return;
   const prefix = 'driftgame:';
   const stream = redis.scanStream({ match: prefix + pattern, count: 100 });
   for await (const keys of stream) {
@@ -75,14 +80,24 @@ function pad(s, n) {
 }
 
 async function main() {
-  await redis.connect();
-  console.log(`Benchmarking ${BASE}`);
+  if (redis) {
+    await redis.connect();
+    console.log(`Benchmarking ${BASE} (Redis flush enabled)`);
+  } else {
+    console.log(
+      `Benchmarking ${BASE} (no Redis flush: first call vs immediate repeat)`,
+    );
+  }
 
   const login = await guestLogin();
-  console.log(`Logged in user=${login.data}`);
   const token = login.access_token;
-  const userId = login.data.id;
-  console.log(`Logged in user=${userId}`);
+  const refreshToken = login.refresh_token;
+  const jwtPayload = JSON.parse(
+    Buffer.from(token.split('.')[1], 'base64url').toString('utf8'),
+  );
+  const userId = String(jwtPayload.user_id);
+  const playerId = login.data?.id;
+  console.log(`Logged in mongoUser=${userId} playerId=${playerId}`);
 
   // Warm auth session is required; only flush data caches (not sessions).
   const cachePatterns = [
@@ -104,10 +119,24 @@ async function main() {
     `leaderboard:*`,
   ];
 
-  for (const p of cachePatterns) {
-    await delPattern(p);
+  if (redis) {
+    for (const p of cachePatterns) {
+      await delPattern(p);
+    }
+    console.log('Flushed Redis data-cache patterns (sessions kept)');
   }
-  console.log('Flushed Redis data-cache patterns (sessions kept)');
+
+  let challengePath = null;
+  try {
+    const gmRes = await fetch(`${BASE}/gamemode/findall?limit=5&page=0`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    const gmJson = await gmRes.json();
+    const modeId = gmJson?.data?.[0]?.id;
+    if (modeId) challengePath = `/challenge/by-mode/${modeId}`;
+  } catch {
+    /* optional */
+  }
 
   const endpoints = [
     { name: 'GET /health', path: '/health', auth: false, cached: false },
@@ -123,11 +152,22 @@ async function main() {
     },
     {
       name: 'GET /gamemode/findall',
-      path: '/gamemode/findall',
+      path: '/gamemode/findall?limit=20&page=0',
       auth: true,
       cached: true,
       flush: 'gameModeData:*',
     },
+    ...(challengePath
+      ? [
+          {
+            name: 'GET /challenge/by-mode/:id',
+            path: challengePath,
+            auth: true,
+            cached: true,
+            flush: 'challenge:*',
+          },
+        ]
+      : []),
     {
       name: 'GET /playerlevel/findall',
       path: '/playerlevel/findall',
@@ -136,39 +176,58 @@ async function main() {
       flush: 'playerLevelData:*',
     },
     {
-      name: 'GET /car/findall',
-      path: '/car/findall',
-      auth: true,
-      cached: true,
-      flush: 'carData:*',
-    },
-    {
-      name: 'GET /achievement',
-      path: '/achievement',
-      auth: true,
-      cached: true,
-      flush: 'achievement:*',
-    },
-    {
       name: 'GET /inventory/user',
       path: '/inventory/user',
       auth: true,
       cached: true,
-      flush: `playerInventoryData:user:${userId}:*`,
+      flush: `playerInventoryData:user:${userId}*`,
     },
     {
-      name: 'GET /game-setting/user/:id',
-      path: `/game-setting/user/${userId}`,
+      name: 'GET /inventory/profile/:playerId',
+      path: `/inventory/profile/${playerId}`,
+      auth: true,
+      cached: true,
+      flush: `playerInventoryData:user:${userId}*`,
+    },
+    {
+      name: 'GET /game-setting/user',
+      path: `/game-setting/user`,
       auth: true,
       cached: true,
       flush: `gameSettingData:user:${userId}`,
     },
     {
-      name: 'GET /user/find/:id',
-      path: `/user/find/${userId}`,
+      name: 'GET /user/find',
+      path: `/user/find`,
       auth: true,
       cached: true,
       flush: `userData:${userId}:*`,
+    },
+    {
+      name: 'GET /user/search',
+      path: `/user/search?text=a&limit=5&page=1`,
+      auth: true,
+      cached: false,
+    },
+    {
+      name: 'GET /store/list?assetType=car_skin',
+      path: '/store/list?assetType=car_skin',
+      auth: true,
+      cached: true,
+      flush: 'store:*',
+    },
+    {
+      name: 'GET /score-config/findall',
+      path: '/score-config/findall?limit=5&page=0',
+      auth: true,
+      cached: true,
+      flush: 'scoreConfig:*',
+    },
+    {
+      name: 'GET /game-data/findall',
+      path: '/game-data/findall?limit=5&page=0',
+      auth: true,
+      cached: false,
     },
     {
       name: 'GET /reward/daily-reward',
@@ -234,7 +293,13 @@ async function main() {
     },
     {
       name: 'GET /match-player-data/user',
-      path: '/match-player-data/user',
+      path: '/match-player-data/user?room_type=0&game_mode=0',
+      auth: true,
+      cached: false,
+    },
+    {
+      name: 'GET /match-player-data/user-stats',
+      path: '/match-player-data/user-stats?game_mode=0&season=0',
       auth: true,
       cached: false,
     },
@@ -253,7 +318,7 @@ async function main() {
     if (ep.flush) await delPattern(ep.flush);
 
     const authToken =
-      ep.auth === 'refresh' ? login.refresh_token : ep.auth ? token : undefined;
+      ep.auth === 'refresh' ? refreshToken : ep.auth ? token : undefined;
 
     const cold = await timedFetch(ep.path, {
       method: ep.method || 'GET',
@@ -310,13 +375,13 @@ async function main() {
   console.log(JSON.stringify(out, null, 2));
   console.log('JSON_RESULT_END');
 
-  await redis.quit();
+  await redis?.quit();
 }
 
 main().catch(async (e) => {
   console.error(e);
-  try {
-    await redis.quit();
-  } catch {}
+    try {
+      await redis?.quit();
+    } catch {}
   process.exit(1);
 });

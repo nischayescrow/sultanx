@@ -26,6 +26,10 @@ export class GameDataTrxnWorker implements OnModuleInit {
         await this.gameDataTrxnService.createDefaultAstTrxns(job.data.userId);
         break;
       }
+      case JobName.CREATE_ASSET_TRXNS: {
+        await this.gameDataTrxnService.createAuditOnlyMany(job.data.trxns ?? []);
+        break;
+      }
     }
   }
 }

@@ -1,0 +1,142 @@
+import { ScoreConfigStatus } from './schemas/score-config.schema';
+import { ScoreConfigConstants } from './types/score-config.types';
+import {
+  calcDriftPointExp,
+  calcLongestDriftExp,
+  calcPeakSpeedExp,
+  calcPlayTimeExp,
+  calcWinStreakExp,
+  ScoreCalculatorService,
+} from './score-calculator.service';
+import { MatchOutcome } from './types/score-config.types';
+import { ChallengeService } from '../challenge/challenge.service';
+
+/** Fixture constants for unit tests only (admin owns live DB config). */
+const baseTestConfig: ScoreConfigConstants = {
+  gameMode: 'test-mode',
+  version: 1,
+  status: ScoreConfigStatus.ACTIVE,
+  driftPointsPerExp: 500,
+  driftPointExpPerUnit: 1,
+  longestDriftBaseSeconds: 1,
+  longestDriftExpPerSecond: 0.5,
+  speedBaseSpeed: 60,
+  speedBaseXp: 2,
+  speedExponent: 3,
+  speedCapSpeed: 200,
+  speedCapXp: 74,
+  matchWinExp: 30,
+  matchLossExp: 10,
+  matchDrawExp: 15,
+  winStreakTiers: [
+    { minWins: 2, exp: 5 },
+    { minWins: 3, exp: 10 },
+    { minWins: 4, exp: 15 },
+    { minWins: 5, exp: 20 },
+  ],
+  firstMatchOfDayExp: 15,
+  playTimeBaseSeconds: 1,
+  playTimeExpPerSecond: 0.06,
+  softCurrencyRatio: 0.1,
+  enableMatchResult: true,
+  enableWinStreak: true,
+  enableFirstMatchOfDay: true,
+  enableChallengeExp: false,
+  enablePlayTime: false,
+  inputCaps: {
+    maxDriftScore: 500000,
+    maxPeakSpeed: 400,
+    maxLongestDriftSec: 600,
+    maxPlayTimeSec: 900,
+  },
+};
+
+describe('score-calculator', () => {
+  const dual = baseTestConfig;
+  const eliminate: ScoreConfigConstants = {
+    ...baseTestConfig,
+    enablePlayTime: true,
+  };
+  const calculator = new ScoreCalculatorService({
+    findById: jest.fn(),
+  } as unknown as ChallengeService);
+
+  it('awards 10 XP for 5000 drift points (Dual)', () => {
+    expect(Math.round(calcDriftPointExp(5000, dual))).toBe(10);
+  });
+
+  it('awards 30 XP for 60s longest drift', () => {
+    expect(Math.round(calcLongestDriftExp(60, dual))).toBe(30);
+  });
+
+  it('awards 16 XP for peak speed 120', () => {
+    expect(Math.round(calcPeakSpeedExp(120, dual))).toBe(16);
+  });
+
+  it('awards 14 XP for 240s play time (Eliminate)', () => {
+    expect(Math.round(calcPlayTimeExp(240, eliminate))).toBe(14);
+  });
+
+  it('picks highest qualifying win streak tier', () => {
+    expect(calcWinStreakExp(3, dual)).toBe(10);
+    expect(calcWinStreakExp(5, dual)).toBe(20);
+    expect(calcWinStreakExp(1, dual)).toBe(0);
+  });
+
+  it('sums rounded lines and coins at softCurrencyRatio 0.1', async () => {
+    const result = await calculator.calculateMatchScore(
+      {
+        driftScore: 5000,
+        longestDriftSec: 60,
+        peakSpeed: 120,
+        playTimeSec: 0,
+        outcome: MatchOutcome.WIN,
+        winStreak: 5,
+        isFirstMatchOfDay: true,
+      },
+      dual,
+    );
+
+    expect(result.total_xp).toBe(121);
+    expect(result.coins).toBe(12);
+    expect(result.play_time_xp).toBe(0);
+  });
+
+  it('includes play time only when enablePlayTime', async () => {
+    const result = await calculator.calculateMatchScore(
+      {
+        driftScore: 0,
+        longestDriftSec: 0,
+        peakSpeed: 0,
+        playTimeSec: 240,
+        outcome: MatchOutcome.LOSS,
+        winStreak: 0,
+        isFirstMatchOfDay: false,
+      },
+      eliminate,
+    );
+    expect(result.play_time_xp).toBe(14);
+    expect(result.match_result_xp).toBe(10);
+  });
+
+  it('still applies match/play-time lines while early-exit flag is not gated in calculator', async () => {
+    const result = await calculator.calculateMatchScore(
+      {
+        driftScore: 5000,
+        longestDriftSec: 60,
+        peakSpeed: 120,
+        playTimeSec: 240,
+        outcome: MatchOutcome.WIN,
+        winStreak: 5,
+        isFirstMatchOfDay: true,
+        isEarlyExit: true,
+      },
+      eliminate,
+    );
+    expect(result.drift_score_xp).toBe(10);
+    expect(result.longest_drift_xp).toBe(30);
+    expect(result.peak_speed_xp).toBe(16);
+    expect(result.play_time_sec).toBe(0);
+    expect(result.first_match_of_day).toBe(false);
+  });
+});

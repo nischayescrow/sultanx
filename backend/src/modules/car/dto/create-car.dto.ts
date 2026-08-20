@@ -5,12 +5,25 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  Min,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { PartialType } from '@nestjs/mapped-types';
-import { EquippedDecalDto } from '@/modules/car-config/dto/create-car-config.dto';
+import { DecalLocation } from '@/modules/car-config/schema/car-config.schema';
 import { CarStatus } from '../schemas/car.schema';
+
+export class DefaultDecalGeometryDto {
+  @IsEnum(DecalLocation)
+  location: DecalLocation;
+
+  @IsNumber()
+  @Min(0)
+  radius: number;
+
+  @IsNumber()
+  angle: number;
+}
 
 export class CreateCarDto {
   @IsNotEmpty()
@@ -28,8 +41,8 @@ export class CreateCarDto {
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => EquippedDecalDto)
-  defaultDecalPlacement?: EquippedDecalDto[];
+  @Type(() => DefaultDecalGeometryDto)
+  defaultDecalGeometry?: DefaultDecalGeometryDto[];
 }
 
 export class UpdateCarDto extends PartialType(CreateCarDto) {}

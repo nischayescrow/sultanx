@@ -10,6 +10,7 @@ import {
   User,
   UserAccStatus,
   UserDocument,
+  UserLiveStatus,
   UserRole,
 } from '../schemas/user.schema';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
@@ -285,6 +286,47 @@ export class UserRepository {
     return await this.userModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
     });
+  }
+
+  async incrementWallet(
+    id: string,
+    inc: {
+      totalXp?: number;
+      totalCoins?: number;
+      totalDriftScore?: number;
+    },
+    set?: { liveStatus?: UserLiveStatus },
+  ): Promise<UserDocument | null> {
+    const update: Record<string, unknown> = {};
+    const $inc: Record<string, number> = {};
+    const $set: Record<string, unknown> = {};
+
+    if (inc.totalXp) $inc.totalXp = inc.totalXp;
+    if (inc.totalCoins) $inc.totalCoins = inc.totalCoins;
+    if (inc.totalDriftScore) $inc.totalDriftScore = inc.totalDriftScore;
+    if (set?.liveStatus !== undefined) $set.liveStatus = set.liveStatus;
+
+    if (Object.keys($inc).length) update.$inc = $inc;
+    if (Object.keys($set).length) update.$set = $set;
+    if (!Object.keys(update).length) {
+      return this.userModel.findById(id);
+    }
+
+    return this.userModel.findByIdAndUpdate(id, update, {
+      returnDocument: 'after',
+    });
+  }
+
+  async setLevelIfHigher(
+    id: string,
+    level: number,
+    levelTarget: number,
+  ): Promise<UserDocument | null> {
+    return this.userModel.findOneAndUpdate(
+      { _id: id, level: { $lt: level } },
+      { $set: { level, levelTarget } },
+      { returnDocument: 'after' },
+    );
   }
 
   async delete(id: string): Promise<UserDocument | null> {

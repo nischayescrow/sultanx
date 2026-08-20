@@ -13,7 +13,6 @@ describe('User DTOs (unit)', () => {
       const errors = await validateDto(UpdateUserByClientDto, {
         firstName: 'Drift',
         lastName: 'Racer',
-        avatarId: 1,
         liveStatus: UserLiveStatus.ONLINE,
         tutorialProgress: 2,
         fcmToken: 'token',

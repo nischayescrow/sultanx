@@ -157,6 +157,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.redis.del(key);
   }
 
+  /** Explicit DEL of known en/ar derived caches — avoids SCAN (delPattern). */
+  async delLangKeys(keyPrefix: string): Promise<void> {
+    if (!keyPrefix) return;
+
+    await Promise.all([
+      this.del(`${keyPrefix}:lang:en`),
+      this.del(`${keyPrefix}:lang:ar`),
+    ]);
+  }
+
   async delPattern(pattern: string): Promise<void> {
     const prefix = 'driftgame:';
 

@@ -598,7 +598,7 @@ export class FriendReqService {
                 rank_text: sender.rankText,
                 rank_id: sender.rank,
                 level: sender.level,
-                avatar_id: sender.avatarId,
+                avatar_id: senderInventory.eqpAvatar ?? 0,
                 picture: sender.picture,
               },
             },

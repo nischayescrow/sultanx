@@ -921,7 +921,7 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
 
   // ─── Economy writes (disposable guest, then delete) ────
   describe('Economy writes', () => {
-    it('game-data-trxn create/find/patch/delete', async () => {
+    it('POST /game-data-trxn/create is not mounted (404)', async () => {
       const writer = await loginGuest(
         disposableAuthId('trxn'),
         'POST guest for game-data-trxn',
@@ -944,45 +944,10 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
             quantity: 1,
             transactionType: GameDataTrxnType.CREDIT,
           },
-          accept: [200, 201],
+          accept: [404],
         },
       );
-      expect([200, 201]).toContain(create.status);
-      const trxnId =
-        extractId(create.body) ??
-        (create.body?._id ? String(create.body._id) : undefined);
-
-      if (trxnId) {
-        createdTrxnIds.push(trxnId);
-        const found = await client.request(
-          'GET /game-data-trxn/find/:id',
-          'GET',
-          `/game-data-trxn/find/${trxnId}`,
-          { token: writer.accessToken },
-        );
-        expect(found.status).toBe(200);
-
-        await client.request(
-          'PATCH /game-data-trxn/update/:id',
-          'PATCH',
-          `/game-data-trxn/update/${trxnId}`,
-          {
-            token: writer.accessToken,
-            body: { quantity: 1 },
-            accept: [200, 400],
-          },
-        );
-
-        const del = await client.request(
-          'DELETE /game-data-trxn/delete/:id',
-          'DELETE',
-          `/game-data-trxn/delete/${trxnId}`,
-          { token: writer.accessToken, accept: [200, 404] },
-        );
-        expect([200, 404]).toContain(del.status);
-        const idx = createdTrxnIds.indexOf(trxnId);
-        if (idx >= 0) createdTrxnIds.splice(idx, 1);
-      }
+      expect(create.status).toBe(404);
     });
 
     it('POST /game-data/create rejects invalid catalog body', async () => {

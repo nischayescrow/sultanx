@@ -250,18 +250,11 @@ export class MatchPlayerDataRepository {
     matchId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchPlayerData>> {
-    const query = this.matchPlayerDataModel
-      .findOne({
-        userId,
-        matchId,
-      })
-      .sort({ createdAt: -1 });
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const findDoc = await query.lean();
+    const findDoc = await this.findLatestByUserAndMatch(
+      userId,
+      matchId,
+      projection,
+    );
 
     if (!findDoc) {
       console.log('Match data do not found!', { userId, matchId });
@@ -269,6 +262,73 @@ export class MatchPlayerDataRepository {
     }
 
     return findDoc;
+  }
+
+  /** Latest row for user+match (any settle state). Null if none. */
+  async findLatestByUserAndMatch(
+    userId: string,
+    matchId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData> | null> {
+    const query = this.matchPlayerDataModel
+      .findOne({
+        userId: new Types.ObjectId(userId),
+        matchId: new Types.ObjectId(matchId),
+      })
+      .sort({ createdAt: -1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
+  }
+
+  /** Latest unsettled attempt for FreeToPlay multi-round under same matchId. */
+  async findLatestUnsettledByUserAndMatch(
+    userId: string,
+    matchId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<MatchPlayerData> | null> {
+    const query = this.matchPlayerDataModel
+      .findOne({
+        userId: new Types.ObjectId(userId),
+        matchId: new Types.ObjectId(matchId),
+        settled: false,
+      })
+      .sort({ createdAt: -1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
+  }
+
+  /**
+   * Atomic settle claim. Returns updated doc if this request won the race;
+   * null if already settled by another request.
+   */
+  async claimSettle(
+    id: string,
+    data: Partial<MatchDataPayloadType>,
+  ): Promise<MatchPlayerDataDocument | null> {
+    const updated = await this.matchPlayerDataModel.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(id),
+        settled: false,
+      },
+      {
+        $set: {
+          ...data,
+          settled: true,
+          settledAt: new Date(),
+        },
+      },
+      { returnDocument: 'after' },
+    );
+
+    return updated;
   }
 
   async findByMatchId(
@@ -377,5 +437,86 @@ export class MatchPlayerDataRepository {
         },
       },
     ]);
+  }
+
+  /**
+   * Consecutive wins (position === 1) from most recent *already settled* rows
+   * in a game mode. The match currently being settled is excluded so this is
+   * the prior streak; callers must add 1 when the current result is a win.
+   */
+  async getWinStreakForGameMode(
+    userId: string,
+    gameModeId: string,
+    excludeMatchId: string,
+  ): Promise<number> {
+    const rows = await this.matchPlayerDataModel.aggregate<{ position: number }>(
+      [
+        {
+          $match: {
+            userId: new Types.ObjectId(userId),
+            settled: true,
+            matchId: { $ne: new Types.ObjectId(excludeMatchId) },
+          },
+        },
+        {
+          $lookup: {
+            from: 'match-history',
+            localField: 'matchId',
+            foreignField: '_id',
+            as: 'mt',
+          },
+        },
+        { $unwind: '$mt' },
+        { $match: { 'mt.gameMode': new Types.ObjectId(gameModeId) } },
+        { $sort: { settledAt: -1, createdAt: -1 } },
+        { $limit: 20 },
+        { $project: { _id: 0, position: 1 } },
+      ],
+    );
+
+    let streak = 0;
+    for (const row of rows) {
+      if (row.position === 1) streak += 1;
+      else break;
+    }
+    return streak;
+  }
+
+  /**
+   * True when the user has no other settled match today for this game mode
+   * (excluding the match currently being settled).
+   */
+  async isFirstMatchOfDayForGameMode(
+    userId: string,
+    gameModeId: string,
+    excludeMatchId: string,
+  ): Promise<boolean> {
+    const startOfDay = new Date();
+    startOfDay.setHours(0, 0, 0, 0);
+
+    const rows = await this.matchPlayerDataModel.aggregate<{ _id: unknown }>([
+      {
+        $match: {
+          userId: new Types.ObjectId(userId),
+          settled: true,
+          settledAt: { $gte: startOfDay },
+          matchId: { $ne: new Types.ObjectId(excludeMatchId) },
+        },
+      },
+      {
+        $lookup: {
+          from: 'match-history',
+          localField: 'matchId',
+          foreignField: '_id',
+          as: 'mt',
+        },
+      },
+      { $unwind: '$mt' },
+      { $match: { 'mt.gameMode': new Types.ObjectId(gameModeId) } },
+      { $limit: 1 },
+      { $project: { _id: 1 } },
+    ]);
+
+    return rows.length === 0;
   }
 }

@@ -269,6 +269,20 @@ export class LeaderboardRepository {
               },
             },
             {
+              $lookup: {
+                from: 'player-inventory',
+                localField: 'userId',
+                foreignField: 'userId',
+                as: 'inventory',
+              },
+            },
+            {
+              $unwind: {
+                path: '$inventory',
+                preserveNullAndEmptyArrays: true,
+              },
+            },
+            {
               $project: {
                 _id: 0,
                 id: { $toString: '$_id' },
@@ -277,7 +291,7 @@ export class LeaderboardRepository {
                 first_name: '$user.firstName',
                 last_name: '$user.lastName',
                 picture: '$user.picture',
-                avatar_id: '$user.avatarId',
+                avatar_id: { $ifNull: ['$inventory.eqpAvatar', 0] },
                 totalDriftScore: 1,
                 totalXp: 1,
                 matchesPlayed: 1,

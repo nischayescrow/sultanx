@@ -65,10 +65,9 @@ import {
   AssetRarity,
   AssetType,
 } from '../assetData/schemas/assetData.schema';
-import {
-  CarConfig,
-  EquippedDecal,
-} from '../car-config/schema/car-config.schema';
+import { CarConfig } from '../car-config/schema/car-config.schema';
+import { buildEquippedDecalsFromTheme } from '../car-config/utils/decal-placement.util';
+import { DecalGeometry } from '../car/schemas/car.schema';
 import { CarService } from '../car/car.service';
 import { QueueService } from '@/modules/queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
@@ -143,7 +142,7 @@ export class PlayerInventoryService implements OnModuleInit {
   }
 
   private async invalidateDerivedInventoryCaches(userId: string) {
-    await this.redisService.delPattern(`playerInventoryData:user:${userId}:*`);
+    await this.redisService.delLangKeys(`playerInventoryData:user:${userId}`);
   }
 
   private async writeThroughCanonicalInventory(doc: any) {
@@ -251,6 +250,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
     const inventories = await this.playerInvetoryRepo.findByUserIds(userIds, {
       userId: 1,
+      eqpAvatar: 1,
       eqpAvatarFrame: 1,
       eqpNameFrame: 1,
       eqpTitle: 1,
@@ -272,6 +272,7 @@ export class PlayerInventoryService implements OnModuleInit {
       inventories.map((inventory) => [
         String(inventory.userId),
         {
+          eqpAvatar: inventory.eqpAvatar ?? 0,
           eqpAvatarFrame: inventory.eqpAvatarFrame ?? 0,
           eqpNameFrame: inventory.eqpNameFrame ?? 0,
           eqpTitle: this.toLocalizedNamed(
@@ -634,7 +635,7 @@ export class PlayerInventoryService implements OnModuleInit {
         data: {
           level: userRes.data.level,
           level_target: userRes.data.level_target,
-          currentBase_XP: userRes.data.currentBase_XP,
+          current_XP: userRes.data.totalXp,
           xpFillImage_Percentage: userRes.data.xpFillImage_Percentage,
           equipped_character,
           equipped_car,
@@ -1289,17 +1290,6 @@ export class PlayerInventoryService implements OnModuleInit {
     };
   }
 
-  private cloneDecalPlacements(
-    placements: readonly EquippedDecal[] | undefined,
-  ): EquippedDecal[] {
-    return (placements ?? []).map((decal) => ({
-      decalAssetId: decal.decalAssetId,
-      location: decal.location,
-      radius: decal.radius,
-      angle: decal.angle,
-    }));
-  }
-
   private async createDefaultCarThemePayloads(
     fromCache = true,
   ): Promise<DefaultCarThemeConfig[]> {
@@ -1327,11 +1317,10 @@ export class PlayerInventoryService implements OnModuleInit {
       this.carService.findAll(),
     ]);
 
-    const defaultDecalsByCar = new Map<number, EquippedDecal[]>(
-      cars.data.map((car) => [
-        car.assetId,
-        this.cloneDecalPlacements(car.defaultDecalPlacement),
-      ]),
+    // console.log('cars: ', JSON.stringify(cars.data, null, 2));
+
+    const defaultGeometryByCar = new Map<number, DecalGeometry[]>(
+      cars.data.map((car) => [car.assetId, car.defaultDecalGeometry ?? []]),
     );
 
     const byTheme = new Map<string, DefaultCarThemeConfig>();
@@ -1390,6 +1379,10 @@ export class PlayerInventoryService implements OnModuleInit {
           child.assetId;
       }
 
+      const decalAssetIds = children
+        .filter((child) => child.assetType === AssetType.DECAL)
+        .map((child) => child.assetId);
+
       for (const skin of children.filter(
         (child) => child.assetType === AssetType.CAR_SKIN,
       )) {
@@ -1397,9 +1390,12 @@ export class PlayerInventoryService implements OnModuleInit {
         const themeLoadout = { ...loadout };
 
         if (comboHasDecals && carAssetId !== undefined && carAssetId !== null) {
-          themeLoadout.eqpDecals = this.cloneDecalPlacements(
-            defaultDecalsByCar.get(carAssetId),
+          themeLoadout.eqpDecals = buildEquippedDecalsFromTheme(
+            decalAssetIds,
+            defaultGeometryByCar.get(carAssetId) ?? [],
           );
+
+          // console.log('themeLoadout: ', JSON.stringify(themeLoadout, null, 2));
         }
 
         addTheme(skin.assetId, carAssetId, themeLoadout);

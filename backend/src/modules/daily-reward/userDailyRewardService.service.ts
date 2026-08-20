@@ -4,6 +4,7 @@ import {
   Inject,
   Injectable,
 } from '@nestjs/common';
+import { Types } from 'mongoose';
 import { DailyRewardService } from './daily-reward.service';
 import { RewardProgressService } from './reward-progress.service';
 import { UserService } from '../user/user.service';
@@ -22,7 +23,11 @@ import { GameDataService } from '../gameData/gameData.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
-import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-transaction.dto';
+import { GameDataTrxnCreatePayload } from '../game-data-transaction/dto/game-data-transaction.dto';
+import { LevelProgressService } from '../level-progress/level-progress.service';
+import { LevelProgressPopUp } from '../level-progress/types/level-progress.type';
+import { QueueService } from '../queue/queue.service';
+import { JobName, QueueName } from '../queue/queue.constants';
 
 @Injectable()
 export class UserDailyRewardService {
@@ -36,6 +41,9 @@ export class UserDailyRewardService {
     private readonly gameSettService: GameSettingService,
     private readonly localeService: LocalizationService,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => LevelProgressService))
+    private readonly levelProgressService: LevelProgressService,
+    private readonly queueService: QueueService,
   ) {}
 
   //<====================== Helper functions ======================>
@@ -255,36 +263,49 @@ export class UserDailyRewardService {
       const docData =
         await this.gameDataService.getGameAndAssetFullDocs(getRewardIds);
 
-      await Promise.all(
-        docData.map((rwd) => {
-          const payload: CreateGameDataTrxnDto = {
-            userId: user_id,
-            source: GameDataSource.REWARD_SYSTEM,
-            assetName: rwd.assetData.assetName,
-            assetType: rwd.assetData.assetType,
-            assetId: rwd.assetData.assetId,
-            assetDescription:
-              rwd.assetData.description !== null
-                ? rwd.assetData.description
-                : undefined,
-            quantity: rwd.gameData.quantity,
-            transactionType: GameDataTrxnType.CREDIT,
-            isConsumable: rwd.gameData.isConsumable,
-            isTradable: rwd.gameData.isTradable,
-            expiresAt: rwd.gameData.expiresAt,
-          };
+      const trxnPayloads: GameDataTrxnCreatePayload[] = docData.map((rwd) => {
+        const payload: GameDataTrxnCreatePayload = {
+          _id: String(new Types.ObjectId()),
+          userId: user_id,
+          source: GameDataSource.REWARD_SYSTEM,
+          assetName: rwd.assetData.assetName,
+          assetType: rwd.assetData.assetType,
+          assetId: rwd.assetData.assetId,
+          assetDescription:
+            rwd.assetData.description !== null
+              ? rwd.assetData.description
+              : undefined,
+          quantity: rwd.gameData.quantity,
+          transactionType: GameDataTrxnType.CREDIT,
+          isConsumable: rwd.gameData.isConsumable,
+          isTradable: rwd.gameData.isTradable,
+          expiresAt: rwd.gameData.expiresAt,
+        };
 
-          if (rwd.assetData.currencyType !== undefined) {
-            payload.currencyType = rwd.assetData.currencyType;
-          }
+        if (rwd.assetData.currencyType !== undefined) {
+          payload.currencyType = rwd.assetData.currencyType;
+        }
 
-          if (rwd.assetData.rarity !== undefined) {
-            payload.rarity = rwd.assetData.rarity;
-          }
+        if (rwd.assetData.rarity !== undefined) {
+          payload.rarity = rwd.assetData.rarity;
+        }
 
-          return this.gameDataTrxnService.create(payload);
-        }),
+        return payload;
+      });
+
+      await this.gameDataTrxnService.grantInventoryCredits(trxnPayloads);
+      void this.enqueueRewardTrxns(user_id, trxnPayloads);
+
+      let levelPopUp: Partial<LevelProgressPopUp> | undefined;
+      const hasXp = trxnPayloads.some(
+        (p) => p.assetType === AssetType.XP && p.quantity > 0,
       );
+
+      if (hasXp) {
+        const levelResult =
+          await this.levelProgressService.updatePlayerLevel(user_id);
+        levelPopUp = levelResult?.levelPopUp;
+      }
 
       await this.rewardProgressService.updateById(
         String(userProgress.data._id),
@@ -302,10 +323,47 @@ export class UserDailyRewardService {
             },
       );
 
-      return { message: 'Reward claimed successfully!' };
+      return {
+        message: 'Reward claimed successfully!',
+        levelPopUp: levelPopUp ?? undefined,
+      };
     } catch (error) {
       console.log(error);
       throw error;
+    }
+  }
+
+  private async enqueueRewardTrxns(
+    userId: string,
+    trxns: GameDataTrxnCreatePayload[],
+  ): Promise<void> {
+    if (!trxns.length) return;
+
+    const jobId = `daily-reward-${userId}-${trxns[0]?._id}-${trxns.length}`;
+
+    try {
+      await this.queueService.addJob(
+        QueueName.GAME_DATA_TRXN,
+        JobName.CREATE_ASSET_TRXNS,
+        { userId, trxns },
+        {
+          jobId,
+          attempts: 3,
+          backoff: { type: 'exponential', delay: 1000 },
+          removeOnComplete: 100,
+          removeOnFail: 50,
+        },
+      );
+    } catch (error) {
+      const msg = String((error as Error)?.message ?? error).toLowerCase();
+      if (msg.includes('already') || msg.includes('exists')) {
+        return;
+      }
+      console.error(
+        'enqueueRewardTrxns failed, inserting audit trxns inline',
+        error,
+      );
+      await this.gameDataTrxnService.createAuditOnlyMany(trxns);
     }
   }
 

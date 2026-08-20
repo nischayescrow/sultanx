@@ -1,0 +1,1565 @@
+{
+  "_instructions": [
+    "1. Replace every occurrence of aaaaaaaaaaaaaaaaaaaaaaaa with your logged-in users._id (24 hex chars).",
+    "2. Optionally replace bbbbbbbbbbbbbbbbbbbbbbbb with a real cars._id (not required for user-stats).",
+    "3. MongoDB Compass: import matchHistory into collection \"match-history\".",
+    "4. Then import matchPlayerData into collection \"match-player-data\".",
+    "5. GET /match-player-data/user-stats?game_mode=69b8df035d30e6137b6a32de&season=0 (DriftDual)",
+    "6. GET /match-player-data/user-stats?game_mode=69c791ee929edb39430c7d88&season=0 (Eliminate)",
+    "NOTE: user-stats $lookup joins match-player-data.matchId -> match-history._id and filters mt.gameMode."
+  ],
+  "gameModes": {
+    "driftDual": "69b8df035d30e6137b6a32de",
+    "elimination": "69c791ee929edb39430c7d88"
+  },
+  "placeholderUserId": "aaaaaaaaaaaaaaaaaaaaaaaa",
+  "placeholderCarId": "bbbbbbbbbbbbbbbbbbbbbbbb",
+  "summary": {
+    "matchHistoryCount": 24,
+    "matchPlayerDataCount": 24,
+    "perGameMode": {
+      "DriftDual": 12,
+      "Eliminate": 12
+    }
+  },
+  "matchHistory": [
+    {
+      "_id": {
+        "$oid": "c8157caef2f8f3a804557c4b"
+      },
+      "roomId": "seed-room-driftdual-01",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-25T04:47:08.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-25T04:49:43.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-25T04:47:08.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-25T04:49:43.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "c5a6a08301321c2685867d11"
+      },
+      "roomId": "seed-room-driftdual-02",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-26T02:04:20.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-26T02:07:51.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-26T02:04:20.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-26T02:07:51.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "55920aee14daa8d72c4e0bf5"
+      },
+      "roomId": "seed-room-driftdual-03",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-27T02:48:58.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-27T02:53:29.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-27T02:48:58.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-27T02:53:29.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "bef0f864f8cb6948d728fc96"
+      },
+      "roomId": "seed-room-driftdual-04",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-28T11:00:36.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-28T11:07:30.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-28T11:00:36.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-28T11:07:30.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "c03c6deb169d1b4b086e80d6"
+      },
+      "roomId": "seed-room-driftdual-05",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-29T00:57:02.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-29T00:59:31.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-29T00:57:02.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-29T00:59:31.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "eb4c0eb1f7c63a6b7fe2f9ad"
+      },
+      "roomId": "seed-room-driftdual-06",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-30T05:53:16.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-30T05:58:13.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-30T05:53:16.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-30T05:58:13.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "c2b6c764b57c53c9552a7c87"
+      },
+      "roomId": "seed-room-driftdual-07",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-31T17:46:00.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-31T17:48:57.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-31T17:46:00.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-31T17:48:57.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "5aadc489dfe073b0ca31713b"
+      },
+      "roomId": "seed-room-driftdual-08",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-01T09:08:04.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-01T09:11:00.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-01T09:08:04.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-01T09:11:00.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "e95573271c41aff96a5589a8"
+      },
+      "roomId": "seed-room-driftdual-09",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-02T12:33:37.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-02T12:38:21.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-02T12:33:37.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-02T12:38:21.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6a48baae7103a525dd044277"
+      },
+      "roomId": "seed-room-driftdual-10",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-03T12:25:36.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-03T12:32:22.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-03T12:25:36.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-03T12:32:22.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "99be8189f193245fca6f0767"
+      },
+      "roomId": "seed-room-driftdual-11",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-04T08:34:30.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-04T08:40:33.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-04T08:34:30.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-04T08:40:33.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "14ebac06a656a3c43bcb1da4"
+      },
+      "roomId": "seed-room-driftdual-12",
+      "gameMode": {
+        "$oid": "69b8df035d30e6137b6a32de"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-05T01:56:27.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-05T02:01:22.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-05T01:56:27.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-05T02:01:22.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "90a78e5cbb5221624c2c3430"
+      },
+      "roomId": "seed-room-eliminate-01",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-25T07:46:03.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-25T07:52:37.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-25T07:46:03.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-25T07:52:37.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "25b251163387e5b7707d378c"
+      },
+      "roomId": "seed-room-eliminate-02",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-26T15:43:07.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-26T15:46:38.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-26T15:43:07.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-26T15:46:38.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "e7cdd28f3b33ee24eea8623b"
+      },
+      "roomId": "seed-room-eliminate-03",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-27T23:14:16.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-27T23:19:29.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-27T23:14:16.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-27T23:19:29.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "48c494d99b20ba01cd85b8fc"
+      },
+      "roomId": "seed-room-eliminate-04",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-28T20:24:23.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-28T20:27:26.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-28T20:24:23.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-28T20:27:26.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "d36b40ecd385db5ed61e5487"
+      },
+      "roomId": "seed-room-eliminate-05",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-29T21:43:17.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-29T21:44:48.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-29T21:43:17.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-29T21:44:48.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "fd4b023f6f8ea7b026acfc1d"
+      },
+      "roomId": "seed-room-eliminate-06",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-30T20:41:02.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-30T20:43:24.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-30T20:41:02.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-30T20:43:24.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "3abec39155ef4c52bec0326f"
+      },
+      "roomId": "seed-room-eliminate-07",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-07-31T21:46:22.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-07-31T21:48:23.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-31T21:46:22.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-31T21:48:23.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "2162a7236293d0dd5abdd6b0"
+      },
+      "roomId": "seed-room-eliminate-08",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-01T23:02:43.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-01T23:04:54.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-01T23:02:43.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-01T23:04:54.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "e4d66bc39bf4e9911a29645f"
+      },
+      "roomId": "seed-room-eliminate-09",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-02T12:24:22.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-02T12:27:18.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-02T12:24:22.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-02T12:27:18.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "7e5afff42ee6648e9c8a321a"
+      },
+      "roomId": "seed-room-eliminate-10",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-03T16:51:32.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-03T16:57:34.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-03T16:51:32.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-03T16:57:34.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "cb0f5d2c227c3df3e25cb287"
+      },
+      "roomId": "seed-room-eliminate-11",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-04T13:23:20.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-04T13:26:02.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-04T13:23:20.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-04T13:26:02.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6798af4b6b4f3844c97ec5bc"
+      },
+      "roomId": "seed-room-eliminate-12",
+      "gameMode": {
+        "$oid": "69c791ee929edb39430c7d88"
+      },
+      "status": 1,
+      "startedAt": {
+        "$date": "2026-08-05T19:26:19.000Z"
+      },
+      "endedAt": {
+        "$date": "2026-08-05T19:29:54.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-05T19:26:19.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-05T19:29:54.000Z"
+      }
+    }
+  ],
+  "matchPlayerData": [
+    {
+      "_id": {
+        "$oid": "cd10912d0d62968bdfeb9484"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "c8157caef2f8f3a804557c4b"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": true,
+      "microChlWon": 2,
+      "finished": true,
+      "finishTimeSec": 169,
+      "dnfReason": 0,
+      "xp": 68,
+      "coins": 282,
+      "driftScore": 5212,
+      "topSpeed": 123,
+      "activeDriftTimeSec": 60,
+      "highestOneDriftScore": 3278,
+      "nitroUsage": 12,
+      "crashes": 7,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-25T04:49:43.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-25T04:47:08.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-25T04:49:43.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "a0ec53ca4ed11e7b67a420c7"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "c5a6a08301321c2685867d11"
+      },
+      "roomType": 0,
+      "isPrivateRoom": false,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": false,
+      "microChlWon": 0,
+      "finished": true,
+      "finishTimeSec": 206,
+      "dnfReason": 0,
+      "xp": 177,
+      "coins": 187,
+      "driftScore": 16120,
+      "topSpeed": 205,
+      "activeDriftTimeSec": 145,
+      "highestOneDriftScore": 7581,
+      "nitroUsage": 4,
+      "crashes": 3,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-26T02:07:51.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-26T02:04:20.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-26T02:07:51.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "4b576f6bab8cee99c2b61db3"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "55920aee14daa8d72c4e0bf5"
+      },
+      "roomType": 2,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 3,
+      "finished": false,
+      "finishTimeSec": 0,
+      "dnfReason": 2,
+      "xp": 198,
+      "coins": 259,
+      "driftScore": 23122,
+      "topSpeed": 273,
+      "activeDriftTimeSec": 21,
+      "highestOneDriftScore": 6486,
+      "nitroUsage": 3,
+      "crashes": 4,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-27T02:53:29.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-27T02:48:58.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-27T02:53:29.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "4c3f3329fdae889252de9dd1"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "bef0f864f8cb6948d728fc96"
+      },
+      "roomType": 2,
+      "isPrivateRoom": true,
+      "isMaster": true,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 3,
+      "finished": true,
+      "finishTimeSec": 430,
+      "dnfReason": 0,
+      "xp": 330,
+      "coins": 199,
+      "driftScore": 4159,
+      "topSpeed": 205,
+      "activeDriftTimeSec": 64,
+      "highestOneDriftScore": 3427,
+      "nitroUsage": 11,
+      "crashes": 2,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-28T11:07:30.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-28T11:00:36.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-28T11:07:30.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "97fa889805f0bc73748e30d7"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "c03c6deb169d1b4b086e80d6"
+      },
+      "roomType": 0,
+      "isPrivateRoom": false,
+      "isMaster": true,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": true,
+      "microChlWon": 0,
+      "finished": true,
+      "finishTimeSec": 165,
+      "dnfReason": 0,
+      "xp": 379,
+      "coins": 297,
+      "driftScore": 17283,
+      "topSpeed": 274,
+      "activeDriftTimeSec": 120,
+      "highestOneDriftScore": 2167,
+      "nitroUsage": 9,
+      "crashes": 2,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-29T00:59:31.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-29T00:57:02.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-29T00:59:31.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "8cdd2d77f8b9eef60ba99edc"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "eb4c0eb1f7c63a6b7fe2f9ad"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": true,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 4,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 3,
+      "finished": true,
+      "finishTimeSec": 323,
+      "dnfReason": 0,
+      "xp": 111,
+      "coins": 294,
+      "driftScore": 19867,
+      "topSpeed": 265,
+      "activeDriftTimeSec": 134,
+      "highestOneDriftScore": 2107,
+      "nitroUsage": 11,
+      "crashes": 6,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-30T05:58:13.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-30T05:53:16.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-30T05:58:13.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "6978cd0396bce5a0b98e60a8"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "c2b6c764b57c53c9552a7c87"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 2,
+      "stayTop2": true,
+      "photoSnaps": false,
+      "microChlWon": 0,
+      "finished": false,
+      "finishTimeSec": 0,
+      "dnfReason": 1,
+      "xp": 84,
+      "coins": 164,
+      "driftScore": 24105,
+      "topSpeed": 184,
+      "activeDriftTimeSec": 137,
+      "highestOneDriftScore": 5549,
+      "nitroUsage": 4,
+      "crashes": 4,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-31T17:48:57.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-31T17:46:00.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-31T17:48:57.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "4e4fa1340734669c3b901a3a"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "5aadc489dfe073b0ca31713b"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 0,
+      "finished": true,
+      "finishTimeSec": 210,
+      "dnfReason": 0,
+      "xp": 297,
+      "coins": 230,
+      "driftScore": 7243,
+      "topSpeed": 172,
+      "activeDriftTimeSec": 27,
+      "highestOneDriftScore": 3582,
+      "nitroUsage": 11,
+      "crashes": 0,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-01T09:11:00.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-01T09:08:04.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-01T09:11:00.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "81c7dc2409164cdcc55a6e51"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "e95573271c41aff96a5589a8"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": true,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": false,
+      "microChlWon": 2,
+      "finished": true,
+      "finishTimeSec": 307,
+      "dnfReason": 0,
+      "xp": 179,
+      "coins": 217,
+      "driftScore": 3867,
+      "topSpeed": 258,
+      "activeDriftTimeSec": 146,
+      "highestOneDriftScore": 6976,
+      "nitroUsage": 11,
+      "crashes": 7,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-02T12:38:21.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-02T12:33:37.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-02T12:38:21.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "8efd807a590a571cd87ed810"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "6a48baae7103a525dd044277"
+      },
+      "roomType": 0,
+      "isPrivateRoom": false,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": true,
+      "microChlWon": 1,
+      "finished": true,
+      "finishTimeSec": 415,
+      "dnfReason": 0,
+      "xp": 412,
+      "coins": 171,
+      "driftScore": 9273,
+      "topSpeed": 141,
+      "activeDriftTimeSec": 180,
+      "highestOneDriftScore": 7246,
+      "nitroUsage": 11,
+      "crashes": 5,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-03T12:32:22.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-03T12:25:36.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-03T12:32:22.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "542cde7ecf934a94a8b6fc9c"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "99be8189f193245fca6f0767"
+      },
+      "roomType": 0,
+      "isPrivateRoom": false,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 4,
+      "stayTop2": false,
+      "photoSnaps": true,
+      "microChlWon": 3,
+      "finished": false,
+      "finishTimeSec": 0,
+      "dnfReason": 1,
+      "xp": 207,
+      "coins": 102,
+      "driftScore": 18179,
+      "topSpeed": 144,
+      "activeDriftTimeSec": 61,
+      "highestOneDriftScore": 6150,
+      "nitroUsage": 7,
+      "crashes": 4,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-04T08:40:33.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-04T08:34:30.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-04T08:40:33.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "1b7bc3da9b7bc4a3717696bc"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "14ebac06a656a3c43bcb1da4"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 4,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 0,
+      "finished": false,
+      "finishTimeSec": 0,
+      "dnfReason": 2,
+      "xp": 432,
+      "coins": 123,
+      "driftScore": 6702,
+      "topSpeed": 178,
+      "activeDriftTimeSec": 79,
+      "highestOneDriftScore": 3013,
+      "nitroUsage": 3,
+      "crashes": 7,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-05T02:01:22.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-05T01:56:27.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-05T02:01:22.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "494cb3446921e6cfa43e8437"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "90a78e5cbb5221624c2c3430"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": true,
+      "microChlWon": 0,
+      "finished": true,
+      "finishTimeSec": 411,
+      "dnfReason": 0,
+      "xp": 441,
+      "coins": 170,
+      "driftScore": 3729,
+      "topSpeed": 263,
+      "activeDriftTimeSec": 108,
+      "highestOneDriftScore": 1017,
+      "nitroUsage": 4,
+      "crashes": 8,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-25T07:52:37.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-25T07:46:03.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-25T07:52:37.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "cbe677c6dbb2098943c38dec"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "25b251163387e5b7707d378c"
+      },
+      "roomType": 2,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": true,
+      "microChlWon": 2,
+      "finished": true,
+      "finishTimeSec": 232,
+      "dnfReason": 0,
+      "xp": 100,
+      "coins": 200,
+      "driftScore": 22391,
+      "topSpeed": 146,
+      "activeDriftTimeSec": 81,
+      "highestOneDriftScore": 536,
+      "nitroUsage": 10,
+      "crashes": 5,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-26T15:46:38.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-26T15:43:07.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-26T15:46:38.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "ec91806d7d3e5b9309f0ab41"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "e7cdd28f3b33ee24eea8623b"
+      },
+      "roomType": 2,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": false,
+      "microChlWon": 1,
+      "finished": true,
+      "finishTimeSec": 333,
+      "dnfReason": 0,
+      "xp": 132,
+      "coins": 285,
+      "driftScore": 24979,
+      "topSpeed": 208,
+      "activeDriftTimeSec": 131,
+      "highestOneDriftScore": 4827,
+      "nitroUsage": 4,
+      "crashes": 8,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-27T23:19:29.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-27T23:14:16.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-27T23:19:29.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "5bc53720aa461c366c6fecf8"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "48c494d99b20ba01cd85b8fc"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": true,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 4,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 2,
+      "finished": true,
+      "finishTimeSec": 204,
+      "dnfReason": 0,
+      "xp": 232,
+      "coins": 154,
+      "driftScore": 15928,
+      "topSpeed": 280,
+      "activeDriftTimeSec": 49,
+      "highestOneDriftScore": 1656,
+      "nitroUsage": 0,
+      "crashes": 5,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-28T20:27:26.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-28T20:24:23.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-28T20:27:26.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "ef05689b3cca7570db194bfc"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "d36b40ecd385db5ed61e5487"
+      },
+      "roomType": 0,
+      "isPrivateRoom": false,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 2,
+      "stayTop2": true,
+      "photoSnaps": false,
+      "microChlWon": 2,
+      "finished": true,
+      "finishTimeSec": 75,
+      "dnfReason": 0,
+      "xp": 97,
+      "coins": 187,
+      "driftScore": 15469,
+      "topSpeed": 164,
+      "activeDriftTimeSec": 76,
+      "highestOneDriftScore": 3803,
+      "nitroUsage": 11,
+      "crashes": 3,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-29T21:44:48.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-29T21:43:17.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-29T21:44:48.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "12bb54bb959dde58ae7a6cc9"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "fd4b023f6f8ea7b026acfc1d"
+      },
+      "roomType": 0,
+      "isPrivateRoom": false,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": false,
+      "microChlWon": 3,
+      "finished": true,
+      "finishTimeSec": 171,
+      "dnfReason": 0,
+      "xp": 115,
+      "coins": 225,
+      "driftScore": 19918,
+      "topSpeed": 186,
+      "activeDriftTimeSec": 71,
+      "highestOneDriftScore": 7579,
+      "nitroUsage": 5,
+      "crashes": 7,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-30T20:43:24.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-30T20:41:02.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-30T20:43:24.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "2948eb6717ff1142d1d56392"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "3abec39155ef4c52bec0326f"
+      },
+      "roomType": 2,
+      "isPrivateRoom": true,
+      "isMaster": true,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": true,
+      "microChlWon": 2,
+      "finished": true,
+      "finishTimeSec": 144,
+      "dnfReason": 0,
+      "xp": 156,
+      "coins": 52,
+      "driftScore": 10625,
+      "topSpeed": 229,
+      "activeDriftTimeSec": 45,
+      "highestOneDriftScore": 366,
+      "nitroUsage": 11,
+      "crashes": 8,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-07-31T21:48:23.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-07-31T21:46:22.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-07-31T21:48:23.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "abcecc04a4424be576141073"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "2162a7236293d0dd5abdd6b0"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 1,
+      "finished": true,
+      "finishTimeSec": 125,
+      "dnfReason": 0,
+      "xp": 157,
+      "coins": 187,
+      "driftScore": 2188,
+      "topSpeed": 251,
+      "activeDriftTimeSec": 37,
+      "highestOneDriftScore": 7209,
+      "nitroUsage": 1,
+      "crashes": 3,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-01T23:04:54.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-01T23:02:43.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-01T23:04:54.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "cf4dfd95017ec8d24b7f55fc"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "e4d66bc39bf4e9911a29645f"
+      },
+      "roomType": 2,
+      "isPrivateRoom": true,
+      "isMaster": true,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": false,
+      "microChlWon": 1,
+      "finished": true,
+      "finishTimeSec": 156,
+      "dnfReason": 0,
+      "xp": 360,
+      "coins": 218,
+      "driftScore": 2124,
+      "topSpeed": 139,
+      "activeDriftTimeSec": 33,
+      "highestOneDriftScore": 7704,
+      "nitroUsage": 3,
+      "crashes": 5,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-02T12:27:18.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-02T12:24:22.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-02T12:27:18.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "107182a08c2c6ce8c2a00fdf"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "7e5afff42ee6648e9c8a321a"
+      },
+      "roomType": 1,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 3,
+      "finished": true,
+      "finishTimeSec": 367,
+      "dnfReason": 0,
+      "xp": 252,
+      "coins": 165,
+      "driftScore": 10758,
+      "topSpeed": 236,
+      "activeDriftTimeSec": 105,
+      "highestOneDriftScore": 6670,
+      "nitroUsage": 6,
+      "crashes": 0,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-03T16:57:34.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-03T16:51:32.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-03T16:57:34.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "43f772090272efbda3b43412"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "cb0f5d2c227c3df3e25cb287"
+      },
+      "roomType": 2,
+      "isPrivateRoom": true,
+      "isMaster": false,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 3,
+      "stayTop2": false,
+      "photoSnaps": false,
+      "microChlWon": 2,
+      "finished": true,
+      "finishTimeSec": 154,
+      "dnfReason": 0,
+      "xp": 235,
+      "coins": 175,
+      "driftScore": 3847,
+      "topSpeed": 197,
+      "activeDriftTimeSec": 98,
+      "highestOneDriftScore": 6388,
+      "nitroUsage": 3,
+      "crashes": 6,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-04T13:26:02.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-04T13:23:20.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-04T13:26:02.000Z"
+      }
+    },
+    {
+      "_id": {
+        "$oid": "1e9e2d4c5a54f3092fd44e9f"
+      },
+      "userId": {
+        "$oid": "6a7483166e15e0f7dfdb4ae4"
+      },
+      "matchId": {
+        "$oid": "6798af4b6b4f3844c97ec5bc"
+      },
+      "roomType": 0,
+      "isPrivateRoom": false,
+      "isMaster": true,
+      "carId": {
+        "$oid": "bbbbbbbbbbbbbbbbbbbbbbbb"
+      },
+      "position": 1,
+      "stayTop2": true,
+      "photoSnaps": false,
+      "microChlWon": 2,
+      "finished": true,
+      "finishTimeSec": 215,
+      "dnfReason": 0,
+      "xp": 265,
+      "coins": 55,
+      "driftScore": 8060,
+      "topSpeed": 147,
+      "activeDriftTimeSec": 53,
+      "highestOneDriftScore": 3196,
+      "nitroUsage": 6,
+      "crashes": 2,
+      "settled": true,
+      "settledAt": {
+        "$date": "2026-08-05T19:29:54.000Z"
+      },
+      "createdAt": {
+        "$date": "2026-08-05T19:26:19.000Z"
+      },
+      "updatedAt": {
+        "$date": "2026-08-05T19:29:54.000Z"
+      }
+    }
+  ]
+}

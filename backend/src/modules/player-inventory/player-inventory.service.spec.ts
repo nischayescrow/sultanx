@@ -12,6 +12,7 @@ import { CarService } from '../car/car.service';
 import { QueueService } from '../queue/queue.service';
 import { SocketService } from '../socket/socket.service';
 import { AssetType, AssetRarity } from '../assetData/schemas/assetData.schema';
+import { DecalLocation } from '../car-config/schema/car-config.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
 const USER_ID = '507f1f77bcf86cd799439011';
@@ -132,6 +133,7 @@ describe('PlayerInventoryService', () => {
     set: jest.Mock;
     del: jest.Mock;
     delPattern: jest.Mock;
+    delLangKeys: jest.Mock;
   };
   let gameData: { getAllDefaultAsset: jest.Mock };
   let assetData: {
@@ -170,6 +172,7 @@ describe('PlayerInventoryService', () => {
       set: jest.fn().mockResolvedValue('OK'),
       del: jest.fn().mockResolvedValue(1),
       delPattern: jest.fn().mockResolvedValue(undefined),
+      delLangKeys: jest.fn().mockResolvedValue(undefined),
     };
 
     gameData = { getAllDefaultAsset: jest.fn().mockResolvedValue([]) };
@@ -452,7 +455,6 @@ describe('PlayerInventoryService', () => {
         false,
         Language.ENGLISH,
       );
-      expect(data.id).toBe(PLAYER_ID);
       expect(data.level).toBe(2);
       expect(data.level_target).toBe(200);
       expect(data.currentBase_XP).toBe(100);
@@ -468,8 +470,7 @@ describe('PlayerInventoryService', () => {
         PLAYER_ID,
       );
 
-      expect(Array.isArray(data.owned_carSkins)).toBe(false);
-      expect(data.owned_carSkins).toMatchObject({
+      expect(data.car_config).toMatchObject({
         assetId: 9,
         assetUniqueId: `${AssetType.CAR_SKIN}9`,
         assetName: 'Sand Storm Skin',
@@ -477,10 +478,10 @@ describe('PlayerInventoryService', () => {
         eqpRims: 3,
         eqpDecals: [decalPlacement(1)],
       });
-      expect(data.owned_carSkins).not.toHaveProperty('defaultConfig');
+      expect(data.car_config).not.toHaveProperty('defaultConfig');
     });
 
-    it('returns null owned_carSkins when no global skin is equipped', async () => {
+    it('returns null car_config when no global skin is equipped', async () => {
       repo.findByUserId.mockResolvedValue({
         ...baseInventory(),
         eqpGlobalSkin: null,
@@ -492,7 +493,7 @@ describe('PlayerInventoryService', () => {
       );
 
       expect(data.equipped_globalSkin).toBeNull();
-      expect(data.owned_carSkins).toBeNull();
+      expect(data.car_config).toBeNull();
     });
 
     it('rejects an invalid player id', async () => {
@@ -570,8 +571,8 @@ describe('PlayerInventoryService', () => {
     it('invalidates the garage payload after an equip', async () => {
       await service.updateByUserId(USER_ID, { equipped_character: 4 });
 
-      expect(redis.delPattern).toHaveBeenCalledWith(
-        `playerInventoryData:user:${USER_ID}:*`,
+      expect(redis.delLangKeys).toHaveBeenCalledWith(
+        `playerInventoryData:user:${USER_ID}`,
       );
     });
 
@@ -1177,8 +1178,8 @@ describe('PlayerInventoryService', () => {
 
       expect(repo.deleteByUserId).toHaveBeenCalledWith(USER_ID);
       expect(redis.del).toHaveBeenCalled();
-      expect(redis.delPattern).toHaveBeenCalledWith(
-        `playerInventoryData:user:${USER_ID}:*`,
+      expect(redis.delLangKeys).toHaveBeenCalledWith(
+        `playerInventoryData:user:${USER_ID}`,
       );
       expect(res).toEqual({ status: true });
     });
@@ -1267,7 +1268,7 @@ describe('PlayerInventoryService', () => {
       expect(created._id).toBe(INVENTORY_ID);
     });
 
-    it('seeds legendary combo themes with car defaultDecalPlacement', async () => {
+    it('seeds legendary combo themes with car defaultDecalGeometry', async () => {
       repo.findByUserId.mockRejectedValue(new NotFoundException());
       const skinRef = 'aaaaaaaaaaaaaaaaaaaaaaaa';
       const rimRef = 'bbbbbbbbbbbbbbbbbbbbbbbb';
@@ -1278,12 +1279,19 @@ describe('PlayerInventoryService', () => {
         'ffffffffffffffffffffffff',
         '111111111111111111111111',
       ];
-      const defaultDecalPlacement = [
-        decalPlacement(0),
-        { decalAssetId: 1, location: 1, radius: 0.5, angle: 0 },
-        { decalAssetId: 2, location: 2, radius: 0.5, angle: 0 },
-        { decalAssetId: 3, location: 3, radius: 0.5, angle: 0 },
-        { decalAssetId: 4, location: 4, radius: 0.5, angle: 0 },
+      const defaultDecalGeometry = [
+        { location: DecalLocation.FRONT, radius: 0.5, angle: 15 },
+        { location: DecalLocation.REAR, radius: 0.5, angle: 0 },
+        { location: DecalLocation.LEFT, radius: 0.5, angle: 0 },
+        { location: DecalLocation.RIGHT, radius: 0.5, angle: 0 },
+        { location: DecalLocation.TOP, radius: 0.5, angle: 0 },
+      ];
+      const expectedEqpDecals = [
+        { decalAssetId: 0, location: DecalLocation.FRONT, radius: 0.5, angle: 15 },
+        { decalAssetId: 1, location: DecalLocation.REAR, radius: 0.5, angle: 0 },
+        { decalAssetId: 2, location: DecalLocation.LEFT, radius: 0.5, angle: 0 },
+        { decalAssetId: 3, location: DecalLocation.RIGHT, radius: 0.5, angle: 0 },
+        { decalAssetId: 4, location: DecalLocation.TOP, radius: 0.5, angle: 0 },
       ];
 
       gameData.getAllDefaultAsset.mockResolvedValue([
@@ -1325,7 +1333,7 @@ describe('PlayerInventoryService', () => {
         ]),
       );
       carService.findAll.mockResolvedValue({
-        data: [{ assetId: 5, defaultDecalPlacement }],
+        data: [{ assetId: 5, defaultDecalGeometry }],
       });
 
       await service.create(USER_ID);
@@ -1334,7 +1342,7 @@ describe('PlayerInventoryService', () => {
         userId: USER_ID,
         carAssetId: 5,
         skinAssetId: 9,
-        eqpDecals: defaultDecalPlacement,
+        eqpDecals: expectedEqpDecals,
         eqpRims: 3,
         eqpExhaustFx: 0,
         eqpUnderglow: 0,
@@ -1343,7 +1351,7 @@ describe('PlayerInventoryService', () => {
         eqpEngineSound: 0,
         eqpHornSound: 0,
         defaultConfig: {
-          eqpDecals: defaultDecalPlacement,
+          eqpDecals: expectedEqpDecals,
           eqpRims: 3,
           eqpExhaustFx: 0,
           eqpUnderglow: 0,
