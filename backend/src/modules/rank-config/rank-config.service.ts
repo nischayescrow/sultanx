@@ -9,8 +9,12 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { RankConfig } from './schemas/rank-config.schema';
 import { RankConfigConstants } from './types/rank-config.types';
 import { buildDefaultRankConfigPayload } from './defaults/default-rank-config';
-
-const ACTIVE_CACHE_KEY = 'rankConfig:active';
+import {
+  RANK_CONFIG_ACTIVE_CACHE_KEY,
+  RANK_CONFIG_LIST_PATTERN,
+  rankConfigByIdCacheKey,
+  rankConfigListCacheKey,
+} from './rank-config.cache';
 
 @Injectable()
 export class RankConfigService implements OnModuleInit {
@@ -38,8 +42,19 @@ export class RankConfigService implements OnModuleInit {
       active = created.toObject() as MongoEntity<RankConfig>;
     }
 
-    await this.redisService.set(ACTIVE_CACHE_KEY, active);
+    await this.redisService.set(RANK_CONFIG_ACTIVE_CACHE_KEY, active);
     return active;
+  }
+
+  async invalidateCaches(id?: string) {
+    const ops: Promise<unknown>[] = [
+      this.redisService.del(RANK_CONFIG_ACTIVE_CACHE_KEY),
+      this.redisService.delPattern(RANK_CONFIG_LIST_PATTERN),
+    ];
+    if (id) {
+      ops.push(this.redisService.del(rankConfigByIdCacheKey(id)));
+    }
+    await Promise.all(ops);
   }
 
   async warmActiveCache() {
@@ -48,11 +63,11 @@ export class RankConfigService implements OnModuleInit {
       await this.ensureActiveConfig();
       return;
     }
-    await this.redisService.set(ACTIVE_CACHE_KEY, activeDocs[0]);
+    await this.redisService.set(RANK_CONFIG_ACTIVE_CACHE_KEY, activeDocs[0]);
   }
 
   async getActive(): Promise<RankConfigConstants> {
-    const cached = await this.redisService.get(ACTIVE_CACHE_KEY);
+    const cached = await this.redisService.get(RANK_CONFIG_ACTIVE_CACHE_KEY);
     if (cached) {
       return JSON.parse(cached) as RankConfigConstants;
     }
@@ -62,7 +77,7 @@ export class RankConfigService implements OnModuleInit {
       return this.ensureActiveConfig();
     }
 
-    await this.redisService.set(ACTIVE_CACHE_KEY, active);
+    await this.redisService.set(RANK_CONFIG_ACTIVE_CACHE_KEY, active);
     return active;
   }
 
@@ -80,7 +95,7 @@ export class RankConfigService implements OnModuleInit {
     projection?: MongoProjection,
   ): Promise<{ data: MongoEntity<RankConfig> }> {
     if (!projection) {
-      const cached = await this.redisService.get(`rankConfig:${id}`);
+      const cached = await this.redisService.get(rankConfigByIdCacheKey(id));
       if (cached) {
         return { data: JSON.parse(cached) };
       }
@@ -88,7 +103,7 @@ export class RankConfigService implements OnModuleInit {
 
     const findDoc = await this.rankConfigRepo.findById(id, projection);
     if (!projection) {
-      await this.redisService.set(`rankConfig:${id}`, findDoc);
+      await this.redisService.set(rankConfigByIdCacheKey(id), findDoc);
     }
     return { data: findDoc };
   }
@@ -97,7 +112,7 @@ export class RankConfigService implements OnModuleInit {
     limit = 20,
     page = 0,
   ): Promise<{ data: MongoEntity<RankConfig>[]; total: number }> {
-    const cacheKey = `rankConfig:all:${limit}:${page}`;
+    const cacheKey = rankConfigListCacheKey(limit, page);
     const cached = await this.redisService.get(cacheKey);
     if (cached) {
       return JSON.parse(cached);

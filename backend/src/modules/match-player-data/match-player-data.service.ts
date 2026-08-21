@@ -54,6 +54,7 @@ import {
   ScoreCalcResult,
   ScoreCalculatorService,
 } from '../score-config/score-calculator.service';
+import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -79,6 +80,8 @@ export class MatchPlayerDataService {
     private readonly redisService: RedisService,
     private readonly scoreConfigService: ScoreConfigService,
     private readonly scoreCalculatorService: ScoreCalculatorService,
+    @Inject(forwardRef(() => RankMatchSettleService))
+    private readonly rankMatchSettleService: RankMatchSettleService,
   ) {}
 
   async countByUserId(userId: string): Promise<number> {
@@ -437,11 +440,13 @@ export class MatchPlayerDataService {
         };
       }
 
-      const [preMatchLevel, config, settleScoreContext] = await Promise.all([
-        this.userService.getScoreboardLevelSnapshot(userId),
-        this.scoreConfigService.getActive(gameModeId),
-        this.resolveSettleScoreContext(userId, gameModeId, matchId),
-      ]);
+      const [preMatchLevel, config, settleScoreContext, gameModeIdentity] =
+        await Promise.all([
+          this.userService.getScoreboardLevelSnapshot(userId),
+          this.scoreConfigService.getActive(gameModeId),
+          this.resolveSettleScoreContext(userId, gameModeId, matchId),
+          this.gameModeService.getIdentityById(gameModeId),
+        ]);
 
       const scoreCalcInput = this.buildSettleScoreCalcInput(
         updateMatchHistoryDto,
@@ -497,16 +502,37 @@ export class MatchPlayerDataService {
         (payload.coins != null && payload.coins > 0) ||
         (payload.driftScore != null && payload.driftScore > 0);
 
+      const lobbyPeers = this.matchPlayerDataRepo.findByMatchId(matchId, {
+        userId: 1,
+        driftScore: 1,
+        position: 1,
+      });
+
       // ── Phase B: progression fan-out (parallel) ────────────────────────
-      const [userAchievement, levelPopUp, scored] = await Promise.all([
-        this.achmProgressService.updateAchievement(savedMatchData, {
-          gameModeId,
-        }),
-        hasRewards
-          ? this.applyMatchUserRewards(userId, payload)
-          : Promise.resolve(undefined),
-        scoreBoardPromise,
-      ]);
+      const [userAchievement, levelPopUp, scored, rankProgress] =
+        await Promise.all([
+          this.achmProgressService.updateAchievement(savedMatchData, {
+            gameModeId,
+          }),
+          hasRewards
+            ? this.applyMatchUserRewards(userId, payload)
+            : Promise.resolve(undefined),
+          scoreBoardPromise,
+          lobbyPeers.then((rows) =>
+            this.rankMatchSettleService.applyForSettledMatch({
+              userId,
+              matchId,
+              gameModeIdentity,
+              roomType: updateMatchHistoryDto.room_type,
+              dto: updateMatchHistoryDto,
+              peers: rows.map((row) => ({
+                userId: String(row.userId),
+                driftScore: row.driftScore,
+                position: row.position,
+              })),
+            }),
+          ),
+        ]);
 
       if (!hasRewards) {
         void this.userService
@@ -532,6 +558,7 @@ export class MatchPlayerDataService {
       console.log('userAchievement', userAchievement.userAchieved);
       console.log('levelPopUp', levelPopUp);
       console.log('scored', scored);
+      console.log('rankProgress', rankProgress);
 
       return {
         message: 'Match settled successfully',
@@ -541,6 +568,7 @@ export class MatchPlayerDataService {
             : undefined,
         levelPopUp: levelPopUp ?? undefined,
         scoreBoard: this.attachPreMatchLevelFields(scored, preMatchLevel),
+        rankProgress: rankProgress ?? undefined,
       };
     } catch (error) {
       console.log(error);

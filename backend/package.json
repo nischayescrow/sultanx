@@ -21,6 +21,8 @@
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "test:e2e:user-api": "jest --config ./test/jest-e2e.json --runInBand --testPathPatterns=user-api.e2e-spec",
     "test:e2e:match-modules": "jest --config ./test/jest-e2e.json --runInBand --testPathPatterns=match-modules.e2e-spec",
+    "test:e2e:rank-system": "jest --config ./test/jest-e2e.json --runInBand --testPathPatterns=rank-system.e2e-spec",
+    "test:rank-sim": "jest --runInBand --testPathPatterns=\"rank-system\\.(cases|season-sim)\\.spec\"",
     "test:match-modules": "jest --testPathPatterns=\"match-(history|player-data)\" && npm run test:dto -- --testPathPatterns=\"match-(history|player-data)\" && npm run test:e2e:match-modules",
     "test:user-api": "npm run test:dto && npm run test:e2e:user-api",
     "test:e2e:live": "jest --config ./test/jest-e2e.json --runInBand --testPathPatterns=prod-live-api.e2e-spec",

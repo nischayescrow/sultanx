@@ -14,6 +14,7 @@ export type PlayerRankStatePatch = Partial<{
   demotionShieldActive: boolean;
   duelWinStreak: number;
   lastRankedMatchAt: Date | null;
+  lastDecayAt: Date | null;
   placementRemaining: number;
   peakRankThisSeason: PlayerRankNo;
 }>;
@@ -24,6 +25,13 @@ export function isHigherOrEqualPrestige(
   currentPeak: PlayerRankNo,
 ): boolean {
   return candidate <= currentPeak;
+}
+
+export function isHigherPrestige(
+  candidate: PlayerRankNo,
+  currentPeak: PlayerRankNo,
+): boolean {
+  return candidate < currentPeak;
 }
 
 export function defaultSubTierForRank(rank: PlayerRankNo): RankSubTier {

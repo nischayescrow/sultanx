@@ -28,7 +28,6 @@ export type DriftDuelRankXpInput = {
   opponentDriftScore: number;
   highestSingleDriftScore: number;
   topSpeedKmh: number;
-  /** Consecutive ranked Drift Duel wins *before* this match settles (streak bonus uses post-win count). */
   duelWinStreakBeforeMatch: number;
   exitKind?: RankExitKind;
 };
@@ -90,8 +89,7 @@ export type EliminationRankXpBreakdown = {
 };
 
 export type RankXpCalcResult =
-  | DriftDuelRankXpBreakdown
-  | EliminationRankXpBreakdown;
+  DriftDuelRankXpBreakdown | EliminationRankXpBreakdown;
 
 export type RankXpPreviewPayload = {
   input: RankXpCalcInput;

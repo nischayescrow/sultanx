@@ -7,6 +7,8 @@ import { RedisService } from '../redis/redis.service';
 import { PlayerRankNo } from '../user/schemas/user.schema';
 import { RankSubTier } from './schemas/player-rank-state.schema';
 import { TEMP_SEASON_ID } from '../season/season.constants';
+import { RankConfigService } from '../rank-config/rank-config.service';
+import { buildDefaultRankConfigPayload } from '../rank-config/defaults/default-rank-config';
 
 describe('PlayerRankStateService', () => {
   let service: PlayerRankStateService;
@@ -30,12 +32,18 @@ describe('PlayerRankStateService', () => {
   const mockUser = {
     findLeanById: jest.fn(),
     updateById: jest.fn(),
+    existsByPlayerId: jest.fn(),
   };
 
   const mockRedis = {
     get: jest.fn().mockResolvedValue(null),
     set: jest.fn().mockResolvedValue(undefined),
     del: jest.fn().mockResolvedValue(undefined),
+    delPattern: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const mockRankConfig = {
+    getActive: jest.fn().mockResolvedValue(buildDefaultRankConfigPayload()),
   };
 
   beforeEach(async () => {
@@ -47,6 +55,7 @@ describe('PlayerRankStateService', () => {
         { provide: SeasonService, useValue: mockSeason },
         { provide: UserService, useValue: mockUser },
         { provide: RedisService, useValue: mockRedis },
+        { provide: RankConfigService, useValue: mockRankConfig },
       ],
     }).compile();
 
@@ -158,5 +167,43 @@ describe('PlayerRankStateService', () => {
     expect(mockUser.updateById).toHaveBeenCalledWith('u1', {
       rank: PlayerRankNo.SAQR,
     });
+  });
+
+  it('getMyClientView returns ladder fields and xpPerSubTier', async () => {
+    mockRepo.findByUserAndSeason.mockResolvedValue({
+      seasonId: TEMP_SEASON_ID,
+      rank: PlayerRankNo.SALIK,
+      subTier: RankSubTier.NONE,
+      rankXp: 120,
+      demotionShieldActive: false,
+      duelWinStreak: 0,
+      peakRankThisSeason: PlayerRankNo.SALIK,
+      lastRankedMatchAt: null,
+      placementRemaining: 0,
+    });
+
+    const view = await service.getMyClientView('u1');
+    expect(view).toEqual(
+      expect.objectContaining({
+        seasonId: TEMP_SEASON_ID,
+        rank: PlayerRankNo.SALIK,
+        rankXp: 120,
+        xpPerSubTier: 300,
+        rankXpTarget: 300,
+        placementBadge: false,
+        placementRemaining: 0,
+      }),
+    );
+  });
+
+  it('deleteByUserId invalidates per-season and all-user cache keys', async () => {
+    mockRepo.findByUserId.mockResolvedValueOnce([{ seasonId: TEMP_SEASON_ID }]);
+    mockRepo.deleteByUserId.mockResolvedValueOnce({ deletedCount: 1 });
+
+    await service.deleteByUserId('u1');
+    expect(mockRedis.del).toHaveBeenCalledWith(
+      `playerRankState:u1:${TEMP_SEASON_ID}`,
+    );
+    expect(mockRedis.delPattern).toHaveBeenCalledWith('playerRankState:u1:*');
   });
 });

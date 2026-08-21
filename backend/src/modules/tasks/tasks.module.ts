@@ -6,8 +6,10 @@ import { LeaderBoardTaskService } from './jobs/leaderboard-task.service';
 import { DailyRewardTaskService } from './jobs/daily-reward-task.service';
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { UserTaskService } from './jobs/user-task.service';
+import { RankDecayTaskService } from './jobs/rank-decay-task.service';
 import { UserModule } from '../user/user.module';
 import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
+import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -15,12 +17,14 @@ import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
     DailyRewardModule,
     forwardRef(() => UserModule),
     forwardRef(() => DeleteAccReqModule),
+    forwardRef(() => PlayerRankStateModule),
   ],
   providers: [
     TasksService,
     LeaderBoardTaskService,
     DailyRewardTaskService,
     UserTaskService,
+    RankDecayTaskService,
   ],
   exports: [TasksService],
 })

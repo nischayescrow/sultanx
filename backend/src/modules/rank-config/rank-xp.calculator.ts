@@ -21,18 +21,27 @@ import {
   RankXpCalcResult,
 } from './types/rank-xp.types';
 
+/**
+ * Keeps a number inside [min, max].
+ * Used so client-sent drift/speed values cannot explode RankXP via huge inputs.
+ */
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
+/**
+ * Rounds a RankXP component to the nearest integer.
+ * Applied after base × rank-diff multiplier so totals stay whole XP.
+ */
 function roundXp(value: number): number {
   return Math.round(value);
 }
 
-function pickEliteXp(
-  score: number,
-  tiers: RankEliteDriftTier[],
-): number {
+/**
+ * Picks elite single-drift bonus XP from config tiers (highest matching minScore).
+ * Higher peak single-drift score unlocks a better tier; 0 if below all thresholds.
+ */
+function pickEliteXp(score: number, tiers: RankEliteDriftTier[]): number {
   const sorted = [...tiers].sort((a, b) => b.minScore - a.minScore);
   for (const tier of sorted) {
     if (score >= tier.minScore) return tier.xp;
@@ -40,6 +49,10 @@ function pickEliteXp(
   return 0;
 }
 
+/**
+ * Picks top-speed bonus XP from config tiers (highest matching minKmh).
+ * Rewards high top speed in the match; returns 0 if under every tier.
+ */
 function pickSpeedXp(speedKmh: number, tiers: RankSpeedBonusTier[]): number {
   const sorted = [...tiers].sort((a, b) => b.minKmh - a.minKmh);
   for (const tier of sorted) {
@@ -48,6 +61,10 @@ function pickSpeedXp(speedKmh: number, tiers: RankSpeedBonusTier[]): number {
   return 0;
 }
 
+/**
+ * Picks Drift Duel win-streak bonus for the post-match streak count.
+ * Takes the best tier whose minWins the streak meets (capped by config tiers).
+ */
 function pickWinStreakXp(streak: number, tiers: RankWinStreakTier[]): number {
   if (streak < 1 || !tiers?.length) return 0;
   let best = 0;
@@ -58,8 +75,9 @@ function pickWinStreakXp(streak: number, tiers: RankWinStreakTier[]): number {
 }
 
 /**
- * Positive = opponent has higher prestige (lower PlayerRankNo enum).
- * Enum steps: SALIK=6 … SULTAN_X=1; adjacent ranks differ by 1.
+ * Full-rank gap between player and opponent using PlayerRankNo enum.
+ * Positive = opponent is higher prestige (lower enum); e.g. Saqr vs Ameer → +2.
+ * Used for duel multipliers and elimination outlast rank checks.
  */
 export function fullRankDelta(
   playerRank: PlayerRankNo,
@@ -68,6 +86,11 @@ export function fullRankDelta(
   return playerRank - opponentRank;
 }
 
+/**
+ * Drift Duel multiplier on base win/loss/draw XP from rank difference.
+ * Wins vs higher ranks pay more; wins vs lower (farming) pay less; losses vs
+ * lower ranks hurt more. Draws always use the same-rank multiplier.
+ */
 export function calcDriftDuelRankDiffMultiplier(
   outcome: RankMatchOutcome,
   playerRank: PlayerRankNo,
@@ -94,6 +117,11 @@ export function calcDriftDuelRankDiffMultiplier(
   return cfg.sameRankMult; // DRAW
 }
 
+/**
+ * Drift Points performance bonus/penalty from playerDp ÷ opponentDp.
+ * Dominance / edge / matched / behind / dominated map to config XP values.
+ * Handles opponentDp ≤ 0 so ratio math never divides by zero.
+ */
 export function calcDriftPointsPerformanceXp(
   playerDp: number,
   opponentDp: number,
@@ -110,6 +138,10 @@ export function calcDriftPointsPerformanceXp(
   return cfg.dpDominatedXp;
 }
 
+/**
+ * Clamps shared match inputs (DP, elite single, speed) to config caps.
+ * Shared by Drift Duel and Elimination so both modes sanitize the same fields.
+ */
 function clampSharedInputs(
   caps: RankInputCaps,
   driftScore: number,
@@ -123,6 +155,11 @@ function clampSharedInputs(
   };
 }
 
+/**
+ * Full Drift Duel RankXP breakdown for one settled match.
+ * Quit/disconnect override all bonuses with a flat penalty; otherwise
+ * total = (base × rank mult) + DP + elite + speed + win-streak.
+ */
 export function calculateDriftDuelRankXp(
   raw: DriftDuelRankXpInput,
   config: RankConfigConstants,
@@ -168,6 +205,7 @@ export function calculateDriftDuelRankXp(
     raw.highestSingleDriftScore,
     raw.topSpeedKmh,
   );
+
   const opponentDp = clamp(
     raw.opponentDriftScore,
     0,
@@ -195,11 +233,7 @@ export function calculateDriftDuelRankXp(
   );
   const base_after_multiplier = roundXp(base_result_xp * rank_diff_multiplier);
 
-  const dp_bonus_xp = calcDriftPointsPerformanceXp(
-    driftScore,
-    opponentDp,
-    cfg,
-  );
+  const dp_bonus_xp = calcDriftPointsPerformanceXp(driftScore, opponentDp, cfg);
   const elite_single_drift_xp = pickEliteXp(
     highestSingle,
     cfg.eliteSingleDriftTiers,
@@ -238,6 +272,11 @@ export function calculateDriftDuelRankXp(
   };
 }
 
+/**
+ * Maps Elimination finish place (1 = best) to placement RankXP from config.
+ * Uses the placement table when present; otherwise last-place XP for place ≥7
+ * or finishing last in the lobby.
+ */
 export function calcEliminationPlacementXp(
   position: number,
   lobbySize: number,
@@ -252,7 +291,9 @@ export function calcEliminationPlacementXp(
 }
 
 /**
- * DP standing among lobby (1 = highest DP).
+ * Elimination DP standing bonus from lobby DP percentile (not finish place).
+ * Top 25% / top 50% / mid / bottom 25% of drift scores map to config XP.
+ * Player is ranked among peers + self sorted by DP descending.
  */
 export function calcEliminationDpPositionXp(
   playerDp: number,
@@ -273,6 +314,11 @@ export function calcEliminationDpPositionXp(
   return cfg.dpBottom50Xp;
 }
 
+/**
+ * Outlast bonuses for peers the player eliminated (survived longer than).
+ * Higher-prestige and same-rank outlasts award XP separately, each capped
+ * by config max so a full lobby cannot farm unlimited outlast XP.
+ */
 export function calcOutlastBonuses(
   playerRank: PlayerRankNo,
   peers: EliminationLobbyPeer[],
@@ -283,7 +329,8 @@ export function calcOutlastBonuses(
   for (const peer of peers) {
     if (!peer.outlastedByPlayer) continue;
     const delta = fullRankDelta(playerRank, peer.rank);
-    if (delta > 0) higherCount += 1; // peer higher prestige
+    if (delta > 0)
+      higherCount += 1; // peer higher prestige
     else if (delta === 0) sameCount += 1;
   }
   const higher = Math.min(
@@ -297,6 +344,11 @@ export function calcOutlastBonuses(
   return { higher, same };
 }
 
+/**
+ * Full Elimination RankXP breakdown for one settled match.
+ * Quit (pre/post Final-3) and disconnect override with flat penalties; else
+ * sums placement + DP standing + elite + speed + Final-3 + outlast bonuses.
+ */
 export function calculateEliminationRankXp(
   raw: EliminationRankXpInput,
   config: RankConfigConstants,
@@ -362,11 +414,7 @@ export function calculateEliminationRankXp(
   );
   const speed_bonus_xp = pickSpeedXp(speedKmh, cfg.speedBonusTiers);
   const final3_survival_xp = raw.reachedFinal3 ? cfg.final3SurvivalXp : 0;
-  const outlast = calcOutlastBonuses(
-    raw.playerRank,
-    raw.peers ?? [],
-    cfg,
-  );
+  const outlast = calcOutlastBonuses(raw.playerRank, raw.peers ?? [], cfg);
 
   const total_rank_xp =
     placement_xp +
@@ -392,7 +440,10 @@ export function calculateEliminationRankXp(
   };
 }
 
-/** Pure RankXP entry — no DB. */
+/**
+ * Public entry for RankXP: routes by mode to duel or elimination calculator.
+ * Pure function (no DB) — Nest `RankXpCalculatorService` wraps this for settle.
+ */
 export function calculateRankXp(
   raw: RankXpCalcInput,
   config: RankConfigConstants,

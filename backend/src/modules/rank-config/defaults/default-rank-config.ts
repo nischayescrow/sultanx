@@ -58,7 +58,7 @@ export const DEFAULT_DRIFT_DUEL_RANK_XP: DriftDuelRankXpConfig = {
   dpDominanceMinRatio: 1.3,
   dpDominanceXp: 8,
   dpEdgeMinRatio: 1.1,
-  dpEdgeXp: 5,
+  dpEdgeXp: 6,
   dpMatchedMinRatio: 0.9,
   dpMatchedXp: 0,
   dpBehindMinRatio: 0.7,

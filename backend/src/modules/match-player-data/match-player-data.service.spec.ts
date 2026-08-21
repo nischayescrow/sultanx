@@ -17,6 +17,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { ScoreConfigService } from '../score-config/score-config.service';
 import { ScoreCalculatorService } from '../score-config/score-calculator.service';
+import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { MatchOutcome } from '../score-config/types/score-config.types';
 
 const USER_ID = '507f1f77bcf86cd799439011';
@@ -86,6 +87,14 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     updateUserLeaderBoards: jest.fn().mockResolvedValue(undefined),
   };
 
+  const gameModeService = {
+    getIdentityById: jest.fn().mockResolvedValue('FreeToPlay'),
+  };
+
+  const rankMatchSettleService = {
+    applyForSettledMatch: jest.fn().mockResolvedValue(null),
+  };
+
   const scoreConfigService = {
     getActive: jest.fn().mockResolvedValue({ gameMode: GAME_MODE_ID }),
   };
@@ -117,7 +126,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       providers: [
         MatchPlayerDataService,
         { provide: MatchPlayerDataRepository, useValue: matchPlayerDataRepo },
-        { provide: GamemodeService, useValue: {} },
+        { provide: GamemodeService, useValue: gameModeService },
         { provide: UserService, useValue: userService },
         { provide: MatchHistoryService, useValue: matchHistoryService },
         { provide: RecentPlayerService, useValue: {} },
@@ -129,6 +138,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         { provide: RedisService, useValue: redisService },
         { provide: ScoreConfigService, useValue: scoreConfigService },
         { provide: ScoreCalculatorService, useValue: scoreCalculatorService },
+        { provide: RankMatchSettleService, useValue: rankMatchSettleService },
       ],
     }).compile();
 
@@ -224,6 +234,43 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         ...SCORED,
         ...PRE_MATCH_LEVEL,
       },
+    });
+  });
+
+  it('applies RankXP on Drift Dual settle and returns rankProgress', async () => {
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+    matchPlayerDataRepo.findByMatchId.mockResolvedValueOnce([
+      { userId: USER_ID, driftScore: 100, position: 1 },
+    ]);
+    rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce({
+      rankXpDelta: 40,
+      current: { rank: 6, rankXp: 40 },
+    });
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      finished: true,
+      finish_time_ms: 120,
+      xp: 10,
+      coins: 5,
+      drift_score: 100,
+      top_speed: 180,
+      longest_drift_time: 5,
+      nitro_usage: 1,
+      crashes: 0,
+    });
+
+    expect(rankMatchSettleService.applyForSettledMatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: USER_ID,
+        matchId: MATCH_ID,
+        gameModeIdentity: 'DriftDual',
+      }),
+    );
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      rankProgress: { rankXpDelta: 40 },
     });
   });
 

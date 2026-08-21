@@ -2,6 +2,10 @@ import { Injectable } from '@nestjs/common';
 import { PlayerRankRepository } from './repository/player-rank.repository';
 import { PlayerRankDocType } from './types/player-rank.type';
 import { RedisService } from '../redis/redis.service';
+import {
+  playerRankLangCacheKey,
+  playerRankLangCachePrefix,
+} from './player-rank.cache';
 import { LocalizationService } from '../localization/localization.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -28,6 +32,13 @@ export class PlayerRankService {
     }
   }
 
+  async findCatalogByRank(
+    rank: number,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerRank>> {
+    return this.playerRankRepo.findByRankNo(rank, projection);
+  }
+
   async findByRank(
     rank: number,
     lang: Language,
@@ -36,7 +47,7 @@ export class PlayerRankService {
     try {
       if (!projection) {
         const getDataFromRedis = await this.redisService.get(
-          `playerRank:${rank}:lang:${lang}`,
+          playerRankLangCacheKey(rank, lang),
         );
 
         if (getDataFromRedis) {
@@ -58,7 +69,7 @@ export class PlayerRankService {
       };
 
       if (!projection) {
-        await this.redisService.set(`playerRank:${rank}:lang:${lang}`, data);
+        await this.redisService.set(playerRankLangCacheKey(rank, lang), data);
       }
 
       return removeUndefined(data);
@@ -66,6 +77,10 @@ export class PlayerRankService {
       console.log(error);
       throw error;
     }
+  }
+
+  async invalidateRankCache(rank: number) {
+    await this.redisService.delLangKeys(playerRankLangCachePrefix(rank));
   }
 
   async findAll(

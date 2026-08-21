@@ -18,6 +18,8 @@ describe('PlayerRankService', () => {
   const mockRedis = {
     get: jest.fn().mockResolvedValue(null),
     set: jest.fn().mockResolvedValue(undefined),
+    del: jest.fn().mockResolvedValue(undefined),
+    delLangKeys: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockLocal = {
@@ -36,6 +38,26 @@ describe('PlayerRankService', () => {
     }).compile();
 
     service = module.get(PlayerRankService);
+  });
+
+  it('findCatalogByRank returns repo row without localization', async () => {
+    const row = {
+      rank: PlayerRankNo.SAQR,
+      rewardId: 'r1',
+      displayName: { en: 'Saqr', ar: 'صقر' },
+    };
+    mockCatalogRepo.findByRankNo.mockResolvedValueOnce(row);
+
+    const result = await service.findCatalogByRank(PlayerRankNo.SAQR, {
+      rewardId: 1,
+      rank: 1,
+    });
+    expect(result).toEqual(row);
+    expect(mockCatalogRepo.findByRankNo).toHaveBeenCalledWith(
+      PlayerRankNo.SAQR,
+      { rewardId: 1, rank: 1 },
+    );
+    expect(mockLocal.translate).not.toHaveBeenCalled();
   });
 
   it('findByRank localizes displayName and caches', async () => {
@@ -67,5 +89,12 @@ describe('PlayerRankService', () => {
     );
     expect(result).toEqual(cached);
     expect(mockCatalogRepo.findByRankNo).not.toHaveBeenCalled();
+  });
+
+  it('invalidateRankCache drops en/ar catalog keys', async () => {
+    await service.invalidateRankCache(PlayerRankNo.SALIK);
+    expect(mockRedis.delLangKeys).toHaveBeenCalledWith(
+      `playerRank:${PlayerRankNo.SALIK}`,
+    );
   });
 });

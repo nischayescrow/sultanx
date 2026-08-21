@@ -26,6 +26,7 @@ export class PlayerRankStateRepository {
     demotionShieldActive?: boolean;
     duelWinStreak?: number;
     lastRankedMatchAt?: Date | null;
+    lastDecayAt?: Date | null;
     placementRemaining?: number;
     peakRankThisSeason?: PlayerRankNo;
   }): Promise<PlayerRankStateDocument> {
@@ -106,5 +107,32 @@ export class PlayerRankStateRepository {
     return this.stateModel.deleteMany({
       userId: new Types.ObjectId(userId),
     });
+  }
+
+  async findDecayCandidates(opts: {
+    seasonId: number;
+    rank: PlayerRankNo;
+    floorXp: number;
+    inactiveBefore: Date;
+    afterId?: string;
+    limit: number;
+  }): Promise<MongoEntity<PlayerRankState>[]> {
+    const filter: Record<string, unknown> = {
+      seasonId: opts.seasonId,
+      rank: opts.rank,
+      rankXp: { $gt: opts.floorXp },
+      $or: [
+        { lastRankedMatchAt: { $ne: null, $lte: opts.inactiveBefore } },
+        { lastRankedMatchAt: null, createdAt: { $lte: opts.inactiveBefore } },
+      ],
+    };
+    if (opts.afterId) {
+      filter._id = { $gt: new Types.ObjectId(opts.afterId) };
+    }
+    return this.stateModel
+      .find(filter)
+      .sort({ _id: 1 })
+      .limit(opts.limit)
+      .lean();
   }
 }

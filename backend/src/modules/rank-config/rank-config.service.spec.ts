@@ -20,6 +20,8 @@ describe('RankConfigService', () => {
   const mockRedis = {
     get: jest.fn().mockResolvedValue(null),
     set: jest.fn().mockResolvedValue(undefined),
+    del: jest.fn().mockResolvedValue(undefined),
+    delPattern: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -52,6 +54,13 @@ describe('RankConfigService', () => {
       'rankConfig:active',
       expect.objectContaining({ status: RankConfigStatus.ACTIVE }),
     );
+  });
+
+  it('invalidateCaches drops active and list keys', async () => {
+    await service.invalidateCaches('cfg1');
+    expect(mockRedis.del).toHaveBeenCalledWith('rankConfig:active');
+    expect(mockRedis.delPattern).toHaveBeenCalledWith('rankConfig:all:*');
+    expect(mockRedis.del).toHaveBeenCalledWith('rankConfig:cfg1');
   });
 
   it('getActive returns Redis cache', async () => {

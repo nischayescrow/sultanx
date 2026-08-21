@@ -1,4 +1,9 @@
-/** Temporary single season used until multi-season / battle-pass rolls out. */
+/**
+ * Temporary single season used until multi-season / battle-pass rolls out.
+ *
+ * v1: `seasonId: 1` stays active (endDate 2099). Soft-reset, 5 placement matches,
+ * and Battle Pass are stubbed on SeasonRankResetService — not invoked.
+ */
 export const TEMP_SEASON_ID = 1;
 
 /** Far-future end so RankXP can be tested without season rollover. */

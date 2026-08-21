@@ -60,11 +60,21 @@ export class PlayerRankState {
   @Prop({ type: Date, default: null })
   lastRankedMatchAt: Date | null;
 
-  /** Future placement matches remaining; 0 while placement is disabled. */
+  /** Last inactivity-decay tick (Sultan X). Cleared on a ranked match. */
+  @Prop({ type: Date, default: null })
+  lastDecayAt: Date | null;
+
+  /**
+   * Ranked placement matches left this season (PDF: 5, 14-day window).
+   * Stays 0 until {@link SeasonRankResetService.softReset} is implemented.
+   */
   @Prop({ type: Number, required: true, default: 0, min: 0 })
   placementRemaining: number;
 
-  /** Best (highest prestige) rank this season — for future peak badges. */
+  /**
+   * Best (highest prestige) rank this season.
+   * Soft-reset and peak badges both read this field; do not reset it mid-season.
+   */
   @Prop({
     type: Number,
     enum: PlayerRankNo,
@@ -82,3 +92,9 @@ export const PlayerRankStateSchema =
   SchemaFactory.createForClass(PlayerRankState);
 
 PlayerRankStateSchema.index({ userId: 1, seasonId: 1 }, { unique: true });
+PlayerRankStateSchema.index({
+  rank: 1,
+  seasonId: 1,
+  rankXp: 1,
+  lastRankedMatchAt: 1,
+});

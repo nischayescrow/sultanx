@@ -73,10 +73,18 @@ export type ApplyRankXpOptions = {
   now?: Date;
 };
 
+/**
+ * Returns the full ladder tier list from active rank config.
+ * Thin accessor so promote/demote helpers always read from the same source.
+ */
 function ladderTier(config: RankConfigConstants): RankLadderTierConfig[] {
   return config.ladder ?? [];
 }
 
+/**
+ * Looks up ladder rules (subTierCount, xpPerSubTier) for one full rank.
+ * Throws if config is missing that rank — bad seed/config must fail loudly.
+ */
 export function getLadderTier(
   config: RankConfigConstants,
   rank: PlayerRankNo,
@@ -85,21 +93,33 @@ export function getLadderTier(
   if (!tier) {
     throw new Error(`Missing ladder config for rank ${rank}`);
   }
+
   return tier;
 }
 
-/** Next full rank toward Sultan X (lower enum), or null at peak. */
+/**
+ * Next full rank toward Sultan X (lower PlayerRankNo enum).
+ * Returns null when already at Sultan X — no further full-rank promote.
+ */
 export function nextFullRank(rank: PlayerRankNo): PlayerRankNo | null {
   if (rank <= PlayerRankNo.SULTAN_X) return null;
   return (rank - 1) as PlayerRankNo;
 }
 
-/** Previous full rank toward Salik (higher enum), or null at floor. */
+/**
+ * Previous full rank toward Salik (higher PlayerRankNo enum).
+ * Returns null when already at Salik — cannot demote below the floor.
+ */
 export function previousFullRank(rank: PlayerRankNo): PlayerRankNo | null {
   if (rank >= PlayerRankNo.SALIK) return null;
   return (rank + 1) as PlayerRankNo;
 }
 
+/**
+ * Soft-land RankXP after a full-rank demote onto the destination rank.
+ * Uses destination xpPerSubTier × softLandingPercent (default 75%).
+ * Example: demote to Saqr III → floor(200 × 0.75) = 150.
+ */
 function softLandingXp(
   config: RankConfigConstants,
   rank: PlayerRankNo,
@@ -108,6 +128,11 @@ function softLandingXp(
   return Math.floor(tier.xpPerSubTier * config.demotion.softLandingPercent);
 }
 
+/**
+ * Spends filled RankXP bars into sub-tier / full-rank promotes while XP ≥ threshold.
+ * Handles Salik→Saqr, I→II→III, III→next rank, and stops at Sultan X (XP can overflow).
+ * Emits SUB_TIER_PROMOTE / FULL_RANK_PROMOTE and turns demotion shield on for full promotes.
+ */
 function promoteLoop(
   state: RankLadderSnapshot,
   config: RankConfigConstants,
@@ -168,9 +193,7 @@ function promoteLoop(
       if (!toRank) break;
 
       const toSubTier =
-        toRank === PlayerRankNo.SULTAN_X
-          ? RankSubTier.NONE
-          : RankSubTier.I;
+        toRank === PlayerRankNo.SULTAN_X ? RankSubTier.NONE : RankSubTier.I;
 
       events.push({
         type: RankProgressionEventType.FULL_RANK_PROMOTE,
@@ -192,6 +215,11 @@ function promoteLoop(
   }
 }
 
+/**
+ * Resolves negative RankXP into demotion / shield absorb (mutates state + events).
+ * Order: Salik floor → sub-tier demote → shield absorb → Saqr→Salik landing →
+ * Sultan floor (no Malik demote) → Fursan–Malik soft-land on previous III.
+ */
 function applyDemotion(
   state: RankLadderSnapshot,
   config: RankConfigConstants,
@@ -205,10 +233,7 @@ function applyDemotion(
   }
 
   // Intra-rank: II or III → previous sub-tier with overflow carry
-  if (
-    state.subTier === RankSubTier.II ||
-    state.subTier === RankSubTier.III
-  ) {
+  if (state.subTier === RankSubTier.II || state.subTier === RankSubTier.III) {
     const tier = getLadderTier(config, state.rank);
     const overflow = state.rankXp; // negative
     const from = state.subTier;
@@ -289,7 +314,8 @@ function applyDemotion(
 
 /**
  * Apply a RankXP delta to ladder state (promote / demote / shield).
- * Pure — no DB. Rewards are handled by callers (Phase 5) via FULL_RANK_PROMOTE events.
+ * Pure — no DB. Positive XP runs promoteLoop; negative XP runs applyDemotion.
+ * Also updates streak / lastRankedMatchAt options and normalizes Salik/Sultan subTier.
  */
 export function applyRankXpDelta(
   current: RankLadderSnapshot,
