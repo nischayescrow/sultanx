@@ -1,6 +1,7 @@
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { CarConfig } from '@/modules/car-config/schema/car-config.schema';
 import { PlayerInventory } from './schema/player-inventory.schema';
+import { PlayerInvetoryByUser } from './types/player-inventory.type';
 
 export type OwnFieldName = Extract<keyof PlayerInventory, `own${string}`>;
 export type EqpFieldName = Extract<keyof PlayerInventory, `eqp${string}`>;
@@ -209,6 +210,60 @@ export const EQUIP_DOC_KEYS = [...FIELD_BY_EQP.keys()];
 export const EQUIP_RES_KEYS = [...FIELD_BY_EQP_RES_KEY.keys()];
 export const OWN_RES_KEYS = [...FIELD_BY_OWN_RES_KEY.keys()];
 export const CAR_SLOT_NAMES = [...FIELD_BY_CAR_SLOT.keys()];
+
+/** All garage GET / PATCH response keys (`owned_*` + `equipped_*`). */
+export const ALL_GARAGE_RES_KEYS = [...OWN_RES_KEYS, ...EQUIP_RES_KEYS] as const;
+
+const ALL_GARAGE_RES_KEY_SET = new Set<string>(ALL_GARAGE_RES_KEYS);
+
+export class UnknownGarageFieldError extends Error {
+  constructor(public readonly invalid: readonly string[]) {
+    super(`Unknown inventory fields: ${invalid.join(', ')}`);
+    this.name = 'UnknownGarageFieldError';
+  }
+}
+
+/**
+ * Parses `fields` query param. Returns null when omitted/blank (full payload).
+ * @throws {UnknownGarageFieldError} when any token is not a garage response key.
+ */
+export function parseGarageFieldQuery(raw?: string): Set<string> | null {
+  if (raw === undefined || raw === null || raw.trim() === '') {
+    return null;
+  }
+
+  const requested = [
+    ...new Set(
+      raw
+        .split(',')
+        .map((token) => token.trim())
+        .filter(Boolean),
+    ),
+  ];
+
+  const invalid = requested.filter((key) => !ALL_GARAGE_RES_KEY_SET.has(key));
+  if (invalid.length) {
+    throw new UnknownGarageFieldError(invalid);
+  }
+
+  return new Set(requested);
+}
+
+/** Returns only the requested keys from a full garage payload. */
+export function pickGarageFields(
+  full: PlayerInvetoryByUser,
+  requested: Set<string>,
+): Partial<PlayerInvetoryByUser> {
+  const data: Partial<PlayerInvetoryByUser> = {};
+
+  for (const key of requested) {
+    if (Object.prototype.hasOwnProperty.call(full, key)) {
+      data[key] = full[key];
+    }
+  }
+
+  return data;
+}
 
 /**
  * Asset ids referenced by a car-config loadout value.

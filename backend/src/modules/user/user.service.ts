@@ -20,6 +20,11 @@ import {
   UserWithEqpInvDocType,
 } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
+import {
+  parseUserFieldQuery,
+  pickUserFields,
+  UnknownUserFieldError,
+} from './user.fields';
 import { isObjectIdOrHexString, isValidObjectId, Types } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
@@ -235,26 +240,36 @@ export class UserService {
     id: string,
     all: boolean = false,
     lang?: Language,
+    fields?: string,
     projection?: MongoProjection,
   ): Promise<{ data: UserDocType } | null> {
     try {
-      let data: UserDocType | null = null;
+      let requested: Set<string> | null;
+      try {
+        requested = parseUserFieldQuery(fields);
+      } catch (error) {
+        if (error instanceof UnknownUserFieldError) {
+          throw new BadRequestException(error.message);
+        }
+        throw error;
+      }
 
       const userLang =
         lang !== undefined
           ? lang
           : await this.gameSettingService.getUserLang(id);
 
+      const cacheKey = `userData:${id}:user:lang:${userLang}`;
+
       if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `userData:${id}:user:lang:${userLang}`,
-        );
+        const getDataFromRedis = await this.redisService.get(cacheKey);
 
         if (getDataFromRedis) {
-          const cached: UserDocType = JSON.parse(getDataFromRedis);
+          const full: UserDocType = JSON.parse(getDataFromRedis);
 
-          return { data: cached };
+          return {
+            data: requested ? pickUserFields(full, requested) : full,
+          };
         }
       }
 
@@ -277,7 +292,7 @@ export class UserService {
         (findUser.totalXp - currLevel.requiredXp) /
         (findUser.levelTarget - currLevel.requiredXp);
 
-      data = {
+      let data: UserDocType = {
         id: findUser.playerId,
         first_name: findUser.firstName,
         last_name: findUser.lastName,
@@ -299,14 +314,12 @@ export class UserService {
       data = removeUndefined(data) as UserDocType;
 
       if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `userData:${id}:user:lang:${userLang}`,
-          data,
-        );
+        await this.redisService.set(cacheKey, data);
       }
 
-      return { data: data as UserDocType };
+      return {
+        data: requested ? pickUserFields(data, requested) : data,
+      };
     } catch (error) {
       console.log(error);
       throw error;

@@ -439,6 +439,57 @@ describe('PlayerInventoryService', () => {
       expect(data).toEqual({ owned_character: [] });
       expect(repo.findByUserId).not.toHaveBeenCalled();
     });
+
+    it('returns only requested fields from a cached full payload', async () => {
+      redis.get.mockResolvedValue(
+        JSON.stringify({
+          equipped_character: 1,
+          equipped_car: 5,
+          owned_character: [{ assetId: 1 }],
+        }),
+      );
+
+      const { data } = await service.findByUserId(
+        USER_ID,
+        Language.ENGLISH,
+        'equipped_character,equipped_car',
+      );
+
+      expect(data).toEqual({
+        equipped_character: 1,
+        equipped_car: 5,
+      });
+      expect(repo.findByUserId).not.toHaveBeenCalled();
+    });
+
+    it('builds full payload on cache miss then returns a slice', async () => {
+      redis.get.mockResolvedValue(null);
+
+      const { data } = await service.findByUserId(
+        USER_ID,
+        Language.ENGLISH,
+        'equipped_character,equipped_car',
+      );
+
+      expect(data).toEqual({
+        equipped_character: 1,
+        equipped_car: 5,
+      });
+      expect(redis.set).toHaveBeenCalledWith(
+        `playerInventoryData:user:${USER_ID}:lang:${Language.ENGLISH}`,
+        expect.objectContaining({
+          equipped_character: 1,
+          equipped_car: 5,
+          owned_character: expect.any(Array),
+        }),
+      );
+    });
+
+    it('rejects unknown fields query tokens', async () => {
+      await expect(
+        service.findByUserId(USER_ID, Language.ENGLISH, 'not_a_field'),
+      ).rejects.toThrow('Unknown inventory fields: not_a_field');
+    });
   });
 
   describe('findOtherPlayerProfile', () => {
