@@ -98,26 +98,30 @@ describe('Rank system (e2e)', () => {
       expect(Number(body.total_rank_xp)).toBeGreaterThan(0);
     });
 
-    it('GET /player-rank-state/user returns v1 client contract', async () => {
+    it('GET /player-rank-state/user returns profile client contract', async () => {
       const res = await request(h.server)
         .get('/player-rank-state/user')
         .set(h.authHeader(primary.accessToken));
 
       expect(res.status).toBe(200);
       const body = unwrap(res.body);
-      expect(body).toEqual(
+      expect(body.season).toEqual(
         expect.objectContaining({
           seasonId: TEMP_SEASON_ID,
+          totalWeeks: 8,
+        }),
+      );
+      expect(body.player).toEqual(
+        expect.objectContaining({
           rank: PlayerRankNo.SALIK,
           subTier: RankSubTier.NONE,
           rankXp: expect.any(Number),
-          xpPerSubTier: 300,
-          rankXpTarget: 300,
+          cumulativeRankXp: expect.any(Number),
           demotionShieldActive: false,
-          placementRemaining: 0,
-          placementBadge: false,
         }),
       );
+      expect(Array.isArray(body.ranks)).toBe(true);
+      expect(body.ranks.length).toBeGreaterThan(0);
     });
 
     it('GET /player-rank-state/user caches Redis playerRankState key', async () => {
@@ -130,7 +134,7 @@ describe('Rank system (e2e)', () => {
       expect(parsed.rank).toBe(PlayerRankNo.SALIK);
     });
 
-    it('GET /player-rank-state/user?playerId= looks up another player', async () => {
+    it('GET /player-rank-state/user?playerId= still returns authenticated user (lookup stubbed)', async () => {
       const playerId = String(secondary.raw?.data?.id ?? '');
       expect(playerId).toBeTruthy();
 
@@ -141,8 +145,8 @@ describe('Rank system (e2e)', () => {
 
       expect(res.status).toBe(200);
       const body = unwrap(res.body);
-      expect(body.seasonId).toBe(TEMP_SEASON_ID);
-      expect(body.rank).toBe(PlayerRankNo.SALIK);
+      expect(body.season?.seasonId).toBe(TEMP_SEASON_ID);
+      expect(body.player?.rank).toBe(PlayerRankNo.SALIK);
     });
 
     it('GET /player-rank-state/user unauthorized', async () => {
@@ -180,9 +184,9 @@ describe('Rank system (e2e)', () => {
         .get('/player-rank-state/user')
         .set(h.authHeader(primary.accessToken));
       const body = unwrap(res.body);
-      expect(body.rank).toBe(PlayerRankNo.SAQR);
-      expect(body.demotionShieldActive).toBe(true);
-      expect(body.rankXpTarget).toBe(200);
+      expect(body.player.rank).toBe(PlayerRankNo.SAQR);
+      expect(body.player.demotionShieldActive).toBe(true);
+      expect(body.player.cumulativeRankXp).toBeGreaterThanOrEqual(300);
     });
 
     it('shield absorbs a loss without demoting', async () => {

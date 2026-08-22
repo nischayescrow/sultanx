@@ -11,10 +11,7 @@ import {
 import { RankConfigService } from './rank-config.service';
 import { RankXpCalculatorService } from './rank-xp-calculator.service';
 import { RankXpPreviewDto } from './dto/rank-xp-preview.dto';
-import {
-  RankedMode,
-  RankXpCalcInput,
-} from './types/rank-xp.types';
+import { RankedMode, RankXpCalcInput } from './types/rank-xp.types';
 
 @Controller('rank-config')
 export class RankConfigController {
@@ -23,26 +20,26 @@ export class RankConfigController {
     private readonly rankXpCalculator: RankXpCalculatorService,
   ) {}
 
-  @Get('active')
-  @HttpCode(HttpStatus.OK)
-  getActive() {
-    return this.rankConfigService.getActive();
-  }
+  // @Get('active')
+  // @HttpCode(HttpStatus.OK)
+  // getActive() {
+  //   return this.rankConfigService.getActive();
+  // }
 
-  @Get('findall')
-  @HttpCode(HttpStatus.OK)
-  findAll(@Query('limit') limit?: number, @Query('page') page?: number) {
-    return this.rankConfigService.findAll(
-      limit ? Number(limit) : 20,
-      page ? Number(page) : 0,
-    );
-  }
+  // @Get('findall')
+  // @HttpCode(HttpStatus.OK)
+  // findAll(@Query('limit') limit?: number, @Query('page') page?: number) {
+  //   return this.rankConfigService.findAll(
+  //     limit ? Number(limit) : 20,
+  //     page ? Number(page) : 0,
+  //   );
+  // }
 
-  @Get('find/:id')
-  @HttpCode(HttpStatus.OK)
-  findById(@Param('id') id: string) {
-    return this.rankConfigService.findById(id.trim());
-  }
+  // @Get('find/:id')
+  // @HttpCode(HttpStatus.OK)
+  // findById(@Param('id') id: string) {
+  //   return this.rankConfigService.findById(id.trim());
+  // }
 
   /** Dry-run RankXP calculator (no DB writes). */
   @Post('preview')

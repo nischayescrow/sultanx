@@ -13,6 +13,7 @@ import {
   RankExitKind,
   RankMatchOutcome,
   RankXpCalcInput,
+  EliminationLobbyPeer,
 } from '../rank-config/types/rank-xp.types';
 import { duelStreakAfterMatch } from './rank-match-evidence';
 
@@ -200,7 +201,7 @@ export function createRng(seed: number): () => number {
   };
 }
 
-function pickOpponentRank(
+export function pickOpponentRank(
   playerRank: PlayerRankNo,
   rng: () => number,
   archetype: PlayerArchetype,
@@ -234,7 +235,7 @@ function pickOpponentRank(
   return Math.min(PlayerRankNo.SALIK, playerRank + 2) as PlayerRankNo;
 }
 
-type PerfProfile = {
+export type PerfProfile = {
   /** Chance of DD win. */
   ddWinRate: number;
   /** Mean player DP; opponent = player / ratio. */
@@ -247,7 +248,9 @@ type PerfProfile = {
   quitRate: number;
 };
 
-const ARCHETYPE_PERF: Record<PlayerArchetype, PerfProfile> = {
+export type ArchetypePerfProfile = PerfProfile;
+
+export const ARCHETYPE_PERF: Record<PlayerArchetype, PerfProfile> = {
   // Tuned toward PDF3 avg RankXP/match (~23 / ~8 / ~2), not spreadsheet DP+10.
   good: {
     ddWinRate: 0.7,
@@ -429,8 +432,122 @@ function buildEliminationInput(
 }
 
 /** Day pattern: DD DD DD DD DD EL EL (matches PDF schedule). */
-function modeForDaySlot(slot: number): RankedMode {
+export function modeForDaySlot(slot: number): RankedMode {
   return slot < 5 ? RankedMode.DRIFT_DUEL : RankedMode.ELIMINATION;
+}
+
+/** Deterministic duel input with optional forced outcome (sheet win schedule). */
+export function buildDriftDuelInputDeterministic(
+  state: RankLadderSnapshot,
+  perf: PerfProfile,
+  rng: () => number,
+  archetype: PlayerArchetype,
+  forceWin?: boolean,
+  perfScale = 1,
+): RankXpCalcInput {
+  const scaledMean = (n: number) => n * perfScale;
+  const scaledSpread = (n: number) => n * perfScale;
+  const quit = rng() < perf.quitRate;
+  const win = forceWin ?? rng() < perf.ddWinRate;
+  const playerDp = Math.max(
+    500,
+    Math.round(gauss(rng, scaledMean(perf.dpMean), scaledSpread(perf.dpSpread))),
+  );
+  const ratio = win ? 1.05 + rng() * 0.45 : 0.55 + rng() * 0.45;
+  const opponentDp = Math.max(500, Math.round(playerDp / ratio));
+  const elite = Math.max(
+    0,
+    Math.round(
+      gauss(rng, scaledMean(perf.eliteMean), scaledMean(perf.eliteMean) * 0.35),
+    ),
+  );
+  const speed = clamp(
+    Math.round(gauss(rng, scaledMean(perf.speedMean), 18 * perfScale)),
+    60,
+    220,
+  );
+
+  return {
+    mode: RankedMode.DRIFT_DUEL,
+    outcome: win ? RankMatchOutcome.WIN : RankMatchOutcome.LOSS,
+    playerRank: state.rank,
+    opponentRank: pickOpponentRank(state.rank, rng, archetype),
+    playerDriftScore: playerDp,
+    opponentDriftScore: opponentDp,
+    highestSingleDriftScore: elite,
+    topSpeedKmh: speed,
+    duelWinStreakBeforeMatch: state.duelWinStreak,
+    exitKind: quit ? RankExitKind.QUIT : RankExitKind.NONE,
+  };
+}
+
+/** Deterministic elimination input (Gaussian perf profile, no forced placement). */
+export function buildEliminationInputDeterministic(
+  state: RankLadderSnapshot,
+  perf: PerfProfile,
+  rng: () => number,
+  archetype: PlayerArchetype,
+  perfScale = 1,
+  forcedPosition?: number,
+): RankXpCalcInput {
+  const scaledMean = (n: number) => n * perfScale;
+  const scaledSpread = (n: number) => n * perfScale;
+  const lobbySize = 6;
+  const placeRaw = Math.round(
+    gauss(rng, perf.elimPlaceMean, 1.1 / Math.sqrt(perfScale)),
+  );
+  const position = clamp(
+    forcedPosition ?? placeRaw,
+    1,
+    lobbySize,
+  );
+  const playerDp = Math.max(
+    500,
+    Math.round(gauss(rng, scaledMean(perf.dpMean), scaledSpread(perf.dpSpread))),
+  );
+  const elite = Math.max(
+    0,
+    Math.round(
+      gauss(
+        rng,
+        scaledMean(perf.eliteMean) * 0.9,
+        scaledMean(perf.eliteMean) * 0.3,
+      ),
+    ),
+  );
+  const speed = clamp(
+    Math.round(gauss(rng, scaledMean(perf.speedMean), 15 * perfScale)),
+    60,
+    220,
+  );
+  const peers: EliminationLobbyPeer[] = [];
+  for (let p = 1; p <= lobbySize; p++) {
+    if (p === position) continue;
+    peers.push({
+      userId: `peer-${p}`,
+      rank: pickOpponentRank(state.rank, rng, archetype),
+      driftScore: Math.max(
+        300,
+        Math.round(gauss(rng, scaledMean(perf.dpMean) * 0.95, scaledSpread(perf.dpSpread))),
+      ),
+      position: p,
+      outlastedByPlayer: p > position,
+    });
+  }
+  const quit = rng() < perf.quitRate;
+  return {
+    mode: RankedMode.ELIMINATION,
+    position,
+    lobbySize,
+    playerDriftScore: playerDp,
+    highestSingleDriftScore: elite,
+    topSpeedKmh: speed,
+    reachedFinal3: position <= 3,
+    playerRank: state.rank,
+    peers,
+    quitAfterFinal3: quit ? position <= 3 : undefined,
+    exitKind: quit ? RankExitKind.QUIT : RankExitKind.NONE,
+  };
 }
 
 /**
