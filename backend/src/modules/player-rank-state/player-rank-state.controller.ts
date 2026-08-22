@@ -20,10 +20,9 @@ export class PlayerRankStateController {
   @HttpCode(HttpStatus.OK)
   getUser(@Req() req: FastifyRequest, @Query('playerId') playerId?: string) {
     if (!req.user) throw new UnauthorizedException();
-    if (playerId) {
-      return this.playerRankStateService.getClientViewByPlayerId(playerId);
-    }
-
+    // if (playerId) {
+    //   return this.playerRankStateService.getClientViewByPlayerId(playerId);
+    // }
     return this.playerRankStateService.getMyClientView(req.user);
   }
 }

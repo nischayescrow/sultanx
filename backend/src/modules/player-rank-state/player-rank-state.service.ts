@@ -1,4 +1,9 @@
-import { forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { SeasonService } from '../season/season.service';
 import { UserService } from '../user/user.service';
@@ -21,22 +26,41 @@ import {
   playerRankStateCacheKey,
   playerRankStateUserPattern,
 } from './rank-cache.keys';
+import { PlayerRankService } from '../player-rank/player-rank.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+
+type RankRewardStatus = 'locked' | 'claimed';
+
+type RankClientView = {
+  rank: PlayerRankNo;
+  displayName: string;
+  subTierCount: number;
+  xpPerSubTier: number;
+  cumulativeXpRequired: number;
+  status: RankRewardStatus;
+  assetName: string;
+  assetType: AssetType;
+  assetId: number;
+  subTierMarkers?: { subTier: string }[];
+};
 
 export type PlayerRankStateClientView = {
-  seasonId: number;
-  rank: PlayerRankNo;
-  subTier: RankSubTier;
-  rankXp: number;
-  xpPerSubTier: number;
-  demotionShieldActive: boolean;
-  duelWinStreak: number;
-  peakRankThisSeason: PlayerRankNo;
-  lastRankedMatchAt: Date | null;
-  placementRemaining: number;
-  /** Alias of xpPerSubTier for the client ladder bar. */
-  rankXpTarget: number;
-  /** True while placementRemaining > 0. Always false in v1. */
-  placementBadge: boolean;
+  season: {
+    seasonId: number;
+    name: string;
+    totalWeeks: number;
+    startDate: Date;
+    endDate: Date;
+  };
+  player: {
+    rank: PlayerRankNo;
+    subTier: RankSubTier;
+    rankXp: number;
+    cumulativeRankXp: number;
+    demotionShieldActive: boolean;
+  };
+  ranks: RankClientView[];
 };
 
 /**
@@ -54,6 +78,8 @@ export class PlayerRankStateService {
     private readonly userService: UserService,
     private readonly redisService: RedisService,
     private readonly rankConfigService: RankConfigService,
+    private readonly playerRankService: PlayerRankService,
+    private readonly gameDataService: GameDataService,
   ) {}
 
   private cacheKey(userId: string, seasonId: number) {
@@ -208,7 +234,9 @@ export class PlayerRankStateService {
   /**
    * Public ladder view. Does not create a row for the other player.
    */
-  async getClientViewForUser(userId: string): Promise<PlayerRankStateClientView> {
+  async getClientViewForUser(
+    userId: string,
+  ): Promise<PlayerRankStateClientView> {
     const sid = await this.resolveSeasonId();
     const existing = await this.findByUserAndSeason(userId, sid);
     if (existing) {
@@ -255,21 +283,87 @@ export class PlayerRankStateService {
     > & { seasonId?: number },
   ): Promise<PlayerRankStateClientView> {
     const seasonId = state.seasonId ?? (await this.resolveSeasonId());
-    const config = await this.rankConfigService.getActive();
-    const tier = getLadderTier(config, state.rank);
+    const [season, config, rankCatalog] = await Promise.all([
+      this.seasonService.requireActiveSeason(),
+      this.rankConfigService.getActive(),
+      this.playerRankService.findAll({
+        rank: 1,
+        displayName: 1,
+        rewardId: 1,
+      }),
+    ]);
+    const ladder = [...config.ladder].sort((a, b) => b.rank - a.rank);
+    const catalogByRank = new Map(rankCatalog.map((row) => [row.rank, row]));
+    const rewardIds = ladder.map((tier) => {
+      const rewardId = catalogByRank.get(tier.rank)?.rewardId;
+      if (!rewardId) {
+        throw new NotFoundException(`Rank ${tier.rank} reward not found`);
+      }
+      return String(rewardId);
+    });
+    const rewardDocs =
+      await this.gameDataService.getGameAndAssetFullDocs(rewardIds);
+
+    let cumulativeRequired = 0;
+    const ranks: RankClientView[] = ladder.map((tier, index) => {
+      const catalog = catalogByRank.get(tier.rank)!;
+      const reward = rewardDocs[index].assetData;
+      const view: RankClientView = {
+        rank: tier.rank,
+        displayName: catalog.displayName?.en ?? '',
+        subTierCount: tier.subTierCount,
+        xpPerSubTier: tier.xpPerSubTier,
+        cumulativeXpRequired: cumulativeRequired,
+        status: state.peakRankThisSeason <= tier.rank ? 'claimed' : 'locked',
+        assetName: reward.assetName?.en ?? '',
+        assetType: reward.assetType,
+        assetId: reward.assetId,
+      };
+
+      if (tier.subTierCount > 0) {
+        view.subTierMarkers = Array.from(
+          { length: tier.subTierCount },
+          (_, markerIndex) => ({
+            subTier: ['I', 'II', 'III'][markerIndex] ?? String(markerIndex + 1),
+          }),
+        );
+      }
+
+      cumulativeRequired += Math.max(1, tier.subTierCount) * tier.xpPerSubTier;
+      return view;
+    });
+
+    const currentTier = getLadderTier(config, state.rank);
+    const currentRankBase =
+      ranks.find((rank) => rank.rank === state.rank)?.cumulativeXpRequired ?? 0;
+    const clearedSubTiers =
+      currentTier.subTierCount > 0 ? Math.max(0, state.subTier - 1) : 0;
+    const maxLadderXp =
+      ranks.find((rank) => rank.rank === PlayerRankNo.SULTAN_X)
+        ?.cumulativeXpRequired ?? cumulativeRequired;
+    const cumulativeRankXp = Math.min(
+      maxLadderXp,
+      currentRankBase +
+        clearedSubTiers * currentTier.xpPerSubTier +
+        state.rankXp,
+    );
+
     return {
-      seasonId,
-      rank: state.rank,
-      subTier: state.subTier,
-      rankXp: state.rankXp,
-      xpPerSubTier: tier.xpPerSubTier,
-      demotionShieldActive: state.demotionShieldActive,
-      duelWinStreak: state.duelWinStreak,
-      peakRankThisSeason: state.peakRankThisSeason,
-      lastRankedMatchAt: state.lastRankedMatchAt ?? null,
-      placementRemaining: state.placementRemaining ?? 0,
-      rankXpTarget: tier.xpPerSubTier,
-      placementBadge: (state.placementRemaining ?? 0) > 0,
+      season: {
+        seasonId,
+        name: season.name?.en ?? '',
+        totalWeeks: season.totalWeeks,
+        startDate: season.startDate,
+        endDate: season.endDate,
+      },
+      player: {
+        rank: state.rank,
+        subTier: state.subTier,
+        rankXp: state.rankXp,
+        cumulativeRankXp,
+        demotionShieldActive: state.demotionShieldActive,
+      },
+      ranks,
     };
   }
 

@@ -9,6 +9,9 @@ import { RankSubTier } from './schemas/player-rank-state.schema';
 import { TEMP_SEASON_ID } from '../season/season.constants';
 import { RankConfigService } from '../rank-config/rank-config.service';
 import { buildDefaultRankConfigPayload } from '../rank-config/defaults/default-rank-config';
+import { PlayerRankService } from '../player-rank/player-rank.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 
 describe('PlayerRankStateService', () => {
   let service: PlayerRankStateService;
@@ -25,6 +28,10 @@ describe('PlayerRankStateService', () => {
   const mockSeason = {
     requireActiveSeason: jest.fn().mockResolvedValue({
       seasonId: TEMP_SEASON_ID,
+      name: { en: 'Season I (Temp)' },
+      totalWeeks: 8,
+      startDate: new Date('2026-01-01T00:00:00.000Z'),
+      endDate: new Date('2099-12-31T23:59:59.000Z'),
       isActive: true,
     }),
   };
@@ -46,6 +53,38 @@ describe('PlayerRankStateService', () => {
     getActive: jest.fn().mockResolvedValue(buildDefaultRankConfigPayload()),
   };
 
+  const mockPlayerRank = {
+    findAll: jest.fn().mockResolvedValue(
+      [
+        [PlayerRankNo.SALIK, 'Salik'],
+        [PlayerRankNo.SAQR, 'Saqr'],
+        [PlayerRankNo.FURSAN, 'Fursan'],
+        [PlayerRankNo.AMEER, 'Ameer'],
+        [PlayerRankNo.MALIK, 'Malik'],
+        [PlayerRankNo.SULTAN_X, 'Sultan X'],
+      ].map(([rank, displayName]) => ({
+        rank,
+        displayName: { en: displayName },
+        rewardId: `reward-${rank}`,
+      })),
+    ),
+  };
+
+  const mockGameData = {
+    getGameAndAssetFullDocs: jest.fn().mockImplementation((rewardIds) =>
+      Promise.resolve(
+        rewardIds.map((_: string, index: number) => ({
+          gameData: {},
+          assetData: {
+            assetName: { en: `Rank reward ${index + 1}` },
+            assetType: AssetType.CAR_SKIN,
+            assetId: index,
+          },
+        })),
+      ),
+    ),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
@@ -56,6 +95,8 @@ describe('PlayerRankStateService', () => {
         { provide: UserService, useValue: mockUser },
         { provide: RedisService, useValue: mockRedis },
         { provide: RankConfigService, useValue: mockRankConfig },
+        { provide: PlayerRankService, useValue: mockPlayerRank },
+        { provide: GameDataService, useValue: mockGameData },
       ],
     }).compile();
 
@@ -169,31 +210,63 @@ describe('PlayerRankStateService', () => {
     });
   });
 
-  it('getMyClientView returns ladder fields and xpPerSubTier', async () => {
+  it('getMyClientView returns season, cumulative player XP, ranks, and rewards', async () => {
     mockRepo.findByUserAndSeason.mockResolvedValue({
       seasonId: TEMP_SEASON_ID,
-      rank: PlayerRankNo.SALIK,
-      subTier: RankSubTier.NONE,
+      rank: PlayerRankNo.SAQR,
+      subTier: RankSubTier.II,
       rankXp: 120,
-      demotionShieldActive: false,
+      demotionShieldActive: true,
       duelWinStreak: 0,
-      peakRankThisSeason: PlayerRankNo.SALIK,
+      peakRankThisSeason: PlayerRankNo.SAQR,
       lastRankedMatchAt: null,
       placementRemaining: 0,
     });
 
     const view = await service.getMyClientView('u1');
-    expect(view).toEqual(
-      expect.objectContaining({
+    expect(view).toEqual({
+      season: {
         seasonId: TEMP_SEASON_ID,
-        rank: PlayerRankNo.SALIK,
+        name: 'Season I (Temp)',
+        totalWeeks: 8,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2099-12-31T23:59:59.000Z'),
+      },
+      player: {
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.II,
         rankXp: 120,
-        xpPerSubTier: 300,
-        rankXpTarget: 300,
-        placementBadge: false,
-        placementRemaining: 0,
-      }),
-    );
+        cumulativeRankXp: 620,
+        demotionShieldActive: true,
+      },
+      ranks: expect.arrayContaining([
+        expect.objectContaining({
+          rank: PlayerRankNo.SALIK,
+          cumulativeXpRequired: 0,
+          status: 'claimed',
+        }),
+        expect.objectContaining({
+          rank: PlayerRankNo.SAQR,
+          cumulativeXpRequired: 300,
+          status: 'claimed',
+          subTierMarkers: [
+            { subTier: 'I' },
+            { subTier: 'II' },
+            { subTier: 'III' },
+          ],
+        }),
+        expect.objectContaining({
+          rank: PlayerRankNo.FURSAN,
+          cumulativeXpRequired: 900,
+          status: 'locked',
+        }),
+        expect.objectContaining({
+          rank: PlayerRankNo.SULTAN_X,
+          cumulativeXpRequired: 4500,
+          status: 'locked',
+        }),
+      ]),
+    });
   });
 
   it('deleteByUserId invalidates per-season and all-user cache keys', async () => {

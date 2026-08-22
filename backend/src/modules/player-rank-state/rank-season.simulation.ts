@@ -53,14 +53,54 @@ export const PDF_SEASON_TARGETS: Record<
     seasonEndSubTier: RankSubTier.NONE,
     xpTolerance: 0.35,
     weekly: [
-      { week: 1, cumXp: 763, rank: PlayerRankNo.SAQR, subTier: RankSubTier.III },
-      { week: 2, cumXp: 1344, rank: PlayerRankNo.FURSAN, subTier: RankSubTier.II },
-      { week: 3, cumXp: 2034, rank: PlayerRankNo.AMEER, subTier: RankSubTier.I },
-      { week: 4, cumXp: 4339, rank: PlayerRankNo.MALIK, subTier: RankSubTier.III },
-      { week: 5, cumXp: 4988, rank: PlayerRankNo.SULTAN_X, subTier: RankSubTier.NONE },
-      { week: 6, cumXp: 5587, rank: PlayerRankNo.SULTAN_X, subTier: RankSubTier.NONE },
-      { week: 7, cumXp: 6085, rank: PlayerRankNo.SULTAN_X, subTier: RankSubTier.NONE },
-      { week: 8, cumXp: 6467, rank: PlayerRankNo.SULTAN_X, subTier: RankSubTier.NONE },
+      {
+        week: 1,
+        cumXp: 763,
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.III,
+      },
+      {
+        week: 2,
+        cumXp: 1344,
+        rank: PlayerRankNo.FURSAN,
+        subTier: RankSubTier.II,
+      },
+      {
+        week: 3,
+        cumXp: 2034,
+        rank: PlayerRankNo.AMEER,
+        subTier: RankSubTier.I,
+      },
+      {
+        week: 4,
+        cumXp: 4339,
+        rank: PlayerRankNo.MALIK,
+        subTier: RankSubTier.III,
+      },
+      {
+        week: 5,
+        cumXp: 4988,
+        rank: PlayerRankNo.SULTAN_X,
+        subTier: RankSubTier.NONE,
+      },
+      {
+        week: 6,
+        cumXp: 5587,
+        rank: PlayerRankNo.SULTAN_X,
+        subTier: RankSubTier.NONE,
+      },
+      {
+        week: 7,
+        cumXp: 6085,
+        rank: PlayerRankNo.SULTAN_X,
+        subTier: RankSubTier.NONE,
+      },
+      {
+        week: 8,
+        cumXp: 6467,
+        rank: PlayerRankNo.SULTAN_X,
+        subTier: RankSubTier.NONE,
+      },
     ],
   },
   average: {
@@ -70,14 +110,49 @@ export const PDF_SEASON_TARGETS: Record<
     seasonEndSubTier: RankSubTier.I,
     xpTolerance: 0.4,
     weekly: [
-      { week: 1, cumXp: 260, rank: PlayerRankNo.SALIK, subTier: RankSubTier.NONE },
+      {
+        week: 1,
+        cumXp: 260,
+        rank: PlayerRankNo.SALIK,
+        subTier: RankSubTier.NONE,
+      },
       { week: 2, cumXp: 496, rank: PlayerRankNo.SAQR, subTier: RankSubTier.I },
-      { week: 3, cumXp: 748, rank: PlayerRankNo.SAQR, subTier: RankSubTier.III },
-      { week: 4, cumXp: 1023, rank: PlayerRankNo.FURSAN, subTier: RankSubTier.I },
-      { week: 5, cumXp: 1323, rank: PlayerRankNo.FURSAN, subTier: RankSubTier.II },
-      { week: 6, cumXp: 1631, rank: PlayerRankNo.FURSAN, subTier: RankSubTier.III },
-      { week: 7, cumXp: 1921, rank: PlayerRankNo.AMEER, subTier: RankSubTier.I },
-      { week: 8, cumXp: 2182, rank: PlayerRankNo.AMEER, subTier: RankSubTier.I },
+      {
+        week: 3,
+        cumXp: 748,
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.III,
+      },
+      {
+        week: 4,
+        cumXp: 1023,
+        rank: PlayerRankNo.FURSAN,
+        subTier: RankSubTier.I,
+      },
+      {
+        week: 5,
+        cumXp: 1323,
+        rank: PlayerRankNo.FURSAN,
+        subTier: RankSubTier.II,
+      },
+      {
+        week: 6,
+        cumXp: 1631,
+        rank: PlayerRankNo.FURSAN,
+        subTier: RankSubTier.III,
+      },
+      {
+        week: 7,
+        cumXp: 1921,
+        rank: PlayerRankNo.AMEER,
+        subTier: RankSubTier.I,
+      },
+      {
+        week: 8,
+        cumXp: 2182,
+        rank: PlayerRankNo.AMEER,
+        subTier: RankSubTier.I,
+      },
     ],
   },
   bad: {
@@ -87,9 +162,24 @@ export const PDF_SEASON_TARGETS: Record<
     seasonEndSubTier: RankSubTier.II,
     xpTolerance: 0.55,
     weekly: [
-      { week: 1, cumXp: 99, rank: PlayerRankNo.SALIK, subTier: RankSubTier.NONE },
-      { week: 2, cumXp: 167, rank: PlayerRankNo.SALIK, subTier: RankSubTier.NONE },
-      { week: 3, cumXp: 247, rank: PlayerRankNo.SALIK, subTier: RankSubTier.NONE },
+      {
+        week: 1,
+        cumXp: 99,
+        rank: PlayerRankNo.SALIK,
+        subTier: RankSubTier.NONE,
+      },
+      {
+        week: 2,
+        cumXp: 167,
+        rank: PlayerRankNo.SALIK,
+        subTier: RankSubTier.NONE,
+      },
+      {
+        week: 3,
+        cumXp: 247,
+        rank: PlayerRankNo.SALIK,
+        subTier: RankSubTier.NONE,
+      },
       { week: 4, cumXp: 330, rank: PlayerRankNo.SAQR, subTier: RankSubTier.I },
       { week: 5, cumXp: 389, rank: PlayerRankNo.SAQR, subTier: RankSubTier.I },
       { week: 6, cumXp: 441, rank: PlayerRankNo.SAQR, subTier: RankSubTier.I },
@@ -263,21 +353,18 @@ function buildDriftDuelInput(
 ): RankXpCalcInput {
   const quit = rng() < perf.quitRate;
   const win = rng() < perf.ddWinRate;
-  const playerDp = Math.max(500, Math.round(gauss(rng, perf.dpMean, perf.dpSpread)));
+  const playerDp = Math.max(
+    500,
+    Math.round(gauss(rng, perf.dpMean, perf.dpSpread)),
+  );
   // Opponent DP relative to outcome (wins often dominate; losses often behind).
-  const ratio = win
-    ? 1.05 + rng() * 0.45
-    : 0.55 + rng() * 0.45;
+  const ratio = win ? 1.05 + rng() * 0.45 : 0.55 + rng() * 0.45;
   const opponentDp = Math.max(500, Math.round(playerDp / ratio));
   const elite = Math.max(
     0,
     Math.round(gauss(rng, perf.eliteMean, perf.eliteMean * 0.35)),
   );
-  const speed = clamp(
-    Math.round(gauss(rng, perf.speedMean, 18)),
-    60,
-    220,
-  );
+  const speed = clamp(Math.round(gauss(rng, perf.speedMean, 18)), 60, 220);
 
   return {
     mode: RankedMode.DRIFT_DUEL,
@@ -302,19 +389,25 @@ function buildEliminationInput(
   const lobbySize = 6;
   const placeRaw = Math.round(gauss(rng, perf.elimPlaceMean, 1.1));
   const position = clamp(placeRaw, 1, lobbySize);
-  const playerDp = Math.max(500, Math.round(gauss(rng, perf.dpMean, perf.dpSpread)));
+  const playerDp = Math.max(
+    500,
+    Math.round(gauss(rng, perf.dpMean, perf.dpSpread)),
+  );
   const elite = Math.max(
     0,
     Math.round(gauss(rng, perf.eliteMean * 0.9, perf.eliteMean * 0.3)),
   );
   const speed = clamp(Math.round(gauss(rng, perf.speedMean, 15)), 60, 220);
-  const peers = [];
+  const peers: any[] = [];
   for (let p = 1; p <= lobbySize; p++) {
     if (p === position) continue;
     peers.push({
       userId: `peer-${p}`,
       rank: pickOpponentRank(state.rank, rng, archetype),
-      driftScore: Math.max(300, Math.round(gauss(rng, perf.dpMean * 0.95, perf.dpSpread))),
+      driftScore: Math.max(
+        300,
+        Math.round(gauss(rng, perf.dpMean * 0.95, perf.dpSpread)),
+      ),
       position: p,
       outlastedByPlayer: p > position,
     });
@@ -383,14 +476,13 @@ export function simulateSeason(
         const delta = breakdown.total_rank_xp;
 
         let streakOpt: number | undefined;
-        if (mode === RankedMode.DRIFT_DUEL && input.mode === RankedMode.DRIFT_DUEL) {
+        if (
+          mode === RankedMode.DRIFT_DUEL &&
+          input.mode === RankedMode.DRIFT_DUEL
+        ) {
           const outcome = input.outcome;
           const exit = input.exitKind ?? RankExitKind.NONE;
-          streakOpt = duelStreakAfterMatch(
-            outcome,
-            exit,
-            state.duelWinStreak,
-          );
+          streakOpt = duelStreakAfterMatch(outcome, exit, state.duelWinStreak);
           if (exit === RankExitKind.NONE) {
             if (outcome === RankMatchOutcome.WIN) ddWins += 1;
             else ddLosses += 1;
@@ -507,7 +599,8 @@ export function evaluateSeasonAgainstPdf(result: SeasonSimResult): {
     checks.push({
       name: `season-end rank ≥ ${PlayerRankNo[target.seasonEndRank]}`,
       pass: rankOk,
-      detail: `${PlayerRankNo[result.finalRank]} ${result.finalSubTier || ''}`.trim(),
+      detail:
+        `${PlayerRankNo[result.finalRank]} ${result.finalSubTier || ''}`.trim(),
     });
   }
 
