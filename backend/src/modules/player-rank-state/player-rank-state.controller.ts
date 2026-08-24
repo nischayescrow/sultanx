@@ -3,7 +3,6 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -18,11 +17,8 @@ export class PlayerRankStateController {
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
-  getUser(@Req() req: FastifyRequest, @Query('playerId') playerId?: string) {
+  getUser(@Req() req: FastifyRequest) {
     if (!req.user) throw new UnauthorizedException();
-    // if (playerId) {
-    //   return this.playerRankStateService.getClientViewByPlayerId(playerId);
-    // }
     return this.playerRankStateService.getMyClientView(req.user);
   }
 }
