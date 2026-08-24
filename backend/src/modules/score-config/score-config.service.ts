@@ -5,7 +5,6 @@ import { ScoreConfig } from './schemas/score-config.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { ScoreConfigConstants } from './types/score-config.types';
 import { ChallengeService } from '../challenge/challenge.service';
-import { ChallengeResDoc } from '../challenge/types/challenge.type';
 import { Challenge } from '../challenge/schemas/challenge.schema';
 
 @Injectable()
@@ -87,10 +86,11 @@ export class ScoreConfigService implements OnModuleInit {
     }
 
     const constants = this.toConstants(doc);
+    const challengeIds = doc.challenges ?? [];
 
-    if (doc.challenges.length > 0) {
+    if (challengeIds.length > 0) {
       const challenges = await Promise.all(
-        doc.challenges.map(async (challenge) =>
+        challengeIds.map(async (challenge) =>
           this.challengeService.findById(String(challenge)),
         ),
       );

@@ -521,7 +521,7 @@ export class FriendReqService {
         String(receiver._id),
       );
 
-      let sender: FindByIdFullUserType = {} as FindByIdFullUserType;
+      let sender: FindByIdFullUserType | null = null;
 
       try {
         sender = await this.userService.findByIdFullDoc(
@@ -537,6 +537,15 @@ export class FriendReqService {
           });
           return;
         }
+        throw error;
+      }
+
+      if (!sender?._id) {
+        client.emit('message', {
+          status: 400,
+          message: 'Invalid Sender id!',
+        });
+        return;
       }
 
       //check thier relation friend/pending request/no relation
@@ -573,42 +582,40 @@ export class FriendReqService {
         }
       }
 
-      const [senderInventory, connectedReceivers, friendRequest] =
-        await Promise.all([
-          this.playerInvService.findByUserIdMongoDoc(String(sender._id)),
-          this.redisService.getConnectedUserIds([String(receiver._id)]),
-          this.friendReqRepo.create({
-            senderId: String(client.data.user),
-            receiverId: String(receiver._id),
-          }),
-        ]);
+      const receiverId = String(receiver._id);
+      const [senderInventory, friendRequest] = await Promise.all([
+        this.playerInvService.findByUserIdMongoDoc(String(sender._id)),
+        this.friendReqRepo.create({
+          senderId: String(client.data.user),
+          receiverId,
+        }),
+      ]);
 
-      if (connectedReceivers.includes(String(receiver._id))) {
-        server
-          .to(this.socketService.getUserRoom(String(receiver._id)))
-          .emit('friend:request:received', {
-            request: {
-              id: friendRequest.id,
-              sender: {
-                id: String(sender.playerId),
-                first_name: sender.firstName,
-                last_name: sender.lastName,
-                equipped_avatarFrame: senderInventory.eqpAvatarFrame ?? 0,
-                equipped_nameFrame: senderInventory.eqpNameFrame ?? 0,
-                rank_text: sender.rankText,
-                rank_id: sender.rank,
-                level: sender.level,
-                avatar_id: senderInventory.eqpAvatar ?? 0,
-                picture: sender.picture,
-              },
+      // Deliver via the Socket.IO user room, not Redis presence.
+      // Redis can lag (expired lease, grace, pipeline miss) while the
+      // receiver is still joined to `user:{id}` — that was skipping the
+      // event even though the sender already got "sent successfully".
+      // Empty rooms are a no-op.
+      server
+        .to(this.socketService.getUserRoom(receiverId))
+        .emit('friend:request:received', {
+          request: {
+            id: friendRequest.id,
+            sender: {
+              id: String(sender.playerId),
+              first_name: sender.firstName,
+              last_name: sender.lastName,
+              equipped_avatarFrame: senderInventory?.eqpAvatarFrame ?? 0,
+              equipped_nameFrame: senderInventory?.eqpNameFrame ?? 0,
+              rank_text: sender.rankText,
+              rank_id: sender.rank,
+              level: sender.level,
+              avatar_id: senderInventory?.eqpAvatar ?? 0,
+              picture: sender.picture,
             },
-            message: `You have received a friend request from ${sender.firstName + (sender.lastName ? ' ' + sender.lastName : '')}.`,
-          });
-
-        await this.update(String(friendRequest.id), {
-          status: FriendReqStatus.PENDING,
+          },
+          message: `You have received a friend request from ${sender.firstName + (sender.lastName ? ' ' + sender.lastName : '')}.`,
         });
-      }
 
       client.emit('message', {
         status: 200,
@@ -718,18 +725,10 @@ export class FriendReqService {
         ),
       ]);
 
-      const connectedSenders = await this.redisService.getConnectedUserIds([
-        String(sender._id),
-      ]);
-
-      if (connectedSenders.includes(String(sender._id))) {
-        server
-          .to(this.socketService.getUserRoom(String(sender._id)))
-          .emit('message', {
-            status: 200,
-            message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
-          });
-      }
+      server.to(this.socketService.getUserRoom(String(sender._id))).emit('message', {
+        status: 200,
+        message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
+      });
 
       // if friend is in recent player then remove him
       const [_, fetchRecentPlayer] = await Promise.all([
@@ -823,18 +822,10 @@ export class FriendReqService {
 
       await this.deleteById(String(payload.requestId));
 
-      const connectedSenders = await this.redisService.getConnectedUserIds([
-        String(sender._id),
-      ]);
-
-      if (connectedSenders.includes(String(sender._id))) {
-        server
-          .to(this.socketService.getUserRoom(String(sender._id)))
-          .emit('message', {
-            status: 201,
-            message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
-          });
-      }
+      server.to(this.socketService.getUserRoom(String(sender._id))).emit('message', {
+        status: 201,
+        message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
+      });
     } catch (error: any) {
       console.log(error);
 
