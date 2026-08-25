@@ -205,11 +205,16 @@ export class ScoreCalculatorService {
         );
         if (!foundChallenge) return;
 
-        total_xps.push(
-          foundChallenge.metaData?.positionXp?.[
-            challenge_result.challenge_position
-          ] ?? 0,
-        );
+        const positionXp =
+          challenge_result.challenge_position === 1
+            ? foundChallenge.firstXp
+            : challenge_result.challenge_position === 2
+              ? foundChallenge.secondXp
+              : challenge_result.challenge_position === 3
+                ? foundChallenge.thirdXp
+                : 0;
+
+        total_xps.push(positionXp ?? 0);
       }),
     );
 

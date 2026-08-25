@@ -29,9 +29,13 @@ export type RankSettleSelfEvidence = {
   driftScore?: number;
   highestSingleDriftScore?: number;
   topSpeedKmh?: number;
-  reachedFinal3?: boolean;
   duelWinStreakBeforeMatch: number;
 };
+
+/** Elimination Final-3 survival derived from finish position (Unity sends position only). */
+export function reachedFinal3FromPosition(position?: number): boolean {
+  return typeof position === 'number' && position >= 1 && position <= 3;
+}
 
 /**
  * True when gameMode identity is a ranked mode (Drift Duel or Elimination).
@@ -66,7 +70,7 @@ export function toExitKind(
   if (dnfReason === DoNotFinishReason.DISCONNECTED) {
     return RankExitKind.DISCONNECT;
   }
-  if (dnfReason === DoNotFinishReason.ABORTED || finished === false) {
+  if (dnfReason === DoNotFinishReason.QUIT || finished === false) {
     return RankExitKind.QUIT;
   }
   return RankExitKind.NONE;
@@ -139,7 +143,8 @@ function buildDriftDuelInput(
 
 /**
  * Maps lobby settle fields into EliminationRankXpInput for the calculator.
- * Marks peers with worse (higher) place as outlasted; quitAfterFinal3 follows reachedFinal3.
+ * Marks peers with worse (higher) place as outlasted.
+ * reachedFinal3 / quitAfterFinal3 are derived from position (≤ 3).
  */
 function buildEliminationInput(
   self: RankSettleSelfEvidence,
@@ -148,6 +153,7 @@ function buildEliminationInput(
 ): EliminationRankXpInput {
   const position = self.position ?? others.length + 1;
   const lobbySize = Math.max(1, others.length + 1);
+  const reachedFinal3 = reachedFinal3FromPosition(position);
   const peers: EliminationLobbyPeer[] = others.map((p) => ({
     userId: p.userId,
     rank: p.rank,
@@ -163,11 +169,11 @@ function buildEliminationInput(
     playerDriftScore: self.driftScore ?? 0,
     highestSingleDriftScore: self.highestSingleDriftScore ?? 0,
     topSpeedKmh: self.topSpeedKmh ?? 0,
-    reachedFinal3: self.reachedFinal3 ?? false,
+    reachedFinal3,
     playerRank: self.playerRank,
     peers,
     quitAfterFinal3:
-      exitKind === RankExitKind.QUIT ? Boolean(self.reachedFinal3) : undefined,
+      exitKind === RankExitKind.QUIT ? reachedFinal3 : undefined,
     exitKind,
   };
 }

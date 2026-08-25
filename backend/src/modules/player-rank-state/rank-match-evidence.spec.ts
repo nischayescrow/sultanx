@@ -114,7 +114,6 @@ describe('rank-match-evidence', () => {
         position: 2,
         finished: false,
         dnfReason: DoNotFinishReason.ABORTED,
-        reachedFinal3: true,
         driftScore: 3000,
         duelWinStreakBeforeMatch: 0,
       },

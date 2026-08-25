@@ -60,15 +60,34 @@ export class ScoreConfigService implements OnModuleInit {
     };
   }
 
+  private async attachChallenges(
+    doc: MongoEntity<ScoreConfig>,
+    constants: ScoreConfigConstants,
+  ): Promise<ScoreConfigConstants> {
+    const challengeIds = doc.challenges ?? [];
+    if (challengeIds.length === 0) return constants;
+
+    constants.challenges = await Promise.all(
+      challengeIds.map(async (challenge) =>
+        this.challengeService.findById(String(challenge)),
+      ),
+    );
+    return constants;
+  }
+
   async warmActiveCache() {
     const activeDocs = await this.scoreConfigRepo.findAllActive();
     await Promise.all(
-      activeDocs.map((doc) =>
-        this.redisService.set(
-          this.activeKey(String(doc.gameMode)),
+      activeDocs.map(async (doc) => {
+        const constants = await this.attachChallenges(
+          doc,
           this.toConstants(doc),
-        ),
-      ),
+        );
+        await this.redisService.set(
+          this.activeKey(String(doc.gameMode)),
+          constants,
+        );
+      }),
     );
   }
 
@@ -85,18 +104,7 @@ export class ScoreConfigService implements OnModuleInit {
       );
     }
 
-    const constants = this.toConstants(doc);
-    const challengeIds = doc.challenges ?? [];
-
-    if (challengeIds.length > 0) {
-      const challenges = await Promise.all(
-        challengeIds.map(async (challenge) =>
-          this.challengeService.findById(String(challenge)),
-        ),
-      );
-      constants.challenges = challenges;
-    }
-
+    const constants = await this.attachChallenges(doc, this.toConstants(doc));
     await this.redisService.set(this.activeKey(gameModeId), constants);
     return constants;
   }

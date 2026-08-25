@@ -193,7 +193,7 @@ export class MatchHistoryService {
         position: 0,
         stayTop2: false,
         photoSnaps: false,
-        microChlWon: 0,
+        microChlWon: [],
         finished: false,
         finish_time_ms: 0,
         dnf_reason: 0,

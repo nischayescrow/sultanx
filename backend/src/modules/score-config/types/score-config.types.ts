@@ -4,7 +4,6 @@ import {
   WinStreakTier,
   ScoreInputCaps,
 } from '../schemas/score-config.schema';
-import { ChallengeResDoc } from '@/modules/challenge/types/challenge.type';
 import { Challenge } from '@/modules/challenge/schemas/challenge.schema';
 import { MongoEntity } from '@/types/common.type';
 

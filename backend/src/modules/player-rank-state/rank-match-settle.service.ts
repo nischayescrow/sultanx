@@ -96,7 +96,6 @@ export class RankMatchSettleService {
         driftScore: args.dto.drift_score,
         highestSingleDriftScore: args.dto.highest_single_drift_score,
         topSpeedKmh: args.dto.top_speed,
-        reachedFinal3: args.dto.reached_final_3,
         duelWinStreakBeforeMatch: state.duelWinStreak,
       },
       overlayedPeers.map((p) => ({

@@ -4,7 +4,7 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 export enum DoNotFinishReason {
   NONE = 0,
   DISCONNECTED = 1,
-  ABORTED = 2,
+  QUIT = 2,
 }
 
 export const MatchDataHistoryGameMode = [
@@ -102,12 +102,25 @@ export class MatchPlayerData {
   })
   photoSnaps: boolean;
 
+  /**
+   * FreeToPlay challenge race results from Unity.
+   * Each entry: challenge_code + challenge_position (1/2/3…).
+   * Achievement “micro challenges won” count = array length.
+   */
   @Prop({
-    type: Number,
+    type: [
+      {
+        challenge_code: { type: String, required: true },
+        challenge_position: { type: Number, required: true, min: 1 },
+      },
+    ],
     required: false,
-    default: 0,
+    default: [],
   })
-  microChlWon: number;
+  microChlWon: Array<{
+    challenge_code: string;
+    challenge_position: number;
+  }>;
 
   @Prop({
     type: Boolean,
@@ -149,7 +162,10 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   highestSingleDriftScore: number;
 
-  /** Elimination: survived until only 3 players remain. */
+  /**
+   * Elimination: survived until only 3 players remain.
+   * Derived server-side from finish position (≤ 3); not accepted from Unity.
+   */
   @Prop({ type: Boolean, required: true, default: false })
   reachedFinal3: boolean;
 

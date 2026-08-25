@@ -55,6 +55,7 @@ import {
   ScoreCalculatorService,
 } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
+import { reachedFinal3FromPosition } from '../player-rank-state/rank-match-evidence';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -277,7 +278,7 @@ export class MatchPlayerDataService {
         position: createMatchPlayerDataDto.position,
         stayTop2: createMatchPlayerDataDto.stayTop2,
         photoSnaps: createMatchPlayerDataDto.photoSnaps,
-        microChlWon: createMatchPlayerDataDto.microChlWon,
+        microChlWon: createMatchPlayerDataDto.microChlWon ?? [],
         finished: createMatchPlayerDataDto.finished,
         finishTimeSec: createMatchPlayerDataDto.finish_time_ms,
         dnfReason: createMatchPlayerDataDto.dnf_reason,
@@ -288,7 +289,9 @@ export class MatchPlayerDataService {
         longestDriftTime: createMatchPlayerDataDto.longest_drift_time ?? 0,
         highestSingleDriftScore:
           createMatchPlayerDataDto.highest_single_drift_score ?? 0,
-        reachedFinal3: createMatchPlayerDataDto.reached_final_3 ?? false,
+        reachedFinal3: reachedFinal3FromPosition(
+          createMatchPlayerDataDto.position,
+        ),
         nitroUsage: createMatchPlayerDataDto.nitro_usage,
         crashes: createMatchPlayerDataDto.crashes,
         settled: false,
@@ -467,7 +470,7 @@ export class MatchPlayerDataService {
         position: updateMatchHistoryDto.position,
         stayTop2: updateMatchHistoryDto.stayTop2,
         photoSnaps: updateMatchHistoryDto.photoSnaps,
-        microChlWon: updateMatchHistoryDto.microChlWon,
+        microChlWon: updateMatchHistoryDto.microChlWon ?? [],
         finished: updateMatchHistoryDto.finished,
         finishTimeSec: updateMatchHistoryDto.finish_time_ms,
         dnfReason: updateMatchHistoryDto.dnf_reason,
@@ -478,7 +481,9 @@ export class MatchPlayerDataService {
         longestDriftTime: updateMatchHistoryDto.longest_drift_time,
         highestSingleDriftScore:
           updateMatchHistoryDto.highest_single_drift_score,
-        reachedFinal3: updateMatchHistoryDto.reached_final_3,
+        reachedFinal3: reachedFinal3FromPosition(
+          updateMatchHistoryDto.position,
+        ),
         nitroUsage: updateMatchHistoryDto.nitro_usage,
         crashes: updateMatchHistoryDto.crashes,
       });
@@ -618,7 +623,10 @@ export class MatchPlayerDataService {
       winStreak: outcome === MatchOutcome.WIN ? ctx.winStreak + 1 : 0,
       isFirstMatchOfDay: ctx.isFirstMatchOfDay,
       isEarlyExit: dto.finished === false ? true : undefined,
-      challengesResults: undefined,
+      challengesResults:
+        dto.microChlWon && dto.microChlWon.length > 0
+          ? dto.microChlWon
+          : undefined,
     };
   }
 

@@ -1,11 +1,6 @@
-import {
-  IsNotEmpty,
-  IsNumber,
-  IsString,
-  Min,
-} from 'class-validator';
+import { IsNotEmpty, IsNumber, IsString, Min } from 'class-validator';
 
-/** Per-challenge result for FreeToPlay score calculation (future settle field). */
+/** Per-challenge result for FreeToPlay score / achievement calculation. */
 export class ChallengeResultDto {
   @IsNotEmpty()
   @IsString()
@@ -13,6 +8,5 @@ export class ChallengeResultDto {
 
   @IsNotEmpty()
   @IsNumber()
-  @Min(1)
   challenge_position: number;
 }

@@ -46,7 +46,10 @@ export interface MatchDataPayloadType {
   position: number;
   stayTop2: boolean;
   photoSnaps: boolean;
-  microChlWon: number;
+  microChlWon: Array<{
+    challenge_code: string;
+    challenge_position: number;
+  }>;
   finished: boolean;
   finishTimeSec: number;
   dnfReason: number;

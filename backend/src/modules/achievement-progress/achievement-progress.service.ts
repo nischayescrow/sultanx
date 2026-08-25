@@ -764,10 +764,11 @@ export class AchievementProgressService {
         const snaps = await this.updatePhotoSnaps();
         if (snaps) updates.push(snaps);
       }
-      if (matchData.microChlWon > 0) {
-        const micro = await this.updateWinMicroChallenges(
-          matchData.microChlWon,
-        );
+      const microChlCount = Array.isArray(matchData.microChlWon)
+        ? matchData.microChlWon.length
+        : Number(matchData.microChlWon) || 0;
+      if (microChlCount > 0) {
+        const micro = await this.updateWinMicroChallenges(microChlCount);
         if (micro) updates.push(micro);
       }
       if (matchData.driftScore > 0) {
