@@ -91,7 +91,7 @@ describe('FriendReqService.sentFriendReq', () => {
     serverTo.mockReturnValue({ emit: roomEmit });
     mockUserService.findUserByPlayerId.mockResolvedValue({ _id: RECEIVER_ID });
     mockUserService.findByIdFullDoc.mockResolvedValue(senderDoc);
-    mockGameSettingService.getUserLang.mockResolvedValue(Language.EN);
+    mockGameSettingService.getUserLang.mockResolvedValue(Language.ENGLISH);
     mockFriendReqRepo.checkUsersRelation.mockResolvedValue(null);
     mockFriendReqRepo.create.mockResolvedValue(createdRequest);
     mockPlayerInvService.findByUserIdMongoDoc.mockResolvedValue({
@@ -172,6 +172,41 @@ describe('FriendReqService.sentFriendReq', () => {
       expect.objectContaining({ status: 200 }),
     );
     expect(mockRedisService.getConnectedUserIds).not.toHaveBeenCalled();
+  });
+
+  it('reproduces multi-case delivery: always targets user room regardless of Redis online/offline/grace', async () => {
+    const cases = [[], [RECEIVER_ID], ['someone-else']];
+
+    for (const connected of cases) {
+      jest.clearAllMocks();
+      serverTo.mockReturnValue({ emit: roomEmit });
+      mockUserService.findUserByPlayerId.mockResolvedValue({
+        _id: RECEIVER_ID,
+      });
+      mockUserService.findByIdFullDoc.mockResolvedValue(senderDoc);
+      mockGameSettingService.getUserLang.mockResolvedValue(Language.ENGLISH);
+      mockFriendReqRepo.checkUsersRelation.mockResolvedValue(null);
+      mockFriendReqRepo.create.mockResolvedValue(createdRequest);
+      mockPlayerInvService.findByUserIdMongoDoc.mockResolvedValue({
+        eqpAvatarFrame: 3,
+        eqpNameFrame: 4,
+        eqpAvatar: 7,
+      });
+      mockRedisService.getConnectedUserIds.mockResolvedValue(connected);
+
+      await service.sentFriendReq(mockClient(), mockServer(), {
+        receiver_id: RECEIVER_PLAYER_ID,
+      });
+
+      expect(serverTo).toHaveBeenCalledWith(`user:${RECEIVER_ID}`);
+      expect(roomEmit).toHaveBeenCalledWith(
+        'friend:request:received',
+        expect.objectContaining({
+          request: expect.objectContaining({ id: 'req-1' }),
+        }),
+      );
+      expect(mockRedisService.getConnectedUserIds).not.toHaveBeenCalled();
+    }
   });
 
   it('emits even when Redis reports the receiver as connected (online happy path)', async () => {

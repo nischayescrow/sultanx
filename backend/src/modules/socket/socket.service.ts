@@ -599,10 +599,21 @@ export class SocketService {
     const timer = setInterval(() => {
       void this.redisService
         .refreshPresenceLease(userId, socketId)
-        .then((refreshed) => {
-          if (!refreshed) {
+        .then(async (refreshed) => {
+          if (refreshed) return;
+
+          // Refresh fails when Redis presence was wiped (grace finished) or
+          // another socket took ownership. If THIS socket is still connected,
+          // re-register instead of stopping the timer — otherwise Redis stays
+          // offline while the client is live and room-targeted events still
+          // work but presence-gated fanouts (and older friend-req paths) miss.
+          const stillConnected = await this.isLocalSocketConnected(socketId);
+          if (!stillConnected) {
             this.clearLeaseRefreshTimer(socketId);
+            return;
           }
+
+          await this.redisService.registerPresence(userId, socketId);
         })
         .catch((error) =>
           console.log('Failed to refresh presence lease', error),
@@ -610,6 +621,13 @@ export class SocketService {
     }, getPresenceRefreshMs());
 
     this.leaseRefreshTimers.set(socketId, timer);
+  }
+
+  private async isLocalSocketConnected(socketId: string): Promise<boolean> {
+    if (!this.socketGateway.server) return false;
+
+    const sockets = await this.socketGateway.server.in(socketId).fetchSockets();
+    return sockets.length > 0;
   }
 
   private clearLeaseRefreshTimer(socketId: string): void {
