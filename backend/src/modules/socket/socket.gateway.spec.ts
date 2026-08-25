@@ -98,6 +98,20 @@ describe('SocketGateway', () => {
     expect(result).toEqual({ ok: true });
   });
 
+  it('friend:request:send fails loudly when socket server is missing (no silent skip)', async () => {
+    gateway.server = null;
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    await expect(
+      gateway.sentFriendReq(client, { receiver_id: '1234567890' }),
+    ).rejects.toThrow('Socket server do not found!');
+    expect(mockFriendService.sentFriendReq).not.toHaveBeenCalled();
+  });
+
   it('friend:request:send rejects invalid payloads', async () => {
     const client = {
       id: 'c1',
