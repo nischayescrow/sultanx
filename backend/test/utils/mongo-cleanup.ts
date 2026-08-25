@@ -14,6 +14,7 @@ const USER_ID_COLLECTIONS = [
   'car-configs',
   'daily-reward-progress',
   'rank-progress',
+  'player-rank-state',
   'level-progress',
   'achievement-progress',
   'game-data-transactions',
@@ -190,6 +191,7 @@ export class E2eMongoCleanup {
           redis.del(`sessions:${userId}`).catch(() => undefined),
           redis.del(`userData:${userId}:canonical`).catch(() => undefined),
           redis.delPattern(`userData:${userId}:*`).catch(() => undefined),
+          redis.delPattern(`playerRankState:${userId}:*`).catch(() => undefined),
           redis.del(`userFeedbackData:user:${userId}`).catch(() => undefined),
         ]);
       }

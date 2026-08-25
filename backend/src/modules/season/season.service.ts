@@ -1,17 +1,36 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { SeasonRepository } from './repositories/season.repository';
 import { CreateSeasonDto, UpdateSeasonDto } from './dto/season.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { Season } from './schemas/season.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { RedisService } from '../redis/redis.service';
+import {
+  TEMP_SEASON_END_DATE,
+  TEMP_SEASON_ID,
+  TEMP_SEASON_NAME,
+} from './season.constants';
 
 @Injectable()
-export class SeasonService {
+export class SeasonService implements OnModuleInit {
   constructor(
     private readonly seasonRepo: SeasonRepository,
     private readonly redisService: RedisService,
   ) {}
+
+  async onModuleInit() {
+    try {
+      await this.ensureTempActiveSeason();
+    } catch (error) {
+      console.log('Season bootstrap failed:', error);
+      process.exit(1);
+    }
+  }
 
   private async invalidateListCaches() {
     await Promise.all([
@@ -31,6 +50,65 @@ export class SeasonService {
     }
 
     await Promise.all(ops);
+  }
+
+  /**
+   * Ensures seasonId=1 exists, is the only active season, and warms Redis.
+   * Safe to call on every boot (idempotent).
+   */
+  async ensureTempActiveSeason(): Promise<MongoEntity<Season>> {
+    let season = await this.seasonRepo.findBySeasonId(TEMP_SEASON_ID);
+
+    if (!season) {
+      const created = await this.seasonRepo.create({
+        seasonId: TEMP_SEASON_ID,
+        name: { ...TEMP_SEASON_NAME },
+        startDate: new Date(),
+        endDate: TEMP_SEASON_END_DATE,
+        timezone: 'Asia/Riyadh',
+        weekDurationDays: 7,
+        totalWeeks: 8,
+        isActive: true,
+      });
+      season = created.toObject() as MongoEntity<Season>;
+    } else if (!season.isActive) {
+      await this.seasonRepo.setActiveBySeasonId(TEMP_SEASON_ID, true);
+      season = {
+        ...season,
+        isActive: true,
+      };
+    }
+
+    await this.seasonRepo.deactivateAllExcept(TEMP_SEASON_ID);
+    await this.invalidateListCaches();
+    await this.redisService.del(`season:seasonId:${TEMP_SEASON_ID}`);
+    if (season._id) {
+      await this.redisService.del(`season:${String(season._id)}`);
+    }
+
+    const active = await this.seasonRepo.requireBySeasonId(TEMP_SEASON_ID);
+    await this.redisService.set(`season:seasonId:${TEMP_SEASON_ID}`, active);
+    await this.redisService.set('season:list:active', [active]);
+    return active;
+  }
+
+  /** Single active season for RankXP / future BP. Throws if none. */
+  async requireActiveSeason(): Promise<MongoEntity<Season>> {
+    const { data } = await this.findActive();
+    if (!data.length) {
+      throw new NotFoundException('No active season found');
+    }
+    return data[0];
+  }
+
+  /** When activating a season, deactivate all others first. */
+  private async enforceSingleActiveIfNeeded(
+    willBeActive: boolean | undefined,
+    seasonId: number,
+  ) {
+    if (willBeActive === true) {
+      await this.seasonRepo.deactivateAllExcept(seasonId);
+    }
   }
 
   async findById(
@@ -128,6 +206,13 @@ export class SeasonService {
         );
       }
 
+      if (createSeasonDto.isActive === true) {
+        await this.enforceSingleActiveIfNeeded(
+          true,
+          createSeasonDto.seasonId,
+        );
+      }
+
       const created = await this.seasonRepo.create(createSeasonDto);
       await this.invalidateListCaches();
       return created;
@@ -164,6 +249,12 @@ export class SeasonService {
       }
 
       const current = await this.seasonRepo.findById(id);
+      const nextSeasonId = payload.seasonId ?? current.seasonId;
+
+      if (payload.isActive === true) {
+        await this.enforceSingleActiveIfNeeded(true, nextSeasonId);
+      }
+
       const updated = await this.seasonRepo.update(id, payload);
 
       await Promise.all([

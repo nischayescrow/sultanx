@@ -46,6 +46,7 @@ import { FeedbackService } from '../feedback/feedback.service';
 import { GameOpenService } from '../game-open/game-open.service';
 import { MatchPlayerDataService } from '../match-player-data/match-player-data.service';
 import { RankProgressService } from '../rank-progress/rank-progress.service';
+import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { RedisService } from '../redis/redis.service';
@@ -93,6 +94,8 @@ export class UserService {
     private readonly matchPlayerDataService: MatchPlayerDataService,
     @Inject(forwardRef(() => RankProgressService))
     private readonly rankProgressService: RankProgressService,
+    @Inject(forwardRef(() => PlayerRankStateService))
+    private readonly playerRankStateService: PlayerRankStateService,
     @Inject(forwardRef(() => RecentPlayerService))
     private readonly recentPlayerService: RecentPlayerService,
     @Inject(forwardRef(() => GameDataTrxnService))
@@ -588,6 +591,9 @@ export class UserService {
 
         //create player default inventory
         this.playerInvService.create(created.id),
+
+        // seasonal RankXP ladder state (temp season 1)
+        this.playerRankStateService.ensureForUser(created.id),
       ]);
 
       await this.writeThroughCanonicalUser(created.id, created);
@@ -901,6 +907,9 @@ export class UserService {
         // rank-progress
         this.rankProgressService.deleteByUserId(user_id),
         // console.log('rank-progress DELETED');
+
+        // player-rank-state
+        this.playerRankStateService.deleteByUserId(user_id),
 
         // recent-players
         this.recentPlayerService.deleteByUserId(user_id),

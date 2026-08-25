@@ -3,10 +3,14 @@ import {
   IsEnum,
   IsMongoId,
   IsNotEmpty,
+  IsNumber,
+  IsOptional,
 } from 'class-validator';
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
+import { RankSubTier } from '@/modules/player-rank-state/schemas/player-rank-state.schema';
+import { RankProgressReason } from '../schemas/rank-progress.schema';
 
 export class CreateRankProgressDto {
   @IsNotEmpty()
@@ -21,9 +25,33 @@ export class CreateRankProgressDto {
   @IsEnum(PlayerRankNo)
   currentRank: PlayerRankNo;
 
-  @IsNotEmpty()
+  @IsOptional()
+  @IsEnum(RankSubTier)
+  prevSubTier?: RankSubTier;
+
+  @IsOptional()
+  @IsEnum(RankSubTier)
+  currentSubTier?: RankSubTier;
+
+  @IsOptional()
+  @IsNumber()
+  seasonId?: number;
+
+  @IsOptional()
+  @IsEnum(RankProgressReason)
+  reason?: RankProgressReason;
+
+  @IsOptional()
+  @IsNumber()
+  rankXpDelta?: number;
+
+  @IsOptional()
   @IsMongoId()
-  gameDataTrnxId: string;
+  matchId?: string;
+
+  @IsOptional()
+  @IsMongoId()
+  gameDataTrnxId?: string;
 
   @IsNotEmpty()
   @Type(() => Date)

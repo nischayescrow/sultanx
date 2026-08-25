@@ -27,8 +27,8 @@ export class Season {
   @Prop({ type: Number, default: 7, min: 1 })
   weekDurationDays: number;
 
-  /** Number of weeks in this season (e.g. 4 → up to 24 weekly missions). */
-  @Prop({ type: Number, default: 4, min: 1 })
+  /** Number of weeks in this season (PDF rank season = 8; BP half-cycle = 4). */
+  @Prop({ type: Number, default: 8, min: 1 })
   totalWeeks: number;
 
   @Prop({ type: Boolean, default: false, index: true })

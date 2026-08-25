@@ -18,6 +18,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
 import { ScoreConfigModule } from '../score-config/score-config.module';
+import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
 
 @Module({
   imports: [
@@ -26,6 +27,7 @@ import { ScoreConfigModule } from '../score-config/score-config.module';
     ]),
     GamemodeModule,
     ScoreConfigModule,
+    forwardRef(() => PlayerRankStateModule),
     forwardRef(() => UserModule),
     forwardRef(() => MatchHistoryModule),
     forwardRef(() => RecentPlayerModule),

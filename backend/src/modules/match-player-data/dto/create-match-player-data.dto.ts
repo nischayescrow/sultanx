@@ -88,6 +88,17 @@ export class CreateMatchPlayerDataDto {
   @Min(0)
   longest_drift_time?: number;
 
+  /** Highest single-drift score this match (for RankXP elite bonuses). */
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  highest_single_drift_score?: number;
+
+  /** Elimination Final-3 survival flag. */
+  @IsOptional()
+  @IsBoolean()
+  reached_final_3?: boolean;
+
   @IsNotEmpty()
   @IsNumber()
   @Min(0)

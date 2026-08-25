@@ -68,6 +68,28 @@ export class SeasonRepository {
     return await query.lean();
   }
 
+  /** Deactivate every season except the given numeric seasonId. */
+  async deactivateAllExcept(seasonId: number): Promise<number> {
+    const result = await this.seasonModel.updateMany(
+      { isActive: true, seasonId: { $ne: seasonId } },
+      { $set: { isActive: false } },
+    );
+    return result.modifiedCount;
+  }
+
+  async setActiveBySeasonId(
+    seasonId: number,
+    isActive: boolean,
+  ): Promise<MongoEntity<Season> | null> {
+    return this.seasonModel
+      .findOneAndUpdate(
+        { seasonId },
+        { $set: { isActive } },
+        { returnDocument: 'after' },
+      )
+      .lean();
+  }
+
   async findAll(
     limit = 10,
     page = 0,

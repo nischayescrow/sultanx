@@ -1,0 +1,54 @@
+import { forwardRef, Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import {
+  PlayerRankState,
+  PlayerRankStateSchema,
+} from './schemas/player-rank-state.schema';
+import { PlayerRankStateRepository } from './repositories/player-rank-state.repository';
+import { PlayerRankStateService } from './player-rank-state.service';
+import { RankProgressionService } from './rank-progression.service';
+import { RankMatchSettleService } from './rank-match-settle.service';
+import { RankDecayService } from './rank-decay.service';
+import { SeasonRankResetService } from './season-rank-reset.service';
+import { PlayerRankStateController } from './player-rank-state.controller';
+import { SeasonModule } from '../season/season.module';
+import { UserModule } from '../user/user.module';
+import { RankConfigModule } from '../rank-config/rank-config.module';
+import { PlayerRankModule } from '../player-rank/player-rank.module';
+import { RankProgressModule } from '../rank-progress/rank-progress.module';
+import { GameDataModule } from '../gameData/gameData.module';
+import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
+import { QueueModule } from '../queue/queue.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: PlayerRankState.name, schema: PlayerRankStateSchema },
+    ]),
+    SeasonModule,
+    RankConfigModule,
+    PlayerRankModule,
+    GameDataModule,
+    GameDataTrxnModule,
+    QueueModule,
+    forwardRef(() => RankProgressModule),
+    forwardRef(() => UserModule),
+  ],
+  controllers: [PlayerRankStateController],
+  providers: [
+    PlayerRankStateService,
+    PlayerRankStateRepository,
+    RankProgressionService,
+    RankMatchSettleService,
+    RankDecayService,
+    SeasonRankResetService,
+  ],
+  exports: [
+    PlayerRankStateService,
+    RankProgressionService,
+    RankMatchSettleService,
+    RankDecayService,
+    SeasonRankResetService,
+  ],
+})
+export class PlayerRankStateModule {}

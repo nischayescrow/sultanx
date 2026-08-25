@@ -48,9 +48,11 @@ export class RankProgressService {
 
   async create(createRankProgressDto: CreateRankProgressDto) {
     try {
-      await this.gameDataTrxnService.findById(
-        String(createRankProgressDto.gameDataTrnxId),
-      );
+      if (createRankProgressDto.gameDataTrnxId) {
+        await this.gameDataTrxnService.findById(
+          String(createRankProgressDto.gameDataTrnxId),
+        );
+      }
 
       const created = await this.rankProgressRepo.create(createRankProgressDto);
 
@@ -59,6 +61,14 @@ export class RankProgressService {
       console.log(error);
       throw error;
     }
+  }
+
+  /**
+   * Internal bulk insert. Does not require game-data-trxn rows to exist yet
+   * (ids are pre-allocated; the queue worker inserts the audit trxns).
+   */
+  async createMany(docs: CreateRankProgressDto[]): Promise<void> {
+    await this.rankProgressRepo.createMany(docs);
   }
 
   async updateById(id: string, updateRankProgressDto: UpdateRankProgressDto) {

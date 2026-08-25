@@ -145,6 +145,14 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   longestDriftTime: number;
 
+  /** Highest single-drift point score in the match (RankXP elite tiers). */
+  @Prop({ type: Number, required: true, default: 0 })
+  highestSingleDriftScore: number;
+
+  /** Elimination: survived until only 3 players remain. */
+  @Prop({ type: Boolean, required: true, default: false })
+  reachedFinal3: boolean;
+
   @Prop({ type: Number, required: true, default: 0 })
   nitroUsage: number;
 
