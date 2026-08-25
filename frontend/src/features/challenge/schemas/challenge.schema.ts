@@ -9,8 +9,8 @@ export const ChallengeStatusOptions = [
 export const ChallengeMetricOptions = [
   { value: ChallengeMetric.HIGHEST_DRIFT_SCORE, label: "Highest Drift Score" },
   {
-    value: ChallengeMetric.LONGEST_DRIFT_TIME_SEC,
-    label: "Longest Drift (sec)",
+    value: ChallengeMetric.LONGEST_DRIFT_TIME,
+    label: "Longest Drift",
   },
 ] as const;
 
@@ -37,11 +37,11 @@ export const ChallengeFormSchema = z.object({
   metric: metricEnum,
   // Use z.number() (not z.coerce) so input/output types match for RHF + zodResolver.
   // z.coerce.number() infers input as `unknown`, which breaks useForm typing.
-  iconId: z.number().min(0, "Icon id must be >= 0"),
-  winExp: z.number().min(0, "Win exp must be >= 0"),
-  lossExp: z.number().min(0, "Loss exp must be >= 0"),
-  drawExp: z.number().min(0, "Draw exp must be >= 0"),
-  maxXpPerMatch: z.number().min(0, "Max XP per match must be >= 0"),
+  firstXp: z.number().min(0, "1st place XP must be >= 0"),
+  secondXp: z.number().min(0, "2nd place XP must be >= 0"),
+  thirdXp: z.number().min(0, "3rd place XP must be >= 0"),
+  duration: z.number().min(1, "Duration must be >= 1 sec"),
+  intervalTime: z.number().min(1, "Interval time must be >= 1 sec"),
   /** JSON string in the form; parsed before submit */
   metaDataJson: z
     .string()
@@ -79,11 +79,11 @@ export const challengeDefaultValues: ChallengeFormType = {
   gameMode: "",
   status: ChallengeStatus.INACTIVE,
   metric: ChallengeMetric.HIGHEST_DRIFT_SCORE,
-  iconId: 0,
-  winExp: 0,
-  lossExp: 0,
-  drawExp: 0,
-  maxXpPerMatch: 0,
+  firstXp: 0,
+  secondXp: 0,
+  thirdXp: 0,
+  duration: 60,
+  intervalTime: 300,
   metaDataJson: "{}",
 };
 
@@ -103,10 +103,10 @@ export const toChallengePayload = (data: ChallengeFormType) => ({
   gameMode: data.gameMode,
   status: data.status,
   metric: data.metric,
-  iconId: data.iconId,
-  winExp: data.winExp,
-  lossExp: data.lossExp,
-  drawExp: data.drawExp,
-  maxXpPerMatch: data.maxXpPerMatch,
+  firstXp: data.firstXp,
+  secondXp: data.secondXp,
+  thirdXp: data.thirdXp,
+  duration: data.duration,
+  intervalTime: data.intervalTime,
   metaData: parseMetaData(data.metaDataJson),
 });

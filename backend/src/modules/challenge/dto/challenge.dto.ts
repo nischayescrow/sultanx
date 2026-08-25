@@ -48,31 +48,31 @@ export class CreateChallengeDto {
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  iconId: number;
+  firstXp: number;
 
   @IsNotEmpty()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  winExp: number;
+  secondXp: number;
 
   @IsNotEmpty()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  lossExp: number;
+  thirdXp: number;
 
   @IsNotEmpty()
   @Type(() => Number)
   @IsNumber()
-  @Min(0)
-  drawExp: number;
+  @Min(1)
+  duration: number;
 
   @IsNotEmpty()
   @Type(() => Number)
   @IsNumber()
-  @Min(0)
-  maxXpPerMatch: number;
+  @Min(1)
+  intervalTime: number;
 
   @IsOptional()
   @IsObject()

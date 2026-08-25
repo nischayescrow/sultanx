@@ -65,11 +65,11 @@ export class ChallengeService {
       gameModeName: gameMode.data.name.en,
       status: doc.status,
       metric: doc.metric,
-      iconId: doc.iconId,
-      winExp: doc.winExp,
-      lossExp: doc.lossExp,
-      drawExp: doc.drawExp,
-      maxXpPerMatch: doc.maxXpPerMatch,
+      firstXp: doc.firstXp,
+      secondXp: doc.secondXp,
+      thirdXp: doc.thirdXp,
+      duration: doc.duration,
+      intervalTime: doc.intervalTime,
       metaData: doc.metaData ?? {},
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
@@ -90,11 +90,11 @@ export class ChallengeService {
       gameModeName: gameMode.data.name.en,
       status: doc.status,
       metric: doc.metric,
-      iconId: doc.iconId,
-      winExp: doc.winExp,
-      lossExp: doc.lossExp,
-      drawExp: doc.drawExp,
-      maxXpPerMatch: doc.maxXpPerMatch,
+      firstXp: doc.firstXp,
+      secondXp: doc.secondXp,
+      thirdXp: doc.thirdXp,
+      duration: doc.duration,
+      intervalTime: doc.intervalTime,
       metaData: doc.metaData ?? {},
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
@@ -174,11 +174,11 @@ export class ChallengeService {
       gameMode: createDto.gameMode,
       status: createDto.status ?? ChallengeStatus.INACTIVE,
       metric: createDto.metric,
-      iconId: createDto.iconId,
-      winExp: createDto.winExp,
-      lossExp: createDto.lossExp,
-      drawExp: createDto.drawExp,
-      maxXpPerMatch: createDto.maxXpPerMatch,
+      firstXp: createDto.firstXp,
+      secondXp: createDto.secondXp,
+      thirdXp: createDto.thirdXp,
+      duration: createDto.duration,
+      intervalTime: createDto.intervalTime,
       metaData: createDto.metaData ?? {},
     };
 
@@ -239,12 +239,12 @@ export class ChallengeService {
 
     if (cleaned.status !== undefined) payload.status = cleaned.status;
     if (cleaned.metric !== undefined) payload.metric = cleaned.metric;
-    if (cleaned.iconId !== undefined) payload.iconId = cleaned.iconId;
-    if (cleaned.winExp !== undefined) payload.winExp = cleaned.winExp;
-    if (cleaned.lossExp !== undefined) payload.lossExp = cleaned.lossExp;
-    if (cleaned.drawExp !== undefined) payload.drawExp = cleaned.drawExp;
-    if (cleaned.maxXpPerMatch !== undefined) {
-      payload.maxXpPerMatch = cleaned.maxXpPerMatch;
+    if (cleaned.firstXp !== undefined) payload.firstXp = cleaned.firstXp;
+    if (cleaned.secondXp !== undefined) payload.secondXp = cleaned.secondXp;
+    if (cleaned.thirdXp !== undefined) payload.thirdXp = cleaned.thirdXp;
+    if (cleaned.duration !== undefined) payload.duration = cleaned.duration;
+    if (cleaned.intervalTime !== undefined) {
+      payload.intervalTime = cleaned.intervalTime;
     }
     if (cleaned.metaData !== undefined) {
       payload.metaData = cleaned.metaData ?? {};

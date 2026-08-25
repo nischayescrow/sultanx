@@ -13,11 +13,11 @@ export class CreateChallengeDocDto {
   gameMode: Types.ObjectId | string;
   status: ChallengeStatus;
   metric: ChallengeMetric;
-  iconId: number;
-  winExp: number;
-  lossExp: number;
-  drawExp: number;
-  maxXpPerMatch: number;
+  firstXp: number;
+  secondXp: number;
+  thirdXp: number;
+  duration: number;
+  intervalTime: number;
   metaData?: Record<string, any>;
 }
 

@@ -10,7 +10,7 @@ export type ChallengeStatusValue =
 
 export const ChallengeMetric = {
   HIGHEST_DRIFT_SCORE: "highestDriftScore",
-  LONGEST_DRIFT_TIME_SEC: "longestDriftTimeSec",
+  LONGEST_DRIFT_TIME: "longestDriftTime",
 } as const;
 
 export type ChallengeMetricValue =
@@ -25,11 +25,11 @@ export interface ChallengeDoc {
   gameModeName?: string;
   status: ChallengeStatusValue;
   metric: ChallengeMetricValue;
-  iconId: number;
-  winExp: number;
-  lossExp: number;
-  drawExp: number;
-  maxXpPerMatch: number;
+  firstXp: number;
+  secondXp: number;
+  thirdXp: number;
+  duration: number;
+  intervalTime: number;
   metaData: Record<string, unknown>;
   createdAt?: string;
   updatedAt?: string;
@@ -44,11 +44,11 @@ export interface ChallengeFullDoc {
   gameModeName?: string;
   status: ChallengeStatusValue;
   metric: ChallengeMetricValue;
-  iconId: number;
-  winExp: number;
-  lossExp: number;
-  drawExp: number;
-  maxXpPerMatch: number;
+  firstXp: number;
+  secondXp: number;
+  thirdXp: number;
+  duration: number;
+  intervalTime: number;
   metaData: Record<string, unknown>;
   createdAt?: string;
   updatedAt?: string;

@@ -74,7 +74,7 @@ const Challenge = () => {
       type: "string",
       headerAlign: "left",
       align: "left",
-      width: 180,
+      width: 250,
     },
     {
       field: "name",
@@ -82,7 +82,7 @@ const Challenge = () => {
       type: "string",
       headerAlign: "left",
       align: "left",
-      width: 160,
+      width: 250,
     },
     {
       field: "gameModeName",
@@ -98,47 +98,47 @@ const Challenge = () => {
       type: "string",
       headerAlign: "left",
       align: "left",
-      width: 140,
+      width: 200,
     },
     {
-      field: "iconId",
-      headerName: "Icon Id",
+      field: "firstXp",
+      headerName: "1st XP",
       type: "number",
       headerAlign: "center",
       align: "center",
-      width: 90,
+      width: 80,
     },
     {
-      field: "winExp",
-      headerName: "Win XP",
+      field: "secondXp",
+      headerName: "2nd XP",
       type: "number",
       headerAlign: "center",
       align: "center",
-      width: 90,
+      width: 80,
     },
     {
-      field: "lossExp",
-      headerName: "Loss XP",
+      field: "thirdXp",
+      headerName: "3rd XP",
       type: "number",
       headerAlign: "center",
       align: "center",
-      width: 90,
+      width: 80,
     },
     {
-      field: "drawExp",
-      headerName: "Draw XP",
+      field: "duration",
+      headerName: "Duration (s)",
       type: "number",
       headerAlign: "center",
       align: "center",
-      width: 90,
+      width: 100,
     },
     {
-      field: "maxXpPerMatch",
-      headerName: "Max XP",
+      field: "intervalTime",
+      headerName: "Interval (s)",
       type: "number",
       headerAlign: "center",
       align: "center",
-      width: 90,
+      width: 100,
     },
     {
       field: "status",
@@ -300,11 +300,11 @@ const Challenge = () => {
           gameMode: doc.gameMode,
           status: doc.status,
           metric: doc.metric,
-          iconId: doc.iconId,
-          winExp: doc.winExp,
-          lossExp: doc.lossExp,
-          drawExp: doc.drawExp,
-          maxXpPerMatch: doc.maxXpPerMatch,
+          firstXp: doc.firstXp,
+          secondXp: doc.secondXp,
+          thirdXp: doc.thirdXp,
+          duration: doc.duration,
+          intervalTime: doc.intervalTime,
           metaDataJson: JSON.stringify(doc.metaData ?? {}, null, 2),
         });
       }
@@ -396,7 +396,7 @@ const Challenge = () => {
       >
         <div>
           <p className="text-xl font-bold">Challenges</p>
-          <p>Manage FreeToPlay challenge definitions and XP rewards</p>
+          <p>Manage FreeToPlay challenge definitions, XP rewards, and timing</p>
         </div>
 
         <div className="flex items-center gap-3">

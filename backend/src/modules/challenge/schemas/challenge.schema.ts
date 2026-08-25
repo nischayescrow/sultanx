@@ -10,7 +10,7 @@ export enum ChallengeStatus {
 /** Metric used to rank players in a FreeToPlay challenge race. */
 export enum ChallengeMetric {
   HIGHEST_DRIFT_SCORE = 'highestDriftScore',
-  LONGEST_DRIFT_TIME_SEC = 'longestDriftTimeSec',
+  LONGEST_DRIFT_TIME = 'longestDriftTime',
 }
 
 @Schema({
@@ -47,22 +47,22 @@ export class Challenge {
   @Prop({ type: String, enum: ChallengeMetric, required: true })
   metric: ChallengeMetric;
 
-  /** Unity / client icon asset id for this challenge. */
-  @Prop({ type: Number, required: true, min: 0 })
-  iconId: number;
+  @Prop({ type: Number, required: true, min: 0, default: 0 })
+  firstXp: number;
 
   @Prop({ type: Number, required: true, min: 0, default: 0 })
-  winExp: number;
+  secondXp: number;
 
   @Prop({ type: Number, required: true, min: 0, default: 0 })
-  lossExp: number;
+  thirdXp: number;
 
-  @Prop({ type: Number, required: true, min: 0, default: 0 })
-  drawExp: number;
+  /** Challenge race duration in seconds. */
+  @Prop({ type: Number, required: true, min: 1 })
+  duration: number;
 
-  /** Max XP awarded from this challenge instance/result. */
-  @Prop({ type: Number, required: true, min: 0 })
-  maxXpPerMatch: number;
+  /** Interval between challenge popups in seconds. */
+  @Prop({ type: Number, required: true, min: 1 })
+  intervalTime: number;
 
   /** Extensible bag for future Unity/admin fields without schema churn. */
   @Prop({ type: SchemaTypes.Mixed, required: true, default: {} })

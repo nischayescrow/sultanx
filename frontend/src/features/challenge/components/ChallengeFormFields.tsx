@@ -229,42 +229,45 @@ const ChallengeFormFields = ({
             </FormControl>
           )}
         />
+      </div>
+
+      <div className="grid grid-cols-3 gap-3">
         <NumberField
-          name="iconId"
-          label="Icon Id"
+          name="firstXp"
+          label="1st Place XP"
           control={control}
-          error={errors.iconId?.message}
+          error={errors.firstXp?.message}
+          disabled={disabled}
+        />
+        <NumberField
+          name="secondXp"
+          label="2nd Place XP"
+          control={control}
+          error={errors.secondXp?.message}
+          disabled={disabled}
+        />
+        <NumberField
+          name="thirdXp"
+          label="3rd Place XP"
+          control={control}
+          error={errors.thirdXp?.message}
           disabled={disabled}
         />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
         <NumberField
-          name="winExp"
-          label="Win Exp"
+          name="duration"
+          label="Duration (sec)"
           control={control}
-          error={errors.winExp?.message}
+          error={errors.duration?.message}
           disabled={disabled}
         />
         <NumberField
-          name="lossExp"
-          label="Loss Exp"
+          name="intervalTime"
+          label="Interval Time (sec)"
           control={control}
-          error={errors.lossExp?.message}
-          disabled={disabled}
-        />
-        <NumberField
-          name="drawExp"
-          label="Draw Exp"
-          control={control}
-          error={errors.drawExp?.message}
-          disabled={disabled}
-        />
-        <NumberField
-          name="maxXpPerMatch"
-          label="Max XP Per Match"
-          control={control}
-          error={errors.maxXpPerMatch?.message}
+          error={errors.intervalTime?.message}
           disabled={disabled}
         />
       </div>
