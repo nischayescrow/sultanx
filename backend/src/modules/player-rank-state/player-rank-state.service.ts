@@ -224,6 +224,34 @@ export class PlayerRankStateService {
   }
 
   /**
+   * Test/migration helper: ensure a seasonal rank-state row exists for every user.
+   * Idempotent — existing rows for the active season are left as-is.
+   */
+  async seedForAllUsers(): Promise<{
+    ok: boolean;
+    totalUsers: number;
+    ensured: number;
+    seasonId: number;
+  }> {
+    const seasonId = await this.resolveSeasonId();
+    const users = await this.userService.findAll({ _id: 1 });
+    if (!users?.length) {
+      return { ok: true, totalUsers: 0, ensured: 0, seasonId };
+    }
+
+    await Promise.all(
+      users.map((user) => this.ensureForUser(String(user._id), seasonId)),
+    );
+
+    return {
+      ok: true,
+      totalUsers: users.length,
+      ensured: users.length,
+      seasonId,
+    };
+  }
+
+  /**
    * Ladder widget for the authenticated player (creates seasonal row if missing).
    */
   async getMyClientView(userId: string): Promise<PlayerRankStateClientView> {

@@ -19,6 +19,12 @@ describe('PlayerRankStateController', () => {
   const service = {
     getMyClientView: jest.fn().mockResolvedValue(VIEW),
     getClientViewByPlayerId: jest.fn().mockResolvedValue(VIEW),
+    seedForAllUsers: jest.fn().mockResolvedValue({
+      ok: true,
+      totalUsers: 2,
+      ensured: 2,
+      seasonId: 1,
+    }),
   };
 
   const req = { user: USER_ID } as unknown as FastifyRequest;
@@ -48,5 +54,10 @@ describe('PlayerRankStateController', () => {
   it('GET /player-rank-state/user without playerId returns self', async () => {
     await controller.getUser(req);
     expect(service.getMyClientView).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('GET /player-rank-state/seed seeds all users', async () => {
+    await controller.seed();
+    expect(service.seedForAllUsers).toHaveBeenCalled();
   });
 });
