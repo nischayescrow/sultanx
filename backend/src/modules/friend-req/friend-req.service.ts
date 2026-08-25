@@ -701,8 +701,7 @@ export class FriendReqService {
     eqpAvatar?: number;
   }) {
     const displayName =
-      (args.firstName ?? '') +
-      (args.lastName ? ` ${args.lastName}` : '');
+      (args.firstName ?? '') + (args.lastName ? ` ${args.lastName}` : '');
 
     return {
       request: {
@@ -818,10 +817,12 @@ export class FriendReqService {
         ),
       ]);
 
-      server.to(this.socketService.getUserRoom(String(sender._id))).emit('message', {
-        status: 200,
-        message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
-      });
+      server
+        .to(this.socketService.getUserRoom(String(sender._id)))
+        .emit('message', {
+          status: 200,
+          message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
+        });
 
       // if friend is in recent player then remove him
       const [_, fetchRecentPlayer] = await Promise.all([
@@ -915,10 +916,12 @@ export class FriendReqService {
 
       await this.deleteById(String(payload.requestId));
 
-      server.to(this.socketService.getUserRoom(String(sender._id))).emit('message', {
-        status: 201,
-        message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
-      });
+      server
+        .to(this.socketService.getUserRoom(String(sender._id)))
+        .emit('message', {
+          status: 201,
+          message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
+        });
     } catch (error: any) {
       console.log(error);
 
