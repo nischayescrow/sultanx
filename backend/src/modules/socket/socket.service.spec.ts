@@ -69,6 +69,7 @@ describe('SocketService', () => {
     getFriendPresenceProfiles: jest.fn(),
     groupUserIdsByLanguage: jest.fn(),
     getPresenceProfile: jest.fn(),
+    emitPendingReceivedRequests: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockClientConfigService = {
@@ -206,6 +207,9 @@ describe('SocketService', () => {
         totalFriends: 0,
         friends: [],
       });
+      expect(
+        mockFriendReqService.emitPendingReceivedRequests,
+      ).toHaveBeenCalledWith(client);
       expect(mockRedisService.incr).toHaveBeenCalledWith(
         'friendPresence:version:u1',
       );

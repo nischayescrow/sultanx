@@ -595,27 +595,35 @@ export class FriendReqService {
       // Redis can lag (expired lease, grace, pipeline miss) while the
       // receiver is still joined to `user:{id}` — that was skipping the
       // event even though the sender already got "sent successfully".
-      // Empty rooms are a no-op.
-      server
-        .to(this.socketService.getUserRoom(receiverId))
-        .emit('friend:request:received', {
-          request: {
-            id: friendRequest.id,
-            sender: {
-              id: String(sender.playerId),
-              first_name: sender.firstName,
-              last_name: sender.lastName,
-              equipped_avatarFrame: senderInventory?.eqpAvatarFrame ?? 0,
-              equipped_nameFrame: senderInventory?.eqpNameFrame ?? 0,
-              rank_text: sender.rankText,
-              rank_id: sender.rank,
-              level: sender.level,
-              avatar_id: senderInventory?.eqpAvatar ?? 0,
-              picture: sender.picture,
-            },
-          },
-          message: `You have received a friend request from ${sender.firstName + (sender.lastName ? ' ' + sender.lastName : '')}.`,
-        });
+      // Empty rooms are a no-op — request stays PENDING in Mongo and is
+      // replayed on the receiver's next socket connect.
+      const receiverRoom = this.socketService.getUserRoom(receiverId);
+      const receivedEvent = this.buildFriendRequestReceivedPayload({
+        requestId: String(friendRequest.id ?? (friendRequest as any)._id),
+        senderPlayerId: String(sender.playerId),
+        firstName: sender.firstName,
+        lastName: sender.lastName,
+        rankText: sender.rankText,
+        rankId: sender.rank,
+        level: sender.level,
+        picture: sender.picture,
+        eqpAvatarFrame: senderInventory?.eqpAvatarFrame ?? 0,
+        eqpNameFrame: senderInventory?.eqpNameFrame ?? 0,
+        eqpAvatar: senderInventory?.eqpAvatar ?? 0,
+      });
+
+      try {
+        const socketsInRoom = await server.in(receiverRoom).fetchSockets();
+        if (socketsInRoom.length === 0) {
+          console.log(
+            `friend:request:received undelivered (empty room) receiver=${receiverId} request=${receivedEvent.request.id} — will replay on reconnect`,
+          );
+        }
+      } catch (error) {
+        console.log('Failed to inspect receiver room size', error);
+      }
+
+      server.to(receiverRoom).emit('friend:request:received', receivedEvent);
 
       client.emit('message', {
         status: 200,
@@ -629,6 +637,91 @@ export class FriendReqService {
         message: error.message,
       });
     }
+  }
+
+  /**
+   * Replays PENDING received requests to a freshly connected socket.
+   * Covers the intermittent miss where emit hit an empty room while Unity
+   * was briefly disconnected (ping timeout / reconnect / background).
+   */
+  async emitPendingReceivedRequests(client: Socket): Promise<void> {
+    const userId = client.data?.user;
+    if (!userId) return;
+
+    try {
+      const [pending, userLang] = await Promise.all([
+        this.friendReqRepo.getUserReceivedReqs(String(userId)),
+        this.gameSettingService.getUserLang(String(userId)),
+      ]);
+
+      if (!pending.length) return;
+
+      await Promise.all(
+        pending.map(async (rq) => {
+          const sender = await this.userService.getUserWithEqpInventory(
+            String(rq.senderId),
+            userLang,
+          );
+          if (!sender) return;
+
+          client.emit(
+            'friend:request:received',
+            this.buildFriendRequestReceivedPayload({
+              requestId: String(rq._id),
+              senderPlayerId: String(sender.id),
+              firstName: sender.first_name,
+              lastName: sender.last_name,
+              rankText: sender.rank_text,
+              rankId: sender.rank_id,
+              level: sender.level,
+              picture: sender.picture,
+              eqpAvatarFrame: sender.equipped_avatarFrame,
+              eqpNameFrame: sender.equipped_nameFrame,
+              eqpAvatar: sender.avatar_id,
+            }),
+          );
+        }),
+      );
+    } catch (error) {
+      console.log('Failed to replay pending friend requests', error);
+    }
+  }
+
+  private buildFriendRequestReceivedPayload(args: {
+    requestId: string;
+    senderPlayerId: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    rankText?: string | null;
+    rankId?: number | null;
+    level?: number | null;
+    picture?: string | null;
+    eqpAvatarFrame?: number;
+    eqpNameFrame?: number;
+    eqpAvatar?: number;
+  }) {
+    const displayName =
+      (args.firstName ?? '') +
+      (args.lastName ? ` ${args.lastName}` : '');
+
+    return {
+      request: {
+        id: args.requestId,
+        sender: {
+          id: args.senderPlayerId,
+          first_name: args.firstName ?? null,
+          last_name: args.lastName ?? null,
+          equipped_avatarFrame: args.eqpAvatarFrame ?? 0,
+          equipped_nameFrame: args.eqpNameFrame ?? 0,
+          rank_text: args.rankText ?? null,
+          rank_id: args.rankId ?? null,
+          level: args.level ?? null,
+          avatar_id: args.eqpAvatar ?? 0,
+          picture: args.picture ?? null,
+        },
+      },
+      message: `You have received a friend request from ${displayName || 'a player'}.`,
+    };
   }
 
   async friendReqAccepted(

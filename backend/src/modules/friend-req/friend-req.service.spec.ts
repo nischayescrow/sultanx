@@ -23,6 +23,9 @@ describe('FriendReqService.sentFriendReq', () => {
   const clientEmit = jest.fn();
   const roomEmit = jest.fn();
   const serverTo = jest.fn().mockReturnValue({ emit: roomEmit });
+  const serverIn = jest.fn().mockReturnValue({
+    fetchSockets: jest.fn().mockResolvedValue([{ id: 'socket-receiver' }]),
+  });
 
   const mockClient = () =>
     ({
@@ -34,16 +37,19 @@ describe('FriendReqService.sentFriendReq', () => {
   const mockServer = () =>
     ({
       to: serverTo,
+      in: serverIn,
     }) as unknown as Server;
 
   const mockFriendReqRepo = {
     checkUsersRelation: jest.fn(),
     create: jest.fn(),
+    getUserReceivedReqs: jest.fn(),
   };
 
   const mockUserService = {
     findUserByPlayerId: jest.fn(),
     findByIdFullDoc: jest.fn(),
+    getUserWithEqpInventory: jest.fn(),
   };
 
   const mockGameSettingService = {
@@ -89,11 +95,15 @@ describe('FriendReqService.sentFriendReq', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     serverTo.mockReturnValue({ emit: roomEmit });
+    serverIn.mockReturnValue({
+      fetchSockets: jest.fn().mockResolvedValue([{ id: 'socket-receiver' }]),
+    });
     mockUserService.findUserByPlayerId.mockResolvedValue({ _id: RECEIVER_ID });
     mockUserService.findByIdFullDoc.mockResolvedValue(senderDoc);
     mockGameSettingService.getUserLang.mockResolvedValue(Language.ENGLISH);
     mockFriendReqRepo.checkUsersRelation.mockResolvedValue(null);
     mockFriendReqRepo.create.mockResolvedValue(createdRequest);
+    mockFriendReqRepo.getUserReceivedReqs.mockResolvedValue([]);
     mockPlayerInvService.findByUserIdMongoDoc.mockResolvedValue({
       eqpAvatarFrame: 3,
       eqpNameFrame: 4,
@@ -384,5 +394,123 @@ describe('FriendReqService.sentFriendReq', () => {
       status: 500,
       message: 'mongo down',
     });
+  });
+
+  it('still succeeds when receiver room is empty (undelivered live emit)', async () => {
+    serverIn.mockReturnValue({
+      fetchSockets: jest.fn().mockResolvedValue([]),
+    });
+
+    await service.sentFriendReq(mockClient(), mockServer(), {
+      receiver_id: RECEIVER_PLAYER_ID,
+    });
+
+    expect(roomEmit).toHaveBeenCalledWith(
+      'friend:request:received',
+      expect.any(Object),
+    );
+    expect(clientEmit).toHaveBeenCalledWith('message', {
+      status: 200,
+      message: 'Friend request sent successfully',
+    });
+  });
+});
+
+describe('FriendReqService.emitPendingReceivedRequests', () => {
+  let service: FriendReqService;
+  const clientEmit = jest.fn();
+
+  const mockFriendReqRepo = {
+    getUserReceivedReqs: jest.fn(),
+  };
+  const mockUserService = {
+    getUserWithEqpInventory: jest.fn(),
+  };
+  const mockGameSettingService = {
+    getUserLang: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    mockGameSettingService.getUserLang.mockResolvedValue(Language.ENGLISH);
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        FriendReqService,
+        { provide: FriendReqRepository, useValue: mockFriendReqRepo },
+        { provide: UserService, useValue: mockUserService },
+        { provide: RecentPlayerService, useValue: {} },
+        {
+          provide: SocketService,
+          useValue: {
+            getUserRoom: jest.fn((id: string) => `user:${id}`),
+          },
+        },
+        { provide: PlayerInventoryService, useValue: {} },
+        { provide: RedisService, useValue: {} },
+        {
+          provide: LocalizationService,
+          useValue: { translateByI18: jest.fn((k: string) => k) },
+        },
+        { provide: GameSettingService, useValue: mockGameSettingService },
+      ],
+    }).compile();
+
+    service = module.get(FriendReqService);
+  });
+
+  it('replays pending received requests on reconnect', async () => {
+    mockFriendReqRepo.getUserReceivedReqs.mockResolvedValue([
+      {
+        _id: 'req-pending-1',
+        senderId: SENDER_ID,
+        receiverId: RECEIVER_ID,
+        status: FriendReqStatus.PENDING,
+      },
+    ]);
+    mockUserService.getUserWithEqpInventory.mockResolvedValue({
+      id: '1111111111',
+      first_name: 'Ada',
+      last_name: 'Lovelace',
+      equipped_avatarFrame: 3,
+      equipped_nameFrame: 4,
+      rank_text: 'Salik',
+      rank_id: 6,
+      level: 12,
+      avatar_id: 7,
+      picture: 'pic.png',
+    });
+
+    const client = {
+      data: { user: RECEIVER_ID },
+      emit: clientEmit,
+    } as unknown as Socket;
+
+    await service.emitPendingReceivedRequests(client);
+
+    expect(clientEmit).toHaveBeenCalledWith(
+      'friend:request:received',
+      expect.objectContaining({
+        request: expect.objectContaining({
+          id: 'req-pending-1',
+          sender: expect.objectContaining({
+            id: '1111111111',
+            first_name: 'Ada',
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('emits nothing when there are no pending received requests', async () => {
+    mockFriendReqRepo.getUserReceivedReqs.mockResolvedValue([]);
+    const client = {
+      data: { user: RECEIVER_ID },
+      emit: clientEmit,
+    } as unknown as Socket;
+
+    await service.emitPendingReceivedRequests(client);
+
+    expect(clientEmit).not.toHaveBeenCalled();
   });
 });

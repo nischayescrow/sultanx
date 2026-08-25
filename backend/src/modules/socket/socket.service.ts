@@ -135,6 +135,9 @@ export class SocketService {
 
     const presenceTasks: Array<Promise<unknown>> = [
       this.emitOnlineFriendSnapshot(client),
+      // Catch up requests that were emitted while this client was briefly
+      // out of the Socket.IO room (reconnect / ping timeout / app resume).
+      this.friendReqService.emitPendingReceivedRequests(client),
     ];
 
     if (registration.shouldAnnounceOnline) {
