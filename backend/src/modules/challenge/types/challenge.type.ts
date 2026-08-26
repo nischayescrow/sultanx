@@ -1,3 +1,4 @@
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { ChallengeMetric, ChallengeStatus } from '../schemas/challenge.schema';
 
 /** Localized client-facing challenge document. */
@@ -22,6 +23,7 @@ export type ChallengeClientResDoc = {
   code: string;
   duration: number;
   intervalTime: number;
+  name: string;
 };
 
 export type ChallengeFindAllResType = {

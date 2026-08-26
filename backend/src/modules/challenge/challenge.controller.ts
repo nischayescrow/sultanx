@@ -1,4 +1,12 @@
-import { Controller, Get, HttpCode, HttpStatus } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Req,
+  UnauthorizedException,
+} from '@nestjs/common';
+import type { FastifyRequest } from 'fastify';
 import { ChallengeService } from './challenge.service';
 
 @Controller('challenge')
@@ -7,7 +15,11 @@ export class ChallengeController {
 
   @Get('/all')
   @HttpCode(HttpStatus.OK)
-  findAll() {
-    return this.challengeService.findAll();
+  findAll(@Req() req: FastifyRequest) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.challengeService.findAll(req.user);
   }
 }

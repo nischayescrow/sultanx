@@ -2,7 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum DoNotFinishReason {
-  NONE = 0,
+  NONE = 0, // finished match
   DISCONNECTED = 1,
   QUIT = 2,
 }
@@ -69,20 +69,6 @@ export class MatchPlayerData {
   isPrivateRoom: boolean;
 
   @Prop({
-    type: Boolean,
-    required: true,
-    default: false,
-  })
-  isMaster: boolean;
-
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    default: null,
-  })
-  carId: Types.ObjectId;
-
-  @Prop({
     type: Number,
     required: true,
   })
@@ -102,11 +88,6 @@ export class MatchPlayerData {
   })
   photoSnaps: boolean;
 
-  /**
-   * FreeToPlay challenge race results from Unity.
-   * Each entry: challenge_code + challenge_position (1/2/3…).
-   * Achievement “micro challenges won” count = array length.
-   */
   @Prop({
     type: [
       {
@@ -121,13 +102,6 @@ export class MatchPlayerData {
     challenge_code: string;
     challenge_position: number;
   }>;
-
-  @Prop({
-    type: Boolean,
-    required: true,
-    default: false,
-  })
-  finished: boolean;
 
   @Prop({
     type: Number,
@@ -162,23 +136,9 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   highestSingleDriftScore: number;
 
-  /**
-   * Elimination: survived until only 3 players remain.
-   * Derived server-side from finish position (≤ 3); not accepted from Unity.
-   */
   @Prop({ type: Boolean, required: true, default: false })
   reachedFinal3: boolean;
 
-  @Prop({ type: Number, required: true, default: 0 })
-  nitroUsage: number;
-
-  @Prop({ type: Number, required: true, default: 0 })
-  crashes: number;
-
-  /**
-   * True once end-of-match stats have been applied (and rewards credited).
-   * Further saves for this row are ignored (idempotent settle).
-   */
   @Prop({ type: Boolean, required: true, default: false, index: true })
   settled: boolean;
 

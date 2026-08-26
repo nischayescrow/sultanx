@@ -21,7 +21,6 @@ export class EquippedDecalDto {
   location: DecalLocation;
 
   @IsNumber()
-  @Min(0)
   radius: number;
 
   @IsNumber()

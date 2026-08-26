@@ -2,8 +2,11 @@ import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { UserService } from '../user/user.service';
 import { RankXpCalculatorService } from '../rank-config/rank-xp-calculator.service';
-import { RankXpCalcResult, RankedMode } from '../rank-config/types/rank-xp.types';
-import { UpdateMatchPlayerDataDto } from '../match-player-data/dto/create-match-player-data.dto';
+import {
+  RankXpCalcResult,
+  RankedMode,
+} from '../rank-config/types/rank-xp.types';
+import { SavePlayerMatchDataDto } from '../match-player-data/dto/save-player-match-data.dto';
 import { RoomType } from '../match-player-data/schemas/match-players-data.schema';
 import {
   ApplyRankProgressionResult,
@@ -30,7 +33,7 @@ export type RankSettleMatchArgs = {
   matchId: string;
   gameModeIdentity?: string;
   roomType?: RoomType;
-  dto: UpdateMatchPlayerDataDto;
+  dto: SavePlayerMatchDataDto;
   peers: RankSettleLobbyPeer[];
 };
 
@@ -91,11 +94,10 @@ export class RankMatchSettleService {
         userId: args.userId,
         playerRank: rankByUserId.get(args.userId) ?? state.rank,
         position: args.dto.position,
-        finished: args.dto.finished,
         dnfReason: args.dto.dnf_reason,
         driftScore: args.dto.drift_score,
         highestSingleDriftScore: args.dto.highest_single_drift_score,
-        topSpeedKmh: args.dto.top_speed,
+        topSpeedKmh: args.dto.peak_drift_speed,
         duelWinStreakBeforeMatch: state.duelWinStreak,
       },
       overlayedPeers.map((p) => ({
@@ -116,7 +118,7 @@ export class RankMatchSettleService {
     if (identity === RankedMode.DRIFT_DUEL) {
       applyOptions.duelWinStreakAfterMatch = duelStreakAfterMatch(
         toDuelOutcome(args.dto.position),
-        toExitKind(args.dto.finished, args.dto.dnf_reason),
+        toExitKind(args.dto.dnf_reason),
         state.duelWinStreak,
       );
     }
@@ -166,7 +168,8 @@ export class RankMatchSettleService {
     byId.set(args.userId, {
       userId: args.userId,
       rank: PlayerRankNo.SALIK,
-      driftScore: args.dto.drift_score ?? byId.get(args.userId)?.driftScore ?? 0,
+      driftScore:
+        args.dto.drift_score ?? byId.get(args.userId)?.driftScore ?? 0,
       position: args.dto.position ?? byId.get(args.userId)?.position ?? 0,
     });
     return [...byId.values()];

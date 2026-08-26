@@ -14,30 +14,21 @@ import {
   DoNotFinishReason,
   RoomType,
 } from '../schemas/match-players-data.schema';
-import { PartialType } from '@nestjs/mapped-types';
 import { ChallengeResultDto } from './generate-scoreboard.dto';
 
+/** Join-stub / create path DTO (match-history ensureJoinPlayerRow). */
 export class CreateMatchPlayerDataDto {
   @IsNotEmpty()
   @IsMongoId()
   match_id: string;
 
   @IsOptional()
-  @IsNotEmpty()
   @IsEnum(RoomType)
   room_type?: RoomType;
 
   @IsOptional()
   @IsBoolean()
   isPrivateRoom?: boolean;
-
-  @IsNotEmpty()
-  @IsBoolean()
-  is_master: boolean;
-
-  @IsOptional()
-  @IsMongoId()
-  car_id?: string;
 
   @IsNotEmpty()
   @IsNumber()
@@ -51,7 +42,6 @@ export class CreateMatchPlayerDataDto {
   @IsBoolean()
   photoSnaps?: boolean;
 
-  /** FreeToPlay challenge race results (code + finish position). */
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
@@ -59,15 +49,11 @@ export class CreateMatchPlayerDataDto {
   microChlWon?: ChallengeResultDto[];
 
   @IsNotEmpty()
-  @IsBoolean()
-  finished: boolean;
-
-  @IsNotEmpty()
   @IsNumber()
+  @Min(0)
   finish_time_ms: number;
 
   @IsOptional()
-  @IsNotEmpty()
   @IsEnum(DoNotFinishReason)
   dnf_reason?: number;
 
@@ -88,6 +74,7 @@ export class CreateMatchPlayerDataDto {
 
   @IsNotEmpty()
   @IsNumber()
+  @Min(0)
   top_speed: number;
 
   @IsOptional()
@@ -99,18 +86,4 @@ export class CreateMatchPlayerDataDto {
   @IsNumber()
   @Min(0)
   highest_single_drift_score?: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  nitro_usage: number;
-
-  @IsNotEmpty()
-  @IsNumber()
-  @Min(0)
-  crashes: number;
 }
-
-export class UpdateMatchPlayerDataDto extends PartialType(
-  CreateMatchPlayerDataDto,
-) {}

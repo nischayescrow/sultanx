@@ -79,7 +79,7 @@ describe('RankMatchSettleService', () => {
         userId: USER_ID,
         matchId: MATCH_ID,
         gameModeIdentity: 'FreeToPlay',
-        dto: { position: 1 },
+        dto: { match_id: MATCH_ID, position: 1 },
         peers: [],
       }),
     ).resolves.toBeNull();
@@ -90,7 +90,7 @@ describe('RankMatchSettleService', () => {
         matchId: MATCH_ID,
         gameModeIdentity: RankedMode.DRIFT_DUEL,
         roomType: RoomType.TRAINING,
-        dto: { position: 1 },
+        dto: { match_id: MATCH_ID, position: 1 },
         peers: [],
       }),
     ).resolves.toBeNull();
@@ -107,10 +107,11 @@ describe('RankMatchSettleService', () => {
       gameModeIdentity: RankedMode.DRIFT_DUEL,
       roomType: RoomType.ONLINE_ROOM,
       dto: {
+        match_id: MATCH_ID,
         position: 1,
-        finished: true,
+        dnf_reason: DoNotFinishReason.NONE,
         drift_score: 3000,
-        top_speed: 140,
+        peak_drift_speed: 140,
         highest_single_drift_score: 800,
       },
       peers: [
@@ -152,9 +153,9 @@ describe('RankMatchSettleService', () => {
       matchId: MATCH_ID,
       gameModeIdentity: RankedMode.DRIFT_DUEL,
       dto: {
+        match_id: MATCH_ID,
         position: 2,
-        finished: false,
-        dnf_reason: DoNotFinishReason.ABORTED,
+        dnf_reason: DoNotFinishReason.QUIT,
         drift_score: 100,
       },
       peers: [],

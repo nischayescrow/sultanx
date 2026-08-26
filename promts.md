@@ -1199,4 +1199,89 @@ also change the location type number to enum as given below values:
 
 do not remove the decalAssetId from car-config!!
 
-keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
+## keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
+
+Basic scoreboard calculation(all this we still get from client)
+match_id
+position
+finish_time_ms => we will rename into finish_time
+drift_score
+top_speed => we will rename into peak_drift_speed
+longest_drift_time
+
+Basic rank progression Ranked settle currently uses:
+position
+finished =>we will remove it because, we do not need it, we derive it from dnf_reason, if dnf_reason==0 then we consider as finished match other then 0 we consider quit/disconnected
+
+dnf_reason
+drift_score
+highest_single_drift_score
+top_speed
+room_type => in match update api we do not need it because at match history creation time we already create player default player data doc with room_type and isPrivateRoom flag so we already have it.
+
+Level-up trigger Level-up itself is driven by wallet increment via:
+xp => this is temporty field right no we do accept it but in future we will remove it because we already doing the score board calculation so xp and coins we will calculate it and send it back to client.
+coins => same as xp
+drift_score
+
+this final input update dot:
+{
+"match_id": "string",
+"position": "number | optional",
+"stayTop2": "boolean | optional",
+"photoSnaps": "boolean | optional",
+"microChlWon": "[
+{
+"challenge_code":"string",
+"challenge_position":number,
+}
+] | optional",
+"finish_time": "number | optional",
+"dnf_reason": "number | optional", // NONE = 0,DISCONNECTED = 1,QUIT = 2,
+"xp": "number (>= 0) | optional", // temporary
+"coins": "number (>= 0) | optional", // temporary
+"drift_score": "number (>= 0) | optional",
+"peak_drift_speed": "number | optional",
+"longest_drift_time": "number (>= 0) | optional",
+"highest_single_drift_score": "number (>= 0) | optional",
+}
+
+check again can we do this change in current match player data update api dto
+
+---
+
+let make change in match player update api savePlayerData: as given below structure
+{
+"match_id": "string",
+"position": "number | optional",
+"stayTop2": "boolean | optional",
+"photoSnaps": "boolean | optional",
+"microChlWon": "[
+{
+"challenge_code":"string",
+"challenge_position":number,
+}
+] | optional",
+"finish_time": "number | optional",
+"dnf_reason": "number | optional", // NONE = 0,DISCONNECTED = 1,QUIT = 2,
+"xp": "number (>= 0) | optional", // temporary
+"coins": "number (>= 0) | optional", // temporary
+"drift_score": "number (>= 0) | optional",
+"peak_drift_speed": "number | optional",
+"longest_drift_time": "number (>= 0) | optional",
+"highest_single_drift_score": "number (>= 0) | optional",
+}
+
+for this savePlayerData api make seperate dto so only field given in above dto is acceptable other will be ignored, so created seperate dto file in dto folder
+
+in MatchPlayerData schema changes need:
+remove belowe fields from schema:
+isMaster
+carId
+finished
+nitroUsage
+crashes
+
+build plan to modify this changes in match-player-data modules and its all dependencies??
+
+as per out previous discussion above dto is enough for all after match calculation some field we have renamed and some we will derive from existing fields.

@@ -120,6 +120,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     matchPlayerDataRepo.claimSettle.mockResolvedValue({
       _id: PLAYER_ROW_ID,
       settled: true,
+      roomType: 0,
     });
 
     const module: TestingModule = await Test.createTestingModule({
@@ -186,15 +187,13 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     const res = await service.savePlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
       position: 1,
-      finished: true,
-      finish_time_ms: 120,
+      finish_time: 120,
       xp: 10,
       coins: 5,
       drift_score: 100,
-      top_speed: 180,
+      peak_drift_speed: 180,
       longest_drift_time: 5,
-      nitro_usage: 1,
-      crashes: 0,
+      dnf_reason: 0,
     });
 
     expect(userService.getScoreboardLevelSnapshot).toHaveBeenCalledWith(USER_ID);
@@ -221,13 +220,27 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       PLAYER_ROW_ID,
       expect.objectContaining({
         driftScore: 100,
-        xp: 10,
-        coins: 5,
+        xp: SCORED.total_xp,
+        coins: SCORED.coins,
       }),
     );
     expect(achmProgressService.updateAchievement).toHaveBeenCalled();
-    expect(userService.applyMatchWalletInc).toHaveBeenCalled();
-    expect(leaderboardService.updateUserLeaderBoards).toHaveBeenCalled();
+    expect(userService.applyMatchWalletInc).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        totalXp: SCORED.total_xp,
+        totalCoins: SCORED.coins,
+        totalDriftScore: 100,
+      }),
+      expect.any(Object),
+    );
+    expect(leaderboardService.updateUserLeaderBoards).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        totalXp: SCORED.total_xp,
+        totalDriftScore: 100,
+      }),
+    );
     expect(res).toMatchObject({
       message: 'Match settled successfully',
       scoreBoard: {
@@ -250,15 +263,13 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     const res = await service.savePlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
       position: 1,
-      finished: true,
-      finish_time_ms: 120,
+      finish_time: 120,
       xp: 10,
       coins: 5,
       drift_score: 100,
-      top_speed: 180,
+      peak_drift_speed: 180,
       longest_drift_time: 5,
-      nitro_usage: 1,
-      crashes: 0,
+      dnf_reason: 0,
     });
 
     expect(rankMatchSettleService.applyForSettledMatch).toHaveBeenCalledWith(
@@ -266,12 +277,109 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         userId: USER_ID,
         matchId: MATCH_ID,
         gameModeIdentity: 'DriftDual',
+        roomType: 0,
       }),
     );
     expect(res).toMatchObject({
       message: 'Match settled successfully',
-      rankProgress: { rankXpDelta: 40 },
     });
+    expect(res).not.toHaveProperty('rankProgress');
+  });
+
+  it('returns userAchieved when achievements unlock on settle', async () => {
+    const unlocked = [
+      {
+        taskKey: 'winDuels',
+        achm_name: 'First Win',
+        requiredTask: 'Win duels',
+        tier: 1,
+        requireAmount: 1,
+        assetName: 'coins',
+        assetId: 1001,
+        assetType: 'currency',
+      },
+    ];
+    achmProgressService.updateAchievement.mockResolvedValueOnce({
+      userAchieved: unlocked,
+    });
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(achmProgressService.updateAchievement).toHaveBeenCalled();
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      userAchieved: unlocked,
+    });
+  });
+
+  it('returns levelPopUp when scoreboard XP causes level-up', async () => {
+    const levelPopUp = {
+      current_level: 4,
+      assetType: 'currency',
+      assetId: 1001,
+      amt_text: '+50',
+    };
+    userService.applyMatchWalletInc.mockResolvedValueOnce(levelPopUp);
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      xp: 999,
+      coins: 999,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(userService.applyMatchWalletInc).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        totalXp: SCORED.total_xp,
+        totalCoins: SCORED.coins,
+      }),
+      expect.any(Object),
+    );
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      levelPopUp,
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    });
+  });
+
+  it('persists microChlWon and marks early exit from dnf_reason', async () => {
+    await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 2,
+      drift_score: 50,
+      dnf_reason: 2,
+      microChlWon: [{ challenge_code: 'C1', challenge_position: 1 }],
+      finish_time: 30,
+      peak_drift_speed: 90,
+    });
+
+    expect(scoreCalculatorService.calculateMatchScore).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isEarlyExit: true,
+        challengesResults: [{ challenge_code: 'C1', challenge_position: 1 }],
+      }),
+      expect.any(Object),
+    );
+    expect(matchPlayerDataRepo.claimSettle).toHaveBeenCalledWith(
+      PLAYER_ROW_ID,
+      expect.objectContaining({
+        dnfReason: 2,
+        microChlWon: [{ challenge_code: 'C1', challenge_position: 1 }],
+        xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    );
   });
 
   it('returns idempotent response when atomic claim loses race', async () => {

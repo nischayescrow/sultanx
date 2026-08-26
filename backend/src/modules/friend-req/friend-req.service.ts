@@ -48,10 +48,16 @@ export class FriendReqService {
 
   async create(createFriendReqDto: CreateFriendReqDto) {
     try {
-      await this.friendReqRepo.create({
+      const created = await this.friendReqRepo.create({
         senderId: createFriendReqDto.senderId,
         receiverId: createFriendReqDto.receiverId,
       });
+
+      await this.invalidateFriendReqCaches(
+        String(createFriendReqDto.senderId),
+        String(createFriendReqDto.receiverId),
+        String(created.id ?? (created as any)._id),
+      );
 
       return {
         message: 'Friend request created successfully',
@@ -60,6 +66,26 @@ export class FriendReqService {
       console.log(error);
       throw error;
     }
+  }
+
+  /** Clears cached friend-req lists so search ignoreUsers stays in sync. */
+  private async invalidateFriendReqCaches(
+    senderId: string,
+    receiverId: string,
+    requestId?: string,
+  ): Promise<void> {
+    const dels: Promise<unknown>[] = [
+      this.redisService.del(`friendReqData:user:${receiverId}`),
+      this.redisService.del(`friendReqData:user:${senderId}`),
+      this.redisService.del(`friendReqData:user:friends:${receiverId}`),
+      this.redisService.del(`friendReqData:user:friends:${senderId}`),
+    ];
+
+    if (requestId) {
+      dels.push(this.redisService.del(`friendReqData:${requestId}`));
+    }
+
+    await Promise.all(dels);
   }
 
   async findById(
@@ -583,13 +609,20 @@ export class FriendReqService {
       }
 
       const receiverId = String(receiver._id);
+      const senderId = String(sender._id);
       const [senderInventory, friendRequest] = await Promise.all([
-        this.playerInvService.findByUserIdMongoDoc(String(sender._id)),
+        this.playerInvService.findByUserIdMongoDoc(senderId),
         this.friendReqRepo.create({
           senderId: String(client.data.user),
           receiverId,
         }),
       ]);
+
+      await this.invalidateFriendReqCaches(
+        senderId,
+        receiverId,
+        String(friendRequest.id ?? (friendRequest as any)._id),
+      );
 
       // Deliver via the Socket.IO user room, not Redis presence.
       // Redis can lag (expired lease, grace, pipeline miss) while the

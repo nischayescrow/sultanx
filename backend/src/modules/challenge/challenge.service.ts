@@ -1,17 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { ChallengeRepository } from './repositories/challenge.repository';
 import { Challenge, ChallengeStatus } from './schemas/challenge.schema';
-import {
-  ChallengeClientResDoc,
-  ChallengeFindAllResType,
-  ChallengeResDoc,
-} from './types/challenge.type';
+import { ChallengeClientResDoc } from './types/challenge.type';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class ChallengeService {
@@ -25,9 +21,11 @@ export class ChallengeService {
 
   private async toResDoc(
     doc: MongoEntity<Challenge>,
+    language: Language = Language.ENGLISH,
   ): Promise<ChallengeClientResDoc> {
     return {
       code: doc.code,
+      name: this.localService.translate(doc.name, language),
       duration: doc.duration,
       intervalTime: doc.intervalTime,
     };
@@ -62,8 +60,9 @@ export class ChallengeService {
     return challenge;
   }
 
-  async findAll(): Promise<ChallengeClientResDoc[]> {
-    const cacheKey = `challenge:list:active`;
+  async findAll(userId: string): Promise<ChallengeClientResDoc[]> {
+    const userLang = await this.gamesettService.getUserLang(userId);
+    const cacheKey = `challenge:list:active:lang:${userLang}`;
 
     const cached = await this.redisService.get(cacheKey);
     if (cached) {
@@ -72,7 +71,7 @@ export class ChallengeService {
 
     const result = await this.challengeRepo.findAllActive();
     const data = await Promise.all(
-      result.data.map((doc) => this.toResDoc(doc)),
+      result.data.map((doc) => this.toResDoc(doc, userLang)),
     );
 
     await this.redisService.set(cacheKey, data);

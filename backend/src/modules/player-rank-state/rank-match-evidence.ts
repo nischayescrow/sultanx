@@ -24,7 +24,6 @@ export type RankSettleSelfEvidence = {
   userId: string;
   playerRank: PlayerRankNo;
   position?: number;
-  finished?: boolean;
   dnfReason?: number;
   driftScore?: number;
   highestSingleDriftScore?: number;
@@ -60,17 +59,14 @@ export function isRankedSettle(
 }
 
 /**
- * Maps match finish / DNF fields to RankExitKind for the calculator.
- * DISCONNECTED → disconnect penalty; aborted or unfinished → quit; else NONE.
+ * Maps DNF reason to RankExitKind for the calculator.
+ * NONE (0) → finished; DISCONNECTED → disconnect penalty; QUIT → quit.
  */
-export function toExitKind(
-  finished?: boolean,
-  dnfReason?: number,
-): RankExitKind {
+export function toExitKind(dnfReason?: number): RankExitKind {
   if (dnfReason === DoNotFinishReason.DISCONNECTED) {
     return RankExitKind.DISCONNECT;
   }
-  if (dnfReason === DoNotFinishReason.QUIT || finished === false) {
+  if (dnfReason === DoNotFinishReason.QUIT) {
     return RankExitKind.QUIT;
   }
   return RankExitKind.NONE;
@@ -107,7 +103,7 @@ export function buildRankXpCalcInput(
   self: RankSettleSelfEvidence,
   peers: RankSettlePeerEvidence[],
 ): RankXpCalcInput {
-  const exitKind = toExitKind(self.finished, self.dnfReason);
+  const exitKind = toExitKind(self.dnfReason);
   const others = peers.filter((p) => p.userId !== self.userId);
 
   if (identity === RankedMode.ELIMINATION) {

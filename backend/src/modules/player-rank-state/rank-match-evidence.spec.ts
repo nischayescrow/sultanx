@@ -29,13 +29,11 @@ describe('rank-match-evidence', () => {
     );
   });
 
-  it('maps DNF / unfinished to quit and disconnect', () => {
-    expect(toExitKind(true, DoNotFinishReason.NONE)).toBe(RankExitKind.NONE);
-    expect(toExitKind(false, DoNotFinishReason.NONE)).toBe(RankExitKind.QUIT);
-    expect(toExitKind(false, DoNotFinishReason.ABORTED)).toBe(
-      RankExitKind.QUIT,
-    );
-    expect(toExitKind(false, DoNotFinishReason.DISCONNECTED)).toBe(
+  it('maps DNF reason to quit and disconnect', () => {
+    expect(toExitKind(DoNotFinishReason.NONE)).toBe(RankExitKind.NONE);
+    expect(toExitKind(undefined)).toBe(RankExitKind.NONE);
+    expect(toExitKind(DoNotFinishReason.QUIT)).toBe(RankExitKind.QUIT);
+    expect(toExitKind(DoNotFinishReason.DISCONNECTED)).toBe(
       RankExitKind.DISCONNECT,
     );
   });
@@ -47,7 +45,7 @@ describe('rank-match-evidence', () => {
         userId: 'a',
         playerRank: PlayerRankNo.SAQR,
         position: 1,
-        finished: true,
+        dnfReason: DoNotFinishReason.NONE,
         driftScore: 4000,
         highestSingleDriftScore: 900,
         topSpeedKmh: 150,
@@ -89,19 +87,14 @@ describe('rank-match-evidence', () => {
         userId: 'a',
         playerRank: PlayerRankNo.SALIK,
         position: 2,
-        finished: false,
-        dnfReason: DoNotFinishReason.ABORTED,
+        dnfReason: DoNotFinishReason.QUIT,
         duelWinStreakBeforeMatch: 4,
       },
       [],
     );
     expect(input.exitKind).toBe(RankExitKind.QUIT);
     expect(
-      duelStreakAfterMatch(
-        toDuelOutcome(2),
-        RankExitKind.QUIT,
-        4,
-      ),
+      duelStreakAfterMatch(toDuelOutcome(2), RankExitKind.QUIT, 4),
     ).toBe(0);
   });
 
@@ -112,8 +105,7 @@ describe('rank-match-evidence', () => {
         userId: 'me',
         playerRank: PlayerRankNo.AMEER,
         position: 2,
-        finished: false,
-        dnfReason: DoNotFinishReason.ABORTED,
+        dnfReason: DoNotFinishReason.QUIT,
         driftScore: 3000,
         duelWinStreakBeforeMatch: 0,
       },

@@ -189,20 +189,16 @@ export class MatchHistoryService {
         match_id: matchId,
         room_type: createMatchHistoryDto.room_type,
         isPrivateRoom: createMatchHistoryDto.isPrivateRoom,
-        is_master: false,
         position: 0,
         stayTop2: false,
         photoSnaps: false,
         microChlWon: [],
-        finished: false,
         finish_time_ms: 0,
         dnf_reason: 0,
         xp: 0,
         coins: 0,
         drift_score: 0,
         top_speed: 0,
-        nitro_usage: 0,
-        crashes: 0,
       };
 
       await Promise.all([

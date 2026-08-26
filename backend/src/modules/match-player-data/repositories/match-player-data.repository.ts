@@ -11,7 +11,6 @@ import {
   MatchPlayerDataDocument,
   RoomType,
 } from '../schemas/match-players-data.schema';
-import { UpdateMatchPlayerDataDto } from '../dto/create-match-player-data.dto';
 import {
   MatchDataPayloadType,
   UserMatchHistoryDocs,
@@ -364,7 +363,7 @@ export class MatchPlayerDataRepository {
 
   async update(
     id: string,
-    data: Partial<UpdateMatchPlayerDataDto>,
+    data: Partial<MatchDataPayloadType>,
   ): Promise<MatchPlayerDataDocument> {
     const updatedPlayer = await this.matchPlayerDataModel.findByIdAndUpdate(
       id,

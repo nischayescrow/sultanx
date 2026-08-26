@@ -78,14 +78,11 @@ describe('MatchPlayerDataController', () => {
     const dto = {
       match_id: MATCH_ID,
       position: 1,
-      finished: true,
-      finish_time_ms: 12000,
+      finish_time: 12000,
       xp: 10,
       coins: 5,
       drift_score: 100,
-      top_speed: 180,
-      nitro_usage: 1,
-      crashes: 0,
+      peak_drift_speed: 180,
     };
 
     const res = await controller.savePlayerMatchData(dto, req);

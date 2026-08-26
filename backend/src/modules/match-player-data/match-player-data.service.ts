@@ -18,10 +18,8 @@ import {
   UserStateGameModes,
   UserStateSeasons,
 } from './schemas/match-players-data.schema';
-import {
-  CreateMatchPlayerDataDto,
-  UpdateMatchPlayerDataDto,
-} from './dto/create-match-player-data.dto';
+import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
+import { SavePlayerMatchDataDto } from './dto/save-player-match-data.dto';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
@@ -273,13 +271,10 @@ export class MatchPlayerDataService {
         matchId: createMatchPlayerDataDto.match_id,
         roomType: createMatchPlayerDataDto.room_type,
         isPrivateRoom: createMatchPlayerDataDto.isPrivateRoom,
-        isMaster: createMatchPlayerDataDto.is_master,
-        carId: createMatchPlayerDataDto.car_id,
         position: createMatchPlayerDataDto.position,
         stayTop2: createMatchPlayerDataDto.stayTop2,
         photoSnaps: createMatchPlayerDataDto.photoSnaps,
         microChlWon: createMatchPlayerDataDto.microChlWon ?? [],
-        finished: createMatchPlayerDataDto.finished,
         finishTimeSec: createMatchPlayerDataDto.finish_time_ms,
         dnfReason: createMatchPlayerDataDto.dnf_reason,
         xp: createMatchPlayerDataDto.xp,
@@ -292,8 +287,6 @@ export class MatchPlayerDataService {
         reachedFinal3: reachedFinal3FromPosition(
           createMatchPlayerDataDto.position,
         ),
-        nitroUsage: createMatchPlayerDataDto.nitro_usage,
-        crashes: createMatchPlayerDataDto.crashes,
         settled: false,
         settledAt: null,
       };
@@ -415,22 +408,20 @@ export class MatchPlayerDataService {
 
   /**
    * Unified settlement:
-   * Phase A — atomic claimSettle on the resolved unsettled row
-   * Phase B — parallel progression (achievements, wallet/level, leaderboard)
+   * Phase A — scoreboard calc + atomic claimSettle on the resolved unsettled row
+   * Phase B — parallel progression (achievements, wallet/level, leaderboard, rank)
    * Phase C — background recent-players
+   *
+   * Client `xp` / `coins` are accepted for comparison logs only.
+   * Wallet, persisted match row, and leaderboard use scoreboard totals.
    */
-  async savePlayerMatchData(
-    userId: string,
-    updateMatchHistoryDto: UpdateMatchPlayerDataDto,
-  ) {
+  async savePlayerMatchData(userId: string, dto: SavePlayerMatchDataDto) {
     try {
-      if (!updateMatchHistoryDto.match_id) {
+      if (!dto.match_id) {
         throw new BadRequestException('Match id required!');
       }
 
-      const findMatch = await this.matchHistoryService.findById(
-        updateMatchHistoryDto.match_id,
-      );
+      const findMatch = await this.matchHistoryService.findById(dto.match_id);
 
       const matchId = String(findMatch._id);
       const gameModeId = String(findMatch.gameMode);
@@ -452,40 +443,35 @@ export class MatchPlayerDataService {
         ]);
 
       const scoreCalcInput = this.buildSettleScoreCalcInput(
-        updateMatchHistoryDto,
+        dto,
         settleScoreContext,
       );
-      const scoreBoardPromise = this.computeScoreBoardBreakdown(
+      const scored = await this.computeScoreBoardBreakdown(
         config,
         scoreCalcInput,
       );
 
+      console.log('[savePlayerMatchData] xp/coins comparison', {
+        client: { xp: dto.xp ?? 0, coins: dto.coins ?? 0 },
+        scoreboard: { xp: scored.total_xp, coins: scored.coins },
+      });
+
       const payload = removeUndefined<Partial<MatchDataPayloadType>>({
         userId,
-        matchId: updateMatchHistoryDto.match_id,
-        roomType: updateMatchHistoryDto.room_type,
-        isPrivateRoom: updateMatchHistoryDto.isPrivateRoom,
-        isMaster: updateMatchHistoryDto.is_master,
-        carId: updateMatchHistoryDto.car_id,
-        position: updateMatchHistoryDto.position,
-        stayTop2: updateMatchHistoryDto.stayTop2,
-        photoSnaps: updateMatchHistoryDto.photoSnaps,
-        microChlWon: updateMatchHistoryDto.microChlWon ?? [],
-        finished: updateMatchHistoryDto.finished,
-        finishTimeSec: updateMatchHistoryDto.finish_time_ms,
-        dnfReason: updateMatchHistoryDto.dnf_reason,
-        xp: updateMatchHistoryDto.xp,
-        coins: updateMatchHistoryDto.coins,
-        driftScore: updateMatchHistoryDto.drift_score,
-        topSpeed: updateMatchHistoryDto.top_speed,
-        longestDriftTime: updateMatchHistoryDto.longest_drift_time,
-        highestSingleDriftScore:
-          updateMatchHistoryDto.highest_single_drift_score,
-        reachedFinal3: reachedFinal3FromPosition(
-          updateMatchHistoryDto.position,
-        ),
-        nitroUsage: updateMatchHistoryDto.nitro_usage,
-        crashes: updateMatchHistoryDto.crashes,
+        matchId: dto.match_id,
+        position: dto.position,
+        stayTop2: dto.stayTop2,
+        photoSnaps: dto.photoSnaps,
+        microChlWon: dto.microChlWon ?? [],
+        finishTimeSec: dto.finish_time,
+        dnfReason: dto.dnf_reason,
+        xp: scored.total_xp,
+        coins: scored.coins,
+        driftScore: dto.drift_score,
+        topSpeed: dto.peak_drift_speed,
+        longestDriftTime: dto.longest_drift_time,
+        highestSingleDriftScore: dto.highest_single_drift_score,
+        reachedFinal3: reachedFinal3FromPosition(dto.position),
       });
 
       // ── Phase A: atomic settle claim (must succeed first) ──────────────
@@ -503,8 +489,8 @@ export class MatchPlayerDataService {
       }
 
       const hasRewards =
-        (payload.xp != null && payload.xp > 0) ||
-        (payload.coins != null && payload.coins > 0) ||
+        scored.total_xp > 0 ||
+        scored.coins > 0 ||
         (payload.driftScore != null && payload.driftScore > 0);
 
       const lobbyPeers = this.matchPlayerDataRepo.findByMatchId(matchId, {
@@ -514,30 +500,32 @@ export class MatchPlayerDataService {
       });
 
       // ── Phase B: progression fan-out (parallel) ────────────────────────
-      const [userAchievement, levelPopUp, scored, rankProgress] =
-        await Promise.all([
-          this.achmProgressService.updateAchievement(savedMatchData, {
-            gameModeId,
+      const [userAchievement, levelPopUp, rankProgress] = await Promise.all([
+        this.achmProgressService.updateAchievement(savedMatchData, {
+          gameModeId,
+        }),
+        hasRewards
+          ? this.applyMatchUserRewards(userId, {
+              xp: scored.total_xp,
+              coins: scored.coins,
+              driftScore: payload.driftScore,
+            })
+          : Promise.resolve(undefined),
+        lobbyPeers.then((rows) =>
+          this.rankMatchSettleService.applyForSettledMatch({
+            userId,
+            matchId,
+            gameModeIdentity,
+            roomType: savedMatchData.roomType,
+            dto,
+            peers: rows.map((row) => ({
+              userId: String(row.userId),
+              driftScore: row.driftScore,
+              position: row.position,
+            })),
           }),
-          hasRewards
-            ? this.applyMatchUserRewards(userId, payload)
-            : Promise.resolve(undefined),
-          scoreBoardPromise,
-          lobbyPeers.then((rows) =>
-            this.rankMatchSettleService.applyForSettledMatch({
-              userId,
-              matchId,
-              gameModeIdentity,
-              roomType: updateMatchHistoryDto.room_type,
-              dto: updateMatchHistoryDto,
-              peers: rows.map((row) => ({
-                userId: String(row.userId),
-                driftScore: row.driftScore,
-                position: row.position,
-              })),
-            }),
-          ),
-        ]);
+        ),
+      ]);
 
       if (!hasRewards) {
         void this.userService
@@ -545,12 +533,12 @@ export class MatchPlayerDataService {
           .catch((err) => console.error('setLiveStatus failed', err));
       }
 
-      if (hasRewards && (payload.driftScore || payload.xp)) {
+      if (hasRewards && (payload.driftScore || scored.total_xp)) {
         void this.leaderboardService
           .updateUserLeaderBoards(userId, {
             gameMode: gameModeId,
-            totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
-            totalXp: updateMatchHistoryDto.xp ?? 0,
+            totalDriftScore: dto.drift_score ?? 0,
+            totalXp: scored.total_xp,
           })
           .catch((err) => console.error('updateUserLeaderBoards failed', err));
       }
@@ -562,7 +550,6 @@ export class MatchPlayerDataService {
 
       console.log('userAchievement', userAchievement.userAchieved);
       console.log('levelPopUp', levelPopUp);
-      console.log('scored', scored);
       console.log('rankProgress', rankProgress);
 
       return {
@@ -573,7 +560,7 @@ export class MatchPlayerDataService {
             : undefined,
         levelPopUp: levelPopUp ?? undefined,
         scoreBoard: this.attachPreMatchLevelFields(scored, preMatchLevel),
-        rankProgress: rankProgress ?? undefined,
+        // rankProgress: rankProgress ?? undefined,
       };
     } catch (error) {
       console.log(error);
@@ -603,7 +590,7 @@ export class MatchPlayerDataService {
   }
 
   private buildSettleScoreCalcInput(
-    dto: UpdateMatchPlayerDataDto,
+    dto: SavePlayerMatchDataDto,
     ctx: { winStreak: number; isFirstMatchOfDay: boolean },
   ): ScoreCalcInput {
     const outcome: MatchOutcome | undefined =
@@ -613,16 +600,18 @@ export class MatchPlayerDataService {
           : MatchOutcome.LOSS
         : undefined;
 
+    const dnfReason = dto.dnf_reason ?? 0;
+
     return {
       driftScore: dto.drift_score ?? 0,
       longestDriftSec: dto.longest_drift_time ?? 0,
-      peakSpeed: dto.top_speed ?? 0,
-      playTimeSec: dto.finish_time_ms ?? 0,
+      peakSpeed: dto.peak_drift_speed ?? 0,
+      playTimeSec: dto.finish_time ?? 0,
       outcome,
       // Repo returns prior settled streak only (current match is excluded).
       winStreak: outcome === MatchOutcome.WIN ? ctx.winStreak + 1 : 0,
       isFirstMatchOfDay: ctx.isFirstMatchOfDay,
-      isEarlyExit: dto.finished === false ? true : undefined,
+      isEarlyExit: dnfReason !== 0 ? true : undefined,
       challengesResults:
         dto.microChlWon && dto.microChlWon.length > 0
           ? dto.microChlWon

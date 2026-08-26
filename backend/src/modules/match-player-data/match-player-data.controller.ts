@@ -9,7 +9,7 @@ import {
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
-import { UpdateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
+import { SavePlayerMatchDataDto } from './dto/save-player-match-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { FastifyRequest } from 'fastify';
 import {
@@ -42,7 +42,7 @@ export class MatchPlayerDataController {
   @Patch('update')
   @HttpCode(HttpStatus.OK)
   savePlayerMatchData(
-    @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
+    @Body() savePlayerMatchDataDto: SavePlayerMatchDataDto,
     @Req() req: FastifyRequest,
   ) {
     if (!req.user) {
@@ -51,7 +51,7 @@ export class MatchPlayerDataController {
 
     return this.matchPlayerDataService.savePlayerMatchData(
       req.user,
-      updateMatchPlayerDataDto,
+      savePlayerMatchDataDto,
     );
   }
 

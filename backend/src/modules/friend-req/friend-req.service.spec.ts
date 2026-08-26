@@ -141,6 +141,13 @@ describe('FriendReqService.sentFriendReq', () => {
       senderId: SENDER_ID,
       receiverId: RECEIVER_ID,
     });
+    expect(mockRedisService.del).toHaveBeenCalledWith(
+      `friendReqData:user:${SENDER_ID}`,
+    );
+    expect(mockRedisService.del).toHaveBeenCalledWith(
+      `friendReqData:user:${RECEIVER_ID}`,
+    );
+    expect(mockRedisService.del).toHaveBeenCalledWith('friendReqData:req-1');
     expect(serverTo).toHaveBeenCalledWith(`user:${RECEIVER_ID}`);
     expect(roomEmit).toHaveBeenCalledWith(
       'friend:request:received',
