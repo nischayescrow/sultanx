@@ -89,7 +89,7 @@ export type ScoreCalcResult = {
   peak_speed_xp: number;
   play_time_sec: number;
   play_time_xp: number;
-  match_result?: MatchOutcome;
+  match_result: MatchOutcome | string;
   match_result_xp: number;
   win_streak: number;
   win_streak_xp: number;
@@ -304,11 +304,11 @@ export class ScoreCalculatorService {
       peak_speed_xp,
       play_time_sec: config.enablePlayTime && !isEarlyExit ? playTimeSec : 0,
       play_time_xp,
-      match_result: raw.outcome ?? undefined,
+      match_result: config.enableMatchResult ? raw.outcome : '',
       match_result_xp,
-      win_streak: winStreak,
+      win_streak: config.enableWinStreak ? winStreak : 0,
       win_streak_xp,
-      first_match_of_day: Boolean(raw.isFirstMatchOfDay) && !isEarlyExit,
+      first_match_of_day: raw.isFirstMatchOfDay && !isEarlyExit,
       first_match_of_day_xp,
       total_challenges,
       challenges_xp,

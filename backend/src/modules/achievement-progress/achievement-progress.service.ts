@@ -765,7 +765,8 @@ export class AchievementProgressService {
         if (snaps) updates.push(snaps);
       }
       const microChlCount = Array.isArray(matchData.microChlWon)
-        ? matchData.microChlWon.length
+        ? matchData.microChlWon.filter((chl) => chl.challenge_position === 1)
+            .length
         : Number(matchData.microChlWon) || 0;
       if (microChlCount > 0) {
         const micro = await this.updateWinMicroChallenges(microChlCount);

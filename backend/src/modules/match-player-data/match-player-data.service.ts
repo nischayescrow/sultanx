@@ -593,12 +593,12 @@ export class MatchPlayerDataService {
     dto: SavePlayerMatchDataDto,
     ctx: { winStreak: number; isFirstMatchOfDay: boolean },
   ): ScoreCalcInput {
-    const outcome: MatchOutcome | undefined =
+    const outcome: MatchOutcome =
       dto.position !== undefined
         ? dto.position === 1
           ? MatchOutcome.WIN
           : MatchOutcome.LOSS
-        : undefined;
+        : MatchOutcome.LOSS;
 
     const dnfReason = dto.dnf_reason ?? 0;
 
@@ -630,9 +630,10 @@ export class MatchPlayerDataService {
     scored: ScoreCalcResult,
     preMatchLevel: ScoreboardLevelSnapshot,
   ): ScoreBoardFlat {
+    const { currentBase_XP: _currentBaseXp, ...levelForClient } = preMatchLevel;
     return {
       ...scored,
-      ...preMatchLevel,
+      ...levelForClient,
     };
   }
 

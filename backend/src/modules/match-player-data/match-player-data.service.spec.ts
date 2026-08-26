@@ -245,9 +245,13 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       message: 'Match settled successfully',
       scoreBoard: {
         ...SCORED,
-        ...PRE_MATCH_LEVEL,
+        level: PRE_MATCH_LEVEL.level,
+        current_xp: PRE_MATCH_LEVEL.current_xp,
+        level_target: PRE_MATCH_LEVEL.level_target,
+        xpFillImage_Percentage: PRE_MATCH_LEVEL.xpFillImage_Percentage,
       },
     });
+    expect(res.scoreBoard).not.toHaveProperty('currentBase_XP');
   });
 
   it('applies RankXP on Drift Dual settle and returns rankProgress', async () => {

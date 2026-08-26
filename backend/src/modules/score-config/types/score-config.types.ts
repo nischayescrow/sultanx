@@ -48,7 +48,7 @@ export type ScoreCalcInput = {
   longestDriftSec: number;
   peakSpeed: number;
   playTimeSec: number;
-  outcome?: MatchOutcome;
+  outcome: MatchOutcome;
   winStreak: number;
   isFirstMatchOfDay: boolean;
   isEarlyExit?: boolean;
@@ -73,7 +73,7 @@ export type ScoreBoardFlat = {
   peak_speed_xp: number;
   play_time_sec: number;
   play_time_xp: number;
-  match_result?: MatchOutcome;
+  match_result: MatchOutcome | string;
   match_result_xp: number;
   win_streak: number;
   win_streak_xp: number;
@@ -84,6 +84,5 @@ export type ScoreBoardFlat = {
   level: number;
   current_xp: number;
   level_target: number;
-  currentBase_XP: number;
   xpFillImage_Percentage: number;
 };
