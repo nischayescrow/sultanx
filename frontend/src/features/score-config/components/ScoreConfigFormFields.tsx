@@ -62,7 +62,12 @@ const isFreeToPlayMode = (mode?: GameModeOption) => {
   if (!mode) return false;
   const identity = (mode.identity ?? "").replace(/\s+/g, "").toLowerCase();
   const name = (mode.name ?? "").replace(/\s+/g, "").toLowerCase();
-  return identity === "FreeToPlay" || name === "OPEN WORLD";
+  // Match by identity (source of truth). Name "OPEN WORLD" also maps to FreeToPlay.
+  return (
+    identity === "freetoplay" ||
+    name === "freetoplay" ||
+    name === "openworld"
+  );
 };
 
 const NumberField = ({
