@@ -10,6 +10,7 @@ import {
 } from './score-calculator.service';
 import { MatchOutcome } from './types/score-config.types';
 import { ChallengeService } from '../challenge/challenge.service';
+import { DEFAULT_SCOREBOARD_LABELS } from './defaults/default-scoreboard-labels';
 
 /** Fixture constants for unit tests only (admin owns live DB config). */
 const baseTestConfig: ScoreConfigConstants = {
@@ -49,6 +50,8 @@ const baseTestConfig: ScoreConfigConstants = {
     maxLongestDriftSec: 600,
     maxPlayTimeSec: 900,
   },
+  labels: { ...DEFAULT_SCOREBOARD_LABELS },
+  challenges: [],
 };
 
 describe('score-calculator', () => {
@@ -136,7 +139,9 @@ describe('score-calculator', () => {
     expect(result.drift_score_xp).toBe(10);
     expect(result.longest_drift_xp).toBe(30);
     expect(result.peak_speed_xp).toBe(16);
-    expect(result.play_time_sec).toBe(0);
-    expect(result.first_match_of_day).toBe(false);
+    expect(result.play_time_sec).toBe(240);
+    expect(result.play_time_xp).toBe(14);
+    expect(result.first_match_of_day).toBe(true);
+    expect(result.first_match_of_day_xp).toBe(15);
   });
 });

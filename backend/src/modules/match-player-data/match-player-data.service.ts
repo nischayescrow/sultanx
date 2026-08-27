@@ -44,6 +44,7 @@ import { ScoreConfigService } from '../score-config/score-config.service';
 import {
   MatchOutcome,
   ScoreBoardFlat,
+  ScoreBoardLabels,
   ScoreboardLevelSnapshot,
   ScoreCalcInput,
   ScoreConfigConstants,
@@ -54,6 +55,10 @@ import {
 } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { reachedFinal3FromPosition } from '../player-rank-state/rank-match-evidence';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { ScoreBoardLabelCopy } from '../score-config/schemas/score-config.schema';
+import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -434,13 +439,19 @@ export class MatchPlayerDataService {
         };
       }
 
-      const [preMatchLevel, config, settleScoreContext, gameModeIdentity] =
-        await Promise.all([
-          this.userService.getScoreboardLevelSnapshot(userId),
-          this.scoreConfigService.getActive(gameModeId),
-          this.resolveSettleScoreContext(userId, gameModeId, matchId),
-          this.gameModeService.getIdentityById(gameModeId),
-        ]);
+      const [
+        preMatchLevel,
+        config,
+        settleScoreContext,
+        gameModeIdentity,
+        userLang,
+      ] = await Promise.all([
+        this.userService.getScoreboardLevelSnapshot(userId),
+        this.scoreConfigService.getActive(gameModeId),
+        this.resolveSettleScoreContext(userId, gameModeId, matchId),
+        this.gameModeService.getIdentityById(gameModeId),
+        this.gameSettService.getUserLang(userId),
+      ]);
 
       const scoreCalcInput = this.buildSettleScoreCalcInput(
         dto,
@@ -559,7 +570,12 @@ export class MatchPlayerDataService {
             ? userAchievement.userAchieved
             : undefined,
         levelPopUp: levelPopUp ?? undefined,
-        scoreBoard: this.attachPreMatchLevelFields(scored, preMatchLevel),
+        scoreBoard: this.attachPreMatchLevelFields(
+          scored,
+          preMatchLevel,
+          config.labels ?? DEFAULT_SCOREBOARD_LABELS,
+          userLang,
+        ),
         // rankProgress: rankProgress ?? undefined,
       };
     } catch (error) {
@@ -629,11 +645,91 @@ export class MatchPlayerDataService {
   private attachPreMatchLevelFields(
     scored: ScoreCalcResult,
     preMatchLevel: ScoreboardLevelSnapshot,
+    labelCopy: ScoreBoardLabelCopy,
+    userLang: Language,
   ): ScoreBoardFlat {
     const { currentBase_XP: _currentBaseXp, ...levelForClient } = preMatchLevel;
     return {
       ...scored,
       ...levelForClient,
+      match_result: this.localizeMatchResult(scored.match_result, userLang),
+      labels: this.buildScoreBoardLabels(labelCopy, userLang),
+    };
+  }
+
+  /**
+   * MatchOutcome is fixed (WIN/LOSS/DRAW); display text comes from i18n common.json.
+   */
+  private localizeMatchResult(
+    outcome: ScoreCalcResult['match_result'],
+    lang: Language,
+  ): string {
+    if (!outcome) return '';
+
+    switch (outcome) {
+      case MatchOutcome.WIN:
+      case 'WIN':
+        return this.localService.translateByI18('common.MATCH_WIN', lang);
+      case MatchOutcome.LOSS:
+      case 'LOSS':
+        return this.localService.translateByI18('common.MATCH_LOSS', lang);
+      case MatchOutcome.DRAW:
+      case 'DRAW':
+        return this.localService.translateByI18('common.MATCH_DRAW', lang);
+      default:
+        return String(outcome);
+    }
+  }
+
+  private buildScoreBoardLabels(
+    labels: ScoreBoardLabelCopy,
+    lang: Language,
+  ): ScoreBoardLabels {
+    const t = (field: LocalizedText | undefined, fallback: LocalizedText) =>
+      this.localService.translate(field ?? fallback, lang);
+
+    // Title only — strip legacy "{level}" placeholder if still present in DB.
+    const levelLabel = t(labels.level, DEFAULT_SCOREBOARD_LABELS.level)
+      .replaceAll('{level}', '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return {
+      drift_score: t(labels.drift_score, DEFAULT_SCOREBOARD_LABELS.drift_score),
+      longest_drift_sec: t(
+        labels.longest_drift_sec,
+        DEFAULT_SCOREBOARD_LABELS.longest_drift_sec,
+      ),
+      peak_speed: t(labels.peak_speed, DEFAULT_SCOREBOARD_LABELS.peak_speed),
+      play_time_sec: t(
+        labels.play_time_sec,
+        DEFAULT_SCOREBOARD_LABELS.play_time_sec,
+      ),
+      match_result: t(
+        labels.match_result,
+        DEFAULT_SCOREBOARD_LABELS.match_result,
+      ),
+      win_streak: t(labels.win_streak, DEFAULT_SCOREBOARD_LABELS.win_streak),
+      first_match_of_day: t(
+        labels.first_match_of_day,
+        DEFAULT_SCOREBOARD_LABELS.first_match_of_day,
+      ),
+      challenge_rewards: t(
+        labels.challenge_rewards,
+        DEFAULT_SCOREBOARD_LABELS.challenge_rewards,
+      ),
+      total_xp: t(labels.total_xp, DEFAULT_SCOREBOARD_LABELS.total_xp),
+      coins: t(labels.coins, DEFAULT_SCOREBOARD_LABELS.coins),
+      level_progress: t(
+        labels.level_progress,
+        DEFAULT_SCOREBOARD_LABELS.level_progress,
+      ),
+      level: levelLabel,
+      reward_title: t(
+        labels.reward_title ??
+          (labels as ScoreBoardLabelCopy & { rewards?: LocalizedText }).rewards,
+        DEFAULT_SCOREBOARD_LABELS.reward_title,
+      ),
     };
   }
 

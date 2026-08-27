@@ -56,14 +56,6 @@ export class Challenge {
   @Prop({ type: Number, required: true, min: 0, default: 0 })
   thirdXp: number;
 
-  /** Challenge race duration in seconds. */
-  @Prop({ type: Number, required: true, min: 1 })
-  duration: number;
-
-  /** Interval between challenge popups in seconds. */
-  @Prop({ type: Number, required: true, min: 1 })
-  intervalTime: number;
-
   /** Extensible bag for future Unity/admin fields without schema churn. */
   @Prop({ type: SchemaTypes.Mixed, required: true, default: {} })
   metaData: Record<string, any>;

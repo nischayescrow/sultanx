@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { MatchPlayerDataService } from './match-player-data.service';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
@@ -19,6 +16,8 @@ import { ScoreConfigService } from '../score-config/score-config.service';
 import { ScoreCalculatorService } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { MatchOutcome } from '../score-config/types/score-config.types';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const MATCH_ID = '507f1f77bcf86cd799439012';
@@ -31,6 +30,22 @@ const PRE_MATCH_LEVEL = {
   level_target: 600,
   currentBase_XP: 300,
   xpFillImage_Percentage: 0.5,
+};
+
+const EXPECTED_LABELS = {
+  drift_score: 'Drift Point',
+  longest_drift_sec: 'Longest Drift',
+  peak_speed: 'Peak Drift Speed',
+  play_time_sec: 'Play Time',
+  match_result: 'Match Result',
+  win_streak: 'Win Streak',
+  first_match_of_day: 'First Match Of The Day',
+  challenge_rewards: 'Challenge Rewards',
+  total_xp: 'TOTAL XP',
+  coins: 'YOU EARNED',
+  level_progress: 'LEVEL PROGRESS',
+  level: 'Level',
+  reward_title: 'REWARDS',
 };
 
 const SCORED = {
@@ -96,7 +111,35 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   };
 
   const scoreConfigService = {
-    getActive: jest.fn().mockResolvedValue({ gameMode: GAME_MODE_ID }),
+    getActive: jest.fn().mockResolvedValue({
+      gameMode: GAME_MODE_ID,
+      labels: { ...DEFAULT_SCOREBOARD_LABELS },
+    }),
+  };
+
+  const gameSettService = {
+    getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+  };
+
+  const localService = {
+    translate: jest.fn(
+      (field: { en?: string; ar?: string }, lang: Language) => {
+        if (!field) return '';
+        return (
+          (lang === Language.ARABIC ? field.ar : field.en) ?? field.en ?? ''
+        );
+      },
+    ),
+    translateByI18: jest.fn((key: string, lang: Language) => {
+      const map: Record<string, { en: string; ar: string }> = {
+        'common.MATCH_WIN': { en: 'WIN', ar: 'فوز' },
+        'common.MATCH_LOSS': { en: 'LOSS', ar: 'خسارة' },
+        'common.MATCH_DRAW': { en: 'DRAW', ar: 'تعادل' },
+      };
+      const entry = map[key];
+      if (!entry) return key;
+      return lang === Language.ARABIC ? entry.ar : entry.en;
+    }),
   };
 
   const scoreCalculatorService = {
@@ -134,8 +177,8 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         { provide: LeaderboardService, useValue: leaderboardService },
         { provide: AchievementProgressService, useValue: achmProgressService },
         { provide: PlayerRankService, useValue: {} },
-        { provide: GameSettingService, useValue: {} },
-        { provide: LocalizationService, useValue: {} },
+        { provide: GameSettingService, useValue: gameSettService },
+        { provide: LocalizationService, useValue: localService },
         { provide: RedisService, useValue: redisService },
         { provide: ScoreConfigService, useValue: scoreConfigService },
         { provide: ScoreCalculatorService, useValue: scoreCalculatorService },
@@ -147,9 +190,9 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   });
 
   it('rejects settle when match_id is missing', async () => {
-    await expect(service.savePlayerMatchData(USER_ID, {})).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.savePlayerMatchData(USER_ID, {}),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects settle when join stub is missing', async () => {
@@ -196,7 +239,9 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       dnf_reason: 0,
     });
 
-    expect(userService.getScoreboardLevelSnapshot).toHaveBeenCalledWith(USER_ID);
+    expect(userService.getScoreboardLevelSnapshot).toHaveBeenCalledWith(
+      USER_ID,
+    );
     expect(matchPlayerDataRepo.getWinStreakForGameMode).toHaveBeenCalledWith(
       USER_ID,
       GAME_MODE_ID,
@@ -249,9 +294,48 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         current_xp: PRE_MATCH_LEVEL.current_xp,
         level_target: PRE_MATCH_LEVEL.level_target,
         xpFillImage_Percentage: PRE_MATCH_LEVEL.xpFillImage_Percentage,
+        labels: EXPECTED_LABELS,
       },
     });
     expect(res.scoreBoard).not.toHaveProperty('currentBase_XP');
+    expect(gameSettService.getUserLang).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('resolves Arabic scoreBoard.labels from ScoreConfig LocalizedText', async () => {
+    gameSettService.getUserLang.mockResolvedValueOnce(Language.ARABIC);
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(res.scoreBoard.labels.drift_score).toBe('نقطة الدريفت');
+    expect(res.scoreBoard.labels.coins).toBe('لقد حصلت على');
+    expect(res.scoreBoard.labels.level).toBe('المستوى');
+    expect(res.scoreBoard.match_result).toBe('فوز');
+  });
+
+  it('localizes scoreBoard.match_result LOSS via i18n for Arabic', async () => {
+    gameSettService.getUserLang.mockResolvedValueOnce(Language.ARABIC);
+    scoreCalculatorService.calculateMatchScore.mockResolvedValueOnce({
+      ...SCORED,
+      match_result: MatchOutcome.LOSS,
+    });
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 2,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(res.scoreBoard.match_result).toBe('خسارة');
+    expect(localService.translateByI18).toHaveBeenCalledWith(
+      'common.MATCH_LOSS',
+      Language.ARABIC,
+    );
   });
 
   it('applies RankXP on Drift Dual settle and returns rankProgress', async () => {

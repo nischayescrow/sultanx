@@ -1,5 +1,6 @@
 import { ChallengeResultDto } from '@/modules/match-player-data/dto/generate-scoreboard.dto';
 import {
+  ScoreBoardLabelCopy,
   ScoreConfigStatus,
   WinStreakTier,
   ScoreInputCaps,
@@ -33,8 +34,30 @@ export type ScoreConfigConstants = {
   enableWinStreak: boolean;
   enableFirstMatchOfDay: boolean;
   enableChallengeExp: boolean;
+  /** FreeToPlay-only global challenge timings (optional on other modes). */
+  duration?: number;
+  intervalTime?: number;
+  popUpCountDown?: number;
   inputCaps: ScoreInputCaps;
+  labels: ScoreBoardLabelCopy;
   challenges: MongoEntity<Challenge>[];
+};
+
+/** Resolved (single-lang) scoreboard UI titles for the client. */
+export type ScoreBoardLabels = {
+  drift_score: string;
+  longest_drift_sec: string;
+  peak_speed: string;
+  play_time_sec: string;
+  match_result: string;
+  win_streak: string;
+  first_match_of_day: string;
+  challenge_rewards: string;
+  total_xp: string;
+  coins: string;
+  level_progress: string;
+  level: string;
+  reward_title: string;
 };
 
 export enum MatchOutcome {
@@ -73,16 +96,19 @@ export type ScoreBoardFlat = {
   peak_speed_xp: number;
   play_time_sec: number;
   play_time_xp: number;
-  match_result: MatchOutcome | string;
+  match_result?: MatchOutcome | string;
   match_result_xp: number;
   win_streak: number;
   win_streak_xp: number;
   first_match_of_day: boolean;
   first_match_of_day_xp: number;
+  total_challenges?: number;
+  challenges_xp?: number;
   total_xp: number;
   coins: number;
   level: number;
   current_xp: number;
   level_target: number;
   xpFillImage_Percentage: number;
+  labels: ScoreBoardLabels;
 };

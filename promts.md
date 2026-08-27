@@ -1284,4 +1284,29 @@ crashes
 
 build plan to modify this changes in match-player-data modules and its all dependencies??
 
-as per out previous discussion above dto is enough for all after match calculation some field we have renamed and some we will derive from existing fields.
+## as per out previous discussion above dto is enough for all after match calculation some field we have renamed and some we will derive from existing fields.
+
+i have shared the score board screen here in image and as per current match-player-data update api response, in scoreBoard field
+i want to add all text fields given in image i also want to send to client with localization to as per user lang.
+
+all text i want to add i have marked by red square in image only, no other text needed.
+
+## suggest best way to add it in match-player-data update api response.
+
+i want to store the lables as given below structure:
+labels: {
+drift_score: "Drift Point",
+longest_drift_sec: "Longest Drift",
+peak_speed: "Peak Drift Speed",
+play_time_sec: "Play Time",
+match_result: "Match Result",
+win_streak: "Win Streak",
+first_match_of_day: "First Match Of The Day",
+challenge_rewards: "Challenge Rewards",
+total_xp: "TOTAL XP",
+coins: "YOU EARNED", // field name renamed as per existing coin field
+level_progress: "LEVEL PROGRESS",
+level: "Level 01"
+}
+
+add above lable field in score config schema and each field must be localizationText type and make appropriate change in match-player-dta update savePlayerData api and scoreConfig module and other all dependencies.

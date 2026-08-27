@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ScoreConfig, ScoreConfigSchema } from './schemas/score-config.schema';
 import { ScoreConfigService } from './score-config.service';
@@ -14,7 +14,7 @@ import { ChallengeModule } from '../challenge/challenge.module';
       { name: ScoreConfig.name, schema: ScoreConfigSchema },
     ]),
     RedisModule,
-    ChallengeModule,
+    forwardRef(() => ChallengeModule),
   ],
   controllers: [ScoreConfigController],
   providers: [

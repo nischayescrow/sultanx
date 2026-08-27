@@ -1,4 +1,10 @@
-import { Injectable, NotFoundException, OnModuleInit } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { ScoreConfigRepository } from './repository/score-config.repository';
 import { RedisService } from '../redis/redis.service';
 import { ScoreConfig } from './schemas/score-config.schema';
@@ -6,12 +12,14 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { ScoreConfigConstants } from './types/score-config.types';
 import { ChallengeService } from '../challenge/challenge.service';
 import { Challenge } from '../challenge/schemas/challenge.schema';
+import { DEFAULT_SCOREBOARD_LABELS } from './defaults/default-scoreboard-labels';
 
 @Injectable()
 export class ScoreConfigService implements OnModuleInit {
   constructor(
     private readonly scoreConfigRepo: ScoreConfigRepository,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => ChallengeService))
     private readonly challengeService: ChallengeService,
   ) {}
 
@@ -55,7 +63,11 @@ export class ScoreConfigService implements OnModuleInit {
       enableWinStreak: doc.enableWinStreak,
       enableFirstMatchOfDay: doc.enableFirstMatchOfDay,
       enableChallengeExp: doc.enableChallengeExp,
+      duration: doc.duration,
+      intervalTime: doc.intervalTime,
+      popUpCountDown: doc.popUpCountDown,
       inputCaps: doc.inputCaps,
+      labels: doc.labels ?? { ...DEFAULT_SCOREBOARD_LABELS },
       challenges: [] as MongoEntity<Challenge>[],
     };
   }

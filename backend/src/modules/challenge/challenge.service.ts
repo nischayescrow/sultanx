@@ -1,13 +1,19 @@
-import { Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
+import { ScoreConfigService } from '../score-config/score-config.service';
 import { ChallengeRepository } from './repositories/challenge.repository';
 import { Challenge, ChallengeStatus } from './schemas/challenge.schema';
-import { ChallengeClientResDoc } from './types/challenge.type';
+import {
+  ChallengeClientItem,
+  ChallengeFindAllClientRes,
+} from './types/challenge.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+
+const FREE_TO_PLAY_IDENTITY = 'FreeToPlay';
 
 @Injectable()
 export class ChallengeService {
@@ -17,17 +23,18 @@ export class ChallengeService {
     private readonly gamesettService: GameSettingService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => ScoreConfigService))
+    private readonly scoreConfigService: ScoreConfigService,
   ) {}
 
-  private async toResDoc(
+  private toClientItem(
     doc: MongoEntity<Challenge>,
     language: Language = Language.ENGLISH,
-  ): Promise<ChallengeClientResDoc> {
+  ): ChallengeClientItem {
     return {
       code: doc.code,
       name: this.localService.translate(doc.name, language),
-      duration: doc.duration,
-      intervalTime: doc.intervalTime,
+      xpByRank: [doc.firstXp, doc.secondXp, doc.thirdXp],
     };
   }
 
@@ -60,21 +67,52 @@ export class ChallengeService {
     return challenge;
   }
 
-  async findAll(userId: string): Promise<ChallengeClientResDoc[]> {
-    const userLang = await this.gamesettService.getUserLang(userId);
-    const cacheKey = `challenge:list:active:lang:${userLang}`;
+  private async getFreeToPlayTimings(): Promise<{
+    duration: number;
+    intervalTime: number;
+    popUpCountDown: number;
+  }> {
+    try {
+      const ids = await this.gameModeService.getIdsByIdentities([
+        FREE_TO_PLAY_IDENTITY,
+      ]);
+      const freeToPlayId = ids.get(FREE_TO_PLAY_IDENTITY);
+      if (!freeToPlayId) {
+        return { duration: 0, intervalTime: 0, popUpCountDown: 0 };
+      }
 
+      const config = await this.scoreConfigService.getActive(freeToPlayId);
+      return {
+        duration: config.duration ?? 0,
+        intervalTime: config.intervalTime ?? 0,
+        popUpCountDown: config.popUpCountDown ?? 0,
+      };
+    } catch {
+      return { duration: 0, intervalTime: 0, popUpCountDown: 0 };
+    }
+  }
+
+  async findAll(userId: string): Promise<ChallengeFindAllClientRes> {
+    const userLang = await this.gamesettService.getUserLang(userId);
+    const cacheKey = `challenge:list:active:v2:lang:${userLang}`;
+
+    let challenges: ChallengeClientItem[];
     const cached = await this.redisService.get(cacheKey);
     if (cached) {
-      return JSON.parse(cached) as ChallengeClientResDoc[];
+      challenges = JSON.parse(cached) as ChallengeClientItem[];
+    } else {
+      const result = await this.challengeRepo.findAllActive();
+      challenges = result.data.map((doc) => this.toClientItem(doc, userLang));
+      await this.redisService.set(cacheKey, challenges);
     }
 
-    const result = await this.challengeRepo.findAllActive();
-    const data = await Promise.all(
-      result.data.map((doc) => this.toResDoc(doc, userLang)),
-    );
+    const timings = await this.getFreeToPlayTimings();
 
-    await this.redisService.set(cacheKey, data);
-    return data;
+    return {
+      duration: timings.duration,
+      intervalTime: timings.intervalTime,
+      popUpCountDown: timings.popUpCountDown,
+      challenges,
+    };
   }
 }
