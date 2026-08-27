@@ -1,3 +1,8 @@
+export type MicroChallengeWon = {
+  challenge_code: string;
+  challenge_position: number;
+};
+
 export interface CustomRoomDocType {
   id: string;
   roomId: string;
@@ -12,19 +17,19 @@ export interface CustomRoomDocType {
   firstName: string;
   lastName: string;
   position: number;
-  carId: string;
   xp: number;
   coins: number;
   driftScore: number;
-  finished: boolean;
   finishTimeSec: number;
-  isMaster: boolean;
   stayTop2: boolean;
   photoSnaps: boolean;
-  microChlWon: number;
+  microChlWon: MicroChallengeWon[];
   dnfReason: number;
   topSpeed: number;
-  nitroUsage: number;
-  crashes: number;
+  longestDriftTime: number;
+  highestSingleDriftScore: number;
+  reachedFinal3: boolean;
+  settled: boolean;
+  settledAt?: Date | null;
   createdAt: Date;
 }

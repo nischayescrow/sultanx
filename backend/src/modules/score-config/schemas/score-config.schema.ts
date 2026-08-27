@@ -1,10 +1,60 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
+import { DEFAULT_SCOREBOARD_LABELS } from '../defaults/default-scoreboard-labels';
 
 export enum ScoreConfigStatus {
   ACTIVE = 'active',
   INACTIVE = 'inactive',
 }
+
+/** Admin-editable localized titles for the post-match scoreboard UI. */
+@Schema({ _id: false })
+export class ScoreBoardLabelCopy {
+  @Prop({ type: LocalizedText, required: true })
+  drift_score: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  longest_drift_sec: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  peak_speed: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  play_time_sec: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  match_result: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  win_streak: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  first_match_of_day: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  challenge_rewards: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  total_xp: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  coins: LocalizedText;
+
+  @Prop({ type: LocalizedText, required: true })
+  level_progress: LocalizedText;
+
+  /** Plain title only (e.g. "Level") — client uses scoreBoard.level for the number. */
+  @Prop({ type: LocalizedText, required: true })
+  level: LocalizedText;
+
+  /** Post-match rewards screen / panel title. */
+  @Prop({ type: LocalizedText, required: true })
+  reward_title: LocalizedText;
+}
+
+export const ScoreBoardLabelCopySchema =
+  SchemaFactory.createForClass(ScoreBoardLabelCopy);
 
 @Schema({ _id: false })
 export class WinStreakTier {
@@ -140,6 +190,27 @@ export class ScoreConfig {
   @Prop({ type: Boolean, required: true, default: false })
   enableChallengeExp: boolean;
 
+  /**
+   * FreeToPlay challenge race duration in seconds (global for all challenges).
+   * Optional — set by admin when configuring FreeToPlay.
+   */
+  @Prop({ type: Number, required: false, min: 1, default: undefined })
+  duration?: number;
+
+  /**
+   * Interval between challenge popups in seconds (global).
+   * Optional — set by admin when configuring FreeToPlay.
+   */
+  @Prop({ type: Number, required: false, min: 1, default: undefined })
+  intervalTime?: number;
+
+  /**
+   * Countdown before challenge popup appears in seconds (global).
+   * Optional — set by admin when configuring FreeToPlay.
+   */
+  @Prop({ type: Number, required: false, min: 0, default: undefined })
+  popUpCountDown?: number;
+
   @Prop({
     type: ScoreInputCapsSchema,
     required: true,
@@ -151,6 +222,13 @@ export class ScoreConfig {
     }),
   })
   inputCaps: ScoreInputCaps;
+
+  @Prop({
+    type: ScoreBoardLabelCopySchema,
+    required: true,
+    default: () => ({ ...DEFAULT_SCOREBOARD_LABELS }),
+  })
+  labels: ScoreBoardLabelCopy;
 
   createdAt?: Date;
   updatedAt?: Date;

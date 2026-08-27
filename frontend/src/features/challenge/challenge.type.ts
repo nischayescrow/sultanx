@@ -28,8 +28,6 @@ export interface ChallengeDoc {
   firstXp: number;
   secondXp: number;
   thirdXp: number;
-  duration: number;
-  intervalTime: number;
   metaData: Record<string, unknown>;
   createdAt?: string;
   updatedAt?: string;
@@ -47,8 +45,6 @@ export interface ChallengeFullDoc {
   firstXp: number;
   secondXp: number;
   thirdXp: number;
-  duration: number;
-  intervalTime: number;
   metaData: Record<string, unknown>;
   createdAt?: string;
   updatedAt?: string;

@@ -186,11 +186,11 @@ const CustomRoom = () => {
       width: 80,
     },
     {
-      field: "finished",
-      headerName: "Finished",
+      field: "settled",
+      headerName: "Settled",
       headerAlign: "left",
       align: "left",
-      width: 130,
+      width: 100,
       renderCell: ({ value }) => (
         <div className="w-full h-full flex justify-start items-center">
           {value && (
@@ -216,14 +216,6 @@ const CustomRoom = () => {
       renderCell: ({ value }) => <p className="">{ConvertSeconds(value)}</p>,
     },
     {
-      field: "carId",
-      headerName: "Car Id",
-      type: "string",
-      headerAlign: "left",
-      align: "left",
-      width: 210,
-    },
-    {
       field: "xp",
       headerName: "XP",
       type: "number",
@@ -246,27 +238,6 @@ const CustomRoom = () => {
       headerAlign: "left",
       align: "left",
       width: 120,
-    },
-    {
-      field: "isMaster",
-      headerName: "Is Master",
-      headerAlign: "left",
-      align: "left",
-      width: 80,
-      renderCell: ({ value }) => (
-        <div className="w-full h-full flex justify-start items-center">
-          {value && (
-            <p className="max-h-6 px-4 bg-green-100 flex items-center justify-center rounded-sm">
-              <span className="text-green-600 font-semibold">Yes</span>
-            </p>
-          )}
-          {!value && (
-            <p className="max-h-6 px-4 bg-red-100 flex items-center justify-center rounded-sm">
-              <span className="text-red-600 font-semibold">No</span>
-            </p>
-          )}
-        </div>
-      ),
     },
     {
       field: "stayTop2",
@@ -311,12 +282,46 @@ const CustomRoom = () => {
       ),
     },
     {
-      field: "microChlWon",
-      headerName: "Micro Challenges Won",
-      type: "number",
+      field: "reachedFinal3",
+      headerName: "Reached Final 3",
       headerAlign: "left",
       align: "left",
-      width: 200,
+      width: 130,
+      renderCell: ({ value }) => (
+        <div className="w-full h-full flex justify-start items-center">
+          {value && (
+            <p className="max-h-6 px-4 bg-green-100 flex items-center justify-center rounded-sm">
+              <span className="text-green-600 font-semibold">Yes</span>
+            </p>
+          )}
+          {!value && (
+            <p className="max-h-6 px-4 bg-red-100 flex items-center justify-center rounded-sm">
+              <span className="text-red-600 font-semibold">No</span>
+            </p>
+          )}
+        </div>
+      ),
+    },
+    {
+      field: "microChlWon",
+      headerName: "Micro Challenges",
+      headerAlign: "left",
+      align: "left",
+      width: 220,
+      renderCell: ({ value }) => {
+        const items = Array.isArray(value) ? value : [];
+        if (items.length === 0) return <span>0</span>;
+        return (
+          <span>
+            {items
+              .map(
+                (item: { challenge_code?: string; challenge_position?: number }) =>
+                  `${item.challenge_code ?? "?"}#${item.challenge_position ?? "?"}`,
+              )
+              .join(", ")}
+          </span>
+        );
+      },
     },
     {
       field: "dnfReason",
@@ -329,7 +334,7 @@ const CustomRoom = () => {
         <p className="text-red-600">
           {value === 0 && "NONE"}
           {value === 1 && "DISCONNECTED"}
-          {value === 2 && "ABORTED"}
+          {value === 2 && "QUIT"}
         </p>
       ),
     },
@@ -350,20 +355,12 @@ const CustomRoom = () => {
       width: 130,
     },
     {
-      field: "nitroUsage",
-      headerName: "Nitro usage",
+      field: "highestSingleDriftScore",
+      headerName: "Highest single drift",
       type: "number",
       headerAlign: "left",
       align: "left",
-      width: 120,
-    },
-    {
-      field: "crashes",
-      headerName: "Crashes",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 100,
+      width: 160,
     },
     {
       field: "createdAt",
@@ -641,12 +638,12 @@ const CustomRoom = () => {
               {/* Fininshed select */}
               <div className="min-w-30">
                 <FormControl fullWidth>
-                  <InputLabel id="finished-select-label">Finished</InputLabel>
+                  <InputLabel id="finished-select-label">Settled</InputLabel>
                   <Select
                     size="small"
                     labelId="finished-select-label"
                     id="finished-select"
-                    label="Finished"
+                    label="Settled"
                     value={filters.finished ?? "all"}
                     onChange={(newValue) => {
                       setFilters((prev) => ({

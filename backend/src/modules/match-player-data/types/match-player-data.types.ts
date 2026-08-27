@@ -5,19 +5,21 @@ import {
   RoomType,
 } from '../schemas/match-players-data.schema';
 
+export type MicroChallengeWon = {
+  challenge_code: string;
+  challenge_position: number;
+};
+
 export interface MatchPlayerDataFullDoc {
   id: string;
   userId: string;
   matchId: string;
   roomType?: RoomType;
   isPrivateRoom: boolean;
-  isMaster: boolean;
-  carId?: string | null;
   position: number;
   stayTop2: boolean;
   photoSnaps: boolean;
-  microChlWon: number;
-  finished: boolean;
+  microChlWon: MicroChallengeWon[];
   finishTimeSec: number;
   dnfReason: number;
   xp: number;
@@ -25,8 +27,10 @@ export interface MatchPlayerDataFullDoc {
   driftScore: number;
   topSpeed: number;
   longestDriftTime: number;
-  nitroUsage: number;
-  crashes: number;
+  highestSingleDriftScore: number;
+  reachedFinal3: boolean;
+  settled: boolean;
+  settledAt?: Date | null;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -49,13 +53,10 @@ export interface MatchPlayerDataPayload {
   matchId: Types.ObjectId;
   roomType?: RoomType;
   isPrivateRoom?: boolean;
-  isMaster: boolean;
-  carId?: Types.ObjectId | null;
   position: number;
   stayTop2?: boolean;
   photoSnaps?: boolean;
-  microChlWon?: number;
-  finished: boolean;
+  microChlWon?: MicroChallengeWon[];
   finishTimeSec: number;
   dnfReason?: number;
   xp: number;
@@ -63,8 +64,10 @@ export interface MatchPlayerDataPayload {
   driftScore: number;
   topSpeed: number;
   longestDriftTime: number;
-  nitroUsage: number;
-  crashes: number;
+  highestSingleDriftScore?: number;
+  reachedFinal3?: boolean;
+  settled?: boolean;
+  settledAt?: Date | null;
 }
 
 /** Admin custom-room search row (joined match-player-data + match-history + user + gameMode). */
@@ -82,21 +85,20 @@ export interface CustomRoomSearchDoc {
   firstName: string;
   lastName: string;
   position: number;
-  carId: string;
   xp: number;
   coins: number;
   driftScore: number;
-  finished: boolean;
   finishTimeSec: number;
-  isMaster: boolean;
   stayTop2: boolean;
   photoSnaps: boolean;
-  microChlWon: number;
+  microChlWon: MicroChallengeWon[];
   dnfReason: DoNotFinishReason;
   topSpeed: number;
   longestDriftTime: number;
-  nitroUsage: number;
-  crashes: number;
+  highestSingleDriftScore: number;
+  reachedFinal3: boolean;
+  settled: boolean;
+  settledAt?: Date | null;
   createdAt: Date;
 }
 

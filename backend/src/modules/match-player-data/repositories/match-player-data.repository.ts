@@ -108,7 +108,6 @@ export class MatchPlayerDataRepository {
         { _id: new Types.ObjectId(text) },
         { userId: new Types.ObjectId(text) },
         { matchId: new Types.ObjectId(text) },
-        { carId: new Types.ObjectId(text) },
       );
     }
 
@@ -222,14 +221,13 @@ export class MatchPlayerDataRepository {
               $or: [
                 { userId: new Types.ObjectId(text) },
                 { matchId: new Types.ObjectId(text) },
-                { carId: new Types.ObjectId(text) },
               ],
             }),
           ...(roomType !== undefined && {
             roomType,
           }),
           ...(finished !== undefined && {
-            finished,
+            settled: finished,
           }),
           ...(isPrivateRoom !== undefined && {
             isPrivateRoom,
@@ -330,13 +328,10 @@ export class MatchPlayerDataRepository {
                 firstName: '$user.firstName',
                 lastName: '$user.lastName',
                 matchId: 1,
-                isMaster: 1,
-                carId: 1,
                 position: 1,
                 stayTop2: 1,
                 photoSnaps: 1,
                 microChlWon: 1,
-                finished: 1,
                 finishTimeSec: 1,
                 dnfReason: 1,
                 xp: 1,
@@ -344,8 +339,10 @@ export class MatchPlayerDataRepository {
                 driftScore: 1,
                 topSpeed: 1,
                 longestDriftTime: 1,
-                nitroUsage: 1,
-                crashes: 1,
+                highestSingleDriftScore: 1,
+                reachedFinal3: 1,
+                settled: 1,
+                settledAt: 1,
                 createdAt: 1,
               },
             },

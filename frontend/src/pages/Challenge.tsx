@@ -125,22 +125,6 @@ const Challenge = () => {
       width: 80,
     },
     {
-      field: "duration",
-      headerName: "Duration (s)",
-      type: "number",
-      headerAlign: "center",
-      align: "center",
-      width: 100,
-    },
-    {
-      field: "intervalTime",
-      headerName: "Interval (s)",
-      type: "number",
-      headerAlign: "center",
-      align: "center",
-      width: 100,
-    },
-    {
       field: "status",
       headerName: "Status",
       type: "string",
@@ -303,8 +287,6 @@ const Challenge = () => {
           firstXp: doc.firstXp,
           secondXp: doc.secondXp,
           thirdXp: doc.thirdXp,
-          duration: doc.duration,
-          intervalTime: doc.intervalTime,
           metaDataJson: JSON.stringify(doc.metaData ?? {}, null, 2),
         });
       }
@@ -396,7 +378,7 @@ const Challenge = () => {
       >
         <div>
           <p className="text-xl font-bold">Challenges</p>
-          <p>Manage FreeToPlay challenge definitions, XP rewards, and timing</p>
+          <p>Manage FreeToPlay challenge definitions and XP rewards</p>
         </div>
 
         <div className="flex items-center gap-3">

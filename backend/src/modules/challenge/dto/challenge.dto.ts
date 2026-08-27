@@ -62,18 +62,6 @@ export class CreateChallengeDto {
   @Min(0)
   thirdXp: number;
 
-  @IsNotEmpty()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(1)
-  duration: number;
-
-  @IsNotEmpty()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(1)
-  intervalTime: number;
-
   @IsOptional()
   @IsObject()
   metaData?: Record<string, any>;

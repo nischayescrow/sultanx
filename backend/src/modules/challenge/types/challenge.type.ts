@@ -17,8 +17,6 @@ export type ChallengeDoc = {
   firstXp: number;
   secondXp: number;
   thirdXp: number;
-  duration: number;
-  intervalTime: number;
   metaData: Record<string, any>;
   createdAt?: Date;
   updatedAt?: Date;
@@ -37,8 +35,6 @@ export type ChallengeFullDoc = {
   firstXp: number;
   secondXp: number;
   thirdXp: number;
-  duration: number;
-  intervalTime: number;
   metaData: Record<string, any>;
   createdAt?: Date;
   updatedAt?: Date;

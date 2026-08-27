@@ -2,9 +2,9 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum DoNotFinishReason {
-  NONE = 0,
+  NONE = 0, // finished match
   DISCONNECTED = 1,
-  ABORTED = 2,
+  QUIT = 2,
 }
 
 export const MatchDataHistoryGameMode = [
@@ -47,20 +47,6 @@ export class MatchPlayerData {
   isPrivateRoom: boolean;
 
   @Prop({
-    type: Boolean,
-    required: true,
-    default: false,
-  })
-  isMaster: boolean;
-
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    default: null,
-  })
-  carId: Types.ObjectId;
-
-  @Prop({
     type: Number,
     required: true,
   })
@@ -81,18 +67,19 @@ export class MatchPlayerData {
   photoSnaps: boolean;
 
   @Prop({
-    type: Number,
+    type: [
+      {
+        challenge_code: { type: String, required: true },
+        challenge_position: { type: Number, required: true, min: 1 },
+      },
+    ],
     required: false,
-    default: 0,
+    default: [],
   })
-  microChlWon: number;
-
-  @Prop({
-    type: Boolean,
-    required: true,
-    default: false,
-  })
-  finished: boolean;
+  microChlWon: Array<{
+    challenge_code: string;
+    challenge_position: number;
+  }>;
 
   @Prop({
     type: Number,
@@ -123,11 +110,18 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   longestDriftTime: number;
 
+  /** Highest single-drift point score in the match (RankXP elite tiers). */
   @Prop({ type: Number, required: true, default: 0 })
-  nitroUsage: number;
+  highestSingleDriftScore: number;
 
-  @Prop({ type: Number, required: true, default: 0 })
-  crashes: number;
+  @Prop({ type: Boolean, required: true, default: false })
+  reachedFinal3: boolean;
+
+  @Prop({ type: Boolean, required: true, default: false, index: true })
+  settled: boolean;
+
+  @Prop({ type: Date, default: null })
+  settledAt?: Date | null;
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -138,5 +132,10 @@ export type MatchPlayerDataDocument = HydratedDocument<MatchPlayerData>;
 export const MatchPlayerDataSchema =
   SchemaFactory.createForClass(MatchPlayerData);
 
-MatchPlayerDataSchema.index({ userId: 1, matchId: 1 });
+MatchPlayerDataSchema.index({
+  userId: 1,
+  matchId: 1,
+  settled: 1,
+  createdAt: -1,
+});
 MatchPlayerDataSchema.index({ userId: 1, roomType: 1 });

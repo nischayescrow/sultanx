@@ -1,4 +1,5 @@
 import * as z from "zod";
+import { DEFAULT_SCOREBOARD_LABEL_EN } from "../score-config.type";
 
 const winStreakTierSchema = z.object({
   minWins: z.number().min(1, "Min wins must be at least 1"),
@@ -14,6 +15,22 @@ const inputCapsSchema = z.object({
   maxPeakSpeed: z.number().min(0),
   maxLongestDriftSec: z.number().min(0),
   maxPlayTimeSec: z.number().min(0),
+});
+
+const labelsSchema = z.object({
+  drift_score: z.string().min(1, "Required"),
+  longest_drift_sec: z.string().min(1, "Required"),
+  peak_speed: z.string().min(1, "Required"),
+  play_time_sec: z.string().min(1, "Required"),
+  match_result: z.string().min(1, "Required"),
+  win_streak: z.string().min(1, "Required"),
+  first_match_of_day: z.string().min(1, "Required"),
+  challenge_rewards: z.string().min(1, "Required"),
+  total_xp: z.string().min(1, "Required"),
+  coins: z.string().min(1, "Required"),
+  level_progress: z.string().min(1, "Required"),
+  level: z.string().min(1, "Required"),
+  reward_title: z.string().min(1, "Required"),
 });
 
 export const ScoreConfigFormSchema = z.object({
@@ -45,10 +62,18 @@ export const ScoreConfigFormSchema = z.object({
   enableWinStreak: z.boolean(),
   enableFirstMatchOfDay: z.boolean(),
   enableChallengeExp: z.boolean(),
+  duration: z.number().min(1).optional(),
+  intervalTime: z.number().min(1).optional(),
+  popUpCountDown: z.number().min(0).optional(),
   inputCaps: inputCapsSchema,
+  labels: labelsSchema,
 });
 
 export type ScoreConfigFormType = z.infer<typeof ScoreConfigFormSchema>;
+
+export const scoreConfigDefaultLabels: ScoreConfigFormType["labels"] = {
+  ...DEFAULT_SCOREBOARD_LABEL_EN,
+};
 
 export const toScoreConfigPayload = (data: ScoreConfigFormType) => ({
   gameMode: data.gameMode,
@@ -77,5 +102,9 @@ export const toScoreConfigPayload = (data: ScoreConfigFormType) => ({
   enableWinStreak: data.enableWinStreak,
   enableFirstMatchOfDay: data.enableFirstMatchOfDay,
   enableChallengeExp: data.enableChallengeExp,
+  duration: data.duration,
+  intervalTime: data.intervalTime,
+  popUpCountDown: data.popUpCountDown,
   inputCaps: data.inputCaps,
+  labels: data.labels,
 });

@@ -68,8 +68,6 @@ export class ChallengeService {
       firstXp: doc.firstXp,
       secondXp: doc.secondXp,
       thirdXp: doc.thirdXp,
-      duration: doc.duration,
-      intervalTime: doc.intervalTime,
       metaData: doc.metaData ?? {},
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
@@ -93,8 +91,6 @@ export class ChallengeService {
       firstXp: doc.firstXp,
       secondXp: doc.secondXp,
       thirdXp: doc.thirdXp,
-      duration: doc.duration,
-      intervalTime: doc.intervalTime,
       metaData: doc.metaData ?? {},
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
@@ -177,8 +173,6 @@ export class ChallengeService {
       firstXp: createDto.firstXp,
       secondXp: createDto.secondXp,
       thirdXp: createDto.thirdXp,
-      duration: createDto.duration,
-      intervalTime: createDto.intervalTime,
       metaData: createDto.metaData ?? {},
     };
 
@@ -242,10 +236,6 @@ export class ChallengeService {
     if (cleaned.firstXp !== undefined) payload.firstXp = cleaned.firstXp;
     if (cleaned.secondXp !== undefined) payload.secondXp = cleaned.secondXp;
     if (cleaned.thirdXp !== undefined) payload.thirdXp = cleaned.thirdXp;
-    if (cleaned.duration !== undefined) payload.duration = cleaned.duration;
-    if (cleaned.intervalTime !== undefined) {
-      payload.intervalTime = cleaned.intervalTime;
-    }
     if (cleaned.metaData !== undefined) {
       payload.metaData = cleaned.metaData ?? {};
     }

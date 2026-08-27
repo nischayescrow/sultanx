@@ -15,9 +15,11 @@ import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
 import {
   ScoreConfigFormSchema,
+  scoreConfigDefaultLabels,
   type ScoreConfigFormType,
 } from "../features/score-config/schemas/score-config.schema";
 import type { ScoreConfigDoc } from "../features/score-config/score-config.type";
+import { DEFAULT_SCOREBOARD_LABEL_EN } from "../features/score-config/score-config.type";
 import {
   addScoreConfig,
   deleteScoreConfig,
@@ -256,6 +258,10 @@ const ScoreConfig = () => {
     addReset({
       challenges: [],
       winStreakTiers: [{ minWins: 2, exp: 5 }],
+      labels: { ...scoreConfigDefaultLabels },
+      duration: undefined,
+      intervalTime: undefined,
+      popUpCountDown: undefined,
     });
     setAddDialog(true);
   };
@@ -353,7 +359,43 @@ const ScoreConfig = () => {
           enableWinStreak: doc.enableWinStreak,
           enableFirstMatchOfDay: doc.enableFirstMatchOfDay,
           enableChallengeExp: doc.enableChallengeExp,
+          duration: doc.duration,
+          intervalTime: doc.intervalTime,
+          popUpCountDown: doc.popUpCountDown,
           inputCaps: doc.inputCaps,
+          labels: {
+            drift_score:
+              doc.labels?.drift_score?.en ?? DEFAULT_SCOREBOARD_LABEL_EN.drift_score,
+            longest_drift_sec:
+              doc.labels?.longest_drift_sec?.en ??
+              DEFAULT_SCOREBOARD_LABEL_EN.longest_drift_sec,
+            peak_speed:
+              doc.labels?.peak_speed?.en ?? DEFAULT_SCOREBOARD_LABEL_EN.peak_speed,
+            play_time_sec:
+              doc.labels?.play_time_sec?.en ??
+              DEFAULT_SCOREBOARD_LABEL_EN.play_time_sec,
+            match_result:
+              doc.labels?.match_result?.en ??
+              DEFAULT_SCOREBOARD_LABEL_EN.match_result,
+            win_streak:
+              doc.labels?.win_streak?.en ?? DEFAULT_SCOREBOARD_LABEL_EN.win_streak,
+            first_match_of_day:
+              doc.labels?.first_match_of_day?.en ??
+              DEFAULT_SCOREBOARD_LABEL_EN.first_match_of_day,
+            challenge_rewards:
+              doc.labels?.challenge_rewards?.en ??
+              DEFAULT_SCOREBOARD_LABEL_EN.challenge_rewards,
+            total_xp:
+              doc.labels?.total_xp?.en ?? DEFAULT_SCOREBOARD_LABEL_EN.total_xp,
+            coins: doc.labels?.coins?.en ?? DEFAULT_SCOREBOARD_LABEL_EN.coins,
+            level_progress:
+              doc.labels?.level_progress?.en ??
+              DEFAULT_SCOREBOARD_LABEL_EN.level_progress,
+            level: doc.labels?.level?.en ?? DEFAULT_SCOREBOARD_LABEL_EN.level,
+            reward_title:
+              doc.labels?.reward_title?.en ??
+              DEFAULT_SCOREBOARD_LABEL_EN.reward_title,
+          },
         });
         editTierReplace(doc.winStreakTiers);
         editChallengeReplace(linkedChallenges);

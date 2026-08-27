@@ -1,4 +1,5 @@
 import {
+  ScoreBoardLabelCopy,
   ScoreConfigStatus,
   ScoreInputCaps,
   WinStreakTier,
@@ -31,7 +32,11 @@ export type ScoreConfigConstants = {
   enableWinStreak: boolean;
   enableFirstMatchOfDay: boolean;
   enableChallengeExp: boolean;
+  duration?: number;
+  intervalTime?: number;
+  popUpCountDown?: number;
   inputCaps: ScoreInputCaps;
+  labels: ScoreBoardLabelCopy;
 };
 
 export type ScoreConfigDoc = {
@@ -63,7 +68,11 @@ export type ScoreConfigDoc = {
   enableWinStreak: boolean;
   enableFirstMatchOfDay: boolean;
   enableChallengeExp: boolean;
+  duration?: number;
+  intervalTime?: number;
+  popUpCountDown?: number;
   inputCaps: ScoreInputCaps;
+  labels: ScoreBoardLabelCopy;
   createdAt?: Date;
   updatedAt?: Date;
 };

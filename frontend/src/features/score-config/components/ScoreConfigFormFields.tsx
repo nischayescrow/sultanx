@@ -14,6 +14,7 @@ import {
   type Path,
 } from "react-hook-form";
 import type { ScoreConfigFormType } from "../schemas/score-config.schema";
+import { SCOREBOARD_LABEL_FIELDS } from "../score-config.type";
 
 type GameModeOption = { id: string; name: string };
 type ChallengeOption = { id: string; name: string; code: string };
@@ -38,12 +39,14 @@ const NumberField = ({
   control,
   error,
   disabled,
+  optional,
 }: {
   name: Path<ScoreConfigFormType>;
   label: string;
   control: Control<ScoreConfigFormType>;
   error?: string;
   disabled: boolean;
+  optional?: boolean;
 }) => (
   <div>
     <Controller
@@ -58,7 +61,14 @@ const NumberField = ({
           variant="outlined"
           name={field.name}
           value={field.value ?? ""}
-          onChange={(e) => field.onChange(Number(e.target.value))}
+          onChange={(e) => {
+            const raw = e.target.value;
+            if (optional && raw === "") {
+              field.onChange(undefined);
+              return;
+            }
+            field.onChange(Number(raw));
+          }}
           disabled={disabled}
           inputProps={{ step: "any" }}
         />
@@ -181,6 +191,40 @@ const ScoreConfigFormFields = ({
             control={control}
             error={errors.softCurrencyRatio?.message}
             disabled={disabled}
+          />
+        </div>
+      </section>
+
+      <section>
+        <p className="text-lg font-bold mb-3">FreeToPlay Challenge Timing</p>
+        <p className="text-sm text-slate-500 mb-3">
+          Optional global timings for FreeToPlay challenges (leave empty for
+          other modes).
+        </p>
+        <div className="grid grid-cols-3 gap-3">
+          <NumberField
+            name="duration"
+            label="Duration (sec)"
+            control={control}
+            error={errors.duration?.message}
+            disabled={disabled}
+            optional
+          />
+          <NumberField
+            name="intervalTime"
+            label="Interval Time (sec)"
+            control={control}
+            error={errors.intervalTime?.message}
+            disabled={disabled}
+            optional
+          />
+          <NumberField
+            name="popUpCountDown"
+            label="Popup Countdown (sec)"
+            control={control}
+            error={errors.popUpCountDown?.message}
+            disabled={disabled}
+            optional
           />
         </div>
       </section>
@@ -519,6 +563,34 @@ const ScoreConfigFormFields = ({
             error={errors.inputCaps?.maxPlayTimeSec?.message}
             disabled={disabled}
           />
+        </div>
+      </section>
+
+      <section>
+        <p className="text-lg font-bold mb-3">Scoreboard Labels (EN)</p>
+        <div className="grid grid-cols-2 gap-3">
+          {SCOREBOARD_LABEL_FIELDS.map(({ key, label }) => (
+            <Controller
+              key={key}
+              name={`labels.${key}`}
+              control={control}
+              render={({ field }) => (
+                <div>
+                  <TextField
+                    {...field}
+                    fullWidth
+                    size="small"
+                    label={label}
+                    disabled={disabled}
+                    error={Boolean(errors.labels?.[key])}
+                  />
+                  <p className="min-h-5 text-sm text-red-600">
+                    {errors.labels?.[key]?.message || ""}
+                  </p>
+                </div>
+              )}
+            />
+          ))}
         </div>
       </section>
     </div>

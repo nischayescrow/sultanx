@@ -40,8 +40,6 @@ export const ChallengeFormSchema = z.object({
   firstXp: z.number().min(0, "1st place XP must be >= 0"),
   secondXp: z.number().min(0, "2nd place XP must be >= 0"),
   thirdXp: z.number().min(0, "3rd place XP must be >= 0"),
-  duration: z.number().min(1, "Duration must be >= 1 sec"),
-  intervalTime: z.number().min(1, "Interval time must be >= 1 sec"),
   /** JSON string in the form; parsed before submit */
   metaDataJson: z
     .string()
@@ -82,8 +80,6 @@ export const challengeDefaultValues: ChallengeFormType = {
   firstXp: 0,
   secondXp: 0,
   thirdXp: 0,
-  duration: 60,
-  intervalTime: 300,
   metaDataJson: "{}",
 };
 
@@ -106,7 +102,5 @@ export const toChallengePayload = (data: ChallengeFormType) => ({
   firstXp: data.firstXp,
   secondXp: data.secondXp,
   thirdXp: data.thirdXp,
-  duration: data.duration,
-  intervalTime: data.intervalTime,
   metaData: parseMetaData(data.metaDataJson),
 });

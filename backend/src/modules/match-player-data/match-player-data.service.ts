@@ -215,7 +215,7 @@ export class MatchPlayerDataService {
   private toPayload(
     dto: CreateMatchPlayerDataDto | UpdateMatchPlayerDataDto,
   ): Partial<MatchPlayerDataPayload> {
-    const { userId, matchId, carId, ...rest } = removeUndefined(dto);
+    const { userId, matchId, ...rest } = removeUndefined(dto);
 
     return {
       ...rest,
@@ -224,9 +224,6 @@ export class MatchPlayerDataService {
       }),
       ...(matchId !== undefined && {
         matchId: new Types.ObjectId(matchId.trim()),
-      }),
-      ...(carId !== undefined && {
-        carId: carId ? new Types.ObjectId(carId.trim()) : null,
       }),
     };
   }
@@ -240,13 +237,10 @@ export class MatchPlayerDataService {
       matchId: String(playerData.matchId),
       roomType: playerData.roomType,
       isPrivateRoom: playerData.isPrivateRoom,
-      isMaster: playerData.isMaster,
-      carId: playerData.carId ? String(playerData.carId) : null,
       position: playerData.position,
-      stayTop2: playerData.stayTop2,
-      photoSnaps: playerData.photoSnaps,
-      microChlWon: playerData.microChlWon,
-      finished: playerData.finished,
+      stayTop2: playerData.stayTop2 ?? false,
+      photoSnaps: playerData.photoSnaps ?? false,
+      microChlWon: playerData.microChlWon ?? [],
       finishTimeSec: playerData.finishTimeSec,
       dnfReason: playerData.dnfReason,
       xp: playerData.xp,
@@ -254,8 +248,10 @@ export class MatchPlayerDataService {
       driftScore: playerData.driftScore,
       topSpeed: playerData.topSpeed,
       longestDriftTime: playerData.longestDriftTime ?? 0,
-      nitroUsage: playerData.nitroUsage,
-      crashes: playerData.crashes,
+      highestSingleDriftScore: playerData.highestSingleDriftScore ?? 0,
+      reachedFinal3: playerData.reachedFinal3 ?? false,
+      settled: playerData.settled ?? false,
+      settledAt: playerData.settledAt ?? null,
       createdAt: playerData.createdAt,
       updatedAt: playerData.updatedAt,
     };

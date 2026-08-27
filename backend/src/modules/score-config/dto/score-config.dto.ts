@@ -9,6 +9,7 @@ import {
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsString,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -46,6 +47,61 @@ class ScoreInputCapsDto {
   @IsNumber()
   @Min(0)
   maxPlayTimeSec: number;
+}
+
+/** English-only label strings from admin form; service fills AR. */
+class ScoreBoardLabelsDto {
+  @IsOptional()
+  @IsString()
+  drift_score?: string;
+
+  @IsOptional()
+  @IsString()
+  longest_drift_sec?: string;
+
+  @IsOptional()
+  @IsString()
+  peak_speed?: string;
+
+  @IsOptional()
+  @IsString()
+  play_time_sec?: string;
+
+  @IsOptional()
+  @IsString()
+  match_result?: string;
+
+  @IsOptional()
+  @IsString()
+  win_streak?: string;
+
+  @IsOptional()
+  @IsString()
+  first_match_of_day?: string;
+
+  @IsOptional()
+  @IsString()
+  challenge_rewards?: string;
+
+  @IsOptional()
+  @IsString()
+  total_xp?: string;
+
+  @IsOptional()
+  @IsString()
+  coins?: string;
+
+  @IsOptional()
+  @IsString()
+  level_progress?: string;
+
+  @IsOptional()
+  @IsString()
+  level?: string;
+
+  @IsOptional()
+  @IsString()
+  reward_title?: string;
 }
 
 export class CreateScoreConfigDto {
@@ -175,9 +231,32 @@ export class CreateScoreConfigDto {
   enableChallengeExp?: boolean;
 
   @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  duration?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  intervalTime?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  popUpCountDown?: number;
+
+  @IsOptional()
   @ValidateNested()
   @Type(() => ScoreInputCapsDto)
   inputCaps?: ScoreInputCapsDto;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => ScoreBoardLabelsDto)
+  labels?: ScoreBoardLabelsDto;
 }
 
 export class UpdateScoreConfigDto extends PartialType(CreateScoreConfigDto) {}

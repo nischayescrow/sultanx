@@ -255,23 +255,6 @@ const ChallengeFormFields = ({
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-3">
-        <NumberField
-          name="duration"
-          label="Duration (sec)"
-          control={control}
-          error={errors.duration?.message}
-          disabled={disabled}
-        />
-        <NumberField
-          name="intervalTime"
-          label="Interval Time (sec)"
-          control={control}
-          error={errors.intervalTime?.message}
-          disabled={disabled}
-        />
-      </div>
-
       <Controller
         name="metaDataJson"
         control={control}

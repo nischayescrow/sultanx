@@ -16,8 +16,6 @@ export class CreateChallengeDocDto {
   firstXp: number;
   secondXp: number;
   thirdXp: number;
-  duration: number;
-  intervalTime: number;
   metaData?: Record<string, any>;
 }
 

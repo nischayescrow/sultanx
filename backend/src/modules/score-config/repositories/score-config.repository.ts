@@ -9,6 +9,7 @@ import {
   UpdateScoreConfigDto,
 } from '../dto/score-config.dto';
 import {
+  ScoreBoardLabelCopy,
   ScoreConfig,
   ScoreConfigDocument,
   ScoreConfigStatus,
@@ -21,7 +22,11 @@ export class ScoreConfigRepository {
     private scoreConfigModel: Model<ScoreConfigDocument>,
   ) {}
 
-  async create(data: CreateScoreConfigDto): Promise<ScoreConfigDocument> {
+  async create(
+    data: Omit<CreateScoreConfigDto, 'labels'> & {
+      labels?: ScoreBoardLabelCopy;
+    },
+  ): Promise<ScoreConfigDocument> {
     const doc = new this.scoreConfigModel({
       ...data,
       gameMode: new Types.ObjectId(data.gameMode),

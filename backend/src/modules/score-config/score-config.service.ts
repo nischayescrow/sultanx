@@ -1,16 +1,23 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { removeUndefined } from '@/utils/helperFunctions';
-import { MongoEntity } from '@/types/common.type';
+import { Language, MongoEntity } from '@/types/common.type';
 import { ChallengeService } from '../challenge/challenge.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
+import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import {
   CreateScoreConfigDto,
   UpdateScoreConfigDto,
 } from './dto/score-config.dto';
+import {
+  DEFAULT_SCOREBOARD_LABELS,
+  SCOREBOARD_LABEL_KEYS,
+  type ScoreBoardLabelKey,
+} from './defaults/default-scoreboard-labels';
 import { ScoreConfigRepository } from './repositories/score-config.repository';
 import {
+  ScoreBoardLabelCopy,
   ScoreConfig,
   ScoreConfigStatus,
 } from './schemas/score-config.schema';
@@ -28,6 +35,7 @@ export class ScoreConfigService {
     private readonly challengeService: ChallengeService,
     private readonly gameModeService: GamemodeService,
     private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   private activeKey(gameModeId: string) {
@@ -48,6 +56,29 @@ export class ScoreConfigService {
     await Promise.all(
       challengeIds.map((id) => this.challengeService.findById(id)),
     );
+  }
+
+  private async buildLabels(
+    input?: Partial<Record<ScoreBoardLabelKey, string>>,
+    base: ScoreBoardLabelCopy = { ...DEFAULT_SCOREBOARD_LABELS },
+  ): Promise<ScoreBoardLabelCopy> {
+    const result = { ...base } as ScoreBoardLabelCopy;
+
+    await Promise.all(
+      SCOREBOARD_LABEL_KEYS.map(async (key) => {
+        const en = input?.[key]?.trim();
+        if (!en) {
+          result[key] = base[key] ?? DEFAULT_SCOREBOARD_LABELS[key];
+          return;
+        }
+        result[key] = {
+          en,
+          ar: await this.localService.translateText(en, Language.ARABIC),
+        };
+      }),
+    );
+
+    return result;
   }
 
   private toConstants(doc: MongoEntity<ScoreConfig>): ScoreConfigConstants {
@@ -78,7 +109,11 @@ export class ScoreConfigService {
       enableWinStreak: doc.enableWinStreak,
       enableFirstMatchOfDay: doc.enableFirstMatchOfDay,
       enableChallengeExp: doc.enableChallengeExp,
+      duration: doc.duration,
+      intervalTime: doc.intervalTime,
+      popUpCountDown: doc.popUpCountDown,
       inputCaps: doc.inputCaps,
+      labels: doc.labels ?? { ...DEFAULT_SCOREBOARD_LABELS },
     };
   }
 
@@ -116,7 +151,11 @@ export class ScoreConfigService {
       enableWinStreak: doc.enableWinStreak,
       enableFirstMatchOfDay: doc.enableFirstMatchOfDay,
       enableChallengeExp: doc.enableChallengeExp,
+      duration: doc.duration,
+      intervalTime: doc.intervalTime,
+      popUpCountDown: doc.popUpCountDown,
       inputCaps: doc.inputCaps,
+      labels: doc.labels ?? { ...DEFAULT_SCOREBOARD_LABELS },
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
     };
@@ -211,9 +250,13 @@ export class ScoreConfigService {
       await this.ensureSingleActive(createDto.gameMode);
     }
 
+    const { labels: labelInput, ...rest } = createDto;
+    const labels = await this.buildLabels(labelInput);
+
     const created = await this.scoreConfigRepo.create({
-      ...createDto,
+      ...rest,
       status,
+      labels,
     });
 
     await this.invalidateCaches();
@@ -245,7 +288,17 @@ export class ScoreConfigService {
       await this.ensureSingleActive(nextMode, configId);
     }
 
-    await this.scoreConfigRepo.update(configId, payload);
+    const { labels: labelInput, ...rest } = payload;
+    const updatePayload: Record<string, unknown> = { ...rest };
+
+    if (labelInput !== undefined) {
+      updatePayload.labels = await this.buildLabels(
+        labelInput,
+        current.labels ?? { ...DEFAULT_SCOREBOARD_LABELS },
+      );
+    }
+
+    await this.scoreConfigRepo.update(configId, updatePayload);
     await this.invalidateCaches();
     await this.warmActiveCache();
 

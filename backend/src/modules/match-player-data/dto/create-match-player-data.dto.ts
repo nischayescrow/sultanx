@@ -1,18 +1,34 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
+  IsArray,
   IsBoolean,
+  IsDate,
   IsEnum,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsString,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import {
   DoNotFinishReason,
   RoomType,
 } from '../schemas/match-players-data.schema';
+
+class MicroChallengeWonDto {
+  @IsNotEmpty()
+  @IsString()
+  challenge_code: string;
+
+  @IsNotEmpty()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(1)
+  challenge_position: number;
+}
 
 export class CreateMatchPlayerDataDto {
   @IsNotEmpty()
@@ -33,14 +49,6 @@ export class CreateMatchPlayerDataDto {
   isPrivateRoom?: boolean;
 
   @IsNotEmpty()
-  @IsBoolean()
-  isMaster: boolean;
-
-  @IsOptional()
-  @IsMongoId()
-  carId?: string;
-
-  @IsNotEmpty()
   @Type(() => Number)
   @IsNumber()
   position: number;
@@ -54,13 +62,10 @@ export class CreateMatchPlayerDataDto {
   photoSnaps?: boolean;
 
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  microChlWon?: number;
-
-  @IsNotEmpty()
-  @IsBoolean()
-  finished: boolean;
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => MicroChallengeWonDto)
+  microChlWon?: MicroChallengeWonDto[];
 
   @IsNotEmpty()
   @Type(() => Number)
@@ -101,17 +106,24 @@ export class CreateMatchPlayerDataDto {
   @Min(0)
   longestDriftTime: number;
 
-  @IsNotEmpty()
+  @IsOptional()
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  nitroUsage: number;
+  highestSingleDriftScore?: number;
 
-  @IsNotEmpty()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  crashes: number;
+  @IsOptional()
+  @IsBoolean()
+  reachedFinal3?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  settled?: boolean;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  settledAt?: Date | null;
 }
 
 export class UpdateMatchPlayerDataDto extends PartialType(

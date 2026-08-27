@@ -2,6 +2,7 @@ import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { ChallengeModule } from '../challenge/challenge.module';
 import { GamemodeModule } from '../gamemode/gamemode.module';
+import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
 import { ScoreConfigController } from './score-config.controller';
 import { ScoreConfigRepository } from './repositories/score-config.repository';
@@ -18,6 +19,7 @@ import {
     ]),
     forwardRef(() => ChallengeModule),
     GamemodeModule,
+    LocalizationModule,
     RedisModule,
   ],
   controllers: [ScoreConfigController],
