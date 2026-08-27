@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import Button from "@mui/material/Button";
 import FormControl from "@mui/material/FormControl";
 import FormControlLabel from "@mui/material/FormControlLabel";
@@ -8,15 +9,18 @@ import Switch from "@mui/material/Switch";
 import TextField from "@mui/material/TextField";
 import {
   Controller,
+  useWatch,
   type Control,
   type FieldArrayWithId,
   type FieldErrors,
   type Path,
+  type UseFormGetValues,
+  type UseFormSetValue,
 } from "react-hook-form";
 import type { ScoreConfigFormType } from "../schemas/score-config.schema";
 import { SCOREBOARD_LABEL_FIELDS } from "../score-config.type";
 
-type GameModeOption = { id: string; name: string };
+type GameModeOption = { id: string; name: string; identity?: string };
 type ChallengeOption = { id: string; name: string; code: string };
 
 type Props = {
@@ -25,12 +29,40 @@ type Props = {
   disabled: boolean;
   gameModes: GameModeOption[];
   challenges: ChallengeOption[];
+  setValue: UseFormSetValue<ScoreConfigFormType>;
+  getValues: UseFormGetValues<ScoreConfigFormType>;
   tierFields: FieldArrayWithId<ScoreConfigFormType, "winStreakTiers", "id">[];
   onAppendTier: () => void;
   onRemoveTier: (index: number) => void;
   challengeFields: FieldArrayWithId<ScoreConfigFormType, "challenges", "id">[];
   onAppendChallenge: () => void;
   onRemoveChallenge: (index: number) => void;
+};
+
+const FEATURE_DEFAULTS = {
+  playTimeBaseSeconds: 1,
+  playTimeExpPerSecond: 0.06,
+  matchWinExp: 30,
+  matchLossExp: 10,
+  matchDrawExp: 15,
+  firstMatchOfDayExp: 15,
+  maxPlayTimeSec: 900,
+  winStreakTiers: [
+    { minWins: 2, exp: 5 },
+    { minWins: 3, exp: 10 },
+    { minWins: 4, exp: 15 },
+    { minWins: 5, exp: 20 },
+  ],
+} as const;
+
+const isMissingNumber = (value: unknown) =>
+  value === undefined || value === null || Number.isNaN(Number(value));
+
+const isFreeToPlayMode = (mode?: GameModeOption) => {
+  if (!mode) return false;
+  const identity = (mode.identity ?? "").replace(/\s+/g, "").toLowerCase();
+  const name = (mode.name ?? "").replace(/\s+/g, "").toLowerCase();
+  return identity === "FreeToPlay" || name === "OPEN WORLD";
 };
 
 const NumberField = ({
@@ -98,7 +130,7 @@ const FlagSwitch = ({
           <Switch
             checked={Boolean(value)}
             name={fieldName}
-            onChange={onChange}
+            onChange={(_, checked) => onChange(checked)}
             disabled={disabled}
           />
         }
@@ -114,6 +146,8 @@ const ScoreConfigFormFields = ({
   disabled,
   gameModes,
   challenges,
+  setValue,
+  getValues,
   tierFields,
   onAppendTier,
   onRemoveTier,
@@ -121,6 +155,105 @@ const ScoreConfigFormFields = ({
   onAppendChallenge,
   onRemoveChallenge,
 }: Props) => {
+  const [
+    gameModeId,
+    enablePlayTime,
+    enableMatchResult,
+    enableWinStreak,
+    enableFirstMatchOfDay,
+    enableChallengeExp,
+  ] = useWatch({
+    control,
+    name: [
+      "gameMode",
+      "enablePlayTime",
+      "enableMatchResult",
+      "enableWinStreak",
+      "enableFirstMatchOfDay",
+      "enableChallengeExp",
+    ],
+  });
+
+  const selectedMode = gameModes.find((mode) => mode.id === gameModeId);
+  const showFreeToPlayTiming = isFreeToPlayMode(selectedMode);
+
+  const playTimeDisabled = disabled || !enablePlayTime;
+  const matchResultDisabled = disabled || !enableMatchResult;
+  const winStreakDisabled = disabled || !enableWinStreak;
+  const firstMatchDisabled = disabled || !enableFirstMatchOfDay;
+  const challengeDisabled = disabled || !enableChallengeExp;
+  const freeToPlayTimingDisabled = challengeDisabled;
+
+  useEffect(() => {
+    if (!showFreeToPlayTiming) {
+      setValue("duration", undefined);
+      setValue("intervalTime", undefined);
+      setValue("popUpCountDown", undefined);
+    }
+  }, [showFreeToPlayTiming, setValue]);
+
+  useEffect(() => {
+    if (enableChallengeExp || !showFreeToPlayTiming) return;
+    if (isMissingNumber(getValues("duration"))) {
+      setValue("duration", 60);
+    }
+    if (isMissingNumber(getValues("intervalTime"))) {
+      setValue("intervalTime", 300);
+    }
+    if (isMissingNumber(getValues("popUpCountDown"))) {
+      setValue("popUpCountDown", 0);
+    }
+  }, [enableChallengeExp, showFreeToPlayTiming, getValues, setValue]);
+
+  useEffect(() => {
+    if (enablePlayTime) return;
+    if (isMissingNumber(getValues("playTimeBaseSeconds"))) {
+      setValue("playTimeBaseSeconds", FEATURE_DEFAULTS.playTimeBaseSeconds);
+    }
+    if (isMissingNumber(getValues("playTimeExpPerSecond"))) {
+      setValue("playTimeExpPerSecond", FEATURE_DEFAULTS.playTimeExpPerSecond);
+    }
+    if (isMissingNumber(getValues("inputCaps.maxPlayTimeSec"))) {
+      setValue("inputCaps.maxPlayTimeSec", FEATURE_DEFAULTS.maxPlayTimeSec);
+    }
+  }, [enablePlayTime, getValues, setValue]);
+
+  useEffect(() => {
+    if (enableMatchResult) return;
+    if (isMissingNumber(getValues("matchWinExp"))) {
+      setValue("matchWinExp", FEATURE_DEFAULTS.matchWinExp);
+    }
+    if (isMissingNumber(getValues("matchLossExp"))) {
+      setValue("matchLossExp", FEATURE_DEFAULTS.matchLossExp);
+    }
+    if (isMissingNumber(getValues("matchDrawExp"))) {
+      setValue("matchDrawExp", FEATURE_DEFAULTS.matchDrawExp);
+    }
+  }, [enableMatchResult, getValues, setValue]);
+
+  useEffect(() => {
+    if (enableFirstMatchOfDay) return;
+    if (isMissingNumber(getValues("firstMatchOfDayExp"))) {
+      setValue("firstMatchOfDayExp", FEATURE_DEFAULTS.firstMatchOfDayExp);
+    }
+  }, [enableFirstMatchOfDay, getValues, setValue]);
+
+  useEffect(() => {
+    if (enableWinStreak) return;
+    const tiers = getValues("winStreakTiers");
+    if (!Array.isArray(tiers) || tiers.length === 0) {
+      setValue("winStreakTiers", [...FEATURE_DEFAULTS.winStreakTiers]);
+    }
+  }, [enableWinStreak, getValues, setValue]);
+
+  useEffect(() => {
+    if (enableChallengeExp) return;
+    const linked = getValues("challenges");
+    if (!Array.isArray(linked)) {
+      setValue("challenges", []);
+    }
+  }, [enableChallengeExp, getValues, setValue]);
+
   return (
     <div className="w-[720px] max-w-[90vw] p-7 bg-white space-y-4">
       <section>
@@ -196,38 +329,79 @@ const ScoreConfigFormFields = ({
       </section>
 
       <section>
-        <p className="text-lg font-bold mb-3">FreeToPlay Challenge Timing</p>
-        <p className="text-sm text-slate-500 mb-3">
-          Optional global timings for FreeToPlay challenges (leave empty for
-          other modes).
+        <p className="text-lg font-bold mb-3">Feature Flags</p>
+        <p className="text-sm text-slate-500 mb-2">
+          Turning a feature off disables its related inputs. Existing values are
+          kept; missing values fall back to defaults.
         </p>
-        <div className="grid grid-cols-3 gap-3">
-          <NumberField
-            name="duration"
-            label="Duration (sec)"
+        <div className="grid grid-cols-2 gap-1">
+          <FlagSwitch
+            name="enablePlayTime"
+            label="Enable Play Time"
             control={control}
-            error={errors.duration?.message}
             disabled={disabled}
-            optional
           />
-          <NumberField
-            name="intervalTime"
-            label="Interval Time (sec)"
+          <FlagSwitch
+            name="enableMatchResult"
+            label="Enable Match Result"
             control={control}
-            error={errors.intervalTime?.message}
             disabled={disabled}
-            optional
           />
-          <NumberField
-            name="popUpCountDown"
-            label="Popup Countdown (sec)"
+          <FlagSwitch
+            name="enableWinStreak"
+            label="Enable Win Streak"
             control={control}
-            error={errors.popUpCountDown?.message}
             disabled={disabled}
-            optional
+          />
+          <FlagSwitch
+            name="enableFirstMatchOfDay"
+            label="Enable First Match of Day"
+            control={control}
+            disabled={disabled}
+          />
+          <FlagSwitch
+            name="enableChallengeExp"
+            label="Enable Challenge Exp"
+            control={control}
+            disabled={disabled}
           />
         </div>
       </section>
+
+      {showFreeToPlayTiming && (
+        <section>
+          <p className="text-lg font-bold mb-3">FreeToPlay Challenge Timing</p>
+          <p className="text-sm text-slate-500 mb-3">
+            Global timings for FreeToPlay challenges.
+          </p>
+          <div className="grid grid-cols-3 gap-3">
+            <NumberField
+              name="duration"
+              label="Duration (sec)"
+              control={control}
+              error={errors.duration?.message}
+              disabled={freeToPlayTimingDisabled}
+              optional
+            />
+            <NumberField
+              name="intervalTime"
+              label="Interval Time (sec)"
+              control={control}
+              error={errors.intervalTime?.message}
+              disabled={freeToPlayTimingDisabled}
+              optional
+            />
+            <NumberField
+              name="popUpCountDown"
+              label="Popup Countdown (sec)"
+              control={control}
+              error={errors.popUpCountDown?.message}
+              disabled={freeToPlayTimingDisabled}
+              optional
+            />
+          </div>
+        </section>
+      )}
 
       <section>
         <p className="text-lg font-bold mb-3">Drift XP</p>
@@ -312,28 +486,28 @@ const ScoreConfigFormFields = ({
             label="Win Exp"
             control={control}
             error={errors.matchWinExp?.message}
-            disabled={disabled}
+            disabled={matchResultDisabled}
           />
           <NumberField
             name="matchLossExp"
             label="Loss Exp"
             control={control}
             error={errors.matchLossExp?.message}
-            disabled={disabled}
+            disabled={matchResultDisabled}
           />
           <NumberField
             name="matchDrawExp"
             label="Draw Exp"
             control={control}
             error={errors.matchDrawExp?.message}
-            disabled={disabled}
+            disabled={matchResultDisabled}
           />
           <NumberField
             name="firstMatchOfDayExp"
             label="First Match of Day Exp"
             control={control}
             error={errors.firstMatchOfDayExp?.message}
-            disabled={disabled}
+            disabled={firstMatchDisabled}
           />
         </div>
       </section>
@@ -346,14 +520,14 @@ const ScoreConfigFormFields = ({
             label="Play Time Base Seconds"
             control={control}
             error={errors.playTimeBaseSeconds?.message}
-            disabled={disabled}
+            disabled={playTimeDisabled}
           />
           <NumberField
             name="playTimeExpPerSecond"
             label="Play Time Exp / Sec"
             control={control}
             error={errors.playTimeExpPerSecond?.message}
-            disabled={disabled}
+            disabled={playTimeDisabled}
           />
         </div>
       </section>
@@ -365,7 +539,7 @@ const ScoreConfigFormFields = ({
             type="button"
             size="small"
             variant="outlined"
-            disabled={disabled}
+            disabled={winStreakDisabled}
             onClick={onAppendTier}
           >
             Add Tier
@@ -390,7 +564,7 @@ const ScoreConfigFormFields = ({
                   name={tierField.name}
                   value={tierField.value ?? ""}
                   onChange={(e) => tierField.onChange(Number(e.target.value))}
-                  disabled={disabled}
+                  disabled={winStreakDisabled}
                   sx={{ flex: 1 }}
                   error={Boolean(errors.winStreakTiers?.[index]?.minWins)}
                   helperText={
@@ -411,7 +585,7 @@ const ScoreConfigFormFields = ({
                   name={tierField.name}
                   value={tierField.value ?? ""}
                   onChange={(e) => tierField.onChange(Number(e.target.value))}
-                  disabled={disabled}
+                  disabled={winStreakDisabled}
                   sx={{ flex: 1 }}
                   error={Boolean(errors.winStreakTiers?.[index]?.exp)}
                   helperText={
@@ -423,7 +597,7 @@ const ScoreConfigFormFields = ({
             <Button
               type="button"
               color="error"
-              disabled={disabled || tierFields.length <= 1}
+              disabled={winStreakDisabled || tierFields.length <= 1}
               onClick={() => onRemoveTier(index)}
             >
               Remove
@@ -439,7 +613,7 @@ const ScoreConfigFormFields = ({
             type="button"
             size="small"
             variant="outlined"
-            disabled={disabled}
+            disabled={challengeDisabled}
             onClick={onAppendChallenge}
           >
             Add Challenge
@@ -469,7 +643,7 @@ const ScoreConfigFormFields = ({
                     {...challengeField}
                     labelId={`score-config-challenge-${index}`}
                     label="Challenge"
-                    disabled={disabled}
+                    disabled={challengeDisabled}
                     error={Boolean(errors.challenges?.[index]?.challengeId)}
                   >
                     {challenges.map((challenge) => (
@@ -487,49 +661,13 @@ const ScoreConfigFormFields = ({
             <Button
               type="button"
               color="error"
-              disabled={disabled}
+              disabled={challengeDisabled}
               onClick={() => onRemoveChallenge(index)}
             >
               Remove
             </Button>
           </div>
         ))}
-      </section>
-
-      <section>
-        <p className="text-lg font-bold mb-3">Feature Flags</p>
-        <div className="grid grid-cols-2 gap-1">
-          <FlagSwitch
-            name="enablePlayTime"
-            label="Enable Play Time"
-            control={control}
-            disabled={disabled}
-          />
-          <FlagSwitch
-            name="enableMatchResult"
-            label="Enable Match Result"
-            control={control}
-            disabled={disabled}
-          />
-          <FlagSwitch
-            name="enableWinStreak"
-            label="Enable Win Streak"
-            control={control}
-            disabled={disabled}
-          />
-          <FlagSwitch
-            name="enableFirstMatchOfDay"
-            label="Enable First Match of Day"
-            control={control}
-            disabled={disabled}
-          />
-          <FlagSwitch
-            name="enableChallengeExp"
-            label="Enable Challenge Exp"
-            control={control}
-            disabled={disabled}
-          />
-        </div>
       </section>
 
       <section>
@@ -561,7 +699,7 @@ const ScoreConfigFormFields = ({
             label="Max Play Time (sec)"
             control={control}
             error={errors.inputCaps?.maxPlayTimeSec?.message}
-            disabled={disabled}
+            disabled={playTimeDisabled}
           />
         </div>
       </section>

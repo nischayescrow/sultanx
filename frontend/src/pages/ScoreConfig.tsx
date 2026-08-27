@@ -43,9 +43,9 @@ const ScoreConfig = () => {
     pageSize: 5,
   });
   const [configs, setConfigs] = useState<ScoreConfigDoc[]>([]);
-  const [gameModes, setGameModes] = useState<{ id: string; name: string }[]>(
-    [],
-  );
+  const [gameModes, setGameModes] = useState<
+    { id: string; name: string; identity: string }[]
+  >([]);
   const [challengeOptions, setChallengeOptions] = useState<
     { id: string; name: string; code: string }[]
   >([]);
@@ -179,10 +179,13 @@ const ScoreConfig = () => {
       const modeRes = await fetchAllMode(100, 0);
       if (modeRes?.data?.data) {
         setGameModes(
-          modeRes.data.data.map((md: { id: string; name: string }) => ({
-            id: md.id,
-            name: md.name,
-          })),
+          modeRes.data.data.map(
+            (md: { id: string; name: string; identity: string }) => ({
+              id: md.id,
+              name: md.name,
+              identity: md.identity,
+            }),
+          ),
         );
       }
     } catch (error: any) {
@@ -230,6 +233,8 @@ const ScoreConfig = () => {
     control: addControl,
     handleSubmit: addSubmit,
     reset: addReset,
+    setValue: addSetValue,
+    getValues: addGetValues,
     formState: { errors: addError },
   } = useForm({
     resolver: zodResolver(ScoreConfigFormSchema),
@@ -297,6 +302,8 @@ const ScoreConfig = () => {
     control: editControl,
     handleSubmit: editSubmit,
     reset: editReset,
+    setValue: editSetValue,
+    getValues: editGetValues,
     formState: { errors: editError },
   } = useForm({
     resolver: zodResolver(ScoreConfigFormSchema),
@@ -573,6 +580,8 @@ const ScoreConfig = () => {
               disabled={adding}
               gameModes={gameModes}
               challenges={challengeOptions}
+              setValue={addSetValue}
+              getValues={addGetValues}
               tierFields={addTierFields}
               onAppendTier={() => addTierAppend({ minWins: 2, exp: 5 })}
               onRemoveTier={addTierRemove}
@@ -626,6 +635,8 @@ const ScoreConfig = () => {
                 disabled={adding}
                 gameModes={gameModes}
                 challenges={challengeOptions}
+                setValue={editSetValue}
+                getValues={editGetValues}
                 tierFields={editTierFields}
                 onAppendTier={() => editTierAppend({ minWins: 2, exp: 5 })}
                 onRemoveTier={editTierRemove}
