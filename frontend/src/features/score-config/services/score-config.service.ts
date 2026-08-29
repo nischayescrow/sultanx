@@ -1,4 +1,5 @@
 import api from "../../../lib/api";
+import type { ScoreConfigDeleteCheck } from "../score-config.type";
 import {
   toScoreConfigPayload,
   type ScoreConfigFormType,
@@ -34,4 +35,10 @@ export const editScoreConfig = async (
 
 export const deleteScoreConfig = async (id: string) => {
   return api.delete(`/admin/score-config/delete/${id}`);
+};
+
+export const checkScoreConfigDelete = async (id: string) => {
+  return api.get<ScoreConfigDeleteCheck>(
+    `/admin/score-config/delete-check/${id}`,
+  );
 };

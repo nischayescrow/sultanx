@@ -1,4 +1,9 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  forwardRef,
+  Inject,
+  Injectable,
+} from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language, MongoEntity } from '@/types/common.type';
@@ -165,6 +170,32 @@ export class ScoreConfigService {
     await this.scoreConfigRepo.deactivateOthersByMode(gameModeId, exceptId);
   }
 
+  private async assertActiveConfigRemains(
+    gameModeId: string,
+    configId: string,
+  ): Promise<void> {
+    const active = await this.scoreConfigRepo.findActiveByMode(gameModeId);
+    if (!active || String(active._id) !== configId) {
+      return;
+    }
+
+    throw new BadRequestException(
+      'This game mode must keep one active score config. Activate another config for this game mode before deleting, deactivating, or moving this one.',
+    );
+  }
+
+  private async assertCanCreateForGameMode(
+    gameModeId: string,
+    status: ScoreConfigStatus,
+  ): Promise<void> {
+    const active = await this.scoreConfigRepo.findActiveByMode(gameModeId);
+    if (!active && status === ScoreConfigStatus.INACTIVE) {
+      throw new BadRequestException(
+        'This game mode has no active score config. Create this config as active, or activate an existing config first.',
+      );
+    }
+  }
+
   async warmActiveCache() {
     const activeDocs = await this.scoreConfigRepo.findAllActive();
     await Promise.all(
@@ -246,6 +277,7 @@ export class ScoreConfigService {
     }
 
     const status = createDto.status ?? ScoreConfigStatus.INACTIVE;
+    await this.assertCanCreateForGameMode(createDto.gameMode, status);
     if (status === ScoreConfigStatus.ACTIVE) {
       await this.ensureSingleActive(createDto.gameMode);
     }
@@ -281,8 +313,24 @@ export class ScoreConfigService {
       await this.ensureChallengesExist(payload.challenges);
     }
 
+    const currentMode = String(current.gameMode);
     const nextStatus = payload.status ?? current.status;
-    const nextMode = payload.gameMode ?? String(current.gameMode);
+    const nextMode = payload.gameMode ?? currentMode;
+
+    if (
+      current.status === ScoreConfigStatus.ACTIVE &&
+      nextStatus === ScoreConfigStatus.INACTIVE
+    ) {
+      await this.assertActiveConfigRemains(currentMode, configId);
+    }
+
+    if (
+      current.status === ScoreConfigStatus.ACTIVE &&
+      payload.gameMode &&
+      payload.gameMode !== currentMode
+    ) {
+      await this.assertActiveConfigRemains(currentMode, configId);
+    }
 
     if (nextStatus === ScoreConfigStatus.ACTIVE) {
       await this.ensureSingleActive(nextMode, configId);
@@ -327,8 +375,23 @@ export class ScoreConfigService {
     );
   }
 
+  async getDeleteStatus(id: string) {
+    const configId = id.trim();
+    const config = await this.scoreConfigRepo.findById(configId);
+    const gameMode = await this.gameModeService.findById(String(config.gameMode));
+    const isActive = config.status === ScoreConfigStatus.ACTIVE;
+
+    return {
+      canDelete: !isActive,
+      gameModeName: gameMode.data.name.en,
+      version: config.version,
+    };
+  }
+
   async deleteById(id: string) {
     const configId = id.trim();
+    const current = await this.scoreConfigRepo.findById(configId);
+    await this.assertActiveConfigRemains(String(current.gameMode), configId);
     await this.scoreConfigRepo.deleteById(configId);
     await this.invalidateCaches();
     await this.warmActiveCache();

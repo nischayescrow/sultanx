@@ -71,6 +71,15 @@ export class ScoreConfigController {
     return this.scoreConfigService.updateById(id.trim(), updateDto);
   }
 
+  @Get('delete-check/:id')
+  @HttpCode(HttpStatus.OK)
+  getDeleteStatus(@Param('id') id: string) {
+    if (!isObjectIdOrHexString(id)) {
+      throw new BadRequestException('Invalid score config id!');
+    }
+    return this.scoreConfigService.getDeleteStatus(id.trim());
+  }
+
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
   deleteById(@Param('id') id: string) {

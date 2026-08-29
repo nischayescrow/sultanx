@@ -20,10 +20,14 @@ import {
   scoreConfigEmptyValues,
   type ScoreConfigFormType,
 } from "../features/score-config/schemas/score-config.schema";
-import type { ScoreConfigDoc } from "../features/score-config/score-config.type";
+import type {
+  ScoreConfigDeleteCheck,
+  ScoreConfigDoc,
+} from "../features/score-config/score-config.type";
 import { DEFAULT_SCOREBOARD_LABEL_EN } from "../features/score-config/score-config.type";
 import {
   addScoreConfig,
+  checkScoreConfigDelete,
   deleteScoreConfig,
   editScoreConfig,
   fetchScoreConfigById,
@@ -61,6 +65,10 @@ const ScoreConfig = () => {
     actionType: null,
     id: null,
   });
+  const [deleteCheck, setDeleteCheck] = useState<ScoreConfigDeleteCheck | null>(
+    null,
+  );
+  const [checkingDelete, setCheckingDelete] = useState(false);
 
   const columns: GridColDef[] = [
     {
@@ -423,7 +431,26 @@ const ScoreConfig = () => {
   const closeEditDialog = () => {
     if (!adding) {
       setEditDialog({ status: false, actionType: null, id: null });
+      setDeleteCheck(null);
       editReset({ ...scoreConfigDefaultValues });
+    }
+  };
+
+  const openDeleteDialog = async (configId: string) => {
+    setCheckingDelete(true);
+    setDeleteCheck(null);
+    try {
+      const res = await checkScoreConfigDelete(configId);
+      setDeleteCheck(res.data);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+      setEditDialog({ status: false, actionType: null, id: null });
+    } finally {
+      setCheckingDelete(false);
     }
   };
 
@@ -481,6 +508,9 @@ const ScoreConfig = () => {
     if (editDialog.status && editDialog.id) {
       if (editDialog.actionType === "edit") {
         openEditDialog(editDialog.id);
+      }
+      if (editDialog.actionType === "delete") {
+        openDeleteDialog(editDialog.id);
       }
     }
   }, [editDialog]);
@@ -682,35 +712,63 @@ const ScoreConfig = () => {
           headerText="Delete Score Config"
         >
           <div className="w-md p-7 bg-white rounded-sm shadow-md">
-            <p className="mb-6">
-              Are you sure you want to delete this score config?
-            </p>
-            <div className="flex gap-7">
-              <Button
-                fullWidth
-                type="button"
-                variant="contained"
-                color="inherit"
-                onClick={closeEditDialog}
-                disabled={adding}
-              >
-                Cancel
-              </Button>
-              <Button
-                fullWidth
-                type="button"
-                variant="contained"
-                color="error"
-                onClick={handleDeleteConfig}
-                disabled={adding}
-              >
-                {adding ? (
-                  <CircularProgress size={22} color="inherit" />
-                ) : (
-                  "Delete"
-                )}
-              </Button>
-            </div>
+            {checkingDelete ? (
+              <div className="py-8 flex justify-center">
+                <CircularProgress />
+              </div>
+            ) : deleteCheck?.canDelete === false ? (
+              <>
+                <p className="mb-4 text-red-600 font-semibold">
+                  This score config cannot be deleted because it is the active
+                  config for {deleteCheck.gameModeName}.
+                </p>
+                <p className="mb-6">
+                  Each game mode must keep one active score config (currently
+                  version {deleteCheck.version}). Activate another config for
+                  this game mode first, then try again.
+                </p>
+                <Button
+                  fullWidth
+                  type="button"
+                  variant="contained"
+                  onClick={closeEditDialog}
+                >
+                  Close
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="mb-6">
+                  Are you sure you want to delete this score config?
+                </p>
+                <div className="flex gap-7">
+                  <Button
+                    fullWidth
+                    type="button"
+                    variant="contained"
+                    color="inherit"
+                    onClick={closeEditDialog}
+                    disabled={adding}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    fullWidth
+                    type="button"
+                    variant="contained"
+                    color="error"
+                    onClick={handleDeleteConfig}
+                    disabled={adding}
+                  >
+                    {adding ? (
+                      <CircularProgress size={22} color="inherit" />
+                    ) : (
+                      "Delete"
+                    )}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         </MyDialog>
       </div>

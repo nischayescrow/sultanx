@@ -1,5 +1,11 @@
 export type ScoreConfigStatus = "active" | "inactive";
 
+export type ScoreConfigDeleteCheck = {
+  canDelete: boolean;
+  gameModeName: string;
+  version: number;
+};
+
 export type WinStreakTier = {
   minWins: number;
   exp: number;
