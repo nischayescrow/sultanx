@@ -91,7 +91,61 @@ export const scoreConfigDefaultLabels: ScoreConfigFormType["labels"] = {
   ...DEFAULT_SCOREBOARD_LABEL_EN,
 };
 
-/** Matches backend ScoreConfig schema defaults. */
+/** Empty add-form state — numeric fields at 0, toggles off, no backend defaults. */
+export const scoreConfigEmptyValues: ScoreConfigFormType = {
+  gameMode: "",
+  version: 0,
+  status: "inactive",
+  driftPointsPerExp: 0,
+  driftPointExpPerUnit: 0,
+  longestDriftBaseSeconds: 0,
+  longestDriftExpPerSecond: 0,
+  speedBaseSpeed: 0,
+  speedBaseXp: 0,
+  speedExponent: 0,
+  speedCapSpeed: 0,
+  speedCapXp: 0,
+  matchWinExp: 0,
+  matchLossExp: 0,
+  matchDrawExp: 0,
+  winStreakTiers: [{ minWins: 0, exp: 0 }],
+  firstMatchOfDayExp: 0,
+  playTimeBaseSeconds: 0,
+  playTimeExpPerSecond: 0,
+  softCurrencyRatio: 0,
+  challenges: [],
+  enablePlayTime: false,
+  enableMatchResult: false,
+  enableWinStreak: false,
+  enableFirstMatchOfDay: false,
+  enableChallengeExp: false,
+  duration: undefined,
+  intervalTime: undefined,
+  popUpCountDown: undefined,
+  inputCaps: {
+    maxDriftScore: 0,
+    maxPeakSpeed: 0,
+    maxLongestDriftSec: 0,
+    maxPlayTimeSec: 0,
+  },
+  labels: {
+    drift_score: "",
+    longest_drift_sec: "",
+    peak_speed: "",
+    play_time_sec: "",
+    match_result: "",
+    win_streak: "",
+    first_match_of_day: "",
+    challenge_rewards: "",
+    total_xp: "",
+    coins: "",
+    level_progress: "",
+    level: "",
+    reward_title: "",
+  },
+};
+
+/** Matches backend ScoreConfig schema defaults (used when edit load / feature-flag fallbacks). */
 export const scoreConfigDefaultValues: ScoreConfigFormType = {
   gameMode: "",
   version: 1,

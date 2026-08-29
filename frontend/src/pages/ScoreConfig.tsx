@@ -17,6 +17,7 @@ import {
   ScoreConfigFormSchema,
   getFirstFormErrorMessage,
   scoreConfigDefaultValues,
+  scoreConfigEmptyValues,
   type ScoreConfigFormType,
 } from "../features/score-config/schemas/score-config.schema";
 import type { ScoreConfigDoc } from "../features/score-config/score-config.type";
@@ -246,7 +247,7 @@ const ScoreConfig = () => {
     formState: { errors: addError },
   } = useForm<ScoreConfigFormType>({
     resolver: zodResolver(ScoreConfigFormSchema),
-    defaultValues: scoreConfigDefaultValues,
+    defaultValues: scoreConfigEmptyValues,
   });
 
   const {
@@ -268,14 +269,14 @@ const ScoreConfig = () => {
   });
 
   const openAddDialog = () => {
-    addReset({ ...scoreConfigDefaultValues });
+    addReset({ ...scoreConfigEmptyValues });
     setAddDialog(true);
   };
 
   const closeAddDialog = () => {
     if (!adding) {
       setAddDialog(false);
-      addReset({ ...scoreConfigDefaultValues });
+      addReset({ ...scoreConfigEmptyValues });
     }
   };
 
