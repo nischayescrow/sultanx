@@ -1,0 +1,36 @@
+---
+description: After API/e2e tests, stop Node servers started for testing and free port 5000
+alwaysApply: true
+---
+
+# Kill test Node processes after tests finish
+
+When you **start** a backend server or test harness that binds a port (especially `5000`), **clean it up when the test run ends** — success or failure.
+
+## When this applies
+
+- E2e/integration tests (`npm run test:e2e`, jest harness, supertest app bootstrap)
+- Temporary `npm run start`, `npm run start:dev`, or `nest start` started only for verification
+- One-off scripts that call `app.listen()` or spawn Node for API smoke tests
+
+Do **not** kill the user's long-running dev server unless they asked to stop it or it was started by you in the same task for testing.
+
+## Required cleanup (end of test task)
+
+1. Stop any Node/Nest process **you started** in that task (track the PID or shell job id).
+2. If tests used port `5000`, confirm nothing is still listening:
+   - Windows: `netstat -ano | findstr ":5000"`
+   - Kill stale listener: `taskkill /PID <pid> /F`
+3. Prefer one backend instance on `5000` — do not leave duplicate servers from earlier test runs.
+
+## How to run tests safely
+
+- **Prefer** e2e harness / in-process supertest (no separate `listen` on 5000) when possible.
+- If you must start a real server for manual API checks, start it in a tracked background shell and **kill that process in the same turn** after assertions, or tell the user it is still running.
+
+## Windows quick reference
+
+```powershell
+netstat -ano | findstr ":5000"
+taskkill /PID <pid> /F
+```
