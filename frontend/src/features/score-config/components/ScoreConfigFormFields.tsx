@@ -104,7 +104,12 @@ const NumberField = ({
               field.onChange(undefined);
               return;
             }
-            field.onChange(Number(raw));
+            if (raw === "") {
+              field.onChange(undefined);
+              return;
+            }
+            const num = Number(raw);
+            field.onChange(Number.isNaN(num) ? undefined : num);
           }}
           disabled={disabled}
           inputProps={{ step: "any" }}
@@ -568,7 +573,15 @@ const ScoreConfigFormFields = ({
                   variant="outlined"
                   name={tierField.name}
                   value={tierField.value ?? ""}
-                  onChange={(e) => tierField.onChange(Number(e.target.value))}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === "") {
+                      tierField.onChange(undefined);
+                      return;
+                    }
+                    const num = Number(raw);
+                    tierField.onChange(Number.isNaN(num) ? undefined : num);
+                  }}
                   disabled={winStreakDisabled}
                   sx={{ flex: 1 }}
                   error={Boolean(errors.winStreakTiers?.[index]?.minWins)}
@@ -589,7 +602,15 @@ const ScoreConfigFormFields = ({
                   variant="outlined"
                   name={tierField.name}
                   value={tierField.value ?? ""}
-                  onChange={(e) => tierField.onChange(Number(e.target.value))}
+                  onChange={(e) => {
+                    const raw = e.target.value;
+                    if (raw === "") {
+                      tierField.onChange(undefined);
+                      return;
+                    }
+                    const num = Number(raw);
+                    tierField.onChange(Number.isNaN(num) ? undefined : num);
+                  }}
                   disabled={winStreakDisabled}
                   sx={{ flex: 1 }}
                   error={Boolean(errors.winStreakTiers?.[index]?.exp)}

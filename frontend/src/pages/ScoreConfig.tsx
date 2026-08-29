@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import BlockLoader from "../components/common/loader/BlockLoader";
 import ActionButtons from "../components/ui/ActionButtons";
 import MyDialog from "../components/ui/MyDialog";
-import { useFieldArray, useForm } from "react-hook-form";
+import { useFieldArray, useForm, type FieldErrors } from "react-hook-form";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -15,7 +15,8 @@ import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
 import {
   ScoreConfigFormSchema,
-  scoreConfigDefaultLabels,
+  getFirstFormErrorMessage,
+  scoreConfigDefaultValues,
   type ScoreConfigFormType,
 } from "../features/score-config/schemas/score-config.schema";
 import type { ScoreConfigDoc } from "../features/score-config/score-config.type";
@@ -229,6 +230,13 @@ const ScoreConfig = () => {
     handleConfigSearch(searchText);
   }, [paginationModel, searchText]);
 
+  const handleFormInvalid = (errors: FieldErrors<ScoreConfigFormType>) => {
+    toast.error(
+      getFirstFormErrorMessage(errors) ??
+        "Please fix the highlighted form errors before saving.",
+    );
+  };
+
   const {
     control: addControl,
     handleSubmit: addSubmit,
@@ -236,9 +244,9 @@ const ScoreConfig = () => {
     setValue: addSetValue,
     getValues: addGetValues,
     formState: { errors: addError },
-  } = useForm({
+  } = useForm<ScoreConfigFormType>({
     resolver: zodResolver(ScoreConfigFormSchema),
-    // defaultValues: scoreConfigDefaultValues,
+    defaultValues: scoreConfigDefaultValues,
   });
 
   const {
@@ -260,21 +268,14 @@ const ScoreConfig = () => {
   });
 
   const openAddDialog = () => {
-    addReset({
-      challenges: [],
-      winStreakTiers: [{ minWins: 2, exp: 5 }],
-      labels: { ...scoreConfigDefaultLabels },
-      duration: undefined,
-      intervalTime: undefined,
-      popUpCountDown: undefined,
-    });
+    addReset({ ...scoreConfigDefaultValues });
     setAddDialog(true);
   };
 
   const closeAddDialog = () => {
     if (!adding) {
       setAddDialog(false);
-      addReset();
+      addReset({ ...scoreConfigDefaultValues });
     }
   };
 
@@ -305,9 +306,9 @@ const ScoreConfig = () => {
     setValue: editSetValue,
     getValues: editGetValues,
     formState: { errors: editError },
-  } = useForm({
+  } = useForm<ScoreConfigFormType>({
     resolver: zodResolver(ScoreConfigFormSchema),
-    // defaultValues: scoreConfigDefaultValues,
+    defaultValues: scoreConfigDefaultValues,
   });
 
   const {
@@ -421,7 +422,7 @@ const ScoreConfig = () => {
   const closeEditDialog = () => {
     if (!adding) {
       setEditDialog({ status: false, actionType: null, id: null });
-      editReset();
+      editReset({ ...scoreConfigDefaultValues });
     }
   };
 
@@ -573,7 +574,7 @@ const ScoreConfig = () => {
           open={addDialog}
           headerText="Add Score Config"
         >
-          <form onSubmit={addSubmit(handleAddConfig)}>
+          <form onSubmit={addSubmit(handleAddConfig, handleFormInvalid)}>
             <ScoreConfigFormFields
               control={addControl}
               errors={addError}
@@ -628,7 +629,7 @@ const ScoreConfig = () => {
               <CircularProgress />
             </div>
           ) : (
-            <form onSubmit={editSubmit(handleSaveConfig)}>
+            <form onSubmit={editSubmit(handleSaveConfig, handleFormInvalid)}>
               <ScoreConfigFormFields
                 control={editControl}
                 errors={editError}

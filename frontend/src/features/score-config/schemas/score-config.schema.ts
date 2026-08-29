@@ -2,19 +2,19 @@ import * as z from "zod";
 import { DEFAULT_SCOREBOARD_LABEL_EN } from "../score-config.type";
 
 const winStreakTierSchema = z.object({
-  minWins: z.number().min(1, "Min wins must be at least 1"),
-  exp: z.number().min(0, "Exp must be 0 or greater"),
+  minWins: z.number({ error: "Min wins is required" }).min(1, "Min wins must be at least 1"),
+  exp: z.number({ error: "Exp is required" }).min(0, "Exp must be 0 or greater"),
 });
 
 const challengeLinkSchema = z.object({
-  challengeId: z.string().min(1, "Select a challenge"),
+  challengeId: z.string().optional(),
 });
 
 const inputCapsSchema = z.object({
-  maxDriftScore: z.number().min(0),
-  maxPeakSpeed: z.number().min(0),
-  maxLongestDriftSec: z.number().min(0),
-  maxPlayTimeSec: z.number().min(0),
+  maxDriftScore: z.number({ error: "Required" }).min(0),
+  maxPeakSpeed: z.number({ error: "Required" }).min(0),
+  maxLongestDriftSec: z.number({ error: "Required" }).min(0),
+  maxPlayTimeSec: z.number({ error: "Required" }).min(0),
 });
 
 const labelsSchema = z.object({
@@ -33,29 +33,29 @@ const labelsSchema = z.object({
   reward_title: z.string().min(1, "Required"),
 });
 
-export const ScoreConfigFormSchema = z.object({
+const scoreConfigFormObject = z.object({
   gameMode: z.string().min(1, "Game mode is required"),
-  version: z.number().min(1, "Version must be at least 1"),
+  version: z.number({ error: "Version is required" }).min(1, "Version must be at least 1"),
   status: z.enum(["active", "inactive"]),
-  driftPointsPerExp: z.number().min(1),
-  driftPointExpPerUnit: z.number().min(0),
-  longestDriftBaseSeconds: z.number().min(0),
-  longestDriftExpPerSecond: z.number().min(0),
-  speedBaseSpeed: z.number().min(0),
-  speedBaseXp: z.number().min(0),
-  speedExponent: z.number().min(0),
-  speedCapSpeed: z.number().min(0),
-  speedCapXp: z.number().min(0),
-  matchWinExp: z.number().min(0),
-  matchLossExp: z.number().min(0),
-  matchDrawExp: z.number().min(0),
+  driftPointsPerExp: z.number({ error: "Required" }).min(1),
+  driftPointExpPerUnit: z.number({ error: "Required" }).min(0),
+  longestDriftBaseSeconds: z.number({ error: "Required" }).min(0),
+  longestDriftExpPerSecond: z.number({ error: "Required" }).min(0),
+  speedBaseSpeed: z.number({ error: "Required" }).min(0),
+  speedBaseXp: z.number({ error: "Required" }).min(0),
+  speedExponent: z.number({ error: "Required" }).min(0),
+  speedCapSpeed: z.number({ error: "Required" }).min(0),
+  speedCapXp: z.number({ error: "Required" }).min(0),
+  matchWinExp: z.number({ error: "Required" }).min(0),
+  matchLossExp: z.number({ error: "Required" }).min(0),
+  matchDrawExp: z.number({ error: "Required" }).min(0),
   winStreakTiers: z
     .array(winStreakTierSchema)
     .min(1, "At least one win streak tier is required"),
-  firstMatchOfDayExp: z.number().min(0),
-  playTimeBaseSeconds: z.number().min(0),
-  playTimeExpPerSecond: z.number().min(0),
-  softCurrencyRatio: z.number().min(0),
+  firstMatchOfDayExp: z.number({ error: "Required" }).min(0),
+  playTimeBaseSeconds: z.number({ error: "Required" }).min(0),
+  playTimeExpPerSecond: z.number({ error: "Required" }).min(0),
+  softCurrencyRatio: z.number({ error: "Required" }).min(0),
   challenges: z.array(challengeLinkSchema),
   enablePlayTime: z.boolean(),
   enableMatchResult: z.boolean(),
@@ -69,10 +69,71 @@ export const ScoreConfigFormSchema = z.object({
   labels: labelsSchema,
 });
 
-export type ScoreConfigFormType = z.infer<typeof ScoreConfigFormSchema>;
+export const ScoreConfigFormSchema = scoreConfigFormObject.superRefine(
+  (data, ctx) => {
+    if (!data.enableChallengeExp) return;
+
+    data.challenges.forEach((item, index) => {
+      if (!item.challengeId?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Select a challenge or remove the empty row",
+          path: ["challenges", index, "challengeId"],
+        });
+      }
+    });
+  },
+);
+
+export type ScoreConfigFormType = z.infer<typeof scoreConfigFormObject>;
 
 export const scoreConfigDefaultLabels: ScoreConfigFormType["labels"] = {
   ...DEFAULT_SCOREBOARD_LABEL_EN,
+};
+
+/** Matches backend ScoreConfig schema defaults. */
+export const scoreConfigDefaultValues: ScoreConfigFormType = {
+  gameMode: "",
+  version: 1,
+  status: "inactive",
+  driftPointsPerExp: 500,
+  driftPointExpPerUnit: 1,
+  longestDriftBaseSeconds: 1,
+  longestDriftExpPerSecond: 0.5,
+  speedBaseSpeed: 60,
+  speedBaseXp: 2,
+  speedExponent: 3,
+  speedCapSpeed: 200,
+  speedCapXp: 74,
+  matchWinExp: 30,
+  matchLossExp: 10,
+  matchDrawExp: 15,
+  winStreakTiers: [
+    { minWins: 2, exp: 5 },
+    { minWins: 3, exp: 10 },
+    { minWins: 4, exp: 15 },
+    { minWins: 5, exp: 20 },
+  ],
+  firstMatchOfDayExp: 15,
+  playTimeBaseSeconds: 1,
+  playTimeExpPerSecond: 0.06,
+  softCurrencyRatio: 0.1,
+  challenges: [],
+  enablePlayTime: false,
+  enableMatchResult: true,
+  enableWinStreak: true,
+  enableFirstMatchOfDay: true,
+  enableChallengeExp: false,
+  duration: undefined,
+  intervalTime: undefined,
+  popUpCountDown: undefined,
+  inputCaps: {
+    maxDriftScore: 500000,
+    maxPeakSpeed: 400,
+    maxLongestDriftSec: 600,
+    maxPlayTimeSec: 900,
+  },
+  labels: { ...scoreConfigDefaultLabels },
 };
 
 export const toScoreConfigPayload = (data: ScoreConfigFormType) => ({
@@ -96,15 +157,34 @@ export const toScoreConfigPayload = (data: ScoreConfigFormType) => ({
   playTimeBaseSeconds: data.playTimeBaseSeconds,
   playTimeExpPerSecond: data.playTimeExpPerSecond,
   softCurrencyRatio: data.softCurrencyRatio,
-  challenges: data.challenges.map((item) => item.challengeId),
+  challenges: data.enableChallengeExp
+    ? data.challenges
+        .map((item) => item.challengeId?.trim())
+        .filter((id): id is string => Boolean(id))
+    : [],
   enablePlayTime: data.enablePlayTime,
   enableMatchResult: data.enableMatchResult,
   enableWinStreak: data.enableWinStreak,
   enableFirstMatchOfDay: data.enableFirstMatchOfDay,
   enableChallengeExp: data.enableChallengeExp,
-  duration: data.duration,
-  intervalTime: data.intervalTime,
-  popUpCountDown: data.popUpCountDown,
+  duration: data.enableChallengeExp ? data.duration : undefined,
+  intervalTime: data.enableChallengeExp ? data.intervalTime : undefined,
+  popUpCountDown: data.enableChallengeExp ? data.popUpCountDown : undefined,
   inputCaps: data.inputCaps,
   labels: data.labels,
 });
+
+/** First validation message for toast display. */
+export const getFirstFormErrorMessage = (
+  errors: Record<string, unknown>,
+): string | null => {
+  for (const value of Object.values(errors)) {
+    if (!value || typeof value !== "object") continue;
+    if ("message" in value && value.message) {
+      return String(value.message);
+    }
+    const nested = getFirstFormErrorMessage(value as Record<string, unknown>);
+    if (nested) return nested;
+  }
+  return null;
+};
