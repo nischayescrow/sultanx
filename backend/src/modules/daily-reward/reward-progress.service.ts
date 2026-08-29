@@ -217,10 +217,14 @@ export class RewardProgressService {
     }
   }
 
+  //need some changes in this api, becuase there is bug in reset daily reward progress
   async resetAllUserDailyReward() {
     try {
       dayjs.extend(utc);
       dayjs.extend(timezone);
+
+      const TODAY = new Date(Date.now());
+      TODAY.setUTCHours(0, 0, 0, 0);
 
       const RIYADH_TZ: string = 'Asia/Riyadh';
 
@@ -229,7 +233,7 @@ export class RewardProgressService {
       console.log('Time right now in Riyadh: ', CurrentTime);
       console.log('Time right now in Server: ', new Date(Date.now()));
 
-      const activeRewardCycle = await this.dailyRewardService.getActiveCycle(
+      let activeRewardCycle = await this.dailyRewardService.getActiveCycle(
         Language.ENGLISH,
       );
 
@@ -292,6 +296,10 @@ export class RewardProgressService {
             isActive: true,
           });
         }
+
+        activeRewardCycle = await this.dailyRewardService.getActiveCycle(
+          Language.ENGLISH,
+        );
       }
 
       //reset all user daily-reward-progress
@@ -301,31 +309,44 @@ export class RewardProgressService {
         return;
       }
 
+      const currentDay =
+        activeRewardCycle.data.rewards.findIndex(
+          (rwd) => rwd.date.getTime() === TODAY.getTime(),
+        ) + 1;
+
+      console.log('currentDay: ', currentDay);
+
       await Promise.all(
         getAllUserRewardProgress.map(async (doc) => {
-          const lastClaimedAt = doc.lastClaimedAt
-            ? new Date(doc.lastClaimedAt)
-            : new Date(Date.now());
-          lastClaimedAt.setUTCHours(0, 0, 0, 0);
+          // const lastClaimedAt = doc.lastClaimedAt
+          //   ? new Date(doc.lastClaimedAt)
+          //   : new Date(Date.now());
+          // lastClaimedAt.setUTCHours(0, 0, 0, 0);
 
-          const isMoreThen7Days: boolean =
-            CurrentTime.getTime() - lastClaimedAt.getTime() >=
-            7 * 24 * 60 * 60 * 1000;
+          // const isMoreThen7Days: boolean =
+          //   CurrentTime.getTime() - lastClaimedAt.getTime() >=
+          //   7 * 24 * 60 * 60 * 1000;
 
           // Reset daily reward
           let updatedData: UpdateRewardProgressDto = {
-            currentDay: 1,
-            claimStateMask: 0,
+            currentDay,
+            claimStateMask: doc.claimStateMask,
+            bumperRewardClaimed: doc.bumperRewardClaimed,
           };
 
-          // update user reward progress
-          if (!isMoreThen7Days) {
-            updatedData.currentDay =
-              doc.currentDay < 7 ? doc.currentDay + 1 : 1;
-            updatedData.claimStateMask =
-              doc.currentDay >= 7
-                ? updatedData.claimStateMask
-                : doc.claimStateMask;
+          // // update user reward progress
+          // if (!isMoreThen7Days) {
+          //   updatedData.currentDay = doc.currentDay < 7 ? currentDay : 1;
+          //   updatedData.claimStateMask =
+          //     doc.currentDay >= 7
+          //       ? updatedData.claimStateMask
+          //       : doc.claimStateMask;
+          // }
+
+          if (currentDay === 1) {
+            updatedData.currentDay = 1;
+            updatedData.claimStateMask = 0;
+            updatedData.bumperRewardClaimed = false;
           }
 
           await this.updateById(doc.id, updatedData);

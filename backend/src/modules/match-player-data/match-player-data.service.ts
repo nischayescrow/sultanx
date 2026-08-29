@@ -186,7 +186,9 @@ export class MatchPlayerDataService {
       const data: FindByUserMatchPlyDataResDoc[] = findMatchs.map((doc) => ({
         id: String(doc.id),
         position:
-          doc.position === 1 ? 'WIN' : `${doc.position}/${doc.total_players}`,
+          doc.position === 1
+            ? 'WIN'
+            : `${doc.position}/${findGameMode.players}`,
         drift_score: doc.drift_score,
         xp: doc.xp,
         longest_drift_time: doc.longest_drift_time,
