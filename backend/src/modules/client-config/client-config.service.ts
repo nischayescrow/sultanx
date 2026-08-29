@@ -43,9 +43,7 @@ export class ClientConfigService {
 
   async findByVersion(version: number): Promise<{ data: ClientConfigFullDoc }> {
     let config: MongoEntity<ClientConfig> | null = null;
-    const cached = await this.redisService.get(
-      `masterClientConfig:${version}`,
-    );
+    const cached = await this.redisService.get(`masterClientConfig:${version}`);
 
     if (cached) config = JSON.parse(cached) as MongoEntity<ClientConfig>;
     if (!config) {
@@ -59,10 +57,7 @@ export class ClientConfigService {
     return { data: this.toFullDocument(config) };
   }
 
-  async findAll(
-    limit = 10,
-    page = 0,
-  ): Promise<ClientConfigFindAllResType> {
+  async findAll(limit = 10, page = 0): Promise<ClientConfigFindAllResType> {
     const configs = await this.clientConfigRepo.findAll(limit, page);
     return {
       data: configs.data.map((config) => this.toEnglishDocument(config)),
@@ -240,10 +235,7 @@ export class ClientConfigService {
     };
   }
 
-  private async invalidateCaches(
-    id: string,
-    version: number,
-  ): Promise<void> {
+  private async invalidateCaches(id: string, version: number): Promise<void> {
     await Promise.all([
       this.redisService.del(`masterClientConfig:${version}`),
       this.redisService.del(`masterClientConfig:id:${id}`),
@@ -284,6 +276,7 @@ export class ClientConfigService {
       `undermaintainance:list`,
       String(clientBuildVersion),
     );
+
     await this.redisService.del(
       `undermaintainance:version:${clientBuildVersion}`,
     );
