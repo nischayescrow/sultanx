@@ -57,3 +57,14 @@ export interface UserMatchStatsResponse {
   winRate: number;
   placeDistribution: Record<number, number>;
 }
+
+export type PlayerBoardDataRes = {
+  player_name: string;
+  drift_score: number;
+  peak_drift_speed: number;
+  longest_drift_time: number;
+};
+
+export type ValidatePlayersBoardDataRes = {
+  players: PlayerBoardDataRes[];
+};

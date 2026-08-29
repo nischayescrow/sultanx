@@ -8,6 +8,7 @@ import {
   Query,
   Req,
   UnauthorizedException,
+  Post,
 } from '@nestjs/common';
 import { SavePlayerMatchDataDto } from './dto/save-player-match-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
@@ -16,6 +17,7 @@ import {
   FindByUserIdDto,
   FindByUserIdStatsDto,
 } from './dto/matchData-other.dto';
+import { ValidatePlayersBoardDataDto } from './dto/save-player-baord-data.dto';
 
 @Controller('match-player-data')
 export class MatchPlayerDataController {
@@ -53,6 +55,12 @@ export class MatchPlayerDataController {
       req.user,
       savePlayerMatchDataDto,
     );
+  }
+
+  @Post('score-board')
+  @HttpCode(HttpStatus.OK)
+  validatePlayersBoardData(@Body() dto: ValidatePlayersBoardDataDto) {
+    return this.matchPlayerDataService.validatePlayersBoardData(dto);
   }
 
   @Get('user-stats')

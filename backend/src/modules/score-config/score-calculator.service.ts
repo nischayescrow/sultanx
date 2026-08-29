@@ -5,10 +5,23 @@ import {
   ScoreCalcInput,
   ScoreConfigConstants,
 } from './types/score-config.types';
+import { ScoreInputCaps } from './schemas/score-config.schema';
 import { ChallengeService } from '../challenge/challenge.service';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/** Clamps lobby score-board raw inputs to active scoreConfig caps (same as settle). */
+export function clampScoreBoardInputs(
+  raw: { driftScore: number; longestDriftSec: number; peakSpeed: number },
+  caps: ScoreInputCaps,
+) {
+  return {
+    drift_score: clamp(raw.driftScore, 0, caps.maxDriftScore),
+    longest_drift_time: clamp(raw.longestDriftSec, 0, caps.maxLongestDriftSec),
+    peak_drift_speed: clamp(raw.peakSpeed, 0, caps.maxPeakSpeed),
+  };
 }
 
 function roundXp(value: number): number {
@@ -111,27 +124,25 @@ export class ScoreCalculatorService {
   ): Promise<{ total_xp: number; total_challenges: number }> {
     const total_xps: number[] = [];
 
-    await Promise.all(
-      challenges_results.map(async (challenge_result) => {
-        const foundChallenge = config.challenges.find(
-          (challenge) => challenge.code === challenge_result.challenge_code,
-        );
-        if (!foundChallenge) return;
+    for (const challenge_result of challenges_results) {
+      const foundChallenge = config.challenges.find(
+        (challenge) => challenge.code === challenge_result.challenge_code,
+      );
+      if (!foundChallenge) continue;
 
-        const positionXp: number =
-          challenge_result.challenge_position === 1
-            ? foundChallenge.firstXp
-            : challenge_result.challenge_position === 2
-              ? foundChallenge.secondXp
-              : foundChallenge.thirdXp;
+      const positionXp: number =
+        challenge_result.challenge_position === 1
+          ? foundChallenge.firstXp
+          : challenge_result.challenge_position === 2
+            ? foundChallenge.secondXp
+            : foundChallenge.thirdXp;
 
-        total_xps.push(positionXp ?? 0);
-      }),
-    );
+      total_xps.push(positionXp ?? 0);
+    }
 
     return {
       total_xp: total_xps.reduce((a, b) => a + b, 0),
-      total_challenges: challenges_results.length,
+      total_challenges: total_xps.length,
     } as const;
   }
 
@@ -141,13 +152,17 @@ export class ScoreCalculatorService {
   ): Promise<ScoreCalcResult> {
     const caps = config.inputCaps;
 
-    const driftScore = clamp(raw.driftScore, 0, caps.maxDriftScore);
-    const longestDriftSec = clamp(
-      raw.longestDriftSec,
-      0,
-      caps.maxLongestDriftSec,
+    const clamped = clampScoreBoardInputs(
+      {
+        driftScore: raw.driftScore,
+        longestDriftSec: raw.longestDriftSec,
+        peakSpeed: raw.peakSpeed,
+      },
+      caps,
     );
-    const peakSpeed = clamp(raw.peakSpeed, 0, caps.maxPeakSpeed);
+    const driftScore = clamped.drift_score;
+    const longestDriftSec = clamped.longest_drift_time;
+    const peakSpeed = clamped.peak_drift_speed;
     const playTimeSec = clamp(raw.playTimeSec, 0, caps.maxPlayTimeSec);
     const winStreak = Math.max(0, Math.floor(raw.winStreak));
 

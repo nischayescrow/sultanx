@@ -29,6 +29,7 @@ import {
   FindByUserMatchPlyDataResDoc,
   MatchDataPayloadType,
   UserMatchStatsResponse,
+  ValidatePlayersBoardDataRes,
 } from './types/match-player-data.types';
 import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
@@ -52,6 +53,7 @@ import {
 import {
   ScoreCalcResult,
   ScoreCalculatorService,
+  clampScoreBoardInputs,
 } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { reachedFinal3FromPosition } from '../player-rank-state/rank-match-evidence';
@@ -59,9 +61,14 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { ScoreBoardLabelCopy } from '../score-config/schemas/score-config.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
+import { ValidatePlayersBoardDataDto } from './dto/save-player-baord-data.dto';
+import { ChallengeResultDto } from './dto/generate-scoreboard.dto';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
+
+/** In-match lobby score board is only shown for competitive ranked modes. */
+const LOBBY_SCORE_BOARD_IDENTITIES = new Set(['DriftDual', 'Eliminate']);
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -453,8 +460,13 @@ export class MatchPlayerDataService {
         this.gameSettService.getUserLang(userId),
       ]);
 
+      const activeMicroChlWon = this.filterActiveMicroChallenges(
+        dto.microChlWon,
+        config,
+      );
+
       const scoreCalcInput = this.buildSettleScoreCalcInput(
-        dto,
+        { ...dto, microChlWon: activeMicroChlWon },
         settleScoreContext,
       );
       const scored = await this.computeScoreBoardBreakdown(
@@ -473,7 +485,7 @@ export class MatchPlayerDataService {
         position: dto.position,
         stayTop2: dto.stayTop2,
         photoSnaps: dto.photoSnaps,
-        microChlWon: dto.microChlWon ?? [],
+        microChlWon: activeMicroChlWon,
         finishTimeSec: dto.finish_time,
         dnfReason: dto.dnf_reason,
         xp: scored.total_xp,
@@ -584,6 +596,45 @@ export class MatchPlayerDataService {
     }
   }
 
+  async validatePlayersBoardData(
+    dto: ValidatePlayersBoardDataDto,
+  ): Promise<ValidatePlayersBoardDataRes> {
+    const match = await this.matchHistoryService.findById(dto.match_id);
+    const gameModeId = String(match.gameMode);
+    const gameModeIdentity =
+      await this.gameModeService.getIdentityById(gameModeId);
+
+    if (
+      !gameModeIdentity ||
+      !LOBBY_SCORE_BOARD_IDENTITIES.has(gameModeIdentity)
+    ) {
+      throw new BadRequestException(
+        'Score board is only available for DriftDual and Eliminate modes',
+      );
+    }
+
+    const config = await this.scoreConfigService.getActive(gameModeId);
+    const caps = config.inputCaps;
+
+    const players = dto.players.map((player) => {
+      const clamped = clampScoreBoardInputs(
+        {
+          driftScore: player.drift_score,
+          longestDriftSec: player.longest_drift_time,
+          peakSpeed: player.peak_drift_speed,
+        },
+        caps,
+      );
+
+      return {
+        player_name: player.player_name,
+        ...clamped,
+      };
+    });
+
+    return { players };
+  }
+
   private async resolveSettleScoreContext(
     userId: string,
     gameModeId: string,
@@ -603,6 +654,21 @@ export class MatchPlayerDataService {
     ]);
 
     return { winStreak, isFirstMatchOfDay };
+  }
+
+  /** Keep only client-reported challenges that are active on the score config. */
+  private filterActiveMicroChallenges(
+    microChlWon: ChallengeResultDto[] | undefined,
+    config: ScoreConfigConstants,
+  ): ChallengeResultDto[] {
+    if (!microChlWon?.length || !config.challenges?.length) {
+      return [];
+    }
+
+    const activeCodes = new Set(config.challenges.map((c) => c.code));
+    return microChlWon.filter((result) =>
+      activeCodes.has(result.challenge_code),
+    );
   }
 
   private buildSettleScoreCalcInput(

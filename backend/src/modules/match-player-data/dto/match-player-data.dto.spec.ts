@@ -1,6 +1,10 @@
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
 import { CreateMatchPlayerDataDto } from './create-match-player-data.dto';
 import { SavePlayerMatchDataDto } from './save-player-match-data.dto';
+import {
+  PlayerBoardDataDto,
+  ValidatePlayersBoardDataDto,
+} from './save-player-baord-data.dto';
 
 const MONGO = '507f1f77bcf86cd799439011';
 
@@ -54,5 +58,53 @@ describe('MatchPlayerData DTOs (unit)', () => {
       match_id: MONGO,
     });
     expect(errors).toHaveLength(0);
+  });
+
+  it('ValidatePlayersBoardDataDto accepts valid wrapper payload', async () => {
+    const errors = await validateDto(ValidatePlayersBoardDataDto, {
+      match_id: MONGO,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 120,
+          longest_drift_time: 9.5,
+        },
+      ],
+    });
+    expect(errors).toHaveLength(0);
+  });
+
+  it('ValidatePlayersBoardDataDto rejects empty players array', async () => {
+    const errors = await validateDto(ValidatePlayersBoardDataDto, {
+      match_id: MONGO,
+      players: [],
+    });
+    expect(hasErrorOn(errors, 'players')).toBe(true);
+  });
+
+  it('ValidatePlayersBoardDataDto rejects invalid match_id', async () => {
+    const errors = await validateDto(ValidatePlayersBoardDataDto, {
+      match_id: 'bad',
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 120,
+          longest_drift_time: 9.5,
+        },
+      ],
+    });
+    expect(hasErrorOn(errors, 'match_id')).toBe(true);
+  });
+
+  it('PlayerBoardDataDto rejects negative drift_score', async () => {
+    const errors = await validateDto(PlayerBoardDataDto, {
+      player_name: 'You',
+      drift_score: -1,
+      peak_drift_speed: 120,
+      longest_drift_time: 9.5,
+    });
+    expect(hasErrorOn(errors, 'drift_score')).toBe(true);
   });
 });

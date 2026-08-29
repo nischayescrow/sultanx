@@ -1310,3 +1310,14 @@ level: "Level 01"
 }
 
 add above lable field in score config schema and each field must be localizationText type and make appropriate change in match-player-dta update savePlayerData api and scoreConfig module and other all dependencies.
+
+---
+
+i want to make the api for score-baord screen i have attached, this screen apperare when player finished/eliminated the match(in driftDual or Elimination only) the we will show all player of match score at current moment so unity will send the array of PlayerBoardDataDto => PlayerBoardDataDto[]
+each player first name and their scores => lognest drift, peak speed and driftPoint
+
+here in this api we will validate theses 3 parameter as per score-config for we have to validate the 3 parameteres as per same validation we have done in scoreBoard calculation in match-player-data update api.
+
+we also get the match id from client from that we have to find the match and gameMode then we can validate the board data the send the array of all players to client after validation.
+
+so make plan to build this api as already i made: match-player-data/score-board for this screen as per above description

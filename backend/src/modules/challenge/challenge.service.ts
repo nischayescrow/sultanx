@@ -1,4 +1,9 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
@@ -38,32 +43,43 @@ export class ChallengeService {
     };
   }
 
-  async findById(
+  async findActiveByIdOrNull(
     id: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<Challenge>> {
+  ): Promise<MongoEntity<Challenge> | null> {
     const challengeId = id.trim();
 
     if (!projection) {
       const cached = await this.redisService.get(`challenge:${challengeId}`);
       if (cached) {
         const parsed = JSON.parse(cached) as MongoEntity<Challenge>;
-        // Admin may cache inactive docs; client only serves active.
         if (parsed?.status === ChallengeStatus.ACTIVE) {
           return parsed;
         }
+        return null;
       }
     }
 
-    const challenge = await this.challengeRepo.findById(
+    const challenge = await this.challengeRepo.findActiveByIdOrNull(
       challengeId,
       projection,
     );
 
-    if (!projection) {
+    if (challenge && !projection) {
       await this.redisService.set(`challenge:${challengeId}`, challenge);
     }
 
+    return challenge;
+  }
+
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Challenge>> {
+    const challenge = await this.findActiveByIdOrNull(id, projection);
+    if (!challenge) {
+      throw new NotFoundException('Challenge not found!');
+    }
     return challenge;
   }
 
@@ -87,7 +103,8 @@ export class ChallengeService {
         intervalTime: config.intervalTime ?? 0,
         popUpCountDown: config.popUpCountDown ?? 0,
       };
-    } catch {
+    } catch (error) {
+      console.log(error);
       return { duration: 0, intervalTime: 0, popUpCountDown: 0 };
     }
   }

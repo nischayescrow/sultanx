@@ -22,6 +22,9 @@ describe('MatchPlayerDataController', () => {
       message: 'Match settled successfully',
       scoreBoard: { total_xp: 10, level: 1 },
     }),
+    validatePlayersBoardData: jest.fn().mockResolvedValue({
+      players: [{ player_name: 'You', drift_score: 100, peak_drift_speed: 80, longest_drift_time: 5 }],
+    }),
     getUserMatchStats: jest.fn().mockResolvedValue({
       totalMatches: 0,
       totalWins: 0,
@@ -112,5 +115,33 @@ describe('MatchPlayerDataController', () => {
       query.season,
       query.playerId,
     );
+  });
+
+  it('POST /match-player-data/score-board forwards auth user + dto', async () => {
+    const dto = {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 1856,
+          peak_drift_speed: 84,
+          longest_drift_time: 5.2,
+        },
+      ],
+    };
+
+    const res = await controller.validatePlayersBoardData(dto, req);
+
+    expect(service.validatePlayersBoardData).toHaveBeenCalledWith(USER_ID, dto);
+    expect(res.players).toHaveLength(1);
+  });
+
+  it('POST /match-player-data/score-board rejects missing auth user', () => {
+    expect(() =>
+      controller.validatePlayersBoardData(
+        { match_id: MATCH_ID, players: [] },
+        {} as FastifyRequest,
+      ),
+    ).toThrow(UnauthorizedException);
   });
 });

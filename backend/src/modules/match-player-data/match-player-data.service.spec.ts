@@ -114,6 +114,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     getActive: jest.fn().mockResolvedValue({
       gameMode: GAME_MODE_ID,
       labels: { ...DEFAULT_SCOREBOARD_LABELS },
+      challenges: [{ code: 'C1', firstXp: 10, secondXp: 5, thirdXp: 2 }],
     }),
   };
 
@@ -470,6 +471,31 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     );
   });
 
+  it('ignores inactive microChlWon codes during settlement', async () => {
+    await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 50,
+      microChlWon: [
+        { challenge_code: 'C1', challenge_position: 1 },
+        { challenge_code: 'INACTIVE', challenge_position: 1 },
+      ],
+    });
+
+    expect(scoreCalculatorService.calculateMatchScore).toHaveBeenCalledWith(
+      expect.objectContaining({
+        challengesResults: [{ challenge_code: 'C1', challenge_position: 1 }],
+      }),
+      expect.any(Object),
+    );
+    expect(matchPlayerDataRepo.claimSettle).toHaveBeenCalledWith(
+      PLAYER_ROW_ID,
+      expect.objectContaining({
+        microChlWon: [{ challenge_code: 'C1', challenge_position: 1 }],
+      }),
+    );
+  });
+
   it('returns idempotent response when atomic claim loses race', async () => {
     matchPlayerDataRepo.claimSettle.mockResolvedValueOnce(null);
 
@@ -494,5 +520,97 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     await expect(
       service.savePlayerMatchData(USER_ID, { match_id: MATCH_ID }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  describe('validatePlayersBoardData', () => {
+    const boardDto = {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'PlayerOne',
+          drift_score: 4588,
+          peak_drift_speed: 120,
+          longest_drift_time: 9.5,
+        },
+        {
+          player_name: 'You',
+          drift_score: 1856,
+          peak_drift_speed: 84,
+          longest_drift_time: 5.2,
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      scoreConfigService.getActive.mockResolvedValue({
+        gameMode: GAME_MODE_ID,
+        inputCaps: {
+          maxDriftScore: 100000,
+          maxPeakSpeed: 400,
+          maxLongestDriftSec: 600,
+          maxPlayTimeSec: 300,
+        },
+      });
+    });
+
+    it('returns clamped players for DriftDual', async () => {
+      gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+      const res = await service.validatePlayersBoardData(USER_ID, boardDto);
+
+      expect(res.players).toEqual(boardDto.players);
+      expect(matchHistoryService.findById).toHaveBeenCalledWith(MATCH_ID, {
+        gameMode: 1,
+      });
+    });
+
+    it('clamps values above inputCaps', async () => {
+      gameModeService.getIdentityById.mockResolvedValueOnce('Eliminate');
+
+      const res = await service.validatePlayersBoardData(USER_ID, {
+        match_id: MATCH_ID,
+        players: [
+          {
+            player_name: 'OverCap',
+            drift_score: 999999,
+            peak_drift_speed: 500,
+            longest_drift_time: 900,
+          },
+        ],
+      });
+
+      expect(res.players[0]).toEqual({
+        player_name: 'OverCap',
+        drift_score: 100000,
+        peak_drift_speed: 400,
+        longest_drift_time: 600,
+      });
+    });
+
+    it('rejects FreeToPlay mode', async () => {
+      gameModeService.getIdentityById.mockResolvedValueOnce('FreeToPlay');
+
+      await expect(
+        service.validatePlayersBoardData(USER_ID, boardDto),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects Training mode', async () => {
+      gameModeService.getIdentityById.mockResolvedValueOnce('Training');
+
+      await expect(
+        service.validatePlayersBoardData(USER_ID, boardDto),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('propagates missing match', async () => {
+      matchHistoryService.findById.mockRejectedValueOnce(
+        new NotFoundException('Match do not found!'),
+      );
+
+      await expect(
+        service.validatePlayersBoardData(USER_ID, boardDto),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });

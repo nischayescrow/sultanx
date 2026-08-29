@@ -79,10 +79,13 @@ export class ScoreConfigService implements OnModuleInit {
     const challengeIds = doc.challenges ?? [];
     if (challengeIds.length === 0) return constants;
 
-    constants.challenges = await Promise.all(
-      challengeIds.map(async (challenge) =>
-        this.challengeService.findById(String(challenge)),
+    const resolved = await Promise.all(
+      challengeIds.map((challenge) =>
+        this.challengeService.findActiveByIdOrNull(String(challenge)),
       ),
+    );
+    constants.challenges = resolved.filter(
+      (challenge): challenge is MongoEntity<Challenge> => challenge !== null,
     );
     return constants;
   }
