@@ -309,6 +309,24 @@ export class ScoreConfigService {
     return this.scoreConfigRepo.existsByChallengeId(challengeId.trim());
   }
 
+  async findLinkedToChallenge(challengeId: string) {
+    const docs = await this.scoreConfigRepo.findByChallengeId(
+      challengeId.trim(),
+    );
+
+    return Promise.all(
+      docs.map(async (doc) => {
+        const gameMode = await this.gameModeService.findById(
+          String(doc.gameMode),
+        );
+        return {
+          id: String(doc._id),
+          gameModeName: gameMode.data.name.en,
+        };
+      }),
+    );
+  }
+
   async deleteById(id: string) {
     const configId = id.trim();
     await this.scoreConfigRepo.deleteById(configId);

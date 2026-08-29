@@ -22,6 +22,15 @@ import { ChallengeService } from './challenge.service';
 export class ChallengeController {
   constructor(private readonly challengeService: ChallengeService) {}
 
+  @Get('delete-check/:id')
+  @HttpCode(HttpStatus.OK)
+  getDeleteStatus(@Param('id') id: string) {
+    if (!isObjectIdOrHexString(id)) {
+      throw new BadRequestException('Invalid challenge id!');
+    }
+    return this.challengeService.getDeleteStatus(id.trim());
+  }
+
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {

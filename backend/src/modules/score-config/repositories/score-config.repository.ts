@@ -69,6 +69,17 @@ export class ScoreConfigRepository {
     return count > 0;
   }
 
+  async findByChallengeId(
+    challengeId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<ScoreConfig>[]> {
+    const query = this.scoreConfigModel.find({
+      challenges: new Types.ObjectId(challengeId),
+    });
+    if (projection) query.select(projection);
+    return query.lean();
+  }
+
   async findAllActive(
     projection?: MongoProjection,
   ): Promise<MongoEntity<ScoreConfig>[]> {

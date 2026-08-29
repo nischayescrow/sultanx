@@ -33,3 +33,12 @@ export const editChallenge = async (id: string, data: ChallengeFormType) => {
 export const deleteChallenge = async (id: string) => {
   return api.delete(`/admin/challenge/delete/${id}`);
 };
+
+export type ChallengeDeleteCheck = {
+  canDelete: boolean;
+  linkedScoreConfigs: { id: string; gameModeName: string }[];
+};
+
+export const checkChallengeDelete = async (id: string) => {
+  return api.get<ChallengeDeleteCheck>(`/admin/challenge/delete-check/${id}`);
+};

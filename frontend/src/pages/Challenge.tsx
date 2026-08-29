@@ -24,10 +24,12 @@ import type {
 } from "../features/challenge/challenge.type";
 import {
   addChallenge,
+  checkChallengeDelete,
   deleteChallenge,
   editChallenge,
   fetchChallengeById,
   searchChallenges,
+  type ChallengeDeleteCheck,
 } from "../features/challenge/services/challenge.service";
 import ChallengeFormFields from "../features/challenge/components/ChallengeFormFields";
 import { fetchAllMode } from "../features/gamemode/services/gameMode.service";
@@ -49,6 +51,10 @@ const Challenge = () => {
   );
   const [addDialog, setAddDialog] = useState(false);
   const [fetchedDoc, setFetchedDoc] = useState<ChallengeFullDoc | null>(null);
+  const [deleteCheck, setDeleteCheck] = useState<ChallengeDeleteCheck | null>(
+    null,
+  );
+  const [checkingDelete, setCheckingDelete] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
     actionType: "view" | "edit" | "delete" | null;
@@ -305,7 +311,26 @@ const Challenge = () => {
     if (!adding) {
       setEditDialog({ status: false, actionType: null, id: null });
       setFetchedDoc(null);
+      setDeleteCheck(null);
       editReset(challengeDefaultValues);
+    }
+  };
+
+  const openDeleteDialog = async (challengeId: string) => {
+    setCheckingDelete(true);
+    setDeleteCheck(null);
+    try {
+      const res = await checkChallengeDelete(challengeId);
+      setDeleteCheck(res.data);
+    } catch (error: any) {
+      if (error?.status !== 401 && error?.response?.status !== 401) {
+        toast.error(
+          error.response ? error.response.data.message : error.message,
+        );
+      }
+      setEditDialog({ status: false, actionType: null, id: null });
+    } finally {
+      setCheckingDelete(false);
     }
   };
 
@@ -366,6 +391,9 @@ const Challenge = () => {
         editDialog.actionType === "view"
       ) {
         openEditDialog(editDialog.id);
+      }
+      if (editDialog.actionType === "delete") {
+        openDeleteDialog(editDialog.id);
       }
     }
   }, [editDialog]);
@@ -565,35 +593,69 @@ const Challenge = () => {
           headerText="Delete Challenge"
         >
           <div className="w-md p-7 bg-white rounded-sm shadow-md">
-            <p className="mb-6">
-              Are you sure you want to delete this challenge?
-            </p>
-            <div className="flex gap-7">
-              <Button
-                fullWidth
-                type="button"
-                variant="contained"
-                color="inherit"
-                onClick={closeEditDialog}
-                disabled={adding}
-              >
-                Cancel
-              </Button>
-              <Button
-                fullWidth
-                type="button"
-                variant="contained"
-                color="error"
-                onClick={handleDelete}
-                disabled={adding}
-              >
-                {adding ? (
-                  <CircularProgress size={22} color="inherit" />
-                ) : (
-                  "Delete"
-                )}
-              </Button>
-            </div>
+            {checkingDelete ? (
+              <div className="py-8 flex justify-center">
+                <CircularProgress />
+              </div>
+            ) : deleteCheck?.canDelete === false ? (
+              <>
+                <p className="mb-4 text-red-600 font-semibold">
+                  This challenge cannot be deleted because it is linked to one
+                  or more score configs.
+                </p>
+                <p className="mb-4">
+                  Remove this challenge from the following score config(s)
+                  first, then try again:
+                </p>
+                <ul className="mb-6 list-disc pl-5 space-y-1">
+                  {deleteCheck.linkedScoreConfigs.map((config) => (
+                    <li key={config.id}>
+                      {config.gameModeName} (Score Config: {config.id})
+                    </li>
+                  ))}
+                </ul>
+                <Button
+                  fullWidth
+                  type="button"
+                  variant="contained"
+                  onClick={closeEditDialog}
+                >
+                  Close
+                </Button>
+              </>
+            ) : (
+              <>
+                <p className="mb-6">
+                  Are you sure you want to delete this challenge?
+                </p>
+                <div className="flex gap-7">
+                  <Button
+                    fullWidth
+                    type="button"
+                    variant="contained"
+                    color="inherit"
+                    onClick={closeEditDialog}
+                    disabled={adding}
+                  >
+                    Cancel
+                  </Button>
+                  <Button
+                    fullWidth
+                    type="button"
+                    variant="contained"
+                    color="error"
+                    onClick={handleDelete}
+                    disabled={adding}
+                  >
+                    {adding ? (
+                      <CircularProgress size={22} color="inherit" />
+                    ) : (
+                      "Delete"
+                    )}
+                  </Button>
+                </div>
+              </>
+            )}
           </div>
         </MyDialog>
       </div>

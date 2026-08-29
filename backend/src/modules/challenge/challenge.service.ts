@@ -247,6 +247,18 @@ export class ChallengeService {
     return { message: 'Challenge updated successfully' };
   }
 
+  async getDeleteStatus(id: string) {
+    const challengeId = id.trim();
+    await this.challengeRepo.findById(challengeId);
+    const linkedScoreConfigs =
+      await this.scoreConfigService.findLinkedToChallenge(challengeId);
+
+    return {
+      canDelete: linkedScoreConfigs.length === 0,
+      linkedScoreConfigs,
+    };
+  }
+
   async deleteById(id: string) {
     const challengeId = id.trim();
 
