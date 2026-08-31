@@ -1347,3 +1347,32 @@ Edge cases & risks
 
 8. currentDay === 1 block is redundant but fine
    i fixed it??
+
+---
+
+Phase 0 — Lock design decisions (1–2 days, before coding)
+Answers:
+
+RC currency mapping (current sheet i think we are are going to use RG instead of RG for auction, check in T6 it was updated??)
+we will do not change existing fields keep as it is, we can add totalRc and totalRg in user schema if need.
+
+Bid money model
+Simple v1: only winner pays at close (others never locked)
+Safer v2: hold/escrow highest bid per user (refund on outbid)
+
+i think we can go with: hold/escrow highest bid per user (refund on outbid) as per sheet
+
+Lease storage
+Extend PlayerAsset with expiresAt, seasonId, source => what fields we have to add in invetory?? only one field expiresAt is enough don't think if any asset given on lease to user the it have expiry of 2 month as per season at expiry date we get the asset again from user inventory???
+
+Scarce plate uniqueness
+One active lease owner per scarce assetId globally (DB unique index), if require we can do this.
+
+## NO CODE!!!
+
+What to do next (Phase 1, still no code until you switch mode)
+Confirm RC vs RG with product (1 message)
+Define escrow ledger shape (where locked RC lives)
+Define PlayerAsset lease fields (expiresAt, seasonId)
+Define plate_lease_registry for 1-of-1 enforcement
+Seed scarce plate catalog from Excel “Plate Inventory” sheet
