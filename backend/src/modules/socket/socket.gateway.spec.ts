@@ -30,6 +30,7 @@ describe('SocketGateway', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockRedisService.checkRateLimit.mockResolvedValue(true);
+    mockFriendService.sentFriendReq.mockResolvedValue({ ok: true, status: 200 });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -95,7 +96,27 @@ describe('SocketGateway', () => {
       gateway.server,
       payload,
     );
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, status: 200 });
+  });
+
+  it('friend:request:send returns ok:false when service rejects duplicate', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    mockFriendService.sentFriendReq.mockResolvedValue({
+      ok: false,
+      status: 400,
+    });
+
+    const result = await gateway.sentFriendReq(client, {
+      receiver_id: '1234567890',
+    });
+
+    expect(mockFriendService.sentFriendReq).toHaveBeenCalled();
+    expect(result).toEqual({ ok: false, status: 400 });
   });
 
   it('friend:request:send fails loudly when socket server is missing (no silent skip)', async () => {

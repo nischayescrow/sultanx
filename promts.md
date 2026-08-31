@@ -1320,4 +1320,30 @@ here in this api we will validate theses 3 parameter as per score-config for we 
 
 we also get the match id from client from that we have to find the match and gameMode then we can validate the board data the send the array of all players to client after validation.
 
-so make plan to build this api as already i made: match-player-data/score-board for this screen as per above description
+## so make plan to build this api as already i made: match-player-data/score-board for this screen as per above description
+
+Daily reward modifications questions:
+
+Edge cases & risks
+
+1. UTC vs Riyadh for TODAY (important)
+   can we use CurrentTime instead of TODAY???
+
+2. currentDay === 0:
+   this will never happens becuase if current reward cycle expires then we are update current cycle dates to next 7 days so currentDay never 0???
+
+3. Cycle auto-extend drops reward data
+   nothing will lose here becuase i just change the date and other data remains the same as prevous cycle, it is coded in this.dailyRewardService.updateById??
+
+4. Missed cron = stuck currentDay
+5. Stale claimStateMask if day 1 reset is missed
+   => above both case are related to failed reset of progress in cron job, so far for month i am using old reward logic but rarily it fails but in case if it fails how we can handle that?? do we wrote retry mechanism??
+
+6. Mid-week join
+   this fine if user start from mid he start progress from that days??
+
+7. Day 7 bumper
+   bumper rewards are only for that week only, so week completed then next bumper for next week come so we reset bumper flag at week start??
+
+8. currentDay === 1 block is redundant but fine
+   i fixed it??

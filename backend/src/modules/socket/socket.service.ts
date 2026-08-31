@@ -4,7 +4,7 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { Socket } from 'socket.io';
+import { Socket, Server } from 'socket.io';
 import { ClientConfigService } from '../client-config/client-config.service';
 import { SocketGateway } from './socket.gateway';
 import { RedisService } from '../redis/redis.service';
@@ -21,9 +21,25 @@ import {
 import {
   getPresenceRefreshMs,
   PresenceDeadlineKind,
+  PresenceState,
   presenceLeaseKey,
 } from '../redis/presence.constants';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+
+export type FriendReqReceiverDeliveryStatus =
+  | 'connected'
+  | 'connecting'
+  | 'grace'
+  | 'disconnected';
+
+export type FriendReqReceiverDeliverySnapshot = {
+  room: string;
+  socketsInRoom: number;
+  socketIdsInRoom: string[];
+  redisPresence: { socketId: string; state: PresenceState } | null;
+  presenceSocketConnected: boolean;
+  deliveryStatus: FriendReqReceiverDeliveryStatus;
+};
 
 const LOCALIZED_FRIEND_PROFILE_FIELDS = new Set<FriendProfileField>([
   'equipped_title',
@@ -585,6 +601,49 @@ export class SocketService {
 
   getUserRoom(userId: string): string {
     return `user:${userId}`;
+  }
+
+  /**
+   * Snapshot for friend-request live delivery debugging.
+   * connected = in user room (will get room emit).
+   * connecting = TCP socket up / Redis presence but not yet in user room.
+   * grace = disconnect grace window.
+   * disconnected = no room members and no live presence.
+   */
+  async inspectReceiverDeliveryState(
+    server: Server,
+    userId: string,
+  ): Promise<FriendReqReceiverDeliverySnapshot> {
+    const room = this.getUserRoom(userId);
+    const socketsInRoom = await server.in(room).fetchSockets();
+    const socketIdsInRoom = socketsInRoom.map((socket) => socket.id);
+    const redisPresence = await this.redisService.getPresenceOwner(userId);
+
+    let presenceSocketConnected = false;
+    if (redisPresence?.socketId) {
+      const presenceSockets = await server
+        .in(redisPresence.socketId)
+        .fetchSockets();
+      presenceSocketConnected = presenceSockets.length > 0;
+    }
+
+    let deliveryStatus: FriendReqReceiverDeliveryStatus = 'disconnected';
+    if (socketsInRoom.length > 0) {
+      deliveryStatus = 'connected';
+    } else if (redisPresence?.state === PresenceState.GRACE) {
+      deliveryStatus = 'grace';
+    } else if (presenceSocketConnected) {
+      deliveryStatus = 'connecting';
+    }
+
+    return {
+      room,
+      socketsInRoom: socketsInRoom.length,
+      socketIdsInRoom,
+      redisPresence,
+      presenceSocketConnected,
+      deliveryStatus,
+    };
   }
 
   /** Redis owns presence, so a lagging Mongo `liveStatus` must not read offline. */

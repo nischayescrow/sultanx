@@ -32,3 +32,12 @@ export class FriendReq {
 export type FriendReqDocument = HydratedDocument<FriendReq>;
 
 export const FriendReqSchema = SchemaFactory.createForClass(FriendReq);
+
+FriendReqSchema.index(
+  { senderId: 1, receiverId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: FriendReqStatus.PENDING },
+    name: 'friend_req_pending_sender_receiver_unique',
+  },
+);

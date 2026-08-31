@@ -27,6 +27,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { UpdateDailyRewardDto } from './dto/create-dailyReward.dto';
 import { GameDataService } from '../gameData/gameData.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { getRiyadhCalendarDayUtc } from './utils/daily-reward-date.util';
 
 @Injectable()
 export class DailyRewardService implements OnModuleInit {
@@ -50,8 +51,7 @@ export class DailyRewardService implements OnModuleInit {
   // <====================== Daily rewards ======================>
   async findById(id: string, projection?: MongoProjection) {
     try {
-      const TODAY = new Date();
-      TODAY.setUTCHours(0, 0, 0, 0);
+      const todayRiyadh = getRiyadhCalendarDayUtc();
 
       let findDoc: MongoEntity<DailyReward> | null = null;
 
@@ -80,8 +80,8 @@ export class DailyRewardService implements OnModuleInit {
 
       for (let i = 0; i < findDoc.rewards.length; i += 6) {
         if (
-          TODAY.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
-          TODAY.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()
+          todayRiyadh.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
+          todayRiyadh.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()
         ) {
           rewards = findDoc.rewards.slice(i, i + 7);
           break;
@@ -137,8 +137,7 @@ export class DailyRewardService implements OnModuleInit {
 
   async getActiveCycle(lang: Language, projection?: MongoProjection) {
     try {
-      const TODAY = new Date();
-      TODAY.setUTCHours(0, 0, 0, 0);
+      const todayRiyadh = getRiyadhCalendarDayUtc();
 
       let findDoc: MongoEntity<DailyReward> | null = null;
 
@@ -163,7 +162,7 @@ export class DailyRewardService implements OnModuleInit {
         throw new NotFoundException('Daily reward active cycle do not found!');
       }
 
-      if (new Date(findDoc.endDate).getTime() < TODAY.getTime()) {
+      if (new Date(findDoc.endDate).getTime() < todayRiyadh.getTime()) {
         throw new BadRequestException('Daily reward active cycle is expired!');
       }
 
@@ -171,8 +170,8 @@ export class DailyRewardService implements OnModuleInit {
 
       for (let i = 0; i < findDoc.rewards.length; i += 7) {
         if (
-          TODAY.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
-          TODAY.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()
+          todayRiyadh.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
+          todayRiyadh.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()
         ) {
           rewards = findDoc.rewards.slice(i, i + 7);
           break;

@@ -12,6 +12,12 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import {
+  DAILY_REWARD_TZ,
+  getRiyadhCalendarDayUtc,
+  isSameUtcCalendarDay,
+  resolveCurrentDayInCycle,
+} from './utils/daily-reward-date.util';
 
 @Injectable()
 export class RewardProgressService {
@@ -123,18 +129,13 @@ export class RewardProgressService {
 
   async create(createRewardProgressDto: CreateRewardProgressDto) {
     try {
-      const TODAY = new Date(Date.now());
-      TODAY.setUTCHours(0, 0, 0, 0);
-
       const activeCycle = await this.dailyRewardService.getActiveCycle(
         Language.ENGLISH,
       );
 
+      const today = getRiyadhCalendarDayUtc();
       activeCycle.data.rewards.some((rwd, inx) => {
-        const rewardDate = new Date(rwd.date);
-        rewardDate.setUTCHours(0, 0, 0, 0);
-
-        if (TODAY.getTime() === rewardDate.getTime()) {
+        if (isSameUtcCalendarDay(rwd.date, today)) {
           createRewardProgressDto.currentDay = inx + 1;
           return true;
         }
@@ -223,12 +224,13 @@ export class RewardProgressService {
       dayjs.extend(utc);
       dayjs.extend(timezone);
 
-      const TODAY = new Date(Date.now());
-      TODAY.setUTCHours(0, 0, 0, 0);
+      const todayRiyadh = getRiyadhCalendarDayUtc();
 
-      const RIYADH_TZ: string = 'Asia/Riyadh';
-
-      const CurrentTime = dayjs().tz(RIYADH_TZ).add(1, 'minute').utc().toDate();
+      const CurrentTime = dayjs()
+        .tz(DAILY_REWARD_TZ)
+        .add(1, 'minute')
+        .utc()
+        .toDate();
 
       console.log('Time right now in Riyadh: ', CurrentTime);
       console.log('Time right now in Server: ', new Date(Date.now()));
@@ -238,7 +240,7 @@ export class RewardProgressService {
       );
 
       let activeCycEndDate = dayjs(activeRewardCycle.data.endDate)
-        .tz(RIYADH_TZ)
+        .tz(DAILY_REWARD_TZ)
         .endOf('day')
         .utc()
         .toDate();
@@ -248,7 +250,7 @@ export class RewardProgressService {
       const NextDay = dayjs(
         new Date(activeCycEndDate.getTime() + 24 * 60 * 60 * 1000),
       )
-        .tz(RIYADH_TZ)
+        .tz(DAILY_REWARD_TZ)
         .startOf('day')
         .utc()
         .toDate();
@@ -309,24 +311,25 @@ export class RewardProgressService {
         return;
       }
 
-      const currentDay =
-        activeRewardCycle.data.rewards.findIndex(
-          (rwd) => rwd.date.getTime() === TODAY.getTime(),
-        ) + 1;
+      const currentDay = resolveCurrentDayInCycle(
+        activeRewardCycle.data.rewards,
+      );
 
-      console.log('currentDay: ', currentDay);
+      console.log('currentDay: ', currentDay, 'todayRiyadh: ', todayRiyadh);
+
+      if (currentDay < 1) {
+        console.error(
+          '[resetAllUserDailyReward] No reward date matches today in Asia/Riyadh — skipping user updates',
+          {
+            todayRiyadh,
+            cycleId: activeRewardCycle.data._id,
+          },
+        );
+        return;
+      }
 
       await Promise.all(
         getAllUserRewardProgress.map(async (doc) => {
-          // const lastClaimedAt = doc.lastClaimedAt
-          //   ? new Date(doc.lastClaimedAt)
-          //   : new Date(Date.now());
-          // lastClaimedAt.setUTCHours(0, 0, 0, 0);
-
-          // const isMoreThen7Days: boolean =
-          //   CurrentTime.getTime() - lastClaimedAt.getTime() >=
-          //   7 * 24 * 60 * 60 * 1000;
-
           // Reset daily reward
           let updatedData: UpdateRewardProgressDto = {
             currentDay,
@@ -334,17 +337,7 @@ export class RewardProgressService {
             bumperRewardClaimed: doc.bumperRewardClaimed,
           };
 
-          // // update user reward progress
-          // if (!isMoreThen7Days) {
-          //   updatedData.currentDay = doc.currentDay < 7 ? currentDay : 1;
-          //   updatedData.claimStateMask =
-          //     doc.currentDay >= 7
-          //       ? updatedData.claimStateMask
-          //       : doc.claimStateMask;
-          // }
-
           if (currentDay === 1) {
-            updatedData.currentDay = 1;
             updatedData.claimStateMask = 0;
             updatedData.bumperRewardClaimed = false;
           }

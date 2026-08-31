@@ -1,20 +1,31 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import dayjs from 'dayjs';
+import utc from 'dayjs/plugin/utc';
+import timezone from 'dayjs/plugin/timezone';
 import { RewardProgressService } from './reward-progress.service';
 import { RewardProgressRepository } from './repository/reward-progress.repository';
 import { DailyRewardService } from './daily-reward.service';
 import { RedisService } from '../redis/redis.service';
+import {
+  DAILY_REWARD_TZ,
+  getRiyadhCalendarDayUtc,
+} from './utils/daily-reward-date.util';
 
-function utcMidnight(offsetDays = 0): Date {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  d.setUTCDate(d.getUTCDate() + offsetDays);
-  return d;
+dayjs.extend(utc);
+dayjs.extend(timezone);
+
+function riyadhDayOffset(offsetDays: number): Date {
+  return dayjs()
+    .tz(DAILY_REWARD_TZ)
+    .startOf('day')
+    .add(offsetDays, 'day')
+    .utc()
+    .toDate();
 }
 
 function buildCycleRewards(todayOffsetInCycle = 0) {
-  // 7-day cycle; today sits at index `todayOffsetInCycle` (0-based)
   return Array.from({ length: 7 }, (_, i) => ({
-    date: utcMidnight(i - todayOffsetInCycle),
+    date: riyadhDayOffset(i - todayOffsetInCycle),
   }));
 }
 
@@ -57,7 +68,7 @@ describe('RewardProgressService.resetAllUserDailyReward', () => {
     dailyRewardService.getActiveCycle.mockResolvedValue({
       data: {
         _id: 'cycle1',
-        endDate: utcMidnight(6),
+        endDate: riyadhDayOffset(6),
         rewards: buildCycleRewards(3),
       },
     });
@@ -70,13 +81,13 @@ describe('RewardProgressService.resetAllUserDailyReward', () => {
     redisService.delPattern.mockResolvedValue(undefined);
   });
 
-  it('uses cycle-derived currentDay (not 1) when lastClaimedAt is more than 7 days ago', async () => {
+  it('updates currentDay from Riyadh calendar and keeps claim progress mid-week', async () => {
     rewardProgressRepo.findAll.mockResolvedValue([
       {
         id: 'prog1',
         currentDay: 2,
         claimStateMask: 0b111,
-        lastClaimedAt: utcMidnight(-10),
+        bumperRewardClaimed: false,
       },
     ]);
 
@@ -84,61 +95,70 @@ describe('RewardProgressService.resetAllUserDailyReward', () => {
 
     expect(rewardProgressRepo.update).toHaveBeenCalledWith('prog1', {
       currentDay: 4,
-      claimStateMask: 0,
+      claimStateMask: 0b111,
+      bumperRewardClaimed: false,
     });
   });
 
-  it('still clears claimStateMask when inactive for more than 7 days even if user was on day 7', async () => {
+  it('resets mask and bumper on cycle day 1 (Riyadh week start)', async () => {
+    dailyRewardService.getActiveCycle.mockResolvedValue({
+      data: {
+        _id: 'cycle1',
+        endDate: riyadhDayOffset(6),
+        rewards: buildCycleRewards(0),
+      },
+    });
+
     rewardProgressRepo.findAll.mockResolvedValue([
       {
         id: 'prog2',
         currentDay: 7,
         claimStateMask: 0b1111111,
-        lastClaimedAt: utcMidnight(-14),
+        bumperRewardClaimed: true,
       },
     ]);
 
     await service.resetAllUserDailyReward();
 
     expect(rewardProgressRepo.update).toHaveBeenCalledWith('prog2', {
-      currentDay: 4,
+      currentDay: 1,
       claimStateMask: 0,
+      bumperRewardClaimed: false,
     });
   });
 
-  it('preserves claimStateMask when gap is under 7 days and user is before day 7', async () => {
+  it('skips user updates when no reward date matches today (currentDay < 1)', async () => {
+    dailyRewardService.getActiveCycle.mockResolvedValue({
+      data: {
+        _id: 'cycle1',
+        endDate: riyadhDayOffset(6),
+        rewards: buildCycleRewards(-10),
+      },
+    });
+
     rewardProgressRepo.findAll.mockResolvedValue([
       {
         id: 'prog3',
-        currentDay: 5,
-        claimStateMask: 0b10101,
-        lastClaimedAt: utcMidnight(-3),
+        currentDay: 3,
+        claimStateMask: 0b101,
+        bumperRewardClaimed: false,
       },
     ]);
 
+    const errorSpy = jest.spyOn(console, 'error').mockImplementation();
+
     await service.resetAllUserDailyReward();
 
-    expect(rewardProgressRepo.update).toHaveBeenCalledWith('prog3', {
-      currentDay: 4,
-      claimStateMask: 0b10101,
-    });
+    expect(rewardProgressRepo.update).not.toHaveBeenCalled();
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
+});
 
-  it('resets to day 1 only when gap is under 7 days and user already reached day 7', async () => {
-    rewardProgressRepo.findAll.mockResolvedValue([
-      {
-        id: 'prog4',
-        currentDay: 7,
-        claimStateMask: 0b1111111,
-        lastClaimedAt: utcMidnight(-2),
-      },
-    ]);
-
-    await service.resetAllUserDailyReward();
-
-    expect(rewardProgressRepo.update).toHaveBeenCalledWith('prog4', {
-      currentDay: 1,
-      claimStateMask: 0,
-    });
+describe('daily-reward-date.util', () => {
+  it('getRiyadhCalendarDayUtc aligns with reward row at Riyadh midnight window', () => {
+    const today = getRiyadhCalendarDayUtc();
+    const cycle = buildCycleRewards(0);
+    expect(cycle[0].date.getTime()).toBe(today.getTime());
   });
 });

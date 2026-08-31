@@ -163,8 +163,12 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       throw new InternalServerErrorException('Socket server do not found!');
     }
 
-    await this.friendService.sentFriendReq(client, this.server, validated);
-    return { ok: true };
+    const result = await this.friendService.sentFriendReq(
+      client,
+      this.server,
+      validated,
+    );
+    return { ok: result.ok, status: result.status };
   }
 
   @SubscribeMessage('friend:request:accept')

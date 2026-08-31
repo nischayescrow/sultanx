@@ -30,3 +30,9 @@ export interface RecentPlayerFindDoc {
 }
 
 export type FriendReqDocType = Omit<FriendReqDocument, 'id'>;
+
+/** Socket handler ack shape returned by friend-request socket flows. */
+export type FriendReqSocketResult = {
+  ok: boolean;
+  status?: number;
+};

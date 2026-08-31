@@ -67,6 +67,14 @@ describe('FriendReqService.sentFriendReq', () => {
 
   const mockSocketService = {
     getUserRoom: jest.fn((userId: string) => `user:${userId}`),
+    inspectReceiverDeliveryState: jest.fn().mockResolvedValue({
+      room: `user:${RECEIVER_ID}`,
+      socketsInRoom: 1,
+      socketIdsInRoom: ['socket-receiver'],
+      redisPresence: { socketId: 'socket-receiver', state: 'online' },
+      presenceSocketConnected: true,
+      deliveryStatus: 'connected',
+    }),
   };
 
   const mockRecentPlayerService = {};
@@ -110,6 +118,7 @@ describe('FriendReqService.sentFriendReq', () => {
       eqpAvatar: 7,
     });
     mockRedisService.getConnectedUserIds.mockResolvedValue([]);
+    mockRedisService.del.mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -239,7 +248,7 @@ describe('FriendReqService.sentFriendReq', () => {
     );
   });
 
-  it('does not throw and still emits if inventory is missing', async () => {
+  it('does not throw and still emits if inventory is missing (null mock)', async () => {
     mockPlayerInvService.findByUserIdMongoDoc.mockResolvedValue(null);
 
     await service.sentFriendReq(mockClient(), mockServer(), {
@@ -262,6 +271,68 @@ describe('FriendReqService.sentFriendReq', () => {
       'message',
       expect.objectContaining({ status: 200 }),
     );
+  });
+
+  it('still emits with default equipment when inventory is missing', async () => {
+    mockPlayerInvService.findByUserIdMongoDoc.mockRejectedValue(
+      new NotFoundException('Player inventory do not found!'),
+    );
+
+    const result = await service.sentFriendReq(mockClient(), mockServer(), {
+      receiver_id: RECEIVER_PLAYER_ID,
+    });
+
+    expect(mockFriendReqRepo.create).toHaveBeenCalled();
+    expect(roomEmit).toHaveBeenCalledWith(
+      'friend:request:received',
+      expect.objectContaining({
+        request: expect.objectContaining({
+          sender: expect.objectContaining({
+            equipped_avatarFrame: 0,
+            equipped_nameFrame: 0,
+            avatar_id: 0,
+          }),
+        }),
+      }),
+    );
+    expect(clientEmit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({ status: 200 }),
+    );
+    expect(result).toEqual({ ok: true, status: 200 });
+  });
+
+  it('still emits when cache invalidation fails after create', async () => {
+    mockRedisService.del.mockRejectedValue(new Error('redis down'));
+
+    const result = await service.sentFriendReq(mockClient(), mockServer(), {
+      receiver_id: RECEIVER_PLAYER_ID,
+    });
+
+    expect(mockFriendReqRepo.create).toHaveBeenCalled();
+    expect(roomEmit).toHaveBeenCalledWith(
+      'friend:request:received',
+      expect.any(Object),
+    );
+    expect(clientEmit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({ status: 200 }),
+    );
+    expect(result).toEqual({ ok: true, status: 200 });
+  });
+
+  it('rejects duplicate pending when Mongo unique index fires on race', async () => {
+    mockFriendReqRepo.create.mockRejectedValue({ code: 11000 });
+
+    await service.sentFriendReq(mockClient(), mockServer(), {
+      receiver_id: RECEIVER_PLAYER_ID,
+    });
+
+    expect(roomEmit).not.toHaveBeenCalled();
+    expect(clientEmit).toHaveBeenCalledWith('message', {
+      status: 400,
+      message: 'Friend request still pending from user',
+    });
   });
 
   it('rejects unauthenticated sender', async () => {
@@ -404,6 +475,14 @@ describe('FriendReqService.sentFriendReq', () => {
   });
 
   it('still succeeds when receiver room is empty (undelivered live emit)', async () => {
+    mockSocketService.inspectReceiverDeliveryState.mockResolvedValue({
+      room: `user:${RECEIVER_ID}`,
+      socketsInRoom: 0,
+      socketIdsInRoom: [],
+      redisPresence: null,
+      presenceSocketConnected: false,
+      deliveryStatus: 'disconnected',
+    });
     serverIn.mockReturnValue({
       fetchSockets: jest.fn().mockResolvedValue([]),
     });
@@ -451,6 +530,14 @@ describe('FriendReqService.emitPendingReceivedRequests', () => {
           provide: SocketService,
           useValue: {
             getUserRoom: jest.fn((id: string) => `user:${id}`),
+            inspectReceiverDeliveryState: jest.fn().mockResolvedValue({
+              room: `user:${RECEIVER_ID}`,
+              socketsInRoom: 0,
+              socketIdsInRoom: [],
+              redisPresence: null,
+              presenceSocketConnected: false,
+              deliveryStatus: 'disconnected',
+            }),
           },
         },
         { provide: PlayerInventoryService, useValue: {} },
