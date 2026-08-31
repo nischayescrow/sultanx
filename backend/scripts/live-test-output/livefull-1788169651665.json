@@ -1,0 +1,221 @@
+{
+  "baseUrl": "http://64.227.171.181:5000",
+  "runId": "livefull-1788169651665",
+  "startedAt": "2026-08-31T09:47:31.669Z",
+  "phases": {
+    "level": {
+      "passed": [
+        "playerlevel catalog size=51 (want 51)",
+        "level requiredXp monotonic",
+        "level 1 requiredXp=0",
+        "level 51 requiredXp=6543931",
+        "levelPopUp current_level=2 in 2..51",
+        "levelPopUp shape ok at L2",
+        "levelPopUp current_level=4 in 2..51",
+        "levelPopUp shape ok at L4",
+        "levelPopUp current_level=5 in 2..51",
+        "levelPopUp shape ok at L5",
+        "levelPopUp current_level=6 in 2..51",
+        "levelPopUp shape ok at L6",
+        "levelPopUp current_level=7 in 2..51",
+        "levelPopUp shape ok at L7",
+        "levelPopUp current_level=8 in 2..51",
+        "levelPopUp shape ok at L8",
+        "levelPopUp current_level=9 in 2..51",
+        "levelPopUp shape ok at L9",
+        "levelPopUp current_level=10 in 2..51",
+        "levelPopUp shape ok at L10",
+        "levelPopUp current_level=11 in 2..51",
+        "levelPopUp shape ok at L11",
+        "levelPopUp current_level=12 in 2..51",
+        "levelPopUp shape ok at L12",
+        "levelPopUp current_level=13 in 2..51",
+        "levelPopUp shape ok at L13",
+        "levelPopUp current_level=14 in 2..51",
+        "levelPopUp shape ok at L14",
+        "levelPopUp current_level=15 in 2..51",
+        "levelPopUp shape ok at L15",
+        "levelPopUp current_level=16 in 2..51",
+        "levelPopUp shape ok at L16",
+        "levelPopUp current_level=17 in 2..51",
+        "levelPopUp shape ok at L17",
+        "levelPopUp current_level=18 in 2..51",
+        "levelPopUp shape ok at L18",
+        "levelPopUp current_level=19 in 2..51",
+        "levelPopUp shape ok at L19",
+        "levelPopUp current_level=20 in 2..51",
+        "levelPopUp shape ok at L20",
+        "levelPopUp current_level=21 in 2..51",
+        "levelPopUp shape ok at L21",
+        "levelPopUp current_level=22 in 2..51",
+        "levelPopUp shape ok at L22",
+        "levelPopUp current_level=23 in 2..51",
+        "levelPopUp shape ok at L23",
+        "got >=1 levelPopUp (got 21)"
+      ],
+      "failed": [],
+      "warnings": [
+        "Live XP cap: full 1→51 needs ~6543931 XP; verified popups for levels: 2,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23; final user level≈23"
+      ],
+      "popups": [
+        {
+          "current_level": 2,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 4,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 5,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 6,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 7,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 8,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 9,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 10,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 11,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 12,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 13,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 14,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 15,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 16,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 17,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 18,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 19,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 20,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 21,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 22,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 23,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        }
+      ],
+      "levelsCatalog": 51,
+      "finalUserLevel": 23,
+      "uniquePopups": [
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16,
+        17,
+        18,
+        19,
+        20,
+        21,
+        22,
+        23
+      ]
+    }
+  },
+  "summary": {
+    "pass": 47,
+    "fail": 0,
+    "warn": 1
+  },
+  "finishedAt": "2026-08-31T09:48:38.104Z"
+}
