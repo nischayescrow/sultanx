@@ -5,6 +5,7 @@
  * Requires backend/.env with MongoDB + Redis.
  */
 import request from 'supertest';
+import { Types } from 'mongoose';
 import {
   closeHarness,
   createE2eHarness,
@@ -28,10 +29,36 @@ function okStatus(status: number, allowed: number[]): boolean {
   return allowed.includes(status);
 }
 
+async function resolveModeIdWithScoreConfig(
+  h: E2eHarness,
+  identities: string[],
+): Promise<string | undefined> {
+  for (const identity of identities) {
+    const doc = await h.connection
+      .collection('gameModes')
+      .findOne({ identity }, { projection: { _id: 1 } });
+    if (!doc?._id) continue;
+    const id = String(doc._id);
+    const cfg = await h.connection.collection('scoreConfigs').findOne({
+      gameMode: new Types.ObjectId(id),
+    });
+    if (cfg) return id;
+  }
+  return undefined;
+}
+
 async function resolveGameModeId(
   h: E2eHarness,
   token: string,
 ): Promise<string | undefined> {
+  const withScore = await resolveModeIdWithScoreConfig(h, [
+    'FreeToPlay',
+    'Eliminate',
+    'DriftDual',
+    'Training',
+  ]);
+  if (withScore) return withScore;
+
   const res = await request(h.server)
     .get('/gamemode/findall')
     .query({ limit: 10, page: 1 })
@@ -349,17 +376,14 @@ describe('MatchHistory + MatchPlayerData modules (e2e)', () => {
             .set(h.authHeader(primary.accessToken))
             .send({
               match_id: matchId,
-              is_master: true,
               position: 1,
-              finished: true,
-              finish_time_ms: 15000,
+              finish_time: 15,
               xp: 10,
               coins: 5,
               drift_score: 200,
-              top_speed: 180,
-              nitro_usage: 1,
-              crashes: 0,
-              room_type: 0,
+              peak_drift_speed: 180,
+              longest_drift_time: 5,
+              dnf_reason: 0,
             }),
         [200],
       );
@@ -391,14 +415,13 @@ describe('MatchHistory + MatchPlayerData modules (e2e)', () => {
             .send({
               match_id: matchId,
               position: 1,
-              finished: true,
-              finish_time_ms: 15000,
+              finish_time: 15,
               xp: 10,
               coins: 5,
               drift_score: 200,
-              top_speed: 180,
-              nitro_usage: 1,
-              crashes: 0,
+              peak_drift_speed: 180,
+              longest_drift_time: 5,
+              dnf_reason: 0,
             }),
         [200],
       );
@@ -451,14 +474,12 @@ describe('MatchHistory + MatchPlayerData modules (e2e)', () => {
             .send({
               match_id: orphanMatchId,
               position: 1,
-              finished: true,
-              finish_time_ms: 1000,
+              finish_time: 1,
               xp: 1,
               coins: 1,
               drift_score: 1,
-              top_speed: 100,
-              nitro_usage: 0,
-              crashes: 0,
+              peak_drift_speed: 100,
+              dnf_reason: 0,
             }),
         [404],
       );

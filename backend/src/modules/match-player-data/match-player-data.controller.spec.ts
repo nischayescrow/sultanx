@@ -117,7 +117,7 @@ describe('MatchPlayerDataController', () => {
     );
   });
 
-  it('POST /match-player-data/score-board forwards auth user + dto', async () => {
+  it('POST /match-player-data/score-board forwards dto', async () => {
     const dto = {
       match_id: MATCH_ID,
       players: [
@@ -130,18 +130,9 @@ describe('MatchPlayerDataController', () => {
       ],
     };
 
-    const res = await controller.validatePlayersBoardData(dto, req);
+    const res = await controller.validatePlayersBoardData(dto);
 
-    expect(service.validatePlayersBoardData).toHaveBeenCalledWith(USER_ID, dto);
+    expect(service.validatePlayersBoardData).toHaveBeenCalledWith(dto);
     expect(res.players).toHaveLength(1);
-  });
-
-  it('POST /match-player-data/score-board rejects missing auth user', () => {
-    expect(() =>
-      controller.validatePlayersBoardData(
-        { match_id: MATCH_ID, players: [] },
-        {} as FastifyRequest,
-      ),
-    ).toThrow(UnauthorizedException);
   });
 });

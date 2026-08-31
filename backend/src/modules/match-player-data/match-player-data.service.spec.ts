@@ -104,6 +104,9 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
 
   const gameModeService = {
     getIdentityById: jest.fn().mockResolvedValue('FreeToPlay'),
+    findById: jest.fn().mockImplementation((_id: string) =>
+      Promise.resolve({ data: { identity: 'FreeToPlay' } }),
+    ),
   };
 
   const rankMatchSettleService = {
@@ -115,6 +118,12 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       gameMode: GAME_MODE_ID,
       labels: { ...DEFAULT_SCOREBOARD_LABELS },
       challenges: [{ code: 'C1', firstXp: 10, secondXp: 5, thirdXp: 2 }],
+      inputCaps: {
+        maxDriftScore: 100000,
+        maxPeakSpeed: 400,
+        maxLongestDriftSec: 600,
+        maxPlayTimeSec: 300,
+      },
     }),
   };
 
@@ -156,6 +165,13 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+
+    gameModeService.getIdentityById.mockReset();
+    gameModeService.getIdentityById.mockResolvedValue('FreeToPlay');
+    gameModeService.findById.mockReset();
+    gameModeService.findById.mockImplementation((_id: string) =>
+      Promise.resolve({ data: { identity: 'FreeToPlay' } }),
+    );
 
     matchPlayerDataRepo.findLatestUnsettledByUserAndMatch.mockResolvedValue({
       _id: PLAYER_ROW_ID,
@@ -225,6 +241,224 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     });
     expect(matchPlayerDataRepo.claimSettle).not.toHaveBeenCalled();
     expect(scoreCalculatorService.calculateMatchScore).not.toHaveBeenCalled();
+  });
+
+  it('echoes clamped players on already settled when lobby rows sent', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'Eliminate' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('Eliminate');
+    matchPlayerDataRepo.findLatestUnsettledByUserAndMatch.mockResolvedValueOnce(
+      null,
+    );
+    matchPlayerDataRepo.findLatestByUserAndMatch.mockResolvedValueOnce({
+      _id: PLAYER_ROW_ID,
+      settled: true,
+    });
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 1856,
+          peak_drift_speed: 84,
+          longest_drift_time: 5.2,
+        },
+      ],
+    });
+
+    expect(res).toEqual({
+      message: 'Match already settled',
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 1856,
+          peak_drift_speed: 84,
+          longest_drift_time: 5.2,
+        },
+      ],
+    });
+  });
+
+  it('returns clamped lobby players with rewards scoreBoard on settle', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'Eliminate' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('Eliminate');
+
+    const lobbyPlayers = [
+      {
+        player_name: 'Dragrty4567vw',
+        drift_score: 4588,
+        peak_drift_speed: 120,
+        longest_drift_time: 9.5,
+      },
+      {
+        player_name: 'You',
+        drift_score: 1856,
+        peak_drift_speed: 84,
+        longest_drift_time: 5.2,
+      },
+    ];
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      players: lobbyPlayers,
+      position: 2,
+      finish_time: 120,
+      drift_score: 1856,
+      peak_drift_speed: 84,
+      longest_drift_time: 5.2,
+      dnf_reason: 0,
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      players: lobbyPlayers,
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    });
+  });
+
+  it('settles DriftDual without players and omits players from response', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    });
+    expect(res).not.toHaveProperty('players');
+  });
+
+  it('settles DriftDual with empty players array and omits players from response', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+      players: [],
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    });
+    expect(res).not.toHaveProperty('players');
+  });
+
+  it('returns clamped single lobby player on DriftDual settle', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+    const lobbyPlayer = {
+      player_name: 'You',
+      drift_score: 1856,
+      peak_drift_speed: 84,
+      longest_drift_time: 5.2,
+    };
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 1856,
+      peak_drift_speed: 84,
+      longest_drift_time: 5.2,
+      dnf_reason: 0,
+      players: [lobbyPlayer],
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      players: [lobbyPlayer],
+    });
+  });
+
+  it('ignores players sent in FreeToPlay mode', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'FreeToPlay' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('FreeToPlay');
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 80,
+          longest_drift_time: 5,
+        },
+      ],
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+      }),
+    });
+    expect(res).not.toHaveProperty('players');
+  });
+
+  it('clamps lobby players above score config caps on settle', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'OverCap',
+          drift_score: 999999,
+          peak_drift_speed: 500,
+          longest_drift_time: 900,
+        },
+      ],
+      position: 1,
+      drift_score: 999999,
+      peak_drift_speed: 500,
+      longest_drift_time: 900,
+    });
+
+    expect(res.players).toEqual([
+      {
+        player_name: 'OverCap',
+        drift_score: 100000,
+        peak_drift_speed: 400,
+        longest_drift_time: 600,
+      },
+    ]);
   });
 
   it('settles row, attaches pre-match scoreBoard, and runs progression side-effects', async () => {
@@ -340,6 +574,9 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   });
 
   it('applies RankXP on Drift Dual settle and returns rankProgress', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
     gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
     matchPlayerDataRepo.findByMatchId.mockResolvedValueOnce([
       { userId: USER_ID, driftScore: 100, position: 1 },
@@ -351,6 +588,14 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
 
     const res = await service.savePlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 180,
+          longest_drift_time: 5,
+        },
+      ],
       position: 1,
       finish_time: 120,
       xp: 10,
@@ -556,18 +801,16 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     it('returns clamped players for DriftDual', async () => {
       gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
 
-      const res = await service.validatePlayersBoardData(USER_ID, boardDto);
+      const res = await service.validatePlayersBoardData(boardDto);
 
       expect(res.players).toEqual(boardDto.players);
-      expect(matchHistoryService.findById).toHaveBeenCalledWith(MATCH_ID, {
-        gameMode: 1,
-      });
+      expect(matchHistoryService.findById).toHaveBeenCalledWith(MATCH_ID);
     });
 
     it('clamps values above inputCaps', async () => {
       gameModeService.getIdentityById.mockResolvedValueOnce('Eliminate');
 
-      const res = await service.validatePlayersBoardData(USER_ID, {
+      const res = await service.validatePlayersBoardData({
         match_id: MATCH_ID,
         players: [
           {
@@ -588,18 +831,18 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     });
 
     it('rejects FreeToPlay mode', async () => {
-      gameModeService.getIdentityById.mockResolvedValueOnce('FreeToPlay');
+      gameModeService.getIdentityById.mockResolvedValue('FreeToPlay');
 
       await expect(
-        service.validatePlayersBoardData(USER_ID, boardDto),
+        service.validatePlayersBoardData(boardDto),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
     it('rejects Training mode', async () => {
-      gameModeService.getIdentityById.mockResolvedValueOnce('Training');
+      gameModeService.getIdentityById.mockResolvedValue('Training');
 
       await expect(
-        service.validatePlayersBoardData(USER_ID, boardDto),
+        service.validatePlayersBoardData(boardDto),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -609,7 +852,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       );
 
       await expect(
-        service.validatePlayersBoardData(USER_ID, boardDto),
+        service.validatePlayersBoardData(boardDto),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });

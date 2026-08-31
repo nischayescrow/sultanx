@@ -61,8 +61,12 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { ScoreBoardLabelCopy } from '../score-config/schemas/score-config.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
-import { ValidatePlayersBoardDataDto } from './dto/save-player-baord-data.dto';
+import {
+  PlayerBoardDataDto,
+  ValidatePlayersBoardDataDto,
+} from './dto/save-player-baord-data.dto';
 import { ChallengeResultDto } from './dto/generate-scoreboard.dto';
+import { PlayerBoardDataRes } from './types/match-player-data.types';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -439,28 +443,37 @@ export class MatchPlayerDataService {
 
       const matchId = String(findMatch._id);
       const gameModeId = String(findMatch.gameMode);
+      const gameModeIdentity =
+        await this.resolveGameModeIdentityForSettle(gameModeId);
+
       const { playerRowId, alreadySettled } =
         await this.resolveUnsettledPlayerRowId(userId, matchId);
 
       if (alreadySettled) {
-        return {
+        const players = await this.resolveClampedLobbyPlayersForMode(
+          gameModeIdentity,
+          dto.players,
+          gameModeId,
+        );
+        return removeUndefined({
           message: 'Match already settled',
-        };
+          players,
+        });
       }
 
-      const [
-        preMatchLevel,
-        config,
-        settleScoreContext,
+      const [preMatchLevel, config, settleScoreContext, userLang] =
+        await Promise.all([
+          this.userService.getScoreboardLevelSnapshot(userId),
+          this.scoreConfigService.getActive(gameModeId),
+          this.resolveSettleScoreContext(userId, gameModeId, matchId),
+          this.gameSettService.getUserLang(userId),
+        ]);
+
+      const clampedPlayers = this.clampLobbyPlayersForMode(
         gameModeIdentity,
-        userLang,
-      ] = await Promise.all([
-        this.userService.getScoreboardLevelSnapshot(userId),
-        this.scoreConfigService.getActive(gameModeId),
-        this.resolveSettleScoreContext(userId, gameModeId, matchId),
-        this.gameModeService.getIdentityById(gameModeId),
-        this.gameSettService.getUserLang(userId),
-      ]);
+        dto.players,
+        config,
+      );
 
       const activeMicroChlWon = this.filterActiveMicroChallenges(
         dto.microChlWon,
@@ -508,9 +521,10 @@ export class MatchPlayerDataService {
       );
 
       if (!savedMatchData) {
-        return {
+        return removeUndefined({
           message: 'Match already settled',
-        };
+          players: clampedPlayers,
+        });
       }
 
       const hasRewards =
@@ -577,8 +591,9 @@ export class MatchPlayerDataService {
       console.log('levelPopUp', levelPopUp);
       console.log('rankProgress', rankProgress);
 
-      return {
+      return removeUndefined({
         message: 'Match settled successfully',
+        players: clampedPlayers,
         userAchieved:
           userAchievement.userAchieved.length > 0
             ? userAchievement.userAchieved
@@ -591,7 +606,7 @@ export class MatchPlayerDataService {
           userLang,
         ),
         // rankProgress: rankProgress ?? undefined,
-      };
+      });
     } catch (error) {
       console.log(error);
       throw error;
@@ -616,9 +631,66 @@ export class MatchPlayerDataService {
     }
 
     const config = await this.scoreConfigService.getActive(gameModeId);
+
+    return { players: this.clampLobbyPlayers(dto.players, config) ?? [] };
+  }
+
+  /** Read identity from DB (avoid stale Redis idToIdentity map during settle). */
+  private async resolveGameModeIdentityForSettle(
+    gameModeId: string,
+  ): Promise<string | undefined> {
+    const { data } = await this.gameModeService.findById(gameModeId, true, {
+      identity: 1,
+    });
+    return data?.identity;
+  }
+
+  /** Lobby rows are only processed for DriftDual / Eliminate. */
+  private isLobbyScoreBoardMode(
+    gameModeIdentity: string | null | undefined,
+  ): boolean {
+    return (
+      !!gameModeIdentity &&
+      LOBBY_SCORE_BOARD_IDENTITIES.has(gameModeIdentity)
+    );
+  }
+
+  private clampLobbyPlayersForMode(
+    gameModeIdentity: string | null | undefined,
+    players: PlayerBoardDataDto[] | undefined,
+    config: ScoreConfigConstants,
+  ): PlayerBoardDataRes[] | undefined {
+    if (!this.isLobbyScoreBoardMode(gameModeIdentity) || !players?.length) {
+      return undefined;
+    }
+
+    return this.clampLobbyPlayers(players, config);
+  }
+
+  private async resolveClampedLobbyPlayersForMode(
+    gameModeIdentity: string | null | undefined,
+    players: PlayerBoardDataDto[] | undefined,
+    gameModeId: string,
+  ): Promise<PlayerBoardDataRes[] | undefined> {
+    if (!this.isLobbyScoreBoardMode(gameModeIdentity) || !players?.length) {
+      return undefined;
+    }
+
+    const config = await this.scoreConfigService.getActive(gameModeId);
+    return this.clampLobbyPlayers(players, config);
+  }
+
+  private clampLobbyPlayers(
+    players: PlayerBoardDataDto[] | undefined,
+    config: ScoreConfigConstants,
+  ): PlayerBoardDataRes[] | undefined {
+    if (!players?.length) {
+      return undefined;
+    }
+
     const caps = config.inputCaps;
 
-    const players = dto.players.map((player) => {
+    return players.map((player) => {
       const clamped = clampScoreBoardInputs(
         {
           driftScore: player.drift_score,
@@ -633,8 +705,6 @@ export class MatchPlayerDataService {
         ...clamped,
       };
     });
-
-    return { players };
   }
 
   private async resolveSettleScoreContext(

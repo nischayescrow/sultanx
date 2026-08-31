@@ -12,9 +12,11 @@ import {
 import { Type } from 'class-transformer';
 import { DoNotFinishReason } from '../schemas/match-players-data.schema';
 import { ChallengeResultDto } from './generate-scoreboard.dto';
+import { PlayerBoardDataDto } from './save-player-baord-data.dto';
 
 /**
- * Settle-only body for PATCH /match-player-data/update.
+ * Settle body for PATCH /match-player-data/update.
+ * Includes optional lobby score-board rows (DriftDual / Eliminate).
  * Extra client fields are ignored by validation whitelist / unused mapping.
  * Client `xp` / `coins` are accepted for comparison logs only — rewards use
  * scoreboard-calculated totals.
@@ -23,6 +25,13 @@ export class SavePlayerMatchDataDto {
   @IsNotEmpty()
   @IsMongoId()
   match_id: string;
+
+  /** Lobby score-board rows — only used for DriftDual / Eliminate; empty array is ignored. */
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => PlayerBoardDataDto)
+  players?: PlayerBoardDataDto[];
 
   @IsOptional()
   @IsNumber()

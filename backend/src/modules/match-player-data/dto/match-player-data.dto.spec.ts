@@ -60,6 +60,35 @@ describe('MatchPlayerData DTOs (unit)', () => {
     expect(errors).toHaveLength(0);
   });
 
+  it('SavePlayerMatchDataDto accepts merged settle + lobby players payload', async () => {
+    const errors = await validateDto(SavePlayerMatchDataDto, {
+      match_id: MONGO,
+      position: 1,
+      finish_time: 120,
+      peak_drift_speed: 180,
+      drift_score: 100,
+      xp: 10,
+      coins: 5,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 120,
+          longest_drift_time: 9.5,
+        },
+      ],
+    });
+    expect(errors).toHaveLength(0);
+  });
+
+  it('SavePlayerMatchDataDto accepts empty players array (ignored at settle)', async () => {
+    const errors = await validateDto(SavePlayerMatchDataDto, {
+      match_id: MONGO,
+      players: [],
+    });
+    expect(errors).toHaveLength(0);
+  });
+
   it('ValidatePlayersBoardDataDto accepts valid wrapper payload', async () => {
     const errors = await validateDto(ValidatePlayersBoardDataDto, {
       match_id: MONGO,

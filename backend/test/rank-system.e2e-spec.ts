@@ -315,26 +315,30 @@ describe('Rank system (e2e)', () => {
         .set(h.authHeader(primary.accessToken))
         .send({
           match_id: matchId,
-          is_master: true,
           position: 1,
-          finished: true,
-          finish_time_ms: 15000,
+          finish_time: 15,
           xp: 10,
           coins: 5,
           drift_score: 4000,
-          top_speed: 160,
+          peak_drift_speed: 160,
+          longest_drift_time: 8,
           highest_single_drift_score: 8000,
-          nitro_usage: 1,
-          crashes: 0,
-          room_type: RoomType.ONLINE_ROOM,
+          dnf_reason: 0,
+          players: [
+            {
+              player_name: 'You',
+              drift_score: 4000,
+              peak_drift_speed: 160,
+              longest_drift_time: 8,
+            },
+          ],
         });
 
       expect(res.status).toBe(200);
-      expect(res.body?.rankProgress).toEqual(
-        expect.objectContaining({
-          rankXpDelta: expect.any(Number),
-        }),
-      );
+      expect(res.body?.message).toContain('settled');
+      expect(res.body?.scoreBoard).toBeDefined();
+      // rankProgress is computed server-side but not returned in current API
+      expect(res.body).not.toHaveProperty('rankProgress');
     });
   });
 });
