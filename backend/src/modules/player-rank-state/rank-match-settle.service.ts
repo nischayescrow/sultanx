@@ -21,6 +21,13 @@ import {
   toDuelOutcome,
   toExitKind,
 } from './rank-match-evidence';
+import { PlayerRankService } from '../player-rank/player-rank.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { RankProgressPopUp } from './types/rank-popup.type';
+import { removeUndefined } from '@/utils/helperFunctions';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 export type RankSettleLobbyPeer = {
   userId: string;
@@ -33,6 +40,7 @@ export type RankSettleMatchArgs = {
   matchId: string;
   gameModeIdentity?: string;
   roomType?: RoomType;
+  userLang?: Language;
   dto: SavePlayerMatchDataDto;
   peers: RankSettleLobbyPeer[];
 };
@@ -55,6 +63,7 @@ export type RankSettleClientResult = {
   };
   events: ApplyRankProgressionResult['events'];
   grantedRewardRanks: PlayerRankNo[];
+  rankPopUp?: Partial<RankProgressPopUp>;
 };
 
 @Injectable()
@@ -63,6 +72,9 @@ export class RankMatchSettleService {
     private readonly rankXpCalculator: RankXpCalculatorService,
     private readonly rankProgressionService: RankProgressionService,
     private readonly playerRankStateService: PlayerRankStateService,
+    private readonly playerRankService: PlayerRankService,
+    private readonly gameDataService: GameDataService,
+    private readonly localService: LocalizationService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
   ) {}
@@ -129,6 +141,11 @@ export class RankMatchSettleService {
       applyOptions,
     );
 
+    const rankPopUp = await this.buildRankPopUp(
+      applied.grantedRewardRanks,
+      args.userLang ?? Language.ENGLISH,
+    );
+
     return {
       rankXpDelta: breakdown.total_rank_xp,
       breakdown,
@@ -147,7 +164,63 @@ export class RankMatchSettleService {
       },
       events: applied.events,
       grantedRewardRanks: applied.grantedRewardRanks,
+      rankPopUp: rankPopUp ?? undefined,
     };
+  }
+
+  /**
+   * Builds rankPopUp when a new seasonal peak full-rank reward was granted.
+   * Uses the highest prestige rank when multiple rewards land in one settle.
+   */
+  private async buildRankPopUp(
+    grantedRewardRanks: PlayerRankNo[],
+    lang: Language,
+  ): Promise<Partial<RankProgressPopUp> | undefined> {
+    if (!grantedRewardRanks.length) {
+      return undefined;
+    }
+
+    const toRank = grantedRewardRanks.reduce((best, rank) =>
+      rank < best ? rank : best,
+    );
+
+    const catalog = await this.playerRankService.findCatalogByRank(toRank, {
+      rewardId: 1,
+    });
+    if (!catalog?.rewardId) {
+      return undefined;
+    }
+
+    const [rankDoc, [reward]] = await Promise.all([
+      this.playerRankService.findByRank(toRank, lang, {
+        rank: 1,
+        displayName: 1,
+      }),
+      this.gameDataService.getGameAndAssetFullDocs([String(catalog.rewardId)]),
+    ]);
+
+    if (!reward) {
+      return undefined;
+    }
+
+    const assetNameField = reward.assetData.assetName as
+      | string
+      | LocalizedText
+      | undefined;
+    const assetName =
+      typeof assetNameField === 'string'
+        ? assetNameField
+        : assetNameField
+          ? this.localService.translate(assetNameField, lang)
+          : '';
+
+    return removeUndefined<Partial<RankProgressPopUp>>({
+      current_rank: toRank,
+      rank_name: rankDoc.displayName ?? '',
+      assetType: reward.assetData.assetType,
+      assetId: reward.assetData.assetId,
+      assetName,
+    });
   }
 
   /**

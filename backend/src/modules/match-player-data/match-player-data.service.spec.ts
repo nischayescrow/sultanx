@@ -573,7 +573,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     );
   });
 
-  it('applies RankXP on Drift Dual settle and returns rankProgress', async () => {
+  it('returns rankPopUp on DriftDual settle when rank promote rewards grant', async () => {
     gameModeService.findById.mockResolvedValueOnce({
       data: { identity: 'DriftDual' },
     });
@@ -583,23 +583,20 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     ]);
     rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce({
       rankXpDelta: 40,
-      current: { rank: 6, rankXp: 40 },
+      current: { rank: 5, rankXp: 40 },
+      rankPopUp: {
+        current_rank: 5,
+        rank_name: 'Saqr',
+        assetType: 'name_frame',
+        assetId: 12001,
+        assetName: 'NAME FRAME',
+      },
     });
 
     const res = await service.savePlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
-      players: [
-        {
-          player_name: 'You',
-          drift_score: 100,
-          peak_drift_speed: 180,
-          longest_drift_time: 5,
-        },
-      ],
       position: 1,
       finish_time: 120,
-      xp: 10,
-      coins: 5,
       drift_score: 100,
       peak_drift_speed: 180,
       longest_drift_time: 5,
@@ -612,10 +609,18 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         matchId: MATCH_ID,
         gameModeIdentity: 'DriftDual',
         roomType: 0,
+        userLang: Language.ENGLISH,
       }),
     );
     expect(res).toMatchObject({
       message: 'Match settled successfully',
+      rankPopUp: {
+        current_rank: 5,
+        rank_name: 'Saqr',
+        assetType: 'name_frame',
+        assetId: 12001,
+        assetName: 'NAME FRAME',
+      },
     });
     expect(res).not.toHaveProperty('rankProgress');
   });

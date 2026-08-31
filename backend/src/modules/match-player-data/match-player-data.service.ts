@@ -539,7 +539,7 @@ export class MatchPlayerDataService {
       });
 
       // ── Phase B: progression fan-out (parallel) ────────────────────────
-      const [userAchievement, levelPopUp, rankProgress] = await Promise.all([
+      const [userAchievement, levelPopUp, rankSettle] = await Promise.all([
         this.achmProgressService.updateAchievement(savedMatchData, {
           gameModeId,
         }),
@@ -556,6 +556,7 @@ export class MatchPlayerDataService {
             matchId,
             gameModeIdentity,
             roomType: savedMatchData.roomType,
+            userLang,
             dto,
             peers: rows.map((row) => ({
               userId: String(row.userId),
@@ -589,7 +590,7 @@ export class MatchPlayerDataService {
 
       console.log('userAchievement', userAchievement.userAchieved);
       console.log('levelPopUp', levelPopUp);
-      console.log('rankProgress', rankProgress);
+      console.log('rankSettle', rankSettle);
 
       return removeUndefined({
         message: 'Match settled successfully',
@@ -605,7 +606,7 @@ export class MatchPlayerDataService {
           config.labels ?? DEFAULT_SCOREBOARD_LABELS,
           userLang,
         ),
-        // rankProgress: rankProgress ?? undefined,
+        rankPopUp: rankSettle?.rankPopUp ?? undefined,
       });
     } catch (error) {
       console.log(error);

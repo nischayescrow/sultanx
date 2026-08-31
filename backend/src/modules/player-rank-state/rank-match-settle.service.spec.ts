@@ -9,6 +9,11 @@ import { RankSubTier } from './schemas/player-rank-state.schema';
 import { RankedMode } from '../rank-config/types/rank-xp.types';
 import { RoomType } from '../match-player-data/schemas/match-players-data.schema';
 import { DoNotFinishReason } from '../match-player-data/schemas/match-players-data.schema';
+import { PlayerRankService } from '../player-rank/player-rank.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { LocalizationService } from '../localization/localization.service';
+import { RankProgressionEventType } from './rank-progression.engine';
+import { AssetType } from '../assetData/schemas/assetData.schema';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const OPP_ID = '507f1f77bcf86cd799439099';
@@ -28,6 +33,16 @@ describe('RankMatchSettleService', () => {
   };
   const mockUser = {
     findLeanById: jest.fn(),
+  };
+  const mockPlayerRank = {
+    findByRank: jest.fn(),
+    findCatalogByRank: jest.fn(),
+  };
+  const mockGameData = {
+    getGameAndAssetFullDocs: jest.fn(),
+  };
+  const mockLocal = {
+    translate: jest.fn((field: { en?: string }) => field?.en ?? ''),
   };
 
   beforeEach(async () => {
@@ -67,6 +82,9 @@ describe('RankMatchSettleService', () => {
         { provide: RankProgressionService, useValue: mockProgression },
         { provide: PlayerRankStateService, useValue: mockState },
         { provide: UserService, useValue: mockUser },
+        { provide: PlayerRankService, useValue: mockPlayerRank },
+        { provide: GameDataService, useValue: mockGameData },
+        { provide: LocalizationService, useValue: mockLocal },
       ],
     }).compile();
 
@@ -139,6 +157,75 @@ describe('RankMatchSettleService', () => {
     );
     expect(result?.rankXpDelta).toBe(40);
     expect(result?.current.rankXp).toBe(240);
+    expect(result?.rankPopUp).toBeUndefined();
+  });
+
+  it('returns rankPopUp when a new peak full-rank reward is granted', async () => {
+    mockProgression.applyToUser.mockResolvedValueOnce({
+      previous: {
+        rank: PlayerRankNo.SALIK,
+        subTier: RankSubTier.NONE,
+        rankXp: 280,
+      },
+      state: {
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.NONE,
+        rankXp: 20,
+        demotionShieldActive: false,
+        duelWinStreak: 3,
+        peakRankThisSeason: PlayerRankNo.SAQR,
+      },
+      events: [
+        {
+          type: RankProgressionEventType.FULL_RANK_PROMOTE,
+          fromRank: PlayerRankNo.SALIK,
+          toRank: PlayerRankNo.SAQR,
+          toSubTier: RankSubTier.NONE,
+        },
+      ],
+      grantedRewardRanks: [PlayerRankNo.SAQR],
+    });
+    mockPlayerRank.findCatalogByRank.mockResolvedValueOnce({
+      rewardId: '507f1f77bcf86cd799439020',
+    });
+    mockPlayerRank.findByRank.mockResolvedValueOnce({
+      rank: PlayerRankNo.SAQR,
+      displayName: 'Saqr',
+    });
+    mockGameData.getGameAndAssetFullDocs.mockResolvedValueOnce([
+      {
+        gameData: { quantity: 1 },
+        assetData: {
+          assetType: AssetType.NAME_FRAME,
+          assetId: 12001,
+          assetName: { en: 'NAME FRAME', ar: 'إطار الاسم' },
+        },
+      },
+    ]);
+
+    const result = await service.applyForSettledMatch({
+      userId: USER_ID,
+      matchId: MATCH_ID,
+      gameModeIdentity: RankedMode.DRIFT_DUEL,
+      roomType: RoomType.ONLINE_ROOM,
+      dto: {
+        match_id: MATCH_ID,
+        position: 1,
+        dnf_reason: DoNotFinishReason.NONE,
+        drift_score: 3000,
+      },
+      peers: [],
+    });
+
+    expect(result?.rankPopUp).toEqual({
+      current_rank: PlayerRankNo.SAQR,
+      rank_name: 'Saqr',
+      assetType: AssetType.NAME_FRAME,
+      assetId: 12001,
+      assetName: 'NAME FRAME',
+    });
+    expect(result?.rankPopUp).not.toHaveProperty('previous_rank');
+    expect(result?.rankPopUp).not.toHaveProperty('amt_text');
   });
 
   it('quit applies calculator total (penalty) and resets duel streak', async () => {
