@@ -316,6 +316,41 @@ export class UserRepository {
     });
   }
 
+  /** Wallet currency field on the user document. */
+  static walletField(currency: 'RC' | 'RG'): 'totalRc' | 'totalRg' {
+    return currency === 'RC' ? 'totalRc' : 'totalRg';
+  }
+
+  /**
+   * Atomically adjust RC/RG. Debits require sufficient balance ($gte check).
+   * Returns null when user missing or debit would overdraw.
+   */
+  async adjustWalletBalance(
+    id: string,
+    currency: 'RC' | 'RG',
+    delta: number,
+  ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
+    const field = UserRepository.walletField(currency);
+    const filter: Record<string, unknown> = { _id: id };
+
+    if (delta < 0) {
+      filter[field] = { $gte: -delta };
+    }
+
+    const updated = await this.userModel.findOneAndUpdate(
+      filter,
+      { $inc: { [field]: delta } },
+      { returnDocument: 'after' },
+    );
+
+    if (!updated) {
+      return null;
+    }
+
+    const balanceAfter = updated[field] as number;
+    return { balanceBefore: balanceAfter - delta, balanceAfter };
+  }
+
   async setLevelIfHigher(
     id: string,
     level: number,

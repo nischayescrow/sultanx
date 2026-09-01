@@ -51,6 +51,7 @@ import { RankConfigModule } from './modules/rank-config/rank-config.module';
 // RankXP uses SeasonModule (temp seasonId=1). Mission / battle-pass stay off.
 import { SeasonModule } from './modules/season/season.module';
 import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-state.module';
+import { WalletModule } from './modules/wallet/wallet.module';
 // FUTURE: re-enable mission stack when battle-pass work resumes
 // import { MissionModule } from './modules/mission/mission.module';
 // import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
@@ -122,6 +123,7 @@ import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-s
     UserAuthProviderModule,
     SeasonModule,
     PlayerRankStateModule,
+    WalletModule,
     // FUTURE: mission / mission-progress / mission-progress-transactions
     // MissionModule,
     // MissionProgressModule,

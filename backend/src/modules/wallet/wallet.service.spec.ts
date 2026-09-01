@@ -1,0 +1,172 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { BadRequestException } from '@nestjs/common';
+import { WalletService } from './wallet.service';
+import { UserService } from '../user/user.service';
+import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
+import {
+  WalletCurrency,
+  WalletSource,
+  WalletTrxnDirection,
+} from './types/wallet.type';
+
+describe('WalletService', () => {
+  let service: WalletService;
+
+  const mockUserService = {
+    getWalletBalances: jest.fn(),
+    adjustWalletCurrency: jest.fn(),
+  };
+
+  const mockWalletTrxnRepo = {
+    findByIdempotencyKey: jest.fn(),
+    create: jest.fn(),
+    findByUserId: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        WalletService,
+        { provide: UserService, useValue: mockUserService },
+        { provide: WalletTransactionRepository, useValue: mockWalletTrxnRepo },
+      ],
+    }).compile();
+
+    service = module.get(WalletService);
+  });
+
+  it('returns wallet balances', async () => {
+    mockUserService.getWalletBalances.mockResolvedValue({
+      totalRc: 100,
+      totalRg: 50,
+      totalCoins: 1000,
+      totalTickets: 2,
+    });
+
+    const result = await service.getBalances('user-1');
+
+    expect(result.data).toEqual({
+      totalRc: 100,
+      totalRg: 50,
+      totalCoins: 1000,
+      totalTickets: 2,
+    });
+  });
+
+  it('applyCredit records ledger after balance update', async () => {
+    mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue(null);
+    mockUserService.adjustWalletCurrency.mockResolvedValue({
+      balanceBefore: 0,
+      balanceAfter: 500,
+    });
+    mockWalletTrxnRepo.create.mockResolvedValue({
+      _id: 'tx-1',
+      currency: WalletCurrency.RG,
+      direction: WalletTrxnDirection.CREDIT,
+      amount: 500,
+      balanceBefore: 0,
+      balanceAfter: 500,
+    });
+
+    const result = await service.applyCredit({
+      userId: 'user-1',
+      currency: WalletCurrency.RG,
+      amount: 500,
+      source: WalletSource.ADMIN,
+    });
+
+    expect(mockUserService.adjustWalletCurrency).toHaveBeenCalledWith(
+      'user-1',
+      'RG',
+      500,
+    );
+    expect(result).toMatchObject({
+      transactionId: 'tx-1',
+      amount: 500,
+      balanceAfter: 500,
+      idempotentReplay: false,
+    });
+  });
+
+  it('applyDebit rejects insufficient balance', async () => {
+    mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue(null);
+    mockUserService.adjustWalletCurrency.mockResolvedValue(null);
+
+    await expect(
+      service.applyDebit({
+        userId: 'user-1',
+        currency: WalletCurrency.RG,
+        amount: 1000,
+        source: WalletSource.AUCTION,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it('applyDebit records ledger on success', async () => {
+    mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue(null);
+    mockUserService.adjustWalletCurrency.mockResolvedValue({
+      balanceBefore: 5000,
+      balanceAfter: 4000,
+    });
+    mockWalletTrxnRepo.create.mockResolvedValue({
+      _id: 'tx-2',
+      currency: WalletCurrency.RG,
+      direction: WalletTrxnDirection.DEBIT,
+      amount: 1000,
+      balanceBefore: 5000,
+      balanceAfter: 4000,
+    });
+
+    const result = await service.applyDebit({
+      userId: 'user-1',
+      currency: WalletCurrency.RG,
+      amount: 1000,
+      source: WalletSource.AUCTION,
+      referenceType: 'plate_auction',
+      referenceId: 'auction-1',
+    });
+
+    expect(mockUserService.adjustWalletCurrency).toHaveBeenCalledWith(
+      'user-1',
+      'RG',
+      -1000,
+    );
+    expect(result.balanceAfter).toBe(4000);
+  });
+
+  it('returns existing transaction for duplicate idempotency key', async () => {
+    mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue({
+      _id: 'tx-existing',
+      currency: WalletCurrency.RC,
+      direction: WalletTrxnDirection.DEBIT,
+      amount: 200,
+      balanceBefore: 1000,
+      balanceAfter: 800,
+    });
+
+    const result = await service.applyDebit({
+      userId: 'user-1',
+      currency: WalletCurrency.RC,
+      amount: 200,
+      source: WalletSource.STORE,
+      idempotencyKey: 'store:1',
+    });
+
+    expect(mockUserService.adjustWalletCurrency).not.toHaveBeenCalled();
+    expect(result.idempotentReplay).toBe(true);
+    expect(result.transactionId).toBe('tx-existing');
+  });
+
+  it('rejects non-positive amounts', async () => {
+    await expect(
+      service.applyCredit({
+        userId: 'user-1',
+        currency: WalletCurrency.RC,
+        amount: 0,
+        source: WalletSource.ADMIN,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+});

@@ -8,6 +8,8 @@ export const USER_CLIENT_RES_KEYS = [
   'picture',
   'totalCoins',
   'totalTickets',
+  'totalRc',
+  'totalRg',
   'totalXp',
   'totalDriftScore',
   'rank_text',
