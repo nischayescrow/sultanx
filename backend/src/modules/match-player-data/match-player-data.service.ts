@@ -482,6 +482,12 @@ export class MatchPlayerDataService {
         config,
       );
 
+      console.log('activeMicroChlWon debug', {
+        sent: dto.microChlWon,
+        configChallengeCodes: config.challenges?.map((c) => c.code) ?? [],
+        activeMicroChlWon,
+      });
+
       const scoreCalcInput = this.buildSettleScoreCalcInput(
         { ...dto, microChlWon: activeMicroChlWon },
         settleScoreContext,
