@@ -435,6 +435,8 @@ export class MatchPlayerDataService {
    */
   async savePlayerMatchData(userId: string, dto: SavePlayerMatchDataDto) {
     try {
+      console.log('dto', dto);
+
       if (!dto.match_id) {
         throw new BadRequestException('Match id required!');
       }
@@ -484,6 +486,7 @@ export class MatchPlayerDataService {
         { ...dto, microChlWon: activeMicroChlWon },
         settleScoreContext,
       );
+
       const scored = await this.computeScoreBoardBreakdown(
         config,
         scoreCalcInput,
@@ -505,9 +508,9 @@ export class MatchPlayerDataService {
         dnfReason: dto.dnf_reason,
         xp: scored.total_xp,
         coins: scored.coins,
-        driftScore: dto.drift_score,
-        topSpeed: dto.peak_drift_speed,
-        longestDriftTime: dto.longest_drift_time,
+        driftScore: scored.drift_score ?? dto.drift_score,
+        topSpeed: scored.peak_speed ?? dto.peak_drift_speed,
+        longestDriftTime: scored.longest_drift_sec ?? dto.longest_drift_time,
         highestSingleDriftScore: dto.highest_single_drift_score,
         reachedFinal3: reachedFinal3FromPosition(dto.position),
       });
@@ -651,8 +654,7 @@ export class MatchPlayerDataService {
     gameModeIdentity: string | null | undefined,
   ): boolean {
     return (
-      !!gameModeIdentity &&
-      LOBBY_SCORE_BOARD_IDENTITIES.has(gameModeIdentity)
+      !!gameModeIdentity && LOBBY_SCORE_BOARD_IDENTITIES.has(gameModeIdentity)
     );
   }
 
@@ -749,13 +751,13 @@ export class MatchPlayerDataService {
     ctx: { winStreak: number; isFirstMatchOfDay: boolean },
   ): ScoreCalcInput {
     const outcome: MatchOutcome =
-      dto.position !== undefined
-        ? dto.position === 1
-          ? MatchOutcome.WIN
+      dto.dnf_reason === 0
+        ? dto.position !== undefined
+          ? dto.position === 1
+            ? MatchOutcome.WIN
+            : MatchOutcome.LOSS
           : MatchOutcome.LOSS
         : MatchOutcome.LOSS;
-
-    const dnfReason = dto.dnf_reason ?? 0;
 
     return {
       driftScore: dto.drift_score ?? 0,
@@ -766,7 +768,7 @@ export class MatchPlayerDataService {
       // Repo returns prior settled streak only (current match is excluded).
       winStreak: outcome === MatchOutcome.WIN ? ctx.winStreak + 1 : 0,
       isFirstMatchOfDay: ctx.isFirstMatchOfDay,
-      isEarlyExit: dnfReason !== 0 ? true : undefined,
+      isEarlyExit: dto.dnf_reason !== 0 ? true : undefined,
       challengesResults:
         dto.microChlWon && dto.microChlWon.length > 0
           ? dto.microChlWon

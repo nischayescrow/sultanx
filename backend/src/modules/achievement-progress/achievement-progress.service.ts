@@ -735,7 +735,7 @@ export class AchievementProgressService {
 
     // Drift Dual
     if (identity === 'DriftDual') {
-      const won = matchData.position === 1;
+      const won = matchData.position === 1 && matchData.dnfReason === 0;
       if (won) {
         const duel = await this.updateWinDuels();
         if (duel) updates.push(duel);
@@ -748,7 +748,7 @@ export class AchievementProgressService {
 
     // Elimination
     if (identity === 'Eliminate') {
-      if (matchData.position === 1) {
+      if (matchData.position === 1 && matchData.dnfReason === 0) {
         const elim = await this.updateWinElimination();
         if (elim) updates.push(elim);
       }
