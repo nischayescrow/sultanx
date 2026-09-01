@@ -25,6 +25,15 @@ import {
   presenceLeaseKey,
 } from '../redis/presence.constants';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import {
+  getPlateAuctionLiveRoom,
+  getPlateAuctionRoom,
+  PLATE_AUCTION_SOCKET_EVENTS,
+  PlateAuctionBidUpdatedPayload,
+  PlateAuctionEndedPayload,
+  PlateAuctionOpenedPayload,
+  PlateAuctionTimerExtendedPayload,
+} from './types/plate-auction-socket.type';
 
 export type FriendReqReceiverDeliveryStatus =
   | 'connected'
@@ -750,5 +759,77 @@ export class SocketService {
     } catch (error) {
       console.log(error);
     }
+  }
+
+  getPlateAuctionRoom(auctionId: string): string {
+    return getPlateAuctionRoom(auctionId);
+  }
+
+  getPlateAuctionLiveRoom(): string {
+    return getPlateAuctionLiveRoom();
+  }
+
+  async joinPlateAuctionRoom(client: Socket, auctionId: string): Promise<void> {
+    await client.join(this.getPlateAuctionRoom(auctionId));
+  }
+
+  async leavePlateAuctionRoom(client: Socket, auctionId: string): Promise<void> {
+    await client.leave(this.getPlateAuctionRoom(auctionId));
+  }
+
+  async joinPlateAuctionLiveRoom(client: Socket): Promise<void> {
+    await client.join(this.getPlateAuctionLiveRoom());
+  }
+
+  async leavePlateAuctionLiveRoom(client: Socket): Promise<void> {
+    await client.leave(this.getPlateAuctionLiveRoom());
+  }
+
+  emitPlateAuctionBidUpdated(payload: PlateAuctionBidUpdatedPayload): void {
+    this.emitPlateAuctionEvent(
+      payload.auctionId,
+      PLATE_AUCTION_SOCKET_EVENTS.BID_UPDATED,
+      payload,
+    );
+  }
+
+  emitPlateAuctionTimerExtended(
+    payload: PlateAuctionTimerExtendedPayload,
+  ): void {
+    this.emitPlateAuctionEvent(
+      payload.auctionId,
+      PLATE_AUCTION_SOCKET_EVENTS.TIMER_EXTENDED,
+      payload,
+    );
+  }
+
+  emitPlateAuctionEnded(payload: PlateAuctionEndedPayload): void {
+    this.emitPlateAuctionEvent(
+      payload.auctionId,
+      PLATE_AUCTION_SOCKET_EVENTS.ENDED,
+      payload,
+    );
+  }
+
+  emitPlateAuctionOpened(payload: PlateAuctionOpenedPayload): void {
+    this.emitPlateAuctionEvent(
+      payload.auctionId,
+      PLATE_AUCTION_SOCKET_EVENTS.OPENED,
+      payload,
+    );
+  }
+
+  private emitPlateAuctionEvent(
+    auctionId: string,
+    event: string,
+    payload: unknown,
+  ): void {
+    if (!this.socketGateway.server) {
+      return;
+    }
+
+    const server = this.socketGateway.server;
+    server.to(this.getPlateAuctionRoom(auctionId)).emit(event, payload);
+    server.to(this.getPlateAuctionLiveRoom()).emit(event, payload);
   }
 }

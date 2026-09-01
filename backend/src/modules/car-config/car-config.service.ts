@@ -25,6 +25,7 @@ import {
 } from '../player-inventory/inventory.fields';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { isOwnedPlateValid } from '../plate-lease/utils/plate-asset.util';
 
 const THEME_LOADOUT_KEYS = [
   'eqpDecals',
@@ -303,14 +304,22 @@ export class CarConfigService {
       if (assetIds.length < 1) continue;
 
       for (const assetId of assetIds) {
-        const isOwned = (owned[field.own] ?? []).some(
-          (asset) => asset.assetId === assetId,
-        );
-
-        if (!isOwned) {
-          throw new BadRequestException(
-            `User do not own given ${field.type} ${assetId}!`,
+        if (field.type === AssetType.NUMBER_PLATE_NUMBER) {
+          if (!isOwnedPlateValid(owned[field.own], assetId)) {
+            throw new BadRequestException(
+              `Plate ${assetId} is not owned or has expired!`,
+            );
+          }
+        } else {
+          const isOwned = (owned[field.own] ?? []).some(
+            (asset) => asset.assetId === assetId,
           );
+
+          if (!isOwned) {
+            throw new BadRequestException(
+              `User do not own given ${field.type} ${assetId}!`,
+            );
+          }
         }
 
         if (
@@ -379,6 +388,22 @@ export class CarConfigService {
 
       if (!updatedConfig) {
         throw new BadRequestException('Car theme config could not be created!');
+      }
+
+      const plateToEquip = updateCarConfigDto.eqpPlateNumber;
+      if (plateToEquip !== undefined && plateToEquip > 0) {
+        const cleared = await this.carConfigRepo.clearPlateFromOtherConfigs(
+          userId,
+          plateToEquip,
+          String(updatedConfig._id),
+        );
+        if (cleared > 0) {
+          const userConfigs = await this.carConfigRepo.findByUserId(userId);
+          await Promise.all([
+            this.redisService.set(`carConfigData:user:${userId}`, userConfigs),
+            this.invalidateInventoryDerivedCaches(userId),
+          ]);
+        }
       }
 
       const loadout = this.updateLoadout(updateCarConfigDto);

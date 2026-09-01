@@ -52,6 +52,8 @@ import { RankConfigModule } from './modules/rank-config/rank-config.module';
 import { SeasonModule } from './modules/season/season.module';
 import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-state.module';
 import { WalletModule } from './modules/wallet/wallet.module';
+import { PlateLeaseModule } from './modules/plate-lease/plate-lease.module';
+import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module';
 // FUTURE: re-enable mission stack when battle-pass work resumes
 // import { MissionModule } from './modules/mission/mission.module';
 // import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
@@ -124,6 +126,8 @@ import { WalletModule } from './modules/wallet/wallet.module';
     SeasonModule,
     PlayerRankStateModule,
     WalletModule,
+    PlateLeaseModule,
+    PlateAuctionModule,
     // FUTURE: mission / mission-progress / mission-progress-transactions
     // MissionModule,
     // MissionProgressModule,

@@ -361,6 +361,8 @@ export class PlayerInventoryService implements OnModuleInit {
         catalog.get(assetRefKey(assetType, asset.assetId))?.rarity ??
         AssetRarity.COMMON,
       isNew: Boolean(asset.isNew),
+      ...(asset.expiresAt != null ? { expiresAt: asset.expiresAt } : {}),
+      ...(asset.seasonId != null ? { seasonId: asset.seasonId } : {}),
     };
   }
 

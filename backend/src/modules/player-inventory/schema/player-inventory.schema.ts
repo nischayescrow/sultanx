@@ -14,6 +14,14 @@ export class PlayerAsset {
 
   @Prop({ type: Boolean, required: false, default: false })
   isNew: boolean;
+
+  /** Set for seasonal-lease plates; omit/null for permanent ownership. */
+  @Prop({ type: Date, required: false, default: null })
+  expiresAt?: Date | null;
+
+  /** Season that granted this leased plate (audit / reclaim). */
+  @Prop({ type: Number, required: false, default: null })
+  seasonId?: number | null;
 }
 
 /** Emote slots store owned assetIds (or null when empty). */

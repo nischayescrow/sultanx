@@ -26,6 +26,8 @@ export interface PlayerAssetRes {
   assetName: string;
   assetRarity: AssetRarity;
   isNew?: boolean;
+  expiresAt?: Date | null;
+  seasonId?: number | null;
 }
 
 export interface PlayerCarThemeLoadout {

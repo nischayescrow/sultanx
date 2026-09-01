@@ -1,6 +1,7 @@
 import { PartialType } from '@nestjs/mapped-types';
 import {
   IsBoolean,
+  IsDate,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
@@ -19,6 +20,14 @@ export class PlayerAssetDto {
   @IsOptional()
   @IsBoolean()
   isNew?: boolean;
+
+  @IsOptional()
+  @Type(() => Date)
+  expiresAt?: Date | null;
+
+  @IsOptional()
+  @IsNumber()
+  seasonId?: number | null;
 }
 
 /** Admin/create path: emote slots store assetIds. */

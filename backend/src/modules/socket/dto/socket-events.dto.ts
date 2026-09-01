@@ -22,3 +22,9 @@ export class UnderMaintenanceStatusDto {
   @IsNumberString()
   version: string;
 }
+
+export class PlateAuctionSubscribeDto {
+  @IsNotEmpty()
+  @IsMongoId()
+  auctionId: string;
+}

@@ -95,4 +95,30 @@ export class CarConfigRepository {
   async deleteByUserId(userId: string): Promise<void> {
     await this.carConfigModel.deleteMany({ userId });
   }
+
+  /** Clears eqpPlateNumber wherever it matches (returns modified count). */
+  async clearPlateEquip(userId: string, plateAssetId: number): Promise<number> {
+    const result = await this.carConfigModel.updateMany(
+      { userId, eqpPlateNumber: plateAssetId },
+      { $set: { eqpPlateNumber: 0 } },
+    );
+    return result.modifiedCount;
+  }
+
+  /** Unequips plate from every config except the target config. */
+  async clearPlateFromOtherConfigs(
+    userId: string,
+    plateAssetId: number,
+    keepConfigId: string,
+  ): Promise<number> {
+    const result = await this.carConfigModel.updateMany(
+      {
+        userId,
+        _id: { $ne: keepConfigId },
+        eqpPlateNumber: plateAssetId,
+      },
+      { $set: { eqpPlateNumber: 0 } },
+    );
+    return result.modifiedCount;
+  }
 }

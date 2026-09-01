@@ -685,12 +685,14 @@ export class UserService {
     totalCoins: number;
     totalTickets: number;
   }> {
-    const user = await this.findLeanById(userId, {
-      totalRc: 1,
-      totalRg: 1,
-      totalCoins: 1,
-      totalTickets: 1,
-    });
+    // const user = await this.findLeanById(userId, {
+    //   totalRc: 1,
+    //   totalRg: 1,
+    //   totalCoins: 1,
+    //   totalTickets: 1,
+    // });
+
+    const user = await this.findByIdFullDoc(userId, true);
 
     if (!user) {
       throw new NotFoundException('User do not found!');
