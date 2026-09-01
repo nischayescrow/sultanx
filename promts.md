@@ -1349,6 +1349,7 @@ Edge cases & risks
    i fixed it??
 
 ---
+<<<<<<< HEAD
 
 Phase 0 — Lock design decisions (1–2 days, before coding)
 Answers:
@@ -1376,3 +1377,5 @@ Define escrow ledger shape (where locked RC lives)
 Define PlayerAsset lease fields (expiresAt, seasonId)
 Define plate_lease_registry for 1-of-1 enforcement
 Seed scarce plate catalog from Excel “Plate Inventory” sheet
+=======
+>>>>>>> main
