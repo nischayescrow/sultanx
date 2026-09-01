@@ -13,17 +13,15 @@ export function getRiyadhCalendarDayUtc(reference: Date = new Date()): Date {
   return dayjs(reference).tz(DAILY_REWARD_TZ).startOf('day').utc().toDate();
 }
 
-export function normalizeToUtcMidnight(date: Date): Date {
-  const normalized = new Date(date);
-  normalized.setUTCHours(0, 0, 0, 0);
-  return normalized;
-}
-
-export function isSameUtcCalendarDay(a: Date, b: Date): boolean {
+/** True when both instants fall on the same calendar day in Asia/Riyadh. */
+export function isSameRiyadhCalendarDay(a: Date, b: Date): boolean {
   return (
-    normalizeToUtcMidnight(a).getTime() === normalizeToUtcMidnight(b).getTime()
+    getRiyadhCalendarDayUtc(a).getTime() === getRiyadhCalendarDayUtc(b).getTime()
   );
 }
+
+/** @deprecated Use {@link isSameRiyadhCalendarDay}; kept for import stability. */
+export const isSameUtcCalendarDay = isSameRiyadhCalendarDay;
 
 /** 1-based day index in the active 7-day window; 0 if today is not in the list. */
 export function resolveCurrentDayInCycle(
@@ -32,7 +30,7 @@ export function resolveCurrentDayInCycle(
 ): number {
   const today = getRiyadhCalendarDayUtc(reference);
   const index = rewards.findIndex((rwd) =>
-    isSameUtcCalendarDay(rwd.date, today),
+    isSameRiyadhCalendarDay(rwd.date, today),
   );
   return index + 1;
 }

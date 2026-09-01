@@ -15,7 +15,7 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import {
   DAILY_REWARD_TZ,
   getRiyadhCalendarDayUtc,
-  isSameUtcCalendarDay,
+  isSameRiyadhCalendarDay,
   resolveCurrentDayInCycle,
 } from './utils/daily-reward-date.util';
 
@@ -135,7 +135,7 @@ export class RewardProgressService {
 
       const today = getRiyadhCalendarDayUtc();
       activeCycle.data.rewards.some((rwd, inx) => {
-        if (isSameUtcCalendarDay(rwd.date, today)) {
+        if (isSameRiyadhCalendarDay(rwd.date, today)) {
           createRewardProgressDto.currentDay = inx + 1;
           return true;
         }

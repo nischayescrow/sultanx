@@ -9,6 +9,7 @@ import { RedisService } from '../redis/redis.service';
 import {
   DAILY_REWARD_TZ,
   getRiyadhCalendarDayUtc,
+  resolveCurrentDayInCycle,
 } from './utils/daily-reward-date.util';
 
 dayjs.extend(utc);
@@ -160,5 +161,17 @@ describe('daily-reward-date.util', () => {
     const today = getRiyadhCalendarDayUtc();
     const cycle = buildCycleRewards(0);
     expect(cycle[0].date.getTime()).toBe(today.getTime());
+  });
+
+  it('resolveCurrentDayInCycle matches UTC-midnight reward rows at Riyadh midnight', () => {
+    // Cycle seeded via GetUTCDate: Aug 30 (Sun) = day 1 … Sept 5 = day 7
+    const utcMidnightCycle = Array.from({ length: 7 }, (_, i) => ({
+      date: new Date(Date.UTC(2026, 7, 30 + i)),
+    }));
+
+    // Cron at Sept 1 00:00 Riyadh (= Aug 31 21:00 UTC)
+    const cronInstant = new Date('2026-08-31T21:00:05.000Z');
+
+    expect(resolveCurrentDayInCycle(utcMidnightCycle, cronInstant)).toBe(3);
   });
 });
