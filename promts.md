@@ -1349,6 +1349,7 @@ Edge cases & risks
    i fixed it??
 
 ---
+
 <<<<<<< HEAD
 
 Phase 0 — Lock design decisions (1–2 days, before coding)
@@ -1378,4 +1379,10 @@ Define PlayerAsset lease fields (expiresAt, seasonId)
 Define plate_lease_registry for 1-of-1 enforcement
 Seed scarce plate catalog from Excel “Plate Inventory” sheet
 =======
->>>>>>> main
+
+> > > > > > > main
+
+---
+
+let implement this demo plate auction simluation flow, implement so we can run this flow as described above.
+for seed the plate in mongo i will do this later but right now implement the auction flow.

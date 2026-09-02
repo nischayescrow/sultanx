@@ -8,8 +8,9 @@ import { SeasonService } from './season.service';
 // import { CreateSeasonDto, UpdateSeasonDto } from './dto/season.dto';
 
 /**
- * Season HTTP APIs are temporarily disabled (module isolated from AppModule).
- * Uncomment routes when battle-pass / season work resumes.
+ * Season HTTP APIs are disabled on the player backend.
+ * Season documents are created/updated via the admin app or Mongo directly.
+ * When re-enabling routes here, decorate mutating handlers with @AdminOnly().
  */
 @Controller('seasons')
 export class SeasonController {

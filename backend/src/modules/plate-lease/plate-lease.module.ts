@@ -12,6 +12,11 @@ import {
 } from './schemas/plate-lease-registry.schema';
 import { PlateLeaseReclaimTaskService } from './jobs/plate-lease-reclaim-task.service';
 
+/**
+ * Plate lease registry and grant/revoke — internal service only (no player HTTP).
+ * Mutations: auction win (cron close), daily reclaim cron, or admin Mongo / admin app.
+ * Players only equip owned plates via car-config; they cannot grant/revoke leases here.
+ */
 @Module({
   imports: [
     MongooseModule.forFeature([

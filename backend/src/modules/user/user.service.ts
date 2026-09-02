@@ -678,6 +678,11 @@ export class UserService {
     return updated;
   }
 
+  /** Whether the user is an admin account (`role: ADMIN`). */
+  async isAdmin(userId: string): Promise<boolean> {
+    return this.userRepo.isAdmin(userId);
+  }
+
   /** RC/RG balances for wallet UI and internal debit/credit flows. */
   async getWalletBalances(userId: string): Promise<{
     totalRc: number;

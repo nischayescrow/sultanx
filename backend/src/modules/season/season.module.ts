@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Season, SeasonSchema } from './schemas/season.schema';
 import { SeasonRepository } from './repositories/season.repository';
 import { SeasonService } from './season.service';
-// HTTP controller stays off until admin/season APIs are needed.
+// Player backend: no season HTTP routes. Admin app manages season documents.
 // import { SeasonController } from './season.controller';
 
 /**

@@ -12,11 +12,15 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { PlateAuctionService } from './plate-auction.service';
 import {
-  CreatePlateAuctionDto,
   PlacePlateBidDto,
   PlateAuctionIdParamDto,
 } from './dto/plate-auction.dto';
 
+/**
+ * Player-facing auction routes only.
+ * Auction documents are created/updated by admin (Mongo or admin app) — no POST / here.
+ * Bidding uses POST :id/bids; live feed uses socket subscribe events.
+ */
 @Controller('plate-auction')
 export class PlateAuctionController {
   constructor(private readonly plateAuctionService: PlateAuctionService) {}
@@ -37,18 +41,6 @@ export class PlateAuctionController {
       throw new UnauthorizedException();
     }
     return this.plateAuctionService.findMyBids(req.user);
-  }
-
-  @Post()
-  @HttpCode(HttpStatus.CREATED)
-  createAuction(
-    @Req() req: FastifyRequest,
-    @Body() dto: CreatePlateAuctionDto,
-  ) {
-    if (!req.user) {
-      throw new UnauthorizedException();
-    }
-    return this.plateAuctionService.createAuction(dto);
   }
 
   @Get(':id')

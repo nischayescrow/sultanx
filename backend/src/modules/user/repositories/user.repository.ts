@@ -281,6 +281,19 @@ export class UserRepository {
     return findDoc;
   }
 
+  /** True when the account exists and has `role: ADMIN` (admin website users only). */
+  async isAdmin(userId: string): Promise<boolean> {
+    if (!isValidObjectId(userId)) {
+      return false;
+    }
+
+    const doc = await this.userModel
+      .exists({ _id: userId, role: UserRole.ADMIN })
+      .lean();
+
+    return doc !== null;
+  }
+
   async update(id: string, data: UpdateUserDto): Promise<UserDocument | null> {
     return await this.userModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
