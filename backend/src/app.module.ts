@@ -44,6 +44,10 @@ import { RankProgressModule } from './modules/rank-progress/rank-progress.module
 import { RecentPlayerModule } from './modules/recent-player/recent-player.module';
 import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
 import { CarConfigModule } from './modules/car-config/car-config.module';
+import { WalletModule } from './modules/wallet/wallet.module';
+import { SeasonModule } from './modules/season/season.module';
+import { PlateLeaseModule } from './modules/plate-lease/plate-lease.module';
+import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module';
 
 @Module({
   imports: [
@@ -98,6 +102,10 @@ import { CarConfigModule } from './modules/car-config/car-config.module';
     PlayerRankModule,
     MatchHistoryModule,
     MatchPlayerDataModule,
+    WalletModule,
+    SeasonModule,
+    PlateLeaseModule,
+    PlateAuctionModule,
   ],
   controllers: [AppController],
   providers: [AppService],

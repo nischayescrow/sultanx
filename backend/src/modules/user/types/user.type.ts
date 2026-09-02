@@ -21,6 +21,8 @@ export interface UserFullDoc {
   primaryPlatform: DevicePlatform | null;
   totalCoins: number;
   totalTickets: number;
+  totalRc: number;
+  totalRg: number;
   totalXp: number;
   totalDriftScore: number;
   rank: PlayerRankNo;
@@ -46,6 +48,8 @@ export interface UserDoc {
   primaryPlatform: DevicePlatform | null;
   totalCoins: number;
   totalTickets: number;
+  totalRc: number;
+  totalRg: number;
   totalXp: number;
   totalDriftScore: number;
   rank: PlayerRankNo;
@@ -78,6 +82,8 @@ export type UserPayload = Partial<
     | 'primaryPlatform'
     | 'totalCoins'
     | 'totalTickets'
+    | 'totalRc'
+    | 'totalRg'
     | 'totalXp'
     | 'totalDriftScore'
     | 'rank'

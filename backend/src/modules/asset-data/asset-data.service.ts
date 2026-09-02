@@ -53,6 +53,10 @@ export class AssetDataService {
     );
   }
 
+  async findByTypeAndAssetId(assetType: AssetType, assetId: number) {
+    return this.assetDataRepo.findByTypeAndId(assetType, assetId);
+  }
+
   async findIdsByFilters(filters: {
     assetType?: AssetType;
     rarity?: AssetRarity;
@@ -387,5 +391,48 @@ export class AssetDataService {
       this.redisService.delPattern('playerLevelData:*'),
       this.redisService.delPattern('playerRank:*'),
     ]);
+  }
+
+  async seedDemoAuctionPlate(): Promise<{ assetId: number; mongoId: string }> {
+    const seed = {
+      assetId: 9001,
+      displayNumber: '1',
+      plateTier: 'ultra_rare' as const,
+      plateDistribution: 'auction' as const,
+      plateOwnershipModel: 'seasonal_lease' as const,
+      globalSupply: 1,
+    };
+
+    const existing = await this.assetDataRepo.findByTypeAndId(
+      AssetType.NUMBER_PLATE_NUMBER,
+      seed.assetId,
+    );
+
+    if (existing) {
+      return { assetId: seed.assetId, mongoId: String(existing._id) };
+    }
+
+    const created = await this.assetDataRepo.create({
+      assetName: await this.localize('Plate #1'),
+      assetType: AssetType.NUMBER_PLATE_NUMBER,
+      assetId: seed.assetId,
+      description: await this.localize('Demo ultra-rare auction plate'),
+      rarity: AssetRarity.LEGENDARY,
+      isActive: true,
+      metaData: {
+        plateTier: seed.plateTier,
+        plateDistribution: seed.plateDistribution,
+        plateOwnershipModel: seed.plateOwnershipModel,
+        displayNumber: seed.displayNumber,
+        globalSupply: seed.globalSupply,
+      },
+    });
+
+    await this.invalidateCaches(
+      String(created._id),
+      AssetType.NUMBER_PLATE_NUMBER,
+      seed.assetId,
+    );
+    return { assetId: seed.assetId, mongoId: String(created._id) };
   }
 }

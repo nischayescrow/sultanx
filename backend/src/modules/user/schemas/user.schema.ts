@@ -89,6 +89,12 @@ export class User {
   totalTickets: number;
 
   @Prop({ type: Number, default: 0 })
+  totalRc: number;
+
+  @Prop({ type: Number, default: 0 })
+  totalRg: number;
+
+  @Prop({ type: Number, default: 0 })
   totalXp: number;
 
   @Prop({ type: Number, default: 0 })

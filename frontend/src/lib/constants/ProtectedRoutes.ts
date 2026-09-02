@@ -15,6 +15,9 @@ export const ProtectedRoutes = [
   "/score-config",
   "/challenges",
   "/store",
+  "/seasons",
+  "/plate-auction",
+  "/plate-lease",
   "/user-feedback",
   "/users",
 ] as const;

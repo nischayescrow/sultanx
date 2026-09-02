@@ -20,6 +20,9 @@ import CustomRoom from "../pages/CustomRoom";
 import Store from "../pages/Store";
 import ScoreConfig from "../pages/ScoreConfig";
 import Challenge from "../pages/Challenge";
+import Season from "../pages/Season";
+import PlateAuction from "../pages/PlateAuction";
+import PlateLease from "../pages/PlateLease";
 
 const AppRouter = createBrowserRouter([
   {
@@ -167,6 +170,30 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <CustomRoom />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/seasons",
+        element: (
+          <DashboardLayout>
+            <Season />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/plate-auction",
+        element: (
+          <DashboardLayout>
+            <PlateAuction />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/plate-lease",
+        element: (
+          <DashboardLayout>
+            <PlateLease />
           </DashboardLayout>
         ),
       },

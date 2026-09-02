@@ -8,11 +8,21 @@ import {
 export interface AssetMetaDataPayload {
   parentAssetId?: number;
   defaultSkinAssetId?: number;
+  plateTier?: string;
+  plateDistribution?: string;
+  plateOwnershipModel?: string;
+  displayNumber?: string;
+  globalSupply?: number;
 }
 
 export interface AssetMetaDataDoc {
   parentAssetId?: number;
   defaultSkinAssetId?: number;
+  plateTier?: string;
+  plateDistribution?: string;
+  plateOwnershipModel?: string;
+  displayNumber?: string;
+  globalSupply?: number;
 }
 
 export interface AssetDataPayload {

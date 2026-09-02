@@ -41,6 +41,27 @@ export enum AssetRarity {
   ROYAL = 'royal',
 }
 
+export enum PlateTier {
+  ULTRA_RARE = 'ultra_rare',
+  RARE = 'rare',
+  MID = 'mid',
+  MASS = 'mass',
+  EARNED = 'earned',
+}
+
+export enum PlateDistribution {
+  AUCTION = 'auction',
+  DROP = 'drop',
+  FIXED = 'fixed',
+  GAMEPLAY = 'gameplay',
+  AUCTION_OR_DROP = 'auction_or_drop',
+}
+
+export enum PlateOwnershipModel {
+  SEASONAL_LEASE = 'seasonal_lease',
+  PERMANENT = 'permanent',
+}
+
 @Schema({ _id: false })
 export class AssetMetaData {
   /** Parent car_model assetId for car-bound cosmetics; equip checks need no join. */
@@ -50,6 +71,31 @@ export class AssetMetaData {
   /** Default car_skin assetId for car_model assets. */
   @Prop({ type: Number, default: undefined })
   defaultSkinAssetId?: number;
+
+  @Prop({ type: String, enum: PlateTier, required: false, default: undefined })
+  plateTier?: PlateTier;
+
+  @Prop({
+    type: String,
+    enum: PlateDistribution,
+    required: false,
+    default: undefined,
+  })
+  plateDistribution?: PlateDistribution;
+
+  @Prop({
+    type: String,
+    enum: PlateOwnershipModel,
+    required: false,
+    default: undefined,
+  })
+  plateOwnershipModel?: PlateOwnershipModel;
+
+  @Prop({ type: String, required: false, default: undefined })
+  displayNumber?: string;
+
+  @Prop({ type: Number, required: false, default: undefined, min: 1 })
+  globalSupply?: number;
 }
 
 @Schema({ collection: 'assetData', timestamps: true })

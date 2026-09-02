@@ -18,4 +18,20 @@ export class CarConfigRepository {
     const result = await this.carConfigModel.deleteMany({ userId });
     return result.deletedCount ?? 0;
   }
+
+  async findByUserId(userId: string) {
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user id!');
+    }
+
+    return this.carConfigModel.find({ userId }).lean();
+  }
+
+  async clearPlateEquip(userId: string, plateAssetId: number): Promise<number> {
+    const result = await this.carConfigModel.updateMany(
+      { userId, eqpPlateNumber: plateAssetId },
+      { $set: { eqpPlateNumber: 0 } },
+    );
+    return result.modifiedCount ?? 0;
+  }
 }

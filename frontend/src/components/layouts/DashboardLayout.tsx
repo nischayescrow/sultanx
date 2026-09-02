@@ -26,6 +26,8 @@ import {
   MdOutlineMeetingRoom,
 } from "react-icons/md";
 import { GiAchievement, GiPodiumWinner, GiTrophy } from "react-icons/gi";
+import { TbCalendarEvent, TbLicense } from "react-icons/tb";
+import { MdGavel } from "react-icons/md";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state
@@ -400,6 +402,66 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Store</span>}
+              </NavLink>
+            </li>
+            {/* Seasons */}
+            <li>
+              <NavLink
+                to="/seasons"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Seasons" placement="right" arrow>
+                  <TbCalendarEvent
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Seasons</span>}
+              </NavLink>
+            </li>
+            {/* Plate Auction */}
+            <li>
+              <NavLink
+                to="/plate-auction"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Plate Auction" placement="right" arrow>
+                  <MdGavel
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Plate Auction</span>}
+              </NavLink>
+            </li>
+            {/* Plate Lease */}
+            <li>
+              <NavLink
+                to="/plate-lease"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Plate Leases" placement="right" arrow>
+                  <TbLicense
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Plate Leases</span>}
               </NavLink>
             </li>
             {/* User Feedback */}

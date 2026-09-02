@@ -21,4 +21,29 @@ export class PlayerInventoryRepository {
     const result = await this.playerInventoryModel.deleteMany({ userId });
     return result.deletedCount ?? 0;
   }
+
+  async findByUserId(
+    userId: string,
+  ): Promise<Record<string, unknown> | null> {
+    if (!isValidObjectId(userId)) {
+      throw new BadRequestException('Invalid user id!');
+    }
+
+    return this.playerInventoryModel
+      .findOne({ userId })
+      .lean() as Promise<Record<string, unknown> | null>;
+  }
+
+  async updateById(
+    id: string,
+    data: Record<string, unknown>,
+  ): Promise<Record<string, unknown> | null> {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException('Invalid inventory id!');
+    }
+
+    return this.playerInventoryModel
+      .findByIdAndUpdate(id, data, { returnDocument: 'after' })
+      .lean() as Promise<Record<string, unknown> | null>;
+  }
 }
