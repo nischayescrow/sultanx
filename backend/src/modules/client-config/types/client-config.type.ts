@@ -1,5 +1,4 @@
 import { LocalizedTextType } from '../../localization/types/localized.type';
-import { UpdateRequired } from '../schemas/client-config.schema';
 
 export interface UnderMaintenancePayload {
   currentStatus: boolean;
@@ -9,14 +8,14 @@ export interface UnderMaintenancePayload {
 
 export interface ClientConfigPayload {
   clientBuildVersion: number;
-  updateRequired: UpdateRequired;
+  updateRequired: boolean;
   underMaintenance: UnderMaintenancePayload;
 }
 
 export interface ClientConfigFullDoc {
   id: string;
   clientBuildVersion: number;
-  updateRequired: number;
+  updateRequired: boolean;
   underMaintenance: UnderMaintenancePayload;
   createdAt: Date;
   updatedAt: Date;

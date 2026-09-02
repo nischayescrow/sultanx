@@ -38,7 +38,7 @@ export const toClientConfigPayload = (
   data: AddConfigSchemaType | EditConfigSchemaType,
 ) => ({
   clientBuildVersion: data.clientBuildVersion,
-  updateRequired: data.updateRequired ? 1 : 0,
+  updateRequired: data.updateRequired,
   underMaintenance: {
     currentStatus: data.currentStatus,
     upcomingStatus: data.upcomingStatus,

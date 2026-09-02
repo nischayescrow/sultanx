@@ -3,7 +3,7 @@ import type { LocalizedTextType } from "../../types/common.type";
 export interface ClientConfigDoc {
   id: string;
   clientBuildVersion: number;
-  updateRequired: number;
+  updateRequired: boolean;
   underMaintenance: {
     currentStatus: boolean;
     upcomingStatus: boolean;
@@ -16,7 +16,7 @@ export interface ClientConfigDoc {
 export interface ClientConfigFullDoc {
   id: string;
   clientBuildVersion: number;
-  updateRequired: number;
+  updateRequired: boolean;
   underMaintenance: {
     currentStatus: boolean;
     upcomingStatus: boolean;

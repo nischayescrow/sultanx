@@ -4,6 +4,7 @@ import { Language } from '@/types/common.type';
 import { LocalizationService } from '../localization/localization.service';
 import { LocalizedTextType } from '../localization/types/localized.type';
 import { RedisService } from '../redis/redis.service';
+import { ClientConfigBroadcastPayload } from '../redis/types/redis.type';
 import { MongoEntity } from '../../types/common.type';
 import { CreateClientConfigDto } from './dto/create-config.dto';
 import { UpdateClientConfigDto } from './dto/update-config.dto';
@@ -110,8 +111,11 @@ export class ClientConfigService {
 
     await this.invalidateCaches(createdId, created.clientBuildVersion);
 
-    if (created.underMaintenance.currentStatus) {
-      await this.triggerMaintenance(created.clientBuildVersion, true);
+    if (this.shouldBroadcastConfig(created)) {
+      await this.triggerMaintenance(
+        created.clientBuildVersion,
+        this.toBroadcastPayload(created),
+      );
     }
 
     return { message: 'Config created successfully' };
@@ -121,12 +125,15 @@ export class ClientConfigService {
     const configId = id.trim();
     const current = await this.clientConfigRepo.findById(configId);
     const oldVersion = current.clientBuildVersion;
+    const oldUpdateRequired = current.updateRequired;
     const oldMaintenanceStatus = current.underMaintenance.currentStatus;
+    const oldMessage = (current.underMaintenance.message as LocalizedTextType).en;
 
     if (dto.clientBuildVersion !== undefined) {
       const duplicate = await this.clientConfigRepo.findByBuildVer(
         dto.clientBuildVersion,
       );
+
       if (duplicate && String(duplicate._id) !== configId) {
         throw new BadRequestException(
           'Client config with same model already exist!',
@@ -141,6 +148,7 @@ export class ClientConfigService {
 
     if (dto.underMaintenance !== undefined) {
       const { message, ...rest } = dto.underMaintenance;
+      
       const underMaintenance: UnderMaintenancePayload = {
         currentStatus:
           rest.currentStatus ?? current.underMaintenance.currentStatus,
@@ -163,21 +171,24 @@ export class ClientConfigService {
       await this.invalidateCaches(configId, updated.clientBuildVersion);
     }
 
-    if (updated.underMaintenance) {
-      if (updated.underMaintenance.currentStatus && !oldMaintenanceStatus) {
-        const isAlreadyInMaintenance = await this.redisService.sismember(
-          `undermaintainance:list`,
-          String(updated.clientBuildVersion),
-        );
+    const newMessage = (updated.underMaintenance.message as LocalizedTextType).en;
+    const updateRequiredChanged = updated.updateRequired !== oldUpdateRequired;
+    const maintenanceChanged =
+      updated.underMaintenance.currentStatus !== oldMaintenanceStatus;
+    const messageChanged = newMessage !== oldMessage;
+    const hasActiveBroadcastState =
+      updated.updateRequired || updated.underMaintenance.currentStatus;
 
-        if (isAlreadyInMaintenance === 0) {
-          await this.triggerMaintenance(updated.clientBuildVersion, true);
-        }
-      }
+    const configChanged =
+      updateRequiredChanged ||
+      maintenanceChanged ||
+      (messageChanged && hasActiveBroadcastState);
 
-      if (!updated.underMaintenance.currentStatus) {
-        await this.triggerMaintenance(updated.clientBuildVersion, false);
-      }
+    if (configChanged) {
+      await this.triggerMaintenance(
+        updated.clientBuildVersion,
+        this.toBroadcastPayload(updated),
+      );
     }
 
     return { message: 'Config updated successfully' };
@@ -187,8 +198,12 @@ export class ClientConfigService {
     const configId = id.trim();
     const current = await this.clientConfigRepo.findById(configId);
 
-    if (current.underMaintenance.currentStatus) {
-      await this.triggerMaintenance(current.clientBuildVersion, false);
+    if (this.shouldBroadcastConfig(current)) {
+      await this.triggerMaintenance(current.clientBuildVersion, {
+        updateRequired: false,
+        underMaintenance: false,
+        message: '',
+      });
     }
 
     await this.clientConfigRepo.deleteById(configId);
@@ -243,54 +258,52 @@ export class ClientConfigService {
     ]);
   }
 
+  private shouldBroadcastConfig(config: MongoEntity<ClientConfig>): boolean {
+    return config.updateRequired || config.underMaintenance.currentStatus;
+  }
+
+  private toBroadcastPayload(
+    config: MongoEntity<ClientConfig>,
+  ): ClientConfigBroadcastPayload {
+    const message = config.underMaintenance.message as LocalizedTextType;
+
+    return {
+      updateRequired: config.updateRequired,
+      underMaintenance: config.underMaintenance.currentStatus,
+      message: message.en,
+    };
+  }
+
   private async triggerMaintenance(
     clientBuildVersion: number,
-    isUnderMaintainance: boolean,
+    payload: ClientConfigBroadcastPayload,
   ): Promise<void> {
-    if (isUnderMaintainance) {
+    if (payload.underMaintenance) {
       await this.redisService.sadd(
         `undermaintainance:list`,
         String(clientBuildVersion),
       );
-
-      const maintainancePayload = {
-        clientBuildVersion,
-        isUnderMaintainance: true,
-        appliedAt: Date.now(),
-        isBroadcatedOnce: false,
-      };
-
-      await this.redisService.hset(
-        `undermaintainance:version:${clientBuildVersion}`,
-        maintainancePayload,
+    } else {
+      await this.redisService.srem(
+        `undermaintainance:list`,
+        String(clientBuildVersion),
       );
-
-      this.redisService.publish(
-        'under-maintenance:changed',
-        JSON.stringify(maintainancePayload),
-      );
-      return;
     }
 
-    await this.redisService.srem(
-      `undermaintainance:list`,
-      String(clientBuildVersion),
-    );
-
-    await this.redisService.del(
-      `undermaintainance:version:${clientBuildVersion}`,
-    );
-
-    const maintainancePayload = {
-      clientBuildVersion,
-      isUnderMaintainance: false,
-      removedAt: Date.now(),
-      isBroadcatedOnce: false,
-    };
+    if (payload.updateRequired || payload.underMaintenance) {
+      await this.redisService.hset(
+        `undermaintainance:version:${clientBuildVersion}`,
+        { ...payload, clientBuildVersion },
+      );
+    } else {
+      await this.redisService.del(
+        `undermaintainance:version:${clientBuildVersion}`,
+      );
+    }
 
     this.redisService.publish(
       'under-maintenance:changed',
-      JSON.stringify(maintainancePayload),
+      JSON.stringify(payload),
     );
   }
 }

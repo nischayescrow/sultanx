@@ -86,17 +86,17 @@ const ClientConfig = () => {
     {
       field: "updateRequired",
       headerName: "Update Required",
-      type: "number",
+      type: "boolean",
       width: 150,
       headerAlign: "center",
       align: "center",
       renderCell: ({ value }) => (
         <>
-          {value === 0 && (
+          {value === false && (
             <p className="text-green-600 font-semibold">Not Required</p>
           )}
 
-          {value === 1 && (
+          {value === true && (
             <p className="text-orange-600 font-semibold">Update Required!</p>
           )}
         </>
@@ -300,7 +300,7 @@ const ClientConfig = () => {
           );
           editConfigSetVal(
             "updateRequired",
-            fetchConfig.data.data.updateRequired === 1,
+            fetchConfig.data.data.updateRequired,
           );
           editConfigSetVal(
             "currentStatus",

@@ -1,7 +1,5 @@
-export interface UnderMaintenanceDoc {
-  clientBuildVersion: number;
-  isUnderMaintainance: boolean;
-  appliedAt?: number;
-  removedAt?: number;
-  isBroadcatedOnce: boolean;
+export interface ClientConfigBroadcastPayload {
+  updateRequired: boolean;
+  underMaintenance: boolean;
+  message: string;
 }

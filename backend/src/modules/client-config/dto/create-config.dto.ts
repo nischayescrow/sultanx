@@ -1,13 +1,11 @@
 import {
   IsBoolean,
-  IsEnum,
   IsNotEmpty,
   IsNumber,
   IsString,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
-import { UpdateRequired } from '../schemas/client-config.schema';
 
 export class UnderMaintenanceDto {
   @IsNotEmpty()
@@ -29,8 +27,8 @@ export class CreateClientConfigDto {
   clientBuildVersion: number;
 
   @IsNotEmpty()
-  @IsEnum(UpdateRequired)
-  updateRequired: UpdateRequired;
+  @IsBoolean()
+  updateRequired: boolean;
 
   @IsNotEmpty()
   @ValidateNested()
