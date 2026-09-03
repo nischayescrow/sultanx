@@ -62,6 +62,11 @@ export class PlateAuctionService {
     private readonly socketService: SocketService,
   ) {}
 
+  /**
+   * Creates a scheduled or live plate auction for an eligible plate + season.
+   * Computes endsAt from duration defaults, caches invalidate, and emits
+   * opened when the auction starts already live.
+   */
   async createAuction(
     dto: CreatePlateAuctionDto,
   ): Promise<{ data: PlateAuctionSummary }> {
@@ -94,6 +99,10 @@ export class PlateAuctionService {
     return { data: this.toSummary(created) };
   }
 
+  /**
+   * Lists active auctions (live, or scheduled that should already be open).
+   * Serves from Redis when present; otherwise loads from Mongo and caches.
+   */
   async findActive(): Promise<{ data: PlateAuctionSummary[] }> {
     const cached = await this.redisService.get(
       PLATE_AUCTION_CACHE_KEYS.activeList,
@@ -116,6 +125,10 @@ export class PlateAuctionService {
     return { data };
   }
 
+  /**
+   * Returns one auction summary by id.
+   * Uses Redis cache first, then Mongo, and writes back to cache.
+   */
   async findById(id: string): Promise<{ data: PlateAuctionSummary }> {
     const cached = await this.redisService.get(
       PLATE_AUCTION_CACHE_KEYS.byId(id),
@@ -130,11 +143,20 @@ export class PlateAuctionService {
     return { data };
   }
 
+  /**
+   * Returns all plate bids placed by the given user.
+   * Used by the player "my bids" history endpoint.
+   */
   async findMyBids(userId: string): Promise<{ data: MongoEntity<PlateBid>[] }> {
     const data = await this.bidRepo.findByUserId(userId);
     return { data };
   }
 
+  /**
+   * Places a bid: validates auction/amount, refunds prior leader, escrows RG,
+   * records the bid, updates leading state, and may apply anti-snipe.
+   * IdempotencyKey retries return the existing bid without a second debit.
+   */
   async placeBid(
     userId: string,
     auctionId: string,
@@ -144,6 +166,7 @@ export class PlateAuctionService {
       const existing = await this.bidRepo.findByIdempotencyKey(
         dto.idempotencyKey,
       );
+
       if (existing) {
         const auction = await this.auctionRepo.findById(auctionId);
         return {
@@ -210,6 +233,7 @@ export class PlateAuctionService {
         idempotencyKey: dto.idempotencyKey,
       });
     } catch (error) {
+      console.error('Error creating bid:', error);
       await this.walletService.applyCredit({
         userId,
         currency: WalletCurrency.RG,
@@ -254,7 +278,14 @@ export class PlateAuctionService {
 
     await this.invalidateAuctionCaches(auctionId);
 
-    this.emitBidUpdated(updated, String(bidDoc._id), userId, dto.amount, Boolean(antiSnipe));
+    this.emitBidUpdated(
+      updated,
+      String(bidDoc._id),
+      userId,
+      dto.amount,
+      Boolean(antiSnipe),
+    );
+
     if (antiSnipe) {
       this.emitTimerExtended(updated, antiSnipe.endsAt);
     }
@@ -272,6 +303,11 @@ export class PlateAuctionService {
     };
   }
 
+  /**
+   * Admin helper: flips SCHEDULED auctions whose startsAt has passed to LIVE.
+   * Not called by cron — auctions go live only when admin sets them live.
+   * Invalidates caches and emits opened for each newly opened auction.
+   */
   async openScheduledAuctions(asOf: Date = new Date()): Promise<number> {
     const scheduled = await this.auctionRepo.findScheduledToOpen(asOf);
     let opened = 0;
@@ -288,6 +324,10 @@ export class PlateAuctionService {
     return opened;
   }
 
+  /**
+   * Cron helper: finds LIVE auctions past endsAt and closes each one.
+   * Returns how many auctions were processed in this tick.
+   */
   async closeDueAuctions(asOf: Date = new Date()): Promise<number> {
     const due = await this.auctionRepo.findLiveToClose(asOf);
     let closed = 0;
@@ -300,6 +340,10 @@ export class PlateAuctionService {
     return closed;
   }
 
+  /**
+   * Closes one LIVE auction: if reserve is met, marks bid won and grants lease;
+   * otherwise refunds the leading bid. Emits ended and clears auction caches.
+   */
   async closeSingleAuction(auctionId: string): Promise<void> {
     const auction = await this.auctionRepo.findById(auctionId);
 
@@ -361,6 +405,10 @@ export class PlateAuctionService {
     await this.invalidateAuctionCaches(auctionId);
   }
 
+  /**
+   * Credits RG back for the current leading ACTIVE bid and marks it outbid
+   * or refunded (reserve_not_met). Safe no-op if there is no active leader.
+   */
   private async refundLeadingBid(
     auction: MongoEntity<PlateAuction>,
     reason: string,
@@ -394,6 +442,10 @@ export class PlateAuctionService {
     }
   }
 
+  /**
+   * Ensures the auction is LIVE and currently inside [startsAt, endsAt).
+   * Throws BadRequest when bidding is not allowed.
+   */
   private assertAuctionOpen(auction: MongoEntity<PlateAuction>): void {
     if (auction.status !== PlateAuctionStatus.LIVE) {
       throw new BadRequestException('Auction is not live!');
@@ -405,6 +457,10 @@ export class PlateAuctionService {
     }
   }
 
+  /**
+   * Validates bid amount is a whole number and meets minBid / increment rules
+   * relative to the current highest bid.
+   */
   private assertValidBidAmount(
     auction: MongoEntity<PlateAuction>,
     amount: number,
@@ -423,6 +479,10 @@ export class PlateAuctionService {
     }
   }
 
+  /**
+   * If the bid lands inside the anti-snipe window, returns a new endsAt
+   * extended by the configured extension; otherwise returns null.
+   */
   private computeAntiSnipeExtension(endsAt: Date): { endsAt: Date } | null {
     const now = Date.now();
     const endMs = new Date(endsAt).getTime();
@@ -436,6 +496,10 @@ export class PlateAuctionService {
     };
   }
 
+  /**
+   * Confirms the plate exists in catalog and is auction-eligible with
+   * seasonal-lease ownership before an auction may be created for it.
+   */
   private async assertAuctionEligiblePlate(
     plateAssetId: number,
   ): Promise<void> {
@@ -475,6 +539,10 @@ export class PlateAuctionService {
     }
   }
 
+  /**
+   * Maps a PlateAuction Mongo document into the API-facing summary DTO,
+   * stringifying ObjectId fields for clients.
+   */
   private toSummary(row: MongoEntity<PlateAuction>): PlateAuctionSummary {
     return {
       id: String(row._id),
@@ -497,6 +565,10 @@ export class PlateAuctionService {
     };
   }
 
+  /**
+   * Drops Redis entries for the active auction list and this auction id
+   * so subsequent reads load fresh Mongo state.
+   */
   private async invalidateAuctionCaches(auctionId: string): Promise<void> {
     await Promise.all([
       this.redisService.del(PLATE_AUCTION_CACHE_KEYS.activeList),
@@ -504,6 +576,10 @@ export class PlateAuctionService {
     ]);
   }
 
+  /**
+   * Broadcasts a live bid-updated socket event to auction subscribers
+   * with the new high bid, count, and current endsAt.
+   */
   private emitBidUpdated(
     auction: MongoEntity<PlateAuction>,
     bidId: string,
@@ -524,6 +600,10 @@ export class PlateAuctionService {
     });
   }
 
+  /**
+   * Broadcasts timer-extended when anti-snipe pushes endsAt later,
+   * including how many ms were added.
+   */
   private emitTimerExtended(
     auction: MongoEntity<PlateAuction>,
     endsAt: Date,
@@ -536,6 +616,10 @@ export class PlateAuctionService {
     });
   }
 
+  /**
+   * Broadcasts auction-opened with schedule and pricing so clients can
+   * refresh the live auction feed when a scheduled lot goes live.
+   */
   private emitAuctionOpened(auction: MongoEntity<PlateAuction>): void {
     this.socketService.emitPlateAuctionOpened({
       auctionId: String(auction._id),
@@ -549,6 +633,10 @@ export class PlateAuctionService {
     });
   }
 
+  /**
+   * Broadcasts auction-ended with reserve/winner/final price so subscribed
+   * clients can show the close outcome without another REST poll.
+   */
   private emitAuctionEnded(
     auction: MongoEntity<PlateAuction>,
     result: {

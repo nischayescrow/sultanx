@@ -17,7 +17,6 @@ describe('CarConfigService theme configs', () => {
   };
   let inventoryService: { findByUserIdMongoDoc: jest.Mock };
   let assetDataService: {
-    getDefaultSkinAssetId: jest.Mock;
     isCompatible: jest.Mock;
   };
 
@@ -51,7 +50,6 @@ describe('CarConfigService theme configs', () => {
       }),
     };
     assetDataService = {
-      getDefaultSkinAssetId: jest.fn().mockResolvedValue(9),
       isCompatible: jest.fn().mockResolvedValue(true),
     };
 
@@ -101,6 +99,18 @@ describe('CarConfigService theme configs', () => {
         eqpHornSound: 0,
       },
     });
+  });
+
+  it('rejects theme create when skinAssetId is missing', async () => {
+    await expect(
+      service.create({
+        userId,
+        carAssetId: 5,
+        eqpRims: 3,
+      }),
+    ).rejects.toThrow(/requires skinAssetId/);
+
+    expect(repo.create).not.toHaveBeenCalled();
   });
 
   it('uses eqpCarSkins as selector and updates only that theme loadout', async () => {

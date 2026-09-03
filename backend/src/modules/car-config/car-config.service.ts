@@ -201,17 +201,12 @@ export class CarConfigService {
 
   async create(createCarConfigDto: CreateCarConfigDto) {
     try {
-      let skinAssetId =
+      const skinAssetId =
         createCarConfigDto.skinAssetId ?? createCarConfigDto.eqpCarSkins;
-      if (skinAssetId === undefined || skinAssetId === null) {
-        skinAssetId = await this.assetDataService.getDefaultSkinAssetId(
-          createCarConfigDto.carAssetId,
-        );
-      }
 
       if (skinAssetId === undefined || skinAssetId === null) {
         throw new BadRequestException(
-          `Car ${createCarConfigDto.carAssetId} has no skin for theme config!`,
+          `Car ${createCarConfigDto.carAssetId} theme config requires skinAssetId!`,
         );
       }
 

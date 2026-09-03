@@ -34,7 +34,7 @@ export class PlateAuctionController {
     return this.plateAuctionService.findActive();
   }
 
-  @Get('me/bids')
+  @Get('bids/my')
   @HttpCode(HttpStatus.OK)
   findMyBids(@Req() req: FastifyRequest) {
     if (!req.user) {
@@ -45,14 +45,17 @@ export class PlateAuctionController {
 
   @Get(':id')
   @HttpCode(HttpStatus.OK)
-  findById(@Req() req: FastifyRequest, @Param() params: PlateAuctionIdParamDto) {
+  findById(
+    @Req() req: FastifyRequest,
+    @Param() params: PlateAuctionIdParamDto,
+  ) {
     if (!req.user) {
       throw new UnauthorizedException();
     }
     return this.plateAuctionService.findById(params.id);
   }
 
-  @Post(':id/bids')
+  @Post(':id/place-bid')
   @HttpCode(HttpStatus.OK)
   placeBid(
     @Req() req: FastifyRequest,

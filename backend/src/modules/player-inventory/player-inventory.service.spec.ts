@@ -140,7 +140,6 @@ describe('PlayerInventoryService', () => {
     fetchFullDocs: jest.Mock;
     fetchFullDocsByMongoIds: jest.Mock;
     getParentAssetId: jest.Mock;
-    getDefaultSkinAssetId: jest.Mock;
     isCompatible: jest.Mock;
   };
   let carConfigService: {
@@ -188,7 +187,6 @@ describe('PlayerInventoryService', () => {
               ? skinCompat[assetId]
               : undefined,
         ),
-      getDefaultSkinAssetId: jest.fn().mockResolvedValue(9),
       isCompatible: jest.fn().mockImplementation(
         async (assetType: AssetType, assetId: number, parentAssetId: number) =>
           assetType === AssetType.CAR_SKIN

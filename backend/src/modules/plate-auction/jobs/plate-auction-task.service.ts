@@ -8,17 +8,17 @@ export class PlateAuctionTaskService {
 
   constructor(private readonly plateAuctionService: PlateAuctionService) {}
 
-  /** Opens scheduled auctions and closes expired live ones. */
+  /**
+   * Closes expired live auctions only.
+   * Opening / making an auction live is admin-only (not driven by this cron).
+   */
   @Cron('* * * * *', { timeZone: 'Asia/Riyadh' })
   async syncAuctionLifecycle() {
     try {
-      const opened = await this.plateAuctionService.openScheduledAuctions();
       const closed = await this.plateAuctionService.closeDueAuctions();
 
-      if (opened > 0 || closed > 0) {
-        this.logger.log(
-          `Plate auction lifecycle: opened=${opened}, closed=${closed}`,
-        );
+      if (closed > 0) {
+        this.logger.log(`Plate auction lifecycle: closed=${closed}`);
       }
     } catch (error) {
       this.logger.error(

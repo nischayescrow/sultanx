@@ -80,10 +80,6 @@ export class AssetMetaData {
   @Prop({ type: Number, default: undefined })
   parentAssetId?: number;
 
-  /** Default car_skin assetId for car_model assets. */
-  @Prop({ type: Number, default: undefined })
-  defaultSkinAssetId?: number;
-
   /** Plate catalog — only for NUMBER_PLATE_NUMBER assets. */
   @Prop({ type: String, enum: PlateTier, required: false, default: undefined })
   plateTier?: PlateTier;
