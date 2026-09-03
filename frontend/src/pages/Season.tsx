@@ -1,16 +1,20 @@
 import { FiPlus } from "react-icons/fi";
+import { IoSearch } from "react-icons/io5";
 import { LuRefreshCcw } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import Switch from "@mui/material/Switch";
-import FormControlLabel from "@mui/material/FormControlLabel";
 import CircularProgress from "@mui/material/CircularProgress";
 import { useEffect, useRef, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import toast from "react-hot-toast";
+import dayjs from "dayjs";
+import { AdapterDayjs } from "@mui/x-date-pickers/AdapterDayjs";
+import { LocalizationProvider } from "@mui/x-date-pickers/LocalizationProvider";
+import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import BlockLoader from "../components/common/loader/BlockLoader";
 import MyDialog from "../components/ui/MyDialog";
 import ActionButtons from "../components/ui/ActionButtons";
@@ -22,7 +26,10 @@ import {
   toSeasonPayload,
   type SeasonFormType,
 } from "../features/season/schemas/season.schema";
-import type { SeasonDoc, SeasonFullDoc } from "../features/season/services/season.service";
+import type {
+  SeasonDoc,
+  SeasonFullDoc,
+} from "../features/season/services/season.service";
 import {
   activateSeason,
   createSeason,
@@ -41,7 +48,10 @@ const SeasonPage = () => {
   const [fetching, setFetching] = useState(false);
   const [searchText, setSearchText] = useState("");
   const [totalRows, setTotalRows] = useState(0);
-  const [paginationModel, setPaginationModel] = useState({ page: 0, pageSize: 5 });
+  const [paginationModel, setPaginationModel] = useState({
+    page: 0,
+    pageSize: 5,
+  });
   const [rows, setRows] = useState<SeasonDoc[]>([]);
   const [addDialog, setAddDialog] = useState(false);
   const [fetchedDoc, setFetchedDoc] = useState<SeasonFullDoc | null>(null);
@@ -51,27 +61,45 @@ const SeasonPage = () => {
     id: string | null;
   }>({ status: false, actionType: null, id: null });
 
-  const addForm = useForm<SeasonFormType>({
+  const {
+    control: addControl,
+    handleSubmit: addSubmit,
+    reset: addReset,
+    formState: { errors: addError },
+  } = useForm<SeasonFormType>({
     resolver: zodResolver(SeasonFormSchema),
     defaultValues: seasonDefaultValues,
   });
 
-  const editForm = useForm<SeasonFormType>({
+  const {
+    control: editControl,
+    handleSubmit: editSubmit,
+    reset: editReset,
+    formState: { errors: editError },
+  } = useForm<SeasonFormType>({
     resolver: zodResolver(SeasonFormSchema),
+    defaultValues: seasonDefaultValues,
   });
 
   const loadRows = async (text = "") => {
     setLoading(true);
     try {
       const res = text
-        ? await searchSeasons(text, paginationModel.pageSize, paginationModel.page)
-        : await fetchAllSeasons(paginationModel.pageSize, paginationModel.page);
+        ? await searchSeasons(
+            text,
+            paginationModel.pageSize,
+            paginationModel.page,
+          )
+        : await fetchAllSeasons(
+            paginationModel.pageSize,
+            paginationModel.page,
+          );
       setTotalRows(res.data.total);
       setRows(res.data.data);
     } catch (error: any) {
       toast.error(error.response?.data?.message ?? error.message);
     } finally {
-      setLoading(false);
+      setTimeout(() => setLoading(false), 300);
     }
   };
 
@@ -89,12 +117,12 @@ const SeasonPage = () => {
         const res = await fetchSeasonById(editDialog.id!);
         const doc = res.data.data as SeasonFullDoc;
         setFetchedDoc(doc);
-        editForm.reset({
+        editReset({
           seasonId: doc.seasonId,
           nameEn: doc.name.en,
           nameAr: doc.name.ar ?? "",
-          startDate: doc.startDate.slice(0, 10),
-          endDate: doc.endDate.slice(0, 10),
+          startDate: dayjs(doc.startDate).format("YYYY-MM-DD"),
+          endDate: dayjs(doc.endDate).format("YYYY-MM-DD"),
           timezone: doc.timezone,
           weekDurationDays: doc.weekDurationDays,
           totalWeeks: doc.totalWeeks,
@@ -107,6 +135,83 @@ const SeasonPage = () => {
       }
     })();
   }, [editDialog]);
+
+  const openAddDialog = () => {
+    addReset(seasonDefaultValues);
+    setAddDialog(true);
+  };
+
+  const closeAddDialog = () => {
+    if (!adding) {
+      setAddDialog(false);
+      addReset(seasonDefaultValues);
+    }
+  };
+
+  const closeEditDialog = () => {
+    if (!adding) {
+      setEditDialog({ status: false, actionType: null, id: null });
+      setFetchedDoc(null);
+    }
+  };
+
+  const handleRefresh = async () => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    await loadRows(searchText);
+  };
+
+  const handleSearch = (text: string) => {
+    setSearchText(text);
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = window.setTimeout(() => {
+      setPaginationModel((p) => ({ ...p, page: 0 }));
+      loadRows(text);
+    }, 500);
+  };
+
+  const handleAdd = async (data: SeasonFormType) => {
+    setAdding(true);
+    try {
+      await createSeason(toSeasonPayload(data));
+      toast.success("Season created");
+      closeAddDialog();
+      await loadRows(searchText);
+    } catch (error: any) {
+      toast.error(error.response?.data?.message ?? error.message);
+    } finally {
+      setTimeout(() => setAdding(false), 300);
+    }
+  };
+
+  const handleSave = async (data: SeasonFormType) => {
+    if (!editDialog.id) return;
+    setAdding(true);
+    try {
+      await updateSeason(editDialog.id, toSeasonPayload(data));
+      toast.success("Season updated");
+      closeEditDialog();
+      await loadRows(searchText);
+    } catch (error: any) {
+      toast.error(error.response?.data?.message ?? error.message);
+    } finally {
+      setTimeout(() => setAdding(false), 300);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!editDialog.id) return;
+    setAdding(true);
+    try {
+      await deleteSeason(editDialog.id);
+      toast.success("Season deleted");
+      closeEditDialog();
+      await loadRows(searchText);
+    } catch (error: any) {
+      toast.error(error.response?.data?.message ?? error.message);
+    } finally {
+      setTimeout(() => setAdding(false), 300);
+    }
+  };
 
   const handleSeasonAction = async (
     id: string,
@@ -131,7 +236,9 @@ const SeasonPage = () => {
       headerName: "Active",
       width: 90,
       renderCell: ({ value }) => (
-        <span className={value ? "text-green-600 font-semibold" : "text-red-600"}>
+        <span
+          className={value ? "text-green-600 font-semibold" : "text-red-600"}
+        >
           {value ? "Yes" : "No"}
         </span>
       ),
@@ -176,226 +283,382 @@ const SeasonPage = () => {
     },
   ];
 
-  const renderFormFields = (form: typeof addForm, readOnly = false) => (
-    <div className="grid grid-cols-2 gap-4">
-      <Controller
-        name="seasonId"
-        control={form.control}
-        render={({ field, fieldState }) => (
-          <TextField
-            {...field}
-            label="Season ID"
-            type="number"
-            disabled={readOnly}
-            onChange={(e) => field.onChange(Number(e.target.value))}
-            error={!!fieldState.error}
-            helperText={fieldState.error?.message}
+  const renderFormFields = (
+    control: typeof addControl,
+    errors: typeof addError,
+    disabled = false,
+  ) => (
+    <LocalizationProvider dateAdapter={AdapterDayjs}>
+      <div className="grid grid-cols-2 gap-x-5">
+        <div className="flex flex-col">
+          <Controller
+            name="seasonId"
+            control={control}
+            render={({ field: { onChange, value, name } }) => (
+              <TextField
+                type="number"
+                fullWidth
+                label="Season ID"
+                variant="outlined"
+                name={name}
+                value={value ?? ""}
+                onChange={(e) => onChange(Number(e.target.value))}
+                disabled={disabled}
+              />
+            )}
           />
-        )}
-      />
-      <Controller
-        name="nameEn"
-        control={form.control}
-        render={({ field, fieldState }) => (
-          <TextField
-            {...field}
-            label="Name (EN)"
-            disabled={readOnly}
-            error={!!fieldState.error}
-            helperText={fieldState.error?.message}
+          <p className="min-h-5 text-sm text-red-600">
+            {errors.seasonId?.message ?? ""}
+          </p>
+        </div>
+
+        <div className="flex flex-col">
+          <Controller
+            name="nameEn"
+            control={control}
+            render={({ field: { onChange, value, name } }) => (
+              <TextField
+                type="text"
+                fullWidth
+                label="Name (EN)"
+                variant="outlined"
+                name={name}
+                value={value ?? ""}
+                onChange={onChange}
+                disabled={disabled}
+              />
+            )}
           />
-        )}
-      />
-      <Controller
-        name="startDate"
-        control={form.control}
-        render={({ field }) => (
-          <TextField {...field} label="Start Date" type="date" disabled={readOnly} InputLabelProps={{ shrink: true }} />
-        )}
-      />
-      <Controller
-        name="endDate"
-        control={form.control}
-        render={({ field }) => (
-          <TextField {...field} label="End Date" type="date" disabled={readOnly} InputLabelProps={{ shrink: true }} />
-        )}
-      />
-      <Controller
-        name="weekDurationDays"
-        control={form.control}
-        render={({ field }) => (
-          <TextField
-            {...field}
-            label="Week Days"
-            type="number"
-            disabled={readOnly}
-            onChange={(e) => field.onChange(Number(e.target.value))}
+          <p className="min-h-5 text-sm text-red-600">
+            {errors.nameEn?.message ?? ""}
+          </p>
+        </div>
+
+        <div className="flex flex-col">
+          <Controller
+            name="startDate"
+            control={control}
+            render={({ field: { onChange, value, name } }) => (
+              <DatePicker
+                label="Start Date"
+                format="DD/MM/YYYY"
+                name={name}
+                value={value ? dayjs(value) : null}
+                onChange={(newValue) => {
+                  if (newValue) onChange(newValue.format("YYYY-MM-DD"));
+                }}
+                disabled={disabled}
+              />
+            )}
           />
-        )}
-      />
-      <Controller
-        name="totalWeeks"
-        control={form.control}
-        render={({ field }) => (
-          <TextField
-            {...field}
-            label="Total Weeks"
-            type="number"
-            disabled={readOnly}
-            onChange={(e) => field.onChange(Number(e.target.value))}
+          <p className="min-h-5 text-sm text-red-600">
+            {errors.startDate?.message ?? ""}
+          </p>
+        </div>
+
+        <div className="flex flex-col">
+          <Controller
+            name="endDate"
+            control={control}
+            render={({ field: { onChange, value, name } }) => (
+              <DatePicker
+                label="End Date"
+                format="DD/MM/YYYY"
+                name={name}
+                value={value ? dayjs(value) : null}
+                onChange={(newValue) => {
+                  if (newValue) onChange(newValue.format("YYYY-MM-DD"));
+                }}
+                disabled={disabled}
+              />
+            )}
           />
-        )}
-      />
-      <Controller
-        name="isActive"
-        control={form.control}
-        render={({ field }) => (
-          <FormControlLabel
-            control={<Switch checked={field.value} onChange={field.onChange} disabled={readOnly} />}
-            label="Active"
+          <p className="min-h-5 text-sm text-red-600">
+            {errors.endDate?.message ?? ""}
+          </p>
+        </div>
+
+        <div className="flex flex-col">
+          <Controller
+            name="weekDurationDays"
+            control={control}
+            render={({ field: { onChange, value, name } }) => (
+              <TextField
+                type="number"
+                fullWidth
+                label="Week Days"
+                variant="outlined"
+                name={name}
+                value={value ?? ""}
+                onChange={(e) => onChange(Number(e.target.value))}
+                disabled={disabled}
+              />
+            )}
           />
-        )}
-      />
-    </div>
+          <p className="min-h-5 text-sm text-red-600">
+            {errors.weekDurationDays?.message ?? ""}
+          </p>
+        </div>
+
+        <div className="flex flex-col">
+          <Controller
+            name="totalWeeks"
+            control={control}
+            render={({ field: { onChange, value, name } }) => (
+              <TextField
+                type="number"
+                fullWidth
+                label="Total Weeks"
+                variant="outlined"
+                name={name}
+                value={value ?? ""}
+                onChange={(e) => onChange(Number(e.target.value))}
+                disabled={disabled}
+              />
+            )}
+          />
+          <p className="min-h-5 text-sm text-red-600">
+            {errors.totalWeeks?.message ?? ""}
+          </p>
+        </div>
+
+        <div className="flex flex-col col-span-2">
+          <Controller
+            name="isActive"
+            control={control}
+            render={({ field: { onChange, value, name } }) => (
+              <div className="h-14 flex items-center gap-3">
+                <p>Is Active:</p>
+                <Switch
+                  checked={Boolean(value)}
+                  name={name}
+                  onChange={onChange}
+                  disabled={disabled}
+                />
+              </div>
+            )}
+          />
+        </div>
+      </div>
+    </LocalizationProvider>
   );
 
   return (
-    <div className="p-6 flex flex-col gap-4">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold">Seasons</h1>
-        <div className="flex gap-2">
-          <Button startIcon={<LuRefreshCcw />} onClick={() => loadRows(searchText)}>
-            Refresh
-          </Button>
-          <Button variant="contained" startIcon={<FiPlus />} onClick={() => setAddDialog(true)}>
-            Add Season
-          </Button>
+    <div className="flex-1 flex flex-col">
+      <div
+        className="m-6 p-4 flex items-center justify-between mb-5 rounded-sm"
+        style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}
+      >
+        <div>
+          <p className="text-xl font-bold">Seasons</p>
+          <p>Manage game seasons for plate auctions</p>
+        </div>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white flex items-center gap-1 text-lg"
+            onClick={handleRefresh}
+          >
+            <LuRefreshCcw />
+            <span>Refresh</span>
+          </button>
         </div>
       </div>
 
-      <TextField
-        placeholder="Search seasons..."
-        size="small"
-        value={searchText}
-        onChange={(e) => {
-          setSearchText(e.target.value);
-          if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
-          debounceTimerRef.current = window.setTimeout(() => {
-            setPaginationModel((p) => ({ ...p, page: 0 }));
-            loadRows(e.target.value);
-          }, 400);
-        }}
-        sx={{ maxWidth: 320 }}
-      />
+      <div className="flex-1 flex flex-col px-6 pb-6">
+        <div className="flex items-center justify-between gap-3 m-4 ms-0">
+          <div className="relative w-full min-w-[280px] max-w-[480px]">
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => handleSearch(e.target.value)}
+              className="border border-slate-200 rounded-sm h-10 px-10 w-full placeholder:font-semibold placeholder:text-sm"
+              placeholder="Search seasons..."
+            />
+            <button
+              type="button"
+              className="h-10 px-2.5 rounded-sm absolute left-0 top-0 cursor-pointer hover:scale-105 flex items-center"
+            >
+              <IoSearch className="text-lg" />
+            </button>
+          </div>
 
-      {loading ? (
-        <BlockLoader />
-      ) : (
-        <Paper sx={{ width: "100%" }}>
-          <DataGrid
-            rows={rows}
-            columns={columns}
-            getRowId={(r) => r.id}
-            rowCount={totalRows}
-            paginationMode="server"
-            paginationModel={paginationModel}
-            onPaginationModelChange={setPaginationModel}
-            pageSizeOptions={PaginationOption}
-            disableRowSelectionOnClick
-            autoHeight
-          />
-        </Paper>
-      )}
+          <button
+            type="button"
+            className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
+            onClick={openAddDialog}
+          >
+            <FiPlus />
+            <span>Add Season</span>
+          </button>
+        </div>
 
-      <MyDialog open={addDialog} onClose={() => setAddDialog(false)} headerText="Add Season">
+        <div className="relative flex flex-1 border border-slate-200 rounded-sm">
+          {loading ? (
+            <BlockLoader />
+          ) : (
+            <Paper
+              sx={{
+                "&.MuiPaper-root": {
+                  flex: 1,
+                  boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)",
+                  maxWidth: "100%",
+                  overflowX: "auto",
+                },
+              }}
+            >
+              <DataGrid
+                rows={rows}
+                rowCount={totalRows}
+                columns={columns}
+                getRowId={(r) => r.id}
+                paginationMode="server"
+                paginationModel={paginationModel}
+                onPaginationModelChange={setPaginationModel}
+                pageSizeOptions={PaginationOption}
+                disableRowSelectionOnClick
+                sx={{ border: 0 }}
+              />
+            </Paper>
+          )}
+        </div>
+      </div>
+
+      <MyDialog
+        onClose={closeAddDialog}
+        open={addDialog}
+        headerText="Add Season"
+      >
         <form
-          onSubmit={addForm.handleSubmit(async (data) => {
-            setAdding(true);
-            try {
-              await createSeason(toSeasonPayload(data));
-              toast.success("Season created");
-              setAddDialog(false);
-              addForm.reset(seasonDefaultValues);
-              loadRows(searchText);
-            } catch (error: any) {
-              toast.error(error.response?.data?.message ?? error.message);
-            } finally {
-              setAdding(false);
-            }
-          })}
+          className="w-lg p-7 bg-white rounded-sm shadow-md"
+          onSubmit={addSubmit(handleAdd)}
         >
-          {renderFormFields(addForm)}
-          <div className="flex justify-end gap-2 mt-4">
-            <Button onClick={() => setAddDialog(false)}>Cancel</Button>
-            <Button type="submit" variant="contained" disabled={adding}>
-              {adding ? <CircularProgress size={22} /> : "Create"}
+          {renderFormFields(addControl, addError, adding)}
+          <div className="flex gap-7 pt-2">
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              color="error"
+              onClick={closeAddDialog}
+              disabled={adding}
+            >
+              Cancel
+            </Button>
+            <Button
+              fullWidth
+              type="submit"
+              variant="contained"
+              disabled={adding}
+            >
+              {adding ? (
+                <CircularProgress size={22} color="inherit" />
+              ) : (
+                "Add Season"
+              )}
             </Button>
           </div>
         </form>
       </MyDialog>
 
       <MyDialog
-        open={editDialog.status}
-        onClose={() => setEditDialog({ status: false, actionType: null, id: null })}
+        onClose={closeEditDialog}
+        open={
+          editDialog.status &&
+          (editDialog.actionType === "edit" ||
+            editDialog.actionType === "view")
+        }
         headerText={
-          editDialog.actionType === "delete"
-            ? "Delete Season"
-            : editDialog.actionType === "edit"
-              ? "Edit Season"
-              : "Season"
+          editDialog.actionType === "view" ? "View Season" : "Edit Season"
         }
       >
         {fetching ? (
-          <BlockLoader />
-        ) : editDialog.actionType === "delete" ? (
-          <div>
-            <p>Delete season {fetchedDoc?.name.en ?? editDialog.id}?</p>
-            <div className="flex justify-end gap-2 mt-4">
-              <Button onClick={() => setEditDialog({ status: false, actionType: null, id: null })}>
-                Cancel
-              </Button>
-              <Button
-                color="error"
-                variant="contained"
-                onClick={async () => {
-                  try {
-                    await deleteSeason(editDialog.id!);
-                    toast.success("Season deleted");
-                    setEditDialog({ status: false, actionType: null, id: null });
-                    loadRows(searchText);
-                  } catch (error: any) {
-                    toast.error(error.response?.data?.message ?? error.message);
-                  }
-                }}
-              >
-                Delete
-              </Button>
-            </div>
+          <div className="w-lg p-10 flex justify-center">
+            <CircularProgress />
           </div>
         ) : (
           <form
-            onSubmit={editForm.handleSubmit(async (data) => {
-              try {
-                await updateSeason(editDialog.id!, toSeasonPayload(data));
-                toast.success("Season updated");
-                setEditDialog({ status: false, actionType: null, id: null });
-                loadRows(searchText);
-              } catch (error: any) {
-                toast.error(error.response?.data?.message ?? error.message);
-              }
-            })}
+            className="w-lg p-7 bg-white rounded-sm shadow-md"
+            onSubmit={
+              editDialog.actionType === "view"
+                ? (e) => e.preventDefault()
+                : editSubmit(handleSave)
+            }
           >
-            {renderFormFields(editForm)}
-            <div className="flex justify-end gap-2 mt-4">
-              <Button onClick={() => setEditDialog({ status: false, actionType: null, id: null })}>
-                Cancel
+            {renderFormFields(
+              editControl,
+              editError,
+              adding || editDialog.actionType === "view",
+            )}
+            <div className="flex gap-7 pt-2">
+              <Button
+                fullWidth
+                type="button"
+                variant="contained"
+                color="error"
+                onClick={closeEditDialog}
+                disabled={adding}
+              >
+                {editDialog.actionType === "view" ? "Close" : "Cancel"}
               </Button>
-              <Button type="submit" variant="contained">
-                Save
-              </Button>
+              {editDialog.actionType === "edit" && (
+                <Button
+                  fullWidth
+                  type="submit"
+                  variant="contained"
+                  disabled={adding}
+                >
+                  {adding ? (
+                    <CircularProgress size={22} color="inherit" />
+                  ) : (
+                    "Save"
+                  )}
+                </Button>
+              )}
             </div>
           </form>
         )}
+      </MyDialog>
+
+      <MyDialog
+        onClose={closeEditDialog}
+        open={editDialog.status && editDialog.actionType === "delete"}
+        headerText="Delete Season"
+      >
+        <div className="w-md p-7 bg-white rounded-sm shadow-md">
+          <p className="mb-6">
+            Delete season{" "}
+            <span className="font-semibold">
+              {fetchedDoc?.name.en ?? editDialog.id}
+            </span>
+            ?
+          </p>
+          <div className="flex gap-7">
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              color="error"
+              onClick={closeEditDialog}
+              disabled={adding}
+            >
+              Cancel
+            </Button>
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              disabled={adding}
+              onClick={handleDelete}
+            >
+              {adding ? (
+                <CircularProgress size={22} color="inherit" />
+              ) : (
+                "Delete"
+              )}
+            </Button>
+          </div>
+        </div>
       </MyDialog>
     </div>
   );

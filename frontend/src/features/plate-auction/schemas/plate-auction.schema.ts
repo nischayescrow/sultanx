@@ -1,8 +1,8 @@
 import * as z from "zod";
 
 export const AuctionFormSchema = z.object({
-  plateAssetId: z.number().int().min(1),
-  seasonId: z.number().int().min(1).optional(),
+  plateAssetId: z.number().int().min(0),
+  seasonId: z.number().int().min(0).optional(),
   startsAt: z.string().optional(),
   durationHours: z.number().int().min(1),
   reservePrice: z.number().min(0),

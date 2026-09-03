@@ -273,6 +273,28 @@ describe('UpdateAssetDataDto', () => {
     ).rejects.toBeInstanceOf(BadRequestException);
   });
 
+  it('accepts nested plate metaData fields on partial update', async () => {
+    const result = await transformDto(UpdateAssetDataDto, {
+      metaData: {
+        plateTier: 'ultra_rare',
+        plateDistribution: 'auction',
+        plateOwnershipModel: 'seasonal_lease',
+        displayNumber: '9001',
+        globalSupply: 1,
+      },
+    });
+
+    expect(result.metaData).toEqual(
+      expect.objectContaining({
+        plateTier: 'ultra_rare',
+        plateDistribution: 'auction',
+        plateOwnershipModel: 'seasonal_lease',
+        displayNumber: '9001',
+        globalSupply: 1,
+      }),
+    );
+  });
+
   it('rejects unknown properties on partial update', async () => {
     await expect(
       transformDto(UpdateAssetDataDto, { extra: true }),

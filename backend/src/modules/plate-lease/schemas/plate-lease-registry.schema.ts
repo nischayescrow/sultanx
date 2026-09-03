@@ -13,7 +13,7 @@ export enum PlateLeaseSource {
   timestamps: true,
 })
 export class PlateLeaseRegistry {
-  @Prop({ type: Number, required: true, index: true })
+  @Prop({ type: Number, required: true })
   plateAssetId: number;
 
   @Prop({

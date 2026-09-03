@@ -1,22 +1,17 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
-import {
-  IsInt,
-  IsNumber,
-  IsOptional,
-  Min,
-} from 'class-validator';
+import { IsInt, IsNumber, IsOptional, Min } from 'class-validator';
 
 export class CreatePlateAuctionDto {
   @Type(() => Number)
   @IsInt()
-  @Min(1)
+  @Min(0)
   plateAssetId: number;
 
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
+  @Min(0)
   seasonId?: number;
 
   @IsOptional()

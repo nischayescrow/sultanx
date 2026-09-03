@@ -15,6 +15,7 @@ import {
   CreateAssetDataDto,
   UpdateAssetDataDto,
 } from './dto/create-asset-data.dto';
+import { SearchAssetDataQueryDto } from './dto/search-asset-data.dto';
 
 @Controller('admin/asset-data')
 export class AssetDataController {
@@ -44,13 +45,16 @@ export class AssetDataController {
 
   @Get('search')
   @HttpCode(HttpStatus.OK)
-  search(
-    @Query('text') text: string,
-    @Query('limit') limit: number,
-    @Query('page') page: number,
-  ) {
-    if (!text?.trim()) return this.assetDataService.findAll(limit, page, false);
-    return this.assetDataService.search(text, limit, page);
+  search(@Query() query: SearchAssetDataQueryDto) {
+    return this.assetDataService.search({
+      text: query.text,
+      assetType: query.assetType,
+      currencyType: query.currencyType,
+      rarity: query.rarity,
+      isActive: query.isActive,
+      limit: query.limit,
+      page: query.page,
+    });
   }
 
   @Patch('update/:id')

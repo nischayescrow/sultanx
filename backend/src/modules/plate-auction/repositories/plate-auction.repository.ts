@@ -83,11 +83,17 @@ export class PlateAuctionRepository {
       .lean();
   }
 
-  async deleteScheduled(id: string): Promise<MongoEntity<PlateAuction> | null> {
+  async deleteIfNoBids(id: string): Promise<MongoEntity<PlateAuction> | null> {
     return this.auctionModel
       .findOneAndDelete({
         _id: id,
-        status: PlateAuctionStatus.SCHEDULED,
+        status: {
+          $in: [
+            PlateAuctionStatus.SCHEDULED,
+            PlateAuctionStatus.CLOSED,
+            PlateAuctionStatus.CANCELLED,
+          ],
+        },
         bidCount: 0,
       })
       .lean();

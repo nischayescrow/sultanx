@@ -141,10 +141,10 @@ export class PlateAuctionService {
   }
 
   async deleteById(id: string) {
-    const deleted = await this.auctionRepo.deleteScheduled(id.trim());
+    const deleted = await this.auctionRepo.deleteIfNoBids(id.trim());
     if (!deleted) {
       throw new BadRequestException(
-        'Only scheduled auctions without bids can be deleted!',
+        'Only scheduled, closed, or cancelled auctions without bids can be deleted!',
       );
     }
     await this.invalidateAuctionCaches(id.trim());

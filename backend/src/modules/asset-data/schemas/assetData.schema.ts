@@ -68,10 +68,6 @@ export class AssetMetaData {
   @Prop({ type: Number, default: undefined })
   parentAssetId?: number;
 
-  /** Default car_skin assetId for car_model assets. */
-  @Prop({ type: Number, default: undefined })
-  defaultSkinAssetId?: number;
-
   @Prop({ type: String, enum: PlateTier, required: false, default: undefined })
   plateTier?: PlateTier;
 
@@ -98,6 +94,8 @@ export class AssetMetaData {
   globalSupply?: number;
 }
 
+export const AssetMetaDataSchema = SchemaFactory.createForClass(AssetMetaData);
+
 @Schema({ collection: 'assetData', timestamps: true })
 export class AssetData {
   @Prop({ type: LocalizedText, required: true })
@@ -118,7 +116,7 @@ export class AssetData {
   @Prop({ type: String, enum: AssetRarity, default: undefined })
   rarity?: AssetRarity;
 
-  @Prop({ type: AssetMetaData, default: undefined, required: false })
+  @Prop({ type: AssetMetaDataSchema, default: undefined, required: false })
   metaData?: AssetMetaData;
 
   @Prop({ type: Boolean, default: false })

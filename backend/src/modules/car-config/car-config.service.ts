@@ -9,4 +9,12 @@ export class CarConfigService {
     await this.carConfigRepo.deleteByUserId(userId.trim());
     return { status: true };
   }
+
+  async findByUserId(userId: string) {
+    return this.carConfigRepo.findByUserId(userId.trim());
+  }
+
+  async clearPlateEquip(userId: string, plateAssetId: number): Promise<number> {
+    return this.carConfigRepo.clearPlateEquip(userId.trim(), plateAssetId);
+  }
 }

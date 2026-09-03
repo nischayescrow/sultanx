@@ -1,33 +1,33 @@
 import { useState, type ReactNode } from "react";
 import { RxHamburgerMenu } from "react-icons/rx";
-import { IoCarSport, IoSearch } from "react-icons/io5";
+import { IoCarSport, IoGameController, IoSearch } from "react-icons/io5";
 import { GoArrowRight } from "react-icons/go";
 import MenuItem from "@mui/material/MenuItem";
 import Menu from "@mui/material/Menu";
 import Avatar from "@mui/material/Avatar";
-import { IoIosArrowDown } from "react-icons/io";
+import { IoIosArrowDown, IoMdSettings } from "react-icons/io";
 import { NavLink, useNavigate } from "react-router-dom";
 import { LuLayoutDashboard } from "react-icons/lu";
-import { HiDocumentText, HiUsers } from "react-icons/hi";
-import { IoGameController } from "react-icons/io5";
+import { HiUsers } from "react-icons/hi";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "../../store/store";
 import { removeUser } from "../../features/user/user.slice";
 import { logout } from "../../features/auth/services/auth.service";
 import { startLoading, stopLoading } from "../common/loader/loader.slice";
-import { IoMdSettings } from "react-icons/io";
 import toast from "react-hot-toast";
 import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
-import { FaGift, FaStore } from "react-icons/fa";
+import { FaCubes, FaGift, FaStore } from "react-icons/fa";
 import {
   MdFeedback,
+  MdGavel,
+  MdInventory2,
   MdLeaderboard,
   MdOutlineMeetingRoom,
+  MdOutlineQuiz,
 } from "react-icons/md";
 import { GiAchievement, GiPodiumWinner, GiTrophy } from "react-icons/gi";
 import { TbCalendarEvent, TbLicense } from "react-icons/tb";
-import { MdGavel } from "react-icons/md";
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state
@@ -233,7 +233,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 }
               >
                 <Tooltip title="Feedback questions" placement="right" arrow>
-                  <HiDocumentText
+                  <MdOutlineQuiz
                     className="text-xl min-w-5 min-h-5"
                     style={{
                       width: openSideBar ? "20px" : "24px",
@@ -313,7 +313,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 }
               >
                 <Tooltip title="Game Data" placement="right" arrow>
-                  <FaGift
+                  <MdInventory2
                     className="text-xl min-w-5 min-h-5"
                     style={{
                       width: openSideBar ? "20px" : "24px",
@@ -333,7 +333,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 }
               >
                 <Tooltip title="Asset Data" placement="right" arrow>
-                  <FaGift
+                  <FaCubes
                     className="text-xl min-w-5 min-h-5"
                     style={{
                       width: openSideBar ? "20px" : "24px",

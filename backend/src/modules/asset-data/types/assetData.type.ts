@@ -3,24 +3,25 @@ import {
   AssetRarity,
   AssetType,
   CurrencyType,
+  PlateDistribution,
+  PlateOwnershipModel,
+  PlateTier,
 } from '../schemas/assetData.schema';
 
 export interface AssetMetaDataPayload {
   parentAssetId?: number;
-  defaultSkinAssetId?: number;
-  plateTier?: string;
-  plateDistribution?: string;
-  plateOwnershipModel?: string;
+  plateTier?: PlateTier;
+  plateDistribution?: PlateDistribution;
+  plateOwnershipModel?: PlateOwnershipModel;
   displayNumber?: string;
   globalSupply?: number;
 }
 
 export interface AssetMetaDataDoc {
   parentAssetId?: number;
-  defaultSkinAssetId?: number;
-  plateTier?: string;
-  plateDistribution?: string;
-  plateOwnershipModel?: string;
+  plateTier?: PlateTier;
+  plateDistribution?: PlateDistribution;
+  plateOwnershipModel?: PlateOwnershipModel;
   displayNumber?: string;
   globalSupply?: number;
 }

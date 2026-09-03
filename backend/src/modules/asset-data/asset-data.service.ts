@@ -21,7 +21,11 @@ import {
   AssetRarity,
   AssetType,
   CurrencyType,
+  PlateDistribution,
+  PlateOwnershipModel,
+  PlateTier,
 } from './schemas/assetData.schema';
+import { AssetDataSearchFilters } from './repositories/assetData.repository';
 import {
   AssetDataDoc,
   AssetDataFindAllResType,
@@ -94,11 +98,21 @@ export class AssetDataService {
   }
 
   async search(
-    text: string,
-    limit = 10,
-    page = 0,
+    params: AssetDataSearchFilters & { limit?: number; page?: number },
   ): Promise<AssetDataFindAllResType> {
-    const assets = await this.assetDataRepo.search(text.trim(), limit, page);
+    const limit = params.limit ?? 10;
+    const page = params.page ?? 0;
+    const assets = await this.assetDataRepo.search(
+      {
+        text: params.text,
+        assetType: params.assetType,
+        currencyType: params.currencyType,
+        rarity: params.rarity,
+        isActive: params.isActive,
+      },
+      limit,
+      page,
+    );
 
     return {
       data: assets.data.map((asset) => this.toEnglishDocument(asset)),
@@ -219,7 +233,15 @@ export class AssetDataService {
     }
 
     if (dto.metaData !== undefined) {
-      payload.metaData = this.toMetaDataPayload(dto.metaData);
+      const nextMeta = this.toMetaDataPayload(dto.metaData);
+      // Empty metaData {} must not wipe existing fields (ValidationPipe
+      // turns {} into a DTO instance with all keys undefined).
+      if (nextMeta) {
+        const currentMeta = this.toMetaDataPayload(
+          current.metaData as AssetMetaDataDto | undefined,
+        );
+        payload.metaData = { ...(currentMeta ?? {}), ...nextMeta };
+      }
     }
 
     await this.assetDataRepo.update(assetId, payload);
@@ -271,29 +293,40 @@ export class AssetDataService {
         'Parent asset id must be a non-negative integer!',
       );
     }
-
-    if (
-      metaData.defaultSkinAssetId !== undefined &&
-      (!Number.isInteger(metaData.defaultSkinAssetId) ||
-        metaData.defaultSkinAssetId < 0)
-    ) {
-      throw new BadRequestException(
-        'Default skin asset id must be a non-negative integer!',
-      );
-    }
   }
 
   private toMetaDataPayload(
-    metaData?: AssetMetaDataDto,
+    metaData?: AssetMetaDataDto | AssetMetaDataPayload | null,
   ): AssetMetaDataPayload | undefined {
     if (!metaData) return undefined;
 
     const payload: AssetMetaDataPayload = {};
-    if (metaData.parentAssetId !== undefined) {
-      payload.parentAssetId = metaData.parentAssetId;
+    if (
+      metaData.parentAssetId !== undefined &&
+      metaData.parentAssetId !== null &&
+      !Number.isNaN(Number(metaData.parentAssetId))
+    ) {
+      payload.parentAssetId = Number(metaData.parentAssetId);
     }
-    if (metaData.defaultSkinAssetId !== undefined) {
-      payload.defaultSkinAssetId = metaData.defaultSkinAssetId;
+    if (metaData.plateTier) {
+      payload.plateTier = metaData.plateTier;
+    }
+    if (metaData.plateDistribution) {
+      payload.plateDistribution = metaData.plateDistribution;
+    }
+    if (metaData.plateOwnershipModel) {
+      payload.plateOwnershipModel = metaData.plateOwnershipModel;
+    }
+    if (metaData.displayNumber !== undefined && metaData.displayNumber !== null) {
+      const displayNumber = String(metaData.displayNumber).trim();
+      if (displayNumber) payload.displayNumber = displayNumber;
+    }
+    if (
+      metaData.globalSupply !== undefined &&
+      metaData.globalSupply !== null &&
+      !Number.isNaN(Number(metaData.globalSupply))
+    ) {
+      payload.globalSupply = Number(metaData.globalSupply);
     }
 
     return Object.keys(payload).length > 0 ? payload : undefined;
@@ -308,8 +341,20 @@ export class AssetDataService {
     if (metaData.parentAssetId !== undefined) {
       doc.parentAssetId = metaData.parentAssetId;
     }
-    if (metaData.defaultSkinAssetId !== undefined) {
-      doc.defaultSkinAssetId = metaData.defaultSkinAssetId;
+    if (metaData.plateTier !== undefined) {
+      doc.plateTier = metaData.plateTier;
+    }
+    if (metaData.plateDistribution !== undefined) {
+      doc.plateDistribution = metaData.plateDistribution;
+    }
+    if (metaData.plateOwnershipModel !== undefined) {
+      doc.plateOwnershipModel = metaData.plateOwnershipModel;
+    }
+    if (metaData.displayNumber !== undefined) {
+      doc.displayNumber = metaData.displayNumber;
+    }
+    if (metaData.globalSupply !== undefined) {
+      doc.globalSupply = metaData.globalSupply;
     }
 
     return Object.keys(doc).length > 0 ? doc : undefined;
@@ -397,9 +442,9 @@ export class AssetDataService {
     const seed = {
       assetId: 9001,
       displayNumber: '1',
-      plateTier: 'ultra_rare' as const,
-      plateDistribution: 'auction' as const,
-      plateOwnershipModel: 'seasonal_lease' as const,
+      plateTier: PlateTier.ULTRA_RARE,
+      plateDistribution: PlateDistribution.AUCTION,
+      plateOwnershipModel: PlateOwnershipModel.SEASONAL_LEASE,
       globalSupply: 1,
     };
 

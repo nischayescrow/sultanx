@@ -2,7 +2,11 @@ import type { LocalizedTextType } from "../../types/common.type";
 
 export interface AssetMetaData {
   parentAssetId?: number;
-  defaultSkinAssetId?: number;
+  plateTier?: string;
+  plateDistribution?: string;
+  plateOwnershipModel?: string;
+  displayNumber?: string;
+  globalSupply?: number;
 }
 
 export interface AssetDataDoc {

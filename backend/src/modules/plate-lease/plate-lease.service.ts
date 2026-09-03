@@ -10,8 +10,8 @@ import {
   AssetType,
   PlateOwnershipModel,
 } from '../asset-data/schemas/assetData.schema';
-import { CarConfigRepository } from '../car-config/repositories/car-config.repository';
-import { PlayerInventoryRepository } from '../player-inventory/repositories/player-inventory.repository';
+import { CarConfigService } from '../car-config/car-config.service';
+import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { RedisService } from '../redis/redis.service';
 import { UserService } from '../user/user.service';
 import { GrantPlateLeaseDto } from './dto/plate-lease.dto';
@@ -38,8 +38,8 @@ type PlayerAssetEntry = {
 export class PlateLeaseService {
   constructor(
     private readonly leaseRegistryRepo: PlateLeaseRegistryRepository,
-    private readonly playerInventoryRepo: PlayerInventoryRepository,
-    private readonly carConfigRepo: CarConfigRepository,
+    private readonly playerInventoryService: PlayerInventoryService,
+    private readonly carConfigService: CarConfigService,
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => AssetDataService))
     private readonly assetDataService: AssetDataService,
@@ -82,10 +82,9 @@ export class PlateLeaseService {
       await this.revokeLease(String(active.holderUserId), dto.plateAssetId);
     }
 
-    const inventory = await this.playerInventoryRepo.findByUserId(dto.userId);
-    if (!inventory) {
-      throw new NotFoundException('Player inventory not found!');
-    }
+    const inventory = await this.playerInventoryService.requireByUserId(
+      dto.userId,
+    );
 
     const plates = [
       ...((inventory.ownPlateNumbers as PlayerAssetEntry[] | undefined) ?? []),
@@ -104,7 +103,7 @@ export class PlateLeaseService {
       plates.push(entry);
     }
 
-    await this.playerInventoryRepo.updateById(String(inventory._id), {
+    await this.playerInventoryService.updateById(String(inventory._id), {
       ownPlateNumbers: plates,
     });
 
@@ -137,7 +136,7 @@ export class PlateLeaseService {
     userId: string,
     plateAssetId: number,
   ): Promise<{ message: string }> {
-    const inventory = await this.playerInventoryRepo.findByUserId(userId);
+    const inventory = await this.playerInventoryService.findByUserId(userId);
     if (inventory) {
       const plates = (
         (inventory.ownPlateNumbers as PlayerAssetEntry[] | undefined) ?? []
@@ -147,13 +146,13 @@ export class PlateLeaseService {
         (inventory.ownPlateNumbers as PlayerAssetEntry[] | undefined) ?? [];
 
       if (plates.length !== prevPlates.length) {
-        await this.playerInventoryRepo.updateById(String(inventory._id), {
+        await this.playerInventoryService.updateById(String(inventory._id), {
           ownPlateNumbers: plates,
         });
       }
     }
 
-    await this.carConfigRepo.clearPlateEquip(userId, plateAssetId);
+    await this.carConfigService.clearPlateEquip(userId, plateAssetId);
     await this.leaseRegistryRepo.deactivate(plateAssetId);
     await this.invalidateInventoryCache(userId);
 

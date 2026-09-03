@@ -30,6 +30,10 @@ import {
   AssetType,
   CurrencyTypeOptions,
   EditAssetDataSchema,
+  PlateDistribution,
+  PlateOwnershipModel,
+  PlateTier,
+  emptyAssetMetaData,
   type AddAssetDataSchemaType,
   type EditAssetDataSchemaType,
 } from "../features/asset-data/schemas/asset-data.schema";
@@ -55,6 +59,7 @@ const AssetData = () => {
   const [adding, setAdding] = useState(false);
   const [fetchingAsset, setFetchingAsset] = useState(false);
   const [searchText, setSearchText] = useState("");
+  const [filters, setFilters] = useState<Record<string, any>>({});
 
   const [totalAssets, setTotalAssets] = useState<number>(0);
   const [paginationModel, setPaginationModel] = useState({
@@ -187,11 +192,12 @@ const AssetData = () => {
 
   const searchAsset = async (text: string = "") => {
     setLoading(true);
-    const searchRes = await searchAssetData(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    const searchRes = await searchAssetData({
+      text: text || undefined,
+      limit: paginationModel.pageSize,
+      page: paginationModel.page,
+      ...filters,
+    });
 
     setTimeout(() => {
       setLoading(false);
@@ -218,9 +224,18 @@ const AssetData = () => {
     await searchAsset(searchText);
   };
 
+  const handleResetFilters = () => {
+    setFilters({});
+    setSearchText("");
+  };
+
   useEffect(() => {
     handleAssetSearch(searchText);
-  }, [paginationModel, searchText]);
+  }, [paginationModel, searchText, filters]);
+
+  useEffect(() => {
+    setPaginationModel((prev) => ({ ...prev, page: 0 }));
+  }, [searchText, filters]);
 
   const {
     control: addAssetControl,
@@ -236,10 +251,7 @@ const AssetData = () => {
       assetId: 0,
       rarity: "",
       description: "",
-      metaData: {
-        parentAssetId: undefined,
-        defaultSkinAssetId: undefined,
-      },
+      metaData: { ...emptyAssetMetaData },
     },
   });
 
@@ -249,8 +261,15 @@ const AssetData = () => {
   });
 
   useEffect(() => {
-    if (addAssetType !== "currency") {
+    if (addAssetType && addAssetType !== "currency") {
       addAssetSetVal("currencyType", undefined);
+    }
+    if (addAssetType && addAssetType !== "number_plate_number") {
+      addAssetSetVal("metaData.plateTier", "");
+      addAssetSetVal("metaData.plateDistribution", "");
+      addAssetSetVal("metaData.plateOwnershipModel", "");
+      addAssetSetVal("metaData.displayNumber", "");
+      addAssetSetVal("metaData.globalSupply", undefined);
     }
   }, [addAssetType, addAssetSetVal]);
 
@@ -293,10 +312,7 @@ const AssetData = () => {
       assetId: 0,
       rarity: "",
       description: "",
-      metaData: {
-        parentAssetId: undefined,
-        defaultSkinAssetId: undefined,
-      },
+      metaData: { ...emptyAssetMetaData },
     },
   });
 
@@ -309,6 +325,13 @@ const AssetData = () => {
     if (editAssetType && editAssetType !== "currency") {
       editAssetSetVal("currencyType", undefined);
     }
+    if (editAssetType && editAssetType !== "number_plate_number") {
+      editAssetSetVal("metaData.plateTier", "");
+      editAssetSetVal("metaData.plateDistribution", "");
+      editAssetSetVal("metaData.plateOwnershipModel", "");
+      editAssetSetVal("metaData.displayNumber", "");
+      editAssetSetVal("metaData.globalSupply", undefined);
+    }
   }, [editAssetType, editAssetSetVal]);
 
   const openEditDialog = async (assetDataId: string) => {
@@ -320,20 +343,26 @@ const AssetData = () => {
         const doc = fetchRes.data.data;
         setFetchedDoc(doc);
 
-        editAssetSetVal("assetName", doc.assetName.en);
-        editAssetSetVal("assetType", doc.assetType);
-        editAssetSetVal("assetId", doc.assetId);
-        editAssetSetVal(
-          "currencyType",
-          doc.assetType === "currency" ? doc.currencyType : undefined,
-        );
-        editAssetSetVal("rarity", doc.rarity ?? "");
-        editAssetSetVal("description", doc.description?.en ?? "");
-        editAssetSetVal("metaData", {
-          parentAssetId: doc.metaData?.parentAssetId,
-          defaultSkinAssetId: doc.metaData?.defaultSkinAssetId,
+        // Atomic reset so nested metaData Controllers pick up plate fields
+        // (setValue before mount was dropping them on submit).
+        editAssetReset({
+          assetName: doc.assetName.en,
+          assetType: doc.assetType,
+          assetId: doc.assetId,
+          currencyType:
+            doc.assetType === "currency" ? doc.currencyType : undefined,
+          rarity: doc.rarity ?? "",
+          description: doc.description?.en ?? "",
+          metaData: {
+            parentAssetId: doc.metaData?.parentAssetId,
+            plateTier: doc.metaData?.plateTier ?? "",
+            plateDistribution: doc.metaData?.plateDistribution ?? "",
+            plateOwnershipModel: doc.metaData?.plateOwnershipModel ?? "",
+            displayNumber: doc.metaData?.displayNumber ?? "",
+            globalSupply: doc.metaData?.globalSupply,
+          },
+          isActive: doc.isActive,
         });
-        editAssetSetVal("isActive", doc.isActive);
       }
     }
     setFetchingAsset(false);
@@ -463,6 +492,119 @@ const AssetData = () => {
           >
             <FiPlus />
             <span>Add Asset</span>
+          </button>
+        </div>
+
+        <div className="flex justify-between items-center gap-x-5 my-5">
+          <div className="flex gap-x-5 flex-wrap">
+            <div className="min-w-45">
+              <FormControl fullWidth>
+                <InputLabel id="asset-type-filter-label">Asset Type</InputLabel>
+                <Select
+                  size="small"
+                  labelId="asset-type-filter-label"
+                  id="asset-type-filter"
+                  label="Asset Type"
+                  value={filters.assetType ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      assetType: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {AssetType.map((type) => (
+                    <MenuItem key={type} value={type}>
+                      {CapitalizeIt(type.replaceAll("_", " "))}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-36">
+              <FormControl fullWidth>
+                <InputLabel id="currency-filter-label">Currency</InputLabel>
+                <Select
+                  size="small"
+                  labelId="currency-filter-label"
+                  id="currency-filter"
+                  label="Currency"
+                  value={filters.currencyType ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      currencyType: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {CurrencyTypeOptions.map((option) => (
+                    <MenuItem key={option.value} value={option.value}>
+                      {option.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-36">
+              <FormControl fullWidth>
+                <InputLabel id="rarity-filter-label">Rarity</InputLabel>
+                <Select
+                  size="small"
+                  labelId="rarity-filter-label"
+                  id="rarity-filter"
+                  label="Rarity"
+                  value={filters.rarity ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      rarity: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {AssetRarity.map((rarity) => (
+                    <MenuItem key={rarity} value={rarity}>
+                      {CapitalizeIt(rarity)}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-30">
+              <FormControl fullWidth>
+                <InputLabel id="status-filter-label">Status</InputLabel>
+                <Select
+                  size="small"
+                  labelId="status-filter-label"
+                  id="status-filter"
+                  label="Status"
+                  value={filters.isActive ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      isActive: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  <MenuItem value="true">Active</MenuItem>
+                  <MenuItem value="false">Not Active</MenuItem>
+                </Select>
+              </FormControl>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white text-lg shrink-0"
+            onClick={handleResetFilters}
+          >
+            <span>Reset</span>
           </button>
         </div>
 
@@ -718,33 +860,180 @@ const AssetData = () => {
             />
           </div>
 
-          <div className="mb-3">
-            <Controller
-              name="metaData.defaultSkinAssetId"
-              control={addAssetControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Meta: Default Skin Asset Id (optional)"
-                    variant="outlined"
-                    name={name}
-                    value={value ?? ""}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addAssetError.metaData?.defaultSkinAssetId
-                      ? String(
-                          addAssetError.metaData.defaultSkinAssetId.message,
-                        )
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
+          <div
+            className={
+              addAssetType === "number_plate_number" ? "contents" : "hidden"
+            }
+          >
+              <div className="mb-3">
+                <Controller
+                  name="metaData.displayNumber"
+                  control={addAssetControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <>
+                      <TextField
+                        type="text"
+                        fullWidth
+                        size="small"
+                        label="Meta: Display Number (optional)"
+                        variant="outlined"
+                        name={name}
+                        value={value ?? ""}
+                        onChange={onChange}
+                        disabled={adding}
+                      />
+                      <p className="min-h-5 text-sm text-red-600">
+                        {addAssetError.metaData?.displayNumber
+                          ? String(addAssetError.metaData.displayNumber.message)
+                          : ""}
+                      </p>
+                    </>
+                  )}
+                />
+              </div>
+
+              <div className="mb-3">
+                <Controller
+                  name="metaData.plateTier"
+                  control={addAssetControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <FormControl fullWidth size="small">
+                      <InputLabel id="add-plate-tier-label">
+                        Meta: Plate Tier
+                      </InputLabel>
+                      <Select
+                        name={name}
+                        labelId="add-plate-tier-label"
+                        id="add-plate-tier-select"
+                        value={value ?? ""}
+                        label="Meta: Plate Tier"
+                        onChange={onChange}
+                        disabled={adding}
+                      >
+                        <MenuItem value="">
+                          <em>None</em>
+                        </MenuItem>
+                        {PlateTier.map((tier) => (
+                          <MenuItem key={tier} value={tier}>
+                            {CapitalizeIt(tier.replaceAll("_", " "))}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                      <p className="min-h-5 text-sm text-red-600">
+                        {addAssetError.metaData?.plateTier
+                          ? String(addAssetError.metaData.plateTier.message)
+                          : ""}
+                      </p>
+                    </FormControl>
+                  )}
+                />
+              </div>
+
+              <div className="mb-3">
+                <Controller
+                  name="metaData.plateDistribution"
+                  control={addAssetControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <FormControl fullWidth size="small">
+                      <InputLabel id="add-plate-distribution-label">
+                        Meta: Plate Distribution
+                      </InputLabel>
+                      <Select
+                        name={name}
+                        labelId="add-plate-distribution-label"
+                        id="add-plate-distribution-select"
+                        value={value ?? ""}
+                        label="Meta: Plate Distribution"
+                        onChange={onChange}
+                        disabled={adding}
+                      >
+                        <MenuItem value="">
+                          <em>None</em>
+                        </MenuItem>
+                        {PlateDistribution.map((item) => (
+                          <MenuItem key={item} value={item}>
+                            {CapitalizeIt(item.replaceAll("_", " "))}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                      <p className="min-h-5 text-sm text-red-600">
+                        {addAssetError.metaData?.plateDistribution
+                          ? String(
+                              addAssetError.metaData.plateDistribution.message,
+                            )
+                          : ""}
+                      </p>
+                    </FormControl>
+                  )}
+                />
+              </div>
+
+              <div className="mb-3">
+                <Controller
+                  name="metaData.plateOwnershipModel"
+                  control={addAssetControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <FormControl fullWidth size="small">
+                      <InputLabel id="add-plate-ownership-label">
+                        Meta: Plate Ownership
+                      </InputLabel>
+                      <Select
+                        name={name}
+                        labelId="add-plate-ownership-label"
+                        id="add-plate-ownership-select"
+                        value={value ?? ""}
+                        label="Meta: Plate Ownership"
+                        onChange={onChange}
+                        disabled={adding}
+                      >
+                        <MenuItem value="">
+                          <em>None</em>
+                        </MenuItem>
+                        {PlateOwnershipModel.map((item) => (
+                          <MenuItem key={item} value={item}>
+                            {CapitalizeIt(item.replaceAll("_", " "))}
+                          </MenuItem>
+                        ))}
+                      </Select>
+                      <p className="min-h-5 text-sm text-red-600">
+                        {addAssetError.metaData?.plateOwnershipModel
+                          ? String(
+                              addAssetError.metaData.plateOwnershipModel
+                                .message,
+                            )
+                          : ""}
+                      </p>
+                    </FormControl>
+                  )}
+                />
+              </div>
+
+              <div className="mb-3">
+                <Controller
+                  name="metaData.globalSupply"
+                  control={addAssetControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <>
+                      <TextField
+                        type="number"
+                        fullWidth
+                        size="small"
+                        label="Meta: Global Supply (optional)"
+                        variant="outlined"
+                        name={name}
+                        value={value ?? ""}
+                        onChange={onChange}
+                        disabled={adding}
+                      />
+                      <p className="min-h-5 text-sm text-red-600">
+                        {addAssetError.metaData?.globalSupply
+                          ? String(addAssetError.metaData.globalSupply.message)
+                          : ""}
+                      </p>
+                    </>
+                  )}
+                />
+              </div>
           </div>
 
           <div className="mb-7 flex gap-7">
@@ -1043,33 +1332,185 @@ const AssetData = () => {
               />
             </div>
 
-            <div className="mb-3">
-              <Controller
-                name="metaData.defaultSkinAssetId"
-                control={editAssetControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Meta: Default Skin Asset Id (optional)"
-                      variant="outlined"
-                      name={name}
-                      value={value ?? ""}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editAssetError.metaData?.defaultSkinAssetId
-                        ? String(
-                            editAssetError.metaData.defaultSkinAssetId.message,
-                          )
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
+            <div
+              className={
+                editAssetType === "number_plate_number" ? "contents" : "hidden"
+              }
+            >
+                <div className="mb-3">
+                  <Controller
+                    name="metaData.displayNumber"
+                    control={editAssetControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <>
+                        <TextField
+                          type="text"
+                          fullWidth
+                          size="small"
+                          label="Meta: Display Number (optional)"
+                          variant="outlined"
+                          name={name}
+                          value={value ?? ""}
+                          onChange={onChange}
+                          disabled={adding}
+                        />
+                        <p className="min-h-5 text-sm text-red-600">
+                          {editAssetError.metaData?.displayNumber
+                            ? String(
+                                editAssetError.metaData.displayNumber.message,
+                              )
+                            : ""}
+                        </p>
+                      </>
+                    )}
+                  />
+                </div>
+
+                <div className="mb-3">
+                  <Controller
+                    name="metaData.plateTier"
+                    control={editAssetControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <FormControl fullWidth size="small">
+                        <InputLabel id="edit-plate-tier-label">
+                          Meta: Plate Tier
+                        </InputLabel>
+                        <Select
+                          name={name}
+                          labelId="edit-plate-tier-label"
+                          id="edit-plate-tier-select"
+                          value={value ?? ""}
+                          label="Meta: Plate Tier"
+                          onChange={onChange}
+                          disabled={adding}
+                        >
+                          <MenuItem value="">
+                            <em>None</em>
+                          </MenuItem>
+                          {PlateTier.map((tier) => (
+                            <MenuItem key={tier} value={tier}>
+                              {CapitalizeIt(tier.replaceAll("_", " "))}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                        <p className="min-h-5 text-sm text-red-600">
+                          {editAssetError.metaData?.plateTier
+                            ? String(editAssetError.metaData.plateTier.message)
+                            : ""}
+                        </p>
+                      </FormControl>
+                    )}
+                  />
+                </div>
+
+                <div className="mb-3">
+                  <Controller
+                    name="metaData.plateDistribution"
+                    control={editAssetControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <FormControl fullWidth size="small">
+                        <InputLabel id="edit-plate-distribution-label">
+                          Meta: Plate Distribution
+                        </InputLabel>
+                        <Select
+                          name={name}
+                          labelId="edit-plate-distribution-label"
+                          id="edit-plate-distribution-select"
+                          value={value ?? ""}
+                          label="Meta: Plate Distribution"
+                          onChange={onChange}
+                          disabled={adding}
+                        >
+                          <MenuItem value="">
+                            <em>None</em>
+                          </MenuItem>
+                          {PlateDistribution.map((item) => (
+                            <MenuItem key={item} value={item}>
+                              {CapitalizeIt(item.replaceAll("_", " "))}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                        <p className="min-h-5 text-sm text-red-600">
+                          {editAssetError.metaData?.plateDistribution
+                            ? String(
+                                editAssetError.metaData.plateDistribution
+                                  .message,
+                              )
+                            : ""}
+                        </p>
+                      </FormControl>
+                    )}
+                  />
+                </div>
+
+                <div className="mb-3">
+                  <Controller
+                    name="metaData.plateOwnershipModel"
+                    control={editAssetControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <FormControl fullWidth size="small">
+                        <InputLabel id="edit-plate-ownership-label">
+                          Meta: Plate Ownership
+                        </InputLabel>
+                        <Select
+                          name={name}
+                          labelId="edit-plate-ownership-label"
+                          id="edit-plate-ownership-select"
+                          value={value ?? ""}
+                          label="Meta: Plate Ownership"
+                          onChange={onChange}
+                          disabled={adding}
+                        >
+                          <MenuItem value="">
+                            <em>None</em>
+                          </MenuItem>
+                          {PlateOwnershipModel.map((item) => (
+                            <MenuItem key={item} value={item}>
+                              {CapitalizeIt(item.replaceAll("_", " "))}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                        <p className="min-h-5 text-sm text-red-600">
+                          {editAssetError.metaData?.plateOwnershipModel
+                            ? String(
+                                editAssetError.metaData.plateOwnershipModel
+                                  .message,
+                              )
+                            : ""}
+                        </p>
+                      </FormControl>
+                    )}
+                  />
+                </div>
+
+                <div className="mb-3">
+                  <Controller
+                    name="metaData.globalSupply"
+                    control={editAssetControl}
+                    render={({ field: { onChange, value, name } }) => (
+                      <>
+                        <TextField
+                          type="number"
+                          fullWidth
+                          size="small"
+                          label="Meta: Global Supply (optional)"
+                          variant="outlined"
+                          name={name}
+                          value={value ?? ""}
+                          onChange={onChange}
+                          disabled={adding}
+                        />
+                        <p className="min-h-5 text-sm text-red-600">
+                          {editAssetError.metaData?.globalSupply
+                            ? String(
+                                editAssetError.metaData.globalSupply.message,
+                              )
+                            : ""}
+                        </p>
+                      </>
+                    )}
+                  />
+                </div>
             </div>
 
             <div className="mb-7 flex gap-7">
