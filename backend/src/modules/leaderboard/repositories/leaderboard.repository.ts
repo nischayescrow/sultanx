@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
+import { isMongoId } from 'class-validator';
 import {
   Leaderboard,
   LeaderboardDocument,
@@ -198,17 +199,26 @@ export class LeaderboardRepository {
   async getLeaderboardWithUsers(
     mode: string | null,
     period: LeaderboardPeriod,
-    limit: number = 5,
+    limit: number = 100,
     page: number = 1,
+    userIds?: string[],
   ): Promise<{
     data: Partial<LeaderBaordResDoc>[];
     total: number;
   }> {
     const skip = (page - 1) * limit;
-    const findQuery = {
+    const findQuery: Record<string, unknown> = {
       period,
-      gameMode: mode !== null ? new Types.ObjectId(mode) : null,
+      gameMode: mode !== null ? this.toObjectIdOrThrow(mode, 'gameMode') : null,
     };
+
+    if (userIds && userIds.length > 0) {
+      findQuery.userId = {
+        $in: userIds
+          .filter((id) => isMongoId(id))
+          .map((id) => new Types.ObjectId(id)),
+      };
+    }
 
     const result = await this.leaderboardModel.aggregate([
       {
@@ -343,11 +353,24 @@ export class LeaderboardRepository {
     userId: string,
     gameMode: string | null = null,
     period: LeaderboardPeriod,
+    scopedUserIds?: string[],
   ) {
-    const boardQuery = {
-      gameMode: gameMode !== null ? new Types.ObjectId(gameMode) : null,
+    const boardQuery: Record<string, unknown> = {
+      gameMode:
+        gameMode !== null ? this.toObjectIdOrThrow(gameMode, 'gameMode') : null,
       period,
     };
+
+    const scopeFilter =
+      scopedUserIds && scopedUserIds.length > 0
+        ? {
+            userId: {
+              $in: scopedUserIds
+                .filter((id) => isMongoId(id))
+                .map((id) => new Types.ObjectId(id)),
+            },
+          }
+        : {};
 
     const userDoc = await this.leaderboardModel
       .findOne({
@@ -371,6 +394,7 @@ export class LeaderboardRepository {
 
     const higherCount = await this.leaderboardModel.countDocuments({
       ...boardQuery,
+      ...scopeFilter,
       totalDriftScore: { $gt: userDoc.totalDriftScore ?? 0 },
     });
 
@@ -383,5 +407,110 @@ export class LeaderboardRepository {
       wins: userDoc.wins,
       leaderboardScore: userDoc.leaderboardScore,
     };
+  }
+
+  /**
+   * Demo/seed helper: set period-specific match scores for a user across boards.
+   * Does not change other periods for the same user.
+   */
+  async applySimulatedMatchScore(params: {
+    userId: string;
+    period: LeaderboardPeriod;
+    gameMode?: string | null;
+    totalDriftScore: number;
+    totalXp?: number;
+    matchesPlayed?: number;
+  }): Promise<void> {
+    const {
+      userId,
+      period,
+      gameMode = null,
+      totalDriftScore,
+      totalXp = 0,
+      matchesPlayed = 1,
+    } = params;
+
+    await this.leaderboardModel.updateMany(
+      {
+        userId,
+        period,
+        gameMode:
+          gameMode !== null && gameMode !== undefined
+            ? this.toObjectIdOrThrow(gameMode, 'gameMode')
+            : null,
+      },
+      {
+        $set: {
+          totalDriftScore,
+          leaderboardScore: totalDriftScore,
+          totalXp,
+          matchesPlayed,
+        },
+      },
+    );
+  }
+
+  /**
+   * Rewrites every board row with a deterministic period-specific score so
+   * ranks/ratings differ across ALL_TIME / DAILY / WEEKLY / MONTHLY.
+   */
+  async applyPeriodRankDivergence(): Promise<void> {
+    const docs = await this.leaderboardModel
+      .find({})
+      .select({ _id: 1, userId: 1, period: 1, gameMode: 1 })
+      .lean();
+
+    if (docs.length === 0) {
+      return;
+    }
+
+    const ops = docs.map((doc) => {
+      const userHex = String(doc.userId);
+      const hash = Number.parseInt(userHex.slice(-6), 16) || 1;
+      const period = Number(doc.period) || 0;
+      const modeSalt = doc.gameMode
+        ? (Number.parseInt(String(doc.gameMode).slice(-4), 16) || 0) % 50
+        : 0;
+
+      // Deterministic, non-accumulating score — safe to re-run seed.
+      const totalDriftScore = Math.max(
+        0,
+        (hash % 9000) +
+          period * ((hash % 97) * 40) +
+          ((hash * (period + 1)) % 11) * 170 +
+          modeSalt * 25 -
+          period * (hash % 19) * 15,
+      );
+
+      return {
+        updateOne: {
+          filter: { _id: doc._id },
+          update: {
+            $set: {
+              totalDriftScore,
+              leaderboardScore: totalDriftScore,
+              totalXp: Math.floor(totalDriftScore / 10),
+              matchesPlayed: period + 1 + (hash % 3),
+            },
+          },
+        },
+      };
+    });
+
+    const chunkSize = 500;
+    for (let i = 0; i < ops.length; i += chunkSize) {
+      await this.leaderboardModel.bulkWrite(ops.slice(i, i + chunkSize), {
+        ordered: false,
+      });
+    }
+  }
+
+  private toObjectIdOrThrow(id: string, field: string): Types.ObjectId {
+    if (!id || !isMongoId(id)) {
+      throw new BadRequestException(
+        `Invalid ${field}: must be a Mongo ObjectId`,
+      );
+    }
+    return new Types.ObjectId(id);
   }
 }

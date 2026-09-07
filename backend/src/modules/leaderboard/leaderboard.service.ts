@@ -19,6 +19,7 @@ import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { SeasonService } from '../season/season.service';
 import { LeaderboardTableResDoc } from './types/leaderboard.type';
+import { FriendReqService } from '../friend-req/friend-req.service';
 
 @Injectable()
 export class LeaderboardService {
@@ -29,6 +30,8 @@ export class LeaderboardService {
     private readonly gameModeService: GamemodeService,
     private readonly gameSettService: GameSettingService,
     private readonly seasonService: SeasonService,
+    @Inject(forwardRef(() => FriendReqService))
+    private readonly friendReqService: FriendReqService,
   ) {}
 
   async findById(
@@ -260,19 +263,31 @@ export class LeaderboardService {
   async getLeaderboard(
     mode: string | null,
     period: LeaderboardPeriod,
-    limit: number = 50,
-    page: number = 1,
     user_id: string,
+    isGlobal: boolean = true,
     _projection?: MongoProjection,
   ): Promise<LeaderboardTableResDoc> {
     try {
+      let scopedUserIds: string[] | undefined;
+
+      if (!isGlobal) {
+        const friendIds = await this.friendReqService.getAllFriendIds(user_id);
+        // Friends board: only friends + the requesting user.
+        scopedUserIds = Array.from(new Set([user_id, ...friendIds]));
+      }
+
+      const limit = scopedUserIds
+        ? Math.max(scopedUserIds.length, 1)
+        : 100;
+
       const [activeSeason, leaderBoard] = await Promise.all([
         this.seasonService.requireActiveSeason(),
         this.leaderboardRepo.getLeaderboardWithUsers(
           mode ?? null,
           period,
           limit,
-          page,
+          1,
+          scopedUserIds,
         ),
       ]);
 
@@ -298,6 +313,7 @@ export class LeaderboardService {
         user_id,
         mode ?? null,
         period,
+        scopedUserIds,
       );
 
       return {
@@ -344,6 +360,11 @@ export class LeaderboardService {
             await this.createUserLeaderBoards(String(usr._id));
           }),
         );
+
+        // Apply simulated period-wise match scores so rankings differ by period.
+        await this.seedPeriodVariedMatchScores(
+          findUsers.map((usr) => String(usr._id)),
+        );
       }
 
       return { ok: true };
@@ -351,5 +372,73 @@ export class LeaderboardService {
       console.log(error);
       throw error;
     }
+  }
+
+  /**
+   * Writes different drift scores per period (and modes) so /leaderboard/table
+   * shows distinct ranks by period. Applies a period bias on every existing
+   * board doc, then overlays stronger simulated match scores for a sample.
+   */
+  async seedPeriodVariedMatchScores(userIds: string[]): Promise<void> {
+    // Period-specific bias on ALL existing rows so top ranks also diverge.
+    await this.leaderboardRepo.applyPeriodRankDivergence();
+
+    const sample = userIds.slice(0, Math.min(userIds.length, 40));
+    if (sample.length === 0) {
+      return;
+    }
+
+    const gameModes = await this.gameModeService.findAll(
+      undefined,
+      undefined,
+      true,
+      sample[0],
+      Language.ENGLISH,
+      { _id: 1 },
+    );
+    const modeIds =
+      gameModes?.data?.length > 0 ? gameModes.data.map((md) => md.id) : [];
+
+    // Global + all modes so every board can diverge by period.
+    const boards: Array<string | null> = [
+      null,
+      ...modeIds.map((id) => String(id)),
+    ];
+
+    const periods = [
+      LeaderboardPeriod.ALL_TIME,
+      LeaderboardPeriod.DAILY,
+      LeaderboardPeriod.WEEKLY,
+      LeaderboardPeriod.MONTHLY,
+    ];
+
+    const updates: Promise<void>[] = [];
+
+    sample.forEach((userId, idx) => {
+      for (const period of periods) {
+        for (const gameMode of boards) {
+          // Base skill + period bias + mode bias → different ordering per period.
+          const score =
+            (idx + 1) * 1000 +
+            period * 1750 +
+            ((idx * (period + 3)) % 11) * 130 +
+            (gameMode ? 400 : 0) -
+            idx * period * 40;
+
+          updates.push(
+            this.leaderboardRepo.applySimulatedMatchScore({
+              userId,
+              period,
+              gameMode,
+              totalDriftScore: Math.max(0, score),
+              totalXp: Math.max(0, Math.floor(score / 10)),
+              matchesPlayed: period + 1 + (idx % 3),
+            }),
+          );
+        }
+      }
+    });
+
+    await Promise.all(updates);
   }
 }
