@@ -17,6 +17,8 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { SeasonService } from '../season/season.service';
+import { LeaderboardTableResDoc } from './types/leaderboard.type';
 
 @Injectable()
 export class LeaderboardService {
@@ -26,6 +28,7 @@ export class LeaderboardService {
     private readonly userService: UserService,
     private readonly gameModeService: GamemodeService,
     private readonly gameSettService: GameSettingService,
+    private readonly seasonService: SeasonService,
   ) {}
 
   async findById(
@@ -204,6 +207,56 @@ export class LeaderboardService {
     }
   }
 
+  // async getLeaderboard(
+  //   mode: string | null,
+  //   period: LeaderboardPeriod,
+  //   limit: number = 50,
+  //   page: number = 1,
+  //   user_id: string,
+  //   _projection?: MongoProjection,
+  // ) {
+  //   try {
+  //     const leaderBoard = await this.leaderboardRepo.getLeaderboardWithUsers(
+  //       mode ?? null,
+  //       period,
+  //       limit,
+  //       page,
+  //     );
+  //
+  //     if (!leaderBoard || leaderBoard.data.length <= 0) {
+  //       return {
+  //         total: leaderBoard.total,
+  //         user: {},
+  //         data: [],
+  //         limit,
+  //         page,
+  //       };
+  //     }
+  //
+  //     const user = await this.leaderboardRepo.getUserRank(
+  //       user_id,
+  //       mode ?? null,
+  //       period,
+  //     );
+  //
+  //     return {
+  //       total: leaderBoard.total,
+  //       user: {
+  //         rank: user.rank,
+  //         totalDriftScore: user.totalDriftScore,
+  //         totalXp: user.totalXp,
+  //         leaderboardScore: user.leaderboardScore,
+  //       },
+  //       data: leaderBoard.data,
+  //       limit,
+  //       page,
+  //     };
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
+
   async getLeaderboard(
     mode: string | null,
     period: LeaderboardPeriod,
@@ -211,22 +264,33 @@ export class LeaderboardService {
     page: number = 1,
     user_id: string,
     _projection?: MongoProjection,
-  ) {
+  ): Promise<LeaderboardTableResDoc> {
     try {
-      const leaderBoard = await this.leaderboardRepo.getLeaderboardWithUsers(
-        mode ?? null,
-        period,
-        limit,
-        page,
-      );
+      const [activeSeason, leaderBoard] = await Promise.all([
+        this.seasonService.requireActiveSeason(),
+        this.leaderboardRepo.getLeaderboardWithUsers(
+          mode ?? null,
+          period,
+          limit,
+          page,
+        ),
+      ]);
+
+      const seasonName =
+        typeof activeSeason.name === 'object' && activeSeason.name
+          ? (activeSeason.name.en ?? '')
+          : String(activeSeason.name ?? '');
+
+      const season = {
+        name: seasonName,
+        endsAt: new Date(activeSeason.endDate).toISOString(),
+      };
 
       if (!leaderBoard || leaderBoard.data.length <= 0) {
         return {
-          total: leaderBoard.total,
+          season,
           user: {},
           data: [],
-          limit,
-          page,
         };
       }
 
@@ -237,16 +301,22 @@ export class LeaderboardService {
       );
 
       return {
-        total: leaderBoard.total,
+        season,
         user: {
-          rank: user.rank,
-          totalDriftScore: user.totalDriftScore,
-          totalXp: user.totalXp,
-          leaderboardScore: user.leaderboardScore,
+          position: user.rank,
+          rating: user.totalDriftScore ?? 0,
+          position_change: '0',
         },
-        data: leaderBoard.data,
-        limit,
-        page,
+        data: leaderBoard.data.map((row) => ({
+          playerId: row.user_id ?? '',
+          position: row.rank ?? 0,
+          first_name: row.first_name ?? '',
+          avatar_id: row.avatar_id ?? 0,
+          equipped_avatarFrame: row.equipped_avatarFrame ?? 0,
+          equipped_nameFrame: row.equipped_nameFrame ?? 0,
+          rating: row.totalDriftScore ?? 0,
+          status: row.status ?? 0,
+        })),
       };
     } catch (error) {
       console.log(error);

@@ -292,6 +292,13 @@ export class LeaderboardRepository {
                 last_name: '$user.lastName',
                 picture: '$user.picture',
                 avatar_id: { $ifNull: ['$inventory.eqpAvatar', 0] },
+                equipped_avatarFrame: {
+                  $ifNull: ['$inventory.eqpAvatarFrame', 0],
+                },
+                equipped_nameFrame: {
+                  $ifNull: ['$inventory.eqpNameFrame', 0],
+                },
+                status: { $ifNull: ['$user.liveStatus', 0] },
                 totalDriftScore: 1,
                 totalXp: 1,
                 matchesPlayed: 1,

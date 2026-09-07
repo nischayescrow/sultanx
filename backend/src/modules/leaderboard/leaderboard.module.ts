@@ -7,6 +7,7 @@ import { UserModule } from '../user/user.module';
 import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { SeasonModule } from '../season/season.module';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     forwardRef(() => UserModule),
     GamemodeModule,
     GameSettingModule,
+    SeasonModule,
   ],
   controllers: [LeaderboardController],
   providers: [LeaderboardService, LeaderboardRepository],

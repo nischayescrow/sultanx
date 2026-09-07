@@ -15,9 +15,40 @@ export interface LeaderBaordResDoc {
   last_name: string;
   picture: string;
   avatar_id: number;
+  equipped_avatarFrame: number;
+  equipped_nameFrame: number;
+  status: number;
   totalDriftScore: number;
   totalXp: number;
   matchesPlayed: number;
   wins: number;
   leaderboardScore: number;
+}
+
+export interface LeaderboardTableRowDoc {
+  playerId: string;
+  position: number;
+  first_name: string;
+  avatar_id: number;
+  equipped_avatarFrame: number;
+  equipped_nameFrame: number;
+  rating: number;
+  status: number;
+}
+
+export interface LeaderboardTableUserDoc {
+  position: number;
+  rating: number;
+  position_change: string;
+}
+
+export interface LeaderboardTableSeasonDoc {
+  name: string;
+  endsAt: string;
+}
+
+export interface LeaderboardTableResDoc {
+  season: LeaderboardTableSeasonDoc;
+  user: LeaderboardTableUserDoc | Record<string, never>;
+  data: LeaderboardTableRowDoc[];
 }
