@@ -78,10 +78,17 @@ export class DailyRewardService implements OnModuleInit {
 
       let rewards: RewardDay[] = [];
 
-      for (let i = 0; i < findDoc.rewards.length; i += 6) {
+      for (let i = 0; i < findDoc.rewards.length; i += 7) {
+        if (!findDoc.rewards[i + 6]) break;
+        const weekStart = getRiyadhCalendarDayUtc(
+          new Date(findDoc.rewards[i].date),
+        );
+        const weekEnd = getRiyadhCalendarDayUtc(
+          new Date(findDoc.rewards[i + 6].date),
+        );
         if (
-          todayRiyadh.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
-          todayRiyadh.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()
+          todayRiyadh.getTime() >= weekStart.getTime() &&
+          todayRiyadh.getTime() <= weekEnd.getTime()
         ) {
           rewards = findDoc.rewards.slice(i, i + 7);
           break;
@@ -135,6 +142,75 @@ export class DailyRewardService implements OnModuleInit {
     }
   }
 
+  /**
+   * When the active cycle's endDate is before today (Riyadh), activate the next
+   * scheduled cycle if one exists; otherwise roll the current cycle's dates
+   * forward by its length (repeating until today is covered) and reuse it.
+   */
+  async renewExpiredActiveCycle(
+    expiredDoc: MongoEntity<DailyReward>,
+  ): Promise<MongoEntity<DailyReward>> {
+    const todayRiyadh = getRiyadhCalendarDayUtc();
+    const nextCycle = await this.getNextCycle();
+
+    if (nextCycle) {
+      const nextId = String(
+        (nextCycle as { _id?: unknown; id?: unknown })._id ??
+          (nextCycle as { id?: unknown }).id,
+      );
+      console.log(
+        '[DailyRewardService] Activating next daily reward cycle:',
+        nextId,
+      );
+      await this.updateById(nextId, { isActive: true });
+    } else {
+      const noOfDays = expiredDoc.rewards?.length ?? 0;
+      if (noOfDays < 1) {
+        throw new BadRequestException(
+          'Daily reward active cycle has no rewards to reuse!',
+        );
+      }
+
+      const msPerDay = 24 * 60 * 60 * 1000;
+      let cycleEnd = new Date(expiredDoc.endDate);
+      cycleEnd.setUTCHours(0, 0, 0, 0);
+
+      let newRewards: { date: Date }[] = [];
+
+      // Advance full cycle lengths until the new endDate covers today (Riyadh)
+      while (
+        getRiyadhCalendarDayUtc(cycleEnd).getTime() < todayRiyadh.getTime()
+      ) {
+        newRewards = [];
+        let currDate = cycleEnd;
+        for (let i = 0; i < noOfDays; i++) {
+          currDate = new Date(currDate.getTime() + msPerDay);
+          newRewards.push({ date: currDate });
+        }
+        cycleEnd = newRewards[newRewards.length - 1].date;
+      }
+
+      console.log(
+        '[DailyRewardService] Reusing expired cycle with rolled dates',
+        {
+          cycleId: String(expiredDoc._id),
+          startDate: newRewards[0].date,
+          endDate: newRewards[newRewards.length - 1].date,
+          noOfDays,
+        },
+      );
+
+      await this.updateById(String(expiredDoc._id), {
+        isActive: true,
+        startDate: newRewards[0].date,
+        endDate: newRewards[newRewards.length - 1].date,
+        rewards: newRewards.map((doc) => ({ date: doc.date })),
+      });
+    }
+
+    return (await this.dailyRewardRepo.getActiveOne()) as unknown as MongoEntity<DailyReward>;
+  }
+
   async getActiveCycle(lang: Language, projection?: MongoProjection) {
     try {
       const todayRiyadh = getRiyadhCalendarDayUtc();
@@ -150,11 +226,6 @@ export class DailyRewardService implements OnModuleInit {
         findDoc = JSON.parse(getDataFromRedis);
       } else {
         findDoc = await this.dailyRewardRepo.getActiveOne();
-
-        if (!projection) {
-          //Store data in redis for 4 hr
-          await this.redisService.set(`dailyRewardData:currentCycle`, findDoc);
-        }
       }
 
       if (!findDoc) {
@@ -162,16 +233,42 @@ export class DailyRewardService implements OnModuleInit {
         throw new NotFoundException('Daily reward active cycle do not found!');
       }
 
-      if (new Date(findDoc.endDate).getTime() < todayRiyadh.getTime()) {
+      // Expired check must use Riyadh calendar day of endDate (UTC-midnight rows)
+      let renewGuard = 0;
+      while (
+        getRiyadhCalendarDayUtc(new Date(findDoc.endDate)).getTime() <
+          todayRiyadh.getTime() &&
+        renewGuard < 5
+      ) {
+        renewGuard += 1;
+        await this.redisService.del(`dailyRewardData:currentCycle`);
+        findDoc = await this.renewExpiredActiveCycle(findDoc);
+      }
+
+      if (
+        getRiyadhCalendarDayUtc(new Date(findDoc.endDate)).getTime() <
+        todayRiyadh.getTime()
+      ) {
         throw new BadRequestException('Daily reward active cycle is expired!');
+      }
+
+      if (!projection) {
+        await this.redisService.set(`dailyRewardData:currentCycle`, findDoc);
       }
 
       let rewards: RewardDay[] = [];
 
       for (let i = 0; i < findDoc.rewards.length; i += 7) {
+        if (!findDoc.rewards[i + 6]) break;
+        const weekStart = getRiyadhCalendarDayUtc(
+          new Date(findDoc.rewards[i].date),
+        );
+        const weekEnd = getRiyadhCalendarDayUtc(
+          new Date(findDoc.rewards[i + 6].date),
+        );
         if (
-          todayRiyadh.getTime() >= new Date(findDoc.rewards[i].date).getTime() &&
-          todayRiyadh.getTime() <= new Date(findDoc.rewards[i + 6].date).getTime()
+          todayRiyadh.getTime() >= weekStart.getTime() &&
+          todayRiyadh.getTime() <= weekEnd.getTime()
         ) {
           rewards = findDoc.rewards.slice(i, i + 7);
           break;
@@ -207,7 +304,7 @@ export class DailyRewardService implements OnModuleInit {
                 lang,
               ),
               bmp_amt_text: this.localService.translate(
-                rwd.bumperReward.bmpTitleText,
+                rwd.bumperReward.bmpAmtText,
                 lang,
               ),
             };
@@ -244,20 +341,25 @@ export class DailyRewardService implements OnModuleInit {
       const findDocs = await this.dailyRewardRepo.findAll();
       const currentCycle = findDocs.filter((cyc) => cyc.isActive === true);
 
+      if (!currentCycle.length) {
+        return null;
+      }
+
+      const currentEnd = new Date(currentCycle[0].endDate).getTime();
+
       const nextCycles = findDocs.filter(
-        (cyc) => cyc.startDate.getTime() > currentCycle[0].endDate.getTime(),
+        (cyc) => new Date(cyc.startDate).getTime() > currentEnd,
       );
 
       if (nextCycles.length > 1) {
         let index = 0;
         let timeDiff =
-          nextCycles[0].startDate.getTime() - currentCycle[0].endDate.getTime();
+          new Date(nextCycles[0].startDate).getTime() - currentEnd;
 
-        nextCycles.map((cyc, inx) => {
-          if (
-            cyc.startDate.getTime() - currentCycle[0].endDate.getTime() <
-            timeDiff
-          ) {
+        nextCycles.forEach((cyc, inx) => {
+          const diff = new Date(cyc.startDate).getTime() - currentEnd;
+          if (diff < timeDiff) {
+            timeDiff = diff;
             index = inx;
           }
         });
