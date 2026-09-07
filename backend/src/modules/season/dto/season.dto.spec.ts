@@ -7,8 +7,6 @@ describe('Season DTOs', () => {
     name: { en: 'Season 1', ar: 'الموسم 1' },
     startDate: new Date('2026-01-01'),
     endDate: new Date('2026-03-01'),
-    timezone: 'Asia/Riyadh',
-    weekDurationDays: 7,
     totalWeeks: 4,
     isActive: true,
   };

@@ -21,8 +21,6 @@ module.exports = {
         },
         startDate: now,
         endDate,
-        timezone: 'Asia/Riyadh',
-        weekDurationDays: 7,
         totalWeeks: 8,
         isActive: true,
         createdAt: now,

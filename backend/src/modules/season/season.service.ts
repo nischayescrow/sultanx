@@ -65,8 +65,6 @@ export class SeasonService implements OnModuleInit {
         name: { ...TEMP_SEASON_NAME },
         startDate: new Date(),
         endDate: TEMP_SEASON_END_DATE,
-        timezone: 'Asia/Riyadh',
-        weekDurationDays: 7,
         totalWeeks: 8,
         isActive: true,
       });

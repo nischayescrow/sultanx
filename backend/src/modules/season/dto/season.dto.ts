@@ -7,7 +7,6 @@ import {
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  IsString,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -31,15 +30,6 @@ export class CreateSeasonDto {
   @Type(() => Date)
   @IsDate()
   endDate: Date;
-
-  @IsOptional()
-  @IsString()
-  timezone?: string;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(1)
-  weekDurationDays?: number;
 
   @IsOptional()
   @IsNumber()

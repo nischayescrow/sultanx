@@ -20,13 +20,6 @@ export class Season {
   @Prop({ type: Date, required: true, index: true })
   endDate: Date;
 
-  @Prop({ type: String, default: 'Asia/Riyadh' })
-  timezone: string;
-
-  /** Length of one battle-pass week in calendar days. */
-  @Prop({ type: Number, default: 7, min: 1 })
-  weekDurationDays: number;
-
   /** Number of weeks in this season (PDF rank season = 8; BP half-cycle = 4). */
   @Prop({ type: Number, default: 8, min: 1 })
   totalWeeks: number;
