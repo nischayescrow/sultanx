@@ -93,7 +93,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
 
         {/* Links */}
         <div
-          className={`flex-1 overflow-y-auto hideScrollBar ${openSideBar ? "p-4" : "px-3 py-4"}`}
+          className={`flex-1 overflow-y-auto ${openSideBar ? "p-4" : "px-3 py-4"}`}
           style={{
             width: openSideBar ? "255px" : "64px",
             transition: "width 0.5s ease-in-out",

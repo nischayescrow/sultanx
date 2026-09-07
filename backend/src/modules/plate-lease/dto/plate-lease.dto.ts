@@ -12,7 +12,7 @@ import { PlateLeaseSource } from '../schemas/plate-lease-registry.schema';
 export class RevokePlateLeaseDto {
   @Type(() => Number)
   @IsInt()
-  @Min(1)
+  @Min(0)
   plateAssetId: number;
 }
 
@@ -22,7 +22,7 @@ export class GrantPlateLeaseDto {
 
   @Type(() => Number)
   @IsInt()
-  @Min(1)
+  @Min(0)
   plateAssetId: number;
 
   @Type(() => Number)

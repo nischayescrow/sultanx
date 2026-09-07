@@ -123,8 +123,6 @@ const SeasonPage = () => {
           nameAr: doc.name.ar ?? "",
           startDate: dayjs(doc.startDate).format("YYYY-MM-DD"),
           endDate: dayjs(doc.endDate).format("YYYY-MM-DD"),
-          timezone: doc.timezone,
-          weekDurationDays: doc.weekDurationDays,
           totalWeeks: doc.totalWeeks,
           isActive: doc.isActive,
         });
@@ -375,28 +373,6 @@ const SeasonPage = () => {
           />
           <p className="min-h-5 text-sm text-red-600">
             {errors.endDate?.message ?? ""}
-          </p>
-        </div>
-
-        <div className="flex flex-col">
-          <Controller
-            name="weekDurationDays"
-            control={control}
-            render={({ field: { onChange, value, name } }) => (
-              <TextField
-                type="number"
-                fullWidth
-                label="Week Days"
-                variant="outlined"
-                name={name}
-                value={value ?? ""}
-                onChange={(e) => onChange(Number(e.target.value))}
-                disabled={disabled}
-              />
-            )}
-          />
-          <p className="min-h-5 text-sm text-red-600">
-            {errors.weekDurationDays?.message ?? ""}
           </p>
         </div>
 

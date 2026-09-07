@@ -18,7 +18,7 @@ import { PlateLeaseService } from './plate-lease.service';
 class RevokePlateAssetParamDto {
   @Type(() => Number)
   @IsInt()
-  @Min(1)
+  @Min(0)
   plateAssetId: number;
 }
 

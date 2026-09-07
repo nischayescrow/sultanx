@@ -6,8 +6,6 @@ export type SeasonDoc = {
   name: string;
   startDate: Date;
   endDate: Date;
-  timezone: string;
-  weekDurationDays: number;
   totalWeeks: number;
   isActive: boolean;
   createdAt?: Date;

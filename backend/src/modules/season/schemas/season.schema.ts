@@ -19,12 +19,6 @@ export class Season {
   @Prop({ type: Date, required: true, index: true })
   endDate: Date;
 
-  @Prop({ type: String, default: 'Asia/Riyadh' })
-  timezone: string;
-
-  @Prop({ type: Number, default: 7, min: 1 })
-  weekDurationDays: number;
-
   @Prop({ type: Number, default: 8, min: 1 })
   totalWeeks: number;
 
