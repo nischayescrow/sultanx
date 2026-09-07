@@ -104,9 +104,11 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
 
   const gameModeService = {
     getIdentityById: jest.fn().mockResolvedValue('FreeToPlay'),
-    findById: jest.fn().mockImplementation((_id: string) =>
-      Promise.resolve({ data: { identity: 'FreeToPlay' } }),
-    ),
+    findById: jest
+      .fn()
+      .mockImplementation((_id: string) =>
+        Promise.resolve({ data: { identity: 'FreeToPlay' } }),
+      ),
   };
 
   const rankMatchSettleService = {

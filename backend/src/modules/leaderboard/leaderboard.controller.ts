@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardPeriod } from './schemas/leaderboard.schema';
+import { GetLeaderboardTableQueryDto } from './dto/get-leaderboard-table.query.dto';
 import type { FastifyRequest } from 'fastify';
 
 @Controller('leaderboard')
@@ -19,21 +20,17 @@ export class LeaderboardController {
   @HttpCode(HttpStatus.OK)
   getLeaderboardTable(
     @Req() req: FastifyRequest,
-    @Query('limit') limit: number = 50,
-    @Query('page') page: number = 1,
-    @Query('filter') filter: LeaderboardPeriod = LeaderboardPeriod.ALL_TIME,
-    @Query('mode') mode?: string,
+    @Query() query: GetLeaderboardTableQueryDto,
   ) {
     if (!req.user) {
       throw new UnauthorizedException();
     }
 
     return this.leaderboardService.getLeaderboard(
-      mode ?? null,
-      filter,
-      limit,
-      page,
+      query.gameMode ?? null,
+      query.period,
       req.user,
+      query.global !== false,
     );
   }
 
