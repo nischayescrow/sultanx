@@ -36,10 +36,7 @@ import {
 } from './types/plate-auction-socket.type';
 
 export type FriendReqReceiverDeliveryStatus =
-  | 'connected'
-  | 'connecting'
-  | 'grace'
-  | 'disconnected';
+  'connected' | 'connecting' | 'grace' | 'disconnected';
 
 export type FriendReqReceiverDeliverySnapshot = {
   room: string;
@@ -726,19 +723,14 @@ export class SocketService {
       const findMaintainanceStatus =
         await this.clientConfigService.findByVersion(version, client.data.user);
 
-      if (client)
+      if (client) {
         client.emit('undermaintainance:status', {
-          id: String(findMaintainanceStatus.data._id),
-          clientBuildVersion: findMaintainanceStatus.data.clientBuildVersion,
           updateRequired: findMaintainanceStatus.data.updateRequired,
-          underMaintenance: {
-            currentStatus:
-              findMaintainanceStatus.data.underMaintenance.currentStatus,
-            message: findMaintainanceStatus.data.underMaintenance.message,
-            upcomingStatus:
-              findMaintainanceStatus.data.underMaintenance.currentStatus,
-          },
+          underMaintenance:
+            findMaintainanceStatus.data.underMaintenance.currentStatus,
+          message: findMaintainanceStatus.data.underMaintenance.message,
         });
+      }
     } catch (error: any) {
       console.log(error);
 

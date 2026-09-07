@@ -8,7 +8,7 @@ import {
 import { REDIS_CLIENT } from './redis.constant';
 import Redis from 'ioredis';
 import { SocketService } from '@/modules/socket/socket.service';
-import { UnderMaintenanceDoc } from './types/redis.type';
+import { ClientConfigBroadcastPayload } from './types/redis.type';
 import {
   getPresenceGraceMs,
   getPresenceLeaseTtlMs,
@@ -68,18 +68,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       console.log('Redis Publish Message: ', channel, message);
 
       if (channel === 'under-maintenance:changed') {
-        const payload = JSON.parse(message) as UnderMaintenanceDoc;
-        payload.isBroadcatedOnce = true;
+        const payload = JSON.parse(message) as ClientConfigBroadcastPayload;
 
         this.socketService.broadcast(
           'undermaintainance:status',
           JSON.stringify(payload),
-        );
-
-        await this.redis.hset(
-          `undermaintainance:version:${payload.clientBuildVersion}`,
-          'isBroadcatedOnce',
-          'true',
         );
       }
     });

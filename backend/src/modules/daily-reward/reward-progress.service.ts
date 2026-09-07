@@ -235,74 +235,17 @@ export class RewardProgressService {
       console.log('Time right now in Riyadh: ', CurrentTime);
       console.log('Time right now in Server: ', new Date(Date.now()));
 
-      let activeRewardCycle = await this.dailyRewardService.getActiveCycle(
+      // getActiveCycle renews expired cycles (next cycle or reuse with rolled dates)
+      const activeRewardCycle = await this.dailyRewardService.getActiveCycle(
         Language.ENGLISH,
       );
 
-      let activeCycEndDate = dayjs(activeRewardCycle.data.endDate)
-        .tz(DAILY_REWARD_TZ)
-        .endOf('day')
-        .utc()
-        .toDate();
-
-      console.log('Cycle Ends at: : ', activeCycEndDate);
-
-      const NextDay = dayjs(
-        new Date(activeCycEndDate.getTime() + 24 * 60 * 60 * 1000),
-      )
-        .tz(DAILY_REWARD_TZ)
-        .startOf('day')
-        .utc()
-        .toDate();
-
-      console.log('Time Next day in Riyadh: ', NextDay);
-
       console.log(
-        'isCycleFinished: ',
-        activeCycEndDate.getTime() < NextDay.getTime(),
-        CurrentTime.getTime() > activeCycEndDate.getTime(),
+        'Active cycle after ensure:',
+        activeRewardCycle.data._id,
+        activeRewardCycle.data.startDate,
+        activeRewardCycle.data.endDate,
       );
-
-      //if cycle ended then update cycle itself
-      if (CurrentTime.getTime() > activeCycEndDate.getTime()) {
-        const [currentFullCycle, nextRewardCycles] = await Promise.all([
-          this.dailyRewardService.findByIdFullDoc(activeRewardCycle.data._id),
-          this.dailyRewardService.getNextCycle(),
-        ]);
-
-        if (nextRewardCycles === null) {
-          const noOfDays = currentFullCycle.rewards.length;
-
-          console.log('noOfDays: ', noOfDays);
-
-          const NewRewards: { date: Date }[] = [];
-
-          let currDate = new Date(activeRewardCycle.data.endDate);
-          currDate.setUTCHours(0, 0, 0, 0);
-
-          for (let i = 0; i < noOfDays; i++) {
-            currDate = new Date(currDate.getTime() + 24 * 60 * 60 * 1000);
-            NewRewards.push({ date: currDate });
-          }
-
-          console.log('NewRewards: ', NewRewards);
-
-          await this.dailyRewardService.updateById(activeRewardCycle.data._id, {
-            isActive: true,
-            startDate: NewRewards[0].date,
-            endDate: NewRewards[NewRewards.length - 1].date,
-            rewards: NewRewards.map((doc) => ({ date: doc.date })),
-          });
-        } else {
-          await this.dailyRewardService.updateById(nextRewardCycles.id, {
-            isActive: true,
-          });
-        }
-
-        activeRewardCycle = await this.dailyRewardService.getActiveCycle(
-          Language.ENGLISH,
-        );
-      }
 
       //reset all user daily-reward-progress
       const getAllUserRewardProgress = await this.rewardProgressRepo.findAll();
