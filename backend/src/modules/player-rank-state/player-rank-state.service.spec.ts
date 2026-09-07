@@ -1,0 +1,282 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { PlayerRankStateService } from './player-rank-state.service';
+import { PlayerRankStateRepository } from './repositories/player-rank-state.repository';
+import { SeasonService } from '../season/season.service';
+import { UserService } from '../user/user.service';
+import { RedisService } from '../redis/redis.service';
+import { PlayerRankNo } from '../user/schemas/user.schema';
+import { RankSubTier } from './schemas/player-rank-state.schema';
+import { TEMP_SEASON_ID } from '../season/season.constants';
+import { RankConfigService } from '../rank-config/rank-config.service';
+import { buildDefaultRankConfigPayload } from '../rank-config/defaults/default-rank-config';
+import { PlayerRankService } from '../player-rank/player-rank.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { AssetType } from '../assetData/schemas/assetData.schema';
+
+describe('PlayerRankStateService', () => {
+  let service: PlayerRankStateService;
+
+  const mockRepo = {
+    findByUserAndSeason: jest.fn(),
+    requireByUserAndSeason: jest.fn(),
+    findByUserId: jest.fn(),
+    create: jest.fn(),
+    updateByUserAndSeason: jest.fn(),
+    deleteByUserId: jest.fn(),
+  };
+
+  const mockSeason = {
+    requireActiveSeason: jest.fn().mockResolvedValue({
+      seasonId: TEMP_SEASON_ID,
+      name: { en: 'Season I (Temp)' },
+      totalWeeks: 8,
+      startDate: new Date('2026-01-01T00:00:00.000Z'),
+      endDate: new Date('2099-12-31T23:59:59.000Z'),
+      isActive: true,
+    }),
+  };
+
+  const mockUser = {
+    findLeanById: jest.fn(),
+    updateById: jest.fn(),
+    existsByPlayerId: jest.fn(),
+  };
+
+  const mockRedis = {
+    get: jest.fn().mockResolvedValue(null),
+    set: jest.fn().mockResolvedValue(undefined),
+    del: jest.fn().mockResolvedValue(undefined),
+    delPattern: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const mockRankConfig = {
+    getActive: jest.fn().mockResolvedValue(buildDefaultRankConfigPayload()),
+  };
+
+  const mockPlayerRank = {
+    findAll: jest.fn().mockResolvedValue(
+      [
+        [PlayerRankNo.SALIK, 'Salik'],
+        [PlayerRankNo.SAQR, 'Saqr'],
+        [PlayerRankNo.FURSAN, 'Fursan'],
+        [PlayerRankNo.AMEER, 'Ameer'],
+        [PlayerRankNo.MALIK, 'Malik'],
+        [PlayerRankNo.SULTAN_X, 'Sultan X'],
+      ].map(([rank, displayName]) => ({
+        rank,
+        displayName: { en: displayName },
+        rewardId: `reward-${rank}`,
+      })),
+    ),
+  };
+
+  const mockGameData = {
+    getGameAndAssetFullDocs: jest.fn().mockImplementation((rewardIds) =>
+      Promise.resolve(
+        rewardIds.map((_: string, index: number) => ({
+          gameData: {},
+          assetData: {
+            assetName: { en: `Rank reward ${index + 1}` },
+            assetType: AssetType.CAR_SKIN,
+            assetId: index,
+          },
+        })),
+      ),
+    ),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        PlayerRankStateService,
+        { provide: PlayerRankStateRepository, useValue: mockRepo },
+        { provide: SeasonService, useValue: mockSeason },
+        { provide: UserService, useValue: mockUser },
+        { provide: RedisService, useValue: mockRedis },
+        { provide: RankConfigService, useValue: mockRankConfig },
+        { provide: PlayerRankService, useValue: mockPlayerRank },
+        { provide: GameDataService, useValue: mockGameData },
+      ],
+    }).compile();
+
+    service = module.get(PlayerRankStateService);
+  });
+
+  it('returns existing state from ensureForUser', async () => {
+    const existing = {
+      userId: 'u1',
+      seasonId: TEMP_SEASON_ID,
+      rank: PlayerRankNo.SALIK,
+      subTier: RankSubTier.NONE,
+      rankXp: 0,
+    };
+    mockRepo.findByUserAndSeason.mockResolvedValueOnce(existing);
+
+    const result = await service.ensureForUser('u1');
+    expect(result).toEqual(existing);
+    expect(mockRepo.create).not.toHaveBeenCalled();
+  });
+
+  it('creates Salik state when missing', async () => {
+    mockRepo.findByUserAndSeason.mockResolvedValueOnce(null);
+    mockUser.findLeanById.mockResolvedValueOnce({ rank: PlayerRankNo.SALIK });
+    const created = {
+      toObject: () => ({
+        userId: 'u1',
+        seasonId: TEMP_SEASON_ID,
+        rank: PlayerRankNo.SALIK,
+        subTier: RankSubTier.NONE,
+        rankXp: 0,
+        peakRankThisSeason: PlayerRankNo.SALIK,
+      }),
+    };
+    mockRepo.create.mockResolvedValueOnce(created);
+
+    const result = await service.ensureForUser('u1');
+    expect(mockRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: 'u1',
+        seasonId: TEMP_SEASON_ID,
+        rank: PlayerRankNo.SALIK,
+        subTier: RankSubTier.NONE,
+        placementRemaining: 0,
+      }),
+    );
+    expect(result.rank).toBe(PlayerRankNo.SALIK);
+  });
+
+  it('seeds from existing User.rank when creating', async () => {
+    mockRepo.findByUserAndSeason.mockResolvedValueOnce(null);
+    mockUser.findLeanById.mockResolvedValueOnce({ rank: PlayerRankNo.SAQR });
+    mockRepo.create.mockResolvedValueOnce({
+      toObject: () => ({
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.I,
+        peakRankThisSeason: PlayerRankNo.SAQR,
+      }),
+    });
+
+    await service.ensureForUser('u1');
+    expect(mockRepo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.I,
+        peakRankThisSeason: PlayerRankNo.SAQR,
+      }),
+    );
+  });
+
+  it('syncUserDisplayRank updates user when rank differs', async () => {
+    mockUser.findLeanById.mockResolvedValueOnce({ rank: PlayerRankNo.SALIK });
+    mockUser.updateById.mockResolvedValueOnce({});
+
+    await service.syncUserDisplayRank('u1', PlayerRankNo.SAQR);
+    expect(mockUser.updateById).toHaveBeenCalledWith('u1', {
+      rank: PlayerRankNo.SAQR,
+    });
+  });
+
+  it('syncUserDisplayRank no-ops when rank unchanged', async () => {
+    mockUser.findLeanById.mockResolvedValueOnce({ rank: PlayerRankNo.SAQR });
+    await service.syncUserDisplayRank('u1', PlayerRankNo.SAQR);
+    expect(mockUser.updateById).not.toHaveBeenCalled();
+  });
+
+  it('updateState syncs User.rank on full rank change', async () => {
+    mockRepo.findByUserAndSeason.mockResolvedValueOnce({
+      rank: PlayerRankNo.SALIK,
+      peakRankThisSeason: PlayerRankNo.SALIK,
+    });
+    mockRepo.updateByUserAndSeason.mockResolvedValueOnce({
+      rank: PlayerRankNo.SAQR,
+      peakRankThisSeason: PlayerRankNo.SAQR,
+    });
+    mockUser.findLeanById.mockResolvedValue({ rank: PlayerRankNo.SALIK });
+    mockUser.updateById.mockResolvedValue({});
+
+    await service.updateState('u1', { rank: PlayerRankNo.SAQR });
+
+    expect(mockRepo.updateByUserAndSeason).toHaveBeenCalledWith(
+      'u1',
+      TEMP_SEASON_ID,
+      expect.objectContaining({
+        rank: PlayerRankNo.SAQR,
+        peakRankThisSeason: PlayerRankNo.SAQR,
+      }),
+    );
+    expect(mockUser.updateById).toHaveBeenCalledWith('u1', {
+      rank: PlayerRankNo.SAQR,
+    });
+  });
+
+  it('getMyClientView returns season, cumulative player XP, ranks, and rewards', async () => {
+    mockRepo.findByUserAndSeason.mockResolvedValue({
+      seasonId: TEMP_SEASON_ID,
+      rank: PlayerRankNo.SAQR,
+      subTier: RankSubTier.II,
+      rankXp: 120,
+      demotionShieldActive: true,
+      duelWinStreak: 0,
+      peakRankThisSeason: PlayerRankNo.SAQR,
+      lastRankedMatchAt: null,
+      placementRemaining: 0,
+    });
+
+    const view = await service.getMyClientView('u1');
+    expect(view).toEqual({
+      season: {
+        seasonId: TEMP_SEASON_ID,
+        name: 'Season I (Temp)',
+        totalWeeks: 8,
+        startDate: new Date('2026-01-01T00:00:00.000Z'),
+        endDate: new Date('2099-12-31T23:59:59.000Z'),
+      },
+      player: {
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.II,
+        rankXp: 120,
+        cumulativeRankXp: 620,
+        demotionShieldActive: true,
+      },
+      ranks: expect.arrayContaining([
+        expect.objectContaining({
+          rank: PlayerRankNo.SALIK,
+          cumulativeXpRequired: 0,
+          status: 'claimed',
+        }),
+        expect.objectContaining({
+          rank: PlayerRankNo.SAQR,
+          cumulativeXpRequired: 300,
+          status: 'claimed',
+          subTierMarkers: [
+            { subTier: 'I' },
+            { subTier: 'II' },
+            { subTier: 'III' },
+          ],
+        }),
+        expect.objectContaining({
+          rank: PlayerRankNo.FURSAN,
+          cumulativeXpRequired: 900,
+          status: 'locked',
+        }),
+        expect.objectContaining({
+          rank: PlayerRankNo.SULTAN_X,
+          cumulativeXpRequired: 4500,
+          status: 'locked',
+        }),
+      ]),
+    });
+  });
+
+  it('deleteByUserId invalidates per-season and all-user cache keys', async () => {
+    mockRepo.findByUserId.mockResolvedValueOnce([{ seasonId: TEMP_SEASON_ID }]);
+    mockRepo.deleteByUserId.mockResolvedValueOnce({ deletedCount: 1 });
+
+    await service.deleteByUserId('u1');
+    expect(mockRedis.del).toHaveBeenCalledWith(
+      `playerRankState:u1:${TEMP_SEASON_ID}`,
+    );
+    expect(mockRedis.delPattern).toHaveBeenCalledWith('playerRankState:u1:*');
+  });
+});

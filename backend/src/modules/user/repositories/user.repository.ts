@@ -162,7 +162,6 @@ export class UserRepository {
             $eq: new Types.ObjectId(isPlayerId),
           },
         },
-
         { accStatus: UserAccStatus.ACTIVE },
         NOT_ADMIN_FILTER,
       ];

@@ -38,8 +38,24 @@ describe('PlayerInventoryController', () => {
   });
 
   it('reads the garage for the authenticated user', async () => {
-    await controller.findByUserId(req);
-    expect(service.findByUserId).toHaveBeenCalledWith(USER_ID);
+    await controller.findByUserId(req, {});
+    expect(service.findByUserId).toHaveBeenCalledWith(
+      USER_ID,
+      undefined,
+      undefined,
+    );
+  });
+
+  it('forwards optional fields query to the service', async () => {
+    await controller.findByUserId(req, {
+      fields: 'equipped_character,equipped_car',
+    });
+
+    expect(service.findByUserId).toHaveBeenCalledWith(
+      USER_ID,
+      undefined,
+      'equipped_character,equipped_car',
+    );
   });
 
   it('reads another player profile by playerId', async () => {

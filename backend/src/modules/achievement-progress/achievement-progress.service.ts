@@ -735,7 +735,7 @@ export class AchievementProgressService {
 
     // Drift Dual
     if (identity === 'DriftDual') {
-      const won = matchData.position === 1;
+      const won = matchData.position === 1 && matchData.dnfReason === 0;
       if (won) {
         const duel = await this.updateWinDuels();
         if (duel) updates.push(duel);
@@ -748,7 +748,7 @@ export class AchievementProgressService {
 
     // Elimination
     if (identity === 'Eliminate') {
-      if (matchData.position === 1) {
+      if (matchData.position === 1 && matchData.dnfReason === 0) {
         const elim = await this.updateWinElimination();
         if (elim) updates.push(elim);
       }
@@ -764,10 +764,12 @@ export class AchievementProgressService {
         const snaps = await this.updatePhotoSnaps();
         if (snaps) updates.push(snaps);
       }
-      if (matchData.microChlWon > 0) {
-        const micro = await this.updateWinMicroChallenges(
-          matchData.microChlWon,
-        );
+      const microChlCount = Array.isArray(matchData.microChlWon)
+        ? matchData.microChlWon.filter((chl) => chl.challenge_position === 1)
+            .length
+        : Number(matchData.microChlWon) || 0;
+      if (microChlCount > 0) {
+        const micro = await this.updateWinMicroChallenges(microChlCount);
         if (micro) updates.push(micro);
       }
       if (matchData.driftScore > 0) {

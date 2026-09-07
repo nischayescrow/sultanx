@@ -28,6 +28,17 @@ export class RankProgressRepository {
     return await user.save();
   }
 
+  async createMany(docs: CreateRankProgressDto[]): Promise<void> {
+    if (!docs.length) return;
+    try {
+      await this.rankProgressModel.insertMany(docs, { ordered: false });
+    } catch (error: any) {
+      if (error?.code !== 11000 && error?.name !== 'MongoBulkWriteError') {
+        throw error;
+      }
+    }
+  }
+
   async findByUserId(
     userId: string,
     projection?: MongoProjection,

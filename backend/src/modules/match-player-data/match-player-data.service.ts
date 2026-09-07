@@ -18,10 +18,8 @@ import {
   UserStateGameModes,
   UserStateSeasons,
 } from './schemas/match-players-data.schema';
-import {
-  CreateMatchPlayerDataDto,
-  UpdateMatchPlayerDataDto,
-} from './dto/create-match-player-data.dto';
+import { CreateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
+import { SavePlayerMatchDataDto } from './dto/save-player-match-data.dto';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
 import { MatchHistoryService } from '../match-history/match-history.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
@@ -31,6 +29,7 @@ import {
   FindByUserMatchPlyDataResDoc,
   MatchDataPayloadType,
   UserMatchStatsResponse,
+  ValidatePlayersBoardDataRes,
 } from './types/match-player-data.types';
 import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
@@ -46,6 +45,7 @@ import { ScoreConfigService } from '../score-config/score-config.service';
 import {
   MatchOutcome,
   ScoreBoardFlat,
+  ScoreBoardLabels,
   ScoreboardLevelSnapshot,
   ScoreCalcInput,
   ScoreConfigConstants,
@@ -53,10 +53,26 @@ import {
 import {
   ScoreCalcResult,
   ScoreCalculatorService,
+  clampScoreBoardInputs,
 } from '../score-config/score-calculator.service';
+import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
+import { reachedFinal3FromPosition } from '../player-rank-state/rank-match-evidence';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { ScoreBoardLabelCopy } from '../score-config/schemas/score-config.schema';
+import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
+import {
+  PlayerBoardDataDto,
+  ValidatePlayersBoardDataDto,
+} from './dto/save-player-baord-data.dto';
+import { ChallengeResultDto } from './dto/generate-scoreboard.dto';
+import { PlayerBoardDataRes } from './types/match-player-data.types';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
+
+/** In-match lobby score board is only shown for competitive ranked modes. */
+const LOBBY_SCORE_BOARD_IDENTITIES = new Set(['DriftDual', 'Eliminate']);
 
 @Injectable()
 export class MatchPlayerDataService {
@@ -79,6 +95,8 @@ export class MatchPlayerDataService {
     private readonly redisService: RedisService,
     private readonly scoreConfigService: ScoreConfigService,
     private readonly scoreCalculatorService: ScoreCalculatorService,
+    @Inject(forwardRef(() => RankMatchSettleService))
+    private readonly rankMatchSettleService: RankMatchSettleService,
   ) {}
 
   async countByUserId(userId: string): Promise<number> {
@@ -172,7 +190,9 @@ export class MatchPlayerDataService {
       const data: FindByUserMatchPlyDataResDoc[] = findMatchs.map((doc) => ({
         id: String(doc.id),
         position:
-          doc.position === 1 ? 'WIN' : `${doc.position}/${doc.total_players}`,
+          doc.position === 1
+            ? 'WIN'
+            : `${doc.position}/${findGameMode.players}`,
         drift_score: doc.drift_score,
         xp: doc.xp,
         longest_drift_time: doc.longest_drift_time,
@@ -269,13 +289,10 @@ export class MatchPlayerDataService {
         matchId: createMatchPlayerDataDto.match_id,
         roomType: createMatchPlayerDataDto.room_type,
         isPrivateRoom: createMatchPlayerDataDto.isPrivateRoom,
-        isMaster: createMatchPlayerDataDto.is_master,
-        carId: createMatchPlayerDataDto.car_id,
         position: createMatchPlayerDataDto.position,
         stayTop2: createMatchPlayerDataDto.stayTop2,
         photoSnaps: createMatchPlayerDataDto.photoSnaps,
-        microChlWon: createMatchPlayerDataDto.microChlWon,
-        finished: createMatchPlayerDataDto.finished,
+        microChlWon: createMatchPlayerDataDto.microChlWon ?? [],
         finishTimeSec: createMatchPlayerDataDto.finish_time_ms,
         dnfReason: createMatchPlayerDataDto.dnf_reason,
         xp: createMatchPlayerDataDto.xp,
@@ -283,8 +300,11 @@ export class MatchPlayerDataService {
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
         longestDriftTime: createMatchPlayerDataDto.longest_drift_time ?? 0,
-        nitroUsage: createMatchPlayerDataDto.nitro_usage,
-        crashes: createMatchPlayerDataDto.crashes,
+        highestSingleDriftScore:
+          createMatchPlayerDataDto.highest_single_drift_score ?? 0,
+        reachedFinal3: reachedFinal3FromPosition(
+          createMatchPlayerDataDto.position,
+        ),
         settled: false,
         settledAt: null,
       };
@@ -406,70 +426,99 @@ export class MatchPlayerDataService {
 
   /**
    * Unified settlement:
-   * Phase A — atomic claimSettle on the resolved unsettled row
-   * Phase B — parallel progression (achievements, wallet/level, leaderboard)
+   * Phase A — scoreboard calc + atomic claimSettle on the resolved unsettled row
+   * Phase B — parallel progression (achievements, wallet/level, leaderboard, rank)
    * Phase C — background recent-players
+   *
+   * Client `xp` / `coins` are accepted for comparison logs only.
+   * Wallet, persisted match row, and leaderboard use scoreboard totals.
    */
-  async savePlayerMatchData(
-    userId: string,
-    updateMatchHistoryDto: UpdateMatchPlayerDataDto,
-  ) {
+  async savePlayerMatchData(userId: string, dto: SavePlayerMatchDataDto) {
     try {
-      if (!updateMatchHistoryDto.match_id) {
+      console.log('dto', dto);
+
+      if (!dto.match_id) {
         throw new BadRequestException('Match id required!');
       }
 
-      const findMatch = await this.matchHistoryService.findById(
-        updateMatchHistoryDto.match_id,
-      );
+      const findMatch = await this.matchHistoryService.findById(dto.match_id);
 
       const matchId = String(findMatch._id);
       const gameModeId = String(findMatch.gameMode);
+      const gameModeIdentity =
+        await this.resolveGameModeIdentityForSettle(gameModeId);
+
       const { playerRowId, alreadySettled } =
         await this.resolveUnsettledPlayerRowId(userId, matchId);
 
       if (alreadySettled) {
-        return {
+        const players = await this.resolveClampedLobbyPlayersForMode(
+          gameModeIdentity,
+          dto.players,
+          gameModeId,
+        );
+        return removeUndefined({
           message: 'Match already settled',
-        };
+          players,
+        });
       }
 
-      const [preMatchLevel, config, settleScoreContext] = await Promise.all([
-        this.userService.getScoreboardLevelSnapshot(userId),
-        this.scoreConfigService.getActive(gameModeId),
-        this.resolveSettleScoreContext(userId, gameModeId, matchId),
-      ]);
+      const [preMatchLevel, config, settleScoreContext, userLang] =
+        await Promise.all([
+          this.userService.getScoreboardLevelSnapshot(userId),
+          this.scoreConfigService.getActive(gameModeId),
+          this.resolveSettleScoreContext(userId, gameModeId, matchId),
+          this.gameSettService.getUserLang(userId),
+        ]);
+
+      const clampedPlayers = this.clampLobbyPlayersForMode(
+        gameModeIdentity,
+        dto.players,
+        config,
+      );
+
+      const activeMicroChlWon = this.filterActiveMicroChallenges(
+        dto.microChlWon,
+        config,
+      );
+
+      console.log('activeMicroChlWon debug', {
+        sent: dto.microChlWon,
+        configChallengeCodes: config.challenges?.map((c) => c.code) ?? [],
+        activeMicroChlWon,
+      });
 
       const scoreCalcInput = this.buildSettleScoreCalcInput(
-        updateMatchHistoryDto,
+        { ...dto, microChlWon: activeMicroChlWon },
         settleScoreContext,
       );
-      const scoreBoardPromise = this.computeScoreBoardBreakdown(
+
+      const scored = await this.computeScoreBoardBreakdown(
         config,
         scoreCalcInput,
       );
 
+      console.log('[savePlayerMatchData] xp/coins comparison', {
+        client: { xp: dto.xp ?? 0, coins: dto.coins ?? 0 },
+        scoreboard: { xp: scored.total_xp, coins: scored.coins },
+      });
+
       const payload = removeUndefined<Partial<MatchDataPayloadType>>({
         userId,
-        matchId: updateMatchHistoryDto.match_id,
-        roomType: updateMatchHistoryDto.room_type,
-        isPrivateRoom: updateMatchHistoryDto.isPrivateRoom,
-        isMaster: updateMatchHistoryDto.is_master,
-        carId: updateMatchHistoryDto.car_id,
-        position: updateMatchHistoryDto.position,
-        stayTop2: updateMatchHistoryDto.stayTop2,
-        photoSnaps: updateMatchHistoryDto.photoSnaps,
-        microChlWon: updateMatchHistoryDto.microChlWon,
-        finished: updateMatchHistoryDto.finished,
-        finishTimeSec: updateMatchHistoryDto.finish_time_ms,
-        dnfReason: updateMatchHistoryDto.dnf_reason,
-        xp: updateMatchHistoryDto.xp,
-        coins: updateMatchHistoryDto.coins,
-        driftScore: updateMatchHistoryDto.drift_score,
-        topSpeed: updateMatchHistoryDto.top_speed,
-        longestDriftTime: updateMatchHistoryDto.longest_drift_time,
-        nitroUsage: updateMatchHistoryDto.nitro_usage,
-        crashes: updateMatchHistoryDto.crashes,
+        matchId: dto.match_id,
+        position: dto.position,
+        stayTop2: dto.stayTop2,
+        photoSnaps: dto.photoSnaps,
+        microChlWon: activeMicroChlWon,
+        finishTimeSec: dto.finish_time,
+        dnfReason: dto.dnf_reason,
+        xp: scored.total_xp,
+        coins: scored.coins,
+        driftScore: scored.drift_score ?? dto.drift_score,
+        topSpeed: scored.peak_speed ?? dto.peak_drift_speed,
+        longestDriftTime: scored.longest_drift_sec ?? dto.longest_drift_time,
+        highestSingleDriftScore: dto.highest_single_drift_score,
+        reachedFinal3: reachedFinal3FromPosition(dto.position),
       });
 
       // ── Phase A: atomic settle claim (must succeed first) ──────────────
@@ -481,25 +530,50 @@ export class MatchPlayerDataService {
       );
 
       if (!savedMatchData) {
-        return {
+        return removeUndefined({
           message: 'Match already settled',
-        };
+          players: clampedPlayers,
+        });
       }
 
       const hasRewards =
-        (payload.xp != null && payload.xp > 0) ||
-        (payload.coins != null && payload.coins > 0) ||
+        scored.total_xp > 0 ||
+        scored.coins > 0 ||
         (payload.driftScore != null && payload.driftScore > 0);
 
+      const lobbyPeers = this.matchPlayerDataRepo.findByMatchId(matchId, {
+        userId: 1,
+        driftScore: 1,
+        position: 1,
+      });
+
       // ── Phase B: progression fan-out (parallel) ────────────────────────
-      const [userAchievement, levelPopUp, scored] = await Promise.all([
+      const [userAchievement, levelPopUp, rankSettle] = await Promise.all([
         this.achmProgressService.updateAchievement(savedMatchData, {
           gameModeId,
         }),
         hasRewards
-          ? this.applyMatchUserRewards(userId, payload)
+          ? this.applyMatchUserRewards(userId, {
+              xp: scored.total_xp,
+              coins: scored.coins,
+              driftScore: payload.driftScore,
+            })
           : Promise.resolve(undefined),
-        scoreBoardPromise,
+        lobbyPeers.then((rows) =>
+          this.rankMatchSettleService.applyForSettledMatch({
+            userId,
+            matchId,
+            gameModeIdentity,
+            roomType: savedMatchData.roomType,
+            userLang,
+            dto,
+            peers: rows.map((row) => ({
+              userId: String(row.userId),
+              driftScore: row.driftScore,
+              position: row.position,
+            })),
+          }),
+        ),
       ]);
 
       if (!hasRewards) {
@@ -508,12 +582,12 @@ export class MatchPlayerDataService {
           .catch((err) => console.error('setLiveStatus failed', err));
       }
 
-      if (hasRewards && (payload.driftScore || payload.xp)) {
+      if (hasRewards && (payload.driftScore || scored.total_xp)) {
         void this.leaderboardService
           .updateUserLeaderBoards(userId, {
             gameMode: gameModeId,
-            totalDriftScore: updateMatchHistoryDto.drift_score ?? 0,
-            totalXp: updateMatchHistoryDto.xp ?? 0,
+            totalDriftScore: dto.drift_score ?? 0,
+            totalXp: scored.total_xp,
           })
           .catch((err) => console.error('updateUserLeaderBoards failed', err));
       }
@@ -525,21 +599,121 @@ export class MatchPlayerDataService {
 
       console.log('userAchievement', userAchievement.userAchieved);
       console.log('levelPopUp', levelPopUp);
-      console.log('scored', scored);
+      console.log('rankSettle', rankSettle);
 
-      return {
+      return removeUndefined({
         message: 'Match settled successfully',
+        players: clampedPlayers,
         userAchieved:
           userAchievement.userAchieved.length > 0
             ? userAchievement.userAchieved
             : undefined,
         levelPopUp: levelPopUp ?? undefined,
-        scoreBoard: this.attachPreMatchLevelFields(scored, preMatchLevel),
-      };
+        scoreBoard: this.attachPreMatchLevelFields(
+          scored,
+          preMatchLevel,
+          config.labels ?? DEFAULT_SCOREBOARD_LABELS,
+          userLang,
+        ),
+        rankPopUp: rankSettle?.rankPopUp ?? undefined,
+      });
     } catch (error) {
       console.log(error);
       throw error;
     }
+  }
+
+  async validatePlayersBoardData(
+    dto: ValidatePlayersBoardDataDto,
+  ): Promise<ValidatePlayersBoardDataRes> {
+    const match = await this.matchHistoryService.findById(dto.match_id);
+    const gameModeId = String(match.gameMode);
+    const gameModeIdentity =
+      await this.gameModeService.getIdentityById(gameModeId);
+
+    if (
+      !gameModeIdentity ||
+      !LOBBY_SCORE_BOARD_IDENTITIES.has(gameModeIdentity)
+    ) {
+      throw new BadRequestException(
+        'Score board is only available for DriftDual and Eliminate modes',
+      );
+    }
+
+    const config = await this.scoreConfigService.getActive(gameModeId);
+
+    return { players: this.clampLobbyPlayers(dto.players, config) ?? [] };
+  }
+
+  /** Read identity from DB (avoid stale Redis idToIdentity map during settle). */
+  private async resolveGameModeIdentityForSettle(
+    gameModeId: string,
+  ): Promise<string | undefined> {
+    const { data } = await this.gameModeService.findById(gameModeId, true, {
+      identity: 1,
+    });
+    return data?.identity;
+  }
+
+  /** Lobby rows are only processed for DriftDual / Eliminate. */
+  private isLobbyScoreBoardMode(
+    gameModeIdentity: string | null | undefined,
+  ): boolean {
+    return (
+      !!gameModeIdentity && LOBBY_SCORE_BOARD_IDENTITIES.has(gameModeIdentity)
+    );
+  }
+
+  private clampLobbyPlayersForMode(
+    gameModeIdentity: string | null | undefined,
+    players: PlayerBoardDataDto[] | undefined,
+    config: ScoreConfigConstants,
+  ): PlayerBoardDataRes[] | undefined {
+    if (!this.isLobbyScoreBoardMode(gameModeIdentity) || !players?.length) {
+      return undefined;
+    }
+
+    return this.clampLobbyPlayers(players, config);
+  }
+
+  private async resolveClampedLobbyPlayersForMode(
+    gameModeIdentity: string | null | undefined,
+    players: PlayerBoardDataDto[] | undefined,
+    gameModeId: string,
+  ): Promise<PlayerBoardDataRes[] | undefined> {
+    if (!this.isLobbyScoreBoardMode(gameModeIdentity) || !players?.length) {
+      return undefined;
+    }
+
+    const config = await this.scoreConfigService.getActive(gameModeId);
+    return this.clampLobbyPlayers(players, config);
+  }
+
+  private clampLobbyPlayers(
+    players: PlayerBoardDataDto[] | undefined,
+    config: ScoreConfigConstants,
+  ): PlayerBoardDataRes[] | undefined {
+    if (!players?.length) {
+      return undefined;
+    }
+
+    const caps = config.inputCaps;
+
+    return players.map((player) => {
+      const clamped = clampScoreBoardInputs(
+        {
+          driftScore: player.drift_score,
+          longestDriftSec: player.longest_drift_time,
+          peakSpeed: player.peak_drift_speed,
+        },
+        caps,
+      );
+
+      return {
+        player_name: player.player_name,
+        ...clamped,
+      };
+    });
   }
 
   private async resolveSettleScoreContext(
@@ -563,28 +737,48 @@ export class MatchPlayerDataService {
     return { winStreak, isFirstMatchOfDay };
   }
 
+  /** Keep only client-reported challenges that are active on the score config. */
+  private filterActiveMicroChallenges(
+    microChlWon: ChallengeResultDto[] | undefined,
+    config: ScoreConfigConstants,
+  ): ChallengeResultDto[] {
+    if (!microChlWon?.length || !config.challenges?.length) {
+      return [];
+    }
+
+    const activeCodes = new Set(config.challenges.map((c) => c.code));
+    return microChlWon.filter((result) =>
+      activeCodes.has(result.challenge_code),
+    );
+  }
+
   private buildSettleScoreCalcInput(
-    dto: UpdateMatchPlayerDataDto,
+    dto: SavePlayerMatchDataDto,
     ctx: { winStreak: number; isFirstMatchOfDay: boolean },
   ): ScoreCalcInput {
-    const outcome: MatchOutcome | undefined =
-      dto.position !== undefined
-        ? dto.position === 1
-          ? MatchOutcome.WIN
+    const outcome: MatchOutcome =
+      dto.dnf_reason === 0
+        ? dto.position !== undefined
+          ? dto.position === 1
+            ? MatchOutcome.WIN
+            : MatchOutcome.LOSS
           : MatchOutcome.LOSS
-        : undefined;
+        : MatchOutcome.LOSS;
 
     return {
       driftScore: dto.drift_score ?? 0,
       longestDriftSec: dto.longest_drift_time ?? 0,
-      peakSpeed: dto.top_speed ?? 0,
-      playTimeSec: dto.finish_time_ms ?? 0,
+      peakSpeed: dto.peak_drift_speed ?? 0,
+      playTimeSec: dto.finish_time ?? 0,
       outcome,
       // Repo returns prior settled streak only (current match is excluded).
       winStreak: outcome === MatchOutcome.WIN ? ctx.winStreak + 1 : 0,
       isFirstMatchOfDay: ctx.isFirstMatchOfDay,
-      isEarlyExit: dto.finished === false ? true : undefined,
-      challengesResults: undefined,
+      isEarlyExit: dto.dnf_reason !== 0 ? true : undefined,
+      challengesResults:
+        dto.microChlWon && dto.microChlWon.length > 0
+          ? dto.microChlWon
+          : undefined,
     };
   }
 
@@ -598,10 +792,91 @@ export class MatchPlayerDataService {
   private attachPreMatchLevelFields(
     scored: ScoreCalcResult,
     preMatchLevel: ScoreboardLevelSnapshot,
+    labelCopy: ScoreBoardLabelCopy,
+    userLang: Language,
   ): ScoreBoardFlat {
+    const { currentBase_XP: _currentBaseXp, ...levelForClient } = preMatchLevel;
     return {
       ...scored,
-      ...preMatchLevel,
+      ...levelForClient,
+      match_result: this.localizeMatchResult(scored.match_result, userLang),
+      labels: this.buildScoreBoardLabels(labelCopy, userLang),
+    };
+  }
+
+  /**
+   * MatchOutcome is fixed (WIN/LOSS/DRAW); display text comes from i18n common.json.
+   */
+  private localizeMatchResult(
+    outcome: ScoreCalcResult['match_result'],
+    lang: Language,
+  ): string {
+    if (!outcome) return '';
+
+    switch (outcome) {
+      case MatchOutcome.WIN:
+      case 'WIN':
+        return this.localService.translateByI18('common.MATCH_WIN', lang);
+      case MatchOutcome.LOSS:
+      case 'LOSS':
+        return this.localService.translateByI18('common.MATCH_LOSS', lang);
+      case MatchOutcome.DRAW:
+      case 'DRAW':
+        return this.localService.translateByI18('common.MATCH_DRAW', lang);
+      default:
+        return String(outcome);
+    }
+  }
+
+  private buildScoreBoardLabels(
+    labels: ScoreBoardLabelCopy,
+    lang: Language,
+  ): ScoreBoardLabels {
+    const t = (field: LocalizedText | undefined, fallback: LocalizedText) =>
+      this.localService.translate(field ?? fallback, lang);
+
+    // Title only — strip legacy "{level}" placeholder if still present in DB.
+    const levelLabel = t(labels.level, DEFAULT_SCOREBOARD_LABELS.level)
+      .replaceAll('{level}', '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    return {
+      drift_score: t(labels.drift_score, DEFAULT_SCOREBOARD_LABELS.drift_score),
+      longest_drift_sec: t(
+        labels.longest_drift_sec,
+        DEFAULT_SCOREBOARD_LABELS.longest_drift_sec,
+      ),
+      peak_speed: t(labels.peak_speed, DEFAULT_SCOREBOARD_LABELS.peak_speed),
+      play_time_sec: t(
+        labels.play_time_sec,
+        DEFAULT_SCOREBOARD_LABELS.play_time_sec,
+      ),
+      match_result: t(
+        labels.match_result,
+        DEFAULT_SCOREBOARD_LABELS.match_result,
+      ),
+      win_streak: t(labels.win_streak, DEFAULT_SCOREBOARD_LABELS.win_streak),
+      first_match_of_day: t(
+        labels.first_match_of_day,
+        DEFAULT_SCOREBOARD_LABELS.first_match_of_day,
+      ),
+      challenge_rewards: t(
+        labels.challenge_rewards,
+        DEFAULT_SCOREBOARD_LABELS.challenge_rewards,
+      ),
+      total_xp: t(labels.total_xp, DEFAULT_SCOREBOARD_LABELS.total_xp),
+      coins: t(labels.coins, DEFAULT_SCOREBOARD_LABELS.coins),
+      level_progress: t(
+        labels.level_progress,
+        DEFAULT_SCOREBOARD_LABELS.level_progress,
+      ),
+      level: levelLabel,
+      reward_title: t(
+        labels.reward_title ??
+          (labels as ScoreBoardLabelCopy & { rewards?: LocalizedText }).rewards,
+        DEFAULT_SCOREBOARD_LABELS.reward_title,
+      ),
     };
   }
 

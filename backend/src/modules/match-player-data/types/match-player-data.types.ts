@@ -3,17 +3,6 @@ import {
   RoomType,
 } from '../schemas/match-players-data.schema';
 
-// export interface UserMatchHistoryDocs {
-//   id: string;
-//   match_id: string;
-//   mode_name: string;
-//   drift_score: number;
-//   xp: number;
-//   coins: number;
-//   play_time: string;
-//   createdAt: Date;
-// }
-
 export interface UserMatchHistoryDocs {
   id: string;
   position: number;
@@ -41,13 +30,13 @@ export interface MatchDataPayloadType {
   matchId: string;
   roomType: RoomType;
   isPrivateRoom: boolean;
-  isMaster: boolean;
-  carId: string;
   position: number;
   stayTop2: boolean;
   photoSnaps: boolean;
-  microChlWon: number;
-  finished: boolean;
+  microChlWon: Array<{
+    challenge_code: string;
+    challenge_position: number;
+  }>;
   finishTimeSec: number;
   dnfReason: number;
   xp: number;
@@ -55,8 +44,8 @@ export interface MatchDataPayloadType {
   driftScore: number;
   topSpeed: number;
   longestDriftTime: number;
-  nitroUsage: number;
-  crashes: number;
+  highestSingleDriftScore?: number;
+  reachedFinal3?: boolean;
   settled?: boolean;
   settledAt?: Date | null;
 }
@@ -68,3 +57,14 @@ export interface UserMatchStatsResponse {
   winRate: number;
   placeDistribution: Record<number, number>;
 }
+
+export type PlayerBoardDataRes = {
+  player_name: string;
+  drift_score: number;
+  peak_drift_speed: number;
+  longest_drift_time: number;
+};
+
+export type ValidatePlayersBoardDataRes = {
+  players: PlayerBoardDataRes[];
+};

@@ -4,7 +4,7 @@ import {
   Injectable,
   InternalServerErrorException,
 } from '@nestjs/common';
-import { Socket } from 'socket.io';
+import { Socket, Server } from 'socket.io';
 import { ClientConfigService } from '../client-config/client-config.service';
 import { SocketGateway } from './socket.gateway';
 import { RedisService } from '../redis/redis.service';
@@ -21,9 +21,22 @@ import {
 import {
   getPresenceRefreshMs,
   PresenceDeadlineKind,
+  PresenceState,
   presenceLeaseKey,
 } from '../redis/presence.constants';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+
+export type FriendReqReceiverDeliveryStatus =
+  'connected' | 'connecting' | 'grace' | 'disconnected';
+
+export type FriendReqReceiverDeliverySnapshot = {
+  room: string;
+  socketsInRoom: number;
+  socketIdsInRoom: string[];
+  redisPresence: { socketId: string; state: PresenceState } | null;
+  presenceSocketConnected: boolean;
+  deliveryStatus: FriendReqReceiverDeliveryStatus;
+};
 
 const LOCALIZED_FRIEND_PROFILE_FIELDS = new Set<FriendProfileField>([
   'equipped_title',
@@ -135,6 +148,9 @@ export class SocketService {
 
     const presenceTasks: Array<Promise<unknown>> = [
       this.emitOnlineFriendSnapshot(client),
+      // Catch up requests that were emitted while this client was briefly
+      // out of the Socket.IO room (reconnect / ping timeout / app resume).
+      this.friendReqService.emitPendingReceivedRequests(client),
     ];
 
     if (registration.shouldAnnounceOnline) {
@@ -584,6 +600,49 @@ export class SocketService {
     return `user:${userId}`;
   }
 
+  /**
+   * Snapshot for friend-request live delivery debugging.
+   * connected = in user room (will get room emit).
+   * connecting = TCP socket up / Redis presence but not yet in user room.
+   * grace = disconnect grace window.
+   * disconnected = no room members and no live presence.
+   */
+  async inspectReceiverDeliveryState(
+    server: Server,
+    userId: string,
+  ): Promise<FriendReqReceiverDeliverySnapshot> {
+    const room = this.getUserRoom(userId);
+    const socketsInRoom = await server.in(room).fetchSockets();
+    const socketIdsInRoom = socketsInRoom.map((socket) => socket.id);
+    const redisPresence = await this.redisService.getPresenceOwner(userId);
+
+    let presenceSocketConnected = false;
+    if (redisPresence?.socketId) {
+      const presenceSockets = await server
+        .in(redisPresence.socketId)
+        .fetchSockets();
+      presenceSocketConnected = presenceSockets.length > 0;
+    }
+
+    let deliveryStatus: FriendReqReceiverDeliveryStatus = 'disconnected';
+    if (socketsInRoom.length > 0) {
+      deliveryStatus = 'connected';
+    } else if (redisPresence?.state === PresenceState.GRACE) {
+      deliveryStatus = 'grace';
+    } else if (presenceSocketConnected) {
+      deliveryStatus = 'connecting';
+    }
+
+    return {
+      room,
+      socketsInRoom: socketsInRoom.length,
+      socketIdsInRoom,
+      redisPresence,
+      presenceSocketConnected,
+      deliveryStatus,
+    };
+  }
+
   /** Redis owns presence, so a lagging Mongo `liveStatus` must not read offline. */
   private markOnline(profile: UserWithEqpInvDocType): UserWithEqpInvDocType {
     if (profile.live_status === UserLiveStatus.OFFLINE) {
@@ -599,10 +658,21 @@ export class SocketService {
     const timer = setInterval(() => {
       void this.redisService
         .refreshPresenceLease(userId, socketId)
-        .then((refreshed) => {
-          if (!refreshed) {
+        .then(async (refreshed) => {
+          if (refreshed) return;
+
+          // Refresh fails when Redis presence was wiped (grace finished) or
+          // another socket took ownership. If THIS socket is still connected,
+          // re-register instead of stopping the timer — otherwise Redis stays
+          // offline while the client is live and room-targeted events still
+          // work but presence-gated fanouts (and older friend-req paths) miss.
+          const stillConnected = await this.isLocalSocketConnected(socketId);
+          if (!stillConnected) {
             this.clearLeaseRefreshTimer(socketId);
+            return;
           }
+
+          await this.redisService.registerPresence(userId, socketId);
         })
         .catch((error) =>
           console.log('Failed to refresh presence lease', error),
@@ -610,6 +680,13 @@ export class SocketService {
     }, getPresenceRefreshMs());
 
     this.leaseRefreshTimers.set(socketId, timer);
+  }
+
+  private async isLocalSocketConnected(socketId: string): Promise<boolean> {
+    if (!this.socketGateway.server) return false;
+
+    const sockets = await this.socketGateway.server.in(socketId).fetchSockets();
+    return sockets.length > 0;
   }
 
   private clearLeaseRefreshTimer(socketId: string): void {
@@ -637,19 +714,14 @@ export class SocketService {
       const findMaintainanceStatus =
         await this.clientConfigService.findByVersion(version, client.data.user);
 
-      if (client)
+      if (client) {
         client.emit('undermaintainance:status', {
-          id: String(findMaintainanceStatus.data._id),
-          clientBuildVersion: findMaintainanceStatus.data.clientBuildVersion,
           updateRequired: findMaintainanceStatus.data.updateRequired,
-          underMaintenance: {
-            currentStatus:
-              findMaintainanceStatus.data.underMaintenance.currentStatus,
-            message: findMaintainanceStatus.data.underMaintenance.message,
-            upcomingStatus:
-              findMaintainanceStatus.data.underMaintenance.currentStatus,
-          },
+          underMaintenance:
+            findMaintainanceStatus.data.underMaintenance.currentStatus,
+          message: findMaintainanceStatus.data.underMaintenance.message,
         });
+      }
     } catch (error: any) {
       console.log(error);
 

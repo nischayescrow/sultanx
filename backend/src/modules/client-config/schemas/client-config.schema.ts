@@ -2,11 +2,6 @@ import { LocalizedText } from '@/modules/localization/schema/localizedText.schem
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument } from 'mongoose';
 
-export enum UpdateRequired {
-  NOT_REQUIRED = 0,
-  UPDATE_REQUIRED = 1,
-}
-
 @Schema({ _id: false })
 export class UnderMaintenance {
   @Prop({ type: Boolean, required: true })
@@ -27,12 +22,8 @@ export class ClientConfig extends Document {
   @Prop({ type: Number, required: true, unique: true, trim: true })
   clientBuildVersion: number;
 
-  @Prop({
-    type: Number,
-    enum: UpdateRequired,
-    default: UpdateRequired.NOT_REQUIRED,
-  })
-  updateRequired: number;
+  @Prop({ type: Boolean, default: false })
+  updateRequired: boolean;
 
   @Prop({ type: UnderMaintenance })
   underMaintenance: UnderMaintenance;

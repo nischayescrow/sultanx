@@ -5,10 +5,23 @@ import {
   ScoreCalcInput,
   ScoreConfigConstants,
 } from './types/score-config.types';
+import { ScoreInputCaps } from './schemas/score-config.schema';
 import { ChallengeService } from '../challenge/challenge.service';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
+}
+
+/** Clamps lobby score-board raw inputs to active scoreConfig caps (same as settle). */
+export function clampScoreBoardInputs(
+  raw: { driftScore: number; longestDriftSec: number; peakSpeed: number },
+  caps: ScoreInputCaps,
+) {
+  return {
+    drift_score: clamp(raw.driftScore, 0, caps.maxDriftScore),
+    longest_drift_time: clamp(raw.longestDriftSec, 0, caps.maxLongestDriftSec),
+    peak_drift_speed: clamp(raw.peakSpeed, 0, caps.maxPeakSpeed),
+  };
 }
 
 function roundXp(value: number): number {
@@ -89,7 +102,7 @@ export type ScoreCalcResult = {
   peak_speed_xp: number;
   play_time_sec: number;
   play_time_xp: number;
-  match_result?: MatchOutcome;
+  match_result: MatchOutcome | string;
   match_result_xp: number;
   win_streak: number;
   win_streak_xp: number;
@@ -101,93 +114,6 @@ export type ScoreCalcResult = {
   coins: number;
 };
 
-/**
- * Unity/PDF score formulas. Challenge XP is intentionally skipped.
- */
-// export function calculateMatchScore(
-//   raw: ScoreCalcInput,
-//   config: ScoreConfigConstants,
-// ): ScoreCalcResult {
-//   const caps = config.inputCaps;
-
-//   const driftScore = clamp(raw.driftScore, 0, caps.maxDriftScore);
-//   const longestDriftSec = clamp(
-//     raw.longestDriftSec,
-//     0,
-//     caps.maxLongestDriftSec,
-//   );
-//   const peakSpeed = clamp(raw.peakSpeed, 0, caps.maxPeakSpeed);
-//   const playTimeSec = clamp(raw.playTimeSec, 0, caps.maxPlayTimeSec);
-//   const winStreak = Math.max(0, Math.floor(raw.winStreak));
-//   const isEarlyExit = Boolean(raw.isEarlyExit);
-
-//   const drift_score_xp = roundXp(calcDriftPointExp(driftScore, config));
-//   const longest_drift_xp = roundXp(
-//     calcLongestDriftExp(longestDriftSec, config),
-//   );
-//   const peak_speed_xp = roundXp(calcPeakSpeedExp(peakSpeed, config));
-
-//   let match_result_xp = 0;
-//   let win_streak_xp = 0;
-//   let first_match_of_day_xp = 0;
-//   let play_time_xp = 0;
-
-//   if (!isEarlyExit) {
-//     if (config.enableMatchResult) {
-//       match_result_xp =
-//         raw.outcome !== undefined
-//           ? roundXp(calcMatchResultExp(raw.outcome, config))
-//           : 0;
-//     }
-//     if (config.enableWinStreak) {
-//       win_streak_xp = roundXp(calcWinStreakExp(winStreak, config));
-//     }
-//     if (config.enableFirstMatchOfDay && raw.isFirstMatchOfDay) {
-//       first_match_of_day_xp = roundXp(config.firstMatchOfDayExp);
-//     }
-//     if (config.enablePlayTime) {
-//       play_time_xp = roundXp(calcPlayTimeExp(playTimeSec, config));
-//     }
-//   }
-
-//   // enableChallengeExp reserved — never included in this phase
-//   let challenge_xp = 0;
-
-//   if (config.enableChallengeExp) {
-//     challenge_xp = roundXp(calcChallengeExp(challenge_xp, config));
-//   }
-
-//   const total_xp =
-//     drift_score_xp +
-//     longest_drift_xp +
-//     peak_speed_xp +
-//     match_result_xp +
-//     win_streak_xp +
-//     first_match_of_day_xp +
-//     play_time_xp;
-
-//   const coins = Math.round(total_xp * config.softCurrencyRatio);
-
-//   return {
-//     drift_score: driftScore,
-//     drift_score_xp,
-//     longest_drift_sec: longestDriftSec,
-//     longest_drift_xp,
-//     peak_speed: peakSpeed,
-//     peak_speed_xp,
-//     play_time_sec: config.enablePlayTime && !isEarlyExit ? playTimeSec : 0,
-//     play_time_xp,
-//     match_result: raw.outcome ?? undefined,
-//     match_result_xp,
-//     win_streak: winStreak,
-//     win_streak_xp,
-//     first_match_of_day: Boolean(raw.isFirstMatchOfDay) && !isEarlyExit,
-//     first_match_of_day_xp,
-//     total_xp,
-//     coins,
-//   };
-// }
-
 @Injectable()
 export class ScoreCalculatorService {
   constructor(private readonly challengeService: ChallengeService) {}
@@ -198,24 +124,25 @@ export class ScoreCalculatorService {
   ): Promise<{ total_xp: number; total_challenges: number }> {
     const total_xps: number[] = [];
 
-    await Promise.all(
-      challenges_results.map(async (challenge_result) => {
-        const foundChallenge = config.challenges.find(
-          (challenge) => challenge.code === challenge_result.challenge_code,
-        );
-        if (!foundChallenge) return;
+    for (const challenge_result of challenges_results) {
+      const foundChallenge = config.challenges.find(
+        (challenge) => challenge.code === challenge_result.challenge_code,
+      );
+      if (!foundChallenge) continue;
 
-        total_xps.push(
-          foundChallenge.metaData?.positionXp?.[
-            challenge_result.challenge_position
-          ] ?? 0,
-        );
-      }),
-    );
+      const positionXp: number =
+        challenge_result.challenge_position === 1
+          ? foundChallenge.firstXp
+          : challenge_result.challenge_position === 2
+            ? foundChallenge.secondXp
+            : foundChallenge.thirdXp;
+
+      total_xps.push(positionXp ?? 0);
+    }
 
     return {
       total_xp: total_xps.reduce((a, b) => a + b, 0),
-      total_challenges: challenges_results.length,
+      total_challenges: total_xps.length,
     } as const;
   }
 
@@ -225,16 +152,19 @@ export class ScoreCalculatorService {
   ): Promise<ScoreCalcResult> {
     const caps = config.inputCaps;
 
-    const driftScore = clamp(raw.driftScore, 0, caps.maxDriftScore);
-    const longestDriftSec = clamp(
-      raw.longestDriftSec,
-      0,
-      caps.maxLongestDriftSec,
+    const clamped = clampScoreBoardInputs(
+      {
+        driftScore: raw.driftScore,
+        longestDriftSec: raw.longestDriftSec,
+        peakSpeed: raw.peakSpeed,
+      },
+      caps,
     );
-    const peakSpeed = clamp(raw.peakSpeed, 0, caps.maxPeakSpeed);
+    const driftScore = clamped.drift_score;
+    const longestDriftSec = clamped.longest_drift_time;
+    const peakSpeed = clamped.peak_drift_speed;
     const playTimeSec = clamp(raw.playTimeSec, 0, caps.maxPlayTimeSec);
     const winStreak = Math.max(0, Math.floor(raw.winStreak));
-    const isEarlyExit = Boolean(raw.isEarlyExit);
 
     const drift_score_xp = roundXp(calcDriftPointExp(driftScore, config));
     const longest_drift_xp = roundXp(
@@ -247,7 +177,6 @@ export class ScoreCalculatorService {
     let first_match_of_day_xp = 0;
     let play_time_xp = 0;
 
-    // if (!isEarlyExit) {
     if (config.enableMatchResult) {
       match_result_xp =
         raw.outcome !== undefined
@@ -263,7 +192,6 @@ export class ScoreCalculatorService {
     if (config.enablePlayTime) {
       play_time_xp = roundXp(calcPlayTimeExp(playTimeSec, config));
     }
-    // }
 
     // enableChallengeExp reserved — never included in this phase
     let challenges_xp = 0,
@@ -297,13 +225,15 @@ export class ScoreCalculatorService {
       longest_drift_xp,
       peak_speed: peakSpeed,
       peak_speed_xp,
-      play_time_sec: config.enablePlayTime && !isEarlyExit ? playTimeSec : 0,
+      play_time_sec: config.enablePlayTime ? playTimeSec : 0,
       play_time_xp,
-      match_result: raw.outcome ?? undefined,
+      match_result: config.enableMatchResult ? raw.outcome : '',
       match_result_xp,
-      win_streak: winStreak,
+      win_streak: config.enableWinStreak ? winStreak : 0,
       win_streak_xp,
-      first_match_of_day: Boolean(raw.isFirstMatchOfDay) && !isEarlyExit,
+      first_match_of_day: config.enableFirstMatchOfDay
+        ? raw.isFirstMatchOfDay
+        : false,
       first_match_of_day_xp,
       total_challenges,
       challenges_xp,

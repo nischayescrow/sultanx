@@ -8,7 +8,7 @@ import {
 import { REDIS_CLIENT } from './redis.constant';
 import Redis from 'ioredis';
 import { SocketService } from '@/modules/socket/socket.service';
-import { UnderMaintenanceDoc } from './types/redis.type';
+import { ClientConfigBroadcastPayload } from './types/redis.type';
 import {
   getPresenceGraceMs,
   getPresenceLeaseTtlMs,
@@ -68,18 +68,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       console.log('Redis Publish Message: ', channel, message);
 
       if (channel === 'under-maintenance:changed') {
-        const payload = JSON.parse(message) as UnderMaintenanceDoc;
-        payload.isBroadcatedOnce = true;
+        const payload = JSON.parse(message) as ClientConfigBroadcastPayload;
 
         this.socketService.broadcast(
           'undermaintainance:status',
           JSON.stringify(payload),
-        );
-
-        await this.redis.hset(
-          `undermaintainance:version:${payload.clientBuildVersion}`,
-          'isBroadcatedOnce',
-          'true',
         );
       }
     });
@@ -331,18 +324,30 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     const leaseTtlMs = getPresenceLeaseTtlMs();
     const leaseDeadline = Date.now() + leaseTtlMs;
 
+    // Promote GRACE → ONLINE when the live socket refreshes.
+    // Otherwise a late refresh after lease expiry permanently clears the
+    // refresh timer and Redis stays offline while TCP is still connected.
     const refreshed = await this.redis.eval(
       `
         if redis.call('HGET', KEYS[1], 'socket_id') ~= ARGV[1] then
           return 0
         end
-        if redis.call('HGET', KEYS[1], 'state') ~= ARGV[5] then
+
+        local state = redis.call('HGET', KEYS[1], 'state')
+        if state ~= ARGV[5] and state ~= ARGV[7] then
           return 0
         end
 
         redis.call('SET', KEYS[2], '1', 'PX', ARGV[2])
-        redis.call('HSET', KEYS[1], 'last_seen', ARGV[4])
+        redis.call(
+          'HSET',
+          KEYS[1],
+          'state', ARGV[5],
+          'grace_until', '',
+          'last_seen', ARGV[4]
+        )
         redis.call('ZADD', KEYS[3], ARGV[3], ARGV[6] .. '|' .. ARGV[1] .. '|lease')
+        redis.call('ZREM', KEYS[3], ARGV[6] .. '|' .. ARGV[1] .. '|grace')
         return 1
       `,
       3,
@@ -355,6 +360,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       new Date().toISOString(),
       PresenceState.ONLINE,
       userId,
+      PresenceState.GRACE,
     );
 
     return Number(refreshed) === 1;

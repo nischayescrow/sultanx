@@ -1,0 +1,138 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import {
+  PlayerRankState,
+  PlayerRankStateDocument,
+  RankSubTier,
+} from '../schemas/player-rank-state.schema';
+import { PlayerRankStatePatch } from '../types/player-rank-state.type';
+
+@Injectable()
+export class PlayerRankStateRepository {
+  constructor(
+    @InjectModel(PlayerRankState.name)
+    private readonly stateModel: Model<PlayerRankStateDocument>,
+  ) {}
+
+  async create(data: {
+    userId: string | Types.ObjectId;
+    seasonId: number;
+    rank?: PlayerRankNo;
+    subTier?: RankSubTier;
+    rankXp?: number;
+    demotionShieldActive?: boolean;
+    duelWinStreak?: number;
+    lastRankedMatchAt?: Date | null;
+    lastDecayAt?: Date | null;
+    placementRemaining?: number;
+    peakRankThisSeason?: PlayerRankNo;
+  }): Promise<PlayerRankStateDocument> {
+    const doc = new this.stateModel({
+      ...data,
+      userId: new Types.ObjectId(String(data.userId)),
+    });
+    return doc.save();
+  }
+
+  async findByUserAndSeason(
+    userId: string,
+    seasonId: number,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerRankState> | null> {
+    const query = this.stateModel.findOne({
+      userId: new Types.ObjectId(userId),
+      seasonId,
+    });
+    if (projection) {
+      query.select(projection);
+    }
+    return query.lean();
+  }
+
+  async requireByUserAndSeason(
+    userId: string,
+    seasonId: number,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerRankState>> {
+    const doc = await this.findByUserAndSeason(userId, seasonId, projection);
+    if (!doc) {
+      throw new NotFoundException(
+        `Player rank state not found for user ${userId} season ${seasonId}`,
+      );
+    }
+    return doc;
+  }
+
+  async findByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<PlayerRankState>[]> {
+    const query = this.stateModel
+      .find({ userId: new Types.ObjectId(userId) })
+      .sort({ seasonId: -1 });
+    if (projection) {
+      query.select(projection);
+    }
+    return query.lean();
+  }
+
+  async updateByUserAndSeason(
+    userId: string,
+    seasonId: number,
+    patch: PlayerRankStatePatch,
+  ): Promise<MongoEntity<PlayerRankState>> {
+    const updated = await this.stateModel
+      .findOneAndUpdate(
+        {
+          userId: new Types.ObjectId(userId),
+          seasonId,
+        },
+        { $set: patch },
+        { returnDocument: 'after' },
+      )
+      .lean();
+
+    if (!updated) {
+      throw new NotFoundException(
+        `Player rank state not found for user ${userId} season ${seasonId}`,
+      );
+    }
+    return updated;
+  }
+
+  async deleteByUserId(userId: string) {
+    return this.stateModel.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+  }
+
+  async findDecayCandidates(opts: {
+    seasonId: number;
+    rank: PlayerRankNo;
+    floorXp: number;
+    inactiveBefore: Date;
+    afterId?: string;
+    limit: number;
+  }): Promise<MongoEntity<PlayerRankState>[]> {
+    const filter: Record<string, unknown> = {
+      seasonId: opts.seasonId,
+      rank: opts.rank,
+      rankXp: { $gt: opts.floorXp },
+      $or: [
+        { lastRankedMatchAt: { $ne: null, $lte: opts.inactiveBefore } },
+        { lastRankedMatchAt: null, createdAt: { $lte: opts.inactiveBefore } },
+      ],
+    };
+    if (opts.afterId) {
+      filter._id = { $gt: new Types.ObjectId(opts.afterId) };
+    }
+    return this.stateModel
+      .find(filter)
+      .sort({ _id: 1 })
+      .limit(opts.limit)
+      .lean();
+  }
+}

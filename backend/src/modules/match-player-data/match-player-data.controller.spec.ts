@@ -22,6 +22,9 @@ describe('MatchPlayerDataController', () => {
       message: 'Match settled successfully',
       scoreBoard: { total_xp: 10, level: 1 },
     }),
+    validatePlayersBoardData: jest.fn().mockResolvedValue({
+      players: [{ player_name: 'You', drift_score: 100, peak_drift_speed: 80, longest_drift_time: 5 }],
+    }),
     getUserMatchStats: jest.fn().mockResolvedValue({
       totalMatches: 0,
       totalWins: 0,
@@ -78,14 +81,11 @@ describe('MatchPlayerDataController', () => {
     const dto = {
       match_id: MATCH_ID,
       position: 1,
-      finished: true,
-      finish_time_ms: 12000,
+      finish_time: 12000,
       xp: 10,
       coins: 5,
       drift_score: 100,
-      top_speed: 180,
-      nitro_usage: 1,
-      crashes: 0,
+      peak_drift_speed: 180,
     };
 
     const res = await controller.savePlayerMatchData(dto, req);
@@ -115,5 +115,24 @@ describe('MatchPlayerDataController', () => {
       query.season,
       query.playerId,
     );
+  });
+
+  it('POST /match-player-data/score-board forwards dto', async () => {
+    const dto = {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 1856,
+          peak_drift_speed: 84,
+          longest_drift_time: 5.2,
+        },
+      ],
+    };
+
+    const res = await controller.validatePlayersBoardData(dto);
+
+    expect(service.validatePlayersBoardData).toHaveBeenCalledWith(dto);
+    expect(res.players).toHaveLength(1);
   });
 });

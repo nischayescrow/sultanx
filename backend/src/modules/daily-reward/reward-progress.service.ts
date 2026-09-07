@@ -12,6 +12,12 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import {
+  DAILY_REWARD_TZ,
+  getRiyadhCalendarDayUtc,
+  isSameRiyadhCalendarDay,
+  resolveCurrentDayInCycle,
+} from './utils/daily-reward-date.util';
 
 @Injectable()
 export class RewardProgressService {
@@ -123,18 +129,13 @@ export class RewardProgressService {
 
   async create(createRewardProgressDto: CreateRewardProgressDto) {
     try {
-      const TODAY = new Date(Date.now());
-      TODAY.setUTCHours(0, 0, 0, 0);
-
       const activeCycle = await this.dailyRewardService.getActiveCycle(
         Language.ENGLISH,
       );
 
+      const today = getRiyadhCalendarDayUtc();
       activeCycle.data.rewards.some((rwd, inx) => {
-        const rewardDate = new Date(rwd.date);
-        rewardDate.setUTCHours(0, 0, 0, 0);
-
-        if (TODAY.getTime() === rewardDate.getTime()) {
+        if (isSameRiyadhCalendarDay(rwd.date, today)) {
           createRewardProgressDto.currentDay = inx + 1;
           return true;
         }
@@ -217,82 +218,34 @@ export class RewardProgressService {
     }
   }
 
+  //need some changes in this api, becuase there is bug in reset daily reward progress
   async resetAllUserDailyReward() {
     try {
       dayjs.extend(utc);
       dayjs.extend(timezone);
 
-      const RIYADH_TZ: string = 'Asia/Riyadh';
+      const todayRiyadh = getRiyadhCalendarDayUtc();
 
-      const CurrentTime = dayjs().tz(RIYADH_TZ).add(1, 'minute').utc().toDate();
+      const CurrentTime = dayjs()
+        .tz(DAILY_REWARD_TZ)
+        .add(1, 'minute')
+        .utc()
+        .toDate();
 
       console.log('Time right now in Riyadh: ', CurrentTime);
       console.log('Time right now in Server: ', new Date(Date.now()));
 
+      // getActiveCycle renews expired cycles (next cycle or reuse with rolled dates)
       const activeRewardCycle = await this.dailyRewardService.getActiveCycle(
         Language.ENGLISH,
       );
 
-      let activeCycEndDate = dayjs(activeRewardCycle.data.endDate)
-        .tz(RIYADH_TZ)
-        .endOf('day')
-        .utc()
-        .toDate();
-
-      console.log('Cycle Ends at: : ', activeCycEndDate);
-
-      const NextDay = dayjs(
-        new Date(activeCycEndDate.getTime() + 24 * 60 * 60 * 1000),
-      )
-        .tz(RIYADH_TZ)
-        .startOf('day')
-        .utc()
-        .toDate();
-
-      console.log('Time Next day in Riyadh: ', NextDay);
-
       console.log(
-        'isCycleFinished: ',
-        activeCycEndDate.getTime() < NextDay.getTime(),
-        CurrentTime.getTime() > activeCycEndDate.getTime(),
+        'Active cycle after ensure:',
+        activeRewardCycle.data._id,
+        activeRewardCycle.data.startDate,
+        activeRewardCycle.data.endDate,
       );
-
-      //if cycle ended then update cycle itself
-      if (CurrentTime.getTime() > activeCycEndDate.getTime()) {
-        const [currentFullCycle, nextRewardCycles] = await Promise.all([
-          this.dailyRewardService.findByIdFullDoc(activeRewardCycle.data._id),
-          this.dailyRewardService.getNextCycle(),
-        ]);
-
-        if (nextRewardCycles === null) {
-          const noOfDays = currentFullCycle.rewards.length;
-
-          console.log('noOfDays: ', noOfDays);
-
-          const NewRewards: { date: Date }[] = [];
-
-          let currDate = new Date(activeRewardCycle.data.endDate);
-          currDate.setUTCHours(0, 0, 0, 0);
-
-          for (let i = 0; i < noOfDays; i++) {
-            currDate = new Date(currDate.getTime() + 24 * 60 * 60 * 1000);
-            NewRewards.push({ date: currDate });
-          }
-
-          console.log('NewRewards: ', NewRewards);
-
-          await this.dailyRewardService.updateById(activeRewardCycle.data._id, {
-            isActive: true,
-            startDate: NewRewards[0].date,
-            endDate: NewRewards[NewRewards.length - 1].date,
-            rewards: NewRewards.map((doc) => ({ date: doc.date })),
-          });
-        } else {
-          await this.dailyRewardService.updateById(nextRewardCycles.id, {
-            isActive: true,
-          });
-        }
-      }
 
       //reset all user daily-reward-progress
       const getAllUserRewardProgress = await this.rewardProgressRepo.findAll();
@@ -301,31 +254,35 @@ export class RewardProgressService {
         return;
       }
 
+      const currentDay = resolveCurrentDayInCycle(
+        activeRewardCycle.data.rewards,
+      );
+
+      console.log('currentDay: ', currentDay, 'todayRiyadh: ', todayRiyadh);
+
+      if (currentDay < 1) {
+        console.error(
+          '[resetAllUserDailyReward] No reward date matches today in Asia/Riyadh — skipping user updates',
+          {
+            todayRiyadh,
+            cycleId: activeRewardCycle.data._id,
+          },
+        );
+        return;
+      }
+
       await Promise.all(
         getAllUserRewardProgress.map(async (doc) => {
-          const lastClaimedAt = doc.lastClaimedAt
-            ? new Date(doc.lastClaimedAt)
-            : new Date(Date.now());
-          lastClaimedAt.setUTCHours(0, 0, 0, 0);
-
-          const isMoreThen7Days: boolean =
-            CurrentTime.getTime() - lastClaimedAt.getTime() >=
-            7 * 24 * 60 * 60 * 1000;
-
           // Reset daily reward
           let updatedData: UpdateRewardProgressDto = {
-            currentDay: 1,
-            claimStateMask: 0,
+            currentDay,
+            claimStateMask: doc.claimStateMask,
+            bumperRewardClaimed: doc.bumperRewardClaimed,
           };
 
-          // update user reward progress
-          if (!isMoreThen7Days) {
-            updatedData.currentDay =
-              doc.currentDay < 7 ? doc.currentDay + 1 : 1;
-            updatedData.claimStateMask =
-              doc.currentDay >= 7
-                ? updatedData.claimStateMask
-                : doc.claimStateMask;
+          if (currentDay === 1) {
+            updatedData.claimStateMask = 0;
+            updatedData.bumperRewardClaimed = false;
           }
 
           await this.updateById(doc.id, updatedData);

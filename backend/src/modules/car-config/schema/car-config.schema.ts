@@ -17,7 +17,7 @@ export class EquippedDecal {
   @Prop({ type: Number, enum: DecalLocation, required: true })
   location: DecalLocation;
 
-  @Prop({ type: Number, required: true, min: 0 })
+  @Prop({ type: Number, required: true })
   radius: number;
 
   @Prop({ type: Number, required: true })

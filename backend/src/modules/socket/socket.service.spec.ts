@@ -33,6 +33,7 @@ describe('SocketService', () => {
       in: jest.fn().mockReturnThis(),
       except: jest.fn().mockReturnThis(),
       disconnectSockets: jest.fn(),
+      fetchSockets: jest.fn().mockResolvedValue([{ id: 'socket-1' }]),
     },
   };
 
@@ -68,6 +69,7 @@ describe('SocketService', () => {
     getFriendPresenceProfiles: jest.fn(),
     groupUserIdsByLanguage: jest.fn(),
     getPresenceProfile: jest.fn(),
+    emitPendingReceivedRequests: jest.fn().mockResolvedValue(undefined),
   };
 
   const mockClientConfigService = {
@@ -205,6 +207,9 @@ describe('SocketService', () => {
         totalFriends: 0,
         friends: [],
       });
+      expect(
+        mockFriendReqService.emitPendingReceivedRequests,
+      ).toHaveBeenCalledWith(client);
       expect(mockRedisService.incr).toHaveBeenCalledWith(
         'friendPresence:version:u1',
       );
@@ -352,6 +357,83 @@ describe('SocketService', () => {
           online: false,
           friend: { id: '1000000001' },
         },
+      );
+    });
+  });
+
+  describe('presence lease refresh self-heal (live-socket + stale Redis)', () => {
+    const refreshMs = Number(process.env.PRESENCE_REFRESH_MS ?? 20_000);
+
+    it('re-registers presence when refresh fails but the socket is still connected', async () => {
+      const client = mockClient();
+      mockRedisService.refreshPresenceLease.mockResolvedValue(false);
+      mockGateway.server.fetchSockets.mockResolvedValue([{ id: 'socket-1' }]);
+
+      await service.registerConnection(client, 'u1');
+      mockRedisService.registerPresence.mockClear();
+
+      await jest.advanceTimersByTimeAsync(refreshMs);
+
+      expect(mockGateway.server.in).toHaveBeenCalledWith('socket-1');
+      expect(mockRedisService.registerPresence).toHaveBeenCalledWith(
+        'u1',
+        'socket-1',
+      );
+    });
+
+    it('stops the refresh timer when the socket is gone', async () => {
+      const client = mockClient();
+      mockRedisService.refreshPresenceLease.mockResolvedValue(false);
+      mockGateway.server.fetchSockets.mockResolvedValue([]);
+
+      await service.registerConnection(client, 'u1');
+      mockRedisService.registerPresence.mockClear();
+
+      await jest.advanceTimersByTimeAsync(refreshMs);
+      expect(mockRedisService.registerPresence).not.toHaveBeenCalled();
+
+      mockRedisService.refreshPresenceLease.mockClear();
+      await jest.advanceTimersByTimeAsync(refreshMs);
+      expect(mockRedisService.refreshPresenceLease).not.toHaveBeenCalled();
+    });
+
+    it('reproduces the old death spiral: lease→grace→offline while socket stays up, then self-heals', async () => {
+      const client = mockClient();
+      await service.registerConnection(client, 'u1');
+
+      // Reaper: lease expired while TCP socket still connected.
+      mockRedisService.listDuePresenceDeadlines.mockResolvedValue([
+        { userId: 'u1', socketId: 'socket-1', kind: 'lease' },
+      ]);
+      mockRedisService.exists.mockResolvedValue(0);
+      mockRedisService.beginPresenceGrace.mockResolvedValue(true);
+      await service.processExpiredPresenceDeadlines();
+      expect(mockRedisService.beginPresenceGrace).toHaveBeenCalledWith(
+        'u1',
+        'socket-1',
+      );
+
+      // Grace finished → Redis offline, socket still in user room.
+      mockRedisService.listDuePresenceDeadlines.mockResolvedValue([
+        { userId: 'u1', socketId: 'socket-1', kind: 'grace' },
+      ]);
+      mockRedisService.finalizePresenceOffline.mockResolvedValue(true);
+      mockFriendReqService.getAllFriendIds.mockResolvedValue([]);
+      await service.processExpiredPresenceDeadlines();
+      expect(mockRedisService.getConnectedUserIds).not.toHaveBeenCalledWith([
+        'u1',
+      ]);
+
+      // Next refresh fails (owner gone) but socket is alive → heal.
+      mockRedisService.refreshPresenceLease.mockResolvedValue(false);
+      mockGateway.server.fetchSockets.mockResolvedValue([{ id: 'socket-1' }]);
+      mockRedisService.registerPresence.mockClear();
+
+      await jest.advanceTimersByTimeAsync(refreshMs);
+
+      expect(mockRedisService.registerPresence).toHaveBeenCalledWith(
+        'u1',
+        'socket-1',
       );
     });
   });

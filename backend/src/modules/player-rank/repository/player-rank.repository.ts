@@ -1,10 +1,6 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import { PlayerRank, PlayerRankDocument } from '../schemas/player-rank.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 

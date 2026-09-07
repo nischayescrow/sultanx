@@ -1,5 +1,6 @@
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import {
+  ALL_GARAGE_RES_KEYS,
   CAR_ACCESSORY_FIELDS,
   carSlotAssetIds,
   EQUIP_RES_KEYS,
@@ -9,6 +10,9 @@ import {
   FIELD_BY_TYPE,
   INVENTORY_FIELDS,
   OWN_RES_KEYS,
+  parseGarageFieldQuery,
+  pickGarageFields,
+  UnknownGarageFieldError,
 } from './inventory.fields';
 
 describe('INVENTORY_FIELDS', () => {
@@ -110,5 +114,44 @@ describe('INVENTORY_FIELDS', () => {
         expect(FIELD_BY_EQP_RES_KEY.get(field.resEqp)).toBe(field);
       }
     }
+  });
+});
+
+describe('garage field query helpers', () => {
+  it('lists every owned and equipped response key', () => {
+    expect(ALL_GARAGE_RES_KEYS).toEqual([...OWN_RES_KEYS, ...EQUIP_RES_KEYS]);
+  });
+
+  it('parseGarageFieldQuery returns null when fields omitted or blank', () => {
+    expect(parseGarageFieldQuery()).toBeNull();
+    expect(parseGarageFieldQuery('')).toBeNull();
+    expect(parseGarageFieldQuery('   ')).toBeNull();
+  });
+
+  it('parseGarageFieldQuery dedupes and trims tokens', () => {
+    expect(
+      parseGarageFieldQuery(' equipped_character , equipped_car ,equipped_character'),
+    ).toEqual(new Set(['equipped_character', 'equipped_car']));
+  });
+
+  it('parseGarageFieldQuery rejects unknown keys', () => {
+    expect(() => parseGarageFieldQuery('equipped_character,not_a_field')).toThrow(
+      UnknownGarageFieldError,
+    );
+  });
+
+  it('pickGarageFields returns only requested keys', () => {
+    const full = {
+      equipped_character: 1,
+      equipped_car: 5,
+      owned_character: [],
+    };
+
+    expect(
+      pickGarageFields(full, new Set(['equipped_character', 'equipped_car'])),
+    ).toEqual({
+      equipped_character: 1,
+      equipped_car: 5,
+    });
   });
 });

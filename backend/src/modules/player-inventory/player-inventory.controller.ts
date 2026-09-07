@@ -7,11 +7,13 @@ import {
   HttpCode,
   HttpStatus,
   Req,
+  Query,
 } from '@nestjs/common';
 import { PlayerInventoryService } from './player-inventory.service';
 
 import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
+import { InventoryFieldsQueryDto } from './dto/inventory-fields.query.dto';
 import { Public } from '@/common/decorators/public.decorator';
 
 @Controller('inventory')
@@ -22,8 +24,15 @@ export class PlayerInventoryController {
 
   @Get('user')
   @HttpCode(HttpStatus.OK)
-  findByUserId(@Req() req: FastifyRequest) {
-    return this.playerInventoryService.findByUserId(req.user);
+  findByUserId(
+    @Req() req: FastifyRequest,
+    @Query() query: InventoryFieldsQueryDto,
+  ) {
+    return this.playerInventoryService.findByUserId(
+      req.user,
+      undefined,
+      query.fields,
+    );
   }
 
   @Get('profile/:playerId')

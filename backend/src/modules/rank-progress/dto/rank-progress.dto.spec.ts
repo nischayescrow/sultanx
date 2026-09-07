@@ -4,6 +4,8 @@ import {
   UpdateRankProgressDto,
 } from './create-rank-progress.dto';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
+import { RankSubTier } from '@/modules/player-rank-state/schemas/player-rank-state.schema';
+import { RankProgressReason } from '../schemas/rank-progress.schema';
 
 const MONGO = '507f1f77bcf86cd799439011';
 
@@ -21,18 +23,26 @@ describe('RankProgress DTOs (unit)', () => {
     expect(errors).toHaveLength(0);
   });
 
+  it('CreateRankProgressDto accepts audit without gameDataTrnxId', async () => {
+    const { gameDataTrnxId: _, ...rest } = valid;
+    const errors = await validateDto(CreateRankProgressDto, {
+      ...rest,
+      reason: RankProgressReason.DEMOTE,
+      prevSubTier: RankSubTier.I,
+      currentSubTier: RankSubTier.NONE,
+      seasonId: 1,
+      rankXpDelta: -30,
+      matchId: '507f1f77bcf86cd799439013',
+    });
+    expect(errors).toHaveLength(0);
+  });
+
   it('CreateRankProgressDto rejects invalid rank', async () => {
     const errors = await validateDto(CreateRankProgressDto, {
       ...valid,
       prevRank: 99,
     });
     expect(hasErrorOn(errors, 'prevRank')).toBe(true);
-  });
-
-  it('CreateRankProgressDto rejects missing gameDataTrnxId', async () => {
-    const { gameDataTrnxId: _, ...rest } = valid;
-    const errors = await validateDto(CreateRankProgressDto, rest);
-    expect(hasErrorOn(errors, 'gameDataTrnxId')).toBe(true);
   });
 
   it('UpdateRankProgressDto accepts partial', async () => {

@@ -19,6 +19,7 @@ import { FeedbackModule } from '../feedback/feedback.module';
 import { GameOpenModule } from '../game-open/game-open.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
 import { RankProgressModule } from '../rank-progress/rank-progress.module';
+import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
@@ -46,6 +47,7 @@ import { AuthModule } from '../auth/auth.module';
     forwardRef(() => GameOpenModule),
     forwardRef(() => MatchPlayerDataModule),
     forwardRef(() => RankProgressModule),
+    forwardRef(() => PlayerRankStateModule),
     forwardRef(() => RecentPlayerModule),
     forwardRef(() => GameDataTrxnModule),
     forwardRef(() => UserAuthProviderModule),

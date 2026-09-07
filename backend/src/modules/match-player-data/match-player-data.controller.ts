@@ -8,14 +8,16 @@ import {
   Query,
   Req,
   UnauthorizedException,
+  Post,
 } from '@nestjs/common';
-import { UpdateMatchPlayerDataDto } from './dto/create-match-player-data.dto';
+import { SavePlayerMatchDataDto } from './dto/save-player-match-data.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
 import type { FastifyRequest } from 'fastify';
 import {
   FindByUserIdDto,
   FindByUserIdStatsDto,
 } from './dto/matchData-other.dto';
+import { ValidatePlayersBoardDataDto } from './dto/save-player-baord-data.dto';
 
 @Controller('match-player-data')
 export class MatchPlayerDataController {
@@ -42,7 +44,7 @@ export class MatchPlayerDataController {
   @Patch('update')
   @HttpCode(HttpStatus.OK)
   savePlayerMatchData(
-    @Body() updateMatchPlayerDataDto: UpdateMatchPlayerDataDto,
+    @Body() savePlayerMatchDataDto: SavePlayerMatchDataDto,
     @Req() req: FastifyRequest,
   ) {
     if (!req.user) {
@@ -51,8 +53,14 @@ export class MatchPlayerDataController {
 
     return this.matchPlayerDataService.savePlayerMatchData(
       req.user,
-      updateMatchPlayerDataDto,
+      savePlayerMatchDataDto,
     );
+  }
+
+  @Post('score-board')
+  @HttpCode(HttpStatus.OK)
+  validatePlayersBoardData(@Body() dto: ValidatePlayersBoardDataDto) {
+    return this.matchPlayerDataService.validatePlayersBoardData(dto);
   }
 
   @Get('user-stats')

@@ -6,10 +6,12 @@ import {
   calcPeakSpeedExp,
   calcPlayTimeExp,
   calcWinStreakExp,
+  clampScoreBoardInputs,
   ScoreCalculatorService,
 } from './score-calculator.service';
 import { MatchOutcome } from './types/score-config.types';
 import { ChallengeService } from '../challenge/challenge.service';
+import { DEFAULT_SCOREBOARD_LABELS } from './defaults/default-scoreboard-labels';
 
 /** Fixture constants for unit tests only (admin owns live DB config). */
 const baseTestConfig: ScoreConfigConstants = {
@@ -49,6 +51,8 @@ const baseTestConfig: ScoreConfigConstants = {
     maxLongestDriftSec: 600,
     maxPlayTimeSec: 900,
   },
+  labels: { ...DEFAULT_SCOREBOARD_LABELS },
+  challenges: [],
 };
 
 describe('score-calculator', () => {
@@ -136,7 +140,58 @@ describe('score-calculator', () => {
     expect(result.drift_score_xp).toBe(10);
     expect(result.longest_drift_xp).toBe(30);
     expect(result.peak_speed_xp).toBe(16);
-    expect(result.play_time_sec).toBe(0);
-    expect(result.first_match_of_day).toBe(false);
+    expect(result.play_time_sec).toBe(240);
+    expect(result.play_time_xp).toBe(14);
+    expect(result.first_match_of_day).toBe(true);
+    expect(result.first_match_of_day_xp).toBe(15);
+  });
+
+  it('clampScoreBoardInputs clamps to inputCaps', () => {
+    const result = clampScoreBoardInputs(
+      { driftScore: 999999, longestDriftSec: 900, peakSpeed: 500 },
+      dual.inputCaps,
+    );
+    expect(result).toEqual({
+      drift_score: 500000,
+      longest_drift_time: 600,
+      peak_drift_speed: 400,
+    });
+  });
+
+  it('clampScoreBoardInputs leaves in-range values unchanged', () => {
+    const result = clampScoreBoardInputs(
+      { driftScore: 4588, longestDriftSec: 9.5, peakSpeed: 120 },
+      dual.inputCaps,
+    );
+    expect(result).toEqual({
+      drift_score: 4588,
+      longest_drift_time: 9.5,
+      peak_drift_speed: 120,
+    });
+  });
+
+  it('calcChallengeExp skips inactive or unknown challenge codes', async () => {
+    const config: ScoreConfigConstants = {
+      ...dual,
+      enableChallengeExp: true,
+      challenges: [
+        {
+          code: 'C1',
+          firstXp: 20,
+          secondXp: 10,
+          thirdXp: 5,
+        } as ScoreConfigConstants['challenges'][number],
+      ],
+    };
+
+    const result = await calculator.calcChallengeExp(
+      [
+        { challenge_code: 'C1', challenge_position: 1 },
+        { challenge_code: 'DISABLED', challenge_position: 1 },
+      ],
+      config,
+    );
+
+    expect(result).toEqual({ total_xp: 20, total_challenges: 1 });
   });
 });

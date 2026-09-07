@@ -15,16 +15,23 @@ export class ChallengeRepository {
     private challengeModel: Model<ChallengeDocument>,
   ) {}
 
-  async findById(
+  async findActiveByIdOrNull(
     id: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<Challenge>> {
+  ): Promise<MongoEntity<Challenge> | null> {
     const query = this.challengeModel.findOne({
       _id: id,
       status: ChallengeStatus.ACTIVE,
     });
     if (projection) query.select(projection);
-    const findDoc = await query.lean();
+    return query.lean();
+  }
+
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Challenge>> {
+    const findDoc = await this.findActiveByIdOrNull(id, projection);
     if (!findDoc) {
       throw new NotFoundException('Challenge not found!');
     }

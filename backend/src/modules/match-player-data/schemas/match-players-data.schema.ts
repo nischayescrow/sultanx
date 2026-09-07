@@ -2,9 +2,9 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum DoNotFinishReason {
-  NONE = 0,
+  NONE = 0, // finished match
   DISCONNECTED = 1,
-  ABORTED = 2,
+  QUIT = 2,
 }
 
 export const MatchDataHistoryGameMode = [
@@ -69,20 +69,6 @@ export class MatchPlayerData {
   isPrivateRoom: boolean;
 
   @Prop({
-    type: Boolean,
-    required: true,
-    default: false,
-  })
-  isMaster: boolean;
-
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'Car',
-    default: null,
-  })
-  carId: Types.ObjectId;
-
-  @Prop({
     type: Number,
     required: true,
   })
@@ -103,18 +89,19 @@ export class MatchPlayerData {
   photoSnaps: boolean;
 
   @Prop({
-    type: Number,
+    type: [
+      {
+        challenge_code: { type: String, required: true },
+        challenge_position: { type: Number, required: true, min: 1 },
+      },
+    ],
     required: false,
-    default: 0,
+    default: [],
   })
-  microChlWon: number;
-
-  @Prop({
-    type: Boolean,
-    required: true,
-    default: false,
-  })
-  finished: boolean;
+  microChlWon: Array<{
+    challenge_code: string;
+    challenge_position: number;
+  }>;
 
   @Prop({
     type: Number,
@@ -145,16 +132,13 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   longestDriftTime: number;
 
+  /** Highest single-drift point score in the match (RankXP elite tiers). */
   @Prop({ type: Number, required: true, default: 0 })
-  nitroUsage: number;
+  highestSingleDriftScore: number;
 
-  @Prop({ type: Number, required: true, default: 0 })
-  crashes: number;
+  @Prop({ type: Boolean, required: true, default: false })
+  reachedFinal3: boolean;
 
-  /**
-   * True once end-of-match stats have been applied (and rewards credited).
-   * Further saves for this row are ignored (idempotent settle).
-   */
   @Prop({ type: Boolean, required: true, default: false, index: true })
   settled: boolean;
 

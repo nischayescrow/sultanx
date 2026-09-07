@@ -1,34 +1,32 @@
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
+import { CreateMatchPlayerDataDto } from './create-match-player-data.dto';
+import { SavePlayerMatchDataDto } from './save-player-match-data.dto';
 import {
-  CreateMatchPlayerDataDto,
-  UpdateMatchPlayerDataDto,
-} from './create-match-player-data.dto';
+  PlayerBoardDataDto,
+  ValidatePlayersBoardDataDto,
+} from './save-player-baord-data.dto';
 
 const MONGO = '507f1f77bcf86cd799439011';
 
 describe('MatchPlayerData DTOs (unit)', () => {
-  const valid = {
+  const createValid = {
     match_id: MONGO,
-    is_master: true,
     position: 1,
-    finished: true,
     finish_time_ms: 12000,
     xp: 10,
     coins: 5,
     drift_score: 100,
     top_speed: 200,
-    nitro_usage: 1,
-    crashes: 0,
   };
 
   it('CreateMatchPlayerDataDto accepts valid payload', async () => {
-    const errors = await validateDto(CreateMatchPlayerDataDto, valid);
+    const errors = await validateDto(CreateMatchPlayerDataDto, createValid);
     expect(errors).toHaveLength(0);
   });
 
   it('CreateMatchPlayerDataDto rejects negative xp', async () => {
     const errors = await validateDto(CreateMatchPlayerDataDto, {
-      ...valid,
+      ...createValid,
       xp: -1,
     });
     expect(hasErrorOn(errors, 'xp')).toBe(true);
@@ -36,16 +34,106 @@ describe('MatchPlayerData DTOs (unit)', () => {
 
   it('CreateMatchPlayerDataDto rejects invalid match_id', async () => {
     const errors = await validateDto(CreateMatchPlayerDataDto, {
-      ...valid,
+      ...createValid,
       match_id: 'x',
     });
     expect(hasErrorOn(errors, 'match_id')).toBe(true);
   });
 
-  it('UpdateMatchPlayerDataDto accepts partial', async () => {
-    const errors = await validateDto(UpdateMatchPlayerDataDto, {
-      position: 2,
+  it('SavePlayerMatchDataDto accepts settle payload with renamed fields', async () => {
+    const errors = await validateDto(SavePlayerMatchDataDto, {
+      match_id: MONGO,
+      position: 1,
+      finish_time: 120,
+      peak_drift_speed: 180,
+      drift_score: 100,
+      xp: 10,
+      coins: 5,
     });
     expect(errors).toHaveLength(0);
+  });
+
+  it('SavePlayerMatchDataDto accepts match_id only', async () => {
+    const errors = await validateDto(SavePlayerMatchDataDto, {
+      match_id: MONGO,
+    });
+    expect(errors).toHaveLength(0);
+  });
+
+  it('SavePlayerMatchDataDto accepts merged settle + lobby players payload', async () => {
+    const errors = await validateDto(SavePlayerMatchDataDto, {
+      match_id: MONGO,
+      position: 1,
+      finish_time: 120,
+      peak_drift_speed: 180,
+      drift_score: 100,
+      xp: 10,
+      coins: 5,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 120,
+          longest_drift_time: 9.5,
+        },
+      ],
+    });
+    expect(errors).toHaveLength(0);
+  });
+
+  it('SavePlayerMatchDataDto accepts empty players array (ignored at settle)', async () => {
+    const errors = await validateDto(SavePlayerMatchDataDto, {
+      match_id: MONGO,
+      players: [],
+    });
+    expect(errors).toHaveLength(0);
+  });
+
+  it('ValidatePlayersBoardDataDto accepts valid wrapper payload', async () => {
+    const errors = await validateDto(ValidatePlayersBoardDataDto, {
+      match_id: MONGO,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 120,
+          longest_drift_time: 9.5,
+        },
+      ],
+    });
+    expect(errors).toHaveLength(0);
+  });
+
+  it('ValidatePlayersBoardDataDto rejects empty players array', async () => {
+    const errors = await validateDto(ValidatePlayersBoardDataDto, {
+      match_id: MONGO,
+      players: [],
+    });
+    expect(hasErrorOn(errors, 'players')).toBe(true);
+  });
+
+  it('ValidatePlayersBoardDataDto rejects invalid match_id', async () => {
+    const errors = await validateDto(ValidatePlayersBoardDataDto, {
+      match_id: 'bad',
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 120,
+          longest_drift_time: 9.5,
+        },
+      ],
+    });
+    expect(hasErrorOn(errors, 'match_id')).toBe(true);
+  });
+
+  it('PlayerBoardDataDto rejects negative drift_score', async () => {
+    const errors = await validateDto(PlayerBoardDataDto, {
+      player_name: 'You',
+      drift_score: -1,
+      peak_drift_speed: 120,
+      longest_drift_time: 9.5,
+    });
+    expect(hasErrorOn(errors, 'drift_score')).toBe(true);
   });
 });

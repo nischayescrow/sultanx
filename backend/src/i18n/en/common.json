@@ -2,6 +2,9 @@
   "NO_TITLE": "NO TITLE",
   "COIN": "Coin",
   "XP": "XP",
+  "MATCH_WIN": "WIN",
+  "MATCH_LOSS": "LOSS",
+  "MATCH_DRAW": "DRAW",
   "YourFriendReqAccepted": "Your friend request has been accepted by",
   "YourFriendReqRejected": "Your friend request has been rejected by"
 }

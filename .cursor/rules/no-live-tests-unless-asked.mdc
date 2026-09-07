@@ -1,0 +1,11 @@
+---
+description: Never run API/e2e tests against live/prod servers unless the user explicitly asks
+alwaysApply: true
+---
+
+# Live server testing restriction
+
+- **Default target for all API, e2e, smoke, and timing tests is local** (`http://localhost:5000` or the project's local PORT).
+- **Never** hit live/staging/prod hosts (e.g. `http://64.227.171.181:5000` or any remote `API_BASE_URL`) unless the user **explicitly** says to test on live/prod/that server.
+- Do not treat prior live-test conversations as permission to re-test live.
+- When writing or running scripts, default `API_BASE_URL` to localhost; only override when the user requests it.

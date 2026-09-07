@@ -1,0 +1,492 @@
+{
+  "baseUrl": "http://64.227.171.181:5000",
+  "runId": "livefull-1787746949201",
+  "startedAt": "2026-08-26T12:22:29.201Z",
+  "phases": {
+    "level": {
+      "passed": [
+        "playerlevel catalog size=51 (want 51)",
+        "level requiredXp monotonic",
+        "level 1 requiredXp=0",
+        "level 51 requiredXp=6543931",
+        "levelPopUp current_level=2 in 2..51",
+        "levelPopUp shape ok at L2",
+        "levelPopUp current_level=4 in 2..51",
+        "levelPopUp shape ok at L4",
+        "levelPopUp current_level=5 in 2..51",
+        "levelPopUp shape ok at L5",
+        "levelPopUp current_level=6 in 2..51",
+        "levelPopUp shape ok at L6",
+        "levelPopUp current_level=7 in 2..51",
+        "levelPopUp shape ok at L7",
+        "levelPopUp current_level=8 in 2..51",
+        "levelPopUp shape ok at L8",
+        "levelPopUp current_level=9 in 2..51",
+        "levelPopUp shape ok at L9",
+        "levelPopUp current_level=10 in 2..51",
+        "levelPopUp shape ok at L10",
+        "levelPopUp current_level=11 in 2..51",
+        "levelPopUp shape ok at L11",
+        "levelPopUp current_level=12 in 2..51",
+        "levelPopUp shape ok at L12",
+        "levelPopUp current_level=13 in 2..51",
+        "levelPopUp shape ok at L13",
+        "levelPopUp current_level=14 in 2..51",
+        "levelPopUp shape ok at L14",
+        "levelPopUp current_level=15 in 2..51",
+        "levelPopUp shape ok at L15",
+        "levelPopUp current_level=16 in 2..51",
+        "levelPopUp shape ok at L16",
+        "got >=1 levelPopUp (got 14)"
+      ],
+      "failed": [],
+      "warnings": [
+        "Live XP cap: full 1→51 needs ~6543931 XP; verified popups for levels: 2,4,5,6,7,8,9,10,11,12,13,14,15,16; final user level≈16"
+      ],
+      "popups": [
+        {
+          "current_level": 2,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 4,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 5,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 6,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 7,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 8,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 9,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 10,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 11,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 12,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 13,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 14,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 15,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        },
+        {
+          "current_level": 16,
+          "assetType": "currency",
+          "assetId": 0,
+          "amt_text": "+100"
+        }
+      ],
+      "levelsCatalog": 51,
+      "finalUserLevel": 16,
+      "uniquePopups": [
+        2,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        10,
+        11,
+        12,
+        13,
+        14,
+        15,
+        16
+      ]
+    },
+    "rank": {
+      "passed": [
+        "start at SALIK(6) got 6",
+        "rankProgress absent on settle responses",
+        "rank progressed from Salik (cumXp=532 rank=5)",
+        "elimination matches changed cumulativeRankXp 300→748",
+        "inferred promote events=2",
+        "demote/shield/xp-drop observed (events=2)"
+      ],
+      "failed": [],
+      "warnings": [],
+      "snapshots": [
+        {
+          "label": "start",
+          "rank": 6,
+          "subTier": 0,
+          "rankXp": 0,
+          "cumulativeRankXp": 0,
+          "demotionShieldActive": false,
+          "ms": 188
+        },
+        {
+          "label": "after-win-1",
+          "rank": 6,
+          "subTier": 0,
+          "rankXp": 46,
+          "cumulativeRankXp": 46,
+          "demotionShieldActive": false,
+          "ms": 195
+        },
+        {
+          "label": "after-win-2",
+          "rank": 6,
+          "subTier": 0,
+          "rankXp": 97,
+          "cumulativeRankXp": 97,
+          "demotionShieldActive": false,
+          "ms": 189
+        },
+        {
+          "label": "after-win-3",
+          "rank": 6,
+          "subTier": 0,
+          "rankXp": 153,
+          "cumulativeRankXp": 153,
+          "demotionShieldActive": false,
+          "ms": 196
+        },
+        {
+          "label": "after-win-4",
+          "rank": 6,
+          "subTier": 0,
+          "rankXp": 214,
+          "cumulativeRankXp": 214,
+          "demotionShieldActive": false,
+          "ms": 189
+        },
+        {
+          "label": "after-win-5",
+          "rank": 6,
+          "subTier": 0,
+          "rankXp": 280,
+          "cumulativeRankXp": 280,
+          "demotionShieldActive": false,
+          "ms": 196
+        },
+        {
+          "label": "after-win-6",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 46,
+          "cumulativeRankXp": 346,
+          "demotionShieldActive": true,
+          "ms": 190
+        },
+        {
+          "label": "after-win-7",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 108,
+          "cumulativeRankXp": 408,
+          "demotionShieldActive": true,
+          "ms": 188
+        },
+        {
+          "label": "after-win-8",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 170,
+          "cumulativeRankXp": 470,
+          "demotionShieldActive": true,
+          "ms": 192
+        },
+        {
+          "label": "after-win-9",
+          "rank": 5,
+          "subTier": 2,
+          "rankXp": 32,
+          "cumulativeRankXp": 532,
+          "demotionShieldActive": true,
+          "ms": 192
+        },
+        {
+          "label": "after-loss-1",
+          "rank": 5,
+          "subTier": 2,
+          "rankXp": 2,
+          "cumulativeRankXp": 502,
+          "demotionShieldActive": true,
+          "ms": 173
+        },
+        {
+          "label": "after-loss-2",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 172,
+          "cumulativeRankXp": 472,
+          "demotionShieldActive": true,
+          "ms": 194
+        },
+        {
+          "label": "after-loss-3",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 142,
+          "cumulativeRankXp": 442,
+          "demotionShieldActive": true,
+          "ms": 174
+        },
+        {
+          "label": "after-loss-4",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 112,
+          "cumulativeRankXp": 412,
+          "demotionShieldActive": true,
+          "ms": 185
+        },
+        {
+          "label": "after-loss-5",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 82,
+          "cumulativeRankXp": 382,
+          "demotionShieldActive": true,
+          "ms": 184
+        },
+        {
+          "label": "after-loss-6",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 52,
+          "cumulativeRankXp": 352,
+          "demotionShieldActive": true,
+          "ms": 191
+        },
+        {
+          "label": "after-loss-7",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 22,
+          "cumulativeRankXp": 322,
+          "demotionShieldActive": true,
+          "ms": 181
+        },
+        {
+          "label": "after-loss-8",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 0,
+          "cumulativeRankXp": 300,
+          "demotionShieldActive": false,
+          "ms": 179
+        },
+        {
+          "label": "after-elim-1",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 56,
+          "cumulativeRankXp": 356,
+          "demotionShieldActive": false,
+          "ms": 189
+        },
+        {
+          "label": "after-elim-2",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 112,
+          "cumulativeRankXp": 412,
+          "demotionShieldActive": false,
+          "ms": 189
+        },
+        {
+          "label": "after-elim-3",
+          "rank": 5,
+          "subTier": 1,
+          "rankXp": 168,
+          "cumulativeRankXp": 468,
+          "demotionShieldActive": false,
+          "ms": 188
+        },
+        {
+          "label": "after-elim-4",
+          "rank": 5,
+          "subTier": 2,
+          "rankXp": 24,
+          "cumulativeRankXp": 524,
+          "demotionShieldActive": false,
+          "ms": 192
+        },
+        {
+          "label": "after-elim-5",
+          "rank": 5,
+          "subTier": 2,
+          "rankXp": 80,
+          "cumulativeRankXp": 580,
+          "demotionShieldActive": false,
+          "ms": 188
+        },
+        {
+          "label": "after-elim-6",
+          "rank": 5,
+          "subTier": 2,
+          "rankXp": 136,
+          "cumulativeRankXp": 636,
+          "demotionShieldActive": false,
+          "ms": 187
+        },
+        {
+          "label": "after-elim-7",
+          "rank": 5,
+          "subTier": 2,
+          "rankXp": 192,
+          "cumulativeRankXp": 692,
+          "demotionShieldActive": false,
+          "ms": 188
+        },
+        {
+          "label": "after-elim-8",
+          "rank": 5,
+          "subTier": 3,
+          "rankXp": 48,
+          "cumulativeRankXp": 748,
+          "demotionShieldActive": false,
+          "ms": 216
+        }
+      ],
+      "eventsInferred": [
+        {
+          "type": "FULL_RANK_PROMOTE",
+          "from": {
+            "label": "after-win-5",
+            "rank": 6,
+            "subTier": 0,
+            "rankXp": 280,
+            "cumulativeRankXp": 280,
+            "demotionShieldActive": false,
+            "ms": 196
+          },
+          "to": {
+            "label": "after-win-6",
+            "rank": 5,
+            "subTier": 1,
+            "rankXp": 46,
+            "cumulativeRankXp": 346,
+            "demotionShieldActive": true,
+            "ms": 190
+          }
+        },
+        {
+          "type": "SUB_TIER_PROMOTE",
+          "from": {
+            "label": "after-win-8",
+            "rank": 5,
+            "subTier": 1,
+            "rankXp": 170,
+            "cumulativeRankXp": 470,
+            "demotionShieldActive": true,
+            "ms": 192
+          },
+          "to": {
+            "label": "after-win-9",
+            "rank": 5,
+            "subTier": 2,
+            "rankXp": 32,
+            "cumulativeRankXp": 532,
+            "demotionShieldActive": true,
+            "ms": 192
+          }
+        },
+        {
+          "type": "SUB_TIER_DEMOTE",
+          "from": {
+            "label": "after-loss-1",
+            "rank": 5,
+            "subTier": 2,
+            "rankXp": 2,
+            "cumulativeRankXp": 502,
+            "demotionShieldActive": true,
+            "ms": 173
+          },
+          "to": {
+            "label": "after-loss-2",
+            "rank": 5,
+            "subTier": 1,
+            "rankXp": 172,
+            "cumulativeRankXp": 472,
+            "demotionShieldActive": true,
+            "ms": 194
+          }
+        },
+        {
+          "type": "SHIELD_ABSORB",
+          "from": {
+            "label": "after-loss-7",
+            "rank": 5,
+            "subTier": 1,
+            "rankXp": 22,
+            "cumulativeRankXp": 322,
+            "demotionShieldActive": true,
+            "ms": 181
+          },
+          "to": {
+            "label": "after-loss-8",
+            "rank": 5,
+            "subTier": 1,
+            "rankXp": 0,
+            "cumulativeRankXp": 300,
+            "demotionShieldActive": false,
+            "ms": 179
+          }
+        }
+      ]
+    }
+  },
+  "summary": {
+    "pass": 39,
+    "fail": 0,
+    "warn": 1
+  },
+  "finishedAt": "2026-08-26T12:23:20.757Z"
+}

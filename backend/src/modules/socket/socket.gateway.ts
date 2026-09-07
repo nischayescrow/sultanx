@@ -51,8 +51,11 @@ function buildSocketCors() {
 }
 
 @WebSocketGateway({
-  pingInterval: 8000,
-  pingTimeout: 5000,
+  // Unity mobile clients often stall briefly in background / poor networks.
+  // 5s pingTimeout was disconnecting live sockets and causing empty-room
+  // friend:request:received misses while the sender still got HTTP-style 200.
+  pingInterval: 10000,
+  pingTimeout: 20000,
   cors: buildSocketCors(),
   namespace: '/socket',
 })
@@ -156,10 +159,16 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     );
     if (!allowed) return { ok: false };
 
-    if (this.server) {
-      await this.friendService.sentFriendReq(client, this.server, validated);
+    if (!this.server) {
+      throw new InternalServerErrorException('Socket server do not found!');
     }
-    return { ok: true };
+
+    const result = await this.friendService.sentFriendReq(
+      client,
+      this.server,
+      validated,
+    );
+    return { ok: result.ok, status: result.status };
   }
 
   @SubscribeMessage('friend:request:accept')

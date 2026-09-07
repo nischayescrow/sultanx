@@ -32,11 +32,7 @@ export class TokenService {
 
       return access_token_decoded;
     } catch (error) {
-      console.log(error);
-      if (
-        error instanceof TokenExpiredError ||
-        error instanceof JsonWebTokenError
-      ) {
+      if (this.isExpectedJwtError(error)) {
         return null;
       }
       throw error;
@@ -51,13 +47,30 @@ export class TokenService {
 
       return refresh_token_decoded;
     } catch (error) {
-      if (
-        error instanceof TokenExpiredError ||
-        error instanceof JsonWebTokenError
-      ) {
+      if (this.isExpectedJwtError(error)) {
         return null;
       }
       throw error;
     }
+  }
+
+  private isExpectedJwtError(error: unknown): boolean {
+    if (
+      error instanceof TokenExpiredError ||
+      error instanceof JsonWebTokenError
+    ) {
+      return true;
+    }
+
+    const name =
+      typeof error === 'object' && error !== null && 'name' in error
+        ? String((error as { name: unknown }).name)
+        : '';
+
+    return (
+      name === 'TokenExpiredError' ||
+      name === 'JsonWebTokenError' ||
+      name === 'NotBeforeError'
+    );
   }
 }

@@ -27,6 +27,7 @@ import {
 } from '../user/types/user.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { User } from '../user/schemas/user.schema';
+import { FriendReqSocketResult } from './types/friend-req.type';
 
 @Injectable()
 export class FriendReqService {
@@ -48,10 +49,16 @@ export class FriendReqService {
 
   async create(createFriendReqDto: CreateFriendReqDto) {
     try {
-      await this.friendReqRepo.create({
+      const created = await this.friendReqRepo.create({
         senderId: createFriendReqDto.senderId,
         receiverId: createFriendReqDto.receiverId,
       });
+
+      await this.invalidateFriendReqCaches(
+        String(createFriendReqDto.senderId),
+        String(createFriendReqDto.receiverId),
+        String(created.id ?? (created as any)._id),
+      );
 
       return {
         message: 'Friend request created successfully',
@@ -60,6 +67,26 @@ export class FriendReqService {
       console.log(error);
       throw error;
     }
+  }
+
+  /** Clears cached friend-req lists so search ignoreUsers stays in sync. */
+  private async invalidateFriendReqCaches(
+    senderId: string,
+    receiverId: string,
+    requestId?: string,
+  ): Promise<void> {
+    const dels: Promise<unknown>[] = [
+      this.redisService.del(`friendReqData:user:${receiverId}`),
+      this.redisService.del(`friendReqData:user:${senderId}`),
+      this.redisService.del(`friendReqData:user:friends:${receiverId}`),
+      this.redisService.del(`friendReqData:user:friends:${senderId}`),
+    ];
+
+    if (requestId) {
+      dels.push(this.redisService.del(`friendReqData:${requestId}`));
+    }
+
+    await Promise.all(dels);
   }
 
   async findById(
@@ -475,7 +502,7 @@ export class FriendReqService {
     client: Socket,
     server: Server,
     payload: { receiver_id: string },
-  ) {
+  ): Promise<FriendReqSocketResult> {
     try {
       if (!client.data.user) {
         throw new UnauthorizedException('User not found!');
@@ -496,7 +523,7 @@ export class FriendReqService {
             status: 400,
             message: 'Invalid Receiver id!',
           });
-          return;
+          return { ok: false, status: 400 };
         }
       }
 
@@ -505,7 +532,7 @@ export class FriendReqService {
           status: 400,
           message: 'Receiver do not found!',
         });
-        return;
+        return { ok: false, status: 400 };
       }
 
       if (String(receiver._id) === String(client.data.user)) {
@@ -513,7 +540,7 @@ export class FriendReqService {
           status: 400,
           message: 'User can not send request himself!',
         });
-        return;
+        return { ok: false, status: 400 };
       }
 
       //get receiver language
@@ -521,7 +548,7 @@ export class FriendReqService {
         String(receiver._id),
       );
 
-      let sender: FindByIdFullUserType = {} as FindByIdFullUserType;
+      let sender: FindByIdFullUserType | null = null;
 
       try {
         sender = await this.userService.findByIdFullDoc(
@@ -535,8 +562,17 @@ export class FriendReqService {
             status: 400,
             message: 'Invalid Sender id!',
           });
-          return;
+          return { ok: false, status: 400 };
         }
+        throw error;
+      }
+
+      if (!sender?._id) {
+        client.emit('message', {
+          status: 400,
+          message: 'Invalid Sender id!',
+        });
+        return { ok: false, status: 400 };
       }
 
       //check thier relation friend/pending request/no relation
@@ -553,7 +589,7 @@ export class FriendReqService {
           status: 400,
           message: `User is friend already!`,
         });
-        return;
+        return { ok: false, status: 400 };
       } else if (
         usersRelationDoc &&
         usersRelationDoc.status === FriendReqStatus.PENDING
@@ -563,57 +599,142 @@ export class FriendReqService {
             status: 400,
             message: `Friend request still pending from user`,
           });
-          return;
+          return { ok: false, status: 400 };
         } else {
           client.emit('message', {
             status: 400,
             message: `User alreay sent you request, check pending requests!`,
           });
-          return;
+          return { ok: false, status: 400 };
         }
       }
 
-      const [senderInventory, connectedReceivers, friendRequest] =
-        await Promise.all([
-          this.playerInvService.findByUserIdMongoDoc(String(sender._id)),
-          this.redisService.getConnectedUserIds([String(receiver._id)]),
-          this.friendReqRepo.create({
-            senderId: String(client.data.user),
-            receiverId: String(receiver._id),
-          }),
-        ]);
+      const receiverId = String(receiver._id);
+      const senderId = String(sender._id);
 
-      if (connectedReceivers.includes(String(receiver._id))) {
-        server
-          .to(this.socketService.getUserRoom(String(receiver._id)))
-          .emit('friend:request:received', {
-            request: {
-              id: friendRequest.id,
-              sender: {
-                id: String(sender.playerId),
-                first_name: sender.firstName,
-                last_name: sender.lastName,
-                equipped_avatarFrame: senderInventory.eqpAvatarFrame ?? 0,
-                equipped_nameFrame: senderInventory.eqpNameFrame ?? 0,
-                rank_text: sender.rankText,
-                rank_id: sender.rank,
-                level: sender.level,
-                avatar_id: senderInventory.eqpAvatar ?? 0,
-                picture: sender.picture,
-              },
-            },
-            message: `You have received a friend request from ${sender.firstName + (sender.lastName ? ' ' + sender.lastName : '')}.`,
-          });
+      const receiverDelivery =
+        await this.socketService.inspectReceiverDeliveryState(server, receiverId);
+      console.log(
+        '[friend-req:send] receiver delivery snapshot',
+        JSON.stringify({
+          senderId,
+          senderPlayerId: sender.playerId,
+          receiverId,
+          receiverPlayerId: received_playerId,
+          receiverSocketStatus: receiverDelivery.deliveryStatus,
+          room: receiverDelivery.room,
+          socketsInRoom: receiverDelivery.socketsInRoom,
+          socketIdsInRoom: receiverDelivery.socketIdsInRoom,
+          redisPresence: receiverDelivery.redisPresence,
+          presenceSocketConnected: receiverDelivery.presenceSocketConnected,
+        }),
+      );
 
-        await this.update(String(friendRequest.id), {
-          status: FriendReqStatus.PENDING,
+      let friendRequest: Awaited<ReturnType<FriendReqRepository['create']>>;
+      try {
+        friendRequest = await this.friendReqRepo.create({
+          senderId: String(client.data.user),
+          receiverId,
         });
+      } catch (error) {
+        if (this.isMongoDuplicateKeyError(error)) {
+          client.emit('message', {
+            status: 400,
+            message: 'Friend request still pending from user',
+          });
+          return { ok: false, status: 400 };
+        }
+        throw error;
+      }
+
+      const requestId = String(friendRequest.id ?? (friendRequest as any)._id);
+      console.log(
+        '[friend-req:send] friend request created',
+        JSON.stringify({
+          requestId,
+          senderId,
+          senderPlayerId: sender.playerId,
+          receiverId,
+          receiverPlayerId: received_playerId,
+          status: FriendReqStatus.PENDING,
+        }),
+      );
+
+      const senderInventory = await this.findSenderInventoryEqp(senderId);
+
+      await this.invalidateFriendReqCachesSafe(senderId, receiverId, requestId);
+
+      // Deliver via the Socket.IO user room, not Redis presence.
+      // Empty rooms are a no-op — request stays PENDING in Mongo and is
+      // replayed on the receiver's next socket connect.
+      const receiverRoom = this.socketService.getUserRoom(receiverId);
+      const receivedEvent = this.buildFriendRequestReceivedPayload({
+        requestId,
+        senderPlayerId: String(sender.playerId),
+        firstName: sender.firstName,
+        lastName: sender.lastName,
+        rankText: sender.rankText,
+        rankId: sender.rank,
+        level: sender.level,
+        picture: sender.picture,
+        eqpAvatarFrame: senderInventory.eqpAvatarFrame,
+        eqpNameFrame: senderInventory.eqpNameFrame,
+        eqpAvatar: senderInventory.eqpAvatar,
+      });
+
+      console.log(
+        '[friend-req:send] emitting friend:request:received to receiver room',
+        JSON.stringify({
+          requestId,
+          receiverId,
+          receiverPlayerId: received_playerId,
+          receiverSocketStatus: receiverDelivery.deliveryStatus,
+          room: receiverRoom,
+          socketsInRoom: receiverDelivery.socketsInRoom,
+          event: 'friend:request:received',
+        }),
+      );
+
+      server.to(receiverRoom).emit('friend:request:received', receivedEvent);
+
+      if (receiverDelivery.socketsInRoom > 0) {
+        console.log(
+          '[friend-req:send] live delivery expected (receiver in room)',
+          JSON.stringify({
+            requestId,
+            receiverId,
+            receiverSocketStatus: receiverDelivery.deliveryStatus,
+            socketIdsInRoom: receiverDelivery.socketIdsInRoom,
+          }),
+        );
+      } else {
+        console.log(
+          '[friend-req:send] live delivery skipped (receiver not in room) — will replay on reconnect',
+          JSON.stringify({
+            requestId,
+            receiverId,
+            receiverSocketStatus: receiverDelivery.deliveryStatus,
+            redisPresence: receiverDelivery.redisPresence,
+            presenceSocketConnected: receiverDelivery.presenceSocketConnected,
+          }),
+        );
       }
 
       client.emit('message', {
         status: 200,
         message: `Friend request sent successfully`,
       });
+      console.log(
+        '[friend-req:send] sender notified success',
+        JSON.stringify({
+          requestId,
+          senderId,
+          senderPlayerId: sender.playerId,
+          receiverId,
+          receiverPlayerId: received_playerId,
+        }),
+      );
+      return { ok: true, status: 200 };
     } catch (error: any) {
       console.log(error);
 
@@ -621,7 +742,175 @@ export class FriendReqService {
         status: 500,
         message: error.message,
       });
+      return { ok: false, status: 500 };
     }
+  }
+
+  /**
+   * Replays PENDING received requests to a freshly connected socket.
+   * Covers the intermittent miss where emit hit an empty room while Unity
+   * was briefly disconnected (ping timeout / reconnect / background).
+   */
+  async emitPendingReceivedRequests(client: Socket): Promise<void> {
+    const userId = client.data?.user;
+    if (!userId) return;
+
+    try {
+      const [pending, userLang] = await Promise.all([
+        this.friendReqRepo.getUserReceivedReqs(String(userId)),
+        this.gameSettingService.getUserLang(String(userId)),
+      ]);
+
+      if (!pending.length) return;
+
+      console.log(
+        '[friend-req:replay] replaying pending received requests on connect',
+        JSON.stringify({
+          receiverId: String(userId),
+          receiverSocketId: client.id,
+          pendingCount: pending.length,
+          requestIds: pending.map((rq) => String(rq._id)),
+        }),
+      );
+
+      await Promise.allSettled(
+        pending.map(async (rq) => {
+          try {
+            const sender = await this.userService.getUserWithEqpInventory(
+              String(rq.senderId),
+              userLang,
+            );
+            if (!sender) {
+              console.log(
+                '[friend-req:replay] skipped request (sender profile missing)',
+                JSON.stringify({
+                  receiverId: String(userId),
+                  requestId: String(rq._id),
+                  senderId: String(rq.senderId),
+                }),
+              );
+              return;
+            }
+
+            const payload = this.buildFriendRequestReceivedPayload({
+              requestId: String(rq._id),
+              senderPlayerId: String(sender.id),
+              firstName: sender.first_name,
+              lastName: sender.last_name,
+              rankText: sender.rank_text,
+              rankId: sender.rank_id,
+              level: sender.level,
+              picture: sender.picture,
+              eqpAvatarFrame: sender.equipped_avatarFrame,
+              eqpNameFrame: sender.equipped_nameFrame,
+              eqpAvatar: sender.avatar_id,
+            });
+
+            client.emit('friend:request:received', payload);
+
+            console.log(
+              '[friend-req:replay] friend:request:received replayed to receiver socket',
+              JSON.stringify({
+                receiverId: String(userId),
+                receiverSocketId: client.id,
+                requestId: String(rq._id),
+                senderId: String(rq.senderId),
+                senderPlayerId: String(sender.id),
+                event: 'friend:request:received',
+              }),
+            );
+          } catch (error) {
+            console.log(
+              '[friend-req:replay] failed to replay single pending request',
+              JSON.stringify({
+                receiverId: String(userId),
+                requestId: String(rq._id),
+              }),
+              error,
+            );
+          }
+        }),
+      );
+    } catch (error) {
+      console.log('Failed to replay pending friend requests', error);
+    }
+  }
+
+  private async findSenderInventoryEqp(senderId: string): Promise<{
+    eqpAvatarFrame: number;
+    eqpNameFrame: number;
+    eqpAvatar: number;
+  }> {
+    try {
+      const inv = await this.playerInvService.findByUserIdMongoDoc(senderId);
+      return {
+        eqpAvatarFrame: inv?.eqpAvatarFrame ?? 0,
+        eqpNameFrame: inv?.eqpNameFrame ?? 0,
+        eqpAvatar: inv?.eqpAvatar ?? 0,
+      };
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return { eqpAvatarFrame: 0, eqpNameFrame: 0, eqpAvatar: 0 };
+      }
+      throw error;
+    }
+  }
+
+  private async invalidateFriendReqCachesSafe(
+    senderId: string,
+    receiverId: string,
+    requestId?: string,
+  ): Promise<void> {
+    try {
+      await this.invalidateFriendReqCaches(senderId, receiverId, requestId);
+    } catch (error) {
+      console.log('Failed to invalidate friend-req caches', error);
+    }
+  }
+
+  private isMongoDuplicateKeyError(error: unknown): boolean {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: number }).code === 11000
+    );
+  }
+
+  private buildFriendRequestReceivedPayload(args: {
+    requestId: string;
+    senderPlayerId: string;
+    firstName?: string | null;
+    lastName?: string | null;
+    rankText?: string | null;
+    rankId?: number | null;
+    level?: number | null;
+    picture?: string | null;
+    eqpAvatarFrame?: number;
+    eqpNameFrame?: number;
+    eqpAvatar?: number;
+  }) {
+    const displayName =
+      (args.firstName ?? '') + (args.lastName ? ` ${args.lastName}` : '');
+
+    return {
+      request: {
+        id: args.requestId,
+        sender: {
+          id: args.senderPlayerId,
+          first_name: args.firstName ?? null,
+          last_name: args.lastName ?? null,
+          equipped_avatarFrame: args.eqpAvatarFrame ?? 0,
+          equipped_nameFrame: args.eqpNameFrame ?? 0,
+          rank_text: args.rankText ?? null,
+          rank_id: args.rankId ?? null,
+          level: args.level ?? null,
+          avatar_id: args.eqpAvatar ?? 0,
+          picture: args.picture ?? null,
+        },
+      },
+      message: `You have received a friend request from ${displayName || 'a player'}.`,
+    };
   }
 
   async friendReqAccepted(
@@ -718,18 +1007,12 @@ export class FriendReqService {
         ),
       ]);
 
-      const connectedSenders = await this.redisService.getConnectedUserIds([
-        String(sender._id),
-      ]);
-
-      if (connectedSenders.includes(String(sender._id))) {
-        server
-          .to(this.socketService.getUserRoom(String(sender._id)))
-          .emit('message', {
-            status: 200,
-            message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
-          });
-      }
+      server
+        .to(this.socketService.getUserRoom(String(sender._id)))
+        .emit('message', {
+          status: 200,
+          message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
+        });
 
       // if friend is in recent player then remove him
       const [_, fetchRecentPlayer] = await Promise.all([
@@ -823,18 +1106,12 @@ export class FriendReqService {
 
       await this.deleteById(String(payload.requestId));
 
-      const connectedSenders = await this.redisService.getConnectedUserIds([
-        String(sender._id),
-      ]);
-
-      if (connectedSenders.includes(String(sender._id))) {
-        server
-          .to(this.socketService.getUserRoom(String(sender._id)))
-          .emit('message', {
-            status: 201,
-            message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
-          });
-      }
+      server
+        .to(this.socketService.getUserRoom(String(sender._id)))
+        .emit('message', {
+          status: 201,
+          message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
+        });
     } catch (error: any) {
       console.log(error);
 

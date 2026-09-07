@@ -1215,5 +1215,158 @@ also change the location type number to enum as given below values:
 
 do not remove the decalAssetId from car-config!!
 
+<<<<<<< HEAD
 keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
+>>>>>>> main
+=======
+## keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
+
+Basic scoreboard calculation(all this we still get from client)
+match_id
+position
+finish_time_ms => we will rename into finish_time
+drift_score
+top_speed => we will rename into peak_drift_speed
+longest_drift_time
+
+Basic rank progression Ranked settle currently uses:
+position
+finished =>we will remove it because, we do not need it, we derive it from dnf_reason, if dnf_reason==0 then we consider as finished match other then 0 we consider quit/disconnected
+
+dnf_reason
+drift_score
+highest_single_drift_score
+top_speed
+room_type => in match update api we do not need it because at match history creation time we already create player default player data doc with room_type and isPrivateRoom flag so we already have it.
+
+Level-up trigger Level-up itself is driven by wallet increment via:
+xp => this is temporty field right no we do accept it but in future we will remove it because we already doing the score board calculation so xp and coins we will calculate it and send it back to client.
+coins => same as xp
+drift_score
+
+this final input update dot:
+{
+"match_id": "string",
+"position": "number | optional",
+"stayTop2": "boolean | optional",
+"photoSnaps": "boolean | optional",
+"microChlWon": "[
+{
+"challenge_code":"string",
+"challenge_position":number,
+}
+] | optional",
+"finish_time": "number | optional",
+"dnf_reason": "number | optional", // NONE = 0,DISCONNECTED = 1,QUIT = 2,
+"xp": "number (>= 0) | optional", // temporary
+"coins": "number (>= 0) | optional", // temporary
+"drift_score": "number (>= 0) | optional",
+"peak_drift_speed": "number | optional",
+"longest_drift_time": "number (>= 0) | optional",
+"highest_single_drift_score": "number (>= 0) | optional",
+}
+
+check again can we do this change in current match player data update api dto
+
+---
+
+let make change in match player update api savePlayerData: as given below structure
+{
+"match_id": "string",
+"position": "number | optional",
+"stayTop2": "boolean | optional",
+"photoSnaps": "boolean | optional",
+"microChlWon": "[
+{
+"challenge_code":"string",
+"challenge_position":number,
+}
+] | optional",
+"finish_time": "number | optional",
+"dnf_reason": "number | optional", // NONE = 0,DISCONNECTED = 1,QUIT = 2,
+"xp": "number (>= 0) | optional", // temporary
+"coins": "number (>= 0) | optional", // temporary
+"drift_score": "number (>= 0) | optional",
+"peak_drift_speed": "number | optional",
+"longest_drift_time": "number (>= 0) | optional",
+"highest_single_drift_score": "number (>= 0) | optional",
+}
+
+for this savePlayerData api make seperate dto so only field given in above dto is acceptable other will be ignored, so created seperate dto file in dto folder
+
+in MatchPlayerData schema changes need:
+remove belowe fields from schema:
+isMaster
+carId
+finished
+nitroUsage
+crashes
+
+build plan to modify this changes in match-player-data modules and its all dependencies??
+
+## as per out previous discussion above dto is enough for all after match calculation some field we have renamed and some we will derive from existing fields.
+
+i have shared the score board screen here in image and as per current match-player-data update api response, in scoreBoard field
+i want to add all text fields given in image i also want to send to client with localization to as per user lang.
+
+all text i want to add i have marked by red square in image only, no other text needed.
+
+## suggest best way to add it in match-player-data update api response.
+
+i want to store the lables as given below structure:
+labels: {
+drift_score: "Drift Point",
+longest_drift_sec: "Longest Drift",
+peak_speed: "Peak Drift Speed",
+play_time_sec: "Play Time",
+match_result: "Match Result",
+win_streak: "Win Streak",
+first_match_of_day: "First Match Of The Day",
+challenge_rewards: "Challenge Rewards",
+total_xp: "TOTAL XP",
+coins: "YOU EARNED", // field name renamed as per existing coin field
+level_progress: "LEVEL PROGRESS",
+level: "Level 01"
+}
+
+add above lable field in score config schema and each field must be localizationText type and make appropriate change in match-player-dta update savePlayerData api and scoreConfig module and other all dependencies.
+
+---
+
+i want to make the api for score-baord screen i have attached, this screen apperare when player finished/eliminated the match(in driftDual or Elimination only) the we will show all player of match score at current moment so unity will send the array of PlayerBoardDataDto => PlayerBoardDataDto[]
+each player first name and their scores => lognest drift, peak speed and driftPoint
+
+here in this api we will validate theses 3 parameter as per score-config for we have to validate the 3 parameteres as per same validation we have done in scoreBoard calculation in match-player-data update api.
+
+we also get the match id from client from that we have to find the match and gameMode then we can validate the board data the send the array of all players to client after validation.
+
+## so make plan to build this api as already i made: match-player-data/score-board for this screen as per above description
+
+Daily reward modifications questions:
+
+Edge cases & risks
+
+1. UTC vs Riyadh for TODAY (important)
+   can we use CurrentTime instead of TODAY???
+
+2. currentDay === 0:
+   this will never happens becuase if current reward cycle expires then we are update current cycle dates to next 7 days so currentDay never 0???
+
+3. Cycle auto-extend drops reward data
+   nothing will lose here becuase i just change the date and other data remains the same as prevous cycle, it is coded in this.dailyRewardService.updateById??
+
+4. Missed cron = stuck currentDay
+5. Stale claimStateMask if day 1 reset is missed
+   => above both case are related to failed reset of progress in cron job, so far for month i am using old reward logic but rarily it fails but in case if it fails how we can handle that?? do we wrote retry mechanism??
+
+6. Mid-week join
+   this fine if user start from mid he start progress from that days??
+
+7. Day 7 bumper
+   bumper rewards are only for that week only, so week completed then next bumper for next week come so we reset bumper flag at week start??
+
+8. currentDay === 1 block is redundant but fine
+   i fixed it??
+
+---
 >>>>>>> main

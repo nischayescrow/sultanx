@@ -8,6 +8,7 @@ export enum PlayerRankStatus {
   DELETED = 2,
 }
 
+/** Per-rank catalog: display name + rank-up reward. */
 @Schema({
   collection: 'player-rank',
   timestamps: true,
@@ -15,9 +16,6 @@ export enum PlayerRankStatus {
 export class PlayerRank {
   @Prop({ type: Number, required: true, unique: true })
   rank: number;
-
-  @Prop({ type: Number, required: true })
-  xpToRank: number;
 
   @Prop({ type: LocalizedText, required: true, trim: true })
   displayName: LocalizedText;

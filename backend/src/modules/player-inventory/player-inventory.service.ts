@@ -39,6 +39,9 @@ import {
   FIELD_BY_TYPE,
   INVENTORY_FIELDS,
   InventoryField,
+  parseGarageFieldQuery,
+  pickGarageFields,
+  UnknownGarageFieldError,
 } from './inventory.fields';
 import {
   UpdateCarConfigByUserItemDto,
@@ -517,42 +520,48 @@ export class PlayerInventoryService implements OnModuleInit {
   async findByUserId(
     id: string,
     lang?: Language,
-  ): Promise<{ data: PlayerInvetoryByUser }> {
+    fields?: string,
+  ): Promise<{ data: PlayerInvetoryByUser | Partial<PlayerInvetoryByUser> }> {
     try {
+      let requested: Set<string> | null;
+      try {
+        requested = parseGarageFieldQuery(fields);
+      } catch (error) {
+        if (error instanceof UnknownGarageFieldError) {
+          throw new BadRequestException(error.message);
+        }
+        throw error;
+      }
+
       const userLang =
         lang !== undefined
           ? lang
           : await this.gameSettingService.getUserLang(id);
 
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `playerInventoryData:user:${id}:lang:${userLang}`,
-      );
+      const cacheKey = `playerInventoryData:user:${id}:lang:${userLang}`;
+      const getDataFromRedis = await this.redisService.get(cacheKey);
 
+      let full: PlayerInvetoryByUser;
       if (getDataFromRedis) {
-        const data: PlayerInvetoryByUser = JSON.parse(getDataFromRedis);
+        full = JSON.parse(getDataFromRedis) as PlayerInvetoryByUser;
+      } else {
+        const [findInvetory, carConfigs] = await Promise.all([
+          this.findByUserIdMongoDoc(id),
+          this.carConfigService.findByUserId(id),
+        ]);
 
-        return { data };
+        full = await this.toGaragePayload(
+          findInvetory,
+          carConfigs.data,
+          userLang,
+        );
+
+        await this.redisService.set(cacheKey, full);
       }
 
-      const [findInvetory, carConfigs] = await Promise.all([
-        this.findByUserIdMongoDoc(id),
-        this.carConfigService.findByUserId(id),
-      ]);
-
-      const data = await this.toGaragePayload(
-        findInvetory,
-        carConfigs.data,
-        userLang,
-      );
-
-      //Store data in redis for 4 hr
-      await this.redisService.set(
-        `playerInventoryData:user:${id}:lang:${userLang}`,
-        data,
-      );
-
-      return { data };
+      return {
+        data: requested ? pickGarageFields(full, requested) : full,
+      };
     } catch (error) {
       console.log(error);
       throw error;

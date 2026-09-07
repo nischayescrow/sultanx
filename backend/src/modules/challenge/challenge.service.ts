@@ -1,16 +1,24 @@
-import { Injectable } from '@nestjs/common';
+import {
+  forwardRef,
+  Inject,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
+import { ScoreConfigService } from '../score-config/score-config.service';
 import { ChallengeRepository } from './repositories/challenge.repository';
 import { Challenge, ChallengeStatus } from './schemas/challenge.schema';
 import {
-  ChallengeFindAllResType,
-  ChallengeResDoc,
+  ChallengeClientItem,
+  ChallengeFindAllClientRes,
 } from './types/challenge.type';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+
+const FREE_TO_PLAY_IDENTITY = 'FreeToPlay';
 
 @Injectable()
 export class ChallengeService {
@@ -20,66 +28,44 @@ export class ChallengeService {
     private readonly gamesettService: GameSettingService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => ScoreConfigService))
+    private readonly scoreConfigService: ScoreConfigService,
   ) {}
 
-  private async resolveLang(userId?: string): Promise<Language> {
-    if (!userId) return Language.ENGLISH;
-    return this.gamesettService.getUserLang(userId);
-  }
-
-  private async toResDoc(
+  private toClientItem(
     doc: MongoEntity<Challenge>,
-    lang: Language,
-  ): Promise<ChallengeResDoc> {
-    let gameModeName: string | undefined;
-    try {
-      const gameMode = await this.gameModeService.findById(
-        String(doc.gameMode),
-      );
-      gameModeName = this.localService.translate(gameMode.data.name, lang);
-    } catch {
-      gameModeName = undefined;
-    }
-
+    language: Language = Language.ENGLISH,
+  ): ChallengeClientItem {
     return {
-      id: String(doc._id),
       code: doc.code,
-      name: this.localService.translate(doc.name, lang),
-      description: doc.description
-        ? this.localService.translate(doc.description, lang)
-        : null,
-      gameMode: String(doc.gameMode),
-      gameModeName,
+      name: this.localService.translate(doc.name, language),
+      xpByRank: [doc.firstXp, doc.secondXp, doc.thirdXp],
     };
   }
 
-  /**
-   * Raw Mongo entity: shared Redis key with admin (`challenge:{id}`).
-   * Only caches active docs returned by the repo.
-   */
-  private async getEntityById(
+  async findActiveByIdOrNull(
     id: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<Challenge>> {
+  ): Promise<MongoEntity<Challenge> | null> {
     const challengeId = id.trim();
 
     if (!projection) {
       const cached = await this.redisService.get(`challenge:${challengeId}`);
       if (cached) {
         const parsed = JSON.parse(cached) as MongoEntity<Challenge>;
-        // Admin may cache inactive docs; client only serves active.
         if (parsed?.status === ChallengeStatus.ACTIVE) {
           return parsed;
         }
+        return null;
       }
     }
 
-    const challenge = await this.challengeRepo.findById(
+    const challenge = await this.challengeRepo.findActiveByIdOrNull(
       challengeId,
       projection,
     );
 
-    if (!projection) {
+    if (challenge && !projection) {
       await this.redisService.set(`challenge:${challengeId}`, challenge);
     }
 
@@ -90,97 +76,60 @@ export class ChallengeService {
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<Challenge>> {
-    return await this.getEntityById(id, projection);
-  }
-
-  async findByCode(
-    code: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<Challenge>> {
-    const normalized = code.trim().toUpperCase();
-    const cacheKey = `challenge:code:${normalized}`;
-
-    let challenge: MongoEntity<Challenge> | null = null;
-    const cached = await this.redisService.get(cacheKey);
-    if (cached) {
-      challenge = JSON.parse(cached) as MongoEntity<Challenge>;
-    }
-
+    const challenge = await this.findActiveByIdOrNull(id, projection);
     if (!challenge) {
-      challenge = await this.challengeRepo.findByCode(normalized, projection);
-      if (!projection) {
-        await this.redisService.set(cacheKey, challenge);
-        await this.redisService.set(
-          `challenge:${String(challenge._id)}`,
-          challenge,
-        );
-      }
+      throw new NotFoundException('Challenge not found!');
     }
-
     return challenge;
   }
 
-  async findAll(
-    limit = 10,
-    page = 0,
-    userId?: string,
-  ): Promise<ChallengeFindAllResType> {
-    const lang = await this.resolveLang(userId);
-    const cacheKey = `challenge:list:active:lang:${lang}:${limit}:${page}`;
+  private async getFreeToPlayTimings(): Promise<{
+    duration: number;
+    intervalTime: number;
+    popUpCountDown: number;
+  }> {
+    try {
+      const ids = await this.gameModeService.getIdsByIdentities([
+        FREE_TO_PLAY_IDENTITY,
+      ]);
+      const freeToPlayId = ids.get(FREE_TO_PLAY_IDENTITY);
+      if (!freeToPlayId) {
+        return { duration: 0, intervalTime: 0, popUpCountDown: 0 };
+      }
 
-    const cached = await this.redisService.get(cacheKey);
-    if (cached) {
-      return JSON.parse(cached) as ChallengeFindAllResType;
+      const config = await this.scoreConfigService.getActive(freeToPlayId);
+      return {
+        duration: config.duration ?? 0,
+        intervalTime: config.intervalTime ?? 0,
+        popUpCountDown: config.popUpCountDown ?? 0,
+      };
+    } catch (error) {
+      console.log(error);
+      return { duration: 0, intervalTime: 0, popUpCountDown: 0 };
     }
-
-    const result = await this.challengeRepo.findAllActive(limit, page);
-    const data = await Promise.all(
-      result.data.map((doc) => this.toResDoc(doc, lang)),
-    );
-
-    // Warm per-id keys (same prefix admin invalidates).
-    await Promise.all(
-      result.data.map((doc) =>
-        this.redisService.set(`challenge:${String(doc._id)}`, doc),
-      ),
-    );
-
-    const response: ChallengeFindAllResType = {
-      data,
-      total: result.total,
-      page,
-      limit,
-    };
-    await this.redisService.set(cacheKey, response);
-    return response;
   }
 
-  async findAllByMode(
-    gameModeId: string,
-    userId?: string,
-  ): Promise<{ data: ChallengeResDoc[] }> {
-    const lang = await this.resolveLang(userId);
-    const modeId = gameModeId.trim();
-    const cacheKey = `challenge:list:mode:${modeId}:lang:${lang}`;
+  async findAll(userId: string): Promise<ChallengeFindAllClientRes> {
+    const userLang = await this.gamesettService.getUserLang(userId);
+    const cacheKey = `challenge:list:active:v2:lang:${userLang}`;
 
+    let challenges: ChallengeClientItem[];
     const cached = await this.redisService.get(cacheKey);
     if (cached) {
-      return { data: JSON.parse(cached) as ChallengeResDoc[] };
+      challenges = JSON.parse(cached) as ChallengeClientItem[];
+    } else {
+      const result = await this.challengeRepo.findAllActive();
+      challenges = result.data.map((doc) => this.toClientItem(doc, userLang));
+      await this.redisService.set(cacheKey, challenges);
     }
 
-    // Ensure game mode exists (and is active for the client).
-    await this.gameModeService.findById(modeId);
+    const timings = await this.getFreeToPlayTimings();
 
-    const docs = await this.challengeRepo.findAllActiveByMode(modeId);
-    const data = await Promise.all(docs.map((doc) => this.toResDoc(doc, lang)));
-
-    await Promise.all(
-      docs.map((doc) =>
-        this.redisService.set(`challenge:${String(doc._id)}`, doc),
-      ),
-    );
-
-    await this.redisService.set(cacheKey, data);
-    return { data };
+    return {
+      duration: timings.duration,
+      intervalTime: timings.intervalTime,
+      popUpCountDown: timings.popUpCountDown,
+      challenges,
+    };
   }
 }

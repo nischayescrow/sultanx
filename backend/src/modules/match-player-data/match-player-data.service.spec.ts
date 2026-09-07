@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { MatchPlayerDataService } from './match-player-data.service';
 import { MatchPlayerDataRepository } from './repositories/match-player-data.repository';
@@ -17,7 +14,10 @@ import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { ScoreConfigService } from '../score-config/score-config.service';
 import { ScoreCalculatorService } from '../score-config/score-calculator.service';
+import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { MatchOutcome } from '../score-config/types/score-config.types';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const MATCH_ID = '507f1f77bcf86cd799439012';
@@ -30,6 +30,22 @@ const PRE_MATCH_LEVEL = {
   level_target: 600,
   currentBase_XP: 300,
   xpFillImage_Percentage: 0.5,
+};
+
+const EXPECTED_LABELS = {
+  drift_score: 'Drift Point',
+  longest_drift_sec: 'Longest Drift',
+  peak_speed: 'Peak Drift Speed',
+  play_time_sec: 'Play Time',
+  match_result: 'Match Result',
+  win_streak: 'Win Streak',
+  first_match_of_day: 'First Match Of The Day',
+  challenge_rewards: 'Challenge Rewards',
+  total_xp: 'TOTAL XP',
+  coins: 'YOU EARNED',
+  level_progress: 'LEVEL PROGRESS',
+  level: 'Level',
+  reward_title: 'REWARDS',
 };
 
 const SCORED = {
@@ -86,8 +102,54 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     updateUserLeaderBoards: jest.fn().mockResolvedValue(undefined),
   };
 
+  const gameModeService = {
+    getIdentityById: jest.fn().mockResolvedValue('FreeToPlay'),
+    findById: jest.fn().mockImplementation((_id: string) =>
+      Promise.resolve({ data: { identity: 'FreeToPlay' } }),
+    ),
+  };
+
+  const rankMatchSettleService = {
+    applyForSettledMatch: jest.fn().mockResolvedValue(null),
+  };
+
   const scoreConfigService = {
-    getActive: jest.fn().mockResolvedValue({ gameMode: GAME_MODE_ID }),
+    getActive: jest.fn().mockResolvedValue({
+      gameMode: GAME_MODE_ID,
+      labels: { ...DEFAULT_SCOREBOARD_LABELS },
+      challenges: [{ code: 'C1', firstXp: 10, secondXp: 5, thirdXp: 2 }],
+      inputCaps: {
+        maxDriftScore: 100000,
+        maxPeakSpeed: 400,
+        maxLongestDriftSec: 600,
+        maxPlayTimeSec: 300,
+      },
+    }),
+  };
+
+  const gameSettService = {
+    getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+  };
+
+  const localService = {
+    translate: jest.fn(
+      (field: { en?: string; ar?: string }, lang: Language) => {
+        if (!field) return '';
+        return (
+          (lang === Language.ARABIC ? field.ar : field.en) ?? field.en ?? ''
+        );
+      },
+    ),
+    translateByI18: jest.fn((key: string, lang: Language) => {
+      const map: Record<string, { en: string; ar: string }> = {
+        'common.MATCH_WIN': { en: 'WIN', ar: 'فوز' },
+        'common.MATCH_LOSS': { en: 'LOSS', ar: 'خسارة' },
+        'common.MATCH_DRAW': { en: 'DRAW', ar: 'تعادل' },
+      };
+      const entry = map[key];
+      if (!entry) return key;
+      return lang === Language.ARABIC ? entry.ar : entry.en;
+    }),
   };
 
   const scoreCalculatorService = {
@@ -104,6 +166,13 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
 
+    gameModeService.getIdentityById.mockReset();
+    gameModeService.getIdentityById.mockResolvedValue('FreeToPlay');
+    gameModeService.findById.mockReset();
+    gameModeService.findById.mockImplementation((_id: string) =>
+      Promise.resolve({ data: { identity: 'FreeToPlay' } }),
+    );
+
     matchPlayerDataRepo.findLatestUnsettledByUserAndMatch.mockResolvedValue({
       _id: PLAYER_ROW_ID,
       settled: false,
@@ -111,24 +180,26 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     matchPlayerDataRepo.claimSettle.mockResolvedValue({
       _id: PLAYER_ROW_ID,
       settled: true,
+      roomType: 0,
     });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MatchPlayerDataService,
         { provide: MatchPlayerDataRepository, useValue: matchPlayerDataRepo },
-        { provide: GamemodeService, useValue: {} },
+        { provide: GamemodeService, useValue: gameModeService },
         { provide: UserService, useValue: userService },
         { provide: MatchHistoryService, useValue: matchHistoryService },
         { provide: RecentPlayerService, useValue: {} },
         { provide: LeaderboardService, useValue: leaderboardService },
         { provide: AchievementProgressService, useValue: achmProgressService },
         { provide: PlayerRankService, useValue: {} },
-        { provide: GameSettingService, useValue: {} },
-        { provide: LocalizationService, useValue: {} },
+        { provide: GameSettingService, useValue: gameSettService },
+        { provide: LocalizationService, useValue: localService },
         { provide: RedisService, useValue: redisService },
         { provide: ScoreConfigService, useValue: scoreConfigService },
         { provide: ScoreCalculatorService, useValue: scoreCalculatorService },
+        { provide: RankMatchSettleService, useValue: rankMatchSettleService },
       ],
     }).compile();
 
@@ -136,9 +207,9 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   });
 
   it('rejects settle when match_id is missing', async () => {
-    await expect(service.savePlayerMatchData(USER_ID, {})).rejects.toBeInstanceOf(
-      BadRequestException,
-    );
+    await expect(
+      service.savePlayerMatchData(USER_ID, {}),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('rejects settle when join stub is missing', async () => {
@@ -172,22 +243,240 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     expect(scoreCalculatorService.calculateMatchScore).not.toHaveBeenCalled();
   });
 
+  it('echoes clamped players on already settled when lobby rows sent', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'Eliminate' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('Eliminate');
+    matchPlayerDataRepo.findLatestUnsettledByUserAndMatch.mockResolvedValueOnce(
+      null,
+    );
+    matchPlayerDataRepo.findLatestByUserAndMatch.mockResolvedValueOnce({
+      _id: PLAYER_ROW_ID,
+      settled: true,
+    });
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 1856,
+          peak_drift_speed: 84,
+          longest_drift_time: 5.2,
+        },
+      ],
+    });
+
+    expect(res).toEqual({
+      message: 'Match already settled',
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 1856,
+          peak_drift_speed: 84,
+          longest_drift_time: 5.2,
+        },
+      ],
+    });
+  });
+
+  it('returns clamped lobby players with rewards scoreBoard on settle', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'Eliminate' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('Eliminate');
+
+    const lobbyPlayers = [
+      {
+        player_name: 'Dragrty4567vw',
+        drift_score: 4588,
+        peak_drift_speed: 120,
+        longest_drift_time: 9.5,
+      },
+      {
+        player_name: 'You',
+        drift_score: 1856,
+        peak_drift_speed: 84,
+        longest_drift_time: 5.2,
+      },
+    ];
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      players: lobbyPlayers,
+      position: 2,
+      finish_time: 120,
+      drift_score: 1856,
+      peak_drift_speed: 84,
+      longest_drift_time: 5.2,
+      dnf_reason: 0,
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      players: lobbyPlayers,
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    });
+  });
+
+  it('settles DriftDual without players and omits players from response', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    });
+    expect(res).not.toHaveProperty('players');
+  });
+
+  it('settles DriftDual with empty players array and omits players from response', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+      players: [],
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    });
+    expect(res).not.toHaveProperty('players');
+  });
+
+  it('returns clamped single lobby player on DriftDual settle', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+    const lobbyPlayer = {
+      player_name: 'You',
+      drift_score: 1856,
+      peak_drift_speed: 84,
+      longest_drift_time: 5.2,
+    };
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 1856,
+      peak_drift_speed: 84,
+      longest_drift_time: 5.2,
+      dnf_reason: 0,
+      players: [lobbyPlayer],
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      players: [lobbyPlayer],
+    });
+  });
+
+  it('ignores players sent in FreeToPlay mode', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'FreeToPlay' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('FreeToPlay');
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 100,
+          peak_drift_speed: 80,
+          longest_drift_time: 5,
+        },
+      ],
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+      }),
+    });
+    expect(res).not.toHaveProperty('players');
+  });
+
+  it('clamps lobby players above score config caps on settle', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'OverCap',
+          drift_score: 999999,
+          peak_drift_speed: 500,
+          longest_drift_time: 900,
+        },
+      ],
+      position: 1,
+      drift_score: 999999,
+      peak_drift_speed: 500,
+      longest_drift_time: 900,
+    });
+
+    expect(res.players).toEqual([
+      {
+        player_name: 'OverCap',
+        drift_score: 100000,
+        peak_drift_speed: 400,
+        longest_drift_time: 600,
+      },
+    ]);
+  });
+
   it('settles row, attaches pre-match scoreBoard, and runs progression side-effects', async () => {
     const res = await service.savePlayerMatchData(USER_ID, {
       match_id: MATCH_ID,
       position: 1,
-      finished: true,
-      finish_time_ms: 120,
+      finish_time: 120,
       xp: 10,
       coins: 5,
       drift_score: 100,
-      top_speed: 180,
+      peak_drift_speed: 180,
       longest_drift_time: 5,
-      nitro_usage: 1,
-      crashes: 0,
+      dnf_reason: 0,
     });
 
-    expect(userService.getScoreboardLevelSnapshot).toHaveBeenCalledWith(USER_ID);
+    expect(userService.getScoreboardLevelSnapshot).toHaveBeenCalledWith(
+      USER_ID,
+    );
     expect(matchPlayerDataRepo.getWinStreakForGameMode).toHaveBeenCalledWith(
       USER_ID,
       GAME_MODE_ID,
@@ -211,20 +500,250 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       PLAYER_ROW_ID,
       expect.objectContaining({
         driftScore: 100,
-        xp: 10,
-        coins: 5,
+        xp: SCORED.total_xp,
+        coins: SCORED.coins,
       }),
     );
     expect(achmProgressService.updateAchievement).toHaveBeenCalled();
-    expect(userService.applyMatchWalletInc).toHaveBeenCalled();
-    expect(leaderboardService.updateUserLeaderBoards).toHaveBeenCalled();
+    expect(userService.applyMatchWalletInc).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        totalXp: SCORED.total_xp,
+        totalCoins: SCORED.coins,
+        totalDriftScore: 100,
+      }),
+      expect.any(Object),
+    );
+    expect(leaderboardService.updateUserLeaderBoards).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        totalXp: SCORED.total_xp,
+        totalDriftScore: 100,
+      }),
+    );
     expect(res).toMatchObject({
       message: 'Match settled successfully',
       scoreBoard: {
         ...SCORED,
-        ...PRE_MATCH_LEVEL,
+        level: PRE_MATCH_LEVEL.level,
+        current_xp: PRE_MATCH_LEVEL.current_xp,
+        level_target: PRE_MATCH_LEVEL.level_target,
+        xpFillImage_Percentage: PRE_MATCH_LEVEL.xpFillImage_Percentage,
+        labels: EXPECTED_LABELS,
       },
     });
+    expect(res.scoreBoard).not.toHaveProperty('currentBase_XP');
+    expect(gameSettService.getUserLang).toHaveBeenCalledWith(USER_ID);
+  });
+
+  it('resolves Arabic scoreBoard.labels from ScoreConfig LocalizedText', async () => {
+    gameSettService.getUserLang.mockResolvedValueOnce(Language.ARABIC);
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(res.scoreBoard.labels.drift_score).toBe('نقطة الدريفت');
+    expect(res.scoreBoard.labels.coins).toBe('لقد حصلت على');
+    expect(res.scoreBoard.labels.level).toBe('المستوى');
+    expect(res.scoreBoard.match_result).toBe('فوز');
+  });
+
+  it('localizes scoreBoard.match_result LOSS via i18n for Arabic', async () => {
+    gameSettService.getUserLang.mockResolvedValueOnce(Language.ARABIC);
+    scoreCalculatorService.calculateMatchScore.mockResolvedValueOnce({
+      ...SCORED,
+      match_result: MatchOutcome.LOSS,
+    });
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 2,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(res.scoreBoard.match_result).toBe('خسارة');
+    expect(localService.translateByI18).toHaveBeenCalledWith(
+      'common.MATCH_LOSS',
+      Language.ARABIC,
+    );
+  });
+
+  it('returns rankPopUp on DriftDual settle when rank promote rewards grant', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+    matchPlayerDataRepo.findByMatchId.mockResolvedValueOnce([
+      { userId: USER_ID, driftScore: 100, position: 1 },
+    ]);
+    rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce({
+      rankXpDelta: 40,
+      current: { rank: 5, rankXp: 40 },
+      rankPopUp: {
+        current_rank: 5,
+        rank_name: 'Saqr',
+        assetType: 'name_frame',
+        assetId: 12001,
+        assetName: 'NAME FRAME',
+      },
+    });
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      finish_time: 120,
+      drift_score: 100,
+      peak_drift_speed: 180,
+      longest_drift_time: 5,
+      dnf_reason: 0,
+    });
+
+    expect(rankMatchSettleService.applyForSettledMatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userId: USER_ID,
+        matchId: MATCH_ID,
+        gameModeIdentity: 'DriftDual',
+        roomType: 0,
+        userLang: Language.ENGLISH,
+      }),
+    );
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      rankPopUp: {
+        current_rank: 5,
+        rank_name: 'Saqr',
+        assetType: 'name_frame',
+        assetId: 12001,
+        assetName: 'NAME FRAME',
+      },
+    });
+    expect(res).not.toHaveProperty('rankProgress');
+  });
+
+  it('returns userAchieved when achievements unlock on settle', async () => {
+    const unlocked = [
+      {
+        taskKey: 'winDuels',
+        achm_name: 'First Win',
+        requiredTask: 'Win duels',
+        tier: 1,
+        requireAmount: 1,
+        assetName: 'coins',
+        assetId: 1001,
+        assetType: 'currency',
+      },
+    ];
+    achmProgressService.updateAchievement.mockResolvedValueOnce({
+      userAchieved: unlocked,
+    });
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(achmProgressService.updateAchievement).toHaveBeenCalled();
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      userAchieved: unlocked,
+    });
+  });
+
+  it('returns levelPopUp when scoreboard XP causes level-up', async () => {
+    const levelPopUp = {
+      current_level: 4,
+      assetType: 'currency',
+      assetId: 1001,
+      amt_text: '+50',
+    };
+    userService.applyMatchWalletInc.mockResolvedValueOnce(levelPopUp);
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      xp: 999,
+      coins: 999,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(userService.applyMatchWalletInc).toHaveBeenCalledWith(
+      USER_ID,
+      expect.objectContaining({
+        totalXp: SCORED.total_xp,
+        totalCoins: SCORED.coins,
+      }),
+      expect.any(Object),
+    );
+    expect(res).toMatchObject({
+      message: 'Match settled successfully',
+      levelPopUp,
+      scoreBoard: expect.objectContaining({
+        total_xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    });
+  });
+
+  it('persists microChlWon and marks early exit from dnf_reason', async () => {
+    await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 2,
+      drift_score: 50,
+      dnf_reason: 2,
+      microChlWon: [{ challenge_code: 'C1', challenge_position: 1 }],
+      finish_time: 30,
+      peak_drift_speed: 90,
+    });
+
+    expect(scoreCalculatorService.calculateMatchScore).toHaveBeenCalledWith(
+      expect.objectContaining({
+        isEarlyExit: true,
+        challengesResults: [{ challenge_code: 'C1', challenge_position: 1 }],
+      }),
+      expect.any(Object),
+    );
+    expect(matchPlayerDataRepo.claimSettle).toHaveBeenCalledWith(
+      PLAYER_ROW_ID,
+      expect.objectContaining({
+        dnfReason: 2,
+        microChlWon: [{ challenge_code: 'C1', challenge_position: 1 }],
+        xp: SCORED.total_xp,
+        coins: SCORED.coins,
+      }),
+    );
+  });
+
+  it('ignores inactive microChlWon codes during settlement', async () => {
+    await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      drift_score: 50,
+      microChlWon: [
+        { challenge_code: 'C1', challenge_position: 1 },
+        { challenge_code: 'INACTIVE', challenge_position: 1 },
+      ],
+    });
+
+    expect(scoreCalculatorService.calculateMatchScore).toHaveBeenCalledWith(
+      expect.objectContaining({
+        challengesResults: [{ challenge_code: 'C1', challenge_position: 1 }],
+      }),
+      expect.any(Object),
+    );
+    expect(matchPlayerDataRepo.claimSettle).toHaveBeenCalledWith(
+      PLAYER_ROW_ID,
+      expect.objectContaining({
+        microChlWon: [{ challenge_code: 'C1', challenge_position: 1 }],
+      }),
+    );
   });
 
   it('returns idempotent response when atomic claim loses race', async () => {
@@ -251,5 +770,95 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     await expect(
       service.savePlayerMatchData(USER_ID, { match_id: MATCH_ID }),
     ).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  describe('validatePlayersBoardData', () => {
+    const boardDto = {
+      match_id: MATCH_ID,
+      players: [
+        {
+          player_name: 'PlayerOne',
+          drift_score: 4588,
+          peak_drift_speed: 120,
+          longest_drift_time: 9.5,
+        },
+        {
+          player_name: 'You',
+          drift_score: 1856,
+          peak_drift_speed: 84,
+          longest_drift_time: 5.2,
+        },
+      ],
+    };
+
+    beforeEach(() => {
+      scoreConfigService.getActive.mockResolvedValue({
+        gameMode: GAME_MODE_ID,
+        inputCaps: {
+          maxDriftScore: 100000,
+          maxPeakSpeed: 400,
+          maxLongestDriftSec: 600,
+          maxPlayTimeSec: 300,
+        },
+      });
+    });
+
+    it('returns clamped players for DriftDual', async () => {
+      gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+
+      const res = await service.validatePlayersBoardData(boardDto);
+
+      expect(res.players).toEqual(boardDto.players);
+      expect(matchHistoryService.findById).toHaveBeenCalledWith(MATCH_ID);
+    });
+
+    it('clamps values above inputCaps', async () => {
+      gameModeService.getIdentityById.mockResolvedValueOnce('Eliminate');
+
+      const res = await service.validatePlayersBoardData({
+        match_id: MATCH_ID,
+        players: [
+          {
+            player_name: 'OverCap',
+            drift_score: 999999,
+            peak_drift_speed: 500,
+            longest_drift_time: 900,
+          },
+        ],
+      });
+
+      expect(res.players[0]).toEqual({
+        player_name: 'OverCap',
+        drift_score: 100000,
+        peak_drift_speed: 400,
+        longest_drift_time: 600,
+      });
+    });
+
+    it('rejects FreeToPlay mode', async () => {
+      gameModeService.getIdentityById.mockResolvedValue('FreeToPlay');
+
+      await expect(
+        service.validatePlayersBoardData(boardDto),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('rejects Training mode', async () => {
+      gameModeService.getIdentityById.mockResolvedValue('Training');
+
+      await expect(
+        service.validatePlayersBoardData(boardDto),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    it('propagates missing match', async () => {
+      matchHistoryService.findById.mockRejectedValueOnce(
+        new NotFoundException('Match do not found!'),
+      );
+
+      await expect(
+        service.validatePlayersBoardData(boardDto),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
   });
 });
