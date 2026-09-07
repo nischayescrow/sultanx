@@ -92,11 +92,11 @@ const ClientConfig = () => {
       align: "center",
       renderCell: ({ value }) => (
         <>
-          {value === false && (
+          {!value && (
             <p className="text-green-600 font-semibold">Not Required</p>
           )}
 
-          {value === true && (
+          {!!value && (
             <p className="text-orange-600 font-semibold">Update Required!</p>
           )}
         </>
@@ -300,7 +300,8 @@ const ClientConfig = () => {
           );
           editConfigSetVal(
             "updateRequired",
-            fetchConfig.data.data.updateRequired,
+            // Legacy docs may still return 0/1 from the old number enum
+            Boolean(fetchConfig.data.data.updateRequired),
           );
           editConfigSetVal(
             "currentStatus",
@@ -539,9 +540,9 @@ const ClientConfig = () => {
                 render={({ field: { onChange, value, name } }) => (
                   <>
                     <Switch
-                      checked={value ? true : false}
+                      checked={Boolean(value)}
                       name={name}
-                      onChange={onChange}
+                      onChange={(_, checked) => onChange(checked)}
                       slotProps={{ input: { "aria-label": "controlled" } }}
                       disabled={adding}
                     />
@@ -726,9 +727,9 @@ const ClientConfig = () => {
                   render={({ field: { onChange, value, name } }) => (
                     <>
                       <Switch
-                        checked={value}
+                        checked={Boolean(value)}
                         name={name}
-                        onChange={onChange}
+                        onChange={(_, checked) => onChange(checked)}
                         slotProps={{ input: { "aria-label": "controlled" } }}
                         disabled={adding}
                       />

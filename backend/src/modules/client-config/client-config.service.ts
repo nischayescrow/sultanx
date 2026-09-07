@@ -125,7 +125,7 @@ export class ClientConfigService {
     const configId = id.trim();
     const current = await this.clientConfigRepo.findById(configId);
     const oldVersion = current.clientBuildVersion;
-    const oldUpdateRequired = current.updateRequired;
+    const oldUpdateRequired = Boolean(current.updateRequired);
     const oldMaintenanceStatus = current.underMaintenance.currentStatus;
     const oldMessage = (current.underMaintenance.message as LocalizedTextType).en;
 
@@ -172,12 +172,14 @@ export class ClientConfigService {
     }
 
     const newMessage = (updated.underMaintenance.message as LocalizedTextType).en;
-    const updateRequiredChanged = updated.updateRequired !== oldUpdateRequired;
+    const updateRequiredChanged =
+      Boolean(updated.updateRequired) !== oldUpdateRequired;
     const maintenanceChanged =
       updated.underMaintenance.currentStatus !== oldMaintenanceStatus;
     const messageChanged = newMessage !== oldMessage;
     const hasActiveBroadcastState =
-      updated.updateRequired || updated.underMaintenance.currentStatus;
+      Boolean(updated.updateRequired) ||
+      updated.underMaintenance.currentStatus;
 
     const configChanged =
       updateRequiredChanged ||
@@ -225,7 +227,8 @@ export class ClientConfigService {
     return {
       id: String(config._id),
       clientBuildVersion: config.clientBuildVersion,
-      updateRequired: config.updateRequired,
+      // Legacy docs may still store 0/1 from the old UpdateRequired enum
+      updateRequired: Boolean(config.updateRequired),
       underMaintenance: {
         currentStatus: config.underMaintenance.currentStatus,
         upcomingStatus: config.underMaintenance.upcomingStatus,
@@ -259,7 +262,10 @@ export class ClientConfigService {
   }
 
   private shouldBroadcastConfig(config: MongoEntity<ClientConfig>): boolean {
-    return config.updateRequired || config.underMaintenance.currentStatus;
+    return (
+      Boolean(config.updateRequired) ||
+      config.underMaintenance.currentStatus
+    );
   }
 
   private toBroadcastPayload(
@@ -268,7 +274,7 @@ export class ClientConfigService {
     const message = config.underMaintenance.message as LocalizedTextType;
 
     return {
-      updateRequired: config.updateRequired,
+      updateRequired: Boolean(config.updateRequired),
       underMaintenance: config.underMaintenance.currentStatus,
       message: message.en,
     };
