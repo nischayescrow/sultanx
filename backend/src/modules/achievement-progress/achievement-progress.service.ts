@@ -285,6 +285,13 @@ export class AchievementProgressService {
                 unlocked.has(tier.tier) || value >= tier.requiredAmount;
               const reward = rewardsByRewardId.get(String(tier.rewardId));
 
+              // Completed tiers always report full progress. Streak tasks
+              // (WIN_IN_ROW) reset `value` on loss while keeping unlockedTiers;
+              // using raw value alone would show 0 on already-claimed tiers.
+              const progress = isCompleted
+                ? tier.requiredAmount
+                : Math.min(value, tier.requiredAmount);
+
               return {
                 requiredTask: this.localService.translate(
                   tier.requiredTask,
@@ -293,7 +300,7 @@ export class AchievementProgressService {
                 tier: tier.tier,
                 assetName: reward?.assetName ?? '',
                 assetId: reward?.assetId ?? 0,
-                progress: Math.min(value, tier.requiredAmount),
+                progress,
                 requireAmount: tier.requiredAmount,
                 isCompleted,
                 isNextReward: false,

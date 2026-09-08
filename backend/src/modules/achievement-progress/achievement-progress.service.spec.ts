@@ -1,18 +1,537 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { AchievementProgressService } from './achievement-progress.service';
+import { AchmtProgressRepository } from './repositories/achievement-progress.repository';
+import { AchievementService } from '../achievement/achievement.service';
+import { UserService } from '../user/user.service';
+import { GamemodeService } from '../gamemode/gamemode.service';
+import { MatchHistoryService } from '../match-history/match-history.service';
+import { AssetDataService } from '../assetData/assetData.service';
+import { GameDataService } from '../gameData/gameData.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizationService } from '../localization/localization.service';
+import { RedisService } from '../redis/redis.service';
+import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import { QueueService } from '../queue/queue.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import {
+  AchievementTaskKey,
+  ACHIEVEMENT_MODE_IDENTITY,
+} from '../achievement/types/achievement.type';
+import { createEmptyAchievementTasks } from './schemas/achievement-progress.schema';
+
+const MODE_DD = 'mode-dd';
+const MODE_ELIM = 'mode-elim';
+const MODE_FTP = 'mode-ftp';
+
+function tier(
+  n: number,
+  requiredAmount: number,
+  rewardId = `reward-${n}`,
+) {
+  return {
+    tier: n,
+    requiredAmount,
+    requiredTask: { en: `req ${n}`, ar: `req ${n}` },
+    rewardId,
+  };
+}
+
+function family(
+  taskKey: AchievementTaskKey,
+  gameMode: string,
+  amounts: number[],
+) {
+  return {
+    _id: `fam-${taskKey}`,
+    taskKey,
+    name: { en: taskKey, ar: taskKey },
+    requiredTask: { en: taskKey, ar: taskKey },
+    gameMode,
+    tiers: amounts.map((amount, i) => tier(i + 1, amount, `r-${taskKey}-${i + 1}`)),
+  };
+}
 
 describe('AchievementProgressService', () => {
   let service: AchievementProgressService;
 
+  const mockRepo = {
+    findByUserId: jest.fn(),
+    findById: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    findOneAndUpdateByUserId: jest.fn(),
+    deleteByUserId: jest.fn(),
+  };
+
+  const mockAchmt = {
+    findAll: jest.fn(),
+  };
+
+  const mockGameSett = {
+    getUserLang: jest.fn().mockResolvedValue(Language.EN),
+  };
+
+  const mockLocal = {
+    translate: jest.fn((text: { en?: string } | string) =>
+      typeof text === 'string' ? text : (text?.en ?? ''),
+    ),
+  };
+
+  const mockRedis = {
+    get: jest.fn().mockResolvedValue(null),
+    set: jest.fn().mockResolvedValue(undefined),
+    del: jest.fn().mockResolvedValue(undefined),
+    mget: jest.fn().mockResolvedValue([]),
+  };
+
+  const mockGamemode = {
+    getIdToIdentityMap: jest.fn().mockResolvedValue(
+      new Map([
+        [MODE_DD, ACHIEVEMENT_MODE_IDENTITY.DriftDual],
+        [MODE_ELIM, ACHIEVEMENT_MODE_IDENTITY.Eliminate],
+        [MODE_FTP, ACHIEVEMENT_MODE_IDENTITY.FreeToPlay],
+      ]),
+    ),
+    getIdsByIdentities: jest.fn().mockResolvedValue(new Map()),
+  };
+
+  const mockGameData = {
+    getGameAndAssetFullDocs: jest.fn().mockResolvedValue([]),
+  };
+
+  const mockAssetData = {};
+  const mockUser = {};
+  const mockMatchHistory = {};
+  const mockGameDataTrxn = {
+    grantInventoryCredits: jest.fn(),
+    createAuditOnlyMany: jest.fn(),
+  };
+  const mockQueue = { addJob: jest.fn() };
+
+  const catalog = {
+    data: [
+      family(AchievementTaskKey.WIN_DUELS, MODE_DD, [1, 10, 50, 200, 500]),
+      family(AchievementTaskKey.WIN_IN_ROW, MODE_DD, [2, 5, 10, 20, 50]),
+      family(AchievementTaskKey.WIN_ELIMINATION, MODE_ELIM, [1, 10, 50, 200, 500]),
+      family(AchievementTaskKey.STAY_TOP_2, MODE_ELIM, [1, 10, 50, 200, 500]),
+      family(AchievementTaskKey.PHOTO_SNAPS, MODE_FTP, [10, 50, 100, 200, 500]),
+      family(
+        AchievementTaskKey.WIN_MICRO_CHALLENGES,
+        MODE_FTP,
+        [1, 10, 50, 200, 500],
+      ),
+      family(
+        AchievementTaskKey.DRIFT_POINTS,
+        MODE_FTP,
+        [100000, 500000, 1000000, 2000000, 5000000],
+      ),
+    ],
+  };
+
+  function progressDoc(
+    userId: string,
+    tasks: Partial<ReturnType<typeof createEmptyAchievementTasks>>,
+  ) {
+    return {
+      _id: `prog-${userId}`,
+      userId,
+      tasks: { ...createEmptyAchievementTasks(), ...tasks },
+    };
+  }
+
+  function findTask(
+    data: Awaited<ReturnType<AchievementProgressService['getUserAchmts']>>['data'],
+    mode: string,
+    taskKey: string,
+  ) {
+    const modeBlock = data.find((m) => m.gameModeIdentity === mode);
+    return modeBlock?.tasks.find((t) => t.taskKey === taskKey);
+  }
+
   beforeEach(async () => {
+    jest.clearAllMocks();
+    mockRedis.get.mockResolvedValue(null);
+    mockAchmt.findAll.mockResolvedValue(catalog);
+    mockGameSett.getUserLang.mockResolvedValue(Language.EN);
+
+    // resolveRewardsByRewardIds: Redis miss → Mongo fallback empty
+    mockRedis.mget = jest.fn().mockResolvedValue([]);
+    mockGameData.getGameAndAssetFullDocs = jest.fn().mockResolvedValue([]);
+
     const module: TestingModule = await Test.createTestingModule({
-      providers: [AchievementProgressService],
+      providers: [
+        AchievementProgressService,
+        { provide: AchmtProgressRepository, useValue: mockRepo },
+        { provide: AchievementService, useValue: mockAchmt },
+        { provide: UserService, useValue: mockUser },
+        { provide: GamemodeService, useValue: mockGamemode },
+        { provide: MatchHistoryService, useValue: mockMatchHistory },
+        { provide: AssetDataService, useValue: mockAssetData },
+        { provide: GameDataService, useValue: mockGameData },
+        { provide: GameSettingService, useValue: mockGameSett },
+        { provide: LocalizationService, useValue: mockLocal },
+        { provide: RedisService, useValue: mockRedis },
+        { provide: GameDataTrxnService, useValue: mockGameDataTrxn },
+        { provide: QueueService, useValue: mockQueue },
+      ],
     }).compile();
 
-    service = module.get<AchievementProgressService>(AchievementProgressService);
+    service = module.get(AchievementProgressService);
+
+    // Stub reward resolution (private path uses redis mget + gameData)
+    jest
+      .spyOn(service as any, 'resolveRewardsByRewardIds')
+      .mockResolvedValue(new Map());
   });
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('getUserAchmts — WIN_IN_ROW streak reset display bug', () => {
+    it('shows full progress on unlocked tiers when current streak value is 0', async () => {
+      // Mirrors reported user: unlocked tiers 1+2, streak reset to 0
+      mockRepo.findByUserId.mockResolvedValue(
+        progressDoc('user-reported', {
+          [AchievementTaskKey.WIN_IN_ROW]: {
+            value: 0,
+            unlockedTiers: [1, 2],
+            unlockedAt: {
+              '1': new Date('2026-08-19T13:13:05.077Z'),
+              '2': new Date('2026-08-29T09:12:50.766Z'),
+            },
+          },
+          [AchievementTaskKey.WIN_DUELS]: {
+            value: 13,
+            unlockedTiers: [1, 2],
+            unlockedAt: {},
+          },
+        }),
+      );
+
+      const { data } = await service.getUserAchmts('user-reported');
+      const winInRow = findTask(
+        data,
+        ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+        AchievementTaskKey.WIN_IN_ROW,
+      );
+
+      expect(winInRow).toBeDefined();
+      const byTier = Object.fromEntries(
+        winInRow!.achievements.map((a) => [a.tier, a]),
+      );
+
+      expect(byTier[1]).toMatchObject({
+        progress: 2,
+        requireAmount: 2,
+        isCompleted: true,
+        isNextReward: false,
+      });
+      expect(byTier[2]).toMatchObject({
+        progress: 5,
+        requireAmount: 5,
+        isCompleted: true,
+        isNextReward: false,
+      });
+      expect(byTier[3]).toMatchObject({
+        progress: 0,
+        requireAmount: 10,
+        isCompleted: false,
+        isNextReward: true,
+      });
+      expect(byTier[4].progress).toBe(0);
+      expect(byTier[5].progress).toBe(0);
+    });
+
+    it('fills completed tiers when streak is mid-rebuild below prior unlock thresholds', async () => {
+      // Unlocked 1+2 (2 and 5), current streak only 3 toward tier 3 (10)
+      mockRepo.findByUserId.mockResolvedValue(
+        progressDoc('user-mid', {
+          [AchievementTaskKey.WIN_IN_ROW]: {
+            value: 3,
+            unlockedTiers: [1, 2],
+            unlockedAt: {},
+          },
+        }),
+      );
+
+      const { data } = await service.getUserAchmts('user-mid');
+      const winInRow = findTask(
+        data,
+        ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+        AchievementTaskKey.WIN_IN_ROW,
+      )!;
+      const byTier = Object.fromEntries(
+        winInRow.achievements.map((a) => [a.tier, a]),
+      );
+
+      expect(byTier[1].progress).toBe(2);
+      expect(byTier[1].isCompleted).toBe(true);
+      expect(byTier[2].progress).toBe(5);
+      expect(byTier[2].isCompleted).toBe(true);
+      expect(byTier[3]).toMatchObject({
+        progress: 3,
+        isCompleted: false,
+        isNextReward: true,
+      });
+    });
+
+    it('keeps cumulative WIN_DUELS progress capped per tier', async () => {
+      mockRepo.findByUserId.mockResolvedValue(
+        progressDoc('user-duels', {
+          [AchievementTaskKey.WIN_DUELS]: {
+            value: 13,
+            unlockedTiers: [1, 2],
+            unlockedAt: {},
+          },
+        }),
+      );
+
+      const { data } = await service.getUserAchmts('user-duels');
+      const duels = findTask(
+        data,
+        ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+        AchievementTaskKey.WIN_DUELS,
+      )!;
+      const byTier = Object.fromEntries(
+        duels.achievements.map((a) => [a.tier, a]),
+      );
+
+      expect(byTier[1]).toMatchObject({ progress: 1, isCompleted: true });
+      expect(byTier[2]).toMatchObject({ progress: 10, isCompleted: true });
+      expect(byTier[3]).toMatchObject({
+        progress: 13,
+        requireAmount: 50,
+        isCompleted: false,
+        isNextReward: true,
+      });
+    });
+  });
+
+  describe('getUserAchmts — multi-user unlock scenarios', () => {
+    const cases: Array<{
+      name: string;
+      userId: string;
+      tasks: Partial<ReturnType<typeof createEmptyAchievementTasks>>;
+      expect: Array<{
+        mode: string;
+        taskKey: AchievementTaskKey;
+        tier: number;
+        progress: number;
+        isCompleted: boolean;
+        isNextReward?: boolean;
+      }>;
+    }> = [
+      {
+        name: 'fresh user — all zero',
+        userId: 'u-fresh',
+        tasks: {},
+        expect: [
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+            taskKey: AchievementTaskKey.WIN_IN_ROW,
+            tier: 1,
+            progress: 0,
+            isCompleted: false,
+            isNextReward: true,
+          },
+        ],
+      },
+      {
+        name: 'streak at exactly tier-1 threshold',
+        userId: 'u-exact-2',
+        tasks: {
+          [AchievementTaskKey.WIN_IN_ROW]: {
+            value: 2,
+            unlockedTiers: [1],
+            unlockedAt: {},
+          },
+        },
+        expect: [
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+            taskKey: AchievementTaskKey.WIN_IN_ROW,
+            tier: 1,
+            progress: 2,
+            isCompleted: true,
+          },
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+            taskKey: AchievementTaskKey.WIN_IN_ROW,
+            tier: 2,
+            progress: 2,
+            isCompleted: false,
+            isNextReward: true,
+          },
+        ],
+      },
+      {
+        name: 'all five streak tiers unlocked then reset',
+        userId: 'u-all-reset',
+        tasks: {
+          [AchievementTaskKey.WIN_IN_ROW]: {
+            value: 0,
+            unlockedTiers: [1, 2, 3, 4, 5],
+            unlockedAt: {},
+          },
+        },
+        expect: [
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+            taskKey: AchievementTaskKey.WIN_IN_ROW,
+            tier: 1,
+            progress: 2,
+            isCompleted: true,
+          },
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.DriftDual,
+            taskKey: AchievementTaskKey.WIN_IN_ROW,
+            tier: 5,
+            progress: 50,
+            isCompleted: true,
+          },
+        ],
+      },
+      {
+        name: 'elim unlocks with value still above thresholds',
+        userId: 'u-elim',
+        tasks: {
+          [AchievementTaskKey.WIN_ELIMINATION]: {
+            value: 9,
+            unlockedTiers: [1],
+            unlockedAt: {},
+          },
+          [AchievementTaskKey.STAY_TOP_2]: {
+            value: 4,
+            unlockedTiers: [1],
+            unlockedAt: {},
+          },
+        },
+        expect: [
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.Eliminate,
+            taskKey: AchievementTaskKey.WIN_ELIMINATION,
+            tier: 1,
+            progress: 1,
+            isCompleted: true,
+          },
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.Eliminate,
+            taskKey: AchievementTaskKey.WIN_ELIMINATION,
+            tier: 2,
+            progress: 9,
+            isCompleted: false,
+            isNextReward: true,
+          },
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.Eliminate,
+            taskKey: AchievementTaskKey.STAY_TOP_2,
+            tier: 1,
+            progress: 1,
+            isCompleted: true,
+          },
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.Eliminate,
+            taskKey: AchievementTaskKey.STAY_TOP_2,
+            tier: 2,
+            progress: 4,
+            isCompleted: false,
+            isNextReward: true,
+          },
+        ],
+      },
+      {
+        name: 'micro challenges unlocked while value equals tier-2',
+        userId: 'u-micro',
+        tasks: {
+          [AchievementTaskKey.WIN_MICRO_CHALLENGES]: {
+            value: 10,
+            unlockedTiers: [1, 2],
+            unlockedAt: {},
+          },
+        },
+        expect: [
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.FreeToPlay,
+            taskKey: AchievementTaskKey.WIN_MICRO_CHALLENGES,
+            tier: 1,
+            progress: 1,
+            isCompleted: true,
+          },
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.FreeToPlay,
+            taskKey: AchievementTaskKey.WIN_MICRO_CHALLENGES,
+            tier: 2,
+            progress: 10,
+            isCompleted: true,
+          },
+          {
+            mode: ACHIEVEMENT_MODE_IDENTITY.FreeToPlay,
+            taskKey: AchievementTaskKey.WIN_MICRO_CHALLENGES,
+            tier: 3,
+            progress: 10,
+            isCompleted: false,
+            isNextReward: true,
+          },
+        ],
+      },
+    ];
+
+    it.each(cases)('$name', async (c) => {
+      mockRepo.findByUserId.mockResolvedValue(progressDoc(c.userId, c.tasks));
+      const { data } = await service.getUserAchmts(c.userId);
+
+      for (const exp of c.expect) {
+        const task = findTask(data, exp.mode, exp.taskKey);
+        expect(task).toBeDefined();
+        const ach = task!.achievements.find((a) => a.tier === exp.tier);
+        expect(ach).toMatchObject({
+          progress: exp.progress,
+          isCompleted: exp.isCompleted,
+          ...(exp.isNextReward !== undefined
+            ? { isNextReward: exp.isNextReward }
+            : {}),
+        });
+      }
+    });
+  });
+
+  describe('updateWinInRow + newlyUnlockedTiers (progression persistence)', () => {
+    it('resets streak value to 0 on loss without clearing unlock eligibility logic', async () => {
+      const loss = await service.updateWinInRow(false, 5);
+      expect(loss).toEqual({
+        taskKey: AchievementTaskKey.WIN_IN_ROW,
+        op: 'set',
+        value: 0,
+      });
+
+      const win = await service.updateWinInRow(true, 4);
+      expect(win).toEqual({
+        taskKey: AchievementTaskKey.WIN_IN_ROW,
+        op: 'set',
+        value: 5,
+      });
+    });
+
+    it('does not re-unlock already unlocked tiers when streak rebuilds', () => {
+      const fam = catalog.data.find(
+        (f) => f.taskKey === AchievementTaskKey.WIN_IN_ROW,
+      )!;
+      const newly = (service as any).newlyUnlockedTiers(
+        fam,
+        0,
+        5,
+        [1, 2],
+      );
+      expect(newly.map((t: { tier: number }) => t.tier)).toEqual([]);
+    });
+
+    it('unlocks only crossed thresholds on a fresh climb', () => {
+      const fam = catalog.data.find(
+        (f) => f.taskKey === AchievementTaskKey.WIN_IN_ROW,
+      )!;
+      const newly = (service as any).newlyUnlockedTiers(fam, 1, 5, []);
+      expect(newly.map((t: { tier: number }) => t.tier)).toEqual([1, 2]);
+    });
   });
 });
