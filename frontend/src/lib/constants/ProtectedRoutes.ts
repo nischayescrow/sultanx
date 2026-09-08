@@ -13,6 +13,7 @@ export const ProtectedRoutes = [
   "/playerlevels",
   "/playerranks",
   "/score-config",
+  "/rank-config",
   "/challenges",
   "/store",
   "/user-feedback",

@@ -362,6 +362,26 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Score Config</span>}
               </NavLink>
             </li>
+            {/* Rank Config */}
+            <li>
+              <NavLink
+                to="/rank-config"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Rank Config" placement="right" arrow>
+                  <RiPoliceBadgeFill
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Rank Config</span>}
+              </NavLink>
+            </li>
             {/* Challenges */}
             <li>
               <NavLink

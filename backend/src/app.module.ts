@@ -37,6 +37,7 @@ import { DeleteAccReqModule } from './modules/delete-acc-req/delete-acc-req.modu
 import { GameDataTransactionModule } from './modules/game-data-transaction/game-data-transaction.module';
 import { StoreModule } from './modules/store/store.module';
 import { ScoreConfigModule } from './modules/score-config/score-config.module';
+import { RankConfigModule } from './modules/rank-config/rank-config.module';
 import { ChallengeModule } from './modules/challenge/challenge.module';
 import { FriendReqModule } from './modules/friend-req/friend-req.module';
 import { LevelProgressModule } from './modules/level-progress/level-progress.module';
@@ -88,6 +89,7 @@ import { CarConfigModule } from './modules/car-config/car-config.module';
     GameDataTransactionModule,
     StoreModule,
     ScoreConfigModule,
+    RankConfigModule,
     ChallengeModule,
     FriendReqModule,
     LevelProgressModule,
