@@ -18,11 +18,11 @@ export interface LeaderBaordResDoc {
   equipped_avatarFrame: number;
   equipped_nameFrame: number;
   status: number;
-  totalDriftScore: number;
-  totalXp: number;
-  matchesPlayed: number;
-  wins: number;
-  leaderboardScore: number;
+  /** Selected period RankXP (daily / weekly / season). */
+  rating: number;
+  dailyRankXp?: number;
+  weeklyRankXp?: number;
+  seasonRankXp?: number;
 }
 
 export interface LeaderboardTableRowDoc {

@@ -4,6 +4,7 @@ import {
   IsEnum,
   IsInt,
   IsMongoId,
+  IsNotEmpty,
   IsOptional,
 } from 'class-validator';
 import { LeaderboardPeriod } from '../schemas/leaderboard.schema';
@@ -28,26 +29,27 @@ function toBoolean(value: unknown, defaultValue: boolean): boolean {
 }
 
 /**
- * GET /leaderboard/table?gameMode=<modeId>&period=<number>&global=<true|false>
- * - global=true  → all players for gameMode + period
- * - global=false → friends + self only for gameMode + period
+ * GET /leaderboard/table?gameMode=<modeId>&period=<1|2|3>&global=<true|false>
+ * - period: 1=TODAY, 2=WEEKLY, 3=SEASON
+ * - global=true  → all eligible players for gameMode
+ * - global=false → friends + self only
  */
 export class GetLeaderboardTableQueryDto {
   @IsOptional()
   @Transform(({ value }) => {
     if (value === undefined || value === null || value === '') {
-      return LeaderboardPeriod.ALL_TIME;
+      return LeaderboardPeriod.TODAY;
     }
     return Number(value);
   })
   @IsInt()
   @IsEnum(LeaderboardPeriod)
-  period: LeaderboardPeriod = LeaderboardPeriod.ALL_TIME;
+  period: LeaderboardPeriod = LeaderboardPeriod.TODAY;
 
-  /** Game mode Mongo ObjectId. Omit for cross-mode (null gameMode) board. */
-  @IsOptional()
+  /** Ranked game mode Mongo ObjectId (DriftDual / Eliminate). Required. */
+  @IsNotEmpty()
   @IsMongoId()
-  gameMode?: string;
+  gameMode: string;
 
   /**
    * true  = global board (default)

@@ -12,25 +12,25 @@ describe('Leaderboard DTOs (unit)', () => {
   it('CreateLeaderboardDto accepts valid payload', async () => {
     const errors = await validateDto(CreateLeaderboardDto, {
       userId: MONGO,
-      period: LeaderboardPeriod.ALL_TIME,
-      totalDriftScore: 100,
-      totalXp: 50,
-      matchesPlayed: 1,
-      wins: 0,
+      gameMode: MONGO,
+      dailyRankXp: 10,
+      weeklyRankXp: 50,
+      seasonRankXp: 200,
     });
     expect(errors).toHaveLength(0);
   });
 
-  it('CreateLeaderboardDto rejects invalid period', async () => {
+  it('CreateLeaderboardDto rejects missing gameMode', async () => {
     const errors = await validateDto(CreateLeaderboardDto, {
       userId: MONGO,
-      period: 99,
     });
-    expect(hasErrorOn(errors, 'period')).toBe(true);
+    expect(hasErrorOn(errors, 'gameMode')).toBe(true);
   });
 
   it('UpdateLeaderboardDto accepts partial', async () => {
-    const errors = await validateDto(UpdateLeaderboardDto, { wins: 3 });
+    const errors = await validateDto(UpdateLeaderboardDto, {
+      dailyRankXp: -20,
+    });
     expect(errors).toHaveLength(0);
   });
 
@@ -43,24 +43,27 @@ describe('Leaderboard DTOs (unit)', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('GetLeaderboardTableQueryDto parses global false', async () => {
+  it('GetLeaderboardTableQueryDto requires gameMode', async () => {
     const errors = await validateDto(GetLeaderboardTableQueryDto, {
-      period: 0,
+      period: LeaderboardPeriod.TODAY,
       global: 'false',
     });
-    expect(errors).toHaveLength(0);
+    expect(hasErrorOn(errors, 'gameMode')).toBe(true);
   });
 
   it('GetLeaderboardTableQueryDto rejects string period aliases', async () => {
     for (const period of ['ALL_TIME', 'today', 'weekly', 'season']) {
-      const errors = await validateDto(GetLeaderboardTableQueryDto, { period });
+      const errors = await validateDto(GetLeaderboardTableQueryDto, {
+        period,
+        gameMode: MONGO,
+      });
       expect(hasErrorOn(errors, 'period')).toBe(true);
     }
   });
 
   it('GetLeaderboardTableQueryDto rejects non-mongo gameMode identity', async () => {
     const errors = await validateDto(GetLeaderboardTableQueryDto, {
-      period: 0,
+      period: LeaderboardPeriod.TODAY,
       gameMode: 'DriftDual',
     });
     expect(hasErrorOn(errors, 'gameMode')).toBe(true);

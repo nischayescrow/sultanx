@@ -11,15 +11,23 @@ import {
 } from './dto/create-leaderboard.dto';
 import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { UserService } from '../user/user.service';
-import { Leaderboard, LeaderboardPeriod } from './schemas/leaderboard.schema';
+import {
+  LEADERBOARD_PERIOD_SORT_FIELD,
+  Leaderboard,
+  LeaderboardPeriod,
+} from './schemas/leaderboard.schema';
 import { GamemodeService } from '../gamemode/gamemode.service';
-import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
-import { Language } from '../game-setting/schemas/game-setting.schema';
 import { SeasonService } from '../season/season.service';
 import { LeaderboardTableResDoc } from './types/leaderboard.type';
 import { FriendReqService } from '../friend-req/friend-req.service';
+import { RankedMode } from '../rank-config/types/rank-xp.types';
+
+const RANKED_LEADERBOARD_IDENTITIES = [
+  RankedMode.DRIFT_DUEL,
+  RankedMode.ELIMINATION,
+] as const;
 
 @Injectable()
 export class LeaderboardService {
@@ -28,7 +36,6 @@ export class LeaderboardService {
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly gameModeService: GamemodeService,
-    private readonly gameSettService: GameSettingService,
     private readonly seasonService: SeasonService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
@@ -39,31 +46,28 @@ export class LeaderboardService {
     projection?: MongoProjection,
   ): Promise<MongoEntity<Leaderboard>> {
     try {
-      const findLeaderboard = await this.leaderboardRepo.findById(
-        id,
-        projection,
-      );
-
-      return findLeaderboard;
+      return await this.leaderboardRepo.findById(id, projection);
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
-  async findByUserId(
+  async findByUserIdAndMode(
     userId: string,
-    prediod: LeaderboardPeriod,
-    gameMode: string | null = null,
+    gameMode: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<Leaderboard>> {
     try {
-      const findLeaderboard = await this.leaderboardRepo.findByUserId(
+      const findLeaderboard = await this.leaderboardRepo.findByUserIdAndMode(
         userId,
-        prediod,
         gameMode,
         projection,
       );
+
+      if (!findLeaderboard) {
+        throw new NotFoundException('Leaderboard do not found!');
+      }
 
       return findLeaderboard;
     } catch (error) {
@@ -74,20 +78,13 @@ export class LeaderboardService {
 
   async create(createLeaderboardDto: CreateLeaderboardDto) {
     try {
-      try {
-        const findLeaderboard = await this.leaderboardRepo.findByUserId(
-          createLeaderboardDto.userId,
-          createLeaderboardDto.period,
-          createLeaderboardDto.gameMode,
-        );
+      const existing = await this.leaderboardRepo.findByUserIdAndMode(
+        createLeaderboardDto.userId,
+        createLeaderboardDto.gameMode,
+      );
 
-        if (findLeaderboard) {
-          throw new BadRequestException('User already have Leaderboard!');
-        }
-      } catch (error) {
-        if (!(error instanceof NotFoundException)) {
-          throw error;
-        }
+      if (existing) {
+        throw new BadRequestException('User already have Leaderboard!');
       }
 
       await this.leaderboardRepo.create(createLeaderboardDto);
@@ -101,48 +98,30 @@ export class LeaderboardService {
     }
   }
 
+  /**
+   * One board doc per ranked mode (DriftDual + Eliminate) for the user.
+   * Replaces any legacy multi-period / drift-score rows for that user.
+   */
   async createUserLeaderBoards(userId: string) {
     try {
-      const PERIODS = [0, 1, 2, 3]; // LeaderboardPeriod   ALL_TIME = 0, DAILY = 1,WEEKLY = 2,MONTHLY = 3,
+      const modeIds = await this.gameModeService.getIdsByIdentities([
+        ...RANKED_LEADERBOARD_IDENTITIES,
+      ]);
 
-      const gameModes = await this.gameModeService.findAll(
-        undefined,
-        undefined,
-        true,
-        userId,
-        Language.ENGLISH,
-        { _id: 1 },
-      );
+      await this.leaderboardRepo.deleteByUserId(userId);
 
-      const gameModeIds =
-        gameModes && gameModes.data.length > 0
-          ? gameModes.data.map((md) => md.id)
-          : [];
-
-      const totalModes = ['global', ...gameModeIds];
-
-      const existing = await this.leaderboardRepo.findByUserIdAll(userId, {
-        gameMode: 1,
-        period: 1,
-      });
-
-      const existingKeys = new Set(
-        existing.map((doc) => `${doc.gameMode ?? 'global'}-${doc.period}`),
-      );
-
-      const leaderboards = totalModes
-        .flatMap((md) =>
-          PERIODS.map((prd) => ({
-            userId,
-            gameMode: md === 'global' ? undefined : md,
-            period: prd,
-          })),
-        )
-        .filter(
-          (lb) => !existingKeys.has(`${lb.gameMode ?? 'global'}-${lb.period}`),
-        );
-
-      // console.log('leaderboards: ', JSON.stringify(leaderboards, null, 2));
+      const leaderboards: CreateLeaderboardDto[] = [];
+      for (const identity of RANKED_LEADERBOARD_IDENTITIES) {
+        const gameMode = modeIds.get(identity);
+        if (!gameMode) continue;
+        leaderboards.push({
+          userId,
+          gameMode,
+          dailyRankXp: 0,
+          weeklyRankXp: 0,
+          seasonRankXp: 0,
+        });
+      }
 
       await this.leaderboardRepo.createMany(leaderboards);
     } catch (error) {
@@ -168,16 +147,25 @@ export class LeaderboardService {
     }
   }
 
-  async updateUserLeaderBoards(
+  /**
+   * Apply the same RankXP delta to daily / weekly / season counters for the
+   * match's game mode. Period resets are handled by cron only.
+   */
+  async applyRankXpDelta(
     userId: string,
-    data: Omit<UpdateLeaderboardDto, 'userId'>,
-  ) {
+    gameModeId: string,
+    rankXpDelta: number,
+  ): Promise<void> {
     try {
-      await this.leaderboardRepo.updateUserAllDocScore(userId, {
-        gameMode: data.gameMode,
-        totalDriftScore: data.totalDriftScore,
-        totalXp: data.totalXp,
-      });
+      if (!gameModeId) {
+        throw new BadRequestException('gameMode is required');
+      }
+
+      await this.leaderboardRepo.incRankXpDelta(
+        userId,
+        gameModeId,
+        rankXpDelta,
+      );
     } catch (error) {
       console.log(error);
       throw error;
@@ -186,8 +174,6 @@ export class LeaderboardService {
 
   async deleteById(id: string) {
     try {
-      // await this.findById(id);
-
       await this.leaderboardRepo.delete(id);
 
       return {
@@ -210,81 +196,39 @@ export class LeaderboardService {
     }
   }
 
-  // async getLeaderboard(
-  //   mode: string | null,
-  //   period: LeaderboardPeriod,
-  //   limit: number = 50,
-  //   page: number = 1,
-  //   user_id: string,
-  //   _projection?: MongoProjection,
-  // ) {
-  //   try {
-  //     const leaderBoard = await this.leaderboardRepo.getLeaderboardWithUsers(
-  //       mode ?? null,
-  //       period,
-  //       limit,
-  //       page,
-  //     );
-  //
-  //     if (!leaderBoard || leaderBoard.data.length <= 0) {
-  //       return {
-  //         total: leaderBoard.total,
-  //         user: {},
-  //         data: [],
-  //         limit,
-  //         page,
-  //       };
-  //     }
-  //
-  //     const user = await this.leaderboardRepo.getUserRank(
-  //       user_id,
-  //       mode ?? null,
-  //       period,
-  //     );
-  //
-  //     return {
-  //       total: leaderBoard.total,
-  //       user: {
-  //         rank: user.rank,
-  //         totalDriftScore: user.totalDriftScore,
-  //         totalXp: user.totalXp,
-  //         leaderboardScore: user.leaderboardScore,
-  //       },
-  //       data: leaderBoard.data,
-  //       limit,
-  //       page,
-  //     };
-  //   } catch (error) {
-  //     console.log(error);
-  //     throw error;
-  //   }
-  // }
-
   async getLeaderboard(
-    mode: string | null,
+    mode: string,
     period: LeaderboardPeriod,
     user_id: string,
     isGlobal: boolean = true,
     _projection?: MongoProjection,
   ): Promise<LeaderboardTableResDoc> {
     try {
+      if (!mode) {
+        throw new BadRequestException(
+          'gameMode is required (DriftDual or Eliminate ObjectId)',
+        );
+      }
+
+      const sortField = LEADERBOARD_PERIOD_SORT_FIELD[period];
+      if (!sortField) {
+        throw new BadRequestException('Invalid leaderboard period');
+      }
+
       let scopedUserIds: string[] | undefined;
 
       if (!isGlobal) {
         const friendIds = await this.friendReqService.getAllFriendIds(user_id);
-        // Friends board: only friends + the requesting user.
         scopedUserIds = Array.from(new Set([user_id, ...friendIds]));
       }
 
-      const limit = scopedUserIds
-        ? Math.max(scopedUserIds.length, 1)
-        : 100;
+      const limit = scopedUserIds ? Math.max(scopedUserIds.length, 1) : 100;
 
       const [activeSeason, leaderBoard] = await Promise.all([
         this.seasonService.requireActiveSeason(),
         this.leaderboardRepo.getLeaderboardWithUsers(
-          mode ?? null,
-          period,
+          mode,
+          sortField,
           limit,
           1,
           scopedUserIds,
@@ -302,17 +246,34 @@ export class LeaderboardService {
       };
 
       if (!leaderBoard || leaderBoard.data.length <= 0) {
+        let user: LeaderboardTableResDoc['user'] = {};
+        try {
+          const self = await this.leaderboardRepo.getUserRank(
+            user_id,
+            mode,
+            sortField,
+            scopedUserIds,
+          );
+          user = {
+            position: self.rank,
+            rating: self.rating ?? 0,
+            position_change: '0',
+          };
+        } catch {
+          user = {};
+        }
+
         return {
           season,
-          user: {},
+          user,
           data: [],
         };
       }
 
       const user = await this.leaderboardRepo.getUserRank(
         user_id,
-        mode ?? null,
-        period,
+        mode,
+        sortField,
         scopedUserIds,
       );
 
@@ -320,7 +281,7 @@ export class LeaderboardService {
         season,
         user: {
           position: user.rank,
-          rating: user.totalDriftScore ?? 0,
+          rating: user.rating ?? 0,
           position_change: '0',
         },
         data: leaderBoard.data.map((row) => ({
@@ -330,7 +291,7 @@ export class LeaderboardService {
           avatar_id: row.avatar_id ?? 0,
           equipped_avatarFrame: row.equipped_avatarFrame ?? 0,
           equipped_nameFrame: row.equipped_nameFrame ?? 0,
-          rating: row.totalDriftScore ?? 0,
+          rating: row.rating ?? 0,
           status: row.status ?? 0,
         })),
       };
@@ -342,7 +303,16 @@ export class LeaderboardService {
 
   async resetAllLeaderboards(period: LeaderboardPeriod) {
     try {
-      await this.leaderboardRepo.resetBoardsByPeriod(period);
+      if (period === LeaderboardPeriod.TODAY) {
+        await this.leaderboardRepo.resetDailyBoards();
+      } else if (period === LeaderboardPeriod.WEEKLY) {
+        await this.leaderboardRepo.resetWeeklyBoards();
+      } else if (period === LeaderboardPeriod.SEASON) {
+        await this.leaderboardRepo.resetSeasonBoards();
+      } else {
+        throw new BadRequestException('Invalid Period!');
+      }
+
       return { ok: true };
     } catch (error) {
       console.log(error);
@@ -355,14 +325,15 @@ export class LeaderboardService {
       const findUsers = await this.userService.findAll({ _id: 1 });
 
       if (findUsers && findUsers.length > 0) {
+        await this.leaderboardRepo.deleteAll();
+
         await Promise.all(
           findUsers.map(async (usr) => {
             await this.createUserLeaderBoards(String(usr._id));
           }),
         );
 
-        // Apply simulated period-wise match scores so rankings differ by period.
-        await this.seedPeriodVariedMatchScores(
+        await this.seedVariedRankXpScores(
           findUsers.map((usr) => String(usr._id)),
         );
       }
@@ -375,67 +346,36 @@ export class LeaderboardService {
   }
 
   /**
-   * Writes different drift scores per period (and modes) so /leaderboard/table
-   * shows distinct ranks by period. Applies a period bias on every existing
-   * board doc, then overlays stronger simulated match scores for a sample.
+   * Writes different RankXP period scores so /leaderboard/table ranks diverge
+   * across TODAY / WEEKLY / SEASON for DriftDual + Eliminate.
    */
-  async seedPeriodVariedMatchScores(userIds: string[]): Promise<void> {
-    // Period-specific bias on ALL existing rows so top ranks also diverge.
-    await this.leaderboardRepo.applyPeriodRankDivergence();
-
+  async seedVariedRankXpScores(userIds: string[]): Promise<void> {
     const sample = userIds.slice(0, Math.min(userIds.length, 40));
     if (sample.length === 0) {
       return;
     }
 
-    const gameModes = await this.gameModeService.findAll(
-      undefined,
-      undefined,
-      true,
-      sample[0],
-      Language.ENGLISH,
-      { _id: 1 },
-    );
-    const modeIds =
-      gameModes?.data?.length > 0 ? gameModes.data.map((md) => md.id) : [];
-
-    // Global + all modes so every board can diverge by period.
-    const boards: Array<string | null> = [
-      null,
-      ...modeIds.map((id) => String(id)),
-    ];
-
-    const periods = [
-      LeaderboardPeriod.ALL_TIME,
-      LeaderboardPeriod.DAILY,
-      LeaderboardPeriod.WEEKLY,
-      LeaderboardPeriod.MONTHLY,
-    ];
+    const modeIds = await this.gameModeService.getIdsByIdentities([
+      ...RANKED_LEADERBOARD_IDENTITIES,
+    ]);
 
     const updates: Promise<void>[] = [];
 
     sample.forEach((userId, idx) => {
-      for (const period of periods) {
-        for (const gameMode of boards) {
-          // Base skill + period bias + mode bias → different ordering per period.
-          const score =
-            (idx + 1) * 1000 +
-            period * 1750 +
-            ((idx * (period + 3)) % 11) * 130 +
-            (gameMode ? 400 : 0) -
-            idx * period * 40;
+      for (const identity of RANKED_LEADERBOARD_IDENTITIES) {
+        const gameMode = modeIds.get(identity);
+        if (!gameMode) continue;
 
-          updates.push(
-            this.leaderboardRepo.applySimulatedMatchScore({
-              userId,
-              period,
-              gameMode,
-              totalDriftScore: Math.max(0, score),
-              totalXp: Math.max(0, Math.floor(score / 10)),
-              matchesPlayed: period + 1 + (idx % 3),
-            }),
-          );
-        }
+        const modeBias = identity === RankedMode.DRIFT_DUEL ? 0 : 250;
+        updates.push(
+          this.leaderboardRepo.applySimulatedRankXp({
+            userId,
+            gameMode,
+            dailyRankXp: (idx + 1) * 40 + modeBias - idx * 3,
+            weeklyRankXp: (idx + 1) * 120 + modeBias * 2 - idx * 7,
+            seasonRankXp: (idx + 1) * 400 + modeBias * 3 - idx * 11,
+          }),
+        );
       }
     });
 

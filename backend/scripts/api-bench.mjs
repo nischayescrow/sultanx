@@ -127,13 +127,22 @@ async function main() {
   }
 
   let challengePath = null;
+  let leaderboardPath = '/leaderboard/table?period=1&global=true';
   try {
     const gmRes = await fetch(`${BASE}/gamemode/findall?limit=5&page=0`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const gmJson = await gmRes.json();
-    const modeId = gmJson?.data?.[0]?.id;
-    if (modeId) challengePath = `/challenge/by-mode/${modeId}`;
+    const modes = Array.isArray(gmJson?.data) ? gmJson.data : [];
+    const ranked =
+      modes.find(
+        (g) => g.identity === 'DriftDual' || g.identity === 'Eliminate',
+      ) ?? modes[0];
+    const modeId = ranked?.id ?? ranked?._id;
+    if (modeId) {
+      challengePath = `/challenge/by-mode/${modeId}`;
+      leaderboardPath = `/leaderboard/table?gameMode=${modeId}&period=1&global=true`;
+    }
   } catch {
     /* optional */
   }
@@ -259,7 +268,7 @@ async function main() {
     },
     {
       name: 'GET /leaderboard/table',
-      path: '/leaderboard/table?filter=0',
+      path: leaderboardPath,
       auth: true,
       cached: true,
       flush: 'leaderboard:*',

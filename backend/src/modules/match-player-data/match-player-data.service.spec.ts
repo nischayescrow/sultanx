@@ -99,7 +99,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   };
 
   const leaderboardService = {
-    updateUserLeaderBoards: jest.fn().mockResolvedValue(undefined),
+    applyRankXpDelta: jest.fn().mockResolvedValue(undefined),
   };
 
   const gameModeService = {
@@ -516,13 +516,8 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       }),
       expect.any(Object),
     );
-    expect(leaderboardService.updateUserLeaderBoards).toHaveBeenCalledWith(
-      USER_ID,
-      expect.objectContaining({
-        totalXp: SCORED.total_xp,
-        totalDriftScore: 100,
-      }),
-    );
+    // FreeToPlay settle is not ranked — RankXP leaderboard must not update.
+    expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
     expect(res).toMatchObject({
       message: 'Match settled successfully',
       scoreBoard: {
@@ -613,6 +608,11 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         roomType: 0,
         userLang: Language.ENGLISH,
       }),
+    );
+    expect(leaderboardService.applyRankXpDelta).toHaveBeenCalledWith(
+      USER_ID,
+      GAME_MODE_ID,
+      40,
     );
     expect(res).toMatchObject({
       message: 'Match settled successfully',

@@ -582,14 +582,11 @@ export class MatchPlayerDataService {
           .catch((err) => console.error('setLiveStatus failed', err));
       }
 
-      if (hasRewards && (payload.driftScore || scored.total_xp)) {
+      // RankXP period boards (DriftDual / Eliminate only) — same delta as ladder.
+      if (rankSettle) {
         void this.leaderboardService
-          .updateUserLeaderBoards(userId, {
-            gameMode: gameModeId,
-            totalDriftScore: dto.drift_score ?? 0,
-            totalXp: scored.total_xp,
-          })
-          .catch((err) => console.error('updateUserLeaderBoards failed', err));
+          .applyRankXpDelta(userId, gameModeId, rankSettle.rankXpDelta)
+          .catch((err) => console.error('applyRankXpDelta failed', err));
       }
 
       // ── Phase C: best-effort social (non-blocking) ──────────────────────

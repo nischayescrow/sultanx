@@ -381,11 +381,13 @@ async function main() {
     },
     {
       name: 'GET /leaderboard/table',
-      path: '/leaderboard/table?limit=10&page=1&filter=0',
+      path: () =>
+        `/leaderboard/table?gameMode=${ctx.gameModeId}&period=1&global=true`,
       auth: 'token',
       token: existingToken,
       cached: true,
       flush: 'leaderboard:*',
+      skipIf: () => !ctx.gameModeId,
     },
     {
       name: 'GET /recent-player/list',
