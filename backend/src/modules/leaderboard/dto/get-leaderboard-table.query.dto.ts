@@ -29,8 +29,8 @@ function toBoolean(value: unknown, defaultValue: boolean): boolean {
 }
 
 /**
- * GET /leaderboard/table?gameMode=<modeId>&period=<1|2|3>&global=<true|false>
- * - period: 1=TODAY, 2=WEEKLY, 3=SEASON
+ * GET /leaderboard/table?gameMode=<modeId>&period=<0|1|2>&global=<true|false>
+ * - period: 0=TODAY, 1=WEEKLY, 2=SEASON
  * - global=true  → all eligible players for gameMode
  * - global=false → friends + self only
  */

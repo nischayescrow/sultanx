@@ -181,6 +181,21 @@ export class LeaderboardRepository {
     const result = await this.leaderboardModel.aggregate([
       { $match: findQuery },
       {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'user',
+        },
+      },
+      { $unwind: '$user' },
+      {
+        $match: {
+          'user.accStatus': UserAccStatus.ACTIVE,
+          'user.role': { $ne: UserRole.ADMIN },
+        },
+      },
+      {
         $sort: {
           [sortField]: -1,
           _id: 1,
@@ -216,21 +231,6 @@ export class LeaderboardRepository {
                     },
                   ],
                 },
-              },
-            },
-            {
-              $lookup: {
-                from: 'users',
-                localField: 'userId',
-                foreignField: '_id',
-                as: 'user',
-              },
-            },
-            { $unwind: '$user' },
-            {
-              $match: {
-                'user.accStatus': UserAccStatus.ACTIVE,
-                'user.role': { $ne: UserRole.ADMIN },
               },
             },
             {
@@ -311,24 +311,11 @@ export class LeaderboardRepository {
   ) {
     const boardQuery: Record<string, unknown> = {
       gameMode: this.toObjectIdOrThrow(gameMode, 'gameMode'),
+      userId: this.toObjectIdOrThrow(userId, 'userId'),
     };
 
-    const scopeFilter =
-      scopedUserIds && scopedUserIds.length > 0
-        ? {
-            userId: {
-              $in: scopedUserIds
-                .filter((id) => isMongoId(id))
-                .map((id) => new Types.ObjectId(id)),
-            },
-          }
-        : {};
-
     const userDoc = await this.leaderboardModel
-      .findOne({
-        ...boardQuery,
-        userId: this.toObjectIdOrThrow(userId, 'userId'),
-      })
+      .findOne(boardQuery)
       .select({
         userId: 1,
         dailyRankXp: 1,
@@ -344,14 +331,42 @@ export class LeaderboardRepository {
 
     const userScore = Number(userDoc[sortField] ?? 0);
 
-    const higherCount = await this.leaderboardModel.countDocuments({
-      ...boardQuery,
-      ...scopeFilter,
+    const higherMatch: Record<string, unknown> = {
+      gameMode: this.toObjectIdOrThrow(gameMode, 'gameMode'),
       [sortField]: { $gt: userScore },
-    });
+    };
+
+    if (scopedUserIds && scopedUserIds.length > 0) {
+      higherMatch.userId = {
+        $in: scopedUserIds
+          .filter((id) => isMongoId(id))
+          .map((id) => new Types.ObjectId(id)),
+      };
+    }
+
+    // Count only active non-admin players (same eligibility as table rows).
+    const higher = await this.leaderboardModel.aggregate<{ count: number }>([
+      { $match: higherMatch },
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'user',
+        },
+      },
+      { $unwind: '$user' },
+      {
+        $match: {
+          'user.accStatus': UserAccStatus.ACTIVE,
+          'user.role': { $ne: UserRole.ADMIN },
+        },
+      },
+      { $count: 'count' },
+    ]);
 
     return {
-      rank: higherCount + 1,
+      rank: (higher[0]?.count ?? 0) + 1,
       userId: userDoc.userId,
       rating: userScore,
     };

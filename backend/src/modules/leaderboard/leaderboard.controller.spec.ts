@@ -38,19 +38,29 @@ describe('LeaderboardController', () => {
     ).toThrow(UnauthorizedException);
   });
 
-  it('getLeaderboardTable forwards query', () => {
-    const mode = '507f1f77bcf86cd799439011';
-    controller.getLeaderboardTable({ user: 'u1' } as FastifyRequest, {
-      gameMode: mode,
-      period: LeaderboardPeriod.WEEKLY,
-      global: false,
-    });
+  it.each([
+    [LeaderboardPeriod.TODAY, true],
+    [LeaderboardPeriod.WEEKLY, true],
+    [LeaderboardPeriod.SEASON, true],
+    [LeaderboardPeriod.TODAY, false],
+    [LeaderboardPeriod.WEEKLY, false],
+    [LeaderboardPeriod.SEASON, false],
+  ])(
+    'getLeaderboardTable forwards period=%s global=%s',
+    (period, global) => {
+      const mode = '507f1f77bcf86cd799439011';
+      controller.getLeaderboardTable({ user: 'u1' } as FastifyRequest, {
+        gameMode: mode,
+        period,
+        global,
+      });
 
-    expect(mockService.getLeaderboard).toHaveBeenCalledWith(
-      mode,
-      LeaderboardPeriod.WEEKLY,
-      'u1',
-      false,
-    );
-  });
+      expect(mockService.getLeaderboard).toHaveBeenCalledWith(
+        mode,
+        period,
+        'u1',
+        global,
+      );
+    },
+  );
 });

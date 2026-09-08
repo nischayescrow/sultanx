@@ -15,6 +15,7 @@ import {
   LEADERBOARD_PERIOD_SORT_FIELD,
   Leaderboard,
   LeaderboardPeriod,
+  LeaderboardSortField,
 } from './schemas/leaderboard.schema';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -246,22 +247,12 @@ export class LeaderboardService {
       };
 
       if (!leaderBoard || leaderBoard.data.length <= 0) {
-        let user: LeaderboardTableResDoc['user'] = {};
-        try {
-          const self = await this.leaderboardRepo.getUserRank(
-            user_id,
-            mode,
-            sortField,
-            scopedUserIds,
-          );
-          user = {
-            position: self.rank,
-            rating: self.rating ?? 0,
-            position_change: '0',
-          };
-        } catch {
-          user = {};
-        }
+        const user = await this.resolveViewerRank(
+          user_id,
+          mode,
+          sortField,
+          scopedUserIds,
+        );
 
         return {
           season,
@@ -270,7 +261,7 @@ export class LeaderboardService {
         };
       }
 
-      const user = await this.leaderboardRepo.getUserRank(
+      const user = await this.resolveViewerRank(
         user_id,
         mode,
         sortField,
@@ -279,11 +270,7 @@ export class LeaderboardService {
 
       return {
         season,
-        user: {
-          position: user.rank,
-          rating: user.rating ?? 0,
-          position_change: '0',
-        },
+        user,
         data: leaderBoard.data.map((row) => ({
           playerId: row.user_id ?? '',
           position: row.rank ?? 0,
@@ -298,6 +285,30 @@ export class LeaderboardService {
     } catch (error) {
       console.log(error);
       throw error;
+    }
+  }
+
+  /** Viewer self-rank; empty object when the user has no board for this mode. */
+  private async resolveViewerRank(
+    userId: string,
+    mode: string,
+    sortField: LeaderboardSortField,
+    scopedUserIds?: string[],
+  ): Promise<LeaderboardTableResDoc['user']> {
+    try {
+      const self = await this.leaderboardRepo.getUserRank(
+        userId,
+        mode,
+        sortField,
+        scopedUserIds,
+      );
+      return {
+        position: self.rank,
+        rating: self.rating ?? 0,
+        position_change: '0',
+      };
+    } catch {
+      return {};
     }
   }
 
