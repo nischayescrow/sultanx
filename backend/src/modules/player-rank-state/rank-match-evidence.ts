@@ -47,13 +47,15 @@ export function isRankedIdentity(identity: string | undefined): boolean {
 }
 
 /**
- * Gate for match settle: ranked identity and not a Training room.
+ * Gate for match settle: ranked identity, not Training, not a private room.
  * Used by RankMatchSettleService before building calc input / applying XP.
  */
 export function isRankedSettle(
   identity: string | undefined,
   roomType?: RoomType,
+  isPrivateRoom?: boolean,
 ): boolean {
+  if (isPrivateRoom === true) return false;
   if (roomType === RoomType.TRAINING) return false;
   return isRankedIdentity(identity);
 }

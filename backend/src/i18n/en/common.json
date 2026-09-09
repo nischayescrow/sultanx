@@ -6,5 +6,8 @@
   "MATCH_LOSS": "LOSS",
   "MATCH_DRAW": "DRAW",
   "YourFriendReqAccepted": "Your friend request has been accepted by",
-  "YourFriendReqRejected": "Your friend request has been rejected by"
+  "YourFriendReqRejected": "Your friend request has been rejected by",
+  "ReceiverNotOnline": "User is not online",
+  "YourMatchInviteAccepted": "has accepted match invitation",
+  "YourMatchInviteRejected": "has rejected match invitation"
 }

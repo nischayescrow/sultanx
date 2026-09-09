@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { CarRepository } from './repository/car.repository';
 import { RedisService } from '../redis/redis.service';
 import { MongoProjection } from '@/types/common.type';
@@ -9,6 +9,7 @@ import { CarResDocType, CarResponseDocType } from './types/car.type';
 @Injectable()
 export class CarService {
   constructor(
+    @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     private readonly carRepo: CarRepository,
   ) {}

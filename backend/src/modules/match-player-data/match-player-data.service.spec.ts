@@ -76,6 +76,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     findLatestUnsettledByUserAndMatch: jest.fn(),
     findLatestByUserAndMatch: jest.fn(),
     claimSettle: jest.fn(),
+    update: jest.fn(),
     findByMatchId: jest.fn().mockResolvedValue([]),
     getWinStreakForGameMode: jest.fn().mockResolvedValue(0),
     isFirstMatchOfDayForGameMode: jest.fn().mockResolvedValue(true),
@@ -183,6 +184,11 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       _id: PLAYER_ROW_ID,
       settled: true,
       roomType: 0,
+    });
+    matchPlayerDataRepo.update.mockResolvedValue({
+      _id: PLAYER_ROW_ID,
+      settled: true,
+      rankXP: 0,
     });
 
     const module: TestingModule = await Test.createTestingModule({
@@ -504,6 +510,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         driftScore: 100,
         xp: SCORED.total_xp,
         coins: SCORED.coins,
+        rankXP: 0,
       }),
     );
     expect(achmProgressService.updateAchievement).toHaveBeenCalled();
@@ -518,6 +525,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     );
     // FreeToPlay settle is not ranked — RankXP leaderboard must not update.
     expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
     expect(res).toMatchObject({
       message: 'Match settled successfully',
       scoreBoard: {
@@ -606,6 +614,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         matchId: MATCH_ID,
         gameModeIdentity: 'DriftDual',
         roomType: 0,
+        isPrivateRoom: false,
         userLang: Language.ENGLISH,
       }),
     );
@@ -614,6 +623,9 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       GAME_MODE_ID,
       40,
     );
+    expect(matchPlayerDataRepo.update).toHaveBeenCalledWith(PLAYER_ROW_ID, {
+      rankXP: 40,
+    });
     expect(res).toMatchObject({
       message: 'Match settled successfully',
       rankPopUp: {
@@ -625,6 +637,39 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       },
     });
     expect(res).not.toHaveProperty('rankProgress');
+  });
+
+  it('private-room DriftDual settle skips RankXP persist and ladder', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+    matchPlayerDataRepo.claimSettle.mockResolvedValueOnce({
+      _id: PLAYER_ROW_ID,
+      settled: true,
+      roomType: 1,
+      isPrivateRoom: true,
+    });
+    rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce(null);
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      finish_time: 120,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(rankMatchSettleService.applyForSettledMatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameModeIdentity: 'DriftDual',
+        isPrivateRoom: true,
+      }),
+    );
+    expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
+    expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(res.message).toBe('Match settled successfully');
+    expect(res.rankPopUp).toBeUndefined();
   });
 
   it('returns userAchieved when achievements unlock on settle', async () => {

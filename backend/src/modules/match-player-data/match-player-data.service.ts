@@ -194,7 +194,7 @@ export class MatchPlayerDataService {
             ? 'WIN'
             : `${doc.position}/${findGameMode.players}`,
         drift_score: doc.drift_score,
-        xp: doc.xp,
+        xp: doc.rankXP ?? 0,
         longest_drift_time: doc.longest_drift_time,
         peak_drift_speed: doc.peak_drift_speed,
         createdAt: doc.createdAt,
@@ -297,6 +297,7 @@ export class MatchPlayerDataService {
         dnfReason: createMatchPlayerDataDto.dnf_reason,
         xp: createMatchPlayerDataDto.xp,
         coins: createMatchPlayerDataDto.coins,
+        rankXP: 0,
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
         longestDriftTime: createMatchPlayerDataDto.longest_drift_time ?? 0,
@@ -514,6 +515,7 @@ export class MatchPlayerDataService {
         dnfReason: dto.dnf_reason,
         xp: scored.total_xp,
         coins: scored.coins,
+        rankXP: 0,
         driftScore: scored.drift_score ?? dto.drift_score,
         topSpeed: scored.peak_speed ?? dto.peak_drift_speed,
         longestDriftTime: scored.longest_drift_sec ?? dto.longest_drift_time,
@@ -565,6 +567,7 @@ export class MatchPlayerDataService {
             matchId,
             gameModeIdentity,
             roomType: savedMatchData.roomType,
+            isPrivateRoom: savedMatchData.isPrivateRoom === true,
             userLang,
             dto,
             peers: rows.map((row) => ({
@@ -584,6 +587,13 @@ export class MatchPlayerDataService {
 
       // RankXP period boards (DriftDual / Eliminate only) — same delta as ladder.
       if (rankSettle) {
+        await this.persistMatchRankXp(
+          playerRowId,
+          matchId,
+          userId,
+          rankSettle.rankXpDelta,
+        );
+
         void this.leaderboardService
           .applyRankXpDelta(userId, gameModeId, rankSettle.rankXpDelta)
           .catch((err) => console.error('applyRankXpDelta failed', err));
@@ -941,6 +951,20 @@ export class MatchPlayerDataService {
     ]);
 
     return claimed;
+  }
+
+  /** Writes per-match RankXP after a ranked settle (claim already stored 0). */
+  private async persistMatchRankXp(
+    playerRowId: string,
+    matchId: string,
+    userId: string,
+    rankXP: number,
+  ): Promise<void> {
+    await this.matchPlayerDataRepo.update(playerRowId, { rankXP });
+    await Promise.all([
+      this.redisService.del(`matchPlayersData:${playerRowId}`),
+      this.redisService.del(`matchPlayersData:match:${matchId}:${userId}`),
+    ]);
   }
 
   /**

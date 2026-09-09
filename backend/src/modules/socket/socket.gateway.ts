@@ -13,17 +13,21 @@ import {
 } from '@nestjs/common';
 import { SocketService } from './socket.service';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
+import { RoomInviteService } from '@/modules/room-invite/room-invite.service';
 import { RedisService } from '../redis/redis.service';
 import { getSocketAllowedOrigins } from '../redis/presence.constants';
 import { validateSocketPayload } from './socket-payload.util';
 import {
   FriendRequestRespondDto,
   FriendRequestSendDto,
+  RoomInviteRespondDto,
+  RoomInviteSendDto,
   UnderMaintenanceStatusDto,
 } from './dto/socket-events.dto';
 
 const SOCKET_RATE_LIMITS = {
   friendRequest: { limit: 20, windowSeconds: 60 },
+  roomInvite: { limit: 20, windowSeconds: 60 },
   friendOnlineGet: { limit: 30, windowSeconds: 60 },
 } as const;
 
@@ -65,6 +69,8 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly socketService: SocketService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendService: FriendReqService,
+    @Inject(forwardRef(() => RoomInviteService))
+    private readonly roomInviteService: RoomInviteService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
   ) {}
@@ -227,6 +233,64 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
       throw new InternalServerErrorException('Socket server do not found!');
     }
     return { ok: true };
+  }
+
+  @SubscribeMessage('room:invite:send')
+  async sendRoomInvite(client: Socket, payload: unknown) {
+    const validated = await validateSocketPayload(
+      client,
+      RoomInviteSendDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'room-invite-send',
+      SOCKET_RATE_LIMITS.roomInvite.limit,
+      SOCKET_RATE_LIMITS.roomInvite.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    if (!this.server) {
+      throw new InternalServerErrorException('Socket server do not found!');
+    }
+
+    const result = await this.roomInviteService.sendRoomInvite(
+      client,
+      this.server,
+      validated,
+    );
+    return { ok: result.ok, status: result.status };
+  }
+
+  @SubscribeMessage('room:invite:respond')
+  async respondRoomInvite(client: Socket, payload: unknown) {
+    const validated = await validateSocketPayload(
+      client,
+      RoomInviteRespondDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'room-invite-respond',
+      SOCKET_RATE_LIMITS.roomInvite.limit,
+      SOCKET_RATE_LIMITS.roomInvite.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    if (!this.server) {
+      throw new InternalServerErrorException('Socket server do not found!');
+    }
+
+    const result = await this.roomInviteService.respondRoomInvite(
+      client,
+      this.server,
+      validated,
+    );
+    return { ok: result.ok, status: result.status };
   }
 
   @SubscribeMessage('friend:online:get')

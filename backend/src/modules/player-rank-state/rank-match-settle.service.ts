@@ -40,6 +40,7 @@ export type RankSettleMatchArgs = {
   matchId: string;
   gameModeIdentity?: string;
   roomType?: RoomType;
+  isPrivateRoom?: boolean;
   userLang?: Language;
   dto: SavePlayerMatchDataDto;
   peers: RankSettleLobbyPeer[];
@@ -87,7 +88,13 @@ export class RankMatchSettleService {
   async applyForSettledMatch(
     args: RankSettleMatchArgs,
   ): Promise<RankSettleClientResult | null> {
-    if (!isRankedSettle(args.gameModeIdentity, args.roomType)) {
+    if (
+      !isRankedSettle(
+        args.gameModeIdentity,
+        args.roomType,
+        args.isPrivateRoom,
+      )
+    ) {
       return null;
     }
 

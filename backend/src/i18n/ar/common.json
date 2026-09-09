@@ -6,5 +6,8 @@
   "MATCH_LOSS": "خسارة",
   "MATCH_DRAW": "تعادل",
   "YourFriendReqAccepted": "تم قبول طلب الصداقة الخاص بك بواسطة",
-  "YourFriendReqRejected": "تم رفض طلب الصداقة الخاص بك بواسطة"
+  "YourFriendReqRejected": "تم رفض طلب الصداقة الخاص بك بواسطة",
+  "ReceiverNotOnline": "المستخدم غير متصل",
+  "YourMatchInviteAccepted": "قبل دعوة المباراة",
+  "YourMatchInviteRejected": "رفض دعوة المباراة"
 }

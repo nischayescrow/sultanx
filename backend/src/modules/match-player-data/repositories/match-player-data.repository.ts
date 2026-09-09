@@ -166,7 +166,7 @@ export class MatchPlayerDataRepository {
           id: { $toString: '$_id' },
           position: '$position',
           drift_score: '$driftScore',
-          xp: '$xp',
+          xp: { $ifNull: ['$rankXP', 0] },
           longest_drift_time: '$longestDriftTime',
           peak_drift_speed: '$topSpeed',
           total_players: {
@@ -448,30 +448,30 @@ export class MatchPlayerDataRepository {
     gameModeId: string,
     excludeMatchId: string,
   ): Promise<number> {
-    const rows = await this.matchPlayerDataModel.aggregate<{ position: number }>(
-      [
-        {
-          $match: {
-            userId: new Types.ObjectId(userId),
-            settled: true,
-            matchId: { $ne: new Types.ObjectId(excludeMatchId) },
-          },
+    const rows = await this.matchPlayerDataModel.aggregate<{
+      position: number;
+    }>([
+      {
+        $match: {
+          userId: new Types.ObjectId(userId),
+          settled: true,
+          matchId: { $ne: new Types.ObjectId(excludeMatchId) },
         },
-        {
-          $lookup: {
-            from: 'match-history',
-            localField: 'matchId',
-            foreignField: '_id',
-            as: 'mt',
-          },
+      },
+      {
+        $lookup: {
+          from: 'match-history',
+          localField: 'matchId',
+          foreignField: '_id',
+          as: 'mt',
         },
-        { $unwind: '$mt' },
-        { $match: { 'mt.gameMode': new Types.ObjectId(gameModeId) } },
-        { $sort: { settledAt: -1, createdAt: -1 } },
-        { $limit: 20 },
-        { $project: { _id: 0, position: 1 } },
-      ],
-    );
+      },
+      { $unwind: '$mt' },
+      { $match: { 'mt.gameMode': new Types.ObjectId(gameModeId) } },
+      { $sort: { settledAt: -1, createdAt: -1 } },
+      { $limit: 20 },
+      { $project: { _id: 0, position: 1 } },
+    ]);
 
     let streak = 0;
     for (const row of rows) {
