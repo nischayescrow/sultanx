@@ -47,7 +47,8 @@ export function isRankedIdentity(identity: string | undefined): boolean {
 }
 
 /**
- * Gate for match settle: ranked identity, not Training, not a private room.
+ * Gate for match settle: ranked identity only in public online rooms.
+ * Skips Training, custom rooms (CREATED/JOINED), and private rooms.
  * Used by RankMatchSettleService before building calc input / applying XP.
  */
 export function isRankedSettle(
@@ -56,7 +57,13 @@ export function isRankedSettle(
   isPrivateRoom?: boolean,
 ): boolean {
   if (isPrivateRoom === true) return false;
-  if (roomType === RoomType.TRAINING) return false;
+  if (
+    roomType === RoomType.TRAINING ||
+    roomType === RoomType.CREATED_ROOM ||
+    roomType === RoomType.JOINED_ROOM
+  ) {
+    return false;
+  }
   return isRankedIdentity(identity);
 }
 

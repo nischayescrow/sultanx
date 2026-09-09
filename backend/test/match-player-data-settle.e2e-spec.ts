@@ -380,8 +380,8 @@ describe('MatchPlayerData settle flow (e2e)', () => {
         (row: { id?: string }) => String(row.id) === String(rankedRow?._id),
       );
       expect(rankedApiRow).toBeDefined();
-      expect(rankedApiRow.rankXP).toBe(rankedRow?.rankXP);
-      expect(rankedApiRow.xp).toBe(rankedRow?.xp);
+      expect(rankedApiRow.xp).toBe(rankedRow?.rankXP);
+      expect(rankedApiRow).not.toHaveProperty('rankXP');
 
       const { matchId: ftpMatchId, settle: ftpSettle } = await createAndSettle(
         h,
@@ -418,7 +418,8 @@ describe('MatchPlayerData settle flow (e2e)', () => {
         (row: { id?: string }) => String(row.id) === String(ftpRow?._id),
       );
       expect(ftpApiRow).toBeDefined();
-      expect(ftpApiRow.rankXP).toBe(0);
+      expect(ftpApiRow.xp).toBe(0);
+      expect(ftpApiRow).not.toHaveProperty('rankXP');
     });
   });
 

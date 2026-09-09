@@ -194,6 +194,7 @@ export class MatchPlayerDataService {
             ? 'WIN'
             : `${doc.position}/${findGameMode.players}`,
         drift_score: doc.drift_score,
+        // Unity match-history list: `xp` is per-match RankXP (not scoreboard XP).
         xp: doc.rankXP ?? 0,
         longest_drift_time: doc.longest_drift_time,
         peak_drift_speed: doc.peak_drift_speed,

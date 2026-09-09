@@ -166,7 +166,8 @@ export class MatchPlayerDataRepository {
           id: { $toString: '$_id' },
           position: '$position',
           drift_score: '$driftScore',
-          xp: { $ifNull: ['$rankXP', 0] },
+          xp: '$xp',
+          rankXP: { $ifNull: ['$rankXP', 0] },
           longest_drift_time: '$longestDriftTime',
           peak_drift_speed: '$topSpeed',
           total_players: {

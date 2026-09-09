@@ -647,7 +647,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     matchPlayerDataRepo.claimSettle.mockResolvedValueOnce({
       _id: PLAYER_ROW_ID,
       settled: true,
-      roomType: 1,
+      roomType: 0,
       isPrivateRoom: true,
     });
     rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce(null);
@@ -663,7 +663,42 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     expect(rankMatchSettleService.applyForSettledMatch).toHaveBeenCalledWith(
       expect.objectContaining({
         gameModeIdentity: 'DriftDual',
+        roomType: 0,
         isPrivateRoom: true,
+      }),
+    );
+    expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
+    expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(res.message).toBe('Match settled successfully');
+    expect(res.rankPopUp).toBeUndefined();
+  });
+
+  it('custom-room DriftDual settle (roomType 1/2) skips RankXP persist and ladder', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+    matchPlayerDataRepo.claimSettle.mockResolvedValueOnce({
+      _id: PLAYER_ROW_ID,
+      settled: true,
+      roomType: 1,
+      isPrivateRoom: false,
+    });
+    rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce(null);
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      finish_time: 120,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(rankMatchSettleService.applyForSettledMatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameModeIdentity: 'DriftDual',
+        roomType: 1,
+        isPrivateRoom: false,
       }),
     );
     expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();

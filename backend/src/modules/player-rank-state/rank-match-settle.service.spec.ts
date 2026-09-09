@@ -91,7 +91,7 @@ describe('RankMatchSettleService', () => {
     service = module.get(RankMatchSettleService);
   });
 
-  it('returns null for FreeToPlay / Training / private room', async () => {
+  it('returns null for FreeToPlay / Training / private / custom rooms', async () => {
     await expect(
       service.applyForSettledMatch({
         userId: USER_ID,
@@ -118,8 +118,32 @@ describe('RankMatchSettleService', () => {
         userId: USER_ID,
         matchId: MATCH_ID,
         gameModeIdentity: RankedMode.DRIFT_DUEL,
-        roomType: RoomType.CREATED_ROOM,
+        roomType: RoomType.ONLINE_ROOM,
         isPrivateRoom: true,
+        dto: { match_id: MATCH_ID, position: 1 },
+        peers: [],
+      }),
+    ).resolves.toBeNull();
+
+    await expect(
+      service.applyForSettledMatch({
+        userId: USER_ID,
+        matchId: MATCH_ID,
+        gameModeIdentity: RankedMode.DRIFT_DUEL,
+        roomType: RoomType.CREATED_ROOM,
+        isPrivateRoom: false,
+        dto: { match_id: MATCH_ID, position: 1 },
+        peers: [],
+      }),
+    ).resolves.toBeNull();
+
+    await expect(
+      service.applyForSettledMatch({
+        userId: USER_ID,
+        matchId: MATCH_ID,
+        gameModeIdentity: RankedMode.ELIMINATION,
+        roomType: RoomType.JOINED_ROOM,
+        isPrivateRoom: false,
         dto: { match_id: MATCH_ID, position: 1 },
         peers: [],
       }),
