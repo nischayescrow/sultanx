@@ -28,7 +28,7 @@ import {
   UserLiveStatus,
 } from '../user/schemas/user.schema';
 import * as bcrypt from 'bcrypt';
-import { randomInt, randomUUID } from 'crypto';
+import { createHash, randomInt, randomUUID, timingSafeEqual } from 'crypto';
 import { customAlphabet } from 'nanoid';
 import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
@@ -86,6 +86,27 @@ export class AuthService {
   ) {}
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
+
+  /** Fast hash for high-entropy refresh JWTs (bcrypt is for passwords, not tokens). */
+  private hashRefreshToken(token: string): string {
+    return createHash('sha256').update(token).digest('hex');
+  }
+
+  /** Accepts new SHA-256 hashes and legacy bcrypt hashes until sessions expire. */
+  private async matchesRefreshToken(
+    token: string,
+    storedHash: string,
+  ): Promise<boolean> {
+    if (storedHash.startsWith('$2')) {
+      return bcrypt.compare(token, storedHash);
+    }
+    const incoming = Buffer.from(this.hashRefreshToken(token), 'utf8');
+    const stored = Buffer.from(storedHash, 'utf8');
+    if (incoming.length !== stored.length) {
+      return false;
+    }
+    return timingSafeEqual(incoming, stored);
+  }
 
   async getUserProviderTypes(userId: string): Promise<AuthType[]> {
     const docs = await this.userAuthProviderService.findByUserId(userId, {
@@ -254,48 +275,100 @@ export class AuthService {
     }
   }
 
-  async createSession(user_id: string): Promise<NewSessionResType> {
+  async createSession(
+    user_id: string,
+    timings?: Record<string, number>,
+  ): Promise<NewSessionResType> {
+    const t0 = performance.now();
+    const mark = async <T>(
+      name: string,
+      work: Promise<T>,
+    ): Promise<T> => {
+      const s = performance.now();
+      try {
+        return await work;
+      } finally {
+        if (timings) timings[name] = Math.round(performance.now() - s);
+      }
+    };
+
     const createdSession = randomUUID();
 
     const [access_token, refresh_token, userLang] = await Promise.all([
-      this.tokenService.signAccessToken({
-        session_id: createdSession,
-        user_id: user_id,
-      }),
-      this.tokenService.signRefreshToken({
-        session_id: createdSession,
-        user_id: user_id,
-      }),
-      this.gameSettingService.getUserLang(user_id),
+      mark(
+        'session.signAccessToken',
+        this.tokenService.signAccessToken({
+          session_id: createdSession,
+          user_id: user_id,
+        }),
+      ),
+      mark(
+        'session.signRefreshToken',
+        this.tokenService.signRefreshToken({
+          session_id: createdSession,
+          user_id: user_id,
+        }),
+      ),
+      mark('session.getUserLang', this.gameSettingService.getUserLang(user_id)),
     ]);
+    if (timings) {
+      timings['session.tokens+lang.wall'] = Math.round(performance.now() - t0);
+    }
 
     setContextLang(user_id, userLang);
 
-    const refresh_token_hashed = await bcrypt.hash(refresh_token, 10);
+    const hashStart = performance.now();
+    const refresh_token_hashed = this.hashRefreshToken(refresh_token);
+    if (timings) {
+      timings['session.hashRefreshToken'] = Math.round(
+        performance.now() - hashStart,
+      );
+    }
 
-    //Store session data in redis
+    //Store session data in redis + warm related caches
+    const sideStart = performance.now();
     await Promise.all([
-      this.redisService.hset(`sessions:${user_id}`, {
-        session_id: createdSession,
-        user_id: user_id,
-        hashedToken: refresh_token_hashed,
-        status: SessionStatus.ACTIVE,
-        createdAt: new Date(Date.now()),
-        expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
-        lang: userLang,
-      }),
-      this.redisService.pexpire(
-        `sessions:${user_id}`,
-        this.REFRESH_TOKEN_TTL_MS,
+      mark(
+        'session.redis.hset+pexpire',
+        Promise.all([
+          this.redisService.hset(`sessions:${user_id}`, {
+            session_id: createdSession,
+            user_id: user_id,
+            hashedToken: refresh_token_hashed,
+            status: SessionStatus.ACTIVE,
+            createdAt: new Date(Date.now()),
+            expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
+            lang: userLang,
+          }),
+          this.redisService.pexpire(
+            `sessions:${user_id}`,
+            this.REFRESH_TOKEN_TTL_MS,
+          ),
+        ]).then(() => undefined),
       ),
-      this.gameOpenService.create({
-        user_id,
-        lastOpenedAt: new Date(Date.now()),
-      }),
-      this.userService.findById(user_id),
-      this.userDailyRewardService.getDailyReward(user_id),
-      this.playerInventoryService.findByUserId(user_id),
+      mark(
+        'session.gameOpen.create',
+        this.gameOpenService.create({
+          user_id,
+          lastOpenedAt: new Date(Date.now()),
+        }),
+      ),
+      mark('session.user.findById', this.userService.findById(user_id)),
+      mark(
+        'session.dailyReward.getDailyReward',
+        this.userDailyRewardService.getDailyReward(user_id),
+      ),
+      mark(
+        'session.inventory.findByUserId',
+        this.playerInventoryService.findByUserId(user_id),
+      ),
     ]);
+    if (timings) {
+      timings['session.sideEffects.wall'] = Math.round(
+        performance.now() - sideStart,
+      );
+      timings['session.total'] = Math.round(performance.now() - t0);
+    }
 
     return {
       session_id: createdSession,
@@ -774,7 +847,7 @@ export class AuthService {
         );
       }
 
-      const isMatch = await bcrypt.compare(
+      const isMatch = await this.matchesRefreshToken(
         refresh_token,
         findSession.hashedToken,
       );
@@ -806,7 +879,7 @@ export class AuthService {
         ],
       );
 
-      const new_refresh_token_hashed = await bcrypt.hash(new_refresh_token, 10);
+      const new_refresh_token_hashed = this.hashRefreshToken(new_refresh_token);
 
       await Promise.all([
         this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
@@ -831,43 +904,83 @@ export class AuthService {
   }
 
   async loginAsGuest(guestLoginDto: GuestLoginDto): Promise<LoginUserRes> {
+    // TEMP profiling — remove after guest-login timing investigation
+    const timings: Record<string, number> = {};
+    const totalStart = performance.now();
+    const mark = async <T>(name: string, work: Promise<T>): Promise<T> => {
+      const s = performance.now();
+      try {
+        return await work;
+      } finally {
+        timings[name] = Math.round(performance.now() - s);
+      }
+    };
+
     try {
       let findUser: FindByIdFullUserType | null = null,
         newUser: UserDocument = {} as UserDocument,
         newUserRankText: string = '';
+      let path: 'new' | 'existing' = 'existing';
 
-      const findUserAuthProvider =
-        await this.userAuthProviderService.findByAuthTypeAndAuthId(
+      const findUserAuthProvider = await mark(
+        'findAuthProvider',
+        this.userAuthProviderService.findByAuthTypeAndAuthId(
           AuthType.GUEST,
           guestLoginDto.auth_id,
-        );
+        ),
+      );
 
       if (!findUserAuthProvider) {
-        newUser = await this.userService.create({
-          firstName: await this.generateUniqueUserName(AuthType.GUEST),
-          primaryPlatform: guestLoginDto.primaryPlatform,
-        });
-
-        const [_, playerRankData] = await Promise.all([
-          this.userAuthProviderService.create({
-            userId: String(newUser._id),
-            authType: AuthType.GUEST,
-            authId: guestLoginDto.auth_id,
+        path = 'new';
+        const uniqueName = await mark(
+          'generateUniqueUserName',
+          this.generateUniqueUserName(AuthType.GUEST),
+        );
+        newUser = await mark(
+          'user.create',
+          this.userService.create({
+            firstName: uniqueName,
+            primaryPlatform: guestLoginDto.primaryPlatform,
           }),
-          this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
+        );
+
+        const provisionStart = performance.now();
+        const [_, playerRankData] = await Promise.all([
+          mark(
+            'authProvider.create',
+            this.userAuthProviderService.create({
+              userId: String(newUser._id),
+              authType: AuthType.GUEST,
+              authId: guestLoginDto.auth_id,
+            }),
+          ),
+          mark(
+            'playerRank.findByRank',
+            this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
+          ),
         ]);
+        timings['provisionAuth+rank.wall'] = Math.round(
+          performance.now() - provisionStart,
+        );
 
         newUserRankText = playerRankData.displayName as string;
       } else {
-        findUser = await this.userService.findByIdFullDoc(
-          String(findUserAuthProvider.userId),
+        path = 'existing';
+        findUser = await mark(
+          'user.findByIdFullDoc',
+          this.userService.findByIdFullDoc(
+            String(findUserAuthProvider.userId),
+          ),
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
           throw new BadRequestException('User account is not active');
         }
 
-        await this.getUserAccDelReq(String(findUser._id));
+        await mark(
+          'getUserAccDelReq',
+          this.getUserAccDelReq(String(findUser._id)),
+        );
       }
 
       if (!findUser && !newUser) {
@@ -877,14 +990,21 @@ export class AuthService {
       }
 
       const userId = findUser ? String(findUser._id) : newUser.id;
+      const parallelStart = performance.now();
       const [{ access_token, refresh_token }, currLevel, providers] =
         await Promise.all([
-          this.createSession(userId),
-          this.playerLevelService.getPlayerLevelInfo(
-            findUser?.level ?? newUser.level,
+          mark('createSession', this.createSession(userId, timings)),
+          mark(
+            'getPlayerLevelInfo',
+            this.playerLevelService.getPlayerLevelInfo(
+              findUser?.level ?? newUser.level,
+            ),
           ),
-          this.getUserProviderTypes(userId),
+          mark('getUserProviderTypes', this.getUserProviderTypes(userId)),
         ]);
+      timings['session+level+providers.wall'] = Math.round(
+        performance.now() - parallelStart,
+      );
 
       const xpFillImage_Percentage =
         ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
@@ -913,6 +1033,12 @@ export class AuthService {
         live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
         providers,
       };
+
+      timings.total = Math.round(performance.now() - totalStart);
+      console.log(
+        '[guest-login-timing]',
+        JSON.stringify({ path, auth_id: guestLoginDto.auth_id, ...timings }),
+      );
 
       return {
         message: 'You have logged in successfully',

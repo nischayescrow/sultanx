@@ -436,28 +436,49 @@ export class MatchPlayerDataService {
    * Wallet, persisted match row, and leaderboard use scoreboard totals.
    */
   async savePlayerMatchData(userId: string, dto: SavePlayerMatchDataDto) {
+    const t0 = performance.now();
+    const mark = (label: string, since: number) => {
+      const now = performance.now();
+      console.log(
+        `[settle] ${label}: ${Math.round(now - since)}ms (total ${Math.round(now - t0)}ms)`,
+      );
+      return now;
+    };
+
     try {
+      let t = t0;
       console.log('dto', dto);
 
       if (!dto.match_id) {
         throw new BadRequestException('Match id required!');
       }
 
-      const findMatch = await this.matchHistoryService.findById(dto.match_id);
+      // Early I/O: match + join row in parallel (both keyed by match_id)
+      const [findMatch, unsettled] = await Promise.all([
+        this.matchHistoryService.findById(dto.match_id),
+        this.resolveUnsettledPlayerRowId(userId, dto.match_id),
+      ]);
+      t = mark(
+        `1.findMatch+playerRow(alreadySettled=${unsettled.alreadySettled})`,
+        t,
+      );
 
       const matchId = String(findMatch._id);
       const gameModeId = String(findMatch.gameMode);
-      const gameModeIdentity =
-        await this.resolveGameModeIdentityForSettle(gameModeId);
-
-      const { playerRowId, alreadySettled } =
-        await this.resolveUnsettledPlayerRowId(userId, matchId);
+      const { playerRowId, alreadySettled } = unsettled;
 
       if (alreadySettled) {
+        const gameModeIdentity =
+          await this.resolveGameModeIdentityForSettle(gameModeId);
+        t = mark('2.resolveGameModeIdentity(already-settled)', t);
         const players = await this.resolveClampedLobbyPlayersForMode(
           gameModeIdentity,
           dto.players,
           gameModeId,
+        );
+        mark('2b.alreadySettled.clampPlayers', t);
+        console.log(
+          `[settle] DONE already-settled total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId}`,
         );
         return removeUndefined({
           message: 'Match already settled',
@@ -465,13 +486,21 @@ export class MatchPlayerDataService {
         });
       }
 
-      const [preMatchLevel, config, settleScoreContext, userLang] =
-        await Promise.all([
-          this.userService.getScoreboardLevelSnapshot(userId),
-          this.scoreConfigService.getActive(gameModeId),
-          this.resolveSettleScoreContext(userId, gameModeId, matchId),
-          this.gameSettService.getUserLang(userId),
-        ]);
+      // Identity overlaps with scoreboard preload (was sequential before)
+      const [
+        gameModeIdentity,
+        preMatchLevel,
+        config,
+        settleScoreContext,
+        userLang,
+      ] = await Promise.all([
+        this.resolveGameModeIdentityForSettle(gameModeId),
+        this.userService.getScoreboardLevelSnapshot(userId),
+        this.scoreConfigService.getActive(gameModeId),
+        this.resolveSettleScoreContext(userId, gameModeId, matchId),
+        this.gameSettService.getUserLang(userId),
+      ]);
+      t = mark('2.parallel(identity+preLevel+config+scoreCtx+lang)', t);
 
       const clampedPlayers = this.clampLobbyPlayersForMode(
         gameModeIdentity,
@@ -494,11 +523,13 @@ export class MatchPlayerDataService {
         { ...dto, microChlWon: activeMicroChlWon },
         settleScoreContext,
       );
+      t = mark('3.buildScoreInput+clamp', t);
 
       const scored = await this.computeScoreBoardBreakdown(
         config,
         scoreCalcInput,
       );
+      t = mark('4.computeScoreBoardBreakdown', t);
 
       console.log('[savePlayerMatchData] xp/coins comparison', {
         client: { xp: dto.xp ?? 0, coins: dto.coins ?? 0 },
@@ -523,6 +554,7 @@ export class MatchPlayerDataService {
         highestSingleDriftScore: dto.highest_single_drift_score,
         reachedFinal3: reachedFinal3FromPosition(dto.position),
       });
+      t = mark('5.buildSettlePayload', t);
 
       // ── Phase A: atomic settle claim (must succeed first) ──────────────
       const savedMatchData = await this.claimSettleOnly(
@@ -531,8 +563,12 @@ export class MatchPlayerDataService {
         userId,
         payload,
       );
+      t = mark('6.claimSettleOnly', t);
 
       if (!savedMatchData) {
+        console.log(
+          `[settle] DONE race-already-settled total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId}`,
+        );
         return removeUndefined({
           message: 'Match already settled',
           players: clampedPlayers,
@@ -551,19 +587,41 @@ export class MatchPlayerDataService {
       });
 
       // ── Phase B: progression fan-out (parallel) ────────────────────────
+      const phaseBStart = performance.now();
+      const timedLeg = async <T>(
+        name: string,
+        work: () => Promise<T>,
+      ): Promise<T> => {
+        const start = performance.now();
+        try {
+          return await work();
+        } finally {
+          console.log(
+            `[settle:phaseB] ${name}: ${Math.round(performance.now() - start)}ms`,
+          );
+        }
+      };
+
       const [userAchievement, levelPopUp, rankSettle] = await Promise.all([
-        this.achmProgressService.updateAchievement(savedMatchData, {
-          gameModeId,
-        }),
-        hasRewards
-          ? this.applyMatchUserRewards(userId, {
-              xp: scored.total_xp,
-              coins: scored.coins,
-              driftScore: payload.driftScore,
-            })
-          : Promise.resolve(undefined),
-        lobbyPeers.then((rows) =>
-          this.rankMatchSettleService.applyForSettledMatch({
+        timedLeg('achievements.updateAchievement', () =>
+          this.achmProgressService.updateAchievement(savedMatchData, {
+            gameModeId,
+            userLang,
+            gameModeIdentity,
+          }),
+        ),
+        timedLeg('rewards.applyMatchUserRewards', () =>
+          hasRewards
+            ? this.applyMatchUserRewards(userId, {
+                xp: scored.total_xp,
+                coins: scored.coins,
+                driftScore: payload.driftScore,
+              })
+            : Promise.resolve(undefined),
+        ),
+        timedLeg('rank.applyForSettledMatch', async () => {
+          const rows = await lobbyPeers;
+          return this.rankMatchSettleService.applyForSettledMatch({
             userId,
             matchId,
             gameModeIdentity,
@@ -576,9 +634,16 @@ export class MatchPlayerDataService {
               driftScore: row.driftScore,
               position: row.position,
             })),
-          }),
-        ),
+          });
+        }),
       ]);
+      console.log(
+        `[settle:phaseB] wall=${Math.round(performance.now() - phaseBStart)}ms hasRewards=${hasRewards}`,
+      );
+      t = mark(
+        `7.phaseB(achievements+rewards+rank) hasRewards=${hasRewards}`,
+        t,
+      );
 
       if (!hasRewards) {
         void this.userService
@@ -586,19 +651,23 @@ export class MatchPlayerDataService {
           .catch((err) => console.error('setLiveStatus failed', err));
       }
 
-      // RankXP period boards (DriftDual / Eliminate only) — same delta as ladder.
+      // RankXP on match row + period boards — best-effort (not needed for response)
       if (rankSettle) {
-        await this.persistMatchRankXp(
+        void this.persistMatchRankXp(
           playerRowId,
           matchId,
           userId,
           rankSettle.rankXpDelta,
-        );
+        ).catch((err) => console.error('persistMatchRankXp failed', err));
 
         void this.leaderboardService
           .applyRankXpDelta(userId, gameModeId, rankSettle.rankXpDelta)
           .catch((err) => console.error('applyRankXpDelta failed', err));
       }
+      t = mark(
+        `8.rankXpPersist(${rankSettle ? 'async' : 'skipped'})`,
+        t,
+      );
 
       // ── Phase C: best-effort social (non-blocking) ──────────────────────
       void this.linkRecentPlayersAfterMatch(userId, matchId).catch((err) =>
@@ -608,6 +677,10 @@ export class MatchPlayerDataService {
       console.log('userAchievement', userAchievement.userAchieved);
       console.log('levelPopUp', levelPopUp);
       console.log('rankSettle', rankSettle);
+      mark('9.buildResponse', t);
+      console.log(
+        `[settle] DONE total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId} hasRewards=${hasRewards}`,
+      );
 
       return removeUndefined({
         message: 'Match settled successfully',
@@ -626,7 +699,10 @@ export class MatchPlayerDataService {
         rankPopUp: rankSettle?.rankPopUp ?? undefined,
       });
     } catch (error) {
-      console.log(error);
+      console.log(
+        `[settle] FAILED after ${Math.round(performance.now() - t0)}ms`,
+        error,
+      );
       throw error;
     }
   }

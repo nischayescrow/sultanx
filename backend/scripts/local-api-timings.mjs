@@ -359,15 +359,14 @@ async function main() {
       langRoute: true,
     },
     {
-      name: 'GET /challenge/by-mode/:gameModeId',
-      path: () => `/challenge/by-mode/${ctx.gameModeId}`,
+      name: 'GET /challenge/all',
+      path: '/challenge/all',
       auth: 'token',
       token: existingToken,
       mongoId: existingMongoId,
       cached: true,
       flush: 'challengeData:*',
       langRoute: true,
-      skipIf: () => !ctx.gameModeId,
     },
     {
       name: 'GET /playerlevel/findall',
@@ -378,6 +377,22 @@ async function main() {
       cached: true,
       flush: 'playerLevelData:*',
       langRoute: true,
+    },
+    {
+      name: 'GET /score-config/findall',
+      path: '/score-config/findall?limit=10&page=1',
+      auth: 'token',
+      token: existingToken,
+      cached: true,
+      flush: 'scoreConfig:*',
+    },
+    {
+      name: 'GET /player-rank-state/user',
+      path: '/player-rank-state/user',
+      auth: 'token',
+      token: existingToken,
+      cached: true,
+      flush: `playerRankState:user:${existingMongoId}*`,
     },
     {
       name: 'GET /leaderboard/table',
@@ -639,36 +654,26 @@ async function main() {
     const roomId = `timing-room-${Date.now()}`;
     ctx.roomId = roomId;
     if (ctx.gameModeId) {
-      const create = await timedFetch('/match-history/create', {
+      const createRes = await fetch(`${BASE}/match-history/create`, {
         method: 'POST',
-        token: existingToken,
-        body: {
+        headers: {
+          Authorization: `Bearer ${existingToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
           room_id: roomId,
           game_mode: ctx.gameModeId,
           started_at: new Date().toISOString(),
           room_type: 0,
           isPrivateRoom: false,
-        },
+        }),
       });
-      if (create.ok) {
-        const res = await fetch(`${BASE}/match-history/create`, {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${existingToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            room_id: roomId,
-            game_mode: ctx.gameModeId,
-            started_at: new Date().toISOString(),
-            room_type: 0,
-            isPrivateRoom: false,
-          }),
-        });
-        const body = await res.json();
-        ctx.matchId =
-          body?.data?._id ?? body?.data?.id ?? body?._id ?? body?.id ?? null;
-        if (ctx.matchId) ctx.matchId = String(ctx.matchId);
+      if (createRes.ok) {
+        const body = await createRes.json();
+        ctx.matchId = String(
+          body?.match_id ?? body?.data?.match_id ?? body?.data?._id ?? '',
+        );
+        if (!ctx.matchId) ctx.matchId = null;
       }
     }
 
@@ -689,7 +694,6 @@ async function main() {
           },
           cached: false,
           skipWarm: true,
-          note: 'measured via setup; row uses create from flow',
         },
         {
           name: 'GET /match-history/room/:id',
@@ -712,7 +716,7 @@ async function main() {
           auth: 'token',
           token: existingToken,
           body: {
-            status: 2,
+            status: 1,
             ended_at: new Date().toISOString(),
           },
           cached: false,
@@ -726,17 +730,14 @@ async function main() {
           token: existingToken,
           body: () => ({
             match_id: ctx.matchId,
-            is_master: true,
             position: 1,
-            finished: true,
-            finish_time_ms: 12000,
+            finish_time: 15,
             xp: 10,
             coins: 5,
             drift_score: 200,
-            top_speed: 180,
-            nitro_usage: 1,
-            crashes: 0,
-            room_type: 0,
+            peak_drift_speed: 180,
+            longest_drift_time: 5,
+            dnf_reason: 0,
           }),
           cached: false,
           skipWarm: true,

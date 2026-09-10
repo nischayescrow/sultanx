@@ -184,9 +184,18 @@ export class PlayerRankStateService {
     userId: string,
     patch: PlayerRankStatePatch,
     seasonId?: number,
+    /**
+     * When provided (e.g. settle already called ensureForUser), skips another
+     * ensureForUser + season resolve for peak-rank merge / sid.
+     */
+    knownCurrent?: Pick<PlayerRankState, 'peakRankThisSeason' | 'seasonId'>,
   ): Promise<MongoEntity<PlayerRankState>> {
-    const sid = await this.resolveSeasonId(seasonId);
-    const current = await this.ensureForUser(userId, sid);
+    const sid =
+      seasonId ??
+      knownCurrent?.seasonId ??
+      (await this.resolveSeasonId());
+    const current =
+      knownCurrent ?? (await this.ensureForUser(userId, sid));
 
     const nextPatch = { ...patch };
     if (

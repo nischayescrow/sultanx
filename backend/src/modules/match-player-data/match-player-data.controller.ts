@@ -57,12 +57,6 @@ export class MatchPlayerDataController {
     );
   }
 
-  @Post('score-board')
-  @HttpCode(HttpStatus.OK)
-  validatePlayersBoardData(@Body() dto: ValidatePlayersBoardDataDto) {
-    return this.matchPlayerDataService.validatePlayersBoardData(dto);
-  }
-
   @Get('user-stats')
   @HttpCode(HttpStatus.OK)
   getUserMatchStats(

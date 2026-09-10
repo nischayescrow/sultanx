@@ -84,6 +84,7 @@ describe('RankProgressionService', () => {
 
   function salikState(overrides: Record<string, unknown> = {}) {
     return {
+      seasonId: 1,
       rank: PlayerRankNo.SALIK,
       subTier: RankSubTier.NONE,
       rankXp: 290,
@@ -120,6 +121,7 @@ describe('RankProgressionService', () => {
         demotionShieldActive: true,
       }),
       1,
+      expect.objectContaining({ rank: PlayerRankNo.SALIK }),
     );
     expect(service.fullRankPromotes(result.events)).toHaveLength(1);
     expect(service.fullRankPromotes(result.events)[0].type).toBe(

@@ -714,14 +714,20 @@ export class AchievementProgressService {
 
   async updateAchievement(
     matchData: MatchPlayerDataDocument,
-    opts?: { gameModeId?: string; userLang?: Language },
+    opts?: {
+      gameModeId?: string;
+      userLang?: Language;
+      gameModeIdentity?: string;
+    },
   ): Promise<{
     userAchieved: CompletedAchmDoc[];
   }> {
     const userId = String(matchData.userId);
 
     const [userLang, modeId, progressResult] = await Promise.all([
-      opts?.userLang ?? this.gameSettService.getUserLang(userId),
+      opts?.userLang !== undefined
+        ? Promise.resolve(opts.userLang)
+        : this.gameSettService.getUserLang(userId),
       opts?.gameModeId
         ? Promise.resolve(opts.gameModeId)
         : this.matchHistoryService
@@ -737,7 +743,9 @@ export class AchievementProgressService {
     const progress =
       progressResult.data ?? (await this.findByUserId(userId)).data;
 
-    const identity = await this.gamemodeService.getIdentityById(modeId);
+    const identity =
+      opts?.gameModeIdentity ??
+      (await this.gamemodeService.getIdentityById(modeId));
     const updates: TaskProgressUpdate[] = [];
 
     // Drift Dual

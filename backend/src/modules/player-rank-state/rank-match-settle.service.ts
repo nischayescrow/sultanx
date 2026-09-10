@@ -2,6 +2,7 @@ import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import { UserService } from '../user/user.service';
 import { RankXpCalculatorService } from '../rank-config/rank-xp-calculator.service';
+import { RankConfigService } from '../rank-config/rank-config.service';
 import {
   RankXpCalcResult,
   RankedMode,
@@ -71,6 +72,7 @@ export type RankSettleClientResult = {
 export class RankMatchSettleService {
   constructor(
     private readonly rankXpCalculator: RankXpCalculatorService,
+    private readonly rankConfigService: RankConfigService,
     private readonly rankProgressionService: RankProgressionService,
     private readonly playerRankStateService: PlayerRankStateService,
     private readonly playerRankService: PlayerRankService,
@@ -99,7 +101,11 @@ export class RankMatchSettleService {
     }
 
     const identity = args.gameModeIdentity!;
-    const state = await this.playerRankStateService.ensureForUser(args.userId);
+    // One state load + one active config for preview + apply
+    const [state, config] = await Promise.all([
+      this.playerRankStateService.ensureForUser(args.userId),
+      this.rankConfigService.getActive(),
+    ]);
     const rankByUserId = await this.loadPeerRanks(
       args.userId,
       state.rank,
@@ -127,12 +133,20 @@ export class RankMatchSettleService {
       })),
     );
 
-    const breakdown = await this.rankXpCalculator.preview(calcInput);
+    const breakdown = this.rankXpCalculator.calculate(calcInput, config);
 
     const applyOptions: {
       matchId: string;
+      seasonId: number;
+      config: typeof config;
+      currentState: typeof state;
       duelWinStreakAfterMatch?: number;
-    } = { matchId: args.matchId };
+    } = {
+      matchId: args.matchId,
+      seasonId: state.seasonId,
+      config,
+      currentState: state,
+    };
 
     if (identity === RankedMode.DRIFT_DUEL) {
       applyOptions.duelWinStreakAfterMatch = duelStreakAfterMatch(
