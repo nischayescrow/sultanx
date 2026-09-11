@@ -117,8 +117,21 @@ export class ScoreConfigService {
       duration: doc.duration,
       intervalTime: doc.intervalTime,
       popUpCountDown: doc.popUpCountDown,
-      inputCaps: doc.inputCaps,
+      inputCaps: this.normalizeInputCaps(doc.inputCaps),
       labels: doc.labels ?? { ...DEFAULT_SCOREBOARD_LABELS },
+    };
+  }
+
+  private normalizeInputCaps(inputCaps: ScoreConfig['inputCaps']) {
+    const fallback = inputCaps?.maxDriftScore ?? 500000;
+    return {
+      ...inputCaps,
+      maxDriftScoreByRoom: inputCaps?.maxDriftScoreByRoom ?? {
+        online: fallback,
+        customPublic: fallback,
+        customPrivate: fallback,
+        training: fallback,
+      },
     };
   }
 
@@ -159,7 +172,7 @@ export class ScoreConfigService {
       duration: doc.duration,
       intervalTime: doc.intervalTime,
       popUpCountDown: doc.popUpCountDown,
-      inputCaps: doc.inputCaps,
+      inputCaps: this.normalizeInputCaps(doc.inputCaps),
       labels: doc.labels ?? { ...DEFAULT_SCOREBOARD_LABELS },
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,

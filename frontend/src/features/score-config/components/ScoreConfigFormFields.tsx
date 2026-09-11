@@ -701,7 +701,7 @@ const ScoreConfigFormFields = ({
         <div className="grid grid-cols-2 gap-3">
           <NumberField
             name="inputCaps.maxDriftScore"
-            label="Max Drift Score"
+            label="Max Drift Score (legacy)"
             control={control}
             error={errors.inputCaps?.maxDriftScore?.message}
             disabled={disabled}
@@ -726,6 +726,41 @@ const ScoreConfigFormFields = ({
             control={control}
             error={errors.inputCaps?.maxPlayTimeSec?.message}
             disabled={playTimeDisabled}
+          />
+        </div>
+        <p className="text-sm font-medium mt-2 mb-2">
+          Max Drift Score By Room
+        </p>
+        <div className="grid grid-cols-2 gap-3">
+          <NumberField
+            name="inputCaps.maxDriftScoreByRoom.online"
+            label="Online"
+            control={control}
+            error={errors.inputCaps?.maxDriftScoreByRoom?.online?.message}
+            disabled={disabled}
+          />
+          <NumberField
+            name="inputCaps.maxDriftScoreByRoom.customPublic"
+            label="Custom Public"
+            control={control}
+            error={errors.inputCaps?.maxDriftScoreByRoom?.customPublic?.message}
+            disabled={disabled}
+          />
+          <NumberField
+            name="inputCaps.maxDriftScoreByRoom.customPrivate"
+            label="Custom Private"
+            control={control}
+            error={
+              errors.inputCaps?.maxDriftScoreByRoom?.customPrivate?.message
+            }
+            disabled={disabled}
+          />
+          <NumberField
+            name="inputCaps.maxDriftScoreByRoom.training"
+            label="Training"
+            control={control}
+            error={errors.inputCaps?.maxDriftScoreByRoom?.training?.message}
+            disabled={disabled}
           />
         </div>
       </section>

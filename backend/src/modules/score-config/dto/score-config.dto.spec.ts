@@ -57,6 +57,12 @@ const validCreatePayload = {
   enableChallengeExp: false,
   inputCaps: {
     maxDriftScore: 500000,
+    maxDriftScoreByRoom: {
+      online: 500000,
+      customPublic: 500000,
+      customPrivate: 500000,
+      training: 500000,
+    },
     maxPeakSpeed: 400,
     maxLongestDriftSec: 600,
     maxPlayTimeSec: 900,
@@ -81,6 +87,12 @@ describe('CreateScoreConfigDto', () => {
         ],
         inputCaps: {
           maxDriftScore: 500000,
+          maxDriftScoreByRoom: {
+            online: 500000,
+            customPublic: 500000,
+            customPrivate: 500000,
+            training: 500000,
+          },
           maxPeakSpeed: 400,
           maxLongestDriftSec: 600,
           maxPlayTimeSec: 900,

@@ -10,8 +10,16 @@ const challengeLinkSchema = z.object({
   challengeId: z.string().optional(),
 });
 
+const maxDriftScoreByRoomSchema = z.object({
+  online: z.number({ error: "Required" }).min(0),
+  customPublic: z.number({ error: "Required" }).min(0),
+  customPrivate: z.number({ error: "Required" }).min(0),
+  training: z.number({ error: "Required" }).min(0),
+});
+
 const inputCapsSchema = z.object({
   maxDriftScore: z.number({ error: "Required" }).min(0),
+  maxDriftScoreByRoom: maxDriftScoreByRoomSchema,
   maxPeakSpeed: z.number({ error: "Required" }).min(0),
   maxLongestDriftSec: z.number({ error: "Required" }).min(0),
   maxPlayTimeSec: z.number({ error: "Required" }).min(0),
@@ -124,6 +132,12 @@ export const scoreConfigEmptyValues: ScoreConfigFormType = {
   popUpCountDown: undefined,
   inputCaps: {
     maxDriftScore: 0,
+    maxDriftScoreByRoom: {
+      online: 0,
+      customPublic: 0,
+      customPrivate: 0,
+      training: 0,
+    },
     maxPeakSpeed: 0,
     maxLongestDriftSec: 0,
     maxPlayTimeSec: 0,
@@ -183,6 +197,12 @@ export const scoreConfigDefaultValues: ScoreConfigFormType = {
   popUpCountDown: undefined,
   inputCaps: {
     maxDriftScore: 500000,
+    maxDriftScoreByRoom: {
+      online: 500000,
+      customPublic: 500000,
+      customPrivate: 500000,
+      training: 500000,
+    },
     maxPeakSpeed: 400,
     maxLongestDriftSec: 600,
     maxPlayTimeSec: 900,

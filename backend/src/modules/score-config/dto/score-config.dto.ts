@@ -27,11 +27,38 @@ class WinStreakTierDto {
   exp: number;
 }
 
+class MaxDriftScoreByRoomDto {
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  online: number;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  customPublic: number;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  customPrivate: number;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  training: number;
+}
+
 class ScoreInputCapsDto {
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
   maxDriftScore: number;
+
+  @IsNotEmpty()
+  @ValidateNested()
+  @Type(() => MaxDriftScoreByRoomDto)
+  maxDriftScoreByRoom: MaxDriftScoreByRoomDto;
 
   @IsNotEmpty()
   @IsNumber()

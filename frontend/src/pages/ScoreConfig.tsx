@@ -379,7 +379,18 @@ const ScoreConfig = () => {
           duration: doc.duration,
           intervalTime: doc.intervalTime,
           popUpCountDown: doc.popUpCountDown,
-          inputCaps: doc.inputCaps,
+          inputCaps: {
+            maxDriftScore: doc.inputCaps?.maxDriftScore ?? 500000,
+            maxDriftScoreByRoom: doc.inputCaps?.maxDriftScoreByRoom ?? {
+              online: doc.inputCaps?.maxDriftScore ?? 500000,
+              customPublic: doc.inputCaps?.maxDriftScore ?? 500000,
+              customPrivate: doc.inputCaps?.maxDriftScore ?? 500000,
+              training: doc.inputCaps?.maxDriftScore ?? 500000,
+            },
+            maxPeakSpeed: doc.inputCaps?.maxPeakSpeed ?? 400,
+            maxLongestDriftSec: doc.inputCaps?.maxLongestDriftSec ?? 600,
+            maxPlayTimeSec: doc.inputCaps?.maxPlayTimeSec ?? 900,
+          },
           labels: {
             drift_score:
               doc.labels?.drift_score?.en ?? DEFAULT_SCOREBOARD_LABEL_EN.drift_score,

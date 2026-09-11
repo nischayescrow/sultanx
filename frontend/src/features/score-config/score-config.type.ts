@@ -11,8 +11,16 @@ export type WinStreakTier = {
   exp: number;
 };
 
+export type MaxDriftScoreByRoom = {
+  online: number;
+  customPublic: number;
+  customPrivate: number;
+  training: number;
+};
+
 export type ScoreInputCaps = {
   maxDriftScore: number;
+  maxDriftScoreByRoom: MaxDriftScoreByRoom;
   maxPeakSpeed: number;
   maxLongestDriftSec: number;
   maxPlayTimeSec: number;
