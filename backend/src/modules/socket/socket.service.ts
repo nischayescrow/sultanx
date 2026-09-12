@@ -423,6 +423,7 @@ export class SocketService {
           userId,
           Language.ENGLISH,
         );
+
         if (!profile) return;
 
         const friend = this.pickFriendProfileFields(profile, uniqueFields);
@@ -694,6 +695,28 @@ export class SocketService {
     if (!timer) return;
     clearInterval(timer);
     this.leaseRefreshTimers.delete(socketId);
+  }
+
+  /**
+   * Unity activity status (menus / match / lobby). Persists Mongo liveStatus and
+   * patches connected friends via friend:presence:changed. OFFLINE stays owned
+   * by disconnect grace / logout / presence reaper.
+   */
+  async setPlayerLiveStatus(
+    client: Socket,
+    liveStatus: UserLiveStatus,
+  ): Promise<boolean> {
+    const userId = client.data.user as string | undefined;
+    if (!userId) {
+      client.emit('message', {
+        status: 401,
+        message: 'Unauthorized request!',
+      });
+      return false;
+    }
+
+    await this.userService.setLiveStatus(userId, liveStatus);
+    return true;
   }
 
   async checkUnderMaintainanceStatus(

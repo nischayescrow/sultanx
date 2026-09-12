@@ -216,9 +216,7 @@ export class MatchHistoryService {
           joinStub,
           gameMode.data.identity,
         ),
-        this.userService.updateById(user_id, {
-          liveStatus: UserLiveStatus.IN_GAME,
-        }),
+        this.userService.setLiveStatus(user_id, UserLiveStatus.IN_GAME),
       ]);
 
       return {

@@ -20,6 +20,7 @@ import { validateSocketPayload } from './socket-payload.util';
 import {
   FriendRequestRespondDto,
   FriendRequestSendDto,
+  PlayerStatusSetDto,
   RoomInviteRespondDto,
   RoomInviteSendDto,
   UnderMaintenanceStatusDto,
@@ -29,6 +30,7 @@ const SOCKET_RATE_LIMITS = {
   friendRequest: { limit: 20, windowSeconds: 60 },
   roomInvite: { limit: 20, windowSeconds: 60 },
   friendOnlineGet: { limit: 30, windowSeconds: 60 },
+  playerStatusSet: { limit: 60, windowSeconds: 60 },
 } as const;
 
 function buildSocketCors() {
@@ -305,5 +307,29 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     await this.socketService.emitOnlineFriendSnapshot(client);
     return { ok: true };
+  }
+
+  @SubscribeMessage('player:status:set')
+  async setPlayerStatus(client: Socket, payload: unknown) {
+    const validated = await validateSocketPayload(
+      client,
+      PlayerStatusSetDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'player-status-set',
+      SOCKET_RATE_LIMITS.playerStatusSet.limit,
+      SOCKET_RATE_LIMITS.playerStatusSet.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    const ok = await this.socketService.setPlayerLiveStatus(
+      client,
+      validated.live_status,
+    );
+    return { ok };
   }
 }

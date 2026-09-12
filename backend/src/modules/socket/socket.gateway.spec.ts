@@ -15,6 +15,7 @@ describe('SocketGateway', () => {
     unregisterConnection: jest.fn(),
     checkUnderMaintainanceStatus: jest.fn(),
     emitOnlineFriendSnapshot: jest.fn(),
+    setPlayerLiveStatus: jest.fn(),
   };
 
   const mockFriendService = {
@@ -243,5 +244,44 @@ describe('SocketGateway', () => {
       payload,
     );
     expect(result).toEqual({ ok: true, status: 200 });
+  });
+
+  it('player:status:set delegates to SocketService', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    mockSocketService.setPlayerLiveStatus.mockResolvedValue(true);
+
+    const result = await gateway.setPlayerStatus(client, {
+      live_status: 3,
+      room_id: '2822',
+    });
+
+    expect(mockSocketService.setPlayerLiveStatus).toHaveBeenCalledWith(
+      client,
+      3,
+    );
+    expect(result).toEqual({ ok: true });
+  });
+
+  it('player:status:set rejects invalid payload', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    const result = await gateway.setPlayerStatus(client, {
+      live_status: 0,
+    });
+
+    expect(result).toEqual({ ok: false });
+    expect(mockSocketService.setPlayerLiveStatus).not.toHaveBeenCalled();
+    expect(client.emit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({ status: 400, code: 'INVALID_SOCKET_PAYLOAD' }),
+    );
   });
 });

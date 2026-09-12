@@ -1,13 +1,36 @@
 import {
   IsBoolean,
+  IsEnum,
+  IsIn,
   IsInt,
   IsMongoId,
   IsNotEmpty,
   IsNumberString,
+  IsOptional,
   IsString,
   Matches,
-  Min,
 } from 'class-validator';
+import { UserLiveStatus } from '@/modules/user/schemas/user.schema';
+
+/** Matches UserLiveStatus ONLINE..IN_ROOM (schema lines 11–14). OFFLINE is server-owned. */
+const CLIENT_SETTABLE_LIVE_STATUSES: UserLiveStatus[] = [
+  UserLiveStatus.ONLINE,
+  UserLiveStatus.IN_GAME,
+  UserLiveStatus.IN_PRIVATE_ROOM,
+  UserLiveStatus.IN_ROOM,
+];
+
+export class PlayerStatusSetDto {
+  @IsInt()
+  @IsEnum(UserLiveStatus)
+  @IsIn(CLIENT_SETTABLE_LIVE_STATUSES)
+  live_status: UserLiveStatus;
+
+  /** Optional lobby/room context when live_status is a room state. */
+  @IsOptional()
+  @IsString()
+  room_id?: string;
+}
 
 export class FriendRequestSendDto {
   @IsNotEmpty()

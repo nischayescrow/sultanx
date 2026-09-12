@@ -1,7 +1,9 @@
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
+import { UserLiveStatus } from '@/modules/user/schemas/user.schema';
 import {
   FriendRequestRespondDto,
   FriendRequestSendDto,
+  PlayerStatusSetDto,
   RoomInviteRespondDto,
   RoomInviteSendDto,
   UnderMaintenanceStatusDto,
@@ -40,10 +42,10 @@ describe('Socket event DTOs (unit)', () => {
     expect(errors).toHaveLength(0);
   });
 
-  it('RoomInviteSendDto rejects invalid room_id', async () => {
+  it('RoomInviteSendDto rejects empty room_id', async () => {
     const errors = await validateDto(RoomInviteSendDto, {
       receiver_id: PLAYER_ID,
-      room_id: '482',
+      room_id: '',
       mode_type: 1,
       max_players: 5,
       has_password: false,
@@ -67,5 +69,38 @@ describe('Socket event DTOs (unit)', () => {
       version: 'v1',
     });
     expect(hasErrorOn(bad, 'version')).toBe(true);
+  });
+
+  it('PlayerStatusSetDto accepts Unity live_status + optional room_id', async () => {
+    const errors = await validateDto(PlayerStatusSetDto, {
+      live_status: UserLiveStatus.IN_PRIVATE_ROOM,
+      room_id: '2822',
+    });
+    expect(errors).toHaveLength(0);
+  });
+
+  it('PlayerStatusSetDto accepts activity statuses without room_id', async () => {
+    for (const live_status of [
+      UserLiveStatus.ONLINE,
+      UserLiveStatus.IN_GAME,
+      UserLiveStatus.IN_ROOM,
+    ]) {
+      const errors = await validateDto(PlayerStatusSetDto, { live_status });
+      expect(errors).toHaveLength(0);
+    }
+  });
+
+  it('PlayerStatusSetDto rejects OFFLINE (server-owned)', async () => {
+    const errors = await validateDto(PlayerStatusSetDto, {
+      live_status: UserLiveStatus.OFFLINE,
+    });
+    expect(hasErrorOn(errors, 'live_status')).toBe(true);
+  });
+
+  it('PlayerStatusSetDto rejects invalid live_status', async () => {
+    const errors = await validateDto(PlayerStatusSetDto, {
+      live_status: 99,
+    });
+    expect(hasErrorOn(errors, 'live_status')).toBe(true);
   });
 });
