@@ -7,26 +7,19 @@ import { LeaderboardPeriod } from '@/modules/leaderboard/schemas/leaderboard.sch
 export class LeaderBoardTaskService {
   constructor(private readonly leaderboardService: LeaderboardService) {}
 
+  /** Daily reset at 00:00 Asia/Riyadh — zeroes dailyRankXp on all boards. */
   @Cron('0 0 * * *', { timeZone: 'Asia/Riyadh' })
   async resetAllUserDailyLeaderBoard() {
     console.log('All user Daily leaderboard reseted!!');
-    await this.leaderboardService.resetAllLeaderboards(LeaderboardPeriod.DAILY);
+    await this.leaderboardService.resetAllLeaderboards(LeaderboardPeriod.TODAY);
   }
 
-  @Cron('0 0 * * 0', { timeZone: 'Asia/Riyadh' })
+  /** Weekly reset Monday 00:00 Asia/Riyadh — zeroes weeklyRankXp on all boards. */
+  @Cron('0 0 * * 1', { timeZone: 'Asia/Riyadh' })
   async resetAllUserWeeklyLeaderBoard() {
     console.log('All user Weekly leaderboard reseted!!');
-
     await this.leaderboardService.resetAllLeaderboards(
       LeaderboardPeriod.WEEKLY,
-    );
-  }
-
-  @Cron('0 0 1 * *', { timeZone: 'Asia/Riyadh' })
-  async resetAllUserMonthlyLeaderBoard() {
-    console.log('All user Monthly leaderboard reseted!!');
-    await this.leaderboardService.resetAllLeaderboards(
-      LeaderboardPeriod.MONTHLY,
     );
   }
 }

@@ -14,6 +14,13 @@ import {
 } from './utils/e2e-harness';
 import { RankedMode } from '../src/modules/rank-config/types/rank-xp.types';
 
+function mongoIdFromToken(accessToken: string): string {
+  const payload = JSON.parse(
+    Buffer.from(accessToken.split('.')[1], 'base64url').toString('utf8'),
+  );
+  return String(payload.user_id);
+}
+
 function sumScoreBoardXp(sb: Record<string, number>): number {
   return (
     (sb.drift_score_xp ?? 0) +
@@ -56,6 +63,7 @@ async function createAndSettle(
   session: GuestSession,
   gameModeId: string,
   payload: Record<string, unknown>,
+  options?: { isPrivateRoom?: boolean; room_type?: number },
 ) {
   const roomId = h.cleanup.makeRoomId(
     `mps-settle-${Math.random().toString(36).slice(2, 10)}`,
@@ -67,8 +75,8 @@ async function createAndSettle(
       room_id: roomId,
       game_mode: gameModeId,
       started_at: new Date().toISOString(),
-      room_type: 0,
-      isPrivateRoom: false,
+      room_type: options?.room_type ?? 0,
+      isPrivateRoom: options?.isPrivateRoom ?? false,
     });
 
   expect([200, 201]).toContain(create.status);
@@ -317,6 +325,222 @@ describe('MatchPlayerData settle flow (e2e)', () => {
       // rankProgress is computed but intentionally not returned in current API
       expect(settle.body).not.toHaveProperty('rankProgress');
     });
+
+    it('stores rankXP on ranked settle and returns it from GET /user', async () => {
+      if (!driftDualModeId || !freeToPlayModeId) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          '[match-settle e2e] DriftDual/FreeToPlay not seeded — skipped rankXP check',
+        );
+        return;
+      }
+
+      const { matchId: rankedMatchId, settle: rankedSettle } =
+        await createAndSettle(h, ranked, driftDualModeId, {
+          position: 1,
+          finish_time: 120,
+          drift_score: 4500,
+          peak_drift_speed: 170,
+          longest_drift_time: 9,
+          highest_single_drift_score: 9000,
+          dnf_reason: 0,
+          players: [
+            {
+              player_name: 'You',
+              drift_score: 4500,
+              peak_drift_speed: 170,
+              longest_drift_time: 9,
+            },
+          ],
+        });
+
+      expect(rankedSettle.status).toBe(200);
+      expect(rankedSettle.body?.message).toBe('Match settled successfully');
+
+      const rankedRow = await h.connection
+        .collection('match-player-data')
+        .findOne({
+          matchId: new Types.ObjectId(rankedMatchId),
+          userId: new Types.ObjectId(mongoIdFromToken(ranked.accessToken)),
+        });
+
+      expect(rankedRow).toBeTruthy();
+      expect(typeof rankedRow?.rankXP).toBe('number');
+      expect(rankedRow?.rankXP).not.toBe(0);
+
+      const rankedUserRes = await request(h.server)
+        .get('/match-player-data/user')
+        .query({ room_type: 0, game_mode: 1 })
+        .set(h.authHeader(ranked.accessToken));
+
+      expect(rankedUserRes.status).toBe(200);
+      const rankedList = rankedUserRes.body?.data ?? [];
+      expect(Array.isArray(rankedList)).toBe(true);
+      const rankedApiRow = rankedList.find(
+        (row: { id?: string }) => String(row.id) === String(rankedRow?._id),
+      );
+      expect(rankedApiRow).toBeDefined();
+      expect(rankedApiRow.xp).toBe(rankedRow?.rankXP);
+      expect(rankedApiRow).not.toHaveProperty('rankXP');
+
+      const { matchId: ftpMatchId, settle: ftpSettle } = await createAndSettle(
+        h,
+        primary,
+        freeToPlayModeId,
+        {
+          position: 1,
+          finish_time: 100,
+          drift_score: 500,
+          peak_drift_speed: 90,
+          longest_drift_time: 4,
+          dnf_reason: 0,
+        },
+      );
+
+      expect(ftpSettle.status).toBe(200);
+
+      const ftpRow = await h.connection.collection('match-player-data').findOne({
+        matchId: new Types.ObjectId(ftpMatchId),
+        userId: new Types.ObjectId(mongoIdFromToken(primary.accessToken)),
+      });
+
+      expect(ftpRow).toBeTruthy();
+      expect(ftpRow?.rankXP ?? 0).toBe(0);
+
+      const ftpUserRes = await request(h.server)
+        .get('/match-player-data/user')
+        .query({ room_type: 0, game_mode: 2 })
+        .set(h.authHeader(primary.accessToken));
+
+      expect(ftpUserRes.status).toBe(200);
+      const ftpList = ftpUserRes.body?.data ?? [];
+      const ftpApiRow = ftpList.find(
+        (row: { id?: string }) => String(row.id) === String(ftpRow?._id),
+      );
+      expect(ftpApiRow).toBeDefined();
+      expect(ftpApiRow.xp).toBe(0);
+      expect(ftpApiRow).not.toHaveProperty('rankXP');
+    });
+  });
+
+  describe('PATCH /match-player-data/update — private room skips RankXP', () => {
+    const privateSettlePayload = {
+      position: 1,
+      finish_time: 120,
+      drift_score: 5000,
+      peak_drift_speed: 180,
+      longest_drift_time: 12,
+      highest_single_drift_score: 9000,
+      dnf_reason: 0,
+      players: [
+        {
+          player_name: 'You',
+          drift_score: 5000,
+          peak_drift_speed: 180,
+          longest_drift_time: 12,
+        },
+      ],
+    };
+
+    it.each([
+      { label: 'DriftDual', modeKey: 'driftDual' as const },
+      { label: 'Eliminate', modeKey: 'eliminate' as const },
+      { label: 'FreeToPlay', modeKey: 'freeToPlay' as const },
+    ])(
+      'private $label settle keeps match rankXP=0 and ladder unchanged',
+      async ({ modeKey }) => {
+        const modeId =
+          modeKey === 'driftDual'
+            ? driftDualModeId
+            : modeKey === 'eliminate'
+              ? eliminateModeId
+              : freeToPlayModeId;
+
+        if (!modeId) {
+          // eslint-disable-next-line no-console
+          console.warn(
+            `[match-settle e2e] ${modeKey} mode not seeded — skipped private RankXP check`,
+          );
+          return;
+        }
+
+        const session = await h.auth(`mps-private-${modeKey}`);
+        const userId = mongoIdFromToken(session.accessToken);
+
+        await h.connection.collection('player-rank-state').updateOne(
+          { userId: new Types.ObjectId(userId) },
+          {
+            $setOnInsert: {
+              userId: new Types.ObjectId(userId),
+              seasonId: 1,
+              rank: 6,
+              subTier: 0,
+              rankXp: 123,
+              demotionShieldActive: false,
+              duelWinStreak: 2,
+              peakRankThisSeason: 6,
+            },
+          },
+          { upsert: true },
+        );
+
+        const beforeState = await h.connection
+          .collection('player-rank-state')
+          .findOne({ userId: new Types.ObjectId(userId) });
+        const beforeBoard = await h.connection.collection('leaderboard').findOne({
+          userId: new Types.ObjectId(userId),
+          gameMode: new Types.ObjectId(modeId),
+        });
+
+        const { matchId, settle } = await createAndSettle(
+          h,
+          session,
+          modeId,
+          privateSettlePayload,
+          { isPrivateRoom: true, room_type: 1 },
+        );
+
+        expect(settle.status).toBe(200);
+        expect(settle.body?.message).toBe('Match settled successfully');
+        expect(settle.body?.rankPopUp).toBeUndefined();
+
+        const matchRow = await h.connection
+          .collection('match-player-data')
+          .findOne({
+            matchId: new Types.ObjectId(matchId),
+            userId: new Types.ObjectId(userId),
+          });
+
+        expect(matchRow).toBeTruthy();
+        expect(matchRow?.isPrivateRoom).toBe(true);
+        expect(matchRow?.rankXP ?? 0).toBe(0);
+
+        const afterState = await h.connection
+          .collection('player-rank-state')
+          .findOne({ userId: new Types.ObjectId(userId) });
+
+        expect(afterState?.rank).toBe(beforeState?.rank);
+        expect(afterState?.subTier).toBe(beforeState?.subTier);
+        expect(afterState?.rankXp).toBe(beforeState?.rankXp);
+        expect(afterState?.duelWinStreak).toBe(beforeState?.duelWinStreak);
+        expect(afterState?.peakRankThisSeason).toBe(
+          beforeState?.peakRankThisSeason,
+        );
+
+        const afterBoard = await h.connection.collection('leaderboard').findOne({
+          userId: new Types.ObjectId(userId),
+          gameMode: new Types.ObjectId(modeId),
+        });
+
+        expect(afterBoard?.dailyRankXp ?? 0).toBe(beforeBoard?.dailyRankXp ?? 0);
+        expect(afterBoard?.weeklyRankXp ?? 0).toBe(
+          beforeBoard?.weeklyRankXp ?? 0,
+        );
+        expect(afterBoard?.seasonRankXp ?? 0).toBe(
+          beforeBoard?.seasonRankXp ?? 0,
+        );
+      },
+    );
   });
 
   describe('Other match-player-data endpoints', () => {

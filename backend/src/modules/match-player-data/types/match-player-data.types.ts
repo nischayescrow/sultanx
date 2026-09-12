@@ -8,6 +8,7 @@ export interface UserMatchHistoryDocs {
   position: number;
   drift_score: number;
   xp: number;
+  rankXP: number;
   longest_drift_time: number;
   peak_drift_speed: number;
   total_players: number;
@@ -16,7 +17,7 @@ export interface UserMatchHistoryDocs {
 
 export type FindByUserMatchPlyDataResDoc = Omit<
   UserMatchHistoryDocs,
-  'total_players' | 'position'
+  'total_players' | 'position' | 'rankXP'
 > & {
   position: string;
 };
@@ -41,6 +42,7 @@ export interface MatchDataPayloadType {
   dnfReason: number;
   xp: number;
   coins: number;
+  rankXP: number;
   driftScore: number;
   topSpeed: number;
   longestDriftTime: number;

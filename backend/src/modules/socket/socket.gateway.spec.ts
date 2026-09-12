@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { SocketGateway } from './socket.gateway';
 import { SocketService } from './socket.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
+import { RoomInviteService } from '../room-invite/room-invite.service';
 import { RedisService } from '../redis/redis.service';
 import { Socket } from 'socket.io';
 
@@ -14,6 +15,7 @@ describe('SocketGateway', () => {
     unregisterConnection: jest.fn(),
     checkUnderMaintainanceStatus: jest.fn(),
     emitOnlineFriendSnapshot: jest.fn(),
+    setPlayerLiveStatus: jest.fn(),
   };
 
   const mockFriendService = {
@@ -21,6 +23,11 @@ describe('SocketGateway', () => {
     friendReqAccepted: jest.fn(),
     friendReqRejected: jest.fn(),
     getFriendListReq: jest.fn(),
+  };
+
+  const mockRoomInviteService = {
+    sendRoomInvite: jest.fn(),
+    respondRoomInvite: jest.fn(),
   };
 
   const mockRedisService = {
@@ -31,12 +38,21 @@ describe('SocketGateway', () => {
     jest.clearAllMocks();
     mockRedisService.checkRateLimit.mockResolvedValue(true);
     mockFriendService.sentFriendReq.mockResolvedValue({ ok: true, status: 200 });
+    mockRoomInviteService.sendRoomInvite.mockResolvedValue({
+      ok: true,
+      status: 200,
+    });
+    mockRoomInviteService.respondRoomInvite.mockResolvedValue({
+      ok: true,
+      status: 200,
+    });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         SocketGateway,
         { provide: SocketService, useValue: mockSocketService },
         { provide: FriendReqService, useValue: mockFriendService },
+        { provide: RoomInviteService, useValue: mockRoomInviteService },
         { provide: RedisService, useValue: mockRedisService },
       ],
     }).compile();
@@ -186,5 +202,86 @@ describe('SocketGateway', () => {
       expect.objectContaining({ status: 429, code: 'RATE_LIMITED' }),
     );
     expect(mockSocketService.emitOnlineFriendSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('room:invite:send delegates to RoomInviteService', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    const payload = {
+      receiver_id: '1234567890',
+      room_id: '4821',
+      mode_type: 1,
+      max_players: 5,
+      has_password: true,
+    };
+
+    const result = await gateway.sendRoomInvite(client, payload);
+
+    expect(mockRoomInviteService.sendRoomInvite).toHaveBeenCalledWith(
+      client,
+      gateway.server,
+      payload,
+    );
+    expect(result).toEqual({ ok: true, status: 200 });
+  });
+
+  it('room:invite:respond delegates to RoomInviteService', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    const payload = { invite_id: 'abc123', accepted: true };
+
+    const result = await gateway.respondRoomInvite(client, payload);
+
+    expect(mockRoomInviteService.respondRoomInvite).toHaveBeenCalledWith(
+      client,
+      gateway.server,
+      payload,
+    );
+    expect(result).toEqual({ ok: true, status: 200 });
+  });
+
+  it('player:status:set delegates to SocketService', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    mockSocketService.setPlayerLiveStatus.mockResolvedValue(true);
+
+    const result = await gateway.setPlayerStatus(client, {
+      live_status: 3,
+      room_id: '2822',
+    });
+
+    expect(mockSocketService.setPlayerLiveStatus).toHaveBeenCalledWith(
+      client,
+      3,
+    );
+    expect(result).toEqual({ ok: true });
+  });
+
+  it('player:status:set rejects invalid payload', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: '507f1f77bcf86cd799439011' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    const result = await gateway.setPlayerStatus(client, {
+      live_status: 0,
+    });
+
+    expect(result).toEqual({ ok: false });
+    expect(mockSocketService.setPlayerLiveStatus).not.toHaveBeenCalled();
+    expect(client.emit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({ status: 400, code: 'INVALID_SOCKET_PAYLOAD' }),
+    );
   });
 });

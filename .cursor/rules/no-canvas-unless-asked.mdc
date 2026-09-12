@@ -1,0 +1,12 @@
+---
+description: Only create Cursor canvases when the user explicitly asks for one
+alwaysApply: true
+---
+
+# Canvas generation restriction
+
+- **Do not** create, update, or regenerate a `.canvas.tsx` (or any Cursor Canvas) unless the user **explicitly** asks for a canvas.
+- Tables, timing reports, analyses, and similar deliverables go in the chat response (markdown) by default.
+- Phrases that count as explicit asks: "create a canvas", "generate a canvas", "put this in a canvas", "canvas please", etc.
+- Do **not** treat "give me a table", "report", "summary", or skill/default canvas guidance as permission to create a canvas.
+- Prior conversations that used a canvas do **not** authorize creating one on later turns.

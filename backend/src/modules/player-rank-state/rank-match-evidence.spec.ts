@@ -17,7 +17,7 @@ import {
 } from './rank-match-evidence';
 
 describe('rank-match-evidence', () => {
-  it('isRankedSettle is true for DriftDual / Eliminate, false for Training and FreeToPlay', () => {
+  it('isRankedSettle allows only public online ranked modes', () => {
     expect(isRankedSettle(RankedMode.DRIFT_DUEL)).toBe(true);
     expect(isRankedSettle(RankedMode.ELIMINATION)).toBe(true);
     expect(isRankedSettle('FreeToPlay')).toBe(false);
@@ -27,6 +27,21 @@ describe('rank-match-evidence', () => {
     expect(isRankedSettle(RankedMode.DRIFT_DUEL, RoomType.ONLINE_ROOM)).toBe(
       true,
     );
+    expect(isRankedSettle(RankedMode.DRIFT_DUEL, RoomType.CREATED_ROOM)).toBe(
+      false,
+    );
+    expect(isRankedSettle(RankedMode.DRIFT_DUEL, RoomType.JOINED_ROOM)).toBe(
+      false,
+    );
+    expect(
+      isRankedSettle(RankedMode.ELIMINATION, RoomType.CREATED_ROOM, false),
+    ).toBe(false);
+    expect(
+      isRankedSettle(RankedMode.DRIFT_DUEL, RoomType.ONLINE_ROOM, true),
+    ).toBe(false);
+    expect(
+      isRankedSettle(RankedMode.DRIFT_DUEL, RoomType.ONLINE_ROOM, false),
+    ).toBe(true);
   });
 
   it('maps DNF reason to quit and disconnect', () => {

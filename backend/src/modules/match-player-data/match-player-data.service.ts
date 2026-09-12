@@ -194,7 +194,8 @@ export class MatchPlayerDataService {
             ? 'WIN'
             : `${doc.position}/${findGameMode.players}`,
         drift_score: doc.drift_score,
-        xp: doc.xp,
+        // Unity match-history list: `xp` is per-match RankXP (not scoreboard XP).
+        xp: doc.rankXP ?? 0,
         longest_drift_time: doc.longest_drift_time,
         peak_drift_speed: doc.peak_drift_speed,
         createdAt: doc.createdAt,
@@ -297,6 +298,7 @@ export class MatchPlayerDataService {
         dnfReason: createMatchPlayerDataDto.dnf_reason,
         xp: createMatchPlayerDataDto.xp,
         coins: createMatchPlayerDataDto.coins,
+        rankXP: 0,
         driftScore: createMatchPlayerDataDto.drift_score,
         topSpeed: createMatchPlayerDataDto.top_speed,
         longestDriftTime: createMatchPlayerDataDto.longest_drift_time ?? 0,
@@ -434,28 +436,52 @@ export class MatchPlayerDataService {
    * Wallet, persisted match row, and leaderboard use scoreboard totals.
    */
   async savePlayerMatchData(userId: string, dto: SavePlayerMatchDataDto) {
+    const t0 = performance.now();
+    const mark = (label: string, since: number) => {
+      const now = performance.now();
+      console.log(
+        `[settle] ${label}: ${Math.round(now - since)}ms (total ${Math.round(now - t0)}ms)`,
+      );
+      return now;
+    };
+
     try {
+      let t = t0;
       console.log('dto', dto);
 
       if (!dto.match_id) {
         throw new BadRequestException('Match id required!');
       }
 
-      const findMatch = await this.matchHistoryService.findById(dto.match_id);
+      // Early I/O: match + join row in parallel (both keyed by match_id)
+      const [findMatch, unsettled] = await Promise.all([
+        this.matchHistoryService.findById(dto.match_id),
+        this.resolveUnsettledPlayerRowId(userId, dto.match_id),
+      ]);
+      t = mark(
+        `1.findMatch+playerRow(alreadySettled=${unsettled.alreadySettled})`,
+        t,
+      );
 
       const matchId = String(findMatch._id);
       const gameModeId = String(findMatch.gameMode);
-      const gameModeIdentity =
-        await this.resolveGameModeIdentityForSettle(gameModeId);
-
-      const { playerRowId, alreadySettled } =
-        await this.resolveUnsettledPlayerRowId(userId, matchId);
+      const { playerRowId, alreadySettled, roomType, isPrivateRoom } =
+        unsettled;
+      const room = { roomType, isPrivateRoom };
 
       if (alreadySettled) {
+        const gameModeIdentity =
+          await this.resolveGameModeIdentityForSettle(gameModeId);
+        t = mark('2.resolveGameModeIdentity(already-settled)', t);
         const players = await this.resolveClampedLobbyPlayersForMode(
           gameModeIdentity,
           dto.players,
           gameModeId,
+          room,
+        );
+        mark('2b.alreadySettled.clampPlayers', t);
+        console.log(
+          `[settle] DONE already-settled total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId}`,
         );
         return removeUndefined({
           message: 'Match already settled',
@@ -463,18 +489,27 @@ export class MatchPlayerDataService {
         });
       }
 
-      const [preMatchLevel, config, settleScoreContext, userLang] =
-        await Promise.all([
-          this.userService.getScoreboardLevelSnapshot(userId),
-          this.scoreConfigService.getActive(gameModeId),
-          this.resolveSettleScoreContext(userId, gameModeId, matchId),
-          this.gameSettService.getUserLang(userId),
-        ]);
+      // Identity overlaps with scoreboard preload (was sequential before)
+      const [
+        gameModeIdentity,
+        preMatchLevel,
+        config,
+        settleScoreContext,
+        userLang,
+      ] = await Promise.all([
+        this.resolveGameModeIdentityForSettle(gameModeId),
+        this.userService.getScoreboardLevelSnapshot(userId),
+        this.scoreConfigService.getActive(gameModeId),
+        this.resolveSettleScoreContext(userId, gameModeId, matchId),
+        this.gameSettService.getUserLang(userId),
+      ]);
+      t = mark('2.parallel(identity+preLevel+config+scoreCtx+lang)', t);
 
       const clampedPlayers = this.clampLobbyPlayersForMode(
         gameModeIdentity,
         dto.players,
         config,
+        room,
       );
 
       const activeMicroChlWon = this.filterActiveMicroChallenges(
@@ -491,12 +526,15 @@ export class MatchPlayerDataService {
       const scoreCalcInput = this.buildSettleScoreCalcInput(
         { ...dto, microChlWon: activeMicroChlWon },
         settleScoreContext,
+        room,
       );
+      t = mark('3.buildScoreInput+clamp', t);
 
       const scored = await this.computeScoreBoardBreakdown(
         config,
         scoreCalcInput,
       );
+      t = mark('4.computeScoreBoardBreakdown', t);
 
       console.log('[savePlayerMatchData] xp/coins comparison', {
         client: { xp: dto.xp ?? 0, coins: dto.coins ?? 0 },
@@ -514,12 +552,14 @@ export class MatchPlayerDataService {
         dnfReason: dto.dnf_reason,
         xp: scored.total_xp,
         coins: scored.coins,
+        rankXP: 0,
         driftScore: scored.drift_score ?? dto.drift_score,
         topSpeed: scored.peak_speed ?? dto.peak_drift_speed,
         longestDriftTime: scored.longest_drift_sec ?? dto.longest_drift_time,
         highestSingleDriftScore: dto.highest_single_drift_score,
         reachedFinal3: reachedFinal3FromPosition(dto.position),
       });
+      t = mark('5.buildSettlePayload', t);
 
       // ── Phase A: atomic settle claim (must succeed first) ──────────────
       const savedMatchData = await this.claimSettleOnly(
@@ -528,8 +568,12 @@ export class MatchPlayerDataService {
         userId,
         payload,
       );
+      t = mark('6.claimSettleOnly', t);
 
       if (!savedMatchData) {
+        console.log(
+          `[settle] DONE race-already-settled total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId}`,
+        );
         return removeUndefined({
           message: 'Match already settled',
           players: clampedPlayers,
@@ -548,23 +592,46 @@ export class MatchPlayerDataService {
       });
 
       // ── Phase B: progression fan-out (parallel) ────────────────────────
+      const phaseBStart = performance.now();
+      const timedLeg = async <T>(
+        name: string,
+        work: () => Promise<T>,
+      ): Promise<T> => {
+        const start = performance.now();
+        try {
+          return await work();
+        } finally {
+          console.log(
+            `[settle:phaseB] ${name}: ${Math.round(performance.now() - start)}ms`,
+          );
+        }
+      };
+
       const [userAchievement, levelPopUp, rankSettle] = await Promise.all([
-        this.achmProgressService.updateAchievement(savedMatchData, {
-          gameModeId,
-        }),
-        hasRewards
-          ? this.applyMatchUserRewards(userId, {
-              xp: scored.total_xp,
-              coins: scored.coins,
-              driftScore: payload.driftScore,
-            })
-          : Promise.resolve(undefined),
-        lobbyPeers.then((rows) =>
-          this.rankMatchSettleService.applyForSettledMatch({
+        timedLeg('achievements.updateAchievement', () =>
+          this.achmProgressService.updateAchievement(savedMatchData, {
+            gameModeId,
+            userLang,
+            gameModeIdentity,
+          }),
+        ),
+        timedLeg('rewards.applyMatchUserRewards', () =>
+          hasRewards
+            ? this.applyMatchUserRewards(userId, {
+                xp: scored.total_xp,
+                coins: scored.coins,
+                driftScore: payload.driftScore,
+              })
+            : Promise.resolve(undefined),
+        ),
+        timedLeg('rank.applyForSettledMatch', async () => {
+          const rows = await lobbyPeers;
+          return this.rankMatchSettleService.applyForSettledMatch({
             userId,
             matchId,
             gameModeIdentity,
             roomType: savedMatchData.roomType,
+            isPrivateRoom: savedMatchData.isPrivateRoom === true,
             userLang,
             dto,
             peers: rows.map((row) => ({
@@ -572,9 +639,16 @@ export class MatchPlayerDataService {
               driftScore: row.driftScore,
               position: row.position,
             })),
-          }),
-        ),
+          });
+        }),
       ]);
+      console.log(
+        `[settle:phaseB] wall=${Math.round(performance.now() - phaseBStart)}ms hasRewards=${hasRewards}`,
+      );
+      t = mark(
+        `7.phaseB(achievements+rewards+rank) hasRewards=${hasRewards}`,
+        t,
+      );
 
       if (!hasRewards) {
         void this.userService
@@ -582,15 +656,23 @@ export class MatchPlayerDataService {
           .catch((err) => console.error('setLiveStatus failed', err));
       }
 
-      if (hasRewards && (payload.driftScore || scored.total_xp)) {
+      // RankXP on match row + period boards — best-effort (not needed for response)
+      if (rankSettle) {
+        void this.persistMatchRankXp(
+          playerRowId,
+          matchId,
+          userId,
+          rankSettle.rankXpDelta,
+        ).catch((err) => console.error('persistMatchRankXp failed', err));
+
         void this.leaderboardService
-          .updateUserLeaderBoards(userId, {
-            gameMode: gameModeId,
-            totalDriftScore: dto.drift_score ?? 0,
-            totalXp: scored.total_xp,
-          })
-          .catch((err) => console.error('updateUserLeaderBoards failed', err));
+          .applyRankXpDelta(userId, gameModeId, rankSettle.rankXpDelta)
+          .catch((err) => console.error('applyRankXpDelta failed', err));
       }
+      t = mark(
+        `8.rankXpPersist(${rankSettle ? 'async' : 'skipped'})`,
+        t,
+      );
 
       // ── Phase C: best-effort social (non-blocking) ──────────────────────
       void this.linkRecentPlayersAfterMatch(userId, matchId).catch((err) =>
@@ -600,6 +682,10 @@ export class MatchPlayerDataService {
       console.log('userAchievement', userAchievement.userAchieved);
       console.log('levelPopUp', levelPopUp);
       console.log('rankSettle', rankSettle);
+      mark('9.buildResponse', t);
+      console.log(
+        `[settle] DONE total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId} hasRewards=${hasRewards}`,
+      );
 
       return removeUndefined({
         message: 'Match settled successfully',
@@ -618,7 +704,10 @@ export class MatchPlayerDataService {
         rankPopUp: rankSettle?.rankPopUp ?? undefined,
       });
     } catch (error) {
-      console.log(error);
+      console.log(
+        `[settle] FAILED after ${Math.round(performance.now() - t0)}ms`,
+        error,
+      );
       throw error;
     }
   }
@@ -640,9 +729,14 @@ export class MatchPlayerDataService {
       );
     }
 
-    const config = await this.scoreConfigService.getActive(gameModeId);
+    const [config, room] = await Promise.all([
+      this.scoreConfigService.getActive(gameModeId),
+      this.resolveMatchRoomContext(dto.match_id),
+    ]);
 
-    return { players: this.clampLobbyPlayers(dto.players, config) ?? [] };
+    return {
+      players: this.clampLobbyPlayers(dto.players, config, room) ?? [],
+    };
   }
 
   /** Read identity from DB (avoid stale Redis idToIdentity map during settle). */
@@ -668,30 +762,33 @@ export class MatchPlayerDataService {
     gameModeIdentity: string | null | undefined,
     players: PlayerBoardDataDto[] | undefined,
     config: ScoreConfigConstants,
+    room?: { roomType?: number | null; isPrivateRoom?: boolean | null },
   ): PlayerBoardDataRes[] | undefined {
     if (!this.isLobbyScoreBoardMode(gameModeIdentity) || !players?.length) {
       return undefined;
     }
 
-    return this.clampLobbyPlayers(players, config);
+    return this.clampLobbyPlayers(players, config, room);
   }
 
   private async resolveClampedLobbyPlayersForMode(
     gameModeIdentity: string | null | undefined,
     players: PlayerBoardDataDto[] | undefined,
     gameModeId: string,
+    room?: { roomType?: number | null; isPrivateRoom?: boolean | null },
   ): Promise<PlayerBoardDataRes[] | undefined> {
     if (!this.isLobbyScoreBoardMode(gameModeIdentity) || !players?.length) {
       return undefined;
     }
 
     const config = await this.scoreConfigService.getActive(gameModeId);
-    return this.clampLobbyPlayers(players, config);
+    return this.clampLobbyPlayers(players, config, room);
   }
 
   private clampLobbyPlayers(
     players: PlayerBoardDataDto[] | undefined,
     config: ScoreConfigConstants,
+    room?: { roomType?: number | null; isPrivateRoom?: boolean | null },
   ): PlayerBoardDataRes[] | undefined {
     if (!players?.length) {
       return undefined;
@@ -707,6 +804,7 @@ export class MatchPlayerDataService {
           peakSpeed: player.peak_drift_speed,
         },
         caps,
+        room,
       );
 
       return {
@@ -755,6 +853,7 @@ export class MatchPlayerDataService {
   private buildSettleScoreCalcInput(
     dto: SavePlayerMatchDataDto,
     ctx: { winStreak: number; isFirstMatchOfDay: boolean },
+    room?: { roomType?: number | null; isPrivateRoom?: boolean | null },
   ): ScoreCalcInput {
     const outcome: MatchOutcome =
       dto.dnf_reason === 0
@@ -779,6 +878,8 @@ export class MatchPlayerDataService {
         dto.microChlWon && dto.microChlWon.length > 0
           ? dto.microChlWon
           : undefined,
+      roomType: room?.roomType ?? undefined,
+      isPrivateRoom: room?.isPrivateRoom ?? undefined,
     };
   }
 
@@ -884,19 +985,24 @@ export class MatchPlayerDataService {
   private async resolveUnsettledPlayerRowId(
     userId: string,
     matchId: string,
-  ): Promise<{ playerRowId: string; alreadySettled: boolean }> {
+  ): Promise<{
+    playerRowId: string;
+    alreadySettled: boolean;
+    roomType?: number;
+    isPrivateRoom?: boolean;
+  }> {
     let playerRow =
       await this.matchPlayerDataRepo.findLatestUnsettledByUserAndMatch(
         userId,
         matchId,
-        { _id: 1, settled: 1 },
+        { _id: 1, settled: 1, roomType: 1, isPrivateRoom: 1 },
       );
 
     if (!playerRow) {
       playerRow = await this.matchPlayerDataRepo.findLatestByUserAndMatch(
         userId,
         matchId,
-        { _id: 1, settled: 1 },
+        { _id: 1, settled: 1, roomType: 1, isPrivateRoom: 1 },
       );
     }
 
@@ -909,6 +1015,38 @@ export class MatchPlayerDataService {
     return {
       playerRowId: String(playerRow._id),
       alreadySettled: Boolean(playerRow.settled),
+      roomType:
+        playerRow.roomType !== undefined && playerRow.roomType !== null
+          ? Number(playerRow.roomType)
+          : undefined,
+      isPrivateRoom:
+        playerRow.isPrivateRoom !== undefined
+          ? Boolean(playerRow.isPrivateRoom)
+          : undefined,
+    };
+  }
+
+  /** Match-level room for lobby clamp; any player row on the match is enough. */
+  private async resolveMatchRoomContext(
+    matchId: string,
+  ): Promise<{ roomType?: number; isPrivateRoom?: boolean }> {
+    const rows = await this.matchPlayerDataRepo.findByMatchId(matchId, {
+      roomType: 1,
+      isPrivateRoom: 1,
+    });
+    const row = rows?.[0];
+    if (!row) {
+      return {};
+    }
+    return {
+      roomType:
+        row.roomType !== undefined && row.roomType !== null
+          ? Number(row.roomType)
+          : undefined,
+      isPrivateRoom:
+        row.isPrivateRoom !== undefined
+          ? Boolean(row.isPrivateRoom)
+          : undefined,
     };
   }
 
@@ -944,6 +1082,20 @@ export class MatchPlayerDataService {
     ]);
 
     return claimed;
+  }
+
+  /** Writes per-match RankXP after a ranked settle (claim already stored 0). */
+  private async persistMatchRankXp(
+    playerRowId: string,
+    matchId: string,
+    userId: string,
+    rankXP: number,
+  ): Promise<void> {
+    await this.matchPlayerDataRepo.update(playerRowId, { rankXP });
+    await Promise.all([
+      this.redisService.del(`matchPlayersData:${playerRowId}`),
+      this.redisService.del(`matchPlayersData:match:${matchId}:${userId}`),
+    ]);
   }
 
   /**

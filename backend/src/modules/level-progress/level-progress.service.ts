@@ -158,7 +158,11 @@ export class LevelProgressService {
     user: UserDocument;
     levelPopUp: Partial<LevelProgressPopUp>;
   } | void> {
+    const t0 = performance.now();
     const findUser = await this.userService.findByIdFullDoc(userId);
+    console.log(
+      `[updatePlayerLevel] findByIdFullDoc: ${Math.round(performance.now() - t0)}ms user=${userId}`,
+    );
     return this.applyLevelUpsFromUser(findUser);
   }
 
@@ -177,20 +181,34 @@ export class LevelProgressService {
     user: UserDocument;
     levelPopUp: Partial<LevelProgressPopUp>;
   } | void> {
+    const t0 = performance.now();
+    const mark = (label: string, since: number) => {
+      const now = performance.now();
+      console.log(
+        `[applyLevelUps] ${label}: ${Math.round(now - since)}ms (total ${Math.round(now - t0)}ms)`,
+      );
+      return now;
+    };
+
     if (
       findUser.totalXp === undefined ||
       findUser.levelTarget === undefined ||
       findUser.level === undefined ||
       findUser.totalXp < findUser.levelTarget
     ) {
+      console.log(
+        `[applyLevelUps] early-return no-level-up total=${Math.round(performance.now() - t0)}ms xp=${findUser.totalXp} target=${findUser.levelTarget} level=${findUser.level}`,
+      );
       return;
     }
 
+    let t = t0;
     const currentLevel = findUser.level;
     const userId = String(findUser._id);
     const findPlayerNewLevel = await this.pLevelService.findPlayerLevelFromXp(
       findUser.totalXp,
     );
+    t = mark('1.findPlayerLevelFromXp', t);
 
     const levelArr = Array.from(
       { length: findPlayerNewLevel.level - currentLevel },
@@ -198,10 +216,15 @@ export class LevelProgressService {
     );
 
     if (levelArr.length < 1) {
+      console.log(
+        `[applyLevelUps] early-return empty-levelArr total=${Math.round(performance.now() - t0)}ms`,
+      );
       return;
     }
 
     const levelDocs = await this.pLevelService.findByLevelNos(levelArr);
+    t = mark(`2.findByLevelNos(n=${levelArr.length})`, t);
+
     const levelByNo = new Map(levelDocs.map((lvl) => [lvl.level, lvl]));
     const rewardIds = levelArr.map((lvl) => {
       const doc = levelByNo.get(lvl);
@@ -214,6 +237,7 @@ export class LevelProgressService {
     const rewards = await this.gameDataService.getGameAndAssetFullDocs(
       rewardIds,
     );
+    t = mark(`3.getGameAndAssetFullDocs(n=${rewardIds.length})`, t);
 
     const now = new Date();
     const progressDocs: CreateLevelProgressDto[] = [];
@@ -267,6 +291,7 @@ export class LevelProgressService {
         amt_text: `+${getData.gameData.quantity}`,
       };
     }
+    t = mark('4.buildPayloads', t);
 
     if (!levelPopUp) {
       return;
@@ -275,14 +300,19 @@ export class LevelProgressService {
     const findPlayerNextLevel = await this.pLevelService.getPlayerLevelInfo(
       findPlayerNewLevel.level + 1,
     );
+    t = mark('5.getPlayerLevelInfo(next)', t);
 
     const user = await this.userService.setLevelIfHigher(
       userId,
       findPlayerNewLevel.level,
       findPlayerNextLevel.requiredXp,
     );
+    t = mark('6.setLevelIfHigher', t);
 
     if (!user) {
+      console.log(
+        `[applyLevelUps] early-return setLevelIfHigher-null total=${Math.round(performance.now() - t0)}ms`,
+      );
       return;
     }
 
@@ -290,7 +320,13 @@ export class LevelProgressService {
       this.levelProgressRepo.createMany(progressDocs),
       this.gameDataTrxnService.grantInventoryCredits(trxns),
     ]);
+    t = mark('7.createMany+grantInventoryCredits', t);
+
     await this.enqueueLevelRewardTrxns(userId, trxns);
+    mark('8.enqueueLevelRewardTrxns', t);
+    console.log(
+      `[applyLevelUps] DONE total=${Math.round(performance.now() - t0)}ms user=${userId} levels=${levelArr.join(',')} rewards=${trxns.length}`,
+    );
 
     return {
       user,

@@ -126,6 +126,8 @@ export class MatchHistoryService {
     try {
       let createdMatch: MatchHistoryDocument | null = null;
       let findmatch: MongoEntity<MatchHistory> | null = null;
+      let gameMode: { data: { identity: string; players?: unknown } } | null =
+        null;
 
       // Duplication match with same room id
       try {
@@ -139,12 +141,12 @@ export class MatchHistoryService {
       }
 
       if (!findmatch) {
-        // Game mode validation
-        const findGameMode = await this.gameModeService.findById(
+        // Game mode validation (reused below for join identity)
+        gameMode = await this.gameModeService.findById(
           createMatchHistoryDto.game_mode,
         );
 
-        if (!findGameMode || !findGameMode.data || !findGameMode.data.players) {
+        if (!gameMode?.data?.players) {
           console.log(
             'Game mode do not found!',
             createMatchHistoryDto.game_mode,
@@ -166,6 +168,15 @@ export class MatchHistoryService {
             'Error occured while creating the match!!',
           );
         }
+      } else {
+        // Existing room: load game mode once from the stored match
+        gameMode = await this.gameModeService.findById(
+          String(findmatch.gameMode),
+        );
+
+        if (!gameMode?.data?.identity) {
+          throw new NotFoundException('Game mode do not found!');
+        }
       }
 
       const matchId = findmatch
@@ -179,11 +190,9 @@ export class MatchHistoryService {
           'Error occured while creating match!',
         );
 
-      const gameModeId = findmatch
-        ? String(findmatch.gameMode)
-        : createMatchHistoryDto.game_mode;
-
-      const gameMode = await this.gameModeService.findById(gameModeId);
+      if (!gameMode?.data?.identity) {
+        throw new NotFoundException('Game mode do not found!');
+      }
 
       const joinStub = {
         match_id: matchId,
@@ -207,9 +216,7 @@ export class MatchHistoryService {
           joinStub,
           gameMode.data.identity,
         ),
-        this.userService.updateById(user_id, {
-          liveStatus: UserLiveStatus.IN_GAME,
-        }),
+        this.userService.setLiveStatus(user_id, UserLiveStatus.IN_GAME),
       ]);
 
       return {

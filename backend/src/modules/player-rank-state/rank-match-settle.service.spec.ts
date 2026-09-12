@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { RankMatchSettleService } from './rank-match-settle.service';
 import { RankXpCalculatorService } from '../rank-config/rank-xp-calculator.service';
+import { RankConfigService } from '../rank-config/rank-config.service';
 import { RankProgressionService } from './rank-progression.service';
 import { PlayerRankStateService } from './player-rank-state.service';
 import { UserService } from '../user/user.service';
@@ -23,6 +24,7 @@ describe('RankMatchSettleService', () => {
   let service: RankMatchSettleService;
 
   const mockCalc = {
+    calculate: jest.fn(),
     preview: jest.fn(),
   };
   const mockProgression = {
@@ -30,6 +32,9 @@ describe('RankMatchSettleService', () => {
   };
   const mockState = {
     ensureForUser: jest.fn(),
+  };
+  const mockConfig = {
+    getActive: jest.fn(),
   };
   const mockUser = {
     findLeanById: jest.fn(),
@@ -48,12 +53,14 @@ describe('RankMatchSettleService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
     mockState.ensureForUser.mockResolvedValue({
+      seasonId: 1,
       rank: PlayerRankNo.SALIK,
       subTier: RankSubTier.NONE,
       rankXp: 200,
       duelWinStreak: 2,
     });
-    mockCalc.preview.mockResolvedValue({
+    mockConfig.getActive.mockResolvedValue({ ladder: [] });
+    mockCalc.calculate.mockReturnValue({
       mode: RankedMode.DRIFT_DUEL,
       total_rank_xp: 40,
     });
@@ -79,6 +86,7 @@ describe('RankMatchSettleService', () => {
       providers: [
         RankMatchSettleService,
         { provide: RankXpCalculatorService, useValue: mockCalc },
+        { provide: RankConfigService, useValue: mockConfig },
         { provide: RankProgressionService, useValue: mockProgression },
         { provide: PlayerRankStateService, useValue: mockState },
         { provide: UserService, useValue: mockUser },
@@ -91,7 +99,7 @@ describe('RankMatchSettleService', () => {
     service = module.get(RankMatchSettleService);
   });
 
-  it('returns null for FreeToPlay / Training', async () => {
+  it('returns null for FreeToPlay / Training / private / custom rooms', async () => {
     await expect(
       service.applyForSettledMatch({
         userId: USER_ID,
@@ -108,6 +116,42 @@ describe('RankMatchSettleService', () => {
         matchId: MATCH_ID,
         gameModeIdentity: RankedMode.DRIFT_DUEL,
         roomType: RoomType.TRAINING,
+        dto: { match_id: MATCH_ID, position: 1 },
+        peers: [],
+      }),
+    ).resolves.toBeNull();
+
+    await expect(
+      service.applyForSettledMatch({
+        userId: USER_ID,
+        matchId: MATCH_ID,
+        gameModeIdentity: RankedMode.DRIFT_DUEL,
+        roomType: RoomType.ONLINE_ROOM,
+        isPrivateRoom: true,
+        dto: { match_id: MATCH_ID, position: 1 },
+        peers: [],
+      }),
+    ).resolves.toBeNull();
+
+    await expect(
+      service.applyForSettledMatch({
+        userId: USER_ID,
+        matchId: MATCH_ID,
+        gameModeIdentity: RankedMode.DRIFT_DUEL,
+        roomType: RoomType.CREATED_ROOM,
+        isPrivateRoom: false,
+        dto: { match_id: MATCH_ID, position: 1 },
+        peers: [],
+      }),
+    ).resolves.toBeNull();
+
+    await expect(
+      service.applyForSettledMatch({
+        userId: USER_ID,
+        matchId: MATCH_ID,
+        gameModeIdentity: RankedMode.ELIMINATION,
+        roomType: RoomType.JOINED_ROOM,
+        isPrivateRoom: false,
         dto: { match_id: MATCH_ID, position: 1 },
         peers: [],
       }),
@@ -138,7 +182,7 @@ describe('RankMatchSettleService', () => {
       ],
     });
 
-    expect(mockCalc.preview).toHaveBeenCalledWith(
+    expect(mockCalc.calculate).toHaveBeenCalledWith(
       expect.objectContaining({
         mode: RankedMode.DRIFT_DUEL,
         playerRank: PlayerRankNo.SALIK,
@@ -146,6 +190,7 @@ describe('RankMatchSettleService', () => {
         opponentDriftScore: 1200,
         duelWinStreakBeforeMatch: 2,
       }),
+      expect.anything(),
     );
     expect(mockProgression.applyToUser).toHaveBeenCalledWith(
       USER_ID,
@@ -153,6 +198,9 @@ describe('RankMatchSettleService', () => {
       expect.objectContaining({
         matchId: MATCH_ID,
         duelWinStreakAfterMatch: 3,
+        seasonId: 1,
+        config: expect.anything(),
+        currentState: expect.objectContaining({ seasonId: 1 }),
       }),
     );
     expect(result?.rankXpDelta).toBe(40);
@@ -229,7 +277,7 @@ describe('RankMatchSettleService', () => {
   });
 
   it('quit applies calculator total (penalty) and resets duel streak', async () => {
-    mockCalc.preview.mockResolvedValueOnce({
+    mockCalc.calculate.mockReturnValueOnce({
       mode: RankedMode.DRIFT_DUEL,
       total_rank_xp: -30,
       overridden: true,

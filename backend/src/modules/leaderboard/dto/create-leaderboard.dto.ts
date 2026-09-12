@@ -1,14 +1,9 @@
 import {
-  IsDate,
-  IsEnum,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
   IsOptional,
-  Min,
 } from 'class-validator';
-import { LeaderboardPeriod } from '../schemas/leaderboard.schema';
-import { Type } from 'class-transformer';
 import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateLeaderboardDto {
@@ -16,33 +11,21 @@ export class CreateLeaderboardDto {
   @IsMongoId()
   userId: string;
 
-  @IsOptional()
-  @IsMongoId()
-  gameMode?: string;
-
   @IsNotEmpty()
-  @IsEnum(LeaderboardPeriod)
-  period: number;
+  @IsMongoId()
+  gameMode: string;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  totalDriftScore?: number;
+  dailyRankXp?: number;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  totalXp?: number;
+  weeklyRankXp?: number;
 
   @IsOptional()
   @IsNumber()
-  @Min(0)
-  matchesPlayed?: number;
-
-  @IsOptional()
-  @IsNumber()
-  @Min(0)
-  wins?: number;
+  seasonRankXp?: number;
 }
 
 export class UpdateLeaderboardDto extends PartialType(CreateLeaderboardDto) {}

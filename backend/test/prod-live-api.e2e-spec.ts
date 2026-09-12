@@ -469,13 +469,37 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
     });
 
     it('GET /leaderboard/table', async () => {
+      const modes = await client.request(
+        'GET /gamemode/findall',
+        'GET',
+        '/gamemode/findall',
+        { token: primary.accessToken },
+      );
+      const list = Array.isArray(modes.body?.data)
+        ? modes.body.data
+        : Array.isArray(modes.body)
+          ? modes.body
+          : [];
+      const ranked =
+        list.find(
+          (g: { identity?: string }) =>
+            g.identity === 'DriftDual' || g.identity === 'Eliminate',
+        ) ?? list[0];
+      const gameModeId = ranked?._id
+        ? String(ranked._id)
+        : ranked?.id
+          ? String(ranked.id)
+          : undefined;
+
+      expect(gameModeId).toBeDefined();
+
       const r = await client.request(
         'GET /leaderboard/table',
         'GET',
         '/leaderboard/table',
         {
           token: primary.accessToken,
-          query: { limit: 10, page: 1, filter: 0 },
+          query: { gameMode: gameModeId, period: 1, global: true },
         },
       );
       expect(r.status).toBe(200);

@@ -123,6 +123,10 @@ export class MatchPlayerData {
   @Prop({ type: Number, required: true, default: 0 })
   coins: number;
 
+  /** RankXP earned (or lost) for this match; 0 for non-ranked / unset. */
+  @Prop({ type: Number, required: true, default: 0 })
+  rankXP: number;
+
   @Prop({ type: Number, required: true, default: 0 })
   driftScore: number;
 

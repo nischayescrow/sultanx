@@ -6,6 +6,7 @@ import { AuthModule } from '../auth/auth.module';
 import { UserModule } from '../user/user.module';
 import { ClientConfigModule } from '../client-config/client-config.module';
 import { FriendReqModule } from '../friend-req/friend-req.module';
+import { RoomInviteModule } from '../room-invite/room-invite.module';
 import { RedisModule } from '../redis/redis.module';
 
 @Module({
@@ -14,6 +15,7 @@ import { RedisModule } from '../redis/redis.module';
     forwardRef(() => UserModule),
     forwardRef(() => ClientConfigModule),
     forwardRef(() => FriendReqModule),
+    forwardRef(() => RoomInviteModule),
     forwardRef(() => RedisModule),
   ],
   controllers: [SocketController],

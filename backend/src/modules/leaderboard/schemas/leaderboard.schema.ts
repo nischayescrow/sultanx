@@ -1,29 +1,27 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Document, HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
-export enum LeaderboardScope {
-  GLOBAL = 0,
-  MODE = 1,
-}
-
-export enum LeaderboardTimeFilters {
-  DAILY = 0,
-  WEEKLY = 1,
-  MONTHLY = 2,
-}
-
+/**
+ * Query-only period selector for GET /leaderboard/table.
+ * Scores live as columns on one doc per (userId, gameMode) — not separate period rows.
+ */
 export enum LeaderboardPeriod {
-  ALL_TIME = 0,
-  DAILY = 1,
-  WEEKLY = 2,
-  MONTHLY = 3,
+  TODAY = 0,
+  WEEKLY = 1,
+  SEASON = 2,
 }
 
-export enum ResetBoardPeriod {
-  DAILY = 0,
-  WEEKLY = 1,
-  MONTHLY = 2,
-}
+export type LeaderboardSortField =
+  'dailyRankXp' | 'weeklyRankXp' | 'seasonRankXp';
+
+export const LEADERBOARD_PERIOD_SORT_FIELD: Record<
+  LeaderboardPeriod,
+  LeaderboardSortField
+> = {
+  [LeaderboardPeriod.TODAY]: 'dailyRankXp',
+  [LeaderboardPeriod.WEEKLY]: 'weeklyRankXp',
+  [LeaderboardPeriod.SEASON]: 'seasonRankXp',
+};
 
 @Schema({
   collection: 'leaderboard',
@@ -33,38 +31,30 @@ export class Leaderboard {
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'User',
-    require: true,
+    required: true,
+    index: true,
   })
   userId: Types.ObjectId;
 
+  /** Ranked mode only (DriftDual / Eliminate). */
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameMode',
-    default: null,
-  })
-  gameMode: Types.ObjectId | null;
-
-  @Prop({
-    type: Number,
-    enum: LeaderboardPeriod,
     required: true,
   })
-  period: number;
+  gameMode: Types.ObjectId;
 
+  /** Net RankXP gained/lost today (can be negative). Cron zeros at midnight Asia/Riyadh. */
   @Prop({ type: Number, default: 0 })
-  totalDriftScore: number;
+  dailyRankXp: number;
 
+  /** Net RankXP gained/lost this week. Cron zeros Monday 00:00 Asia/Riyadh. */
   @Prop({ type: Number, default: 0 })
-  totalXp: number;
+  weeklyRankXp: number;
 
+  /** Net RankXP gained/lost this season. Cron zeros at season start. */
   @Prop({ type: Number, default: 0 })
-  matchesPlayed: number;
-
-  @Prop({ type: Number, default: 0 })
-  wins: number;
-
-  @Prop({ type: Number, default: 0 })
-  leaderboardScore: number;
+  seasonRankXp: number;
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -74,8 +64,7 @@ export type LeaderboardDocument = HydratedDocument<Leaderboard>;
 
 export const LeaderboardSchema = SchemaFactory.createForClass(Leaderboard);
 
-LeaderboardSchema.index(
-  { gameMode: 1, period: 1, userId: 1 },
-  { unique: true },
-);
-LeaderboardSchema.index({ gameMode: 1, period: 1, totalDriftScore: -1 });
+LeaderboardSchema.index({ userId: 1, gameMode: 1 }, { unique: true });
+LeaderboardSchema.index({ gameMode: 1, dailyRankXp: -1, _id: 1 });
+LeaderboardSchema.index({ gameMode: 1, weeklyRankXp: -1, _id: 1 });
+LeaderboardSchema.index({ gameMode: 1, seasonRankXp: -1, _id: 1 });

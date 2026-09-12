@@ -15,9 +15,12 @@ export class RankXpCalculatorService {
     return calculateRankXp(input, config);
   }
 
-  /** Dry-run using active RankXP rules from Redis/Mongo. */
-  async preview(input: RankXpCalcInput): Promise<RankXpCalcResult> {
-    const config = await this.rankConfigService.getActive();
-    return this.calculate(input, config);
+  /** Dry-run using active RankXP rules from Redis/Mongo (or a shared config). */
+  async preview(
+    input: RankXpCalcInput,
+    config?: RankConfigConstants,
+  ): Promise<RankXpCalcResult> {
+    const cfg = config ?? (await this.rankConfigService.getActive());
+    return this.calculate(input, cfg);
   }
 }

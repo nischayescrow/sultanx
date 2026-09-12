@@ -1369,4 +1369,14 @@ Edge cases & risks
    i fixed it??
 
 ---
+<<<<<<< HEAD
+>>>>>>> main
+=======
+
+Identical rankings across periods — yes i have seed the data with same value so you might get same data, you can add som user match so we can get user data for different rank or drift score as per perdio wise.
+String period aliases fail silently — period=ALL_TIME|today|weekly|season → check and fix it.
+Identity gameMode crashes — gameMode=DriftDual / Dune → add validation need here for mongoId.
+global query is unused — right now not used any where so keep as it is we will use in future, do not add any validation in this fields keep it optional, even client send it we will ignore it for now.
+Old params mode / filter no longer map : remove all param as per new param i have added in controller:
+as per new url => New leader board api: leaderboard/table?gameMode="modeId"&period="number"&global="true/false"
 >>>>>>> main
