@@ -17,10 +17,7 @@ import {
   GoogleLoginDto,
   GuestLoginDto,
 } from './dto/guestLogin.dto';
-import {
-  LinkAuthProviderDto,
-  UnlinkAuthProviderDto,
-} from './dto/linkAuthProvider.dto';
+import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 import { Public } from '@/common/decorators/public.decorator';
 
 @Controller('auth')
@@ -96,18 +93,18 @@ export class AuthController {
     return this.authService.linkAuthProvider(userId, linkAuthProviderDto);
   }
 
-  @Post('unlink/provider')
-  @HttpCode(HttpStatus.OK)
-  async unlinkAuthProvider(
-    @Body() unlinkAuthProviderDto: UnlinkAuthProviderDto,
-    @Req() req: FastifyRequest,
-  ) {
-    const userId = req.user;
-    return this.authService.unlinkAuthProvider(
-      userId,
-      unlinkAuthProviderDto.authType,
-    );
-  }
+  // @Post('unlink/provider')
+  // @HttpCode(HttpStatus.OK)
+  // async unlinkAuthProvider(
+  //   @Body() unlinkAuthProviderDto: UnlinkAuthProviderDto,
+  //   @Req() req: FastifyRequest,
+  // ) {
+  //   const userId = req.user;
+  //   return this.authService.unlinkAuthProvider(
+  //     userId,
+  //     unlinkAuthProviderDto.authType,
+  //   );
+  // }
 
   @Public()
   @Get('refresh')
