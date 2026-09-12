@@ -18,6 +18,21 @@ describe('MatchPlayerDataController', () => {
 
   const service = {
     findByUserId: jest.fn().mockResolvedValue({ data: [] }),
+    getMatchScoreboard: jest.fn().mockResolvedValue({
+      data: [
+        {
+          position: 1,
+          playerId: '1000000001',
+          equipped_avatar: 2,
+          equipped_avatarFrame: 1,
+          first_name: 'Winner',
+          longest_drift_time: 9.5,
+          peak_drift_speed: 120,
+          drift_score: 4588,
+          status: 'WIN',
+        },
+      ],
+    }),
     savePlayerMatchData: jest.fn().mockResolvedValue({
       message: 'Match settled successfully',
       scoreBoard: { total_xp: 10, level: 1 },
@@ -77,6 +92,24 @@ describe('MatchPlayerDataController', () => {
     ).toThrow(UnauthorizedException);
   });
 
+  it('GET /match-player-data/scoreboard forwards match_id', async () => {
+    const query = { match_id: MATCH_ID };
+
+    const res = await controller.getMatchScoreboard(req, query);
+
+    expect(service.getMatchScoreboard).toHaveBeenCalledWith(USER_ID, MATCH_ID);
+    expect(res.data).toHaveLength(1);
+    expect(res.data[0].status).toBe('WIN');
+  });
+
+  it('GET /match-player-data/scoreboard rejects missing auth user', () => {
+    expect(() =>
+      controller.getMatchScoreboard({} as FastifyRequest, {
+        match_id: MATCH_ID,
+      }),
+    ).toThrow(UnauthorizedException);
+  });
+
   it('PATCH /match-player-data/update forwards settle payload', async () => {
     const dto = {
       match_id: MATCH_ID,
@@ -115,24 +148,5 @@ describe('MatchPlayerDataController', () => {
       query.season,
       query.playerId,
     );
-  });
-
-  it('POST /match-player-data/score-board forwards dto', async () => {
-    const dto = {
-      match_id: MATCH_ID,
-      players: [
-        {
-          player_name: 'You',
-          drift_score: 1856,
-          peak_drift_speed: 84,
-          longest_drift_time: 5.2,
-        },
-      ],
-    };
-
-    const res = await controller.validatePlayersBoardData(dto);
-
-    expect(service.validatePlayersBoardData).toHaveBeenCalledWith(dto);
-    expect(res.players).toHaveLength(1);
   });
 });

@@ -28,6 +28,8 @@ import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import {
   FindByUserMatchPlyDataResDoc,
   MatchDataPayloadType,
+  MatchScoreboardPlayerDoc,
+  MatchScoreboardStatus,
   UserMatchStatsResponse,
   ValidatePlayersBoardDataRes,
 } from './types/match-player-data.types';
@@ -189,6 +191,7 @@ export class MatchPlayerDataService {
 
       const data: FindByUserMatchPlyDataResDoc[] = findMatchs.map((doc) => ({
         id: String(doc.id),
+        match_id: String(doc.match_id),
         position:
           doc.position === 1
             ? 'WIN'
@@ -208,6 +211,63 @@ export class MatchPlayerDataService {
       console.log(error);
       throw error;
     }
+  }
+
+  /**
+   * History → scoreboard drill-down: all players for a match_id.
+   * `status` is only attached for the authenticated caller.
+   */
+  async getMatchScoreboard(
+    userId: string,
+    matchId: string,
+  ): Promise<{ data: MatchScoreboardPlayerDoc[] }> {
+    try {
+      const players =
+        await this.matchPlayerDataRepo.findMatchScoreboardByMatchId(matchId);
+
+      if (!players.length) {
+        throw new NotFoundException('Match players not found');
+      }
+
+      const data: MatchScoreboardPlayerDoc[] = players.map((player) => {
+        const isCaller = player.userId === userId;
+        const row: MatchScoreboardPlayerDoc = {
+          position: player.position,
+          playerId: player.playerId ?? '',
+          equipped_avatar: player.equipped_avatar ?? 0,
+          equipped_avatarFrame: player.equipped_avatarFrame ?? 0,
+          first_name: isCaller ? 'You' : (player.first_name ?? ''),
+          longest_drift_time: player.longestDriftTime ?? 0,
+          peak_drift_speed: player.topSpeed ?? 0,
+          drift_score: player.driftScore ?? 0,
+        };
+
+        if (isCaller) {
+          row.status = this.resolveMatchScoreboardStatus(
+            player.dnfReason,
+            player.position,
+          );
+        }
+
+        return row;
+      });
+
+      return { data };
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  private resolveMatchScoreboardStatus(
+    dnfReason: number,
+    position: number,
+  ): MatchScoreboardStatus {
+    if (dnfReason > 0) {
+      return 'Lose';
+    }
+
+    return position === 1 ? 'WIN' : 'Eliminated';
   }
 
   async findByUserAndModeId(

@@ -53,3 +53,9 @@ export class FindByUserIdStatsDto {
   @IsEnum(UserStateSeasons)
   season?: UserStateSeasons;
 }
+
+export class FindMatchScoreboardDto {
+  @IsNotEmpty()
+  @IsMongoId()
+  match_id: string;
+}
