@@ -1,24 +1,73 @@
 import { Injectable } from '@nestjs/common';
 import { ChallengeResultDto } from '../match-player-data/dto/generate-scoreboard.dto';
+import { RoomType } from '../match-player-data/schemas/match-players-data.schema';
 import {
   MatchOutcome,
   ScoreCalcInput,
   ScoreConfigConstants,
 } from './types/score-config.types';
-import { ScoreInputCaps } from './schemas/score-config.schema';
+import {
+  MaxDriftScoreByRoom,
+  ScoreInputCaps,
+} from './schemas/score-config.schema';
 import { ChallengeService } from '../challenge/challenge.service';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(Math.max(value, min), max);
 }
 
+export type RoomDriftCapKind =
+  | keyof MaxDriftScoreByRoom
+  | 'fallback';
+
+export type RoomDriftCapContext = {
+  roomType?: number | null;
+  isPrivateRoom?: boolean | null;
+};
+
+/** Map match room fields → semantic drift-cap key. */
+export function resolveRoomDriftCapKind(
+  roomType?: number | null,
+  isPrivateRoom?: boolean | null,
+): RoomDriftCapKind {
+  if (roomType === RoomType.ONLINE_ROOM) return 'online';
+  if (roomType === RoomType.TRAINING) return 'training';
+  if (
+    roomType === RoomType.CREATED_ROOM ||
+    roomType === RoomType.JOINED_ROOM
+  ) {
+    return isPrivateRoom === true ? 'customPrivate' : 'customPublic';
+  }
+  return 'fallback';
+}
+
+/** Effective maxDriftScore for a room; falls back to legacy maxDriftScore. */
+export function resolveMaxDriftScore(
+  caps: ScoreInputCaps,
+  roomType?: number | null,
+  isPrivateRoom?: boolean | null,
+): number {
+  const kind = resolveRoomDriftCapKind(roomType, isPrivateRoom);
+  if (kind === 'fallback') {
+    return caps.maxDriftScore;
+  }
+  const byRoom = caps.maxDriftScoreByRoom?.[kind];
+  return typeof byRoom === 'number' ? byRoom : caps.maxDriftScore;
+}
+
 /** Clamps lobby score-board raw inputs to active scoreConfig caps (same as settle). */
 export function clampScoreBoardInputs(
   raw: { driftScore: number; longestDriftSec: number; peakSpeed: number },
   caps: ScoreInputCaps,
+  room?: RoomDriftCapContext,
 ) {
+  const maxDrift = resolveMaxDriftScore(
+    caps,
+    room?.roomType,
+    room?.isPrivateRoom,
+  );
   return {
-    drift_score: clamp(raw.driftScore, 0, caps.maxDriftScore),
+    drift_score: clamp(raw.driftScore, 0, maxDrift),
     longest_drift_time: clamp(raw.longestDriftSec, 0, caps.maxLongestDriftSec),
     peak_drift_speed: clamp(raw.peakSpeed, 0, caps.maxPeakSpeed),
   };
@@ -159,6 +208,7 @@ export class ScoreCalculatorService {
         peakSpeed: raw.peakSpeed,
       },
       caps,
+      { roomType: raw.roomType, isPrivateRoom: raw.isPrivateRoom },
     );
     const driftScore = clamped.drift_score;
     const longestDriftSec = clamped.longest_drift_time;

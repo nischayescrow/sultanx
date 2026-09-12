@@ -465,7 +465,9 @@ export class MatchPlayerDataService {
 
       const matchId = String(findMatch._id);
       const gameModeId = String(findMatch.gameMode);
-      const { playerRowId, alreadySettled } = unsettled;
+      const { playerRowId, alreadySettled, roomType, isPrivateRoom } =
+        unsettled;
+      const room = { roomType, isPrivateRoom };
 
       if (alreadySettled) {
         const gameModeIdentity =
@@ -475,6 +477,7 @@ export class MatchPlayerDataService {
           gameModeIdentity,
           dto.players,
           gameModeId,
+          room,
         );
         mark('2b.alreadySettled.clampPlayers', t);
         console.log(
@@ -506,6 +509,7 @@ export class MatchPlayerDataService {
         gameModeIdentity,
         dto.players,
         config,
+        room,
       );
 
       const activeMicroChlWon = this.filterActiveMicroChallenges(
@@ -522,6 +526,7 @@ export class MatchPlayerDataService {
       const scoreCalcInput = this.buildSettleScoreCalcInput(
         { ...dto, microChlWon: activeMicroChlWon },
         settleScoreContext,
+        room,
       );
       t = mark('3.buildScoreInput+clamp', t);
 
@@ -724,9 +729,14 @@ export class MatchPlayerDataService {
       );
     }
 
-    const config = await this.scoreConfigService.getActive(gameModeId);
+    const [config, room] = await Promise.all([
+      this.scoreConfigService.getActive(gameModeId),
+      this.resolveMatchRoomContext(dto.match_id),
+    ]);
 
-    return { players: this.clampLobbyPlayers(dto.players, config) ?? [] };
+    return {
+      players: this.clampLobbyPlayers(dto.players, config, room) ?? [],
+    };
   }
 
   /** Read identity from DB (avoid stale Redis idToIdentity map during settle). */
@@ -752,30 +762,33 @@ export class MatchPlayerDataService {
     gameModeIdentity: string | null | undefined,
     players: PlayerBoardDataDto[] | undefined,
     config: ScoreConfigConstants,
+    room?: { roomType?: number | null; isPrivateRoom?: boolean | null },
   ): PlayerBoardDataRes[] | undefined {
     if (!this.isLobbyScoreBoardMode(gameModeIdentity) || !players?.length) {
       return undefined;
     }
 
-    return this.clampLobbyPlayers(players, config);
+    return this.clampLobbyPlayers(players, config, room);
   }
 
   private async resolveClampedLobbyPlayersForMode(
     gameModeIdentity: string | null | undefined,
     players: PlayerBoardDataDto[] | undefined,
     gameModeId: string,
+    room?: { roomType?: number | null; isPrivateRoom?: boolean | null },
   ): Promise<PlayerBoardDataRes[] | undefined> {
     if (!this.isLobbyScoreBoardMode(gameModeIdentity) || !players?.length) {
       return undefined;
     }
 
     const config = await this.scoreConfigService.getActive(gameModeId);
-    return this.clampLobbyPlayers(players, config);
+    return this.clampLobbyPlayers(players, config, room);
   }
 
   private clampLobbyPlayers(
     players: PlayerBoardDataDto[] | undefined,
     config: ScoreConfigConstants,
+    room?: { roomType?: number | null; isPrivateRoom?: boolean | null },
   ): PlayerBoardDataRes[] | undefined {
     if (!players?.length) {
       return undefined;
@@ -791,6 +804,7 @@ export class MatchPlayerDataService {
           peakSpeed: player.peak_drift_speed,
         },
         caps,
+        room,
       );
 
       return {
@@ -839,6 +853,7 @@ export class MatchPlayerDataService {
   private buildSettleScoreCalcInput(
     dto: SavePlayerMatchDataDto,
     ctx: { winStreak: number; isFirstMatchOfDay: boolean },
+    room?: { roomType?: number | null; isPrivateRoom?: boolean | null },
   ): ScoreCalcInput {
     const outcome: MatchOutcome =
       dto.dnf_reason === 0
@@ -863,6 +878,8 @@ export class MatchPlayerDataService {
         dto.microChlWon && dto.microChlWon.length > 0
           ? dto.microChlWon
           : undefined,
+      roomType: room?.roomType ?? undefined,
+      isPrivateRoom: room?.isPrivateRoom ?? undefined,
     };
   }
 
@@ -968,19 +985,24 @@ export class MatchPlayerDataService {
   private async resolveUnsettledPlayerRowId(
     userId: string,
     matchId: string,
-  ): Promise<{ playerRowId: string; alreadySettled: boolean }> {
+  ): Promise<{
+    playerRowId: string;
+    alreadySettled: boolean;
+    roomType?: number;
+    isPrivateRoom?: boolean;
+  }> {
     let playerRow =
       await this.matchPlayerDataRepo.findLatestUnsettledByUserAndMatch(
         userId,
         matchId,
-        { _id: 1, settled: 1 },
+        { _id: 1, settled: 1, roomType: 1, isPrivateRoom: 1 },
       );
 
     if (!playerRow) {
       playerRow = await this.matchPlayerDataRepo.findLatestByUserAndMatch(
         userId,
         matchId,
-        { _id: 1, settled: 1 },
+        { _id: 1, settled: 1, roomType: 1, isPrivateRoom: 1 },
       );
     }
 
@@ -993,6 +1015,38 @@ export class MatchPlayerDataService {
     return {
       playerRowId: String(playerRow._id),
       alreadySettled: Boolean(playerRow.settled),
+      roomType:
+        playerRow.roomType !== undefined && playerRow.roomType !== null
+          ? Number(playerRow.roomType)
+          : undefined,
+      isPrivateRoom:
+        playerRow.isPrivateRoom !== undefined
+          ? Boolean(playerRow.isPrivateRoom)
+          : undefined,
+    };
+  }
+
+  /** Match-level room for lobby clamp; any player row on the match is enough. */
+  private async resolveMatchRoomContext(
+    matchId: string,
+  ): Promise<{ roomType?: number; isPrivateRoom?: boolean }> {
+    const rows = await this.matchPlayerDataRepo.findByMatchId(matchId, {
+      roomType: 1,
+      isPrivateRoom: 1,
+    });
+    const row = rows?.[0];
+    if (!row) {
+      return {};
+    }
+    return {
+      roomType:
+        row.roomType !== undefined && row.roomType !== null
+          ? Number(row.roomType)
+          : undefined,
+      isPrivateRoom:
+        row.isPrivateRoom !== undefined
+          ? Boolean(row.isPrivateRoom)
+          : undefined,
     };
   }
 

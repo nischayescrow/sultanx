@@ -123,6 +123,12 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       challenges: [{ code: 'C1', firstXp: 10, secondXp: 5, thirdXp: 2 }],
       inputCaps: {
         maxDriftScore: 100000,
+        maxDriftScoreByRoom: {
+          online: 100000,
+          customPublic: 100000,
+          customPrivate: 100000,
+          training: 100000,
+        },
         maxPeakSpeed: 400,
         maxLongestDriftSec: 600,
         maxPlayTimeSec: 300,
@@ -179,6 +185,8 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     matchPlayerDataRepo.findLatestUnsettledByUserAndMatch.mockResolvedValue({
       _id: PLAYER_ROW_ID,
       settled: false,
+      roomType: 0,
+      isPrivateRoom: false,
     });
     matchPlayerDataRepo.claimSettle.mockResolvedValue({
       _id: PLAYER_ROW_ID,
@@ -878,11 +886,18 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         gameMode: GAME_MODE_ID,
         inputCaps: {
           maxDriftScore: 100000,
+          maxDriftScoreByRoom: {
+            online: 100000,
+            customPublic: 100000,
+            customPrivate: 100000,
+            training: 100000,
+          },
           maxPeakSpeed: 400,
           maxLongestDriftSec: 600,
           maxPlayTimeSec: 300,
         },
       });
+      matchPlayerDataRepo.findByMatchId.mockResolvedValue([]);
     });
 
     it('returns clamped players for DriftDual', async () => {
@@ -917,6 +932,42 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       });
     });
 
+    it('clamps drift using room-specific maxDriftScoreByRoom', async () => {
+      gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+      scoreConfigService.getActive.mockResolvedValueOnce({
+        gameMode: GAME_MODE_ID,
+        inputCaps: {
+          maxDriftScore: 100000,
+          maxDriftScoreByRoom: {
+            online: 100000,
+            customPublic: 2500,
+            customPrivate: 100000,
+            training: 100000,
+          },
+          maxPeakSpeed: 400,
+          maxLongestDriftSec: 600,
+          maxPlayTimeSec: 300,
+        },
+      });
+      matchPlayerDataRepo.findByMatchId.mockResolvedValueOnce([
+        { roomType: 1, isPrivateRoom: false },
+      ]);
+
+      const res = await service.validatePlayersBoardData({
+        match_id: MATCH_ID,
+        players: [
+          {
+            player_name: 'CustomPublic',
+            drift_score: 99999,
+            peak_drift_speed: 100,
+            longest_drift_time: 10,
+          },
+        ],
+      });
+
+      expect(res.players[0].drift_score).toBe(2500);
+      expect(res.players[0].peak_drift_speed).toBe(100);
+    });
     it('rejects FreeToPlay mode', async () => {
       gameModeService.getIdentityById.mockResolvedValue('FreeToPlay');
 

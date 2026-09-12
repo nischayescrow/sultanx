@@ -66,7 +66,15 @@ export class ScoreConfigService implements OnModuleInit {
       duration: doc.duration,
       intervalTime: doc.intervalTime,
       popUpCountDown: doc.popUpCountDown,
-      inputCaps: doc.inputCaps,
+      inputCaps: {
+        ...doc.inputCaps,
+        maxDriftScoreByRoom: doc.inputCaps?.maxDriftScoreByRoom ?? {
+          online: doc.inputCaps?.maxDriftScore ?? 500000,
+          customPublic: doc.inputCaps?.maxDriftScore ?? 500000,
+          customPrivate: doc.inputCaps?.maxDriftScore ?? 500000,
+          training: doc.inputCaps?.maxDriftScore ?? 500000,
+        },
+      },
       labels: doc.labels ?? { ...DEFAULT_SCOREBOARD_LABELS },
       challenges: [] as MongoEntity<Challenge>[],
     };

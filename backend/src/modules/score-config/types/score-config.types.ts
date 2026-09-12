@@ -76,6 +76,9 @@ export type ScoreCalcInput = {
   isFirstMatchOfDay: boolean;
   isEarlyExit?: boolean;
   challengesResults?: ChallengeResultDto[];
+  /** Used to pick inputCaps.maxDriftScoreByRoom; omit → legacy maxDriftScore. */
+  roomType?: number;
+  isPrivateRoom?: boolean;
 };
 
 /** Pre-match XP bar fields attached to scoreboard responses. */

@@ -7,11 +7,14 @@ import {
   calcPlayTimeExp,
   calcWinStreakExp,
   clampScoreBoardInputs,
+  resolveMaxDriftScore,
+  resolveRoomDriftCapKind,
   ScoreCalculatorService,
 } from './score-calculator.service';
 import { MatchOutcome } from './types/score-config.types';
 import { ChallengeService } from '../challenge/challenge.service';
 import { DEFAULT_SCOREBOARD_LABELS } from './defaults/default-scoreboard-labels';
+import { RoomType } from '../match-player-data/schemas/match-players-data.schema';
 
 /** Fixture constants for unit tests only (admin owns live DB config). */
 const baseTestConfig: ScoreConfigConstants = {
@@ -47,6 +50,12 @@ const baseTestConfig: ScoreConfigConstants = {
   enablePlayTime: false,
   inputCaps: {
     maxDriftScore: 500000,
+    maxDriftScoreByRoom: {
+      online: 500000,
+      customPublic: 500000,
+      customPrivate: 500000,
+      training: 500000,
+    },
     maxPeakSpeed: 400,
     maxLongestDriftSec: 600,
     maxPlayTimeSec: 900,
@@ -168,6 +177,118 @@ describe('score-calculator', () => {
       longest_drift_time: 9.5,
       peak_drift_speed: 120,
     });
+  });
+
+  it('resolveRoomDriftCapKind maps roomType + isPrivateRoom', () => {
+    expect(resolveRoomDriftCapKind(RoomType.ONLINE_ROOM, false)).toBe('online');
+    expect(resolveRoomDriftCapKind(RoomType.CREATED_ROOM, false)).toBe(
+      'customPublic',
+    );
+    expect(resolveRoomDriftCapKind(RoomType.JOINED_ROOM, false)).toBe(
+      'customPublic',
+    );
+    expect(resolveRoomDriftCapKind(RoomType.CREATED_ROOM, true)).toBe(
+      'customPrivate',
+    );
+    expect(resolveRoomDriftCapKind(RoomType.JOINED_ROOM, true)).toBe(
+      'customPrivate',
+    );
+    expect(resolveRoomDriftCapKind(RoomType.TRAINING, false)).toBe('training');
+    expect(resolveRoomDriftCapKind(undefined, false)).toBe('fallback');
+  });
+
+  it('resolveMaxDriftScore picks room key and falls back to maxDriftScore', () => {
+    const caps = {
+      ...dual.inputCaps,
+      maxDriftScore: 111,
+      maxDriftScoreByRoom: {
+        online: 1000,
+        customPublic: 2000,
+        customPrivate: 3000,
+        training: 4000,
+      },
+    };
+    expect(resolveMaxDriftScore(caps, RoomType.ONLINE_ROOM, false)).toBe(1000);
+    expect(resolveMaxDriftScore(caps, RoomType.CREATED_ROOM, false)).toBe(2000);
+    expect(resolveMaxDriftScore(caps, RoomType.JOINED_ROOM, true)).toBe(3000);
+    expect(resolveMaxDriftScore(caps, RoomType.TRAINING, false)).toBe(4000);
+    expect(resolveMaxDriftScore(caps, undefined, false)).toBe(111);
+    expect(
+      resolveMaxDriftScore(
+        { ...caps, maxDriftScoreByRoom: undefined as never },
+        RoomType.ONLINE_ROOM,
+        false,
+      ),
+    ).toBe(111);
+  });
+
+  it('clampScoreBoardInputs uses room-specific maxDriftScore', () => {
+    const caps = {
+      ...dual.inputCaps,
+      maxDriftScore: 500000,
+      maxDriftScoreByRoom: {
+        online: 1000,
+        customPublic: 2000,
+        customPrivate: 3000,
+        training: 4000,
+      },
+    };
+    expect(
+      clampScoreBoardInputs(
+        { driftScore: 99999, longestDriftSec: 1, peakSpeed: 1 },
+        caps,
+        { roomType: RoomType.ONLINE_ROOM, isPrivateRoom: false },
+      ).drift_score,
+    ).toBe(1000);
+    expect(
+      clampScoreBoardInputs(
+        { driftScore: 99999, longestDriftSec: 1, peakSpeed: 1 },
+        caps,
+        { roomType: RoomType.CREATED_ROOM, isPrivateRoom: true },
+      ).drift_score,
+    ).toBe(3000);
+    expect(
+      clampScoreBoardInputs(
+        { driftScore: 99999, longestDriftSec: 900, peakSpeed: 500 },
+        caps,
+        { roomType: RoomType.TRAINING, isPrivateRoom: false },
+      ),
+    ).toEqual({
+      drift_score: 4000,
+      longest_drift_time: 600,
+      peak_drift_speed: 400,
+    });
+  });
+
+  it('calculateMatchScore clamps drift via room cap', async () => {
+    const config: ScoreConfigConstants = {
+      ...dual,
+      inputCaps: {
+        ...dual.inputCaps,
+        maxDriftScoreByRoom: {
+          online: 500,
+          customPublic: 500000,
+          customPrivate: 500000,
+          training: 500000,
+        },
+      },
+    };
+    const result = await calculator.calculateMatchScore(
+      {
+        driftScore: 5000,
+        longestDriftSec: 0,
+        peakSpeed: 0,
+        playTimeSec: 0,
+        outcome: MatchOutcome.LOSS,
+        winStreak: 0,
+        isFirstMatchOfDay: false,
+        roomType: RoomType.ONLINE_ROOM,
+        isPrivateRoom: false,
+      },
+      config,
+    );
+    expect(result.drift_score).toBe(500);
+    expect(result.drift_score_xp).toBe(1);
   });
 
   it('calcChallengeExp skips inactive or unknown challenge codes', async () => {
