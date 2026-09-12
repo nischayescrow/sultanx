@@ -782,6 +782,10 @@ export class UserService {
   ): Promise<Partial<LevelProgressPopUp> | undefined> {
     const user = await this.incrementWallet(id, inc, set);
 
+    if (set?.liveStatus !== undefined) {
+      this.emitFriendSnapshotFields(id, ['live_status']);
+    }
+
     if (!inc.totalXp || user.totalXp < user.levelTarget) {
       return undefined;
     }
@@ -814,6 +818,7 @@ export class UserService {
 
   async setLiveStatus(id: string, liveStatus: UserLiveStatus): Promise<void> {
     await this.incrementWallet(id, {}, { liveStatus });
+    this.emitFriendSnapshotFields(id, ['live_status']);
   }
 
   async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {

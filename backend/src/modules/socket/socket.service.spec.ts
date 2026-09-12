@@ -62,6 +62,7 @@ describe('SocketService', () => {
     updateById: jest.fn(),
     findByIdFullDoc: jest.fn(),
     getPlayerIdByUserId: jest.fn(),
+    setLiveStatus: jest.fn(),
   };
 
   const mockFriendReqService = {
@@ -91,6 +92,7 @@ describe('SocketService', () => {
     mockRedisService.listDuePresenceDeadlines.mockResolvedValue([]);
     mockRedisService.incr.mockResolvedValue(1);
     mockUserService.updateById.mockResolvedValue({});
+    mockUserService.setLiveStatus.mockResolvedValue(undefined);
     mockUserService.findByIdFullDoc.mockResolvedValue({ playerId: '1000000001' });
     mockUserService.getPlayerIdByUserId.mockImplementation((userId: string) =>
       Promise.resolve(userId === 'u1' ? '1000000001' : '1000000002'),
@@ -766,6 +768,40 @@ describe('SocketService', () => {
       );
 
       mockGateway.server = original;
+    });
+  });
+
+  describe('setPlayerLiveStatus', () => {
+    it('persists liveStatus via UserService for authenticated clients', async () => {
+      const client = mockClient();
+      client.data.user = 'u1';
+
+      const ok = await service.setPlayerLiveStatus(
+        client,
+        UserLiveStatus.IN_PRIVATE_ROOM,
+      );
+
+      expect(ok).toBe(true);
+      expect(mockUserService.setLiveStatus).toHaveBeenCalledWith(
+        'u1',
+        UserLiveStatus.IN_PRIVATE_ROOM,
+      );
+    });
+
+    it('rejects unauthenticated clients', async () => {
+      const client = mockClient();
+
+      const ok = await service.setPlayerLiveStatus(
+        client,
+        UserLiveStatus.IN_GAME,
+      );
+
+      expect(ok).toBe(false);
+      expect(mockUserService.setLiveStatus).not.toHaveBeenCalled();
+      expect(client.emit).toHaveBeenCalledWith('message', {
+        status: 401,
+        message: 'Unauthorized request!',
+      });
     });
   });
 });

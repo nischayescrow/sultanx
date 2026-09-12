@@ -76,6 +76,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     findLatestUnsettledByUserAndMatch: jest.fn(),
     findLatestByUserAndMatch: jest.fn(),
     claimSettle: jest.fn(),
+    update: jest.fn(),
     findByMatchId: jest.fn().mockResolvedValue([]),
     getWinStreakForGameMode: jest.fn().mockResolvedValue(0),
     isFirstMatchOfDayForGameMode: jest.fn().mockResolvedValue(true),
@@ -99,14 +100,16 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   };
 
   const leaderboardService = {
-    updateUserLeaderBoards: jest.fn().mockResolvedValue(undefined),
+    applyRankXpDelta: jest.fn().mockResolvedValue(undefined),
   };
 
   const gameModeService = {
     getIdentityById: jest.fn().mockResolvedValue('FreeToPlay'),
-    findById: jest.fn().mockImplementation((_id: string) =>
-      Promise.resolve({ data: { identity: 'FreeToPlay' } }),
-    ),
+    findById: jest
+      .fn()
+      .mockImplementation((_id: string) =>
+        Promise.resolve({ data: { identity: 'FreeToPlay' } }),
+      ),
   };
 
   const rankMatchSettleService = {
@@ -120,6 +123,12 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       challenges: [{ code: 'C1', firstXp: 10, secondXp: 5, thirdXp: 2 }],
       inputCaps: {
         maxDriftScore: 100000,
+        maxDriftScoreByRoom: {
+          online: 100000,
+          customPublic: 100000,
+          customPrivate: 100000,
+          training: 100000,
+        },
         maxPeakSpeed: 400,
         maxLongestDriftSec: 600,
         maxPlayTimeSec: 300,
@@ -176,11 +185,18 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     matchPlayerDataRepo.findLatestUnsettledByUserAndMatch.mockResolvedValue({
       _id: PLAYER_ROW_ID,
       settled: false,
+      roomType: 0,
+      isPrivateRoom: false,
     });
     matchPlayerDataRepo.claimSettle.mockResolvedValue({
       _id: PLAYER_ROW_ID,
       settled: true,
       roomType: 0,
+    });
+    matchPlayerDataRepo.update.mockResolvedValue({
+      _id: PLAYER_ROW_ID,
+      settled: true,
+      rankXP: 0,
     });
 
     const module: TestingModule = await Test.createTestingModule({
@@ -502,6 +518,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         driftScore: 100,
         xp: SCORED.total_xp,
         coins: SCORED.coins,
+        rankXP: 0,
       }),
     );
     expect(achmProgressService.updateAchievement).toHaveBeenCalled();
@@ -514,13 +531,9 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       }),
       expect.any(Object),
     );
-    expect(leaderboardService.updateUserLeaderBoards).toHaveBeenCalledWith(
-      USER_ID,
-      expect.objectContaining({
-        totalXp: SCORED.total_xp,
-        totalDriftScore: 100,
-      }),
-    );
+    // FreeToPlay settle is not ranked — RankXP leaderboard must not update.
+    expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
     expect(res).toMatchObject({
       message: 'Match settled successfully',
       scoreBoard: {
@@ -609,9 +622,18 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         matchId: MATCH_ID,
         gameModeIdentity: 'DriftDual',
         roomType: 0,
+        isPrivateRoom: false,
         userLang: Language.ENGLISH,
       }),
     );
+    expect(leaderboardService.applyRankXpDelta).toHaveBeenCalledWith(
+      USER_ID,
+      GAME_MODE_ID,
+      40,
+    );
+    expect(matchPlayerDataRepo.update).toHaveBeenCalledWith(PLAYER_ROW_ID, {
+      rankXP: 40,
+    });
     expect(res).toMatchObject({
       message: 'Match settled successfully',
       rankPopUp: {
@@ -623,6 +645,74 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       },
     });
     expect(res).not.toHaveProperty('rankProgress');
+  });
+
+  it('private-room DriftDual settle skips RankXP persist and ladder', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+    matchPlayerDataRepo.claimSettle.mockResolvedValueOnce({
+      _id: PLAYER_ROW_ID,
+      settled: true,
+      roomType: 0,
+      isPrivateRoom: true,
+    });
+    rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce(null);
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      finish_time: 120,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(rankMatchSettleService.applyForSettledMatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameModeIdentity: 'DriftDual',
+        roomType: 0,
+        isPrivateRoom: true,
+      }),
+    );
+    expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
+    expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(res.message).toBe('Match settled successfully');
+    expect(res.rankPopUp).toBeUndefined();
+  });
+
+  it('custom-room DriftDual settle (roomType 1/2) skips RankXP persist and ladder', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+    matchPlayerDataRepo.claimSettle.mockResolvedValueOnce({
+      _id: PLAYER_ROW_ID,
+      settled: true,
+      roomType: 1,
+      isPrivateRoom: false,
+    });
+    rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce(null);
+
+    const res = await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 1,
+      finish_time: 120,
+      drift_score: 100,
+      dnf_reason: 0,
+    });
+
+    expect(rankMatchSettleService.applyForSettledMatch).toHaveBeenCalledWith(
+      expect.objectContaining({
+        gameModeIdentity: 'DriftDual',
+        roomType: 1,
+        isPrivateRoom: false,
+      }),
+    );
+    expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
+    expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(res.message).toBe('Match settled successfully');
+    expect(res.rankPopUp).toBeUndefined();
   });
 
   it('returns userAchieved when achievements unlock on settle', async () => {
@@ -796,11 +886,18 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         gameMode: GAME_MODE_ID,
         inputCaps: {
           maxDriftScore: 100000,
+          maxDriftScoreByRoom: {
+            online: 100000,
+            customPublic: 100000,
+            customPrivate: 100000,
+            training: 100000,
+          },
           maxPeakSpeed: 400,
           maxLongestDriftSec: 600,
           maxPlayTimeSec: 300,
         },
       });
+      matchPlayerDataRepo.findByMatchId.mockResolvedValue([]);
     });
 
     it('returns clamped players for DriftDual', async () => {
@@ -835,6 +932,42 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       });
     });
 
+    it('clamps drift using room-specific maxDriftScoreByRoom', async () => {
+      gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+      scoreConfigService.getActive.mockResolvedValueOnce({
+        gameMode: GAME_MODE_ID,
+        inputCaps: {
+          maxDriftScore: 100000,
+          maxDriftScoreByRoom: {
+            online: 100000,
+            customPublic: 2500,
+            customPrivate: 100000,
+            training: 100000,
+          },
+          maxPeakSpeed: 400,
+          maxLongestDriftSec: 600,
+          maxPlayTimeSec: 300,
+        },
+      });
+      matchPlayerDataRepo.findByMatchId.mockResolvedValueOnce([
+        { roomType: 1, isPrivateRoom: false },
+      ]);
+
+      const res = await service.validatePlayersBoardData({
+        match_id: MATCH_ID,
+        players: [
+          {
+            player_name: 'CustomPublic',
+            drift_score: 99999,
+            peak_drift_speed: 100,
+            longest_drift_time: 10,
+          },
+        ],
+      });
+
+      expect(res.players[0].drift_score).toBe(2500);
+      expect(res.players[0].peak_drift_speed).toBe(100);
+    });
     it('rejects FreeToPlay mode', async () => {
       gameModeService.getIdentityById.mockResolvedValue('FreeToPlay');
 

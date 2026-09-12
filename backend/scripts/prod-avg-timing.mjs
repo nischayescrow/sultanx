@@ -204,9 +204,13 @@ if (levelId && /^[a-f0-9]{24}$/i.test(String(levelId))) {
 
 if (modeId) {
   await addGet("GET /challenge/by-mode/:id", `/challenge/by-mode/${modeId}`);
+  await addGet(
+    "GET /leaderboard/table",
+    `/leaderboard/table?gameMode=${modeId}&period=1&global=true`,
+  );
+} else {
+  console.warn("skip GET /leaderboard/table — no modeId");
 }
-
-await addGet("GET /leaderboard/table", "/leaderboard/table?limit=10&page=1&filter=0");
 await addGet("GET /recent-player/list", "/recent-player/list");
 await addGet("GET /achievement-progress/user", "/achievement-progress/user");
 await addGet("GET /feedback-question/findall", "/feedback-question/findall");

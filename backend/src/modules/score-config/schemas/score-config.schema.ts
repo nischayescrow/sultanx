@@ -67,10 +67,46 @@ export class WinStreakTier {
 
 export const WinStreakTierSchema = SchemaFactory.createForClass(WinStreakTier);
 
+/** Semantic room buckets for drift-score anti-cheat caps. */
+@Schema({ _id: false })
+export class MaxDriftScoreByRoom {
+  /** roomType 0 */
+  @Prop({ type: Number, required: true, min: 0, default: 500000 })
+  online: number;
+
+  /** roomType 1|2, isPrivateRoom false */
+  @Prop({ type: Number, required: true, min: 0, default: 500000 })
+  customPublic: number;
+
+  /** roomType 1|2, isPrivateRoom true */
+  @Prop({ type: Number, required: true, min: 0, default: 500000 })
+  customPrivate: number;
+
+  /** roomType 3 */
+  @Prop({ type: Number, required: true, min: 0, default: 500000 })
+  training: number;
+}
+
+export const MaxDriftScoreByRoomSchema =
+  SchemaFactory.createForClass(MaxDriftScoreByRoom);
+
 @Schema({ _id: false })
 export class ScoreInputCaps {
+  /** Legacy / fallback when maxDriftScoreByRoom key is missing. */
   @Prop({ type: Number, required: true, min: 0 })
   maxDriftScore: number;
+
+  @Prop({
+    type: MaxDriftScoreByRoomSchema,
+    required: true,
+    default: () => ({
+      online: 500000,
+      customPublic: 500000,
+      customPrivate: 500000,
+      training: 500000,
+    }),
+  })
+  maxDriftScoreByRoom: MaxDriftScoreByRoom;
 
   @Prop({ type: Number, required: true, min: 0 })
   maxPeakSpeed: number;
@@ -216,6 +252,12 @@ export class ScoreConfig {
     required: true,
     default: () => ({
       maxDriftScore: 500000,
+      maxDriftScoreByRoom: {
+        online: 500000,
+        customPublic: 500000,
+        customPrivate: 500000,
+        training: 500000,
+      },
       maxPeakSpeed: 400,
       maxLongestDriftSec: 600,
       maxPlayTimeSec: 900,

@@ -11,6 +11,7 @@ export enum UserLiveStatus {
   ONLINE = 1,
   IN_GAME = 2,
   IN_PRIVATE_ROOM = 3,
+  IN_ROOM = 4,
 }
 
 export enum PlayerRankNo {

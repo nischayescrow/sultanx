@@ -21,6 +21,7 @@ import { MatchHistoryModule } from './modules/match-history/match-history.module
 import { LeaderboardModule } from './modules/leaderboard/leaderboard.module';
 import { MatchPlayerDataModule } from './modules/match-player-data/match-player-data.module';
 import { FriendReqModule } from './modules/friend-req/friend-req.module';
+import { RoomInviteModule } from './modules/room-invite/room-invite.module';
 import { RecentPlayerModule } from './modules/recent-player/recent-player.module';
 import { PlayerlevelModule } from './modules/playerlevel/playerlevel.module';
 import { CarModule } from './modules/car/car.module';
@@ -100,6 +101,7 @@ import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module
     LeaderboardModule,
     MatchPlayerDataModule,
     FriendReqModule,
+    RoomInviteModule,
     RecentPlayerModule,
     CarModule,
     PlayerlevelModule,

@@ -285,6 +285,13 @@ export class AchievementProgressService {
                 unlocked.has(tier.tier) || value >= tier.requiredAmount;
               const reward = rewardsByRewardId.get(String(tier.rewardId));
 
+              // Completed tiers always report full progress. Streak tasks
+              // (WIN_IN_ROW) reset `value` on loss while keeping unlockedTiers;
+              // using raw value alone would show 0 on already-claimed tiers.
+              const progress = isCompleted
+                ? tier.requiredAmount
+                : Math.min(value, tier.requiredAmount);
+
               return {
                 requiredTask: this.localService.translate(
                   tier.requiredTask,
@@ -293,7 +300,7 @@ export class AchievementProgressService {
                 tier: tier.tier,
                 assetName: reward?.assetName ?? '',
                 assetId: reward?.assetId ?? 0,
-                progress: Math.min(value, tier.requiredAmount),
+                progress,
                 requireAmount: tier.requiredAmount,
                 isCompleted,
                 isNextReward: false,
@@ -707,14 +714,20 @@ export class AchievementProgressService {
 
   async updateAchievement(
     matchData: MatchPlayerDataDocument,
-    opts?: { gameModeId?: string; userLang?: Language },
+    opts?: {
+      gameModeId?: string;
+      userLang?: Language;
+      gameModeIdentity?: string;
+    },
   ): Promise<{
     userAchieved: CompletedAchmDoc[];
   }> {
     const userId = String(matchData.userId);
 
     const [userLang, modeId, progressResult] = await Promise.all([
-      opts?.userLang ?? this.gameSettService.getUserLang(userId),
+      opts?.userLang !== undefined
+        ? Promise.resolve(opts.userLang)
+        : this.gameSettService.getUserLang(userId),
       opts?.gameModeId
         ? Promise.resolve(opts.gameModeId)
         : this.matchHistoryService
@@ -730,7 +743,9 @@ export class AchievementProgressService {
     const progress =
       progressResult.data ?? (await this.findByUserId(userId)).data;
 
-    const identity = await this.gamemodeService.getIdentityById(modeId);
+    const identity =
+      opts?.gameModeIdentity ??
+      (await this.gamemodeService.getIdentityById(modeId));
     const updates: TaskProgressUpdate[] = [];
 
     // Drift Dual

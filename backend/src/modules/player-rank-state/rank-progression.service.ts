@@ -30,6 +30,12 @@ import { PlayerRankState } from './schemas/player-rank-state.schema';
 
 export type ApplyRankProgressionOptions = ApplyRankXpOptions & {
   matchId?: string;
+  /** Skip resolveSeasonId when caller already knows the season. */
+  seasonId?: number;
+  /** Skip getActive when caller already loaded rank config. */
+  config?: RankConfigConstants;
+  /** Skip ensureForUser when caller already loaded seasonal state. */
+  currentState?: MongoEntity<PlayerRankState>;
 };
 
 export type ApplyRankProgressionResult = RankProgressionResult & {
@@ -92,7 +98,7 @@ export class RankProgressionService {
   }
 
   /**
-   * Load active config + user seasonal state, apply RankXP delta, persist ladder.
+   * Load active config + user seasonal state (unless shared), apply RankXP delta, persist ladder.
    * Then grant catalog rewards for new-peak FULL_RANK_PROMOTE and write rank-progress audits.
    * Clears lastDecayAt when the match touches lastRankedMatchAt (player is active again).
    */
@@ -102,14 +108,23 @@ export class RankProgressionService {
     options: ApplyRankProgressionOptions = {},
     seasonId?: number,
   ): Promise<ApplyRankProgressionResult> {
-    const { matchId, ...xpOptions } = options;
-    const config = await this.rankConfigService.getActive();
+    const {
+      matchId,
+      seasonId: optionsSeasonId,
+      config: sharedConfig,
+      currentState,
+      ...xpOptions
+    } = options;
+
+    const config = sharedConfig ?? (await this.rankConfigService.getActive());
     const sid =
-      seasonId ?? (await this.playerRankStateService.resolveSeasonId());
-    const currentDoc = await this.playerRankStateService.ensureForUser(
-      userId,
-      sid,
-    );
+      optionsSeasonId ??
+      seasonId ??
+      currentState?.seasonId ??
+      (await this.playerRankStateService.resolveSeasonId());
+    const currentDoc =
+      currentState ??
+      (await this.playerRankStateService.ensureForUser(userId, sid));
     const previous = this.toSnapshot(currentDoc);
     const result = applyRankXpDelta(
       previous,
@@ -133,6 +148,7 @@ export class RankProgressionService {
           : { lastDecayAt: null }),
       },
       sid,
+      currentDoc,
     );
 
     const grantedRewardRanks = await this.grantAndAudit(

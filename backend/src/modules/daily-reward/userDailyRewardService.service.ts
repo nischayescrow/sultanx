@@ -219,11 +219,22 @@ export class UserDailyRewardService {
   }
 
   async claimReward(user_id: string, isBumper: boolean = false) {
+    const t0 = performance.now();
+    const mark = (label: string, since: number) => {
+      const now = performance.now();
+      console.log(
+        `[claimReward] ${label}: ${Math.round(now - since)}ms (total ${Math.round(now - t0)}ms)`,
+      );
+      return now;
+    };
+
     try {
+      let t = t0;
       const [userProgress, activeCycle] = await Promise.all([
         this.rewardProgressService.findByUserId(user_id),
         this.dailyRewardService.getActiveCycle(Language.ENGLISH),
       ]);
+      t = mark('1.loadProgress+activeCycle', t);
 
       if (isBumper) {
         if (userProgress.data.bumperRewardClaimed) {
@@ -260,8 +271,11 @@ export class UserDailyRewardService {
         throw new BadRequestException('No rewards found to claim!');
       }
 
+      t = mark('2.validate+resolveRewardIds', t);
+
       const docData =
         await this.gameDataService.getGameAndAssetFullDocs(getRewardIds);
+      t = mark('3.getGameAndAssetFullDocs', t);
 
       const trxnPayloads: GameDataTrxnCreatePayload[] = docData.map((rwd) => {
         const payload: GameDataTrxnCreatePayload = {
@@ -292,9 +306,13 @@ export class UserDailyRewardService {
 
         return payload;
       });
+      t = mark('4.buildTrxnPayloads', t);
 
       await this.gameDataTrxnService.grantInventoryCredits(trxnPayloads);
+      t = mark('5.grantInventoryCredits', t);
+
       void this.enqueueRewardTrxns(user_id, trxnPayloads);
+      t = mark('6.enqueueRewardTrxns(fire-and-forget)', t);
 
       let levelPopUp: Partial<LevelProgressPopUp> | undefined;
       const hasXp = trxnPayloads.some(
@@ -305,6 +323,9 @@ export class UserDailyRewardService {
         const levelResult =
           await this.levelProgressService.updatePlayerLevel(user_id);
         levelPopUp = levelResult?.levelPopUp;
+        t = mark('7.updatePlayerLevel', t);
+      } else {
+        t = mark('7.updatePlayerLevel(skipped-no-xp)', t);
       }
 
       await this.rewardProgressService.updateById(
@@ -323,12 +344,20 @@ export class UserDailyRewardService {
             },
       );
 
+      mark('8.updateRewardProgress', t);
+      console.log(
+        `[claimReward] DONE total=${Math.round(performance.now() - t0)}ms user=${user_id} bumper=${isBumper} rewards=${getRewardIds.length} hasXp=${hasXp}`,
+      );
+
       return {
         message: 'Reward claimed successfully!',
         levelPopUp: levelPopUp ?? undefined,
       };
     } catch (error) {
-      console.log(error);
+      console.log(
+        `[claimReward] FAILED after ${Math.round(performance.now() - t0)}ms`,
+        error,
+      );
       throw error;
     }
   }

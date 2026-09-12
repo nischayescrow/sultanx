@@ -519,9 +519,34 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     const m = trackModule('leaderboard');
 
     it('GET /leaderboard/table', async () => {
+      const modes = await request(h.server)
+        .get('/gamemode/findall')
+        .set(h.authHeader(primary.accessToken));
+      const list = Array.isArray(modes.body?.data)
+        ? modes.body.data
+        : Array.isArray(modes.body)
+          ? modes.body
+          : [];
+      const ranked =
+        list.find(
+          (g: { identity?: string }) =>
+            g.identity === 'DriftDual' || g.identity === 'Eliminate',
+        ) ?? list[0];
+      const gameModeId = ranked?._id
+        ? String(ranked._id)
+        : ranked?.id
+          ? String(ranked.id)
+          : undefined;
+
+      if (!gameModeId) {
+        m.skipped++;
+        m.notes.push('no ranked gamemode for leaderboard table');
+        return;
+      }
+
       const res = await request(h.server)
         .get('/leaderboard/table')
-        .query({ limit: 10, page: 1, filter: 0 })
+        .query({ gameMode: gameModeId, period: 1, global: true })
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
