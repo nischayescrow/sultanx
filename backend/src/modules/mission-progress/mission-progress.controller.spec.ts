@@ -26,7 +26,7 @@ describe('MissionProgressController', () => {
     controller = module.get(MissionProgressController);
   });
 
-  it('should be defined (APIs temporarily commented out)', () => {
+  it('should be defined', () => {
     expect(controller).toBeDefined();
   });
 });

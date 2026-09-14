@@ -1,29 +1,27 @@
-import { Controller } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { MissionProgressService } from './mission-progress.service';
+import {
+  CreateMissionProgressDto,
+  ReplaceProgressDto,
+  UpdateMissionProgressDto,
+  UpsertMissionProgressItemDto,
+} from './dto/mission-progress.dto';
 
-// FUTURE: restore when re-enabling mission-progress APIs
-// import {
-//   Body, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query,
-// } from '@nestjs/common';
-// import {
-//   CreateMissionProgressDto,
-//   ReplaceProgressDto,
-//   UpdateMissionProgressDto,
-//   UpsertMissionProgressItemDto,
-// } from './dto/mission-progress.dto';
-
-/**
- * Mission-progress HTTP APIs are temporarily disabled (module isolated from AppModule).
- * Uncomment routes when battle-pass / mission work resumes.
- */
 @Controller('mission-progress')
 export class MissionProgressController {
-  // Kept for DI when APIs are re-enabled
-  constructor(private readonly missionProgressService: MissionProgressService) {
-    void this.missionProgressService;
-  }
+  constructor(private readonly missionProgressService: MissionProgressService) {}
 
-  /*
   @Get('list/:userId/season/:seasonId')
   @HttpCode(HttpStatus.OK)
   findByUserAndSeason(
@@ -78,7 +76,10 @@ export class MissionProgressController {
     @Param('id') id: string,
     @Body() body: ReplaceProgressDto,
   ) {
-    return this.missionProgressService.replaceProgress(id.trim(), body.progress);
+    return this.missionProgressService.replaceProgress(
+      id.trim(),
+      body.progress,
+    );
   }
 
   @Patch('upsert-item/:id')
@@ -87,7 +88,10 @@ export class MissionProgressController {
     @Param('id') id: string,
     @Body() body: UpsertMissionProgressItemDto,
   ) {
-    return this.missionProgressService.upsertProgressItem(id.trim(), body.item);
+    return this.missionProgressService.upsertProgressItem(
+      id.trim(),
+      body.item,
+    );
   }
 
   @Delete('delete/:id')
@@ -95,5 +99,4 @@ export class MissionProgressController {
   deleteById(@Param('id') id: string) {
     return this.missionProgressService.deleteById(id.trim());
   }
-  */
 }

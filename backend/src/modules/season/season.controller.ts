@@ -1,24 +1,22 @@
-import { Controller } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { SeasonService } from './season.service';
+import { CreateSeasonDto, UpdateSeasonDto } from './dto/season.dto';
 
-// FUTURE: restore when re-enabling season APIs
-// import {
-//   Body, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query,
-// } from '@nestjs/common';
-// import { CreateSeasonDto, UpdateSeasonDto } from './dto/season.dto';
-
-/**
- * Season HTTP APIs are temporarily disabled (module isolated from AppModule).
- * Uncomment routes when battle-pass / season work resumes.
- */
 @Controller('seasons')
 export class SeasonController {
-  // Kept for DI when APIs are re-enabled
-  constructor(private readonly seasonService: SeasonService) {
-    void this.seasonService;
-  }
+  constructor(private readonly seasonService: SeasonService) {}
 
-  /*
   @Get('list')
   @HttpCode(HttpStatus.OK)
   findActive() {
@@ -66,5 +64,4 @@ export class SeasonController {
   deleteById(@Param('id') id: string) {
     return this.seasonService.deleteById(id.trim());
   }
-  */
 }

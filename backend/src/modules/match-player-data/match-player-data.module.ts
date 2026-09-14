@@ -19,6 +19,7 @@ import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
 import { ScoreConfigModule } from '../score-config/score-config.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
+import { MissionModule } from '../mission/mission.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.mo
     GameSettingModule,
     LocalizationModule,
     RedisModule,
+    MissionModule,
   ],
   controllers: [MatchPlayerDataController],
   providers: [MatchPlayerDataService, MatchPlayerDataRepository],

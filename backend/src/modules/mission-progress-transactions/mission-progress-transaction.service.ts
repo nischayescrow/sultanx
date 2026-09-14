@@ -115,10 +115,7 @@ export class MissionProgressTransactionService {
     }
   }
 
-  async updateById(
-    id: string,
-    updateDto: UpdateMissionProgressTransactionDto,
-  ) {
+  async updateById(id: string, updateDto: UpdateMissionProgressTransactionDto) {
     try {
       const payload =
         removeUndefined<UpdateMissionProgressTransactionDto>(updateDto);
@@ -234,6 +231,7 @@ export class MissionProgressTransactionService {
         );
 
       const item = progress.progress.find((p) => p.missionId === dto.missionId);
+
       if (!item) {
         throw new NotFoundException(
           `Mission "${dto.missionId}" not found in user progress`,
@@ -259,6 +257,7 @@ export class MissionProgressTransactionService {
         dto.seasonId,
         dto.missionId,
       );
+
       if (!ledger) {
         throw new BadRequestException(
           'No completion transaction found for this mission',

@@ -1,29 +1,27 @@
-import { Controller } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { MissionProgressTransactionService } from './mission-progress-transaction.service';
+import {
+  ClaimMissionRewardDto,
+  CompleteMissionDto,
+  CreateMissionProgressTransactionDto,
+  UpdateMissionProgressTransactionDto,
+} from './dto/mission-progress-transaction.dto';
 
-// FUTURE: restore when re-enabling mission-progress-transaction APIs
-// import {
-//   Body, Delete, Get, HttpCode, HttpStatus, Param, Patch, Post, Query,
-// } from '@nestjs/common';
-// import {
-//   ClaimMissionRewardDto,
-//   CompleteMissionDto,
-//   CreateMissionProgressTransactionDto,
-//   UpdateMissionProgressTransactionDto,
-// } from './dto/mission-progress-transaction.dto';
-
-/**
- * Mission-progress-transaction HTTP APIs are temporarily disabled
- * (module isolated from AppModule). Uncomment routes when work resumes.
- */
 @Controller('mission-progress-transactions')
 export class MissionProgressTransactionController {
-  // Kept for DI when APIs are re-enabled
-  constructor(private readonly trxnService: MissionProgressTransactionService) {
-    void this.trxnService;
-  }
+  constructor(private readonly trxnService: MissionProgressTransactionService) {}
 
-  /*
   @Get('list/:userId/season/:seasonId/mission/:missionId')
   @HttpCode(HttpStatus.OK)
   findByUserSeasonMission(
@@ -91,5 +89,4 @@ export class MissionProgressTransactionController {
   deleteById(@Param('id') id: string) {
     return this.trxnService.deleteById(id.trim());
   }
-  */
 }

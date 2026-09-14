@@ -49,13 +49,11 @@ import { StoreModule } from './modules/store/store.module';
 import { ScoreConfigModule } from './modules/score-config/score-config.module';
 import { ChallengeModule } from './modules/challenge/challenge.module';
 import { RankConfigModule } from './modules/rank-config/rank-config.module';
-// RankXP uses SeasonModule (temp seasonId=1). Mission / battle-pass stay off.
 import { SeasonModule } from './modules/season/season.module';
 import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-state.module';
-// FUTURE: re-enable mission stack when battle-pass work resumes
-// import { MissionModule } from './modules/mission/mission.module';
-// import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
-// import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
+import { MissionModule } from './modules/mission/mission.module';
+import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
+import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
 
 @Module({
   imports: [
@@ -124,10 +122,9 @@ import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-s
     UserAuthProviderModule,
     SeasonModule,
     PlayerRankStateModule,
-    // FUTURE: mission / mission-progress / mission-progress-transactions
-    // MissionModule,
-    // MissionProgressModule,
-    // MissionProgressTransactionModule,
+    MissionModule,
+    MissionProgressModule,
+    MissionProgressTransactionModule,
   ],
   controllers: [AppController],
   providers: [

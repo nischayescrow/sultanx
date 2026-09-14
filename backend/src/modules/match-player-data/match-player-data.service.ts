@@ -69,6 +69,7 @@ import {
 } from './dto/save-player-baord-data.dto';
 import { ChallengeResultDto } from './dto/generate-scoreboard.dto';
 import { PlayerBoardDataRes } from './types/match-player-data.types';
+import { MissionEvaluatorService } from '../mission/mission-evaluator.service';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -99,6 +100,7 @@ export class MatchPlayerDataService {
     private readonly scoreCalculatorService: ScoreCalculatorService,
     @Inject(forwardRef(() => RankMatchSettleService))
     private readonly rankMatchSettleService: RankMatchSettleService,
+    private readonly missionEvaluatorService: MissionEvaluatorService,
   ) {}
 
   async countByUserId(userId: string): Promise<number> {
@@ -667,7 +669,8 @@ export class MatchPlayerDataService {
         }
       };
 
-      const [userAchievement, levelPopUp, rankSettle] = await Promise.all([
+      const [userAchievement, levelPopUp, rankSettle, missionResult] =
+        await Promise.all([
         timedLeg('achievements.updateAchievement', () =>
           this.achmProgressService.updateAchievement(savedMatchData, {
             gameModeId,
@@ -701,12 +704,30 @@ export class MatchPlayerDataService {
             })),
           });
         }),
+        timedLeg('missions.applyForSettledMatch', () =>
+          this.missionEvaluatorService.applyForSettledMatch({
+            userId,
+            gameModeIdentity,
+            roomType: savedMatchData.roomType,
+            position: savedMatchData.position ?? dto.position ?? 0,
+            dnfReason: savedMatchData.dnfReason ?? dto.dnf_reason ?? 0,
+            finishTimeSec:
+              savedMatchData.finishTimeSec ?? payload.finishTimeSec ?? 0,
+            driftScore: payload.driftScore ?? savedMatchData.driftScore ?? 0,
+            topSpeed: payload.topSpeed ?? savedMatchData.topSpeed ?? 0,
+            highestSingleDriftScore:
+              payload.highestSingleDriftScore ??
+              savedMatchData.highestSingleDriftScore ??
+              0,
+            userLang,
+          }),
+        ),
       ]);
       console.log(
         `[settle:phaseB] wall=${Math.round(performance.now() - phaseBStart)}ms hasRewards=${hasRewards}`,
       );
       t = mark(
-        `7.phaseB(achievements+rewards+rank) hasRewards=${hasRewards}`,
+        `7.phaseB(achievements+rewards+rank+missions) hasRewards=${hasRewards}`,
         t,
       );
 
@@ -742,6 +763,7 @@ export class MatchPlayerDataService {
       console.log('userAchievement', userAchievement.userAchieved);
       console.log('levelPopUp', levelPopUp);
       console.log('rankSettle', rankSettle);
+      console.log('missionPopUp', missionResult.missionPopUp);
       mark('9.buildResponse', t);
       console.log(
         `[settle] DONE total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId} hasRewards=${hasRewards}`,
@@ -762,6 +784,10 @@ export class MatchPlayerDataService {
           userLang,
         ),
         rankPopUp: rankSettle?.rankPopUp ?? undefined,
+        missionPopUp:
+          missionResult.missionPopUp.length > 0
+            ? missionResult.missionPopUp
+            : undefined,
       });
     } catch (error) {
       console.log(

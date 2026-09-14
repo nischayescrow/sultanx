@@ -130,25 +130,41 @@ export class MissionProgressService {
     }
   }
 
+  async findByUserAndSeasonOrNull(
+    userId: string,
+    seasonId: number,
+  ): Promise<MongoEntity<MissionProgress> | null> {
+    try {
+      const cacheKey = `missionProgress:user:${userId}:season:${seasonId}`;
+      const cached = await this.redisService.get(cacheKey);
+      if (cached) {
+        return JSON.parse(cached);
+      }
+
+      const doc = await this.progressRepo.findByUserAndSeason(userId, seasonId);
+      if (!doc) {
+        return null;
+      }
+
+      await this.redisService.set(cacheKey, doc);
+      return doc;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
   async findByUserAndSeason(
     userId: string,
     seasonId: number,
   ): Promise<{ data: MongoEntity<MissionProgress> }> {
     try {
-      const cacheKey = `missionProgress:user:${userId}:season:${seasonId}`;
-      const cached = await this.redisService.get(cacheKey);
-      if (cached) {
-        return { data: JSON.parse(cached) };
-      }
-
-      const doc = await this.progressRepo.findByUserAndSeason(userId, seasonId);
+      const doc = await this.findByUserAndSeasonOrNull(userId, seasonId);
       if (!doc) {
         throw new NotFoundException(
           'Mission progress not found for this user and season',
         );
       }
-
-      await this.redisService.set(cacheKey, doc);
       return { data: doc };
     } catch (error) {
       console.log(error);

@@ -6,8 +6,8 @@ describe('MissionProgressTransactionController', () => {
   let controller: MissionProgressTransactionController;
 
   const mockService = {
-    findByUserId: jest.fn(),
     findByUserSeasonMission: jest.fn(),
+    findByUserId: jest.fn(),
     findAll: jest.fn(),
     findById: jest.fn(),
     create: jest.fn(),
@@ -21,17 +21,14 @@ describe('MissionProgressTransactionController', () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [MissionProgressTransactionController],
       providers: [
-        {
-          provide: MissionProgressTransactionService,
-          useValue: mockService,
-        },
+        { provide: MissionProgressTransactionService, useValue: mockService },
       ],
     }).compile();
 
     controller = module.get(MissionProgressTransactionController);
   });
 
-  it('should be defined (APIs temporarily commented out)', () => {
+  it('should be defined', () => {
     expect(controller).toBeDefined();
   });
 });

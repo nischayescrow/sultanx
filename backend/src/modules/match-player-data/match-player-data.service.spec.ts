@@ -15,6 +15,7 @@ import { RedisService } from '../redis/redis.service';
 import { ScoreConfigService } from '../score-config/score-config.service';
 import { ScoreCalculatorService } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
+import { MissionEvaluatorService } from '../mission/mission-evaluator.service';
 import { MatchOutcome } from '../score-config/types/score-config.types';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
@@ -117,6 +118,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     applyForSettledMatch: jest.fn().mockResolvedValue(null),
   };
 
+  const missionEvaluatorService = {
+    applyForSettledMatch: jest.fn().mockResolvedValue({ missionPopUp: [] }),
+  };
+
   const scoreConfigService = {
     getActive: jest.fn().mockResolvedValue({
       gameMode: GAME_MODE_ID,
@@ -217,6 +222,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         { provide: ScoreConfigService, useValue: scoreConfigService },
         { provide: ScoreCalculatorService, useValue: scoreCalculatorService },
         { provide: RankMatchSettleService, useValue: rankMatchSettleService },
+        {
+          provide: MissionEvaluatorService,
+          useValue: missionEvaluatorService,
+        },
       ],
     }).compile();
 
