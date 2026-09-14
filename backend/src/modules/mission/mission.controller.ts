@@ -11,6 +11,7 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { MissionService } from './mission.service';
 import { MissionBoardService } from './mission-board.service';
+import { Public } from '@/common/decorators/public.decorator';
 
 @Controller('missions')
 export class MissionController {
@@ -40,6 +41,7 @@ export class MissionController {
   }
 
   /** Test seed: create zeroed mission-progress for all users missing a doc. */
+  @Public()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedProgress() {
