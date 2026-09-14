@@ -78,6 +78,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     claimSettle: jest.fn(),
     update: jest.fn(),
     findByMatchId: jest.fn().mockResolvedValue([]),
+    findMatchScoreboardByMatchId: jest.fn().mockResolvedValue([]),
     getWinStreakForGameMode: jest.fn().mockResolvedValue(0),
     isFirstMatchOfDayForGameMode: jest.fn().mockResolvedValue(true),
   };
@@ -991,6 +992,112 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
 
       await expect(
         service.validatePlayersBoardData(boardDto),
+      ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  describe('getMatchScoreboard', () => {
+    const OTHER_USER_ID = '507f1f77bcf86cd799439099';
+
+    it('returns all players sorted and attaches status only for caller', async () => {
+      matchPlayerDataRepo.findMatchScoreboardByMatchId.mockResolvedValueOnce([
+        {
+          userId: OTHER_USER_ID,
+          playerId: '1000000002',
+          position: 1,
+          dnfReason: 0,
+          driftScore: 4588,
+          topSpeed: 120,
+          longestDriftTime: 9.5,
+          first_name: 'Winner',
+          equipped_avatar: 2,
+          equipped_avatarFrame: 1,
+        },
+        {
+          userId: USER_ID,
+          playerId: '1000000001',
+          position: 5,
+          dnfReason: 0,
+          driftScore: 1856,
+          topSpeed: 84,
+          longestDriftTime: 5.2,
+          first_name: 'RealCallerName',
+          equipped_avatar: 4,
+          equipped_avatarFrame: 3,
+        },
+      ]);
+
+      const res = await service.getMatchScoreboard(USER_ID, MATCH_ID);
+
+      expect(res.data).toHaveLength(2);
+      expect(res.data[0]).toEqual({
+        position: 1,
+        playerId: '1000000002',
+        equipped_avatar: 2,
+        equipped_avatarFrame: 1,
+        first_name: 'Winner',
+        longest_drift_time: 9.5,
+        peak_drift_speed: 120,
+        drift_score: 4588,
+      });
+      expect(res.data[1]).toEqual({
+        position: 5,
+        playerId: '1000000001',
+        equipped_avatar: 4,
+        equipped_avatarFrame: 3,
+        first_name: 'You',
+        longest_drift_time: 5.2,
+        peak_drift_speed: 84,
+        drift_score: 1856,
+        status: 'Eliminated',
+      });
+    });
+
+    it('maps status WIN / Lose for the caller', async () => {
+      matchPlayerDataRepo.findMatchScoreboardByMatchId.mockResolvedValueOnce([
+        {
+          userId: USER_ID,
+          playerId: '1000000001',
+          position: 1,
+          dnfReason: 0,
+          driftScore: 100,
+          topSpeed: 100,
+          longestDriftTime: 10,
+          first_name: 'RealName',
+          equipped_avatar: 1,
+          equipped_avatarFrame: 1,
+        },
+      ]);
+
+      const win = await service.getMatchScoreboard(USER_ID, MATCH_ID);
+      expect(win.data[0].status).toBe('WIN');
+      expect(win.data[0].first_name).toBe('You');
+
+      matchPlayerDataRepo.findMatchScoreboardByMatchId.mockResolvedValueOnce([
+        {
+          userId: USER_ID,
+          playerId: '1000000001',
+          position: 3,
+          dnfReason: 2,
+          driftScore: 50,
+          topSpeed: 90,
+          longestDriftTime: 4,
+          first_name: 'RealName',
+          equipped_avatar: 1,
+          equipped_avatarFrame: 1,
+        },
+      ]);
+
+      const lose = await service.getMatchScoreboard(USER_ID, MATCH_ID);
+      expect(lose.data[0].status).toBe('Lose');
+      expect(lose.data[0].first_name).toBe('You');
+    });
+
+    it('throws when match has no players', async () => {
+      matchPlayerDataRepo.findMatchScoreboardByMatchId.mockResolvedValueOnce([]);
+
+      await expect(
+        service.getMatchScoreboard(USER_ID, MATCH_ID),
       ).rejects.toBeInstanceOf(NotFoundException);
     });
   });
