@@ -11,6 +11,7 @@ import { GameDataService } from '../gameData/gameData.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MissionProgressTransactionService } from '../mission-progress-transactions/mission-progress-transaction.service';
+import { UserService } from '../user/user.service';
 import { Mission } from './schemas/mission.schema';
 import { MongoEntity } from '@/types/common.type';
 import { MissionProgressStatus, MissionType } from './types/mission.type';
@@ -21,6 +22,19 @@ import {
 } from './types/mission-board.type';
 import { computeSeasonMissionWindow } from './mission-window.util';
 import { MissionProgressItemDto } from '../mission-progress/dto/mission-progress.dto';
+import { Types } from 'mongoose';
+
+function normalizeMongoId(id: unknown): string {
+  if (id == null) return '';
+  if (typeof id === 'string') return id;
+  if (typeof id === 'object') {
+    const anyId = id as { $oid?: string; toHexString?: () => string };
+    if (typeof anyId.$oid === 'string') return anyId.$oid;
+    if (typeof anyId.toHexString === 'function') return anyId.toHexString();
+  }
+  return String(id);
+}
+
 @Injectable()
 export class MissionBoardService {
   constructor(
@@ -32,6 +46,8 @@ export class MissionBoardService {
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => MissionProgressTransactionService))
     private readonly trxnService: MissionProgressTransactionService,
+    @Inject(forwardRef(() => UserService))
+    private readonly userService: UserService,
   ) {}
 
   async getBoard(userId: string): Promise<MissionBoardResponse> {
@@ -84,7 +100,7 @@ export class MissionBoardService {
           mission.missionText,
           lang,
         ),
-        quantity: reward.quantity,
+        status,
         assetName: reward.assetName,
         assetId: reward.assetId,
         assetType: reward.assetType,
@@ -108,6 +124,83 @@ export class MissionBoardService {
       seasonId: season.seasonId,
       missionId,
     });
+  }
+
+  /**
+   * Creates mission-progress for a user on the active season with all catalog
+   * missions at count/stateCount 0. No-op if doc already exists.
+   */
+  async ensureForUser(userId: string) {
+    const season = await this.seasonService.requireActiveSeason();
+    const existing = await this.progressService.findByUserAndSeasonOrNull(
+      userId,
+      season.seasonId,
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const { data: catalog } = await this.missionService.findBySeasonId(
+      season.seasonId,
+    );
+
+    const progress: MissionProgressItemDto[] = catalog.map((m) => ({
+      missionId: m.missionId,
+      type: m.type,
+      count: 0,
+      stateCount: 0,
+      status: MissionProgressStatus.ACTIVE,
+    }));
+
+    return this.progressService.create({
+      userId,
+      seasonId: season.seasonId,
+      progress,
+    });
+  }
+
+  /** Test/admin seed: create zeroed mission-progress for every user missing one. */
+  async seedAllUsersProgress() {
+    const season = await this.seasonService.requireActiveSeason();
+    const [users, existingUserIds, { data: catalog }] = await Promise.all([
+      this.userService.findAll({ _id: 1 }),
+      this.progressService.findExistingUserIdsForSeason(season.seasonId),
+      this.missionService.findBySeasonId(season.seasonId),
+    ]);
+
+    const progressTemplate: MissionProgressItemDto[] = catalog.map((m) => ({
+      missionId: m.missionId,
+      type: m.type,
+      count: 0,
+      stateCount: 0,
+      status: MissionProgressStatus.ACTIVE,
+    }));
+
+    const toCreate = users
+      .map((usr) => String(usr._id))
+      .filter((userId) => !existingUserIds.has(userId))
+      .map((userId) => ({
+        userId,
+        seasonId: season.seasonId,
+        progress: progressTemplate,
+      }));
+
+    const BATCH = 100;
+    let created = 0;
+    for (let i = 0; i < toCreate.length; i += BATCH) {
+      const chunk = toCreate.slice(i, i + BATCH);
+      const result = await this.progressService.createManyForSeed(chunk);
+      created += result.inserted;
+    }
+
+    return {
+      ok: true,
+      seasonId: season.seasonId,
+      missionCount: catalog.length,
+      created,
+      skipped: users.length - toCreate.length,
+      totalUsers: users.length,
+    };
   }
 
   /**
@@ -245,16 +338,83 @@ export class MissionBoardService {
       }
     }
 
-    const updated = await this.progressService.replaceProgress(
-      String(progressSnapshot._id),
-      nextItems,
-    );
+    if (!this.hasProgressChanged(progressSnapshot.progress ?? [], nextItems)) {
+      return { progress: progressSnapshot as any, catalog };
+    }
 
-    const progress = updated.toObject
-      ? updated.toObject({ depopulate: true })
-      : (updated as any);
+    const progressId = normalizeMongoId(progressSnapshot._id);
+    if (!progressId || !Types.ObjectId.isValid(progressId)) {
+      await this.progressService.invalidateUserSeasonCache(userId, seasonId);
+      const fresh = await this.progressService.findByUserAndSeasonOrNull(
+        userId,
+        seasonId,
+      );
+      const freshId = normalizeMongoId(fresh?._id);
+      if (!freshId || !Types.ObjectId.isValid(freshId)) {
+        throw new NotFoundException(
+          'Mission progress document id missing after seed; re-fetch failed',
+        );
+      }
+      const updated = await this.progressService.replaceProgress(
+        freshId,
+        nextItems,
+      );
+      const progress = updated.toObject
+        ? updated.toObject({ depopulate: true })
+        : (updated as any);
+      return { progress, catalog };
+    }
 
-    return { progress, catalog };
+    try {
+      const updated = await this.progressService.replaceProgress(
+        progressId,
+        nextItems,
+      );
+      const progress = updated.toObject
+        ? updated.toObject({ depopulate: true })
+        : (updated as any);
+      return { progress, catalog };
+    } catch (error) {
+      // Stale Redis _id after seed — drop cache and retry from Mongo.
+      await this.progressService.invalidateUserSeasonCache(userId, seasonId);
+      const fresh = await this.progressService.findByUserAndSeasonOrNull(
+        userId,
+        seasonId,
+      );
+      const freshId = normalizeMongoId(fresh?._id);
+      if (!freshId || !Types.ObjectId.isValid(freshId)) {
+        throw error;
+      }
+      const updated = await this.progressService.replaceProgress(
+        freshId,
+        nextItems,
+      );
+      const progress = updated.toObject
+        ? updated.toObject({ depopulate: true })
+        : (updated as any);
+      return { progress, catalog };
+    }
+  }
+
+  private hasProgressChanged(
+    current: Array<{
+      missionId: number;
+      count?: number;
+      stateCount?: number;
+      status?: MissionProgressStatus;
+    }>,
+    next: MissionProgressItemDto[],
+  ): boolean {
+    if (current.length !== next.length) return true;
+    const byId = new Map(current.map((p) => [p.missionId, p]));
+    for (const item of next) {
+      const prev = byId.get(item.missionId);
+      if (!prev) return true;
+      if ((prev.count ?? 0) !== (item.count ?? 0)) return true;
+      if ((prev.stateCount ?? 0) !== (item.stateCount ?? 0)) return true;
+      if (prev.status !== item.status) return true;
+    }
+    return false;
   }
 
   isInCurrentWindow(
@@ -279,9 +439,7 @@ export class MissionBoardService {
         rewardId,
         quantity: full.gameData.quantity ?? 0,
         assetName:
-          typeof assetName === 'string'
-            ? assetName
-            : (assetName?.en ?? ''),
+          typeof assetName === 'string' ? assetName : (assetName?.en ?? ''),
         assetId: full.assetData?.assetId ?? 0,
         assetType: String(full.assetData?.assetType ?? ''),
         currencyType: full.assetData?.currencyType,

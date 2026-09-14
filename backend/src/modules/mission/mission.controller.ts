@@ -1,20 +1,15 @@
 import {
   Body,
   Controller,
-  Delete,
   Get,
   HttpCode,
   HttpStatus,
-  Param,
-  Patch,
   Post,
-  Query,
   Req,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { MissionService } from './mission.service';
-import { CreateMissionDto, UpdateMissionDto } from './dto/mission.dto';
 import { MissionBoardService } from './mission-board.service';
 
 @Controller('missions')
@@ -42,6 +37,13 @@ export class MissionController {
       throw new UnauthorizedException();
     }
     return this.missionBoardService.claimMission(req.user, body.missionId);
+  }
+
+  /** Test seed: create zeroed mission-progress for all users missing a doc. */
+  @Get('seed')
+  @HttpCode(HttpStatus.OK)
+  seedProgress() {
+    return this.missionBoardService.seedAllUsersProgress();
   }
 
   // @Get('list')

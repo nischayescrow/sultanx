@@ -26,10 +26,25 @@ export class MissionProgressService {
 
   private toCacheDoc(doc: any) {
     if (!doc) return doc;
-    if (typeof doc.toObject === 'function') {
-      return doc.toObject({ depopulate: true });
+    const plain =
+      typeof doc.toObject === 'function'
+        ? doc.toObject({ depopulate: true })
+        : { ...doc };
+    if (plain._id != null) {
+      plain._id = String(
+        typeof plain._id?.toHexString === 'function'
+          ? plain._id.toHexString()
+          : plain._id,
+      );
     }
-    return doc;
+    if (plain.userId != null) {
+      plain.userId = String(
+        typeof plain.userId?.toHexString === 'function'
+          ? plain.userId.toHexString()
+          : plain.userId,
+      );
+    }
+    return plain;
   }
 
   private async invalidateListCaches() {
@@ -327,6 +342,46 @@ export class MissionProgressService {
       console.log(error);
       throw error;
     }
+  }
+
+  async deleteByUserId(userId: string) {
+    try {
+      const docs = await this.progressRepo.findByUserId(userId);
+      const result = await this.progressRepo.deleteByUserId(userId);
+      await Promise.all(
+        docs.map((doc) =>
+          this.deleteProgressCaches(String(doc._id), userId, doc.seasonId),
+        ),
+      );
+      return result;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /** Bulk seed insert without per-doc Redis writes. */
+  async createManyForSeed(rows: CreateMissionProgressDto[]) {
+    try {
+      const result = await this.progressRepo.createMany(rows);
+      await this.invalidateListCaches();
+      return result;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  async findExistingUserIdsForSeason(seasonId: number): Promise<Set<string>> {
+    const ids = await this.progressRepo.findUserIdsBySeason(seasonId);
+    return new Set(ids);
+  }
+
+  /** Drop season cache keys so next board read hits Mongo. */
+  async invalidateUserSeasonCache(userId: string, seasonId: number) {
+    await this.redisService.del(
+      `missionProgress:user:${userId}:season:${seasonId}`,
+    );
   }
 
   private assertUniqueMissionIds(progress?: MissionProgressItemDto[]) {

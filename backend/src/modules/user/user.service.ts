@@ -60,6 +60,8 @@ import { AssetType } from '../assetData/schemas/assetData.schema';
 import { CarConfigService } from '../car-config/car-config.service';
 import { SocketService } from '../socket/socket.service';
 import { AuthService } from '../auth/auth.service';
+import { MissionBoardService } from '../mission/mission-board.service';
+import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { randomInt } from 'node:crypto';
 
 @Injectable()
@@ -112,6 +114,9 @@ export class UserService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => AuthService))
     private readonly authService: AuthService,
+    @Inject(forwardRef(() => MissionBoardService))
+    private readonly missionBoardService: MissionBoardService,
+    private readonly missionProgressService: MissionProgressService,
   ) {}
 
   private toCacheDoc(doc: any) {
@@ -589,6 +594,9 @@ export class UserService {
         //Create user deafult achievement progress
         this.achmtProgressService.createUserAchievements(created.id),
 
+        // create user default mission-progress (active season, all missions @ 0)
+        this.missionBoardService.ensureForUser(created.id),
+
         //create player default inventory
         this.playerInvService.create(created.id),
 
@@ -923,6 +931,9 @@ export class UserService {
         //reward-progress
         this.rewardProgressService.deleteByUserId(user_id),
         // console.log('reward-progress DELETED');
+
+        // mission-progress
+        this.missionProgressService.deleteByUserId(user_id),
 
         // reward-transaction
         this.gameDataTrxnService.deleteByUserId(user_id),

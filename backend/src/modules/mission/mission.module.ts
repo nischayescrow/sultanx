@@ -12,6 +12,7 @@ import { MissionProgressModule } from '../mission-progress/mission-progress.modu
 import { MissionProgressTransactionModule } from '../mission-progress-transactions/mission-progress-transaction.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { UserModule } from '../user/user.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     LocalizationModule,
     GameSettingModule,
     forwardRef(() => MissionProgressTransactionModule),
+    forwardRef(() => UserModule),
   ],
   controllers: [MissionController],
   providers: [

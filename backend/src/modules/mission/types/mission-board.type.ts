@@ -15,7 +15,7 @@ export interface MissionBoardItem {
   target: number;
   count: number;
   missionText: string;
-  quantity: number;
+  status: MissionProgressStatus;
   assetName: string;
   assetId: number;
   assetType: string;

@@ -19,6 +19,7 @@ describe('MissionController', () => {
   const mockBoard = {
     getBoard: jest.fn(),
     claimMission: jest.fn(),
+    seedAllUsersProgress: jest.fn(),
   };
 
   beforeEach(async () => {
