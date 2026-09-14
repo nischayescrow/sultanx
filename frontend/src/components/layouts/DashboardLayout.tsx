@@ -23,6 +23,7 @@ import { FaGift, FaStore } from "react-icons/fa";
 import {
   MdFeedback,
   MdLeaderboard,
+  MdOutlineAssignment,
   MdOutlineMeetingRoom,
 } from "react-icons/md";
 import { GiAchievement, GiPodiumWinner, GiTrophy } from "react-icons/gi";
@@ -400,6 +401,26 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Challenges</span>}
+              </NavLink>
+            </li>
+            {/* Missions */}
+            <li>
+              <NavLink
+                to="/missions"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Missions" placement="right" arrow>
+                  <MdOutlineAssignment
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Missions</span>}
               </NavLink>
             </li>
             {/* Store */}

@@ -21,6 +21,7 @@ import Store from "../pages/Store";
 import ScoreConfig from "../pages/ScoreConfig";
 import RankConfig from "../pages/RankConfig";
 import Challenge from "../pages/Challenge";
+import Mission from "../pages/Mission";
 
 const AppRouter = createBrowserRouter([
   {
@@ -152,6 +153,14 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <Challenge />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/missions",
+        element: (
+          <DashboardLayout>
+            <Mission />
           </DashboardLayout>
         ),
       },

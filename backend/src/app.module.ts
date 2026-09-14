@@ -45,6 +45,8 @@ import { RankProgressModule } from './modules/rank-progress/rank-progress.module
 import { RecentPlayerModule } from './modules/recent-player/recent-player.module';
 import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
 import { CarConfigModule } from './modules/car-config/car-config.module';
+import { SeasonModule } from './modules/season/season.module';
+import { MissionModule } from './modules/mission/mission.module';
 
 @Module({
   imports: [
@@ -97,6 +99,8 @@ import { CarConfigModule } from './modules/car-config/car-config.module';
     RecentPlayerModule,
     PlayerInventoryModule,
     CarConfigModule,
+    SeasonModule,
+    MissionModule,
     PlayerRankModule,
     MatchHistoryModule,
     MatchPlayerDataModule,
