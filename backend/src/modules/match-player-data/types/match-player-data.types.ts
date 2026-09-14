@@ -5,6 +5,7 @@ import {
 
 export interface UserMatchHistoryDocs {
   id: string;
+  match_id: string;
   position: number;
   drift_score: number;
   xp: number;
@@ -20,6 +21,34 @@ export type FindByUserMatchPlyDataResDoc = Omit<
   'total_players' | 'position' | 'rankXP'
 > & {
   position: string;
+};
+
+export type MatchScoreboardStatus = 'WIN' | 'Eliminated' | 'Lose';
+
+export type MatchScoreboardPlayerDoc = {
+  position: number;
+  playerId: string;
+  equipped_avatar: number;
+  equipped_avatarFrame: number;
+  first_name: string;
+  longest_drift_time: number;
+  peak_drift_speed: number;
+  drift_score: number;
+  /** Present only for the authenticated caller. */
+  status?: MatchScoreboardStatus;
+};
+
+export type MatchScoreboardAggDoc = {
+  userId: string;
+  playerId: string;
+  position: number;
+  dnfReason: number;
+  driftScore: number;
+  topSpeed: number;
+  longestDriftTime: number;
+  first_name: string;
+  equipped_avatar: number;
+  equipped_avatarFrame: number;
 };
 
 export type PLayerMatchDataType = Partial<MatchPlayerDataDocument> & {

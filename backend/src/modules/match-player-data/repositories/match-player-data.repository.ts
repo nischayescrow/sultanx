@@ -13,6 +13,7 @@ import {
 } from '../schemas/match-players-data.schema';
 import {
   MatchDataPayloadType,
+  MatchScoreboardAggDoc,
   UserMatchHistoryDocs,
 } from '../types/match-player-data.types';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
@@ -164,6 +165,7 @@ export class MatchPlayerDataRepository {
         $project: {
           _id: 0,
           id: { $toString: '$_id' },
+          match_id: { $toString: '$matchId' },
           position: '$position',
           drift_score: '$driftScore',
           xp: '$xp',
@@ -336,7 +338,7 @@ export class MatchPlayerDataRepository {
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchPlayerData>[]> {
     const query = this.matchPlayerDataModel.find({
-      matchId: id,
+      matchId: new Types.ObjectId(id),
     });
 
     if (projection) {
@@ -346,6 +348,52 @@ export class MatchPlayerDataRepository {
     const findDocs = await query.lean();
 
     return findDocs;
+  }
+
+  /** All players in a match with current equipped avatar / name for history scoreboard. */
+  async findMatchScoreboardByMatchId(
+    matchId: string,
+  ): Promise<MatchScoreboardAggDoc[]> {
+    return this.matchPlayerDataModel.aggregate([
+      { $match: { matchId: new Types.ObjectId(matchId) } },
+      { $sort: { position: 1 } },
+      {
+        $lookup: {
+          from: 'users',
+          localField: 'userId',
+          foreignField: '_id',
+          as: 'user',
+        },
+      },
+      { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
+      {
+        $lookup: {
+          from: 'player-inventory',
+          localField: 'userId',
+          foreignField: 'userId',
+          as: 'inv',
+        },
+      },
+      {
+        $project: {
+          _id: 0,
+          userId: { $toString: '$userId' },
+          playerId: { $ifNull: ['$user.playerId', ''] },
+          position: 1,
+          dnfReason: 1,
+          driftScore: 1,
+          topSpeed: 1,
+          longestDriftTime: 1,
+          first_name: { $ifNull: ['$user.firstName', ''] },
+          equipped_avatar: {
+            $ifNull: [{ $arrayElemAt: ['$inv.eqpAvatar', 0] }, 0],
+          },
+          equipped_avatarFrame: {
+            $ifNull: [{ $arrayElemAt: ['$inv.eqpAvatarFrame', 0] }, 0],
+          },
+        },
+      },
+    ]);
   }
 
   async findAll(
