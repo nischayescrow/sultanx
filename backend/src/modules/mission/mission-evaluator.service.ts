@@ -60,7 +60,16 @@ export class MissionEvaluatorService {
         (input.userLang as Language | undefined) ??
         (await this.gameSettingService.getUserLang(input.userId));
 
-      const progressId = String(progress._id);
+      const progressId =
+        typeof progress._id === 'string'
+          ? progress._id
+          : typeof (progress._id as { toHexString?: () => string })
+                ?.toHexString === 'function'
+            ? (progress._id as { toHexString: () => string }).toHexString()
+            : String(progress._id ?? '');
+      if (!progressId) {
+        return { missionPopUp: [] };
+      }
       const isWin =
         input.dnfReason === DoNotFinishReason.NONE && input.position === 1;
       const playMinutes = Math.max(

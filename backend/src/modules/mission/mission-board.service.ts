@@ -132,11 +132,13 @@ export class MissionBoardService {
    */
   async ensureForUser(userId: string) {
     const season = await this.seasonService.requireActiveSeason();
+    await this.missionService.invalidateCatalogCaches(season.seasonId);
+
     const existing = await this.progressService.findByUserAndSeasonOrNull(
       userId,
       season.seasonId,
     );
-    if (existing) {
+    if (existing && (existing.progress?.length ?? 0) > 0) {
       return existing;
     }
 
@@ -152,6 +154,13 @@ export class MissionBoardService {
       status: MissionProgressStatus.ACTIVE,
     }));
 
+    if (existing && normalizeMongoId(existing._id)) {
+      return this.progressService.replaceProgress(
+        normalizeMongoId(existing._id),
+        progress,
+      );
+    }
+
     return this.progressService.create({
       userId,
       seasonId: season.seasonId,
@@ -162,6 +171,10 @@ export class MissionBoardService {
   /** Test/admin seed: create zeroed mission-progress for every user missing one. */
   async seedAllUsersProgress() {
     const season = await this.seasonService.requireActiveSeason();
+    // Missions are often imported via Compass — bust stale empty catalog cache.
+    await this.missionService.invalidateCatalogCaches(season.seasonId);
+
+    const { currentDay, currentWeek } = computeSeasonMissionWindow(season);
     const [users, existingUserIds, { data: catalog }] = await Promise.all([
       this.userService.findAll({ _id: 1 }),
       this.progressService.findExistingUserIdsForSeason(season.seasonId),
@@ -176,14 +189,43 @@ export class MissionBoardService {
       status: MissionProgressStatus.ACTIVE,
     }));
 
-    const toCreate = users
-      .map((usr) => String(usr._id))
-      .filter((userId) => !existingUserIds.has(userId))
-      .map((userId) => ({
-        userId,
-        seasonId: season.seasonId,
-        progress: progressTemplate,
-      }));
+    const toCreate: Array<{
+      userId: string;
+      seasonId: number;
+      progress: MissionProgressItemDto[];
+    }> = [];
+    let backfilled = 0;
+
+    for (const usr of users) {
+      const userId = String(usr._id);
+      if (!existingUserIds.has(userId)) {
+        toCreate.push({
+          userId,
+          seasonId: season.seasonId,
+          progress: progressTemplate,
+        });
+        continue;
+      }
+    }
+
+    // Users seeded earlier with empty progress[] need catalog rows backfilled.
+    if (catalog.length > 0) {
+      for (const usr of users) {
+        const userId = String(usr._id);
+        if (!existingUserIds.has(userId)) continue;
+        const doc = await this.progressService.findByUserAndSeasonOrNull(
+          userId,
+          season.seasonId,
+        );
+        if (doc && (!doc.progress || doc.progress.length === 0)) {
+          await this.progressService.replaceProgress(
+            normalizeMongoId(doc._id),
+            progressTemplate,
+          );
+          backfilled += 1;
+        }
+      }
+    }
 
     const BATCH = 100;
     let created = 0;
@@ -193,13 +235,32 @@ export class MissionBoardService {
       created += result.inserted;
     }
 
+    const inWindowDaily = catalog.filter(
+      (m) =>
+        m.type === MissionType.DAILY &&
+        this.isInCurrentWindow(m, currentDay, currentWeek),
+    ).length;
+    const inWindowWeekly = catalog.filter(
+      (m) =>
+        m.type === MissionType.WEEKLY &&
+        this.isInCurrentWindow(m, currentDay, currentWeek),
+    ).length;
+
     return {
       ok: true,
       seasonId: season.seasonId,
+      seasonStartDate: season.startDate,
+      currentDay,
+      currentWeek,
       missionCount: catalog.length,
+      inWindowDaily,
+      inWindowWeekly,
       created,
-      skipped: users.length - toCreate.length,
+      backfilled,
+      skipped: users.length - toCreate.length - backfilled,
       totalUsers: users.length,
+      note:
+        'Board shows DAILY where day===currentDay and WEEKLY where week===currentWeek. If inWindowDaily/Weekly are 0, set seasons.startDate so calendar day matches mission day/week (e.g. startDate = today for day 1).',
     };
   }
 
