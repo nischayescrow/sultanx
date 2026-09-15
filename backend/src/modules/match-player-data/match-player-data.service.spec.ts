@@ -657,6 +657,36 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     expect(res).not.toHaveProperty('rankProgress');
   });
 
+  it('skips leaderboard RankXP subtract when loss delta and previous rankXp is 0', async () => {
+    gameModeService.findById.mockResolvedValueOnce({
+      data: { identity: 'DriftDual' },
+    });
+    gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
+    matchPlayerDataRepo.findByMatchId.mockResolvedValueOnce([
+      { userId: USER_ID, driftScore: 100, position: 2 },
+    ]);
+    rankMatchSettleService.applyForSettledMatch.mockResolvedValueOnce({
+      rankXpDelta: -15,
+      previous: { rank: 6, subTier: 0, rankXp: 0 },
+      current: { rank: 6, rankXp: 0 },
+    });
+
+    await service.savePlayerMatchData(USER_ID, {
+      match_id: MATCH_ID,
+      position: 2,
+      finish_time: 120,
+      drift_score: 100,
+      peak_drift_speed: 180,
+      longest_drift_time: 5,
+      dnf_reason: 0,
+    });
+
+    expect(matchPlayerDataRepo.update).toHaveBeenCalledWith(PLAYER_ROW_ID, {
+      rankXP: -15,
+    });
+    expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+  });
+
   it('private-room DriftDual settle skips RankXP persist and ladder', async () => {
     gameModeService.findById.mockResolvedValueOnce({
       data: { identity: 'DriftDual' },

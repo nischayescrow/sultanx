@@ -7,6 +7,7 @@ export interface UserMatchHistoryDocs {
   id: string;
   match_id: string;
   position: number;
+  dnf_reason: number;
   drift_score: number;
   xp: number;
   rankXP: number;
@@ -18,7 +19,7 @@ export interface UserMatchHistoryDocs {
 
 export type FindByUserMatchPlyDataResDoc = Omit<
   UserMatchHistoryDocs,
-  'total_players' | 'position' | 'rankXP'
+  'total_players' | 'position' | 'rankXP' | 'dnf_reason'
 > & {
   position: string;
 };

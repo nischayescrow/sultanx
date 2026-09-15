@@ -101,7 +101,10 @@ export class MissionBoardService {
           lang,
         ),
         status,
-        assetName: reward.assetName,
+        assetName:
+          reward.quantity > 1
+            ? reward.quantity + ' ' + reward.assetName
+            : reward.assetName,
         assetId: reward.assetId,
         assetType: reward.assetType,
       });
@@ -259,8 +262,7 @@ export class MissionBoardService {
       backfilled,
       skipped: users.length - toCreate.length - backfilled,
       totalUsers: users.length,
-      note:
-        'Board shows DAILY where day===currentDay and WEEKLY where week===currentWeek. If inWindowDaily/Weekly are 0, set seasons.startDate so calendar day matches mission day/week (e.g. startDate = today for day 1).',
+      note: 'Board shows DAILY where day===currentDay and WEEKLY where week===currentWeek. If inWindowDaily/Weekly are 0, set seasons.startDate so calendar day matches mission day/week (e.g. startDate = today for day 1).',
     };
   }
 

@@ -167,6 +167,7 @@ export class MatchPlayerDataRepository {
           id: { $toString: '$_id' },
           match_id: { $toString: '$matchId' },
           position: '$position',
+          dnf_reason: { $ifNull: ['$dnfReason', 0] },
           drift_score: '$driftScore',
           xp: '$xp',
           rankXP: { $ifNull: ['$rankXP', 0] },

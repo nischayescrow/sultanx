@@ -1,0 +1,281 @@
+{
+  "baseUrl": "http://64.227.171.181:5000",
+  "runId": "mission-live-1789457167747",
+  "startedAt": "2026-09-15T07:26:07.747Z",
+  "steps": [
+    {
+      "step": "board_baseline",
+      "daily": [
+        {
+          "missionId": 7,
+          "target": 80,
+          "count": 0,
+          "missionText": "Achieve 80 Km/H speed when Drifting in Drift Duel",
+          "status": "ACTIVE",
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency"
+        },
+        {
+          "missionId": 8,
+          "target": 1,
+          "count": 0,
+          "missionText": "Win 1 Match in Drift Duel",
+          "status": "ACTIVE",
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency"
+        }
+      ],
+      "weekly": [
+        {
+          "missionId": 1,
+          "target": 2,
+          "count": 0,
+          "missionText": "Play Drift Duel for 2 Minutes",
+          "status": "ACTIVE",
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency"
+        },
+        {
+          "missionId": 2,
+          "target": 15000,
+          "count": 0,
+          "missionText": "Achieve 15,000 Drift Points in Drift Duel (Cumulative)",
+          "status": "ACTIVE",
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency"
+        },
+        {
+          "missionId": 3,
+          "target": 500,
+          "count": 0,
+          "missionText": "Achieve 500 Drift Points in Drift Duel in One Drift",
+          "status": "ACTIVE",
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency"
+        },
+        {
+          "missionId": 4,
+          "target": 100,
+          "count": 0,
+          "missionText": "Achieve 100 Km/H speed when Drifting in Drift Duel",
+          "status": "ACTIVE",
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency"
+        },
+        {
+          "missionId": 5,
+          "target": 3,
+          "count": 0,
+          "missionText": "Win 3 Matches in Drift Duel",
+          "status": "ACTIVE",
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency"
+        },
+        {
+          "missionId": 6,
+          "target": 2,
+          "count": 0,
+          "missionText": "Achieve a 2 Win Streak in Drift Duel",
+          "status": "ACTIVE",
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency"
+        }
+      ],
+      "ms": 292
+    },
+    {
+      "step": "dd_win",
+      "popup": [
+        {
+          "missionId": 7,
+          "type": "DAILY",
+          "missionText": "Achieve 80 Km/H speed when Drifting in Drift Duel",
+          "target": 80,
+          "count": 80,
+          "quantity": 100,
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency",
+          "gameDataTrnxId": "6aa8f315b24014463763945f"
+        },
+        {
+          "missionId": 8,
+          "type": "DAILY",
+          "missionText": "Win 1 Match in Drift Duel",
+          "target": 1,
+          "count": 1,
+          "quantity": 100,
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency",
+          "gameDataTrnxId": "6aa8f316b240144637639461"
+        }
+      ],
+      "ms": 2108
+    },
+    {
+      "step": "dd_speed",
+      "popup": [
+        {
+          "missionId": 1,
+          "type": "WEEKLY",
+          "missionText": "Play Drift Duel for 2 Minutes",
+          "target": 2,
+          "count": 2,
+          "quantity": 100,
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency",
+          "gameDataTrnxId": "6aa8f318b240144637639465"
+        },
+        {
+          "missionId": 4,
+          "type": "WEEKLY",
+          "missionText": "Achieve 100 Km/H speed when Drifting in Drift Duel",
+          "target": 100,
+          "count": 100,
+          "quantity": 100,
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency",
+          "gameDataTrnxId": "6aa8f319b240144637639467"
+        }
+      ],
+      "ms": 1723
+    },
+    {
+      "step": "dd_playtime",
+      "popup": [],
+      "ms": 299
+    },
+    {
+      "step": "training",
+      "popup": [],
+      "ms": 266
+    },
+    {
+      "step": "ftp",
+      "popup": [],
+      "ms": 249
+    },
+    {
+      "step": "dd_dp",
+      "popup": [
+        {
+          "missionId": 3,
+          "type": "WEEKLY",
+          "missionText": "Achieve 500 Drift Points in Drift Duel in One Drift",
+          "target": 500,
+          "count": 500,
+          "quantity": 100,
+          "assetName": "Few Coins",
+          "assetId": 0,
+          "assetType": "currency",
+          "gameDataTrnxId": "6aa8f321b240144637639486"
+        }
+      ],
+      "ms": 975
+    }
+  ],
+  "summary": {
+    "pass": 40,
+    "fail": 0,
+    "warn": 1,
+    "playerId": "6814437967"
+  },
+  "finalBoard": {
+    "daily": [
+      {
+        "missionId": 7,
+        "target": 80,
+        "count": 80,
+        "missionText": "Achieve 80 Km/H speed when Drifting in Drift Duel",
+        "status": "CLAIMED",
+        "assetName": "Few Coins",
+        "assetId": 0,
+        "assetType": "currency"
+      },
+      {
+        "missionId": 8,
+        "target": 1,
+        "count": 1,
+        "missionText": "Win 1 Match in Drift Duel",
+        "status": "CLAIMED",
+        "assetName": "Few Coins",
+        "assetId": 0,
+        "assetType": "currency"
+      }
+    ],
+    "weekly": [
+      {
+        "missionId": 1,
+        "target": 2,
+        "count": 2,
+        "missionText": "Play Drift Duel for 2 Minutes",
+        "status": "CLAIMED",
+        "assetName": "Few Coins",
+        "assetId": 0,
+        "assetType": "currency"
+      },
+      {
+        "missionId": 2,
+        "target": 15000,
+        "count": 5640,
+        "missionText": "Achieve 15,000 Drift Points in Drift Duel (Cumulative)",
+        "status": "ACTIVE",
+        "assetName": "Few Coins",
+        "assetId": 0,
+        "assetType": "currency"
+      },
+      {
+        "missionId": 3,
+        "target": 500,
+        "count": 500,
+        "missionText": "Achieve 500 Drift Points in Drift Duel in One Drift",
+        "status": "CLAIMED",
+        "assetName": "Few Coins",
+        "assetId": 0,
+        "assetType": "currency"
+      },
+      {
+        "missionId": 4,
+        "target": 100,
+        "count": 100,
+        "missionText": "Achieve 100 Km/H speed when Drifting in Drift Duel",
+        "status": "CLAIMED",
+        "assetName": "Few Coins",
+        "assetId": 0,
+        "assetType": "currency"
+      },
+      {
+        "missionId": 5,
+        "target": 3,
+        "count": 3,
+        "missionText": "Win 3 Matches in Drift Duel",
+        "status": "CLAIMED",
+        "assetName": "Few Coins",
+        "assetId": 0,
+        "assetType": "currency"
+      },
+      {
+        "missionId": 6,
+        "target": 2,
+        "count": 2,
+        "missionText": "Achieve a 2 Win Streak in Drift Duel",
+        "status": "CLAIMED",
+        "assetName": "Few Coins",
+        "assetId": 0,
+        "assetType": "currency"
+      }
+    ]
+  },
+  "endedAt": "2026-09-15T07:26:24.427Z"
+}

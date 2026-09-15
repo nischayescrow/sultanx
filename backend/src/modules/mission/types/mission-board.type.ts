@@ -1,6 +1,5 @@
 import {
   MissionProgressStatus,
-  MissionType,
 } from './mission.type';
 
 export enum MissionButtonState {
@@ -37,15 +36,12 @@ export interface MissionBoardReward {
 
 export interface MissionPopUpItem {
   missionId: number;
-  type: MissionType;
   missionText: string;
   target: number;
-  count: number;
   quantity: number;
   assetName: string;
   assetId: number;
   assetType: string;
-  gameDataTrnxId?: string | null;
 }
 
 export interface MissionMatchEvalInput {

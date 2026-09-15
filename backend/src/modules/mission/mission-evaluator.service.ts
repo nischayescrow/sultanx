@@ -140,7 +140,6 @@ export class MissionEvaluatorService {
           seasonId: season.seasonId,
           missionId: mission.missionId,
           mission,
-          count: next.count,
           lang,
         });
 
@@ -234,7 +233,6 @@ export class MissionEvaluatorService {
     seasonId: number;
     missionId: number;
     mission: MongoEntity<Mission>;
-    count: number;
     lang: Language;
   }): Promise<MissionPopUpItem | null> {
     try {
@@ -256,7 +254,7 @@ export class MissionEvaluatorService {
     }
 
     try {
-      const result = await this.trxnService.claimReward({
+      await this.trxnService.claimReward({
         userId: args.userId,
         seasonId: args.seasonId,
         missionId: args.missionId,
@@ -268,18 +266,15 @@ export class MissionEvaluatorService {
 
       return {
         missionId: args.missionId,
-        type: args.mission.type,
         missionText: this.localizationService.translate(
           args.mission.missionText,
           args.lang,
         ),
         target: args.mission.target,
-        count: args.count,
         quantity: reward.quantity,
         assetName: reward.assetName,
         assetId: reward.assetId,
         assetType: reward.assetType,
-        gameDataTrnxId: result.gameDataTrnxId ?? null,
       };
     } catch (error) {
       console.error('auto claimReward failed', error);
@@ -289,18 +284,15 @@ export class MissionEvaluatorService {
       );
       return {
         missionId: args.missionId,
-        type: args.mission.type,
         missionText: this.localizationService.translate(
           args.mission.missionText,
           args.lang,
         ),
         target: args.mission.target,
-        count: args.count,
         quantity: reward.quantity,
         assetName: reward.assetName,
         assetId: reward.assetId,
         assetType: reward.assetType,
-        gameDataTrnxId: null,
       };
     }
   }
