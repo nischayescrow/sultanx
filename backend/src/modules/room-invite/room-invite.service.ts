@@ -288,13 +288,6 @@ export class RoomInviteService {
         },
       );
 
-      client.emit('message', {
-        status: 200,
-        message: payload.accepted
-          ? 'Match invitation accepted'
-          : 'Match invitation rejected',
-      });
-
       return { ok: true, status };
     } catch (error: any) {
       console.log(error);
