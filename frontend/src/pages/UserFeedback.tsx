@@ -463,7 +463,6 @@ const UserFeedback = () => {
                 onPaginationModelChange={setPaginationModel}
                 pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
-                checkboxSelection
                 sx={{ border: 0 }}
               />
             </Paper>

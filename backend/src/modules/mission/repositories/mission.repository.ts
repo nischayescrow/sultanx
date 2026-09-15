@@ -17,6 +17,16 @@ import {
   MissionType,
 } from '../types/mission.type';
 
+export type MissionSearchFilters = {
+  text?: string;
+  seasonId?: number;
+  type?: MissionType;
+  taskType?: MissionTaskType;
+  mode?: MissionMode;
+  difficulty?: MissionDifficulty;
+  isActive?: boolean;
+};
+
 @Injectable()
 export class MissionRepository {
   constructor(
@@ -74,61 +84,87 @@ export class MissionRepository {
   }
 
   async search(
-    text: string,
+    filters: MissionSearchFilters = {},
     limit = 10,
     page = 0,
     projection?: MongoProjection,
   ): Promise<{ data: MongoEntity<Mission>[]; total: number }> {
     const skip = page * limit;
-    const findQuery: Record<string, unknown>[] = [
-      { 'missionText.en': { $regex: text, $options: 'i' } },
-    ];
+    const and: Record<string, unknown>[] = [];
+    const text = filters.text?.trim();
 
-    if (Types.ObjectId.isValid(text)) {
-      findQuery.push(
-        { _id: new Types.ObjectId(text) },
-        { rewardId: new Types.ObjectId(text) },
+    if (text) {
+      const or: Record<string, unknown>[] = [
+        { 'missionText.en': { $regex: text, $options: 'i' } },
+      ];
+
+      if (Types.ObjectId.isValid(text)) {
+        or.push(
+          { _id: new Types.ObjectId(text) },
+          { rewardId: new Types.ObjectId(text) },
+        );
+      }
+
+      const asNumber = Number(text);
+      if (!Number.isNaN(asNumber) && text !== '') {
+        or.push({ missionId: asNumber }, { seasonId: asNumber });
+      }
+
+      const typeMatch = Object.values(MissionType).find(
+        (value) => value.toLowerCase() === text.toLowerCase(),
       );
+      if (typeMatch) or.push({ type: typeMatch });
+
+      const taskMatch = Object.values(MissionTaskType).find(
+        (value) => value.toLowerCase() === text.toLowerCase(),
+      );
+      if (taskMatch) or.push({ taskType: taskMatch });
+
+      const modeMatch = Object.values(MissionMode).find(
+        (value) => value.toLowerCase() === text.toLowerCase(),
+      );
+      if (modeMatch) or.push({ mode: modeMatch });
+
+      const matchTypeMatch = Object.values(MissionMatchType).find(
+        (value) => value.toLowerCase() === text.toLowerCase(),
+      );
+      if (matchTypeMatch) or.push({ matchType: matchTypeMatch });
+
+      const difficultyMatch = Object.values(MissionDifficulty).find(
+        (value) => value.toLowerCase() === text.toLowerCase(),
+      );
+      if (difficultyMatch) or.push({ difficulty: difficultyMatch });
+
+      if (text.toLowerCase() === 'active' || text.toLowerCase() === 'true') {
+        or.push({ isActive: true });
+      }
+      if (text.toLowerCase() === 'inactive' || text.toLowerCase() === 'false') {
+        or.push({ isActive: false });
+      }
+
+      and.push({ $or: or });
     }
 
-    const asNumber = Number(text);
-    if (!Number.isNaN(asNumber)) {
-      findQuery.push({ missionId: asNumber }, { seasonId: asNumber });
+    if (filters.seasonId !== undefined) {
+      and.push({ seasonId: filters.seasonId });
+    }
+    if (filters.type !== undefined) {
+      and.push({ type: filters.type });
+    }
+    if (filters.taskType !== undefined) {
+      and.push({ taskType: filters.taskType });
+    }
+    if (filters.mode !== undefined) {
+      and.push({ mode: filters.mode });
+    }
+    if (filters.difficulty !== undefined) {
+      and.push({ difficulty: filters.difficulty });
+    }
+    if (filters.isActive !== undefined) {
+      and.push({ isActive: filters.isActive });
     }
 
-    const typeMatch = Object.values(MissionType).find(
-      (value) => value.toLowerCase() === text.toLowerCase(),
-    );
-    if (typeMatch) findQuery.push({ type: typeMatch });
-
-    const taskMatch = Object.values(MissionTaskType).find(
-      (value) => value.toLowerCase() === text.toLowerCase(),
-    );
-    if (taskMatch) findQuery.push({ taskType: taskMatch });
-
-    const modeMatch = Object.values(MissionMode).find(
-      (value) => value.toLowerCase() === text.toLowerCase(),
-    );
-    if (modeMatch) findQuery.push({ mode: modeMatch });
-
-    const matchTypeMatch = Object.values(MissionMatchType).find(
-      (value) => value.toLowerCase() === text.toLowerCase(),
-    );
-    if (matchTypeMatch) findQuery.push({ matchType: matchTypeMatch });
-
-    const difficultyMatch = Object.values(MissionDifficulty).find(
-      (value) => value.toLowerCase() === text.toLowerCase(),
-    );
-    if (difficultyMatch) findQuery.push({ difficulty: difficultyMatch });
-
-    if (text.toLowerCase() === 'active' || text.toLowerCase() === 'true') {
-      findQuery.push({ isActive: true });
-    }
-    if (text.toLowerCase() === 'inactive' || text.toLowerCase() === 'false') {
-      findQuery.push({ isActive: false });
-    }
-
-    const filter = { $or: findQuery };
+    const filter = and.length > 0 ? { $and: and } : {};
     const query = this.missionModel
       .find(filter)
       .sort({ seasonId: -1, missionId: 1 })

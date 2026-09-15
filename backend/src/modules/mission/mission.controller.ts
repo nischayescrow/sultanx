@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateMissionDto, UpdateMissionDto } from './dto/mission.dto';
+import { SearchMissionQueryDto } from './dto/search-mission.dto';
 import { MissionService } from './mission.service';
 
 @Controller('admin/mission')
@@ -30,15 +31,20 @@ export class MissionController {
 
   @Get('search')
   @HttpCode(HttpStatus.OK)
-  search(
-    @Query('text') text: string,
-    @Query('limit') limit: number,
-    @Query('page') page: number,
-  ) {
-    if (!text || text.length < 1) {
-      return this.missionService.findAll(limit, page);
-    }
-    return this.missionService.search(text, limit, page);
+  search(@Query() query: SearchMissionQueryDto) {
+    return this.missionService.search(
+      {
+        text: query.text,
+        seasonId: query.seasonId,
+        type: query.type,
+        taskType: query.taskType,
+        mode: query.mode,
+        difficulty: query.difficulty,
+        isActive: query.isActive,
+      },
+      query.limit,
+      query.page,
+    );
   }
 
   @Post('create')

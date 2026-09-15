@@ -11,6 +11,7 @@ import {
   UpdateMissionDocDto,
 } from './dto/missionDoc.dto';
 import { MissionRepository } from './repositories/mission.repository';
+import type { MissionSearchFilters } from './repositories/mission.repository';
 import { Mission } from './schemas/mission.schema';
 import {
   MissionDifficulty,
@@ -137,23 +138,15 @@ export class MissionService {
   }
 
   async findAll(limit = 10, page = 0): Promise<MissionFindAllResType> {
-    const result = await this.missionRepo.findAll(limit, page);
-    return {
-      data: await Promise.all(
-        result.data.map((doc) => this.toEnglishDocument(doc)),
-      ),
-      total: result.total,
-      page,
-      limit,
-    };
+    return this.search({}, limit, page);
   }
 
   async search(
-    text: string,
+    filters: MissionSearchFilters = {},
     limit = 10,
     page = 0,
   ): Promise<MissionFindAllResType> {
-    const result = await this.missionRepo.search(text.trim(), limit, page);
+    const result = await this.missionRepo.search(filters, limit, page);
     return {
       data: await Promise.all(
         result.data.map((doc) => this.toEnglishDocument(doc)),

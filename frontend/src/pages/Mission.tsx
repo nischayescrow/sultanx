@@ -2,6 +2,10 @@ import { FiPlus } from "react-icons/fi";
 import { LuRefreshCcw } from "react-icons/lu";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
+import FormControl from "@mui/material/FormControl";
+import InputLabel from "@mui/material/InputLabel";
+import Select from "@mui/material/Select";
+import MenuItem from "@mui/material/MenuItem";
 import { IoSearch } from "react-icons/io5";
 import { useEffect, useRef, useState } from "react";
 import BlockLoader from "../components/common/loader/BlockLoader";
@@ -14,7 +18,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import toast from "react-hot-toast";
 import { PaginationOption } from "../components/common/Constants";
 import {
+  MissionDifficultyOptions,
   MissionFormSchema,
+  MissionModeOptions,
+  MissionTaskTypeOptions,
+  MissionTypeOptions,
   missionDefaultValues,
   type MissionFormType,
 } from "../features/mission/schemas/mission.schema";
@@ -39,6 +47,7 @@ const Mission = () => {
   const [adding, setAdding] = useState(false);
   const [fetchingDoc, setFetchingDoc] = useState(false);
   const [searchText, setSearchText] = useState("");
+  const [filters, setFilters] = useState<Record<string, string>>({});
   const [totalRows, setTotalRows] = useState(0);
   const [paginationModel, setPaginationModel] = useState({
     page: 0,
@@ -174,11 +183,12 @@ const Mission = () => {
   const searchAll = async (txt: string) => {
     setLoading(true);
     try {
-      const res = await searchMissions(
-        txt,
-        paginationModel.pageSize,
-        paginationModel.page,
-      );
+      const res = await searchMissions({
+        text: txt || undefined,
+        limit: paginationModel.pageSize,
+        page: paginationModel.page,
+        ...filters,
+      });
       setTotalRows(res.data.total);
       setRows(res.data.data);
     } catch (error: any) {
@@ -203,6 +213,11 @@ const Mission = () => {
   const handleRefresh = async () => {
     if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
     await searchAll(searchText);
+  };
+
+  const handleResetFilters = () => {
+    setFilters({});
+    setSearchText("");
   };
 
   const loadSeasons = async () => {
@@ -242,7 +257,11 @@ const Mission = () => {
 
   useEffect(() => {
     handleSearch(searchText);
-  }, [paginationModel, searchText]);
+  }, [paginationModel, searchText, filters]);
+
+  useEffect(() => {
+    setPaginationModel((prev) => ({ ...prev, page: 0 }));
+  }, [searchText, filters]);
 
   const {
     control: addControl,
@@ -459,6 +478,167 @@ const Mission = () => {
           </div>
         </div>
 
+        <div className="flex justify-between items-center gap-x-5 mb-5">
+          <div className="flex gap-x-5 flex-wrap gap-y-3">
+            <div className="min-w-36">
+              <FormControl fullWidth>
+                <InputLabel id="mission-season-filter">Season</InputLabel>
+                <Select
+                  size="small"
+                  labelId="mission-season-filter"
+                  label="Season"
+                  value={filters.seasonId ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      seasonId: String(event.target.value),
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {seasons.map((season) => (
+                    <MenuItem key={season.id} value={String(season.seasonId)}>
+                      {season.seasonId} — {season.name}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-32">
+              <FormControl fullWidth>
+                <InputLabel id="mission-type-filter">Type</InputLabel>
+                <Select
+                  size="small"
+                  labelId="mission-type-filter"
+                  label="Type"
+                  value={filters.type ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      type: String(event.target.value),
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {MissionTypeOptions.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-48">
+              <FormControl fullWidth>
+                <InputLabel id="mission-task-filter">Task</InputLabel>
+                <Select
+                  size="small"
+                  labelId="mission-task-filter"
+                  label="Task"
+                  value={filters.taskType ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      taskType: String(event.target.value),
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {MissionTaskTypeOptions.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.value} — {opt.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-40">
+              <FormControl fullWidth>
+                <InputLabel id="mission-mode-filter">Mode</InputLabel>
+                <Select
+                  size="small"
+                  labelId="mission-mode-filter"
+                  label="Mode"
+                  value={filters.mode ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      mode: String(event.target.value),
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {MissionModeOptions.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-36">
+              <FormControl fullWidth>
+                <InputLabel id="mission-difficulty-filter">
+                  Difficulty
+                </InputLabel>
+                <Select
+                  size="small"
+                  labelId="mission-difficulty-filter"
+                  label="Difficulty"
+                  value={filters.difficulty ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      difficulty: String(event.target.value),
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {MissionDifficultyOptions.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-32">
+              <FormControl fullWidth>
+                <InputLabel id="mission-status-filter">Status</InputLabel>
+                <Select
+                  size="small"
+                  labelId="mission-status-filter"
+                  label="Status"
+                  value={filters.isActive ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      isActive: String(event.target.value),
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  <MenuItem value="true">Active</MenuItem>
+                  <MenuItem value="false">Inactive</MenuItem>
+                </Select>
+              </FormControl>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white text-lg shrink-0"
+            onClick={handleResetFilters}
+          >
+            <span>Reset</span>
+          </button>
+        </div>
+
         <div className="relative flex flex-1 border border-slate-200 rounded-sm">
           {loading ? (
             <BlockLoader />
@@ -482,7 +662,6 @@ const Mission = () => {
                 onPaginationModelChange={setPaginationModel}
                 pageSizeOptions={PaginationOption}
                 disableRowSelectionOnClick
-                checkboxSelection
                 sx={{ border: 0 }}
               />
             </Paper>

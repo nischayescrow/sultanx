@@ -4,17 +4,34 @@ import {
   type MissionFormType,
 } from "../schemas/mission.schema";
 
-export const fetchAllMissions = async (limit: number, page: number) => {
-  return api.get(`/admin/mission/search?text=&limit=${limit}&page=${page}`);
+export type MissionSearchParams = {
+  text?: string;
+  limit?: number;
+  page?: number;
+  seasonId?: number | string;
+  type?: string;
+  taskType?: string;
+  mode?: string;
+  difficulty?: string;
+  isActive?: boolean | string;
 };
 
-export const searchMissions = async (
-  text: string,
-  limit: number,
-  page: number,
-) => {
+export const fetchAllMissions = async (limit: number, page: number) => {
+  return api.get(`/admin/mission/search?limit=${limit}&page=${page}`);
+};
+
+export const searchMissions = async (data: MissionSearchParams) => {
+  const params = new URLSearchParams();
+
+  Object.entries(data).forEach(([key, value]) => {
+    if (value !== undefined && value !== "all" && value !== "") {
+      params.append(key, String(value));
+    }
+  });
+
+  const query = params.toString();
   return api.get(
-    `/admin/mission/search?text=${encodeURIComponent(text)}&limit=${limit}&page=${page}`,
+    query ? `/admin/mission/search?${query}` : `/admin/mission/search`,
   );
 };
 
