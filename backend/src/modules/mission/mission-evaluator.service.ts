@@ -1,0 +1,307 @@
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
+import { MissionBoardService } from './mission-board.service';
+import { MissionProgressService } from '../mission-progress/mission-progress.service';
+import { MissionProgressTransactionService } from '../mission-progress-transactions/mission-progress-transaction.service';
+import { SeasonService } from '../season/season.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { DoNotFinishReason } from '../match-player-data/schemas/match-players-data.schema';
+import {
+  MissionMatchType,
+  MissionMode,
+  MissionProgressStatus,
+  MissionTaskType,
+  resolveMissionModeFromMatch,
+} from './types/mission.type';
+import {
+  MissionMatchEvalInput,
+  MissionPopUpItem,
+} from './types/mission-board.type';
+import { computeSeasonMissionWindow } from './mission-window.util';
+import { Mission } from './schemas/mission.schema';
+import { MongoEntity } from '@/types/common.type';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+
+@Injectable()
+export class MissionEvaluatorService {
+  constructor(
+    private readonly boardService: MissionBoardService,
+    private readonly progressService: MissionProgressService,
+    @Inject(forwardRef(() => MissionProgressTransactionService))
+    private readonly trxnService: MissionProgressTransactionService,
+    private readonly seasonService: SeasonService,
+    private readonly localizationService: LocalizationService,
+    private readonly gameSettingService: GameSettingService,
+  ) {}
+
+  async applyForSettledMatch(
+    input: MissionMatchEvalInput,
+  ): Promise<{ missionPopUp: MissionPopUpItem[] }> {
+    const mode = resolveMissionModeFromMatch(
+      input.gameModeIdentity,
+      input.roomType,
+    );
+    if (!mode) {
+      return { missionPopUp: [] };
+    }
+
+    try {
+      const season = await this.seasonService.requireActiveSeason();
+      const { currentDay, currentWeek } = computeSeasonMissionWindow(season);
+
+      const { progress, catalog } = await this.boardService.syncActiveWindow(
+        input.userId,
+        season.seasonId,
+        currentDay,
+        currentWeek,
+      );
+
+      const lang =
+        (input.userLang as Language | undefined) ??
+        (await this.gameSettingService.getUserLang(input.userId));
+
+      const progressId =
+        typeof progress._id === 'string'
+          ? progress._id
+          : typeof (progress._id as { toHexString?: () => string })
+                ?.toHexString === 'function'
+            ? (progress._id as { toHexString: () => string }).toHexString()
+            : String(progress._id ?? '');
+      if (!progressId) {
+        return { missionPopUp: [] };
+      }
+      const isWin =
+        input.dnfReason === DoNotFinishReason.NONE && input.position === 1;
+      const playMinutes = Math.max(
+        0,
+        Math.floor((input.finishTimeSec ?? 0) / 60),
+      );
+
+      const activeForMode = catalog.filter(
+        (m) =>
+          m.mode === mode &&
+          this.boardService.isInCurrentWindow(m, currentDay, currentWeek),
+      );
+
+      const progressById = new Map(
+        (progress.progress ?? []).map((p) => [p.missionId, p]),
+      );
+
+      const newlyClaimed: MissionPopUpItem[] = [];
+
+      for (const mission of activeForMode) {
+        const item = progressById.get(mission.missionId);
+        if (!item || item.status !== MissionProgressStatus.ACTIVE) {
+          continue;
+        }
+
+        if (
+          (mission.taskType === MissionTaskType.SR5 ||
+            mission.taskType === MissionTaskType.SR6) &&
+          mode === MissionMode.TRAINING
+        ) {
+          continue;
+        }
+
+        const next = this.applyTaskProgress({
+          mission,
+          count: item.count ?? 0,
+          stateCount: item.stateCount ?? 0,
+          isWin,
+          playMinutes,
+          driftScore: input.driftScore ?? 0,
+          topSpeed: input.topSpeed ?? 0,
+          highestSingleDriftScore: input.highestSingleDriftScore ?? 0,
+        });
+
+        if (
+          next.count === item.count &&
+          next.stateCount === (item.stateCount ?? 0)
+        ) {
+          continue;
+        }
+
+        await this.progressService.updateProgressItemStatus(
+          progressId,
+          mission.missionId,
+          {
+            status: MissionProgressStatus.ACTIVE,
+            count: next.count,
+            stateCount: next.stateCount,
+          },
+        );
+
+        if (next.count < mission.target) {
+          continue;
+        }
+
+        const claimed = await this.completeAndAutoGrant({
+          userId: input.userId,
+          seasonId: season.seasonId,
+          missionId: mission.missionId,
+          mission,
+          count: next.count,
+          lang,
+        });
+
+        if (claimed) {
+          newlyClaimed.push(claimed);
+        }
+      }
+
+      return { missionPopUp: newlyClaimed };
+    } catch (error) {
+      console.error(
+        'MissionEvaluatorService.applyForSettledMatch failed',
+        error,
+      );
+      return { missionPopUp: [] };
+    }
+  }
+
+  applyTaskProgress(args: {
+    mission: Pick<Mission, 'taskType' | 'matchType' | 'target'>;
+    count: number;
+    stateCount: number;
+    isWin: boolean;
+    playMinutes: number;
+    driftScore: number;
+    topSpeed: number;
+    highestSingleDriftScore: number;
+  }): { count: number; stateCount: number } {
+    const { mission } = args;
+    let count = args.count;
+    let stateCount = args.stateCount;
+
+    switch (mission.taskType) {
+      case MissionTaskType.SR1: {
+        // Cumulative play time in minutes.
+        count = count + args.playMinutes;
+        break;
+      }
+      case MissionTaskType.SR2: {
+        if (mission.matchType === MissionMatchType.SINGLE_MATCH) {
+          count = Math.max(count, args.driftScore);
+        } else {
+          count = count + args.driftScore;
+        }
+        break;
+      }
+
+      case MissionTaskType.SR3: {
+        count = Math.max(count, args.highestSingleDriftScore);
+        break;
+      }
+
+      case MissionTaskType.SR4: {
+        // Threshold: peak speed reaches target km/h → count = target.
+        if (args.topSpeed >= mission.target) {
+          count = mission.target;
+        }
+        break;
+      }
+
+      case MissionTaskType.SR5: {
+        if (args.isWin) {
+          count = count + 1;
+        }
+        break;
+      }
+
+      case MissionTaskType.SR6: {
+        if (args.isWin) {
+          stateCount = stateCount + 1;
+          count = stateCount;
+        } else {
+          stateCount = 0;
+          count = 0;
+        }
+        break;
+      }
+      default:
+        break;
+    }
+
+    if (count > mission.target) {
+      count = mission.target;
+    }
+
+    return { count, stateCount };
+  }
+
+  private async completeAndAutoGrant(args: {
+    userId: string;
+    seasonId: number;
+    missionId: number;
+    mission: MongoEntity<Mission>;
+    count: number;
+    lang: Language;
+  }): Promise<MissionPopUpItem | null> {
+    try {
+      await this.trxnService.completeMission({
+        userId: args.userId,
+        seasonId: args.seasonId,
+        missionId: args.missionId,
+      });
+    } catch (error) {
+      const msg = String((error as Error)?.message ?? error).toLowerCase();
+      if (
+        !msg.includes('already') &&
+        !msg.includes('completed') &&
+        !msg.includes('claimed')
+      ) {
+        console.error('completeMission failed', error);
+        return null;
+      }
+    }
+
+    try {
+      const result = await this.trxnService.claimReward({
+        userId: args.userId,
+        seasonId: args.seasonId,
+        missionId: args.missionId,
+      });
+
+      const reward = await this.boardService.resolveReward(
+        String(args.mission.rewardId),
+      );
+
+      return {
+        missionId: args.missionId,
+        type: args.mission.type,
+        missionText: this.localizationService.translate(
+          args.mission.missionText,
+          args.lang,
+        ),
+        target: args.mission.target,
+        count: args.count,
+        quantity: reward.quantity,
+        assetName: reward.assetName,
+        assetId: reward.assetId,
+        assetType: reward.assetType,
+        gameDataTrnxId: result.gameDataTrnxId ?? null,
+      };
+    } catch (error) {
+      console.error('auto claimReward failed', error);
+      // Leave COMPLETED for manual CLAIM fallback.
+      const reward = await this.boardService.resolveReward(
+        String(args.mission.rewardId),
+      );
+      return {
+        missionId: args.missionId,
+        type: args.mission.type,
+        missionText: this.localizationService.translate(
+          args.mission.missionText,
+          args.lang,
+        ),
+        target: args.mission.target,
+        count: args.count,
+        quantity: reward.quantity,
+        assetName: reward.assetName,
+        assetId: reward.assetId,
+        assetType: reward.assetType,
+        gameDataTrnxId: null,
+      };
+    }
+  }
+}

@@ -1,25 +1,37 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Mission, MissionSchema } from './schemas/mission.schema';
 import { MissionRepository } from './repositories/mission.repository';
 import { MissionService } from './mission.service';
-// FUTURE: re-enable with AppModule when mission APIs resume
-// import { MissionController } from './mission.controller';
+import { MissionController } from './mission.controller';
+import { MissionBoardService } from './mission-board.service';
+import { MissionEvaluatorService } from './mission-evaluator.service';
 import { GameDataModule } from '../gameData/gameData.module';
 import { SeasonModule } from '../season/season.module';
+import { MissionProgressModule } from '../mission-progress/mission-progress.module';
+import { MissionProgressTransactionModule } from '../mission-progress-transactions/mission-progress-transaction.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
+import { UserModule } from '../user/user.module';
 
-/**
- * Isolated for now — not registered in AppModule.
- * Re-enable AppModule import + controller when battle-pass work resumes.
- */
 @Module({
   imports: [
     MongooseModule.forFeature([{ name: Mission.name, schema: MissionSchema }]),
     GameDataModule,
     SeasonModule,
+    MissionProgressModule,
+    LocalizationModule,
+    GameSettingModule,
+    forwardRef(() => MissionProgressTransactionModule),
+    forwardRef(() => UserModule),
   ],
-  // controllers: [MissionController],
-  providers: [MissionService, MissionRepository],
-  exports: [MissionService],
+  controllers: [MissionController],
+  providers: [
+    MissionService,
+    MissionRepository,
+    MissionBoardService,
+    MissionEvaluatorService,
+  ],
+  exports: [MissionService, MissionBoardService, MissionEvaluatorService],
 })
 export class MissionModule {}

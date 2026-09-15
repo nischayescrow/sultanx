@@ -48,4 +48,29 @@ export const MISSION_MODE_IDENTITY: Record<
   [MissionMode.FREE_PLAY]: 'FreeToPlay',
 };
 
+/** Modes evaluated by the mission engine (Drift Club / FreeToPlay excluded). */
+export const MISSION_EVAL_MODES: ReadonlySet<MissionMode> = new Set([
+  MissionMode.DRIFT_DUEL,
+  MissionMode.ELIMINATION,
+  MissionMode.TRAINING,
+]);
+
 export const MISSION_FTUE_MATCH_UNLOCK = 10;
+
+/** Resolve catalog mode from settle identity + roomType (Training = roomType 3). */
+export function resolveMissionModeFromMatch(
+  gameModeIdentity: string | null | undefined,
+  roomType: number | null | undefined,
+): MissionMode | null {
+  // RoomType.TRAINING = 3
+  if (roomType === 3) {
+    return MissionMode.TRAINING;
+  }
+  if (gameModeIdentity === 'DriftDual') {
+    return MissionMode.DRIFT_DUEL;
+  }
+  if (gameModeIdentity === 'Eliminate') {
+    return MissionMode.ELIMINATION;
+  }
+  return null;
+}

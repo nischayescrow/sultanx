@@ -1,0 +1,47 @@
+---
+description: Unity API response docs must use fields+types JSON schema plus example
+alwaysApply: true
+---
+
+# Unity API response structure format
+
+When the user asks for any API response structure for the Unity team, always reply in this format:
+
+1. **Schema JSON** — fields with types (not sample values)
+2. **Example JSON** — realistic sample response
+
+Use this exact pattern:
+
+```json
+{
+  "fieldName": "string",
+  "count": number,
+  "items": [
+    {
+      "id": number,
+      "name": "string"
+    }
+  ]
+}
+```
+
+Then:
+
+```json
+{
+  "fieldName": "example text",
+  "count": 3,
+  "items": [
+    {
+      "id": 1,
+      "name": "Sample"
+    }
+  ]
+}
+```
+
+Rules:
+- Schema uses type tokens: `string`, `number`, `boolean`, `null`, or nested objects/arrays
+- Keep schema and example field names identical
+- Do not invent extra wrapper fields unless the real API returns them
+- Prefer short, copy-paste-ready JSON only (minimal prose)

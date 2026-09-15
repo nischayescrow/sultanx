@@ -150,19 +150,42 @@ export class MissionProgressRepository {
     id: string,
     progress: MissionProgressItemDto[],
   ): Promise<MissionProgressDocument> {
-    const updated = await this.progressModel.findByIdAndUpdate(
-      id,
-      { $set: { progress: progress.map((item) => this.toProgressItem(item)) } },
-      { returnDocument: 'after' },
-    );
+    if (!id || !Types.ObjectId.isValid(id)) {
+      throw new NotFoundException(
+        `Mission progress id is invalid: "${id}"`,
+      );
+    }
 
-    if (!updated) {
+    try {
+      const updated = await this.progressModel.findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            progress: progress.map((item) => this.toProgressItem(item)),
+          },
+        },
+        { returnDocument: 'after', runValidators: true },
+      );
+
+      if (!updated) {
+        throw new NotFoundException(
+          `Mission progress "${id}" not found while replacing progress`,
+        );
+      }
+
+      return updated;
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof InternalServerErrorException
+      ) {
+        throw error;
+      }
+      console.error('replaceProgress failed', { id, error });
       throw new InternalServerErrorException(
         'Error occured while updating mission progress!',
       );
     }
-
-    return updated;
   }
 
   async upsertProgressItem(
@@ -267,5 +290,39 @@ export class MissionProgressRepository {
     }
 
     return deleted;
+  }
+
+  async deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    const result = await this.progressModel.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return { deletedCount: result.deletedCount ?? 0 };
+  }
+
+  async findUserIdsBySeason(seasonId: number): Promise<string[]> {
+    const docs = await this.progressModel
+      .find({ seasonId }, { userId: 1 })
+      .lean();
+    return docs.map((d) => String(d.userId));
+  }
+
+  /** Bulk insert (seed). Skips Redis write-through — caller may invalidate. */
+  async createMany(
+    rows: CreateMissionProgressDto[],
+  ): Promise<{ inserted: number }> {
+    if (!rows.length) {
+      return { inserted: 0 };
+    }
+
+    const docs = rows.map((data) => ({
+      userId: new Types.ObjectId(data.userId),
+      seasonId: data.seasonId,
+      progress: (data.progress ?? []).map((item) => this.toProgressItem(item)),
+    }));
+
+    const inserted = await this.progressModel.insertMany(docs, {
+      ordered: false,
+    });
+    return { inserted: inserted.length };
   }
 }

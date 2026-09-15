@@ -29,6 +29,8 @@ import { AssetDataModule } from '../assetData/assetData.module';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { SocketModule } from '../socket/socket.module';
 import { AuthModule } from '../auth/auth.module';
+import { MissionModule } from '../mission/mission.module';
+import { MissionProgressModule } from '../mission-progress/mission-progress.module';
 
 @Module({
   imports: [
@@ -55,6 +57,8 @@ import { AuthModule } from '../auth/auth.module';
     forwardRef(() => CarConfigModule),
     forwardRef(() => SocketModule),
     forwardRef(() => AuthModule),
+    forwardRef(() => MissionModule),
+    MissionProgressModule,
     RedisModule,
     LocalizationModule,
   ],

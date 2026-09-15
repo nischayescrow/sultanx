@@ -100,7 +100,12 @@ export class MissionService {
       const cacheKey = `mission:list:season:${seasonId}`;
       const cached = await this.redisService.get(cacheKey);
       if (cached) {
-        return { data: JSON.parse(cached) };
+        const parsed = JSON.parse(cached) as MongoEntity<Mission>[];
+        // Compass/manual imports bypass API cache invalidation — never trust
+        // a cached empty catalog (common after seeding missions in Mongo).
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return { data: parsed };
+        }
       }
 
       const docs = await this.missionRepo.findBySeasonId(seasonId);
@@ -110,6 +115,11 @@ export class MissionService {
       console.log(error);
       throw error;
     }
+  }
+
+  /** Bust list caches after manual Mongo imports / seed scripts. */
+  async invalidateCatalogCaches(seasonId?: number) {
+    await this.invalidateListCaches(seasonId);
   }
 
   async findActive(): Promise<{ data: MongoEntity<Mission>[] }> {

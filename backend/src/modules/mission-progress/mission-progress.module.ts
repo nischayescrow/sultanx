@@ -6,14 +6,9 @@ import {
 } from './schemas/mission-progress.schema';
 import { MissionProgressRepository } from './repositories/mission-progress.repository';
 import { MissionProgressService } from './mission-progress.service';
-// FUTURE: re-enable with AppModule when mission-progress APIs resume
-// import { MissionProgressController } from './mission-progress.controller';
+import { MissionProgressController } from './mission-progress.controller';
 import { SeasonModule } from '../season/season.module';
 
-/**
- * Isolated for now — not registered in AppModule.
- * Re-enable AppModule import + controller when battle-pass work resumes.
- */
 @Module({
   imports: [
     MongooseModule.forFeature([
@@ -21,7 +16,7 @@ import { SeasonModule } from '../season/season.module';
     ]),
     SeasonModule,
   ],
-  // controllers: [MissionProgressController],
+  controllers: [MissionProgressController],
   providers: [MissionProgressService, MissionProgressRepository],
   exports: [MissionProgressService, MissionProgressRepository],
 })

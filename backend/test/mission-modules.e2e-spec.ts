@@ -1,4 +1,5 @@
-import { CanActivate } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { CanActivate, ExecutionContext } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import {
   FastifyAdapter,
@@ -10,19 +11,21 @@ import { SeasonController } from '../src/modules/season/season.controller';
 import { SeasonService } from '../src/modules/season/season.service';
 import { MissionController } from '../src/modules/mission/mission.controller';
 import { MissionService } from '../src/modules/mission/mission.service';
+import { MissionBoardService } from '../src/modules/mission/mission-board.service';
 import { MissionProgressController } from '../src/modules/mission-progress/mission-progress.controller';
 import { MissionProgressService } from '../src/modules/mission-progress/mission-progress.service';
 import { MissionProgressTransactionController } from '../src/modules/mission-progress-transactions/mission-progress-transaction.controller';
 import { MissionProgressTransactionService } from '../src/modules/mission-progress-transactions/mission-progress-transaction.service';
-import { AuthGuard } from '../src/common/guards/auth.guard';
 
 class AllowAllGuard implements CanActivate {
-  canActivate(): boolean {
+  canActivate(context: ExecutionContext): boolean {
+    const req = context.switchToHttp().getRequest();
+    req.user = '507f1f77bcf86cd799439011';
     return true;
   }
 }
 
-describe.skip('Mission modules (e2e) — skipped while season/mission stack is isolated', () => {
+describe('Mission modules (e2e)', () => {
   let app: NestFastifyApplication;
 
   const seasonService = {
@@ -45,6 +48,16 @@ describe.skip('Mission modules (e2e) — skipped while season/mission stack is i
     create: jest.fn().mockResolvedValue({ _id: 'm1' }),
     updateById: jest.fn().mockResolvedValue({ _id: 'm1' }),
     deleteById: jest.fn().mockResolvedValue({ _id: 'm1' }),
+  };
+
+  const boardService = {
+    getBoard: jest.fn().mockResolvedValue({
+      daily: [],
+      weekly: [],
+    }),
+    claimMission: jest.fn().mockResolvedValue({
+      message: 'Mission reward claimed successfully!',
+    }),
   };
 
   const progressService = {
@@ -88,15 +101,15 @@ describe.skip('Mission modules (e2e) — skipped while season/mission stack is i
       providers: [
         { provide: SeasonService, useValue: seasonService },
         { provide: MissionService, useValue: missionService },
+        { provide: MissionBoardService, useValue: boardService },
         { provide: MissionProgressService, useValue: progressService },
         {
           provide: MissionProgressTransactionService,
           useValue: trxnService,
         },
+        { provide: APP_GUARD, useClass: AllowAllGuard },
       ],
     })
-      .overrideGuard(AuthGuard)
-      .useClass(AllowAllGuard)
       .compile();
 
     app = moduleFixture.createNestApplication<NestFastifyApplication>(
@@ -137,20 +150,25 @@ describe.skip('Mission modules (e2e) — skipped while season/mission stack is i
   });
 
   describe('missions', () => {
-    it('GET /missions/list', async () => {
-      const res = await http().get('/missions/list');
+    it('GET /missions/board', async () => {
+      const res = await http().get('/missions/board');
       expect(res.status).toBe(200);
+      expect(boardService.getBoard).toHaveBeenCalledWith(
+        '507f1f77bcf86cd799439011',
+      );
+      expect(res.body.daily).toEqual([]);
+      expect(res.body.weekly).toEqual([]);
     });
 
-    it('GET /missions/list/season/:seasonId', async () => {
-      const res = await http().get('/missions/list/season/1');
+    it('POST /missions/claim', async () => {
+      const res = await http()
+        .post('/missions/claim')
+        .send({ missionId: 101 });
       expect(res.status).toBe(200);
-      expect(missionService.findBySeasonId).toHaveBeenCalledWith(1);
-    });
-
-    it('GET /missions/find/:id', async () => {
-      const res = await http().get('/missions/find/m1');
-      expect(res.status).toBe(200);
+      expect(boardService.claimMission).toHaveBeenCalledWith(
+        '507f1f77bcf86cd799439011',
+        101,
+      );
     });
   });
 

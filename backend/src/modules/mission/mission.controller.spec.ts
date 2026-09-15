@@ -1,6 +1,7 @@
-import { Test, TestingModule } from '@nestjs/testing';
 import { MissionController } from './mission.controller';
 import { MissionService } from './mission.service';
+import { MissionBoardService } from './mission-board.service';
+import { Test, TestingModule } from '@nestjs/testing';
 
 describe('MissionController', () => {
   let controller: MissionController;
@@ -15,16 +16,41 @@ describe('MissionController', () => {
     deleteById: jest.fn(),
   };
 
+  const mockBoard = {
+    getBoard: jest.fn(),
+    claimMission: jest.fn(),
+    seedAllUsersProgress: jest.fn(),
+  };
+
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [MissionController],
-      providers: [{ provide: MissionService, useValue: mockService }],
+      providers: [
+        { provide: MissionService, useValue: mockService },
+        { provide: MissionBoardService, useValue: mockBoard },
+      ],
     }).compile();
 
     controller = module.get(MissionController);
   });
 
-  it('should be defined (APIs temporarily commented out)', () => {
+  it('should be defined', () => {
     expect(controller).toBeDefined();
+  });
+
+  it('getBoard requires auth user', async () => {
+    await expect(() =>
+      controller.getBoard({} as never),
+    ).toThrow();
+  });
+
+  it('getBoard delegates to board service', async () => {
+    mockBoard.getBoard.mockResolvedValueOnce({
+      daily: [],
+      weekly: [],
+    });
+    const res = await controller.getBoard({ user: 'u1' } as never);
+    expect(mockBoard.getBoard).toHaveBeenCalledWith('u1');
+    expect(res.daily).toEqual([]);
   });
 });
