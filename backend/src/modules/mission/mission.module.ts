@@ -19,7 +19,7 @@ import { UserModule } from '../user/user.module';
     MongooseModule.forFeature([{ name: Mission.name, schema: MissionSchema }]),
     GameDataModule,
     SeasonModule,
-    MissionProgressModule,
+    forwardRef(() => MissionProgressModule),
     LocalizationModule,
     GameSettingModule,
     forwardRef(() => MissionProgressTransactionModule),

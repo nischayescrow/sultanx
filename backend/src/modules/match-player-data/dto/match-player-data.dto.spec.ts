@@ -72,9 +72,12 @@ describe('MatchPlayerData DTOs (unit)', () => {
       players: [
         {
           player_name: 'You',
+          playerId: '1000000001',
           drift_score: 100,
           peak_drift_speed: 120,
           longest_drift_time: 9.5,
+          equipped_avatar: 3,
+          equipped_avatarFrame: 12,
         },
       ],
     });
@@ -95,9 +98,12 @@ describe('MatchPlayerData DTOs (unit)', () => {
       players: [
         {
           player_name: 'You',
+          playerId: '1000000001',
           drift_score: 100,
           peak_drift_speed: 120,
           longest_drift_time: 9.5,
+          equipped_avatar: 1,
+          equipped_avatarFrame: 2,
         },
       ],
     });
@@ -118,9 +124,12 @@ describe('MatchPlayerData DTOs (unit)', () => {
       players: [
         {
           player_name: 'You',
+          playerId: 'AI',
           drift_score: 100,
           peak_drift_speed: 120,
           longest_drift_time: 9.5,
+          equipped_avatar: 0,
+          equipped_avatarFrame: 0,
         },
       ],
     });
@@ -130,10 +139,25 @@ describe('MatchPlayerData DTOs (unit)', () => {
   it('PlayerBoardDataDto rejects negative drift_score', async () => {
     const errors = await validateDto(PlayerBoardDataDto, {
       player_name: 'You',
+      playerId: '1000000001',
       drift_score: -1,
       peak_drift_speed: 120,
       longest_drift_time: 9.5,
+      equipped_avatar: 0,
+      equipped_avatarFrame: 0,
     });
     expect(hasErrorOn(errors, 'drift_score')).toBe(true);
+  });
+
+  it('PlayerBoardDataDto rejects missing playerId', async () => {
+    const errors = await validateDto(PlayerBoardDataDto, {
+      player_name: 'You',
+      drift_score: 100,
+      peak_drift_speed: 120,
+      longest_drift_time: 9.5,
+      equipped_avatar: 0,
+      equipped_avatarFrame: 0,
+    });
+    expect(hasErrorOn(errors, 'playerId')).toBe(true);
   });
 });

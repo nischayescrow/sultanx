@@ -182,11 +182,23 @@ export class MissionProgressTransactionService {
         );
       }
 
-      const { data: mission } =
-        await this.missionService.findBySeasonAndMissionId(
+      let mission: { rewardId: unknown; isActive?: boolean };
+      try {
+        const resolved = await this.missionService.findBySeasonAndMissionId(
           dto.seasonId,
           dto.missionId,
         );
+        mission = resolved.data;
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          throw new NotFoundException('Mission do not found!');
+        }
+        throw error;
+      }
+
+      if (mission.isActive === false) {
+        throw new BadRequestException('Mission is not active');
+      }
 
       const completedAt = new Date();
 
@@ -224,6 +236,25 @@ export class MissionProgressTransactionService {
    */
   async claimReward(dto: ClaimMissionRewardDto) {
     try {
+      // Deleted missions must fail before progress/ledger work so Unity gets a clear 404.
+      let mission: { rewardId: unknown; isActive?: boolean };
+      try {
+        const resolved = await this.missionService.findBySeasonAndMissionId(
+          dto.seasonId,
+          dto.missionId,
+        );
+        mission = resolved.data;
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          throw new NotFoundException('Mission do not found!');
+        }
+        throw error;
+      }
+
+      if (mission.isActive === false) {
+        throw new BadRequestException('Mission is not active');
+      }
+
       const { data: progress } =
         await this.missionProgressService.findByUserAndSeason(
           dto.userId,
@@ -273,12 +304,6 @@ export class MissionProgressTransactionService {
           'Mission transaction is not in COMPLETED state',
         );
       }
-
-      const { data: mission } =
-        await this.missionService.findBySeasonAndMissionId(
-          dto.seasonId,
-          dto.missionId,
-        );
 
       const rewardDoc = await this.gameDataService.getGameAndAssetFullDoc(
         String(mission.rewardId),

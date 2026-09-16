@@ -361,3 +361,32 @@ export function applyRankXpDelta(
 
   return { state, events, rankXpDelta };
 }
+
+/**
+ * RankXP to apply on daily/weekly/season boards after a ladder apply.
+ * Match formula delta can be steeper than the bar when RankXP floors at 0
+ * (Salik / Sultan / shield absorb). Demotions consume the full calculated loss.
+ *
+ * Example: bar 8 + calc −30 → board −8 (not −30).
+ */
+export function effectiveBoardRankXpDelta(params: {
+  previousRankXp: number;
+  currentRankXp: number;
+  calculatedDelta: number;
+  events: RankProgressionEvent[];
+}): number {
+  const { previousRankXp, currentRankXp, calculatedDelta, events } = params;
+  if (calculatedDelta >= 0) return calculatedDelta;
+
+  const demoted = events.some(
+    (e) =>
+      e.type === RankProgressionEventType.SUB_TIER_DEMOTE ||
+      e.type === RankProgressionEventType.FULL_RANK_DEMOTE,
+  );
+  if (demoted) return calculatedDelta;
+
+  const barDelta = currentRankXp - previousRankXp;
+  // Floored / shield: only subtract XP that actually left the bar.
+  if (calculatedDelta < barDelta) return barDelta;
+  return calculatedDelta;
+}

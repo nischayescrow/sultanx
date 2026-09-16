@@ -1356,3 +1356,25 @@ Identity gameMode crashes — gameMode=DriftDual / Dune → add validation need 
 global query is unused — right now not used any where so keep as it is we will use in future, do not add any validation in this fields keep it optional, even client send it we will ignore it for now.
 Old params mode / filter no longer map : remove all param as per new param i have added in controller:
 as per new url => New leader board api: leaderboard/table?gameMode="modeId"&period="number"&global="true/false"
+
+---
+
+DTO / Unity contract: unity send do not send the position and status, getMatchScoreboard in api response we send the position of user by sorting current scoreboard by drift score and give user position.
+about status: we only send the user one called api status only : "WIN"/"LOSS"/"ELIMINATED" for other player we send status:"" empty string.
+
+Overwrite whole array: yser overwrite whole array each time
+each time one player left/elimi match we get all players current score.
+
+Challenges:
+Missing players[] on some settles
+If Unity omits players on a quit, you won’t update — fine. If the last player omits it, history stays mid-match.
+Mitigation: require players for Eliminate/DriftDual settle.
+
+Schema gap vs UI => explained above for this
+
+Identity of “You” => we can add playerId in match hisory new schema in array but we do send in getMatchScoreboard api
+also remove You we simple send all player first name, player himslef too.
+
+Race conditions : atomic $set with version/timestamp check.
+
+Old matches => send empty []

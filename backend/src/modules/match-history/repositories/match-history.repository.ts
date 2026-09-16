@@ -91,6 +91,35 @@ export class MatchHistoryRepository {
     return updatedMatchHistory;
   }
 
+  /**
+   * Atomically replace lobby scoreboard snapshot and bump version.
+   * Last successful settle write wins (no freeze).
+   */
+  async replaceScoreboard(
+    id: string,
+    scoreboard: Array<{
+      player_name: string;
+      playerId: string;
+      drift_score: number;
+      peak_drift_speed: number;
+      longest_drift_time: number;
+      equipped_avatar: number;
+      equipped_avatarFrame: number;
+    }>,
+  ): Promise<MatchHistoryDocument | null> {
+    return this.matchHistoryModel.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          scoreboard,
+          scoreboardUpdatedAt: new Date(),
+        },
+        $inc: { scoreboardVersion: 1 },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
   async delete(id: string): Promise<MatchHistoryDocument | null> {
     const deleted = await this.matchHistoryModel.findByIdAndDelete(id);
 

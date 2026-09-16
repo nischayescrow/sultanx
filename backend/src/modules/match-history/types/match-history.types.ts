@@ -1,5 +1,6 @@
 import {
   MatchHistoryDocument,
+  MatchLobbyScoreboardPlayer,
   MatchStatus,
 } from '../schemas/match-history.schema';
 
@@ -14,3 +15,14 @@ export interface MatchHistoryPayload {
   startedAt: Date;
   endedAt?: Date;
 }
+
+export type MatchLobbyScoreboardRow = Pick<
+  MatchLobbyScoreboardPlayer,
+  | 'player_name'
+  | 'playerId'
+  | 'drift_score'
+  | 'peak_drift_speed'
+  | 'longest_drift_time'
+  | 'equipped_avatar'
+  | 'equipped_avatarFrame'
+>;

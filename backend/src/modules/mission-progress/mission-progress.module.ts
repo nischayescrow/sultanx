@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { Module, forwardRef } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   MissionProgress,
@@ -8,6 +8,7 @@ import { MissionProgressRepository } from './repositories/mission-progress.repos
 import { MissionProgressService } from './mission-progress.service';
 import { MissionProgressController } from './mission-progress.controller';
 import { SeasonModule } from '../season/season.module';
+import { MissionModule } from '../mission/mission.module';
 
 @Module({
   imports: [
@@ -15,6 +16,7 @@ import { SeasonModule } from '../season/season.module';
       { name: MissionProgress.name, schema: MissionProgressSchema },
     ]),
     SeasonModule,
+    forwardRef(() => MissionModule),
   ],
   controllers: [MissionProgressController],
   providers: [MissionProgressService, MissionProgressRepository],

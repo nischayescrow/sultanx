@@ -261,6 +261,35 @@ export class MatchHistoryService {
     }
   }
 
+  /**
+   * Overwrite lobby scoreboard on match-history (last settle wins).
+   * Busts Redis match cache so reads see the new snapshot.
+   */
+  async replaceLobbyScoreboard(
+    matchId: string,
+    scoreboard: Array<{
+      player_name: string;
+      playerId: string;
+      drift_score: number;
+      peak_drift_speed: number;
+      longest_drift_time: number;
+      equipped_avatar: number;
+      equipped_avatarFrame: number;
+    }>,
+  ): Promise<void> {
+    const updated = await this.matchHistoryRepo.replaceScoreboard(
+      matchId,
+      scoreboard,
+    );
+    if (!updated) {
+      throw new NotFoundException('Match do not found!');
+    }
+    await Promise.all([
+      this.redisService.del(`matchHistoryData:${updated._id}`),
+      this.redisService.del(`matchHistoryData:room:${updated.roomId}`),
+    ]);
+  }
+
   async updateByIdDefault(
     id: string,
     updateMatchHistoryDto: UpdateMatchHistoryDto,

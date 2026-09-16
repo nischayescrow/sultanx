@@ -51,6 +51,7 @@ export class MatchPlayerDataController {
     return this.matchPlayerDataService.getMatchScoreboard(
       req.user,
       findMatchScoreboardDto.match_id,
+      findMatchScoreboardDto.playerId,
     );
   }
 

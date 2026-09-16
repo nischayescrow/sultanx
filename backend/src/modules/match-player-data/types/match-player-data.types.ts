@@ -24,19 +24,19 @@ export type FindByUserMatchPlyDataResDoc = Omit<
   position: string;
 };
 
-export type MatchScoreboardStatus = 'WIN' | 'Eliminated' | 'Lose';
+export type MatchScoreboardStatus = 'WIN' | 'LOSS' | 'ELIMINATED' | '';
 
 export type MatchScoreboardPlayerDoc = {
   position: number;
   playerId: string;
+  first_name: string;
   equipped_avatar: number;
   equipped_avatarFrame: number;
-  first_name: string;
   longest_drift_time: number;
   peak_drift_speed: number;
   drift_score: number;
-  /** Present only for the authenticated caller. */
-  status?: MatchScoreboardStatus;
+  /** Subject only (query playerId or caller): WIN / LOSS / ELIMINATED; others always "". */
+  status: MatchScoreboardStatus;
 };
 
 export type MatchScoreboardAggDoc = {
@@ -92,9 +92,12 @@ export interface UserMatchStatsResponse {
 
 export type PlayerBoardDataRes = {
   player_name: string;
+  playerId: string;
   drift_score: number;
   peak_drift_speed: number;
   longest_drift_time: number;
+  equipped_avatar: number;
+  equipped_avatarFrame: number;
 };
 
 export type ValidatePlayersBoardDataRes = {

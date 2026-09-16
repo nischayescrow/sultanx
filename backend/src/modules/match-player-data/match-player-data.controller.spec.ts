@@ -38,7 +38,15 @@ describe('MatchPlayerDataController', () => {
       scoreBoard: { total_xp: 10, level: 1 },
     }),
     validatePlayersBoardData: jest.fn().mockResolvedValue({
-      players: [{ player_name: 'You', drift_score: 100, peak_drift_speed: 80, longest_drift_time: 5 }],
+      players: [
+        {
+          player_name: 'You',
+          playerId: '1000000001',
+          drift_score: 100,
+          peak_drift_speed: 80,
+          longest_drift_time: 5,
+        },
+      ],
     }),
     getUserMatchStats: jest.fn().mockResolvedValue({
       totalMatches: 0,
@@ -97,9 +105,25 @@ describe('MatchPlayerDataController', () => {
 
     const res = await controller.getMatchScoreboard(req, query);
 
-    expect(service.getMatchScoreboard).toHaveBeenCalledWith(USER_ID, MATCH_ID);
+    expect(service.getMatchScoreboard).toHaveBeenCalledWith(
+      USER_ID,
+      MATCH_ID,
+      undefined,
+    );
     expect(res.data).toHaveLength(1);
     expect(res.data[0].status).toBe('WIN');
+  });
+
+  it('GET /match-player-data/scoreboard forwards optional playerId', async () => {
+    const query = { match_id: MATCH_ID, playerId: '1000000002' };
+
+    await controller.getMatchScoreboard(req, query);
+
+    expect(service.getMatchScoreboard).toHaveBeenCalledWith(
+      USER_ID,
+      MATCH_ID,
+      '1000000002',
+    );
   });
 
   it('GET /match-player-data/scoreboard rejects missing auth user', () => {

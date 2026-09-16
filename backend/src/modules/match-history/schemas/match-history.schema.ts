@@ -12,6 +12,36 @@ export enum DoNotFinishReason {
   ABORTED = 2,
 }
 
+/** Lobby snapshot row from Unity settle `players[]` (overwritten per settle). */
+@Schema({ _id: false })
+export class MatchLobbyScoreboardPlayer {
+  @Prop({ type: String, required: true })
+  player_name: string;
+
+  /** Real player numeric id as string, or `"AI"` for bots. */
+  @Prop({ type: String, required: true })
+  playerId: string;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  drift_score: number;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  peak_drift_speed: number;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  longest_drift_time: number;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  equipped_avatar: number;
+
+  @Prop({ type: Number, required: true, default: 0 })
+  equipped_avatarFrame: number;
+}
+
+export const MatchLobbyScoreboardPlayerSchema = SchemaFactory.createForClass(
+  MatchLobbyScoreboardPlayer,
+);
+
 @Schema({
   collection: 'match-history',
   timestamps: true,
@@ -38,6 +68,16 @@ export class MatchHistory extends Document {
 
   @Prop({ type: Date, default: null, nullable: true })
   endedAt: Date;
+
+  /** Latest lobby scoreboard snapshot (last settle overwrite wins). */
+  @Prop({ type: [MatchLobbyScoreboardPlayerSchema], default: [] })
+  scoreboard: MatchLobbyScoreboardPlayer[];
+
+  @Prop({ type: Number, default: 0 })
+  scoreboardVersion: number;
+
+  @Prop({ type: Date, default: null })
+  scoreboardUpdatedAt: Date | null;
 
   createdAt?: Date;
   updatedAt?: Date;

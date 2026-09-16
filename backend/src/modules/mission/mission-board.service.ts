@@ -50,6 +50,12 @@ export class MissionBoardService {
     private readonly userService: UserService,
   ) {}
 
+  /**
+   * Board for the authenticated player.
+   * Catalog is active-only (`isActive: true`); deleted / inactive missions are
+   * never listed. User progress for those missions is kept in Mongo and restored
+   * when admin reactivates the mission.
+   */
   async getBoard(userId: string): Promise<MissionBoardResponse> {
     const season = await this.seasonService.requireActiveSeason();
     const { currentDay, currentWeek } = computeSeasonMissionWindow(season);
@@ -383,7 +389,8 @@ export class MissionBoardService {
       }
     }
 
-    // Keep orphan progress rows (catalog removed) as-is.
+    // Keep orphan progress rows (mission deleted or inactive) as-is in Mongo.
+    // They are omitted from board / progress API until the mission is active again.
     for (const existing of progressSnapshot.progress ?? []) {
       if (touched.has(existing.missionId)) continue;
       if (!catalogById.has(existing.missionId)) {

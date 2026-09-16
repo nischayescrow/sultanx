@@ -9,6 +9,7 @@ import {
   InternalServerErrorException,
   HttpStatus,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import type { FastifyRequest } from 'fastify';
 import {
@@ -20,11 +21,18 @@ import {
 import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 import { Public } from '@/common/decorators/public.decorator';
 
+/** Tighter limits for auth endpoints (override global short/default). */
+const AUTH_THROTTLE = {
+  short: { limit: 5, ttl: 1000 },
+  default: { limit: 20, ttl: 60000 },
+} as const;
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('login/google')
   @HttpCode(HttpStatus.OK)
   async loginWithGoogle(@Body() googleLoginDto: GoogleLoginDto) {
@@ -40,6 +48,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('login/facebook')
   @HttpCode(HttpStatus.OK)
   async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
@@ -55,6 +64,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('login/apple')
   @HttpCode(HttpStatus.OK)
   async loginWithApple(@Body() appleLoginDto: AppleLoginDto) {
@@ -70,6 +80,7 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('login/guest')
   @HttpCode(HttpStatus.OK)
   async loginAsGuest(@Body() guestLoginDto: GuestLoginDto) {
@@ -107,6 +118,7 @@ export class AuthController {
   // }
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Get('refresh')
   @HttpCode(HttpStatus.OK)
   async refreshToken(@Req() req: FastifyRequest) {

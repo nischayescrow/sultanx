@@ -59,6 +59,7 @@ import {
 } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { reachedFinal3FromPosition } from '../player-rank-state/rank-match-evidence';
+import { effectiveBoardRankXpDelta } from '../player-rank-state/rank-progression.engine';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { ScoreBoardLabelCopy } from '../score-config/schemas/score-config.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
@@ -221,42 +222,87 @@ export class MatchPlayerDataService {
   }
 
   /**
-   * History → scoreboard drill-down: all players for a match_id.
-   * `status` is only attached for the authenticated caller.
+   * History → scoreboard drill-down from match-history lobby snapshot.
+   * Positions assigned by drift_score desc, then peak_drift_speed desc (1-based).
+   * Status is set only for the subject playerId (query `playerId`, else caller).
    */
   async getMatchScoreboard(
     userId: string,
     matchId: string,
+    playerId?: string,
   ): Promise<{ data: MatchScoreboardPlayerDoc[] }> {
     try {
-      const players =
-        await this.matchPlayerDataRepo.findMatchScoreboardByMatchId(matchId);
+      const match = await this.matchHistoryService.findById(matchId, {
+        scoreboard: 1,
+        gameMode: 1,
+      });
 
-      if (!players.length) {
-        throw new NotFoundException('Match players not found');
+      const snapshot = Array.isArray(match.scoreboard) ? match.scoreboard : [];
+      if (!snapshot.length) {
+        return { data: [] };
       }
 
-      const data: MatchScoreboardPlayerDoc[] = players.map((player) => {
-        const isCaller = player.userId === userId;
-        const row: MatchScoreboardPlayerDoc = {
-          position: player.position,
-          playerId: player.playerId ?? '',
-          equipped_avatar: player.equipped_avatar ?? 0,
-          equipped_avatarFrame: player.equipped_avatarFrame ?? 0,
-          first_name: isCaller ? 'You' : (player.first_name ?? ''),
-          longest_drift_time: player.longestDriftTime ?? 0,
-          peak_drift_speed: player.topSpeed ?? 0,
-          drift_score: player.driftScore ?? 0,
-        };
+      const sorted = [...snapshot].sort((a, b) => {
+        const dp = (b.drift_score ?? 0) - (a.drift_score ?? 0);
+        if (dp !== 0) return dp;
+        return (b.peak_drift_speed ?? 0) - (a.peak_drift_speed ?? 0);
+      });
 
-        if (isCaller) {
-          row.status = this.resolveMatchScoreboardStatus(
-            player.dnfReason,
-            player.position,
-          );
+      const subjectPlayerIdQuery = playerId?.trim() ?? '';
+      let subjectMongoId = userId;
+      let subjectPlayerId = '';
+
+      if (subjectPlayerIdQuery) {
+        const findUser =
+          await this.userService.existsByPlayerId(subjectPlayerIdQuery);
+        if (!findUser) {
+          throw new NotFoundException('User do not found!');
         }
+        subjectMongoId = String(findUser._id);
+        subjectPlayerId = subjectPlayerIdQuery;
+      } else {
+        const callerUser = await this.userService.findById(userId);
+        subjectPlayerId = String(callerUser?.data?.id ?? '').trim();
+      }
 
-        return row;
+      const [subjectRow, gameModeIdentity] = await Promise.all([
+        this.matchPlayerDataRepo.findLatestByUserAndMatch(
+          subjectMongoId,
+          matchId,
+          { dnfReason: 1 },
+        ),
+        this.resolveGameModeIdentityForSettle(String(match.gameMode)),
+      ]);
+
+      const subjectDnf = Number(
+        (subjectRow as { dnfReason?: number } | null)?.dnfReason ?? 0,
+      );
+
+      const data: MatchScoreboardPlayerDoc[] = sorted.map((row, index) => {
+        const position = index + 1;
+        const rowPlayerId = String(row.playerId ?? '');
+        const isSubject =
+          subjectPlayerId.length > 0 &&
+          rowPlayerId !== 'AI' &&
+          rowPlayerId === subjectPlayerId;
+
+        return {
+          position,
+          playerId: rowPlayerId,
+          first_name: String(row.player_name ?? ''),
+          equipped_avatar: row.equipped_avatar ?? 0,
+          equipped_avatarFrame: row.equipped_avatarFrame ?? 0,
+          longest_drift_time: row.longest_drift_time ?? 0,
+          peak_drift_speed: row.peak_drift_speed ?? 0,
+          drift_score: row.drift_score ?? 0,
+          status: isSubject
+            ? this.resolveMatchScoreboardStatus(
+                subjectDnf,
+                position,
+                gameModeIdentity,
+              )
+            : '',
+        };
       });
 
       return { data };
@@ -269,12 +315,17 @@ export class MatchPlayerDataService {
   private resolveMatchScoreboardStatus(
     dnfReason: number,
     position: number,
+    gameModeIdentity?: string | null,
   ): MatchScoreboardStatus {
-    if (dnfReason > 0) {
-      return 'Lose';
+    if (gameModeIdentity === 'DriftDual') {
+      if (dnfReason > 0) return 'LOSS';
+      return position === 1 ? 'WIN' : 'LOSS';
     }
 
-    return position === 1 ? 'WIN' : 'Eliminated';
+    // Eliminate (and any other lobby mode using this board)
+    if (dnfReason > 0) return 'LOSS';
+    if (position === 1) return 'WIN';
+    return 'ELIMINATED';
   }
 
   async findByUserAndModeId(
@@ -559,6 +610,15 @@ export class MatchPlayerDataService {
         room,
       );
 
+      if (
+        this.isLobbyScoreBoardMode(gameModeIdentity) &&
+        !clampedPlayers?.length
+      ) {
+        throw new BadRequestException(
+          'players array required for DriftDual and Eliminate settle',
+        );
+      }
+
       const activeMicroChlWon = this.filterActiveMicroChallenges(
         dto.microChlWon,
         config,
@@ -618,6 +678,13 @@ export class MatchPlayerDataService {
           message: 'Match already settled',
           players: clampedPlayers,
         });
+      }
+
+      if (clampedPlayers?.length) {
+        await this.matchHistoryService.replaceLobbyScoreboard(
+          matchId,
+          clampedPlayers,
+        );
       }
 
       const hasRewards =
@@ -696,12 +763,16 @@ export class MatchPlayerDataService {
           rankSettle.rankXpDelta,
         ).catch((err) => console.error('persistMatchRankXp failed', err));
 
-        // Ladder already floors at 0 RankXP; do not keep subtracting period boards.
-        const skipBoardDeltaAtZeroRankXp =
-          rankSettle.rankXpDelta < 0 && rankSettle.previous.rankXp <= 0;
-        if (!skipBoardDeltaAtZeroRankXp) {
+        // Boards track XP that actually left/entered the ladder bar (floor/shield clamp).
+        const boardDelta = effectiveBoardRankXpDelta({
+          previousRankXp: rankSettle.previous?.rankXp ?? 0,
+          currentRankXp: rankSettle.current?.rankXp ?? 0,
+          calculatedDelta: rankSettle.rankXpDelta,
+          events: rankSettle.events ?? [],
+        });
+        if (boardDelta !== 0) {
           void this.leaderboardService
-            .applyRankXpDelta(userId, gameModeId, rankSettle.rankXpDelta)
+            .applyRankXpDelta(userId, gameModeId, boardDelta)
             .catch((err) => console.error('applyRankXpDelta failed', err));
         }
       }
@@ -839,7 +910,10 @@ export class MatchPlayerDataService {
 
       return {
         player_name: player.player_name,
+        playerId: String(player.playerId ?? ''),
         ...clamped,
+        equipped_avatar: player.equipped_avatar ?? 0,
+        equipped_avatarFrame: player.equipped_avatarFrame ?? 0,
       };
     });
   }

@@ -11,7 +11,7 @@ import { RedisIoAdapter } from './modules/socket/redis-io.adapter';
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter(),
+    new FastifyAdapter({ trustProxy: true }),
   );
 
   const redisIoAdapter = new RedisIoAdapter(app);
