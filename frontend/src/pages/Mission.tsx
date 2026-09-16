@@ -101,6 +101,16 @@ const Mission = () => {
       width: 100,
     },
     {
+      field: "day",
+      headerName: "Day",
+      type: "number",
+      headerAlign: "center",
+      align: "center",
+      width: 80,
+      valueGetter: (_value, row) => row.day ?? null,
+      renderCell: ({ value }) => <>{value ?? "—"}</>,
+    },
+    {
       field: "missionText",
       headerName: "Mission Text",
       type: "string",
