@@ -25,6 +25,7 @@ import {
   presenceLeaseKey,
 } from '../redis/presence.constants';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizationService } from '../localization/localization.service';
 
 export type FriendReqReceiverDeliveryStatus =
   'connected' | 'connecting' | 'grace' | 'disconnected';
@@ -60,6 +61,7 @@ export class SocketService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
+    private readonly localService: LocalizationService,
   ) {}
 
   async authenticateClient(client: Socket): Promise<string | null> {
@@ -373,6 +375,13 @@ export class SocketService {
         if (!profile) return;
 
         const marked = this.markOnline(profile);
+        const displayName =
+          (marked.first_name ?? '') +
+          (marked.last_name ? ` ${marked.last_name}` : '');
+        const onlineMessage = `${displayName || 'A player'} ${this.localService.translateByI18(
+          'common.FriendIsOnline',
+          language,
+        )}`.trim();
 
         await Promise.all(
           recipientIds.map(async (recipientId) => {
@@ -380,13 +389,18 @@ export class SocketService {
               `friendPresence:version:${recipientId}`,
             );
 
+            const room = this.getUserRoom(recipientId);
             this.socketGateway.server
-              ?.to(this.getUserRoom(recipientId))
+              ?.to(room)
               .emit('friend:presence:changed', {
                 version,
                 online: true,
                 friend: marked,
               });
+            this.socketGateway.server?.to(room).emit('message', {
+              status: 200,
+              message: onlineMessage,
+            });
           }),
         );
       }),
