@@ -62,6 +62,7 @@ export class PlayerInventoryController {
     );
   }
 
+  // TODO: remove it on production
   /** Creates missing inventories for all users (dev/bootstrap). */
   @Public()
   @Get('seed')
@@ -70,6 +71,7 @@ export class PlayerInventoryController {
     return this.playerInventoryService.seed();
   }
 
+  // TODO: remove it on production
   /** Randomizes equipped slots for every user (dev/testing). */
   @Get('seedEquipe')
   @HttpCode(HttpStatus.OK)

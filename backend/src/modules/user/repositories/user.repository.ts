@@ -1,11 +1,6 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   User,
   UserAccStatus,
@@ -16,7 +11,6 @@ import {
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { FriendReqRepository } from '@/modules/friend-req/repository/friend-req.repository';
 
 /** Players omit `role`; admins have `role: ADMIN`. `$ne` matches missing field. */
 const NOT_ADMIN_FILTER = { role: { $ne: UserRole.ADMIN } };

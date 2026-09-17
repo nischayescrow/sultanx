@@ -87,7 +87,7 @@ export class AuthService {
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
 
-  /** Fast hash for high-entropy refresh JWTs (bcrypt is for passwords, not tokens). */
+  /** Fast hash for high-entropy refresh JWTs. */
   private hashRefreshToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
   }
@@ -166,7 +166,7 @@ export class AuthService {
 
       const payload = ticket.getPayload();
 
-      console.log('id_token payload: ', payload);
+      // console.log('id_token payload: ', payload);
 
       if (!payload || !payload.email) {
         throw new InternalServerErrorException('Failed to login with google!');
@@ -181,11 +181,6 @@ export class AuthService {
 
       return {
         sub: playGamesRes.data?.playerId ?? payload.sub,
-        // email: payload.email,
-        // picture: payload.picture ?? '',
-        // name: payload.name ?? '',
-        // given_name: payload.given_name ?? '',
-        // family_name: payload.family_name,
       };
     } catch (error: any) {
       console.log(error);

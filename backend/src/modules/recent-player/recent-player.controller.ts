@@ -23,6 +23,7 @@ export class RecentPlayerController {
     return await this.recentPlayerService.findAllRecentPlayers(req.user);
   }
 
+  // TODO: remove it on production
   /** Dev helper: populate recent-player list from all other users. */
   @Get('seed')
   @HttpCode(HttpStatus.OK)

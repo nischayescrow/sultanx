@@ -51,6 +51,7 @@ export class DailyRewardController {
     return this.rewardService.claimReward(req.user, isBumper);
   }
 
+  // TODO: remove it on production
   /** Test helper: seed daily-reward cycle documents. */
   @Get('seed')
   @HttpCode(HttpStatus.OK)
@@ -58,6 +59,7 @@ export class DailyRewardController {
     return this.rewardService.seedReward();
   }
 
+  // TODO: remove it on production
   /** Test helper: reset all users' reward-progress rows. */
   @Get('progress/reset')
   @HttpCode(HttpStatus.OK)

@@ -17,12 +17,6 @@ import type { FastifyRequest } from 'fastify';
 export class GameSettingController {
   constructor(private readonly gameSettingService: GameSettingService) {}
 
-  // @Get('find/:id')
-  // @HttpCode(HttpStatus.OK)
-  // findById(@Param('id', ParseMongoIdPipe) id: string) {
-  //   return this.gameSettingService.findById(id);
-  // }
-
   /** Returns the authenticated user's game settings. */
   @Get('user')
   @HttpCode(HttpStatus.OK)
@@ -40,6 +34,7 @@ export class GameSettingController {
     return this.gameSettingService.updateById(id, updateGameSettingDto);
   }
 
+  // TODO: remove it on production
   /** Dev/admin helper to seed settings for all users. */
   @Get('seed')
   @HttpCode(HttpStatus.OK)

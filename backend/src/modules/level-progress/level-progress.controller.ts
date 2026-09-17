@@ -13,6 +13,7 @@ export class LevelProgressController {
     return this.levelProgressService.getUserLevelPopUp(req.user);
   }
 
+  // TODO: remove it on production
   /** Dev/test: re-run level-up check from current user XP. */
   @Get('test')
   @HttpCode(HttpStatus.OK)

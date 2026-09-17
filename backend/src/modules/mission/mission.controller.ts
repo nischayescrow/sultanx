@@ -40,6 +40,7 @@ export class MissionController {
     return this.missionBoardService.claimMission(req.user, body.missionId);
   }
 
+  // TODO: remove it on production
   /** Test seed: create zeroed mission-progress for all users missing a doc. */
   @Public()
   @Get('seed')

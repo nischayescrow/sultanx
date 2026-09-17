@@ -30,6 +30,7 @@ export class AchievementProgressController {
   }
 
   /** Migration helper: reset and recreate empty achievement-progress per user. */
+  // TODO: remove it on production
   @Public()
   @Get('seed')
   @HttpCode(HttpStatus.OK)

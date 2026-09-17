@@ -44,11 +44,7 @@ export class AuthGuard implements CanActivate {
       token ? token.slice(0, 10) + '...' : 'missing',
     );
 
-    if (
-      !authorization ||
-      authorization?.split(' ')[0] !== 'Bearer' ||
-      !token
-    ) {
+    if (!authorization || authorization?.split(' ')[0] !== 'Bearer' || !token) {
       throw new UnauthorizedException();
     }
 
@@ -64,14 +60,13 @@ export class AuthGuard implements CanActivate {
     );
 
     if (!session) {
-      throw new UnauthorizedException(
-        'No active session, please login again!',
-      );
+      throw new UnauthorizedException('No active session, please login again!');
     }
 
     req.user = tokenDecoded.user_id;
 
     const store = requestContext.getStore();
+
     if (store) {
       store.userId = tokenDecoded.user_id;
       const lang = parseLanguage(session.lang);
