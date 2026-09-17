@@ -8,6 +8,7 @@ import * as admin from 'firebase-admin';
   providers: [FirebaseService],
 })
 export class FirebaseModule implements OnModuleInit {
+  /** Initializes Firebase Admin once from env credentials (idempotent if already init). */
   onModuleInit() {
     try {
       admin.app();

@@ -13,7 +13,7 @@ export class UserTaskService {
     private readonly userService: UserService,
   ) {}
 
-  //Cron job run every minute to process all user account delete requests.
+  /** Every minute: executes due account-deletion requests via user data wipe and status updates. */
   @Interval(60 * 1000)
   async processPendingAccDeletions() {
     const requests = await this.delAccService.findAllPendingReq();

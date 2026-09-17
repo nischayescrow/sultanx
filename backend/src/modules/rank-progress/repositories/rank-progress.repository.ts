@@ -23,11 +23,13 @@ export class RankProgressRepository {
     private rankProgressModel: Model<RankProgressDocument>,
   ) {}
 
+  /** Persists a new document from the DTO payload. */
   async create(data: CreateRankProgressDto): Promise<RankProgressDocument> {
     const user = new this.rankProgressModel(data);
     return await user.save();
   }
 
+  /** Persists a new document from the DTO payload. */
   async createMany(docs: CreateRankProgressDto[]): Promise<void> {
     if (!docs.length) return;
     try {
@@ -39,6 +41,7 @@ export class RankProgressRepository {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -54,6 +57,7 @@ export class RankProgressRepository {
     return findDoc;
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -74,6 +78,7 @@ export class RankProgressRepository {
     return findDoc;
   }
 
+  /** Applies a partial update and returns the saved document. */
   async update(
     id: string,
     data: UpdateRankProgressDto,
@@ -91,6 +96,7 @@ export class RankProgressRepository {
     return updated;
   }
 
+  /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<RankProgressDocument> {
     const deleted = await this.rankProgressModel.findByIdAndDelete(id);
 
@@ -103,6 +109,7 @@ export class RankProgressRepository {
     return deleted;
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(userId: string) {
     return await this.rankProgressModel.deleteMany({
       userId,

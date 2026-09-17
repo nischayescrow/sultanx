@@ -14,6 +14,7 @@ export class PushNotificationController {
     private readonly pushNotificationService: PushNotificationService,
   ) {}
 
+  /** Dev/test route: fires a sample notification to one user by Mongo id. */
   @Post('send/user/:id')
   @HttpCode(HttpStatus.OK)
   async sentPushNotification(@Param('id', ParseMongoIdPipe) id: string) {
@@ -27,6 +28,7 @@ export class PushNotificationController {
     );
   }
 
+  /** Dev/test route: broadcasts a sample notification to all FCM tokens. */
   @Post('send/all')
   @HttpCode(HttpStatus.OK)
   async sentPushNotificationToAll() {

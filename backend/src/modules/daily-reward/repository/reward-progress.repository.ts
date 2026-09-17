@@ -23,11 +23,13 @@ export class RewardProgressRepository {
     private rewardProgressModel: Model<RewardProgressDocument>,
   ) {}
 
+  /** Persists a new document from the DTO payload. */
   async create(data: CreateRewardProgressDto): Promise<RewardProgressDocument> {
     const rewardProgress = new this.rewardProgressModel(data);
     return await rewardProgress.save();
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -52,6 +54,7 @@ export class RewardProgressRepository {
     return findDoc;
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     id: string,
     projection?: MongoProjection,
@@ -76,10 +79,12 @@ export class RewardProgressRepository {
     return findDoc;
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(): Promise<RewardProgressDocument[]> {
     return await this.rewardProgressModel.find({});
   }
 
+  /** Applies a partial update and returns the saved document. */
   async update(
     id: string,
     data: UpdateRewardProgressDto,
@@ -102,6 +107,7 @@ export class RewardProgressRepository {
     return updatedRewardHistory;
   }
 
+  /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<RewardProgressDocument> {
     const deleted = await this.rewardProgressModel.findByIdAndDelete(id, {
       returnDocument: 'after',
@@ -116,6 +122,7 @@ export class RewardProgressRepository {
     return deleted;
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(userId: string) {
     return await this.rewardProgressModel.deleteMany({
       userId,

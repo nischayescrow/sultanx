@@ -49,6 +49,7 @@ export class RankConfigController {
     return this.rankXpCalculator.preview(input);
   }
 
+  /** Maps preview DTO fields into the calculator input shape per ranked mode. */
   private toCalcInput(body: RankXpPreviewDto): RankXpCalcInput {
     if (body.mode === RankedMode.DRIFT_DUEL) {
       return {

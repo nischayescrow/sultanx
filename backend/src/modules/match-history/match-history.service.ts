@@ -39,6 +39,7 @@ export class MatchHistoryService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Match by id with optional projection; full reads use Redis before Mongo. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -79,6 +80,7 @@ export class MatchHistoryService {
     }
   }
 
+  /** Active match for a room id; cached under a room-specific Redis key. */
   async findByRoomId(
     id: string,
     projection?: MongoProjection,
@@ -122,6 +124,7 @@ export class MatchHistoryService {
     }
   }
 
+  /** Idempotent room join: reuse existing CREATED match or insert history + join row. */
   async create(user_id: string, createMatchHistoryDto: CreateMatchHistoryDto) {
     try {
       let createdMatch: MatchHistoryDocument | null = null;
@@ -229,6 +232,7 @@ export class MatchHistoryService {
     }
   }
 
+  /** Patch status/end from client; invalidates cached match-history documents. */
   async updateById(id: string, updateMatchHistoryDto: FrontEndUpdateMatchDto) {
     try {
       const updated = await this.matchHistoryRepo.update(id, {
@@ -290,6 +294,7 @@ export class MatchHistoryService {
     ]);
   }
 
+  /** Admin-style full document update with game-mode and room_id validation. */
   async updateByIdDefault(
     id: string,
     updateMatchHistoryDto: UpdateMatchHistoryDto,
@@ -370,6 +375,7 @@ export class MatchHistoryService {
     }
   }
 
+  /** Remove match history and clear both id- and room-keyed Redis entries. */
   async deleteById(id: string) {
     try {
       const [findMatch, deleted] = await Promise.all([

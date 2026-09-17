@@ -77,6 +77,7 @@ function roundXp(value: number): number {
   return Math.round(value);
 }
 
+/** XP from total drift points using config driftPointsPerExp ratio. */
 export function calcDriftPointExp(
   driftPoints: number,
   config: ScoreConfigConstants,
@@ -85,6 +86,7 @@ export function calcDriftPointExp(
   return (driftPoints / config.driftPointsPerExp) * config.driftPointExpPerUnit;
 }
 
+/** XP scaled from longest continuous drift duration. */
 export function calcLongestDriftExp(
   seconds: number,
   config: ScoreConfigConstants,
@@ -95,6 +97,7 @@ export function calcLongestDriftExp(
   );
 }
 
+/** Non-linear XP from peak speed with exponent and cap from config. */
 export function calcPeakSpeedExp(
   userSpeed: number,
   config: ScoreConfigConstants,
@@ -106,6 +109,7 @@ export function calcPeakSpeedExp(
   return Math.min(exp, config.speedCapXp);
 }
 
+/** Flat win/loss/draw XP when match result lines are enabled. */
 export function calcMatchResultExp(
   outcome: MatchOutcome,
   config: ScoreConfigConstants,
@@ -122,6 +126,7 @@ export function calcMatchResultExp(
   }
 }
 
+/** Highest qualifying win-streak tier bonus for the current streak count. */
 export function calcWinStreakExp(
   streak: number,
   config: ScoreConfigConstants,
@@ -134,6 +139,7 @@ export function calcWinStreakExp(
   return best;
 }
 
+/** XP from time spent in match when play-time rewards are enabled. */
 export function calcPlayTimeExp(
   seconds: number,
   config: ScoreConfigConstants,
@@ -167,6 +173,7 @@ export type ScoreCalcResult = {
 export class ScoreCalculatorService {
   constructor(private readonly challengeService: ChallengeService) {}
 
+  /** Sum micro-challenge XP from client positions against config-linked challenges. */
   async calcChallengeExp(
     challenges_results: ChallengeResultDto[],
     config: ScoreConfigConstants,
@@ -195,6 +202,7 @@ export class ScoreCalculatorService {
     } as const;
   }
 
+  /** Full post-match scoreboard: clamp inputs, compute lines, total XP, and coins. */
   async calculateMatchScore(
     raw: ScoreCalcInput,
     config: ScoreConfigConstants,

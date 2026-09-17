@@ -23,11 +23,13 @@ export class FriendReqRepository {
     private friendReqModel: Model<FriendReqDocument>,
   ) {}
 
+  /** Inserts a new friend-request document with default pending status. */
   async create(data: CreateFriendReqDto): Promise<FriendReqDocument> {
     const friendReq = new this.friendReqModel(data);
     return await friendReq.save();
   }
 
+  /** Loads one request by Mongo id; throws when the row does not exist. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -48,6 +50,7 @@ export class FriendReqRepository {
     return findDoc;
   }
 
+  /** Returns every request where the user appears as sender or receiver. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -72,6 +75,7 @@ export class FriendReqRepository {
     return findDoc;
   }
 
+  /** Collects the other user's id for each accepted friendship involving `userId`. */
   async getAllFriend(
     userId: string,
     projection?: MongoProjection,
@@ -105,6 +109,7 @@ export class FriendReqRepository {
     return data;
   }
 
+  /** Pending requests this user has sent and not yet answered. */
   async getUserSentReqs(
     userId: string,
     projection?: MongoProjection,
@@ -123,6 +128,7 @@ export class FriendReqRepository {
     return findDoc;
   }
 
+  /** Pending requests awaiting this user's accept or reject action. */
   async getUserReceivedReqs(
     userId: string,
     projection?: MongoProjection,
@@ -141,6 +147,7 @@ export class FriendReqRepository {
     return findDoc;
   }
 
+  /** Looks up the single relationship document between two users, if any. */
   async checkUsersRelation(
     user1: string,
     user2: string,
@@ -168,6 +175,7 @@ export class FriendReqRepository {
     return findDoc;
   }
 
+  /** Partial update by id without status guard (used for admin or generic updates). */
   async update(
     id: string,
     data: UpdateFriendReqDto,
@@ -177,6 +185,7 @@ export class FriendReqRepository {
     });
   }
 
+  /** Updates only while status is still pending to avoid race double-accepts. */
   async updateIfPending(
     id: string,
     data: UpdateFriendReqDto,
@@ -188,10 +197,12 @@ export class FriendReqRepository {
     );
   }
 
+  /** Hard-deletes a friend-request row by id. */
   async delete(id: string): Promise<FriendReqDocument | null> {
     return await this.friendReqModel.findByIdAndDelete(id);
   }
 
+  /** Removes all requests where the user is sender or receiver (bulk account wipe). */
   async deleteByUserId(userId: string) {
     return await this.friendReqModel.deleteMany({
       $or: [
@@ -205,6 +216,7 @@ export class FriendReqRepository {
     });
   }
 
+  /** Deletes the accepted friendship edge between two user ids. */
   async removeFriend(user_id: string, friend_id: string) {
     await this.friendReqModel.deleteOne({
       $and: [

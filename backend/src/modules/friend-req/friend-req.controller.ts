@@ -32,6 +32,7 @@ export class FriendReqController {
   ) {}
 
   // Friends
+  /** HTTP: returns the caller's friends with live profile/inventory for the friends UI. */
   @Get('friends/status')
   @HttpCode(HttpStatus.OK)
   async getFriendsLiveStatus(@Req() req: FastifyRequest) {
@@ -42,6 +43,7 @@ export class FriendReqController {
   }
 
   // Friend request
+  /** HTTP: lists sent or received pending friend requests based on the `type` query param. */
   @Get('friend/requests')
   @HttpCode(HttpStatus.OK)
   async getUserFriendReqs(
@@ -64,6 +66,7 @@ export class FriendReqController {
   }
 
   // Unfriend request
+  /** HTTP: removes an accepted friend identified by their public player id. */
   @Get('friend/remove/:friend_playerId')
   @HttpCode(HttpStatus.OK)
   async removeFriend(

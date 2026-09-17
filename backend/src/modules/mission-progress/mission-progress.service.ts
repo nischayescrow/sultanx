@@ -29,6 +29,7 @@ export class MissionProgressService {
     private readonly missionService: MissionService,
   ) {}
 
+  /** Maps internal model shape to client or engine format. */
   private toCacheDoc(doc: any) {
     if (!doc) return doc;
     const plain =
@@ -52,15 +53,18 @@ export class MissionProgressService {
     return plain;
   }
 
+  /** Clears Redis cache keys after catalog or config changes. */
   private async invalidateListCaches() {
     await this.redisService.delPattern('missionProgress:list:all:*');
   }
 
+  /** Internal: refresh user list cache. */
   private async refreshUserListCache(userId: string) {
     const docs = await this.progressRepo.findByUserId(userId);
     await this.redisService.set(`missionProgress:user:${userId}`, docs);
   }
 
+  /** Internal: write through progress. */
   private async writeThroughProgress(doc: any) {
     const cacheDoc = this.toCacheDoc(doc);
     const id = String(cacheDoc._id);
@@ -78,6 +82,7 @@ export class MissionProgressService {
     ]);
   }
 
+  /** Removes document(s) and related cache entries. */
   private async deleteProgressCaches(
     id: string,
     userId: string,
@@ -133,6 +138,7 @@ export class MissionProgressService {
     } as T;
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -160,6 +166,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
   ): Promise<{ data: MongoEntity<MissionProgress>[] }> {
@@ -212,6 +219,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Queries records by By User And Season. */
   async findByUserAndSeason(
     userId: string,
     seasonId: number,
@@ -230,6 +238,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -260,6 +269,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createDto: CreateMissionProgressDto) {
     try {
       await this.seasonService.findBySeasonId(createDto.seasonId);
@@ -285,6 +295,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateDto: UpdateMissionProgressDto) {
     try {
       const payload = removeUndefined<UpdateMissionProgressDto>(updateDto);
@@ -334,6 +345,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Replaces entire collection contents (seed/migration). */
   async replaceProgress(id: string, progress: MissionProgressItemDto[]) {
     try {
       this.assertUniqueMissionIds(progress);
@@ -346,6 +358,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Upsert Progress Item. */
   async upsertProgressItem(id: string, item: MissionProgressItemDto) {
     try {
       const updated = await this.progressRepo.upsertProgressItem(id, item);
@@ -357,6 +370,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateProgressItemStatus(
     id: string,
     missionId: number,
@@ -382,6 +396,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       const deleted = await this.progressRepo.delete(id);
@@ -397,6 +412,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(userId: string) {
     try {
       const docs = await this.progressRepo.findByUserId(userId);
@@ -425,6 +441,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Find Existing User Ids For Season. */
   async findExistingUserIdsForSeason(seasonId: number): Promise<Set<string>> {
     const ids = await this.progressRepo.findUserIdsBySeason(seasonId);
     return new Set(ids);
@@ -437,6 +454,7 @@ export class MissionProgressService {
     );
   }
 
+  /** Internal: assert unique mission ids. */
   private assertUniqueMissionIds(progress?: MissionProgressItemDto[]) {
     if (!progress?.length) return;
     const ids = progress.map((p) => p.missionId);

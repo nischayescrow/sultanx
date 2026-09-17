@@ -104,10 +104,12 @@ export class MatchPlayerDataService {
     private readonly missionEvaluatorService: MissionEvaluatorService,
   ) {}
 
+  /** Count settled/unsettled player rows owned by the user (account deletion, limits). */
   async countByUserId(userId: string): Promise<number> {
     return this.matchPlayerDataRepo.countByUserId(userId);
   }
 
+  /** Single player row by id with Redis cache on full reads. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -145,6 +147,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** All match-player rows for a user, newest first. */
   async findAllByUserId(
     user_id: string,
     projection?: MongoProjection,
@@ -162,6 +165,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Client match history list with WIN/LOSS labels derived from mode and placement. */
   async findByUserId(
     userId: string,
     room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
@@ -312,6 +316,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Map DNF and placement to scoreboard status for DriftDual vs Eliminate. */
   private resolveMatchScoreboardStatus(
     dnfReason: number,
     position: number,
@@ -328,6 +333,7 @@ export class MatchPlayerDataService {
     return 'ELIMINATED';
   }
 
+  /** Player rows for one user filtered to a game mode via match-history join. */
   async findByUserAndModeId(
     userId: string,
     gameMode: string,
@@ -347,6 +353,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** All participants in a match; cached as a list when no projection. */
   async findByMatchId(
     match_id: string,
     projection?: MongoProjection,
@@ -387,6 +394,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Insert join/settle row and invalidate per-match Redis keys. */
   async create(
     userId: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
@@ -448,6 +456,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Patch row fields, bust caches, and re-run achievement evaluation. */
   async updateById(
     id: string,
     updateMatchHistoryDto: Partial<MatchDataPayloadType>,
@@ -813,6 +822,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Pre-settle validation: clamp lobby player stats for DriftDual/Eliminate only. */
   async validatePlayersBoardData(
     dto: ValidatePlayersBoardDataDto,
   ): Promise<ValidatePlayersBoardDataRes> {
@@ -859,6 +869,7 @@ export class MatchPlayerDataService {
     );
   }
 
+  /** Return clamped lobby rows when mode supports in-match scoreboard; else undefined. */
   private clampLobbyPlayersForMode(
     gameModeIdentity: string | null | undefined,
     players: PlayerBoardDataDto[] | undefined,
@@ -872,6 +883,7 @@ export class MatchPlayerDataService {
     return this.clampLobbyPlayers(players, config, room);
   }
 
+  /** Load active score config then clamp lobby payload (idempotent settle path). */
   private async resolveClampedLobbyPlayersForMode(
     gameModeIdentity: string | null | undefined,
     players: PlayerBoardDataDto[] | undefined,
@@ -886,6 +898,7 @@ export class MatchPlayerDataService {
     return this.clampLobbyPlayers(players, config, room);
   }
 
+  /** Apply score-config input caps to each lobby player row. */
   private clampLobbyPlayers(
     players: PlayerBoardDataDto[] | undefined,
     config: ScoreConfigConstants,
@@ -918,6 +931,7 @@ export class MatchPlayerDataService {
     });
   }
 
+  /** Win streak and first-match-of-day flags excluding the match being settled. */
   private async resolveSettleScoreContext(
     userId: string,
     gameModeId: string,
@@ -954,6 +968,7 @@ export class MatchPlayerDataService {
     );
   }
 
+  /** Normalize client settle DTO into calculator input (outcome, streak, room caps). */
   private buildSettleScoreCalcInput(
     dto: SavePlayerMatchDataDto,
     ctx: { winStreak: number; isFirstMatchOfDay: boolean },
@@ -987,6 +1002,7 @@ export class MatchPlayerDataService {
     };
   }
 
+  /** Delegate to ScoreCalculatorService using the active mode config. */
   private async computeScoreBoardBreakdown(
     config: ScoreConfigConstants,
     input: ScoreCalcInput,
@@ -994,6 +1010,7 @@ export class MatchPlayerDataService {
     return this.scoreCalculatorService.calculateMatchScore(input, config);
   }
 
+  /** Merge pre-match level snapshot and localized labels into the scoreboard response. */
   private attachPreMatchLevelFields(
     scored: ScoreCalcResult,
     preMatchLevel: ScoreboardLevelSnapshot,
@@ -1033,6 +1050,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Resolve scoreboard label strings for the user's language with DB fallbacks. */
   private buildScoreBoardLabels(
     labels: ScoreBoardLabelCopy,
     lang: Language,
@@ -1226,6 +1244,7 @@ export class MatchPlayerDataService {
     );
   }
 
+  /** After settle, record non-friend opponents in each player's recent list. */
   private async linkRecentPlayersAfterMatch(
     userId: string,
     matchId: string,
@@ -1245,6 +1264,7 @@ export class MatchPlayerDataService {
     );
   }
 
+  /** Delete one player row and related Redis cache keys. */
   async deleteById(id: string) {
     try {
       const findPlayerData = await this.findById(id, { userId: 1, matchId: 1 });
@@ -1269,6 +1289,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Remove all match-player documents for a user (account wipe). */
   async deleteByUserId(user_id: string) {
     try {
       await this.matchPlayerDataRepo.deleteByUserId(user_id);
@@ -1280,6 +1301,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Dev helper: randomize finish times on all rows via updateById. */
   async seedPlayerData() {
     const findAll = await this.matchPlayerDataRepo.findAll({ _id: 1 });
 
@@ -1294,6 +1316,7 @@ export class MatchPlayerDataService {
     return { ok: true };
   }
 
+  /** Profile stats: match count, wins, win rate, Eliminate placement histogram. */
   async getUserMatchStats(
     userId: string,
     gameMode: UserStateGameMode = UserStateGameMode.DRIFT_DUAL,

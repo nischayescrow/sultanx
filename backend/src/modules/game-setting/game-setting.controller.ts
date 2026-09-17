@@ -23,12 +23,14 @@ export class GameSettingController {
   //   return this.gameSettingService.findById(id);
   // }
 
+  /** Returns the authenticated user's game settings. */
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Req() req: FastifyRequest) {
     return this.gameSettingService.findByUserId(req.user);
   }
 
+  /** Updates settings for the document identified by `:id`. */
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
@@ -38,6 +40,7 @@ export class GameSettingController {
     return this.gameSettingService.updateById(id, updateGameSettingDto);
   }
 
+  /** Dev/admin helper to seed settings for all users. */
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedSettings() {

@@ -19,6 +19,7 @@ export class GameOpenLogRepository {
     private gameOpenLogModel: Model<GameOpenLogDocument>,
   ) {}
 
+  /** Inserts a new daily open log row. */
   async create(data: {
     userId: string;
     lastOpenedAt: Date;
@@ -27,6 +28,7 @@ export class GameOpenLogRepository {
     return await config.save();
   }
 
+  /** Queries logs for a user with optional `lastOpenedAt` range filters. */
   async findByUserId(
     userId: string,
     min?: Date,
@@ -67,6 +69,7 @@ export class GameOpenLogRepository {
     return findDoc;
   }
 
+  /** Loads one open log by Mongo id. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -89,6 +92,7 @@ export class GameOpenLogRepository {
     return findDoc;
   }
 
+  /** Returns every open log document. */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<GameOpenLog>[]> {
@@ -103,6 +107,7 @@ export class GameOpenLogRepository {
     return findDoc;
   }
 
+  /** Updates fields on an existing open log. */
   async update(
     id: string,
     data: UpdateGameOpenLogDto,
@@ -112,10 +117,12 @@ export class GameOpenLogRepository {
     });
   }
 
+  /** Deletes an open log by id. */
   async delete(id: string): Promise<GameOpenLogDocument | null> {
     return await this.gameOpenLogModel.findByIdAndDelete(id);
   }
 
+  /** Deletes all open logs for a user. */
   async deleteByUserId(userId: string) {
     return await this.gameOpenLogModel.deleteMany({
       userId,

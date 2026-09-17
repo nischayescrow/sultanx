@@ -126,6 +126,7 @@ export class MissionBoardService {
     };
   }
 
+  /** Marks reward claimed and grants inventory when eligible. */
   async claimMission(userId: string, missionId: number) {
     const season = await this.seasonService.requireActiveSeason();
     return this.trxnService.claimReward({
@@ -165,6 +166,7 @@ export class MissionBoardService {
 
     if (existing && normalizeMongoId(existing._id)) {
       return this.progressService.replaceProgress(
+        /** Normalize Mongo Id. */
         normalizeMongoId(existing._id),
         progress,
       );
@@ -228,6 +230,7 @@ export class MissionBoardService {
         );
         if (doc && (!doc.progress || doc.progress.length === 0)) {
           await this.progressService.replaceProgress(
+            /** Normalize Mongo Id. */
             normalizeMongoId(doc._id),
             progressTemplate,
           );
@@ -466,6 +469,7 @@ export class MissionBoardService {
     }
   }
 
+  /** Returns whether has progress changed. */
   private hasProgressChanged(
     current: Array<{
       missionId: number;
@@ -487,6 +491,7 @@ export class MissionBoardService {
     return false;
   }
 
+  /** Returns whether is in current window. */
   isInCurrentWindow(
     mission: Pick<Mission, 'type' | 'day' | 'week'>,
     currentDay: number,
@@ -501,6 +506,7 @@ export class MissionBoardService {
     return false;
   }
 
+  /** Resolve Reward. */
   async resolveReward(rewardId: string): Promise<MissionBoardReward> {
     try {
       const full = await this.gameDataService.getGameAndAssetFullDoc(rewardId);
@@ -526,6 +532,7 @@ export class MissionBoardService {
     }
   }
 
+  /** Require Progress Id for API or internal callers. */
   async requireProgressId(userId: string, seasonId: number): Promise<string> {
     const doc = await this.progressService.findByUserAndSeasonOrNull(
       userId,

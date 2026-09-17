@@ -13,6 +13,7 @@ export class ClientConfigRepository {
     @InjectModel(ClientConfig.name)
     private clientConfigModel: Model<ClientConfigDocument>,
   ) {}
+  /** Loads the config document matching clientBuildVersion or throws 404. */
   async findByBuildVer(
     version: number,
     projection?: MongoProjection,

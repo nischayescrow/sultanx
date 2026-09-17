@@ -28,6 +28,7 @@ export class DeleteAccReqService {
     private readonly tasksService: TasksService,
   ) {}
 
+  /** Loads a deletion request by id or throws when missing. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -47,6 +48,7 @@ export class DeleteAccReqService {
     }
   }
 
+  /** Returns every deletion request row recorded for a user. */
   async findAllByUserId(
     user_id: string,
     projection?: MongoProjection,
@@ -66,6 +68,7 @@ export class DeleteAccReqService {
     }
   }
 
+  /** Finds the user's open pending deletion request, if one exists. */
   async findPendingByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -83,6 +86,7 @@ export class DeleteAccReqService {
     }
   }
 
+  /** Lists requests ready for the background job (pending/deleting and past scheduled delete time). */
   async findAllPendingReq(
     projection?: MongoProjection,
   ): Promise<MongoEntity<DeleteAccReq>[]> {
@@ -96,6 +100,7 @@ export class DeleteAccReqService {
     }
   }
 
+  /** Creates a scheduled deletion request unless the user already has one pending. */
   async create(
     createDeleteAccReqDto: CreateDeleteAccReqDto,
   ): Promise<DeleteAccReqDocument> {
@@ -125,6 +130,7 @@ export class DeleteAccReqService {
     }
   }
 
+  /** Updates request fields after verifying the document exists. */
   async updateById(
     id: string,
     updateDeleteAccReqDto: UpdateDeleteAccReqDto,
@@ -153,6 +159,7 @@ export class DeleteAccReqService {
     }
   }
 
+  /** Removes a deletion request document by id. */
   async deleteById(id: string): Promise<DeleteAccReqDocument> {
     try {
       await this.findById(id);

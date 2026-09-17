@@ -23,6 +23,7 @@ export class GameDataTrxnRepository {
     private gameDataTrxnModel: Model<GameDataTrxnDocument>,
   ) {}
 
+  /** Inserts a game-data transaction document (optional preset `_id` for idempotency). */
   async create(
     data: CreateGameDataTrxnDto & { _id?: string },
   ): Promise<GameDataTrxnDocument> {
@@ -30,10 +31,12 @@ export class GameDataTrxnRepository {
     return await doc.save();
   }
 
+  /** Returns a hydrated Mongoose document when checking idempotent inserts. */
   async findDocumentById(id: string): Promise<GameDataTrxnDocument | null> {
     return this.gameDataTrxnModel.findById(id);
   }
 
+  /** Loads a lean transaction by id; throws if not found. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -54,6 +57,7 @@ export class GameDataTrxnRepository {
     return findDoc;
   }
 
+  /** Lists all transactions for a user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -69,6 +73,7 @@ export class GameDataTrxnRepository {
     return findDoc;
   }
 
+  /** Paginated listing of all transaction documents. */
   async findAll(
     limit: number = 10,
     page: number = 0,
@@ -94,6 +99,7 @@ export class GameDataTrxnRepository {
     };
   }
 
+  /** Patches fields on an existing transaction. */
   async update(
     id: string,
     data: UpdateGameDataTrxnDto,
@@ -111,6 +117,7 @@ export class GameDataTrxnRepository {
     return updated;
   }
 
+  /** Deletes a transaction document by id. */
   async delete(id: string): Promise<GameDataTrxnDocument> {
     const deleted = await this.gameDataTrxnModel.findByIdAndDelete(id);
 
@@ -123,6 +130,7 @@ export class GameDataTrxnRepository {
     return deleted;
   }
 
+  /** Deletes every transaction belonging to a user. */
   async deleteByUserId(userId: string) {
     return await this.gameDataTrxnModel.deleteMany({
       userId,

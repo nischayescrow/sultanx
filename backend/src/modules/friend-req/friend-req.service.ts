@@ -47,6 +47,7 @@ export class FriendReqService {
     private readonly gameSettingService: GameSettingService,
   ) {}
 
+  /** Persists a pending friend request and busts related Redis caches for both users. */
   async create(createFriendReqDto: CreateFriendReqDto) {
     try {
       const created = await this.friendReqRepo.create({
@@ -89,6 +90,7 @@ export class FriendReqService {
     await Promise.all(dels);
   }
 
+  /** Loads one friend-request document by id, using Redis when no projection is requested. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -129,6 +131,7 @@ export class FriendReqService {
     }
   }
 
+  /** Returns all friend-request rows where the user is sender or receiver (cached when unprojected). */
   async findByUserId(
     user_id: string,
     projection?: MongoProjection,
@@ -167,6 +170,7 @@ export class FriendReqService {
     }
   }
 
+  /** Applies DTO fields to a request and clears Redis keys tied to that request and both parties. */
   async update(id: string, updateFriendReqDto: UpdateFriendReqDto) {
     try {
       const findReq = await this.findById(id);
@@ -198,6 +202,7 @@ export class FriendReqService {
     }
   }
 
+  /** Removes a friend request from Mongo and invalidates all related cache entries. */
   async deleteById(id: string) {
     try {
       // console.log('UpdateId: ', id);
@@ -230,6 +235,7 @@ export class FriendReqService {
     }
   }
 
+  /** Deletes every friend-request document involving the given user (account cleanup). */
   async deleteByUserId(user_id: string) {
     try {
       const findDocs = await this.friendReqRepo.findByUserId(user_id);
@@ -245,6 +251,7 @@ export class FriendReqService {
     }
   }
 
+  /** Builds the authenticated user's friend list with equipped inventory and localized profile data. */
   async getAllFriend(user_id: string) {
     let friends: string[] = [];
 
@@ -281,6 +288,7 @@ export class FriendReqService {
     }
   }
 
+  /** Returns Mongo user ids for accepted friends only (Redis-backed when available). */
   async getAllFriendIds(user_id: string): Promise<string[]> {
     try {
       //Get data from redis if exist
@@ -308,6 +316,7 @@ export class FriendReqService {
     }
   }
 
+  /** Resolves equipped profile rows for friend ids in the viewer's game language. */
   async getFriendPresenceProfiles(
     userId: string,
     friendIds: string[],
@@ -319,6 +328,7 @@ export class FriendReqService {
     );
   }
 
+  /** Loads a single user's equipped profile for presence broadcasts. */
   async getPresenceProfile(
     userId: string,
     language: Language,
@@ -330,6 +340,7 @@ export class FriendReqService {
     return profile ?? null;
   }
 
+  /** Partitions user ids by each player's language for localized socket fan-out. */
   async groupUserIdsByLanguage(
     userIds: string[],
   ): Promise<Map<Language, string[]>> {
@@ -346,6 +357,7 @@ export class FriendReqService {
     return groups;
   }
 
+  /** Lists outgoing pending requests with receiver profile details for the client UI. */
   async getUserSentReqs(user_id: string) {
     try {
       const [requests, userLang] = await Promise.all([
@@ -383,6 +395,7 @@ export class FriendReqService {
     }
   }
 
+  /** Lists incoming pending requests with sender profile details for the client UI. */
   async getUserReceivedReqs(user_id: string) {
     try {
       const [requests, userLang] = await Promise.all([
@@ -420,6 +433,7 @@ export class FriendReqService {
     }
   }
 
+  /** Breaks an accepted friendship, clears caches, and notifies both players over sockets. */
   async removeFriend(user_id: string, friend_playerId: string) {
     try {
       const findFriend =
@@ -478,6 +492,7 @@ export class FriendReqService {
     }
   }
 
+  /** Finds any friend-request row linking two users regardless of direction or status. */
   async checkUsersRelation(
     user1: string,
     user2: string,
@@ -497,7 +512,7 @@ export class FriendReqService {
     }
   }
 
-  // Friend request Socket services
+  /** Socket handler: validates players, creates a pending request, and emits to the receiver's room. */
   async sentFriendReq(
     client: Socket,
     server: Server,
@@ -836,6 +851,7 @@ export class FriendReqService {
     }
   }
 
+  /** Reads equipped cosmetic ids from inventory, defaulting to zero when inventory is missing. */
   private async findSenderInventoryEqp(senderId: string): Promise<{
     eqpAvatarFrame: number;
     eqpNameFrame: number;
@@ -856,6 +872,7 @@ export class FriendReqService {
     }
   }
 
+  /** Wrapper that logs cache invalidation failures without failing the socket flow. */
   private async invalidateFriendReqCachesSafe(
     senderId: string,
     receiverId: string,
@@ -868,6 +885,7 @@ export class FriendReqService {
     }
   }
 
+  /** Detects Mongo duplicate-key errors from concurrent duplicate friend requests. */
   private isMongoDuplicateKeyError(error: unknown): boolean {
     return (
       typeof error === 'object' &&
@@ -877,6 +895,7 @@ export class FriendReqService {
     );
   }
 
+  /** Shapes the `friend:request:received` event payload expected by the Unity client. */
   private buildFriendRequestReceivedPayload(args: {
     requestId: string;
     senderPlayerId: string;
@@ -913,6 +932,7 @@ export class FriendReqService {
     };
   }
 
+  /** Socket handler: accepts a pending request, updates caches, and notifies the sender. */
   async friendReqAccepted(
     client: Socket,
     server: Server,
@@ -1041,6 +1061,7 @@ export class FriendReqService {
     }
   }
 
+  /** Socket handler: rejects a pending request by deleting it and notifying the sender. */
   async friendReqRejected(
     client: Socket,
     server: Server,
@@ -1122,6 +1143,7 @@ export class FriendReqService {
     }
   }
 
+  /** Socket handler: pushes the caller's current friend list via `friend:list:update`. */
   async getFriendListReq(client: Socket) {
     try {
       const getFriends = await this.getAllFriend(client.data.user);

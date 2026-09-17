@@ -34,6 +34,7 @@ export class MissionEvaluatorService {
     private readonly gameSettingService: GameSettingService,
   ) {}
 
+  /** Runs domain rules and persists resulting state. */
   async applyForSettledMatch(
     input: MissionMatchEvalInput,
   ): Promise<{ missionPopUp: MissionPopUpItem[] }> {
@@ -158,6 +159,7 @@ export class MissionEvaluatorService {
     }
   }
 
+  /** Runs domain rules and persists resulting state. */
   applyTaskProgress(args: {
     mission: Pick<Mission, 'taskType' | 'matchType' | 'target'>;
     count: number;
@@ -228,6 +230,7 @@ export class MissionEvaluatorService {
     return { count, stateCount };
   }
 
+  /** Internal: complete and auto grant. */
   private async completeAndAutoGrant(args: {
     userId: string;
     seasonId: number;

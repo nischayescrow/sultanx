@@ -22,6 +22,7 @@ export class UserController {
 
   @Get('find')
   @HttpCode(HttpStatus.OK)
+  /** Returns the authenticated user's client profile, optionally field-filtered. */
   async findById(
     @Req() req: FastifyRequest,
     @Query() query: UserFieldsQueryDto,
@@ -42,6 +43,7 @@ export class UserController {
 
   @Get('search')
   @HttpCode(HttpStatus.OK)
+  /** Paginated player search by name or 10-digit player id, excluding friends. */
   searchUser(
     @Query('text') text: string,
     @Query('limit') limit: number,
@@ -53,6 +55,7 @@ export class UserController {
 
   @Patch('update')
   @HttpCode(HttpStatus.OK)
+  /** Updates allowed profile fields and returns refreshed client user payload. */
   updateUserProfile(
     @Req() req: FastifyRequest,
     @Body() updateUserDto: UpdateUserByClientDto,
@@ -62,6 +65,7 @@ export class UserController {
 
   @Delete('delete/me')
   @HttpCode(HttpStatus.OK)
+  /** Schedules account deletion (creates pending delete request). */
   deleteById(@Req() req: FastifyRequest) {
     return this.userService.deleteById(req.user);
   }

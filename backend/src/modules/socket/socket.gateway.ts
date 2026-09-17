@@ -33,6 +33,7 @@ const SOCKET_RATE_LIMITS = {
   playerStatusSet: { limit: 60, windowSeconds: 60 },
 } as const;
 
+/** CORS for Socket.IO: allow missing Origin (Unity) or whitelisted web origins. */
 function buildSocketCors() {
   return {
     origin: (
@@ -80,6 +81,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   public server: Server | null = null;
 
+  /** Authenticate handshake token then register Redis presence and friend snapshot. */
   async handleConnection(client: Socket) {
     try {
       const userId = await this.socketService.authenticateClient(client);
@@ -92,6 +94,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  /** Start disconnect grace so brief reconnects do not flip friends offline. */
   async handleDisconnect(client: Socket) {
     try {
       await this.socketService.unregisterConnection(client);
@@ -101,6 +104,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  /** Per-user Redis token bucket for noisy socket actions. */
   private async enforceRateLimit(
     client: Socket,
     action: string,
@@ -133,6 +137,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return allowed;
   }
 
+  /** Client version check → maintenance / forced-update payload. */
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: unknown) {
     if (!client.data.user) {
@@ -150,6 +155,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
+  /** Validate payload and delegate outbound friend request to FriendReqService. */
   @SubscribeMessage('friend:request:send')
   async sentFriendReq(client: Socket, payload: unknown) {
     const validated = await validateSocketPayload(
@@ -179,6 +185,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: result.ok, status: result.status };
   }
 
+  /** Accept a pending friend request and notify both parties over sockets. */
   @SubscribeMessage('friend:request:accept')
   async invitationAccepted(client: Socket, payload: unknown) {
     const validated = await validateSocketPayload(
@@ -208,6 +215,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
+  /** Reject a friend request with the same delivery path as accept. */
   @SubscribeMessage('friend:request:reject')
   async invitationRejected(client: Socket, payload: unknown) {
     const validated = await validateSocketPayload(
@@ -237,6 +245,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
+  /** Send a match room invite to an online friend (Redis-backed invite record). */
   @SubscribeMessage('room:invite:send')
   async sendRoomInvite(client: Socket, payload: unknown) {
     const validated = await validateSocketPayload(
@@ -266,6 +275,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: result.ok, status: result.status };
   }
 
+  /** Accept or decline a room invite; notifies sender and clears Redis invite. */
   @SubscribeMessage('room:invite:respond')
   async respondRoomInvite(client: Socket, payload: unknown) {
     const validated = await validateSocketPayload(
@@ -295,6 +305,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: result.ok, status: result.status };
   }
 
+  /** Refresh friend:online:snapshot for the connected client (rate limited). */
   @SubscribeMessage('friend:online:get')
   async getOnlineFriends(client: Socket) {
     const allowed = await this.enforceRateLimit(
@@ -309,6 +320,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
+  /** Update in-game/menu live status persisted on the user document. */
   @SubscribeMessage('player:status:set')
   async setPlayerStatus(client: Socket, payload: unknown) {
     const validated = await validateSocketPayload(

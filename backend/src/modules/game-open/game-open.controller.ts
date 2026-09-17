@@ -13,6 +13,8 @@ import type { FastifyRequest } from 'fastify';
 @Controller('game-open')
 export class GameOpenController {
   constructor(private readonly gameOpenService: GameOpenService) {}
+
+  /** Client heartbeat when the game is opened (attributes to authenticated user). */
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   create(

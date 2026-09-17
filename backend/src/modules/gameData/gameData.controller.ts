@@ -18,6 +18,7 @@ import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 export class GameDataController {
   constructor(private readonly gameDataService: GameDataService) {}
 
+  /** Fetches one GameData document, optionally with combo children. */
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(
@@ -29,6 +30,7 @@ export class GameDataController {
     return this.gameDataService.findById(id, undefined, withCombo);
   }
 
+  /** Paginated GameData listing for admin/tools. */
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   findAll(
@@ -45,12 +47,14 @@ export class GameDataController {
     );
   }
 
+  /** Creates a new GameData reward definition. */
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   create(@Body() createGameDataDto: CreateGameDataDto) {
     return this.gameDataService.create(createGameDataDto);
   }
 
+  /** Updates an existing GameData document. */
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
@@ -60,6 +64,7 @@ export class GameDataController {
     return this.gameDataService.updateById(id, updateGameDataDto);
   }
 
+  /** Removes a GameData document by id. */
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
   deleteById(@Param('id', ParseMongoIdPipe) id: string) {

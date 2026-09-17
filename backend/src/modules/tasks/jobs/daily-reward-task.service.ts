@@ -11,6 +11,7 @@ export class DailyRewardTaskService {
 
   constructor(private readonly rewardProgressService: RewardProgressService) {}
 
+  /** Midnight Asia/Riyadh: resets daily reward progress for all users with retries on failure. */
   @Cron('0 0 * * *', { timeZone: 'Asia/Riyadh' })
   async updateUserDailyRewardProgress() {
     this.logger.log('User daily reward progress update started');

@@ -13,12 +13,14 @@ export class GameDataTrxnWorker implements OnModuleInit {
     private readonly gameDataTrxnService: GameDataTrxnService,
   ) {}
 
+  /** Subscribe to game-data transaction queue for default and audit-only jobs. */
   onModuleInit() {
     new Worker(QueueName.GAME_DATA_TRXN, this.processJob.bind(this), {
       connection: this.redisClient,
     });
   }
 
+  /** Run asset transaction seeding or bulk audit writes from queued payloads. */
   private async processJob(job: Job) {
     console.log('Worker is runing...');
     switch (job.name) {

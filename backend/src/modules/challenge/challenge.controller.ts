@@ -13,6 +13,7 @@ import { ChallengeService } from './challenge.service';
 export class ChallengeController {
   constructor(private readonly challengeService: ChallengeService) {}
 
+  /** Free-to-play micro-challenges list with timing from score config. */
   @Get('/all')
   @HttpCode(HttpStatus.OK)
   findAll(@Req() req: FastifyRequest) {

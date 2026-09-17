@@ -45,6 +45,7 @@ export class GameDataTrxnService {
     private readonly userService: UserService,
   ) {}
 
+  /** Loads an audit transaction row with optional Redis cache. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -77,6 +78,7 @@ export class GameDataTrxnService {
     }
   }
 
+  /** Records a credit/debit row and applies inventory/wallet grants. */
   async create(createGameDataTrxnDto: GameDataTrxnCreatePayload) {
     try {
       const created = await this.gameDataTrxnRepo.create(createGameDataTrxnDto);
@@ -88,6 +90,7 @@ export class GameDataTrxnService {
     }
   }
 
+  /** Sequentially creates multiple transactions (each triggers grant logic). */
   async createMany(trxns: GameDataTrxnCreatePayload[]) {
     for (const trxn of trxns) {
       await this.create(trxn);
@@ -200,6 +203,7 @@ export class GameDataTrxnService {
     }
   }
 
+  /** Updates a transaction row and clears related inventory/trxn caches. */
   async updateById(id: string, updateGameDataTrxnDto: UpdateGameDataTrxnDto) {
     try {
       // await this.findById(id);
@@ -237,6 +241,7 @@ export class GameDataTrxnService {
     }
   }
 
+  /** Deletes one transaction and invalidates cached inventory views. */
   async deleteById(id: string) {
     try {
       const findTrnx = await this.findById(id, { userId: 1 });
@@ -267,6 +272,7 @@ export class GameDataTrxnService {
     }
   }
 
+  /** Removes all transaction history for a user (account cleanup). */
   async deleteByUserId(userId: string) {
     try {
       await this.gameDataTrxnRepo.deleteByUserId(userId);
@@ -278,6 +284,7 @@ export class GameDataTrxnService {
     }
   }
 
+  /** Seeds audit rows for default starter assets without re-granting inventory. */
   async createDefaultAstTrxns(userId: string) {
     try {
       const defaultAssetArr = await this.gameDataService.getAllDefaultAsset();

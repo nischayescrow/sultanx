@@ -67,6 +67,7 @@ export class AchievementProgressService {
     private readonly queueService: QueueService,
   ) {}
 
+  /** Internal: user cache key. */
   private userCacheKey(userId: string, lang: string) {
     return `achievement-progress:user:${userId}:lang:${lang}`;
   }
@@ -143,6 +144,7 @@ export class AchievementProgressService {
     return result;
   }
 
+  /** Clears Redis cache keys after catalog or config changes. */
   private async invalidateUserCache(userId: string) {
     const userLang = await this.gameSettService.getUserLang(userId);
     await Promise.all([
@@ -151,6 +153,7 @@ export class AchievementProgressService {
     ]);
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -181,6 +184,7 @@ export class AchievementProgressService {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -217,6 +221,7 @@ export class AchievementProgressService {
     }
   }
 
+  /** Get User Achmts for API or internal callers. */
   async getUserAchmts(
     userId: string,
   ): Promise<{ data: UserAchievementsModeType[] }> {
@@ -330,6 +335,7 @@ export class AchievementProgressService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createAchmtProgressDto: CreateAchmtProgressDto) {
     try {
       return await this.achmtProgressRepo.create(createAchmtProgressDto);
@@ -339,6 +345,7 @@ export class AchievementProgressService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async createUserAchievements(userId: string) {
     const existing = await this.achmtProgressRepo.findByUserId(userId);
     if (existing) {
@@ -352,6 +359,7 @@ export class AchievementProgressService {
     return created.toObject();
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateAchmtProgressDto: UpdateAchmtProgressDto) {
     try {
       const findAchmtProgress = await this.findById(id);
@@ -370,6 +378,7 @@ export class AchievementProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       const [findAchmtProgress, deleted] = await Promise.all([
@@ -387,6 +396,7 @@ export class AchievementProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(user_id: string): Promise<{ status: boolean }> {
     try {
       await this.achmtProgressRepo.deleteByUserId(user_id);
@@ -436,6 +446,7 @@ export class AchievementProgressService {
     return { taskKey: AchievementTaskKey.WIN_DUELS, op: 'inc', delta: 1 };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateWinInRow(
     won: boolean,
     previousStreak: number,
@@ -447,6 +458,7 @@ export class AchievementProgressService {
     };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateWinElimination(): Promise<TaskProgressUpdate | null> {
     return {
       taskKey: AchievementTaskKey.WIN_ELIMINATION,
@@ -455,14 +467,17 @@ export class AchievementProgressService {
     };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateStayTop2(): Promise<TaskProgressUpdate | null> {
     return { taskKey: AchievementTaskKey.STAY_TOP_2, op: 'inc', delta: 1 };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updatePhotoSnaps(): Promise<TaskProgressUpdate | null> {
     return { taskKey: AchievementTaskKey.PHOTO_SNAPS, op: 'inc', delta: 1 };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateWinMicroChallenges(
     count: number,
   ): Promise<TaskProgressUpdate | null> {
@@ -474,6 +489,7 @@ export class AchievementProgressService {
     };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateDriftPoints(score: number): Promise<TaskProgressUpdate | null> {
     if (score <= 0) return null;
     return {
@@ -483,6 +499,7 @@ export class AchievementProgressService {
     };
   }
 
+  /** Pure helper assembling input for downstream services. */
   private buildMongoUpdate(
     updates: TaskProgressUpdate[],
   ): UpdateQuery<AchievementProgress> {
@@ -504,11 +521,13 @@ export class AchievementProgressService {
     return update;
   }
 
+  /** Internal: compute new value. */
   private computeNewValue(before: number, update: TaskProgressUpdate): number {
     if (update.op === 'inc') return before + update.delta;
     return update.value;
   }
 
+  /** Internal: newly unlocked tiers. */
   private newlyUnlockedTiers(
     family: MongoEntity<Achievement>,
     beforeValue: number,
@@ -524,6 +543,7 @@ export class AchievementProgressService {
     );
   }
 
+  /** Runs domain rules and persists resulting state. */
   private async applyProgressUpdates(
     userId: string,
     updates: TaskProgressUpdate[],
@@ -678,6 +698,7 @@ export class AchievementProgressService {
     return completed;
   }
 
+  /** Queues async work for inventory/audit processing. */
   private async enqueueAchievementRewardTrxns(
     userId: string,
     trxns: GameDataTrxnCreatePayload[],
@@ -712,6 +733,7 @@ export class AchievementProgressService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateAchievement(
     matchData: MatchPlayerDataDocument,
     opts?: {

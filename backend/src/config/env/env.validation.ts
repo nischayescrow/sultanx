@@ -63,6 +63,7 @@ const EnvSchema = z.object({
 
 export type EnvSchemaType = z.infer<typeof EnvSchema>;
 
+/** Validates process env against the Zod schema; throws with field errors on failure. */
 export const validate = (config: Record<string, unknown>) => {
   const result = EnvSchema.safeParse(config);
 

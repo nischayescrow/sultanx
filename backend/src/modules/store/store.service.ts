@@ -26,6 +26,7 @@ export class StoreService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Clears Redis keys for store list endpoints after catalog mutations. */
   private async invalidateListCaches() {
     await Promise.all([
       this.redisService.del('store:list:active'),
@@ -33,6 +34,7 @@ export class StoreService {
     ]);
   }
 
+  /** Drops a single store item cache and refreshes list caches. */
   private async invalidateCache(id: string) {
     await Promise.all([
       this.redisService.del(`store:${id}`),
@@ -40,11 +42,13 @@ export class StoreService {
     ]);
   }
 
+  /** Resolves the shopper's UI language for localized store listings. */
   private async resolveLang(userId?: string): Promise<Language> {
     if (!userId) return Language.ENGLISH;
     return this.gameSettingService.getUserLang(userId);
   }
 
+  /** Loads one store row by id, using Redis when no projection is requested. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -70,6 +74,7 @@ export class StoreService {
     }
   }
 
+  /** Returns active store items for an asset type, localized and sorted for the client. */
   async findActive(
     assetType: AssetType,
     lang: Language = Language.ENGLISH,
@@ -89,6 +94,7 @@ export class StoreService {
     }
   }
 
+  /** Paginated admin-style listing of all store documents. */
   async findAll(
     limit = 10,
     page = 0,
@@ -109,6 +115,7 @@ export class StoreService {
     }
   }
 
+  /** Client store list: active items for `assetType` in the user's language. */
   async findActiveWithAssets(
     userId: string,
     assetType: AssetType,
@@ -123,6 +130,7 @@ export class StoreService {
     }
   }
 
+  /** Creates a store entry after validating the linked GameData exists. */
   async create(createStoreDto: CreateStoreDto) {
     try {
       await this.gameDataService.findById(createStoreDto.gameDataId);
@@ -136,6 +144,7 @@ export class StoreService {
     }
   }
 
+  /** Updates a store item and refreshes its Redis cache. */
   async updateById(id: string, updateStoreDto: UpdateStoreDto) {
     try {
       const payload = removeUndefined<UpdateStoreDto>(updateStoreDto);
@@ -153,6 +162,7 @@ export class StoreService {
     }
   }
 
+  /** Removes a store item and invalidates related caches. */
   async deleteById(id: string) {
     try {
       const deleted = await this.storeRepo.delete(id);

@@ -12,6 +12,7 @@ import { ScoreConfigService } from './score-config.service';
 export class ScoreConfigController {
   constructor(private readonly scoreConfigService: ScoreConfigService) {}
 
+  /** Paginated score config catalog. */
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   findAll(@Query('limit') limit?: number, @Query('page') page?: number) {
@@ -21,6 +22,7 @@ export class ScoreConfigController {
     );
   }
 
+  /** Fetch one score config by Mongo id. */
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {

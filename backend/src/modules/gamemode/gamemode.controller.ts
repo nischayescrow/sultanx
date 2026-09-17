@@ -14,6 +14,7 @@ import type { FastifyRequest } from 'fastify';
 export class GamemodeController {
   constructor(private readonly gamemodeService: GamemodeService) {}
 
+  /** Lists game modes in the user's language for match selection UI. */
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   async findAllGameMode(

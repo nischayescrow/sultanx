@@ -17,6 +17,7 @@ export class PlayerRankStateRepository {
     private readonly stateModel: Model<PlayerRankStateDocument>,
   ) {}
 
+  /** Creates a seasonal ladder row for one user and season. */
   async create(data: {
     userId: string | Types.ObjectId;
     seasonId: number;
@@ -37,6 +38,7 @@ export class PlayerRankStateRepository {
     return doc.save();
   }
 
+  /** Loads rank state for a user in a given season, or null if none. */
   async findByUserAndSeason(
     userId: string,
     seasonId: number,
@@ -52,6 +54,7 @@ export class PlayerRankStateRepository {
     return query.lean();
   }
 
+  /** Same as findByUserAndSeason but throws NotFoundException when absent. */
   async requireByUserAndSeason(
     userId: string,
     seasonId: number,
@@ -66,6 +69,7 @@ export class PlayerRankStateRepository {
     return doc;
   }
 
+  /** All seasonal rows for a user, newest seasonId first. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -79,6 +83,7 @@ export class PlayerRankStateRepository {
     return query.lean();
   }
 
+  /** Patches ladder fields on the unique (userId, seasonId) document. */
   async updateByUserAndSeason(
     userId: string,
     seasonId: number,
@@ -103,12 +108,14 @@ export class PlayerRankStateRepository {
     return updated;
   }
 
+  /** Removes every seasonal rank-state row for account deletion. */
   async deleteByUserId(userId: string) {
     return this.stateModel.deleteMany({
       userId: new Types.ObjectId(userId),
     });
   }
 
+  /** Cursor-paginated Sultan X rows eligible for inactivity decay (cron batch). */
   async findDecayCandidates(opts: {
     seasonId: number;
     rank: PlayerRankNo;

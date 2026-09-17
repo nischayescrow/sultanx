@@ -22,12 +22,14 @@ export class AchievementProgressController {
     private readonly achmtProgressService: AchievementProgressService,
   ) {}
 
+  /** Unity achievements screen: tiers, progress, and rewards for the signed-in user. */
   @Get('user')
   @HttpCode(HttpStatus.OK)
   async findByUserId(@Req() req: FastifyRequest) {
     return await this.achmtProgressService.getUserAchmts(req.user);
   }
 
+  /** Migration helper: reset and recreate empty achievement-progress per user. */
   @Public()
   @Get('seed')
   @HttpCode(HttpStatus.OK)

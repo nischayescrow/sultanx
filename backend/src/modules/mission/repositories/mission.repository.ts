@@ -16,11 +16,13 @@ export class MissionRepository {
     private readonly missionModel: Model<MissionDocument>,
   ) {}
 
+  /** Persists a new document from the DTO payload. */
   async create(data: CreateMissionDto): Promise<MissionDocument> {
     const doc = new this.missionModel(data);
     return await doc.save();
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -40,6 +42,7 @@ export class MissionRepository {
     return findDoc;
   }
 
+  /** Queries records by By Season And Mission Id. */
   async findBySeasonAndMissionId(
     seasonId: number,
     missionId: number,
@@ -47,6 +50,7 @@ export class MissionRepository {
     return this.missionModel.findOne({ seasonId, missionId }).lean();
   }
 
+  /** Queries records by By Season Id. */
   async findBySeasonId(
     seasonId: number,
     projection?: MongoProjection,
@@ -62,6 +66,7 @@ export class MissionRepository {
     return await query.lean();
   }
 
+  /** Find Active. */
   async findActive(
     projection?: MongoProjection,
   ): Promise<MongoEntity<Mission>[]> {
@@ -76,6 +81,7 @@ export class MissionRepository {
     return await query.lean();
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -99,6 +105,7 @@ export class MissionRepository {
     return { data, total };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async update(id: string, data: UpdateMissionDto): Promise<MissionDocument> {
     const updated = await this.missionModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
@@ -113,6 +120,7 @@ export class MissionRepository {
     return updated;
   }
 
+  /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<MissionDocument> {
     const deleted = await this.missionModel.findByIdAndDelete(id);
 

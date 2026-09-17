@@ -32,10 +32,12 @@ export class GameDataService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Redis key variant that optionally includes combo bundle children. */
   private cacheKey(id: string, includeComboItems: boolean) {
     return includeComboItems ? `gameData:${id}:combo` : `gameData:${id}`;
   }
 
+  /** Clears both plain and combo-expanded cache entries for a GameData id. */
   private async invalidateCache(id: string) {
     await Promise.all([
       this.redisService.del(`gameData:${id}`),
@@ -87,6 +89,7 @@ export class GameDataService {
     }
   }
 
+  /** Joins one GameData reward with its localized AssetData row. */
   async getGameAndAssetData(
     reward_id: string,
     lang: Language,
@@ -123,6 +126,7 @@ export class GameDataService {
     }
   }
 
+  /** Loads GameData rows pointing at the given AssetData Mongo ids. */
   async findByAssetRefIds(
     assetRefIds: string[],
   ): Promise<MongoEntity<GameData>[]> {
@@ -185,6 +189,7 @@ export class GameDataService {
     return result;
   }
 
+  /** Maps reward ids to asset type/id without full document hydration when possible. */
   async getAssetInfoByGameDataIds(
     rewardIds: string[],
   ): Promise<Map<string, GameDataAssetInfoType>> {
@@ -236,6 +241,7 @@ export class GameDataService {
     }
   }
 
+  /** Single reward fetch returning full GameData and AssetData documents. */
   async getGameAndAssetFullDoc(
     reward_id: string,
     gameDataProj?: MongoProjection,
@@ -316,6 +322,7 @@ export class GameDataService {
     }
   }
 
+  /** Default starter rewards from catalog (populated asset refs). */
   async getAllDefaultAsset(
     projection?: MongoProjection,
     includeComboItems = false,
@@ -333,6 +340,7 @@ export class GameDataService {
     }
   }
 
+  /** Paginated listing of all GameData documents. */
   async findAll(
     limit = 10,
     page = 0,
@@ -351,6 +359,7 @@ export class GameDataService {
     }
   }
 
+  /** Creates a GameData catalog entry. */
   async create(createGameDataDto: CreateGameDataDto) {
     try {
       const created = await this.gameDataRepo.create(createGameDataDto);
@@ -361,6 +370,7 @@ export class GameDataService {
     }
   }
 
+  /** Updates GameData and busts Redis cache for that id. */
   async updateById(id: string, updateGameDataDto: UpdateGameDataDto) {
     try {
       const payload = removeUndefined<UpdateGameDataDto>(updateGameDataDto);
@@ -373,6 +383,7 @@ export class GameDataService {
     }
   }
 
+  /** Deletes GameData and clears cached copies. */
   async deleteById(id: string) {
     try {
       const deleted = await this.gameDataRepo.delete(id);

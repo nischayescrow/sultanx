@@ -16,6 +16,7 @@ export class DailyRewardController {
 
   // <=========================== Daily Rewards endpoints ===========================>
 
+  /** Active 7-day cycle with today's slot and bumper info for Unity. */
   @Get('daily-reward')
   @HttpCode(HttpStatus.OK)
   getDailyReward(@Req() req: FastifyRequest) {
@@ -26,6 +27,7 @@ export class DailyRewardController {
     return this.rewardService.getDailyReward(req.user);
   }
 
+  /** Claim bitmask and per-day reward assets for the signed-in user. */
   @Get('reward-progress')
   @HttpCode(HttpStatus.OK)
   getUserRewardProgress(@Req() req: FastifyRequest) {
@@ -36,6 +38,7 @@ export class DailyRewardController {
     return this.rewardService.getUserRewardProgress(req.user);
   }
 
+  /** Claims today's daily reward or bumper when eligible. */
   @Get('claim')
   @HttpCode(HttpStatus.OK)
   claimReward(
@@ -48,12 +51,14 @@ export class DailyRewardController {
     return this.rewardService.claimReward(req.user, isBumper);
   }
 
+  /** Test helper: seed daily-reward cycle documents. */
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedReward() {
     return this.rewardService.seedReward();
   }
 
+  /** Test helper: reset all users' reward-progress rows. */
   @Get('progress/reset')
   @HttpCode(HttpStatus.OK)
   resetReward() {

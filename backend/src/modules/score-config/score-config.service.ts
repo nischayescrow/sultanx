@@ -23,6 +23,7 @@ export class ScoreConfigService implements OnModuleInit {
     private readonly challengeService: ChallengeService,
   ) {}
 
+  /** Fail fast on boot if active score configs cannot be cached. */
   async onModuleInit() {
     try {
       await this.warmActiveCache();
@@ -32,10 +33,12 @@ export class ScoreConfigService implements OnModuleInit {
     }
   }
 
+  /** Redis key for the resolved active config per game mode. */
   private activeKey(gameModeId: string) {
     return `scoreConfig:active:${gameModeId}`;
   }
 
+  /** Map Mongo score config into calculator constants with cap/label defaults. */
   private toConstants(doc: MongoEntity<ScoreConfig>): ScoreConfigConstants {
     return {
       gameMode: String(doc.gameMode),
@@ -80,6 +83,7 @@ export class ScoreConfigService implements OnModuleInit {
     };
   }
 
+  /** Hydrate linked challenge definitions for micro-challenge XP lines. */
   private async attachChallenges(
     doc: MongoEntity<ScoreConfig>,
     constants: ScoreConfigConstants,
@@ -98,6 +102,7 @@ export class ScoreConfigService implements OnModuleInit {
     return constants;
   }
 
+  /** Preload every ACTIVE config (with challenges) into Redis at startup. */
   async warmActiveCache() {
     const activeDocs = await this.scoreConfigRepo.findAllActive();
     await Promise.all(
@@ -114,6 +119,7 @@ export class ScoreConfigService implements OnModuleInit {
     );
   }
 
+  /** Hot path for match settle: Redis first, else DB + cache write. */
   async getActive(gameModeId: string): Promise<ScoreConfigConstants> {
     const cached = await this.redisService.get(this.activeKey(gameModeId));
     if (cached) {
@@ -132,6 +138,7 @@ export class ScoreConfigService implements OnModuleInit {
     return constants;
   }
 
+  /** Admin read of a score config document with optional Redis cache. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -152,6 +159,7 @@ export class ScoreConfigService implements OnModuleInit {
     return { data: findDoc };
   }
 
+  /** Paginated list of score configs for tooling/admin APIs. */
   async findAll(
     limit = 20,
     page = 0,

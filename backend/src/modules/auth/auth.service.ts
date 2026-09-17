@@ -92,7 +92,7 @@ export class AuthService {
     return createHash('sha256').update(token).digest('hex');
   }
 
-  /** Accepts new SHA-256 hashes and legacy bcrypt hashes until sessions expire. */
+  /** Compares refresh JWT to stored hash (SHA-256 or legacy bcrypt). */
   private async matchesRefreshToken(
     token: string,
     storedHash: string,
@@ -108,6 +108,7 @@ export class AuthService {
     return timingSafeEqual(incoming, stored);
   }
 
+  /** Active linked sign-in methods for a user (guest, Google, etc.). */
   async getUserProviderTypes(userId: string): Promise<AuthType[]> {
     const docs = await this.userAuthProviderService.findByUserId(userId, {
       authType: 1,
@@ -118,8 +119,9 @@ export class AuthService {
       .map((p) => p.authType);
   }
 
-  // Generates a unique user name: Guest#NNNNNNN / Player#NNNNNNN (7 digits).
-  // Falls back to Guest# / Player# + alphanumeric nanoid after max collisions.
+  /**
+   * Picks a unused display name (Guest#/Player# + digits), nanoid fallback on collisions.
+   */
   async generateUniqueUserName(authType: AuthType): Promise<string> {
     const prefix = authType === AuthType.GUEST ? 'Guest' : 'Player';
     const MAX_ATTEMPTS = 10;
@@ -134,7 +136,7 @@ export class AuthService {
     return `${prefix}#${nanoIdAlnum()}`;
   }
 
-  // New implementation using google-auth-library
+  /** Exchanges Google auth code for tokens and resolves Play Games player id. */
   async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
     console.log('authCode: ', authCode);
 
@@ -191,7 +193,7 @@ export class AuthService {
     }
   }
 
-  //with apple-signin-auth library - 1.2m weekly downloads
+  /** Validates Apple identity token against configured client ids and returns claims. */
   async getUserDataApple(identityToken: string): Promise<AppleUserData> {
     try {
       // Verifies signature (against Apple's public JWKS), iss, exp and aud.
@@ -246,6 +248,7 @@ export class AuthService {
   //   }
   // }
 
+  /** Loads Redis session hash; revokes and returns null when expired or mismatched. */
   async verifySession(
     session_id: string,
     user_id: string,
@@ -263,7 +266,7 @@ export class AuthService {
         return null;
       }
 
-      if (findSession.expiresAt < new Date()) {
+      if (findSession.expiresAt < new Date(Date.now())) {
         await this.revokeSession(user_id);
         return null;
       }
@@ -275,6 +278,7 @@ export class AuthService {
     }
   }
 
+  /** Creates JWT pair, persists session in Redis, and warms login-related caches. */
   async createSession(user_id: string): Promise<NewSessionResType> {
     const createdSession = randomUUID();
 
@@ -327,6 +331,7 @@ export class AuthService {
     };
   }
 
+  /** Cancels a pending account-deletion request when the user signs in again. */
   async getUserAccDelReq(user_id: string) {
     try {
       const findReq =
@@ -352,6 +357,7 @@ export class AuthService {
     }
   }
 
+  /** Google login/signup flow: link provider, session, and client user payload. */
   async loginWithGoogle(
     googleLoginDto: GoogleLoginDto,
   ): Promise<LoginUserRes | any> {
@@ -462,6 +468,7 @@ export class AuthService {
     }
   }
 
+  /** Apple login/signup flow: link provider, session, and client user payload. */
   async loginWithApple(appleLoginDto: AppleLoginDto): Promise<LoginUserRes> {
     try {
       let findUser: FindByIdFullUserType | null = null,
@@ -573,6 +580,7 @@ export class AuthService {
     }
   }
 
+  /** Ensures the Facebook user token is valid and issued for this app id. */
   async verifyFacebookToken(token: string): Promise<void> {
     try {
       // App access token = "app_id|app_secret"
@@ -615,6 +623,7 @@ export class AuthService {
     }
   }
 
+  /** Fetches Facebook /me profile after debug_token validation. */
   async getFacebookProfile(token: string) {
     try {
       // Verify the token belongs to our app before trusting it
@@ -650,6 +659,7 @@ export class AuthService {
     }
   }
 
+  /** Facebook login/signup flow: link provider, session, and client user payload. */
   async loginWithFacebook(
     facebookLoginDto: FacebookLoginDto,
   ): Promise<LoginUserRes> {
@@ -754,6 +764,7 @@ export class AuthService {
     }
   }
 
+  /** Clears session key, marks user offline, and tears down socket presence. */
   async revokeSession(user_id: string): Promise<void> {
     await Promise.all([
       this.userService.updateById(user_id, {
@@ -764,6 +775,7 @@ export class AuthService {
     ]);
   }
 
+  /** Public logout wrapper around {@link revokeSession}. */
   async logout(user_id: string) {
     try {
       await this.revokeSession(user_id);
@@ -777,6 +789,7 @@ export class AuthService {
     }
   }
 
+  /** Rotates tokens when refresh JWT matches stored hash; revokes on reuse. */
   async refreshToken(refresh_token: string): Promise<RefreshTokenRes> {
     try {
       const tokenDecoded =
@@ -853,6 +866,7 @@ export class AuthService {
     }
   }
 
+  /** Guest login/signup keyed by client auth_id; same response shape as social logins. */
   async loginAsGuest(guestLoginDto: GuestLoginDto): Promise<LoginUserRes> {
     try {
       let findUser: FindByIdFullUserType | null = null,
@@ -950,6 +964,7 @@ export class AuthService {
     }
   }
 
+  /** Links a social provider to an existing account and disables active guest link. */
   async linkAuthProvider(
     userId: string,
     linkAuthProviderDto: LinkAuthProviderDto,
@@ -1063,6 +1078,7 @@ export class AuthService {
     }
   }
 
+  /** Removes a linked provider when at least one other active method remains. */
   async unlinkAuthProvider(userId: string, authType: AuthType) {
     try {
       if (authType === AuthType.GUEST) {

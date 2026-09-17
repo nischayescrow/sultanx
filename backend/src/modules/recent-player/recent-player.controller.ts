@@ -13,6 +13,7 @@ import type { FastifyRequest } from 'fastify';
 export class RecentPlayerController {
   constructor(private readonly recentPlayerService: RecentPlayerService) {}
 
+  /** Recent non-friend opponents with equipped profile fields for social UI. */
   @Get('list')
   @HttpCode(HttpStatus.OK)
   async getRecentPlayers(@Req() req: FastifyRequest) {
@@ -22,6 +23,7 @@ export class RecentPlayerController {
     return await this.recentPlayerService.findAllRecentPlayers(req.user);
   }
 
+  /** Dev helper: populate recent-player list from all other users. */
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedPlayers(@Req() req: FastifyRequest) {

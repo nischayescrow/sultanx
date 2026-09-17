@@ -8,6 +8,7 @@ export class RequestContextHook implements OnModuleInit {
 
   constructor(private readonly httpAdapterHost: HttpAdapterHost) {}
 
+  /** Wraps each HTTP request in AsyncLocalStorage for per-request user/lang context. */
   onModuleInit() {
     if (this.registered) return;
 

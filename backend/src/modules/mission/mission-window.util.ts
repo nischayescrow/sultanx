@@ -34,6 +34,7 @@ export function computeSeasonMissionWindow(
   return { currentDay, currentWeek };
 }
 
+/** UTC noon anchor for a calendar day in `timeZone` (DST-safe day diffs). */
 function startOfDayInTimezone(date: Date, timeZone: string): number {
   const d = date instanceof Date ? date : new Date(date);
   const parts = new Intl.DateTimeFormat('en-US', {

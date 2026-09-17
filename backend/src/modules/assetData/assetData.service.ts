@@ -29,10 +29,12 @@ export class AssetDataService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Redis key for catalog lookup by type + numeric asset id. */
   private redisTypeKey(assetType: AssetType, assetId: number): string {
     return `assetData:type:${assetType}:${assetId}`;
   }
 
+  /** Applies the user's language to name/description fields on a catalog doc. */
   private localizeDoc(
     doc: MongoEntity<AssetData>,
     lang: Language,
@@ -40,6 +42,7 @@ export class AssetDataService {
     return localizeFields(doc, [...LOCALIZE_FIELDS], lang);
   }
 
+  /** Write-through Redis for both Mongo id and type+assetId catalog keys. */
   private async cacheFullDocs(docs: MongoEntity<AssetData>[]) {
     if (!docs.length) return;
 
@@ -262,6 +265,7 @@ export class AssetDataService {
     return parent === undefined || parent === null ? undefined : parent;
   }
 
+  /** Single AssetData fetch with localization for client responses. */
   async findById(
     id: string,
     lang: Language = Language.ENGLISH,
@@ -276,6 +280,7 @@ export class AssetDataService {
     }
   }
 
+  /** Raw catalog document by Mongo id (Redis-backed, no localization). */
   async findByIdFullDoc(
     id: string,
     projection?: MongoProjection,
@@ -302,6 +307,7 @@ export class AssetDataService {
     }
   }
 
+  /** Lists all catalog rows of a given asset type. */
   async findByType(
     assetType: AssetType,
     projection?: MongoProjection,

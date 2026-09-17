@@ -25,6 +25,7 @@ export class UserAuthProviderRepository {
     private userAuthProviderModel: Model<UserAuthProviderDocument>,
   ) {}
 
+  /** Saves provider link with default linkedAt when omitted. */
   async create(
     data: CreateUserAuthProviderDto,
   ): Promise<UserAuthProviderDocument> {
@@ -35,6 +36,7 @@ export class UserAuthProviderRepository {
     return await doc.save();
   }
 
+  /** Lists provider docs for a user, newest linkedAt first. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -50,6 +52,7 @@ export class UserAuthProviderRepository {
     return await query.lean();
   }
 
+  /** Finds at most one row per user and auth type. */
   async findByUserIdAndAuthType(
     userId: string,
     authType: AuthType,
@@ -66,6 +69,7 @@ export class UserAuthProviderRepository {
     return findDoc ?? null;
   }
 
+  /** Login lookup: active provider only, by external platform identifier. */
   async findByAuthTypeAndAuthId(
     authType: AuthType,
     authId: string,
@@ -84,6 +88,7 @@ export class UserAuthProviderRepository {
     return await query.lean();
   }
 
+  /** Loads provider by _id or throws NotFoundException. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -104,6 +109,7 @@ export class UserAuthProviderRepository {
     return findDoc;
   }
 
+  /** Updates provider fields and returns the mongoose document. */
   async update(
     id: string,
     data: UpdateUserAuthProviderDto,
@@ -124,6 +130,7 @@ export class UserAuthProviderRepository {
     return updated;
   }
 
+  /** Hard-deletes one provider document by _id. */
   async delete(id: string): Promise<UserAuthProviderDocument> {
     const deleted = await this.userAuthProviderModel.findByIdAndDelete(id);
 
@@ -136,6 +143,7 @@ export class UserAuthProviderRepository {
     return deleted;
   }
 
+  /** Removes all provider rows for account deletion flows. */
   async deleteByUserId(userId: string) {
     return await this.userAuthProviderModel.deleteMany({ userId });
   }

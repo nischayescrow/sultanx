@@ -16,6 +16,7 @@ export class PlayerRankStateController {
     private readonly playerRankStateService: PlayerRankStateService,
   ) {}
 
+  /** Unity ladder widget for the authenticated player (current season). */
   @Get('user')
   @HttpCode(HttpStatus.OK)
   getUser(@Req() req: FastifyRequest) {

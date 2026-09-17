@@ -34,6 +34,7 @@ export class PlayerlevelService {
     private readonly localService: LocalizationService,
   ) {}
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -118,6 +119,7 @@ export class PlayerlevelService {
     }
   }
 
+  /** Queries records by By Level Nos. */
   async findByLevelNos(
     levels: number[],
   ): Promise<MongoEntity<PlayerLevel>[]> {
@@ -192,6 +194,7 @@ export class PlayerlevelService {
     }
   }
 
+  /** Get Player Level Info for API or internal callers. */
   async getPlayerLevelInfo(level: number): Promise<AllPlayerLevelDoc> {
     const playerAllLevel = await this.findAllFromRedis();
 
@@ -216,6 +219,7 @@ export class PlayerlevelService {
     };
   }
 
+  /** Find Player Level From Xp. */
   async findPlayerLevelFromXp(
     xp: number,
   ): Promise<{ level: number; data: AllPlayerLevelDoc }> {

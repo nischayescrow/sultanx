@@ -22,6 +22,7 @@ import {
 export class MissionProgressController {
   constructor(private readonly missionProgressService: MissionProgressService) {}
 
+  /** Admin: one user's mission progress doc for a season. */
   @Get('list/:userId/season/:seasonId')
   @HttpCode(HttpStatus.OK)
   findByUserAndSeason(
@@ -34,12 +35,14 @@ export class MissionProgressController {
     );
   }
 
+  /** Admin: all mission-progress rows for a user across seasons. */
   @Get('list/:userId')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Param('userId') userId: string) {
     return this.missionProgressService.findByUserId(userId.trim());
   }
 
+  /** Paginated mission-progress listing. */
   @Get('findall')
   @HttpCode(HttpStatus.OK)
   findAll(@Query('limit') limit?: string, @Query('page') page?: string) {
@@ -49,18 +52,21 @@ export class MissionProgressController {
     );
   }
 
+  /** Loads mission-progress by Mongo id. */
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {
     return this.missionProgressService.findById(id.trim());
   }
 
+  /** Creates a mission-progress container for a user+season. */
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   create(@Body() createDto: CreateMissionProgressDto) {
     return this.missionProgressService.create(createDto);
   }
 
+  /** Partial update on mission-progress metadata. */
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
@@ -70,6 +76,7 @@ export class MissionProgressController {
     return this.missionProgressService.updateById(id.trim(), updateDto);
   }
 
+  /** Replaces the embedded progress array wholesale. */
   @Patch('replace-progress/:id')
   @HttpCode(HttpStatus.OK)
   replaceProgress(
@@ -82,6 +89,7 @@ export class MissionProgressController {
     );
   }
 
+  /** Merges one mission item into the progress array by missionId. */
   @Patch('upsert-item/:id')
   @HttpCode(HttpStatus.OK)
   upsertProgressItem(
@@ -94,6 +102,7 @@ export class MissionProgressController {
     );
   }
 
+  /** Deletes a mission-progress document. */
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
   deleteById(@Param('id') id: string) {

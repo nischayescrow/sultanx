@@ -8,6 +8,7 @@ import cookie from '@fastify/cookie';
 import { AppModule } from './app.module';
 import { RedisIoAdapter } from './modules/socket/redis-io.adapter';
 
+/** Creates the Fastify app, wires WebSockets/validation, and listens on PORT. */
 async function bootstrap() {
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,

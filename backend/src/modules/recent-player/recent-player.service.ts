@@ -37,6 +37,7 @@ export class RecentPlayerService {
     private readonly gameSettingService: GameSettingService,
   ) {}
 
+  /** Raw recent-player docs for a user with Redis cache on full reads. */
   async getCurrRecentPlayers(
     user_id: string,
     projection?: MongoProjection,
@@ -80,7 +81,7 @@ export class RecentPlayerService {
     }
   }
 
-  //Projection is remains here
+  /** Hydrate recent entries with localized user + inventory display data. */
   async findAllRecentPlayers(
     user_id: string,
   ): Promise<{ data: RecentPlayerResType[] }> {
@@ -112,6 +113,7 @@ export class RecentPlayerService {
     }
   }
 
+  /** Single recent-player link by id with optional Redis cache. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -145,6 +147,7 @@ export class RecentPlayerService {
     }
   }
 
+  /** Remove one recent-player edge and bust list caches for both users. */
   async deleteById(id: string) {
     try {
       // console.log('UpdateId: ', id);
@@ -172,6 +175,7 @@ export class RecentPlayerService {
     }
   }
 
+  /** Delete all recent-player records touching the user. */
   async deleteByUserId(user_id: string) {
     try {
       const getAllRecentPlayers =
@@ -188,6 +192,7 @@ export class RecentPlayerService {
     }
   }
 
+  /** Add opponent after match; skips friends/self and enforces max-50 LRU eviction. */
   async create(userId: string, createRecentPlayerDto: CreateRecentPlayerDto) {
     try {
       const MAX_RECENT_PLAYERS_ALLOWED: number = 50;
@@ -267,6 +272,7 @@ export class RecentPlayerService {
     }
   }
 
+  /** Bidirectional lookup of a recent-player relationship row. */
   async findByRecentPlayerId(
     user_id: string,
     recent_player_id: string,
@@ -289,6 +295,7 @@ export class RecentPlayerService {
     }
   }
 
+  /** Patch activity metadata and invalidate cached recent lists. */
   async update(id: string, updateRecentPlayerDto: UpdateRecentPlayerDto) {
     try {
       const findDoc = await this.findById(id, { userId: 1, recentPlayerId: 1 });
@@ -312,6 +319,7 @@ export class RecentPlayerService {
     }
   }
 
+  /** Seed recent list with every other user (local/dev). */
   async seed(user_id: string) {
     const fiftyUsers = await this.userService.findAll({ _id: 1 });
 

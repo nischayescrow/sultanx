@@ -16,6 +16,7 @@ export class MatchHistoryRepository {
     private matchHistoryModel: Model<MatchHistoryDocument>,
   ) {}
 
+  /** Persist a new match-history document. */
   async create(
     data: Partial<MatchHistoryPayload>,
   ): Promise<MatchHistoryDocument> {
@@ -23,6 +24,7 @@ export class MatchHistoryRepository {
     return await match.save();
   }
 
+  /** Lean fetch by Mongo id; null when missing. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -38,6 +40,7 @@ export class MatchHistoryRepository {
     return findDoc;
   }
 
+  /** Latest CREATED match for the given Unity room id. */
   async findByRoomId(
     id: string,
     projection?: MongoProjection,
@@ -56,6 +59,7 @@ export class MatchHistoryRepository {
     return findDoc;
   }
 
+  /** List all match-history rows (optional field projection). */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchHistory>[]> {
@@ -70,6 +74,7 @@ export class MatchHistoryRepository {
     return findDoc;
   }
 
+  /** Partial update by id; throws when the document does not exist. */
   async update(
     id: string,
     data: Partial<MatchHistoryDocument>,
@@ -120,6 +125,7 @@ export class MatchHistoryRepository {
     );
   }
 
+  /** Hard-delete match history by id. */
   async delete(id: string): Promise<MatchHistoryDocument | null> {
     const deleted = await this.matchHistoryModel.findByIdAndDelete(id);
 

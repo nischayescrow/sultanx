@@ -15,6 +15,7 @@ export class RankProgressService {
     private readonly gameDataTrxnService: GameDataTrxnService,
   ) {}
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -29,6 +30,7 @@ export class RankProgressService {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     user_id: string,
     projection?: MongoProjection,
@@ -46,6 +48,7 @@ export class RankProgressService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createRankProgressDto: CreateRankProgressDto) {
     try {
       if (createRankProgressDto.gameDataTrnxId) {
@@ -71,6 +74,7 @@ export class RankProgressService {
     await this.rankProgressRepo.createMany(docs);
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateRankProgressDto: UpdateRankProgressDto) {
     try {
       const updated = await this.rankProgressRepo.update(
@@ -85,6 +89,7 @@ export class RankProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       const deleted = await this.rankProgressRepo.delete(id);
@@ -96,6 +101,7 @@ export class RankProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(user_id: string) {
     try {
       await this.rankProgressRepo.deleteByUserId(user_id);

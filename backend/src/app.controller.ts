@@ -11,6 +11,7 @@ export class AppController {
   @SkipThrottle({ short: true, default: true })
   @Get('health')
   @HttpCode(HttpStatus.OK)
+  /** Liveness probe for load balancers and ops (no auth, throttling skipped). */
   serverHealthCheck() {
     return {
       status: '✅ DriftGame User API & WebSocket is Healthy.!',
@@ -21,6 +22,7 @@ export class AppController {
   @Public()
   @Get('greet')
   @HttpCode(HttpStatus.OK)
+  /** Returns a localized hello string for the requested language. */
   async greet(@Query('lang') lang: 'en' | 'ar') {
     return this.appService.getHello(lang);
   }

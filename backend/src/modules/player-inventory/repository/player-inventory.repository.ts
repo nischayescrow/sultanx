@@ -15,6 +15,7 @@ export class PlayerInventoryRepository {
     private playerInventoryModel: Model<PlayerInventoryDocument>,
   ) {}
 
+  /** Persists a new player inventory document. */
   async create(
     data: CreatePlayerInventoryDto,
   ): Promise<PlayerInventoryDocument> {
@@ -22,6 +23,7 @@ export class PlayerInventoryRepository {
     return await playerInventory.save();
   }
 
+  /** Loads inventory by Mongo document id. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -42,6 +44,7 @@ export class PlayerInventoryRepository {
     return findDoc;
   }
 
+  /** Loads the single inventory row for a user id. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -64,6 +67,7 @@ export class PlayerInventoryRepository {
     return findDoc;
   }
 
+  /** Bulk fetch for friend lists and batch equip snapshots. */
   async findByUserIds(
     userIds: string[],
     projection?: MongoProjection,
@@ -81,6 +85,7 @@ export class PlayerInventoryRepository {
     return await query.lean();
   }
 
+  /** Applies Mongo updates (supports dot paths for slot equips). */
   async update(
     id: string,
     data: UpdateQuery<PlayerInventoryDocument>,
@@ -103,6 +108,7 @@ export class PlayerInventoryRepository {
     return updated;
   }
 
+  /** Deletes all inventory documents for a user. */
   async deleteByUserId(userId: string) {
     return await this.playerInventoryModel.deleteMany({
       userId,

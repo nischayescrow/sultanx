@@ -32,6 +32,7 @@ export class MissionProgressTransactionService {
     private readonly gameDataTrxnService: GameDataTrxnService,
   ) {}
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -45,6 +46,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
   ): Promise<{ data: MongoEntity<MissionProgressTransaction>[] }> {
@@ -57,6 +59,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Queries records by By User Season Mission. */
   async findByUserSeasonMission(
     userId: string,
     seasonId: number,
@@ -80,6 +83,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -95,6 +99,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createDto: CreateMissionProgressTransactionDto) {
     try {
       const existing = await this.trxnRepo.findByUserSeasonMission(
@@ -115,6 +120,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateDto: UpdateMissionProgressTransactionDto) {
     try {
       const payload =
@@ -126,6 +132,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       return await this.trxnRepo.delete(id);

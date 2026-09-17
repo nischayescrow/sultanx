@@ -17,11 +17,13 @@ export class CarConfigRepository {
     private carConfigModel: Model<CarConfigDocument>,
   ) {}
 
+  /** Inserts a new car theme configuration document. */
   async create(data: CreateCarConfigDto): Promise<CarConfigDocument> {
     const carInvetory = new this.carConfigModel(data);
     return await carInvetory.save();
   }
 
+  /** Loads a car config by Mongo id. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -42,6 +44,7 @@ export class CarConfigRepository {
     return findConfig;
   }
 
+  /** Returns every theme config for a user, oldest first. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -61,6 +64,7 @@ export class CarConfigRepository {
     return findConfigs;
   }
 
+  /** Patches loadout fields using dot notation for nested updates. */
   async updateById(
     id: string,
     data: Partial<UpdateCarConfigDto | UpdateUserCarConfigDto>,
@@ -79,6 +83,7 @@ export class CarConfigRepository {
     return updated;
   }
 
+  /** Deletes a single car config document. */
   async deleteById(id: string): Promise<CarConfigDocument> {
     const deleted = await this.carConfigModel.findByIdAndDelete(id, {
       returnDocument: 'after',
@@ -92,6 +97,7 @@ export class CarConfigRepository {
     return deleted;
   }
 
+  /** Deletes all car configs belonging to a user. */
   async deleteByUserId(userId: string): Promise<void> {
     await this.carConfigModel.deleteMany({ userId });
   }

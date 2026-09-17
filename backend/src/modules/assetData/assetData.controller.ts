@@ -12,12 +12,14 @@ import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 export class AssetDataController {
   constructor(private readonly assetDataService: AssetDataService) {}
 
+  /** Localized AssetData for a Mongo catalog id. */
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id', ParseMongoIdPipe) id: string) {
     return this.assetDataService.findById(id);
   }
 
+  /** Full multilingual AssetData document (admin/internal). */
   @Get('full-doc/:id')
   @HttpCode(HttpStatus.OK)
   fullDoc(@Param('id', ParseMongoIdPipe) id: string) {

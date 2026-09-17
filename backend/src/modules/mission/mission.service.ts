@@ -21,6 +21,7 @@ export class MissionService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Clears Redis cache keys after catalog or config changes. */
   private async invalidateListCaches(seasonId?: number) {
     const ops: Promise<unknown>[] = [
       this.redisService.del('mission:list:active'),
@@ -38,6 +39,7 @@ export class MissionService {
     await Promise.all(ops);
   }
 
+  /** Clears Redis cache keys after catalog or config changes. */
   private async invalidateCache(id: string, seasonId?: number) {
     await Promise.all([
       this.redisService.del(`mission:${id}`),
@@ -45,6 +47,7 @@ export class MissionService {
     ]);
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -70,6 +73,7 @@ export class MissionService {
     }
   }
 
+  /** Queries records by By Season And Mission Id. */
   async findBySeasonAndMissionId(
     seasonId: number,
     missionId: number,
@@ -91,6 +95,7 @@ export class MissionService {
     }
   }
 
+  /** Queries records by By Season Id. */
   async findBySeasonId(
     seasonId: number,
   ): Promise<{ data: MongoEntity<Mission>[] }> {
@@ -122,6 +127,7 @@ export class MissionService {
     await this.invalidateListCaches(seasonId);
   }
 
+  /** Find Active. */
   async findActive(): Promise<{ data: MongoEntity<Mission>[] }> {
     try {
       const cached = await this.redisService.get('mission:list:active');
@@ -138,6 +144,7 @@ export class MissionService {
     }
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -158,6 +165,7 @@ export class MissionService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createMissionDto: CreateMissionDto) {
     try {
       await Promise.all([
@@ -184,6 +192,7 @@ export class MissionService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateMissionDto: UpdateMissionDto) {
     try {
       const payload = removeUndefined<UpdateMissionDto>(updateMissionDto);
@@ -227,6 +236,7 @@ export class MissionService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       const deleted = await this.missionRepo.delete(id);

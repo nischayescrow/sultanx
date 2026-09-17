@@ -27,6 +27,7 @@ export class LeaderboardRepository {
     private leaderboardModel: Model<LeaderboardDocument>,
   ) {}
 
+  /** Insert one leaderboard row for a user and ranked game mode. */
   async create(data: CreateLeaderboardDto): Promise<LeaderboardDocument> {
     const leaderboard = new this.leaderboardModel({
       userId: data.userId,
@@ -39,6 +40,7 @@ export class LeaderboardRepository {
     return await leaderboard.save();
   }
 
+  /** Bulk insert board rows (signup creates DriftDual + Eliminate). */
   async createMany(data: CreateLeaderboardDto[]): Promise<void> {
     if (data.length === 0) {
       return;
@@ -56,6 +58,7 @@ export class LeaderboardRepository {
     );
   }
 
+  /** Lookup board document for user + game mode ObjectId. */
   async findByUserIdAndMode(
     userId: string,
     gameMode: string,
@@ -73,6 +76,7 @@ export class LeaderboardRepository {
     return await query.lean();
   }
 
+  /** All leaderboard docs owned by a user. */
   async findByUserIdAll(
     userId: string,
     projection?: MongoProjection,
@@ -88,6 +92,7 @@ export class LeaderboardRepository {
     return await query.lean();
   }
 
+  /** Board row by Mongo id; throws when missing. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -108,6 +113,7 @@ export class LeaderboardRepository {
     return findDoc;
   }
 
+  /** Partial update on a leaderboard document. */
   async update(
     id: string,
     data: UpdateLeaderboardDto,
@@ -141,20 +147,24 @@ export class LeaderboardRepository {
     );
   }
 
+  /** Delete one board row by id. */
   async delete(id: string): Promise<LeaderboardDocument | null> {
     return await this.leaderboardModel.findByIdAndDelete(id);
   }
 
+  /** Remove every board document for a user. */
   async deleteByUserId(userId: string) {
     return await this.leaderboardModel.deleteMany({
       userId: this.toObjectIdOrThrow(userId, 'userId'),
     });
   }
 
+  /** Truncate entire leaderboard collection (seeding). */
   async deleteAll(): Promise<void> {
     await this.leaderboardModel.deleteMany({});
   }
 
+  /** Ranked table with user profile, inventory cosmetics, and period score field. */
   async getLeaderboardWithUsers(
     mode: string,
     sortField: LeaderboardSortField,
@@ -282,6 +292,7 @@ export class LeaderboardRepository {
     };
   }
 
+  /** Cron: zero dailyRankXp on all boards. */
   async resetDailyBoards(): Promise<void> {
     await this.leaderboardModel.updateMany(
       {},
@@ -289,6 +300,7 @@ export class LeaderboardRepository {
     );
   }
 
+  /** Cron: zero weeklyRankXp on all boards. */
   async resetWeeklyBoards(): Promise<void> {
     await this.leaderboardModel.updateMany(
       {},
@@ -296,6 +308,7 @@ export class LeaderboardRepository {
     );
   }
 
+  /** Cron: zero seasonRankXp on all boards. */
   async resetSeasonBoards(): Promise<void> {
     await this.leaderboardModel.updateMany(
       {},
@@ -303,6 +316,7 @@ export class LeaderboardRepository {
     );
   }
 
+  /** 1-based rank for viewer within optional friend scope and active-user filter. */
   async getUserRank(
     userId: string,
     gameMode: string,
@@ -372,6 +386,7 @@ export class LeaderboardRepository {
     };
   }
 
+  /** Seeding helper: set all three period scores on a user/mode board. */
   async applySimulatedRankXp(params: {
     userId: string;
     gameMode: string;
@@ -395,6 +410,7 @@ export class LeaderboardRepository {
     );
   }
 
+  /** Validate Mongo id strings before aggregation $match stages. */
   private toObjectIdOrThrow(id: string, field: string): Types.ObjectId {
     if (!id || !isMongoId(id)) {
       throw new BadRequestException(

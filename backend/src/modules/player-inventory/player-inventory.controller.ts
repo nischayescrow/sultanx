@@ -22,6 +22,7 @@ export class PlayerInventoryController {
     private readonly playerInventoryService: PlayerInventoryService,
   ) {}
 
+  /** Full or partial garage payload for the authenticated user. */
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(
@@ -35,6 +36,7 @@ export class PlayerInventoryController {
     );
   }
 
+  /** Public-style profile view (level, equipped car/theme) for another player. */
   @Get('profile/:playerId')
   @HttpCode(HttpStatus.OK)
   findOtherPlayerProfile(
@@ -47,6 +49,7 @@ export class PlayerInventoryController {
     );
   }
 
+  /** Equips cosmetics and car loadouts from the garage PATCH DTO. */
   @Patch('user/update')
   @HttpCode(HttpStatus.OK)
   updateByUserId(
@@ -59,6 +62,7 @@ export class PlayerInventoryController {
     );
   }
 
+  /** Creates missing inventories for all users (dev/bootstrap). */
   @Public()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
@@ -66,6 +70,7 @@ export class PlayerInventoryController {
     return this.playerInventoryService.seed();
   }
 
+  /** Randomizes equipped slots for every user (dev/testing). */
   @Get('seedEquipe')
   @HttpCode(HttpStatus.OK)
   seedEquipe() {

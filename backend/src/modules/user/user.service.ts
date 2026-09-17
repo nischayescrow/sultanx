@@ -119,6 +119,7 @@ export class UserService {
     private readonly missionProgressService: MissionProgressService,
   ) {}
 
+  /** Normalizes mongoose docs to plain objects for Redis JSON storage. */
   private toCacheDoc(doc: any) {
     if (!doc) return doc;
     if (typeof doc.toObject === 'function') {
@@ -127,6 +128,7 @@ export class UserService {
     return doc;
   }
 
+  /** Updates canonical Redis user and invalidates derived full/client cache keys. */
   private async writeThroughCanonicalUser(id: string, doc: any) {
     const cacheDoc = this.toCacheDoc(doc);
     await Promise.all([
@@ -138,6 +140,7 @@ export class UserService {
     ]);
   }
 
+  /** Removes all Redis keys for a user's cached profile variants. */
   private async deleteUserCaches(userId: string) {
     await Promise.all([
       this.redisService.del(`userData:${userId}:canonical`),
@@ -146,6 +149,7 @@ export class UserService {
     ]);
   }
 
+  /** Mongo + rank label load with canonical/full Redis caching (admin hidden unless all). */
   async findByIdFullDoc(
     id: string,
     all: boolean = false,
@@ -223,6 +227,7 @@ export class UserService {
     }
   }
 
+  /** Lightweight user fetch preferring canonical Redis, else repo lean query. */
   async findLeanById(
     id: string,
     projection?: MongoProjection,
@@ -244,6 +249,7 @@ export class UserService {
     }
   }
 
+  /** Client-shaped user DTO with optional field subset and per-lang Redis cache. */
   async findById(
     id: string,
     all: boolean = false,
@@ -334,6 +340,7 @@ export class UserService {
     }
   }
 
+  /** Looks up user entity by public playerId via repository. */
   async findUserByPlayerId(
     playerId: string,
     projection?: MongoProjection,
@@ -346,6 +353,7 @@ export class UserService {
     }
   }
 
+  /** Returns the 10-digit playerId for a Mongo user _id. */
   async getPlayerIdByUserId(userId: string): Promise<string | null> {
     try {
       const user = await this.userRepo.findById(userId, true, { playerId: 1 });
@@ -356,6 +364,7 @@ export class UserService {
     }
   }
 
+  /** Single-user social/profile card including equipped inventory cosmetics. */
   async getUserWithEqpInventory(
     userId: string,
     lang: Language = Language.ENGLISH,
@@ -425,6 +434,7 @@ export class UserService {
     }
   }
 
+  /** Batch profile cards for many user ids preserving input order. */
   async getUsersWithEqpInventory(
     userIds: string[],
     lang: Language = Language.ENGLISH,
@@ -481,6 +491,7 @@ export class UserService {
     });
   }
 
+  /** Pass-through list of all non-admin users from the repository. */
   async findAll(projection?: MongoProjection): Promise<MongoEntity<User>[]> {
     try {
       const findUsers = await this.userRepo.findAll(projection);
@@ -492,6 +503,7 @@ export class UserService {
     }
   }
 
+  /** Search hits enriched with equipped inventory for the caller's language. */
   async search(
     user_id: string,
     text: string,
@@ -530,6 +542,7 @@ export class UserService {
     }
   }
 
+  /** Delegates display-name uniqueness check to the repository. */
   async existsByFirstName(firstName: string): Promise<boolean> {
     try {
       return await this.userRepo.existsByFirstName(firstName);
@@ -539,6 +552,7 @@ export class UserService {
     }
   }
 
+  /** Returns existing user's _id when playerId is already assigned. */
   async existsByPlayerId(playerId: string): Promise<{
     _id: Types.ObjectId;
   } | null> {
@@ -550,6 +564,7 @@ export class UserService {
     }
   }
 
+  /** Creates user with unique playerId and seeds default game modules for new accounts. */
   async create(createUserDto: CreateUserDto): Promise<UserDocument> {
     try {
       let created: UserDocument | null = null;
@@ -613,6 +628,7 @@ export class UserService {
     }
   }
 
+  /** Updates user, refreshes caches, may run level-up when totalXp is set absolutely. */
   async updateById(
     id: string,
     updateUserDto: UpdateUserDto,
@@ -745,6 +761,7 @@ export class UserService {
     return levelResult?.levelPopUp;
   }
 
+  /** Monotonic level bump with cache write-through and friend snapshot notify. */
   async setLevelIfHigher(
     id: string,
     level: number,
@@ -765,11 +782,13 @@ export class UserService {
     return updated;
   }
 
+  /** Sets online/offline live status via wallet update path and notifies friends. */
   async setLiveStatus(id: string, liveStatus: UserLiveStatus): Promise<void> {
     await this.incrementWallet(id, {}, { liveStatus });
     this.emitFriendSnapshotFields(id, ['live_status']);
   }
 
+  /** Client PATCH handler returning message plus full UserDocType including providers. */
   async updateUserProfile(id: string, updateUserDto: UpdateUserByClientDto) {
     try {
       const [userLang, updated, providers] = await Promise.all([
@@ -852,6 +871,7 @@ export class UserService {
     return fields;
   }
 
+  /** Fire-and-forget socket notify when friend-visible profile fields change. */
   private emitFriendSnapshotFields(
     userId: string,
     fields: FriendProfileField[],
@@ -865,6 +885,7 @@ export class UserService {
       );
   }
 
+  /** Creates a delayed account-deletion job instead of immediate hard delete. */
   async deleteById(id: string) {
     try {
       //created delete account request
@@ -885,6 +906,7 @@ export class UserService {
   }
 
   // ===============> Be careful with this once delete one user all data gone for permenently from all collection!!! <===============
+  /** Irreversible purge of user row and all related module data plus Redis caches. */
   async deleteUserAllData(user_id: string) {
     try {
       // User data must be deleted from All Modules:
@@ -969,6 +991,7 @@ export class UserService {
     }
   }
 
+  /** Loads push notification token for a valid user _id. */
   async getUserFcmToken(id: string): Promise<string | null> {
     try {
       if (!isObjectIdOrHexString(id)) {
@@ -989,6 +1012,7 @@ export class UserService {
     }
   }
 
+  /** Collects all stored FCM tokens (broadcast / admin tooling). */
   async findAllFcmToken(): Promise<{ data: string[] }> {
     try {
       const findUserTockens = await this.findAll({ fcmToken: 1 });

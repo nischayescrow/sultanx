@@ -19,6 +19,7 @@ export class RecentPlayerRepository {
     private readonly recentPlayerModel: Model<RecentPlayerDocument>,
   ) {}
 
+  /** Persist a directed recent-player relationship. */
   async create(
     data: CreateRecentPlayerDto & { userId: string },
   ): Promise<RecentPlayerDocument> {
@@ -26,6 +27,7 @@ export class RecentPlayerRepository {
     return await recentPlayer.save();
   }
 
+  /** Load recent-player doc by id; throws when missing. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -46,6 +48,7 @@ export class RecentPlayerRepository {
     return findDoc;
   }
 
+  /** Rows where user is owner or counterparty, newest first (cap 50 unless all). */
   async findAllRecentPlayers(
     userId: string,
     all: boolean = false,
@@ -70,6 +73,7 @@ export class RecentPlayerRepository {
     return findDoc;
   }
 
+  /** Find relationship regardless of which side stored the edge. */
   async findByRecentPlayerId(
     userId: string,
     recentPlayerId: string,
@@ -96,6 +100,7 @@ export class RecentPlayerRepository {
     return findDoc;
   }
 
+  /** Apply partial update with dot-notation flattening. */
   async update(
     id: string,
     data: UpdateRecentPlayerDto,
@@ -113,10 +118,12 @@ export class RecentPlayerRepository {
     return updatedPlayer;
   }
 
+  /** Hard-delete one recent-player document. */
   async delete(id: string): Promise<RecentPlayerDocument | null> {
     return await this.recentPlayerModel.findByIdAndDelete(id);
   }
 
+  /** Delete rows where userId matches (legacy bulk helper). */
   async deleteByUserId(userId: string) {
     return await this.recentPlayerModel.deleteMany({
       userId,

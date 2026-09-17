@@ -82,10 +82,12 @@ export class PlayerRankStateService {
     private readonly gameDataService: GameDataService,
   ) {}
 
+  /** Redis key helper for one user+season row. */
   private cacheKey(userId: string, seasonId: number) {
     return playerRankStateCacheKey(userId, seasonId);
   }
 
+  /** Drops cached rank state for one user and season after a write. */
   async invalidateCache(userId: string, seasonId: number) {
     await this.redisService.del(this.cacheKey(userId, seasonId));
   }
@@ -95,6 +97,7 @@ export class PlayerRankStateService {
     await this.redisService.delPattern(playerRankStateUserPattern(userId));
   }
 
+  /** Resolves target season: explicit id, active season, or temp season 1 fallback. */
   async resolveSeasonId(seasonId?: number): Promise<number> {
     if (seasonId !== undefined) {
       return seasonId;
@@ -107,6 +110,7 @@ export class PlayerRankStateService {
     }
   }
 
+  /** Reads seasonal state with Redis cache when no projection is requested. */
   async findByUserAndSeason(
     userId: string,
     seasonId?: number,
@@ -295,6 +299,7 @@ export class PlayerRankStateService {
     });
   }
 
+  /** Ladder view looked up by public playerId (not Mongo user id). */
   async getClientViewByPlayerId(
     playerId: string,
   ): Promise<PlayerRankStateClientView> {
@@ -305,6 +310,7 @@ export class PlayerRankStateService {
     return this.getClientViewForUser(String(user._id));
   }
 
+  /** Assembles season header, player bar, and rank reward ladder for the client. */
   private async toClientView(
     state: Pick<
       PlayerRankState,
@@ -404,6 +410,7 @@ export class PlayerRankStateService {
     };
   }
 
+  /** Deletes all seasonal rows and clears Redis keys on account removal. */
   async deleteByUserId(userId: string) {
     const states = await this.stateRepo.findByUserId(userId, {
       seasonId: 1,
