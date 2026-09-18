@@ -6,7 +6,6 @@ import {
 } from './schemas/mission-progress.schema';
 import { MissionProgressRepository } from './repositories/mission-progress.repository';
 import { MissionProgressService } from './mission-progress.service';
-import { MissionProgressController } from './mission-progress.controller';
 import { SeasonModule } from '../season/season.module';
 import { MissionModule } from '../mission/mission.module';
 
@@ -18,7 +17,6 @@ import { MissionModule } from '../mission/mission.module';
     SeasonModule,
     forwardRef(() => MissionModule),
   ],
-  controllers: [MissionProgressController],
   providers: [MissionProgressService, MissionProgressRepository],
   exports: [MissionProgressService, MissionProgressRepository],
 })

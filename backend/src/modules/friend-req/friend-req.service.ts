@@ -755,7 +755,7 @@ export class FriendReqService {
 
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
       return { ok: false, status: 500 };
     }
@@ -1056,7 +1056,7 @@ export class FriendReqService {
 
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
     }
   }
@@ -1138,7 +1138,7 @@ export class FriendReqService {
 
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
     }
   }
@@ -1157,7 +1157,7 @@ export class FriendReqService {
 
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
     }
   }

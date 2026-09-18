@@ -135,6 +135,34 @@ describe('SocketService', () => {
     expect(service).toBeDefined();
   });
 
+  describe('verifyClientAuth', () => {
+    it('rejects when token is missing', async () => {
+      const client = mockClient();
+
+      const result = await service.verifyClientAuth(client);
+
+      expect(result).toEqual({ errorMessage: 'Unauthorized request!' });
+      expect(client.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('returns user id when auth succeeds', async () => {
+      const client = mockClient();
+      (client.handshake as any).auth = { token: 'token' };
+      mockTokenService.verifyAccessToken.mockResolvedValue({
+        session_id: 's1',
+        user_id: 'u1',
+      });
+      mockAuthService.verifySession.mockResolvedValue({
+        session: 's1',
+        user: 'u1',
+      });
+
+      const result = await service.verifyClientAuth(client);
+
+      expect(result).toEqual({ userId: 'u1' });
+    });
+  });
+
   describe('authenticateClient', () => {
     it('rejects when token is missing', async () => {
       const client = mockClient();
@@ -193,6 +221,18 @@ describe('SocketService', () => {
       const result = await service.authenticateClient(client);
 
       expect(result).toBe('u1');
+      expect(client.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('can skip emit/disconnect for middleware use', async () => {
+      const client = mockClient();
+
+      const result = await service.authenticateClient(client, {
+        notifyAndDisconnect: false,
+      });
+
+      expect(result).toBeNull();
+      expect(client.emit).not.toHaveBeenCalled();
       expect(client.disconnect).not.toHaveBeenCalled();
     });
   });

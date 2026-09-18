@@ -144,16 +144,17 @@ export class GameSettingRepository {
     }
   }
 
-  /** Applies nested settings updates via dot-notation `$set`. */
+  /** Applies nested settings updates via dot-notation `$set` (owner-scoped). */
   async update(
     id: string,
+    userId: string,
     data: UpdateGameSettingDto,
   ): Promise<GameSettingDocument | null> {
     try {
       const dotUpdate = toDotNotation(data);
 
-      const updatedGameSettings = await this.gameSettingModel.findByIdAndUpdate(
-        id,
+      const updatedGameSettings = await this.gameSettingModel.findOneAndUpdate(
+        { _id: id, userId },
         { $set: dotUpdate },
         { returnDocument: 'after' },
       );

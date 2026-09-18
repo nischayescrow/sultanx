@@ -60,8 +60,8 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   async onModuleInit() {
     // console.log('Redis client initialized (lazy connect)!');
 
-    const InMaintainance = await this.redis.smembers(`undermaintainance:list`);
-    console.log('InMaintainance: ', InMaintainance);
+    // const InMaintainance = await this.redis.smembers(`undermaintainance:list`);
+    // console.log('InMaintainance: ', InMaintainance);
 
     await this.subscribe('under-maintenance:changed');
 
@@ -261,13 +261,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       'socket_id',
       'state',
     );
+
     const [socketId, state] = values as Array<string | null>;
+
     if (
       !socketId ||
       (state !== PresenceState.ONLINE && state !== PresenceState.GRACE)
     ) {
       return null;
     }
+
     return { socketId, state };
   }
 

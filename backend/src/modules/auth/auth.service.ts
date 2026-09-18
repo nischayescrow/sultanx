@@ -44,7 +44,6 @@ import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.sche
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
-import { GameOpenService } from '../game-open/game-open.service';
 import { SocketService } from '@/modules/socket/socket.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import {
@@ -74,7 +73,6 @@ export class AuthService {
     private readonly deleteAccReqService: DeleteAccReqService,
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
-    private readonly gameOpenService: GameOpenService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
     private readonly userAuthProviderService: UserAuthProviderService,
@@ -138,8 +136,6 @@ export class AuthService {
 
   /** Exchanges Google auth code for tokens and resolves Play Games player id. */
   async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
-    console.log('authCode: ', authCode);
-
     try {
       // Empty redirect_uri matches Android/Unity/Play Games server auth codes
       // (same as the old axios flow which omitted redirect_uri entirely).
@@ -166,8 +162,6 @@ export class AuthService {
 
       const payload = ticket.getPayload();
 
-      // console.log('id_token payload: ', payload);
-
       if (!payload || !payload.email) {
         throw new InternalServerErrorException('Failed to login with google!');
       }
@@ -177,13 +171,10 @@ export class AuthService {
         url: 'https://games.googleapis.com/games/v1/players/me',
       });
 
-      console.log('playGamesRes: ', playGamesRes.data);
-
       return {
         sub: playGamesRes.data?.playerId ?? payload.sub,
       };
     } catch (error: any) {
-      console.log(error);
       throw error;
     }
   }
@@ -197,8 +188,6 @@ export class AuthService {
         audience: process.env.APPLE_CLIENT_ID!.split(','),
         ignoreExpiration: false,
       });
-
-      console.log('apple id_token payload: ', payload);
 
       if (!payload || !payload.sub) {
         throw new UnauthorizedException('Failed to login with apple!');
@@ -273,7 +262,7 @@ export class AuthService {
     }
   }
 
-  /** Creates JWT pair, persists session in Redis, and warms login-related caches. */
+  /** Creates JWT pair, persists session in Redis, marks user online, and warms caches. */
   async createSession(user_id: string): Promise<NewSessionResType> {
     const createdSession = randomUUID();
 
@@ -293,6 +282,9 @@ export class AuthService {
 
     const refresh_token_hashed = this.hashRefreshToken(refresh_token);
 
+    // Persist ONLINE before warming user caches so login reads are not stale OFFLINE.
+    await this.userService.setLiveStatus(user_id, UserLiveStatus.ONLINE);
+
     //Store session data in redis + warm related caches
     await Promise.all([
       Promise.all([
@@ -310,10 +302,6 @@ export class AuthService {
           this.REFRESH_TOKEN_TTL_MS,
         ),
       ]),
-      this.gameOpenService.create({
-        user_id,
-        lastOpenedAt: new Date(Date.now()),
-      }),
       this.userService.findById(user_id),
       this.userDailyRewardService.getDailyReward(user_id),
       this.playerInventoryService.findByUserId(user_id),
@@ -390,6 +378,7 @@ export class AuthService {
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
+          true,
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
@@ -447,7 +436,7 @@ export class AuthService {
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
-        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        live_status: UserLiveStatus.ONLINE,
         providers,
       };
 
@@ -502,6 +491,7 @@ export class AuthService {
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
+          true,
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
@@ -559,7 +549,7 @@ export class AuthService {
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
-        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        live_status: UserLiveStatus.ONLINE,
         providers,
       };
 
@@ -667,8 +657,6 @@ export class AuthService {
         facebookLoginDto.access_token,
       );
 
-      console.log('userFbProfile: ', userFbProfile);
-
       const findUserAuthProvider =
         await this.userAuthProviderService.findByAuthTypeAndAuthId(
           AuthType.FACEBOOK,
@@ -694,6 +682,7 @@ export class AuthService {
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
+          true,
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
@@ -743,7 +732,7 @@ export class AuthService {
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
-        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        live_status: UserLiveStatus.ONLINE,
         providers,
       };
 
@@ -894,6 +883,7 @@ export class AuthService {
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
+          true,
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
@@ -943,7 +933,7 @@ export class AuthService {
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
-        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        live_status: UserLiveStatus.ONLINE,
         providers,
       };
 
@@ -972,7 +962,7 @@ export class AuthService {
         throw new NotFoundException('Guest account cannot be linked');
       }
 
-      const findUser = await this.userService.findByIdFullDoc(userId);
+      const findUser = await this.userService.findByIdFullDoc(userId, true);
 
       if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
@@ -1080,7 +1070,7 @@ export class AuthService {
         throw new BadRequestException('Guest account cannot be unlinked');
       }
 
-      const findUser = await this.userService.findByIdFullDoc(userId);
+      const findUser = await this.userService.findByIdFullDoc(userId, true);
 
       if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');

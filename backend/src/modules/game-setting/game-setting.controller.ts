@@ -24,14 +24,19 @@ export class GameSettingController {
     return this.gameSettingService.findByUserId(req.user);
   }
 
-  /** Updates settings for the document identified by `:id`. */
+  /** Updates the authenticated user's settings document (`:id` must belong to them). */
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
+    @Req() req: FastifyRequest,
     @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateGameSettingDto: UpdateGameSettingDto,
   ) {
-    return this.gameSettingService.updateById(id, updateGameSettingDto);
+    return this.gameSettingService.updateById(
+      id,
+      req.user,
+      updateGameSettingDto,
+    );
   }
 
   // TODO: remove it on production

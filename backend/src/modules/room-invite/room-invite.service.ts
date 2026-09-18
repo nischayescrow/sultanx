@@ -197,7 +197,7 @@ export class RoomInviteService {
       console.log(error);
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
       return { ok: false, status: 500 };
     }
@@ -296,7 +296,7 @@ export class RoomInviteService {
       console.log(error);
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
       return { ok: false, status: 500 };
     }

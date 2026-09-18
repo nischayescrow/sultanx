@@ -61,6 +61,7 @@ export class GameSettingService {
       this.redisService.set(`userLang:user:${userId}`, language),
       this.syncSessionLang(userId, language),
     ]);
+
     setContextLang(userId, language);
   }
 
@@ -275,18 +276,21 @@ export class GameSettingService {
     }
   }
 
-  /** Patches settings and refreshes language-related caches. */
-  async updateById(id: string, updateGameSettingDto: UpdateGameSettingDto) {
+  /** Patches settings owned by `userId` and refreshes language-related caches. */
+  async updateById(
+    id: string,
+    userId: string,
+    updateGameSettingDto: UpdateGameSettingDto,
+  ) {
     try {
       const updated = await this.gameSettingRepo.update(
         id,
+        userId,
         updateGameSettingDto,
       );
 
       if (!updated) {
-        throw new InternalServerErrorException(
-          'Error occurs while updating game settings!',
-        );
+        throw new NotFoundException('Game setting do not found!');
       }
 
       // Write-through: keep canonical setting + language caches warm

@@ -64,18 +64,18 @@ export class SocketService {
     private readonly localService: LocalizationService,
   ) {}
 
-  /** Verify access token + session; disconnect and emit 401 when invalid. */
-  async authenticateClient(client: Socket): Promise<string | null> {
+  /**
+   * Verify access token + Redis session (no emit/disconnect).
+   * Used by Socket.IO middleware so auth completes before any event handlers.
+   */
+  async verifyClientAuth(
+    client: Socket,
+  ): Promise<{ userId: string } | { errorMessage: string }> {
     const token =
       client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
     if (!token) {
-      client.emit('message', {
-        status: 401,
-        message: 'Unauthorized request!',
-      });
-      client.disconnect();
-      return null;
+      return { errorMessage: 'Unauthorized request!' };
     }
 
     const tokenDecoded = await this.tokenService.verifyAccessToken(
@@ -83,12 +83,7 @@ export class SocketService {
     );
 
     if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
-      client.emit('message', {
-        status: 401,
-        message: 'Unauthorized request!',
-      });
-      client.disconnect();
-      return null;
+      return { errorMessage: 'Unauthorized request!' };
     }
 
     const isValidSession = await this.authService.verifySession(
@@ -97,15 +92,36 @@ export class SocketService {
     );
 
     if (!isValidSession) {
-      client.emit('message', {
-        status: 401,
-        message: 'No active session, please login again!',
-      });
-      client.disconnect();
+      return { errorMessage: 'No active session, please login again!' };
+    }
+
+    return { userId: String(tokenDecoded.user_id) };
+  }
+
+  /**
+   * Verify access token + session; optionally emit 401 and disconnect on failure.
+   * Prefer Socket.IO middleware + {@link verifyClientAuth} for new connections.
+   */
+  async authenticateClient(
+    client: Socket,
+    options: { notifyAndDisconnect?: boolean } = {
+      notifyAndDisconnect: true,
+    },
+  ): Promise<string | null> {
+    const result = await this.verifyClientAuth(client);
+
+    if ('errorMessage' in result) {
+      if (options.notifyAndDisconnect !== false) {
+        client.emit('message', {
+          status: 401,
+          message: result.errorMessage,
+        });
+        client.disconnect();
+      }
       return null;
     }
 
-    return String(tokenDecoded.user_id);
+    return result.userId;
   }
 
   /** Join user room, claim Redis presence, evict stale socket, fan out online to friends. */
@@ -782,7 +798,7 @@ export class SocketService {
 
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
     }
   }

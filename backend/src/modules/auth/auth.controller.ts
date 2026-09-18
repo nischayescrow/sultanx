@@ -37,8 +37,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   /** Signs in or registers via Google Play Games auth code; returns tokens and profile. */
   async loginWithGoogle(@Body() googleLoginDto: GoogleLoginDto) {
-    console.log('googleLoginDto: ', googleLoginDto);
-
     const loginRes = await this.authService.loginWithGoogle(googleLoginDto);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
@@ -54,8 +52,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   /** Signs in or registers via Facebook access token; returns tokens and profile. */
   async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
-    console.log('facebookLoginDto: ', facebookLoginDto);
-
     const loginRes = await this.authService.loginWithFacebook(facebookLoginDto);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
@@ -71,8 +67,6 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   /** Signs in or registers via Apple identity token; returns tokens and profile. */
   async loginWithApple(@Body() appleLoginDto: AppleLoginDto) {
-    console.log('appleLoginDto: ', appleLoginDto);
-
     const loginRes = await this.authService.loginWithApple(appleLoginDto);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {

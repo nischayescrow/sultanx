@@ -1,10 +1,8 @@
 import { Module, OnModuleInit } from '@nestjs/common';
 import { FirebaseService } from './firebase.service';
-import { FirebaseController } from './firebase.controller';
 import * as admin from 'firebase-admin';
 
 @Module({
-  controllers: [FirebaseController],
   providers: [FirebaseService],
 })
 export class FirebaseModule implements OnModuleInit {

@@ -8,7 +8,6 @@ import { PlayerlevelModule } from '../playerlevel/playerlevel.module';
 import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
 import { PlayerRankModule } from '../player-rank/player-rank.module';
 import { RedisModule } from '../redis/redis.module';
-import { GameOpenModule } from '../game-open/game-open.module';
 import { SocketModule } from '../socket/socket.module';
 import { UserAuthProviderModule } from '../user-auth-provider/user-auth-provider.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
@@ -22,7 +21,6 @@ import { DailyRewardModule } from '../daily-reward/daily-reward.module';
     DeleteAccReqModule,
     PlayerRankModule,
     RedisModule,
-    GameOpenModule,
     forwardRef(() => SocketModule),
     UserAuthProviderModule,
     GameSettingModule,

@@ -1378,3 +1378,15 @@ also remove You we simple send all player first name, player himslef too.
 Race conditions : atomic $set with version/timestamp check.
 
 Old matches => send empty []
+
+---
+
+lets start with medium:
+No Helmet / body size limits; trustProxy: true can weaken IP throttling if exposed directly => what we can do here??
+Banned users keep valid sessions until refresh TTL => when admin block any user we are deleting it session from redis so even
+if he have valide access/refresh token he can not do anyting??
+player:status:set / HTTP liveStatus can spoof presence => unity has requirement so we have build this.
+Cross-player match history/stats via playerId query (if not intentional) => every player see other player info and history
+Full game-data / score-config / asset docs readable by any player => how other player can access them??
+Socket handlers rely on connection-time auth only (no per-event WS guard; race window): explain me in brief!!
+Internal error.message leaked on some socket errors: stop this leakage

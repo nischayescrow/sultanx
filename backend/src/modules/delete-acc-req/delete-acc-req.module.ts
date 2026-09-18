@@ -1,6 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { DeleteAccReqService } from './delete-acc-req.service';
-import { DeleteAccReqController } from './delete-acc-req.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   DeleteAccReq,
@@ -18,7 +17,6 @@ import { TasksModule } from '../tasks/tasks.module';
     forwardRef(() => UserModule),
     TasksModule,
   ],
-  controllers: [DeleteAccReqController],
   providers: [DeleteAccReqService, DeleteAccReqRepository],
   exports: [DeleteAccReqService],
 })

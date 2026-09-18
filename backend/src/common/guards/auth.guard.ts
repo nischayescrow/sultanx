@@ -37,12 +37,7 @@ export class AuthGuard implements CanActivate {
     const authorization = req.headers.authorization;
     const token = authorization?.split(' ')[1];
 
-    console.log(
-      'AuthGuard-path: ',
-      req.url,
-      'token: ',
-      token ? token.slice(0, 10) + '...' : 'missing',
-    );
+    console.log('AuthGuard-path: ', req.url, 'token: ', Boolean(token));
 
     if (!authorization || authorization?.split(' ')[0] !== 'Bearer' || !token) {
       throw new UnauthorizedException();

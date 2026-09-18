@@ -59,8 +59,6 @@ export class DeleteAccReqService {
         projection,
       );
 
-      console.log('findDoc: ', findDoc);
-
       return findDoc;
     } catch (error) {
       console.log(error);

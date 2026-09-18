@@ -6,7 +6,6 @@ import {
 } from './schemas/mission-progress-transaction.schema';
 import { MissionProgressTransactionRepository } from './repositories/mission-progress-transaction.repository';
 import { MissionProgressTransactionService } from './mission-progress-transaction.service';
-import { MissionProgressTransactionController } from './mission-progress-transaction.controller';
 import { MissionProgressModule } from '../mission-progress/mission-progress.module';
 import { MissionModule } from '../mission/mission.module';
 import { GameDataModule } from '../gameData/gameData.module';
@@ -25,7 +24,6 @@ import { GameDataTrxnModule } from '../game-data-transaction/game-data-transacti
     GameDataModule,
     GameDataTrxnModule,
   ],
-  controllers: [MissionProgressTransactionController],
   providers: [
     MissionProgressTransactionService,
     MissionProgressTransactionRepository,
