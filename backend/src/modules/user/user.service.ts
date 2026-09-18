@@ -214,17 +214,22 @@ export class UserService {
     await this.userRepo.findById(userId);
 
     const payload: UpdateUserDto = { ...dto };
+    const isBlocking =
+      dto.accStatus !== undefined && dto.accStatus !== UserAccStatus.ACTIVE;
 
-    if (
-      dto.accStatus !== undefined &&
-      dto.accStatus !== UserAccStatus.ACTIVE
-    ) {
+    if (isBlocking) {
       payload.liveStatus = UserLiveStatus.OFFLINE;
-      await this.redisService.del(`sessions:${userId}`);
     }
 
     const updated = await this.userRepo.update(userId, payload);
+
+    // Always clear userData caches after Mongo write so user backend never
+    // serves a stale ACTIVE profile (especially right after block).
     await this.invalidateCaches(userId);
+
+    if (isBlocking) {
+      await this.redisService.del(`sessions:${userId}`);
+    }
 
     return {
       message: 'User updated successfully',
@@ -347,10 +352,16 @@ export class UserService {
     return playerRank.displayName ?? '';
   }
 
+  /**
+   * Clears shared user Redis keys the user backend reads (`userData:{id}:…`).
+   * Uses explicit DELs (not SCAN) so block/update cannot leave a stale ACTIVE
+   * `full`/`user` lang cache that auth would still trust.
+   */
   private async invalidateCaches(userId: string): Promise<void> {
     await Promise.all([
       this.redisService.del(`userData:${userId}:canonical`),
-      this.redisService.delPattern(`userData:${userId}:*`),
+      this.redisService.delLangKeys(`userData:${userId}:full`),
+      this.redisService.delLangKeys(`userData:${userId}:user`),
     ]);
   }
 }
