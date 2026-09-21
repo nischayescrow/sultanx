@@ -7,14 +7,14 @@ import {
 import { StoreRepository } from './repositories/store.repository';
 import { RedisService } from '../redis/redis.service';
 import { GameDataService } from '../gameData/gameData.service';
-import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto';
-import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { Store } from './schemas/store.schema';
-import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
-import { StoreComboAssetInfo, StoreListItemType } from './types/store.type';
+import { StoreListItemType } from './types/store.type';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { Store } from './schemas/store.schema';
+import { CreateStoreDto, UpdateStoreDto } from './dto/store.dto';
+import { removeUndefined } from '@/utils/helperFunctions';
 
 @Injectable()
 export class StoreService {
@@ -77,16 +77,21 @@ export class StoreService {
   /** Returns active store items for an asset type, localized and sorted for the client. */
   async findActive(
     assetType: AssetType,
-    lang: Language = Language.ENGLISH,
+    lang: Language,
   ): Promise<{ data: StoreListItemType[] }> {
     try {
-      const cached = await this.redisService.get(`store:list:${assetType}`);
+      const cached = await this.redisService.get(
+        `store:list:${assetType}:${lang}`,
+      );
+
       if (cached) {
         return { data: JSON.parse(cached) };
       }
 
       const docs = await this.storeRepo.findActive(assetType, lang);
-      await this.redisService.set(`store:list:${assetType}`, docs);
+
+      await this.redisService.set(`store:list:${assetType}:${lang}`, docs);
+
       return { data: docs };
     } catch (error) {
       console.log(error);

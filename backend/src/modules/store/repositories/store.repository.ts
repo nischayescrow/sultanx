@@ -11,6 +11,7 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { StoreListItemType } from '../types/store.type';
+import { GameDataSource } from '@/modules/gameData/schemas/gameData.schema';
 
 @Injectable()
 export class StoreRepository {
@@ -62,6 +63,7 @@ export class StoreRepository {
         },
       },
       { $unwind: '$gameData' },
+      { $match: { 'gameData.source': GameDataSource.STORE_SYSTEM } },
       {
         $lookup: {
           from: 'assetData',
@@ -77,10 +79,11 @@ export class StoreRepository {
           _id: 0,
           id: '$_id',
           rarity: '$assetData.rarity',
-          assetType: '$assetData.assetType',
+          // assetType: '$assetData.assetType',
           assetId: '$assetData.assetId',
           assetName: `$assetData.assetName.${lang}`,
           description: `$assetData.description.${lang}`,
+          quantity: '$gameData.quantity',
           rcPrice: '$rcPrice',
           rgPrice: '$rgPrice',
           isFree: '$isFree',

@@ -1,0 +1,805 @@
+{
+  "generatedAt": "2026-08-17T11:39:11.658Z",
+  "baseUrl": "http://64.227.171.181:5000",
+  "count": 99,
+  "passed": 97,
+  "failed": 2,
+  "avgMs": 400,
+  "p95Ms": 2266,
+  "maxMs": 2721,
+  "minMs": 39,
+  "rows": [
+    {
+      "name": "precheck health",
+      "method": "GET",
+      "path": "/health",
+      "status": 200,
+      "ms": 160,
+      "ok": true
+    },
+    {
+      "name": "auth guest login testClient1",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 278,
+      "ok": true
+    },
+    {
+      "name": "auth guest login secondary",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2380,
+      "ok": true
+    },
+    {
+      "name": "snapshot GET /user/find",
+      "method": "GET",
+      "path": "/user/find",
+      "status": 200,
+      "ms": 100,
+      "ok": true
+    },
+    {
+      "name": "snapshot GET /game-setting/user",
+      "method": "GET",
+      "path": "/game-setting/user",
+      "status": 200,
+      "ms": 105,
+      "ok": true
+    },
+    {
+      "name": "snapshot GET /inventory/user",
+      "method": "GET",
+      "path": "/inventory/user",
+      "status": 200,
+      "ms": 126,
+      "ok": true
+    },
+    {
+      "name": "GET /health",
+      "method": "GET",
+      "path": "/health",
+      "status": 200,
+      "ms": 46,
+      "ok": true
+    },
+    {
+      "name": "GET /greet",
+      "method": "GET",
+      "path": "/greet?lang=en",
+      "status": 200,
+      "ms": 50,
+      "ok": true
+    },
+    {
+      "name": "POST /auth/login/guest invalid",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 400,
+      "ms": 63,
+      "ok": true
+    },
+    {
+      "name": "POST /auth/login/google invalid",
+      "method": "POST",
+      "path": "/auth/login/google",
+      "status": 400,
+      "ms": 58,
+      "ok": true
+    },
+    {
+      "name": "POST /auth/login/facebook invalid",
+      "method": "POST",
+      "path": "/auth/login/facebook",
+      "status": 400,
+      "ms": 46,
+      "ok": true
+    },
+    {
+      "name": "POST /auth/login/apple invalid",
+      "method": "POST",
+      "path": "/auth/login/apple",
+      "status": 400,
+      "ms": 47,
+      "ok": true
+    },
+    {
+      "name": "GET /auth/refresh",
+      "method": "GET",
+      "path": "/auth/refresh",
+      "status": 200,
+      "ms": 323,
+      "ok": true
+    },
+    {
+      "name": "POST /auth/link/provider invalid",
+      "method": "POST",
+      "path": "/auth/link/provider",
+      "status": 400,
+      "ms": 62,
+      "ok": true
+    },
+    {
+      "name": "POST /auth/unlink/provider invalid",
+      "method": "POST",
+      "path": "/auth/unlink/provider",
+      "status": 400,
+      "ms": 60,
+      "ok": true
+    },
+    {
+      "name": "POST /auth/login/guest for logout",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2203,
+      "ok": true
+    },
+    {
+      "name": "GET /auth/logout",
+      "method": "GET",
+      "path": "/auth/logout",
+      "status": 200,
+      "ms": 576,
+      "ok": true
+    },
+    {
+      "name": "GET /user/find after logout",
+      "method": "GET",
+      "path": "/user/find",
+      "status": 401,
+      "ms": 65,
+      "ok": true
+    },
+    {
+      "name": "GET /user/find",
+      "method": "GET",
+      "path": "/user/find",
+      "status": 200,
+      "ms": 84,
+      "ok": true
+    },
+    {
+      "name": "GET /user/search",
+      "method": "GET",
+      "path": "/user/search?text=a&limit=5&page=1",
+      "status": 200,
+      "ms": 231,
+      "ok": true
+    },
+    {
+      "name": "PATCH /user/update",
+      "method": "PATCH",
+      "path": "/user/update",
+      "status": 200,
+      "ms": 584,
+      "ok": true
+    },
+    {
+      "name": "POST guest for delete/me",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2164,
+      "ok": true
+    },
+    {
+      "name": "DELETE /user/delete/me",
+      "method": "DELETE",
+      "path": "/user/delete/me",
+      "status": 200,
+      "ms": 105,
+      "ok": true
+    },
+    {
+      "name": "GET /gamemode/findall",
+      "method": "GET",
+      "path": "/gamemode/findall?limit=10&page=1",
+      "status": 200,
+      "ms": 86,
+      "ok": true
+    },
+    {
+      "name": "GET /challenge/by-mode/:gameModeId",
+      "method": "GET",
+      "path": "/challenge/by-mode/69aecc56411bd36e86411b8c",
+      "status": 200,
+      "ms": 194,
+      "ok": true
+    },
+    {
+      "name": "GET /playerlevel/findall",
+      "method": "GET",
+      "path": "/playerlevel/findall",
+      "status": 200,
+      "ms": 87,
+      "ok": true
+    },
+    {
+      "name": "GET /leaderboard/table",
+      "method": "GET",
+      "path": "/leaderboard/table?limit=10&page=1&filter=0",
+      "status": 200,
+      "ms": 206,
+      "ok": true
+    },
+    {
+      "name": "GET /recent-player/list",
+      "method": "GET",
+      "path": "/recent-player/list",
+      "status": 200,
+      "ms": 128,
+      "ok": true
+    },
+    {
+      "name": "GET /achievement-progress/user",
+      "method": "GET",
+      "path": "/achievement-progress/user",
+      "status": 200,
+      "ms": 216,
+      "ok": true
+    },
+    {
+      "name": "GET /feedback-question/findall",
+      "method": "GET",
+      "path": "/feedback-question/findall",
+      "status": 200,
+      "ms": 156,
+      "ok": true
+    },
+    {
+      "name": "GET /store/list",
+      "method": "GET",
+      "path": "/store/list",
+      "status": 200,
+      "ms": 119,
+      "ok": true
+    },
+    {
+      "name": "GET /store/list?assetType=car_skin",
+      "method": "GET",
+      "path": "/store/list?assetType=car_skin",
+      "status": 200,
+      "ms": 120,
+      "ok": true
+    },
+    {
+      "name": "GET /game-data/findall",
+      "method": "GET",
+      "path": "/game-data/findall?limit=5&page=0",
+      "status": 200,
+      "ms": 91,
+      "ok": true
+    },
+    {
+      "name": "GET /game-data/find/:id",
+      "method": "GET",
+      "path": "/game-data/find/6a477fdee65b114b9877be0e",
+      "status": 200,
+      "ms": 77,
+      "ok": true
+    },
+    {
+      "name": "GET /asset-data/find/:id",
+      "method": "GET",
+      "path": "/asset-data/find/6a3f7731f2038ce6f22e2594",
+      "status": 200,
+      "ms": 75,
+      "ok": true
+    },
+    {
+      "name": "GET /asset-data/full-doc/:id",
+      "method": "GET",
+      "path": "/asset-data/full-doc/6a3f7731f2038ce6f22e2594",
+      "status": 200,
+      "ms": 85,
+      "ok": true
+    },
+    {
+      "name": "GET /level-progress/user/popup",
+      "method": "GET",
+      "path": "/level-progress/user/popup",
+      "status": 200,
+      "ms": 73,
+      "ok": true
+    },
+    {
+      "name": "POST guest for level-progress/test",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2721,
+      "ok": true
+    },
+    {
+      "name": "GET /level-progress/test",
+      "method": "GET",
+      "path": "/level-progress/test",
+      "status": 200,
+      "ms": 100,
+      "ok": true
+    },
+    {
+      "name": "GET /reward/daily-reward",
+      "method": "GET",
+      "path": "/reward/daily-reward",
+      "status": 200,
+      "ms": 88,
+      "ok": true
+    },
+    {
+      "name": "GET /reward/reward-progress",
+      "method": "GET",
+      "path": "/reward/reward-progress",
+      "status": 200,
+      "ms": 87,
+      "ok": true
+    },
+    {
+      "name": "POST guest for reward/claim",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2266,
+      "ok": true
+    },
+    {
+      "name": "GET /reward/claim",
+      "method": "GET",
+      "path": "/reward/claim?isBumper=false",
+      "status": 200,
+      "ms": 1786,
+      "ok": true
+    },
+    {
+      "name": "POST /game-open/create",
+      "method": "POST",
+      "path": "/game-open/create",
+      "status": 400,
+      "ms": 74,
+      "ok": false
+    },
+    {
+      "name": "GET /game-setting/user",
+      "method": "GET",
+      "path": "/game-setting/user",
+      "status": 200,
+      "ms": 76,
+      "ok": true
+    },
+    {
+      "name": "PATCH /game-setting/update/:id",
+      "method": "PATCH",
+      "path": "/game-setting/update/6a6c5ed50a7e7d6a5a125c0f",
+      "status": 200,
+      "ms": 98,
+      "ok": true
+    },
+    {
+      "name": "POST /feedback/create",
+      "method": "POST",
+      "path": "/feedback/create",
+      "status": 201,
+      "ms": 104,
+      "ok": true
+    },
+    {
+      "name": "POST /feedback/create invalid",
+      "method": "POST",
+      "path": "/feedback/create",
+      "status": 400,
+      "ms": 71,
+      "ok": true
+    },
+    {
+      "name": "GET /inventory/user",
+      "method": "GET",
+      "path": "/inventory/user",
+      "status": 200,
+      "ms": 130,
+      "ok": true
+    },
+    {
+      "name": "PATCH /inventory/user/update empty",
+      "method": "PATCH",
+      "path": "/inventory/user/update",
+      "status": 200,
+      "ms": 86,
+      "ok": true
+    },
+    {
+      "name": "POST guest for match writes",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2153,
+      "ok": true
+    },
+    {
+      "name": "GET gamemode for match",
+      "method": "GET",
+      "path": "/gamemode/findall?limit=5&page=1",
+      "status": 200,
+      "ms": 108,
+      "ok": true
+    },
+    {
+      "name": "POST /match-history/create",
+      "method": "POST",
+      "path": "/match-history/create",
+      "status": 201,
+      "ms": 726,
+      "ok": true
+    },
+    {
+      "name": "GET /match-history/room/:id",
+      "method": "GET",
+      "path": "/match-history/room/live-room-live-1786966711827-g5ly5",
+      "status": 200,
+      "ms": 100,
+      "ok": true
+    },
+    {
+      "name": "GET /match-history/find/:id",
+      "method": "GET",
+      "path": "/match-history/find/6a82f2cded4b26f25a75b590",
+      "status": 200,
+      "ms": 80,
+      "ok": true
+    },
+    {
+      "name": "PATCH /match-history/update/:id",
+      "method": "PATCH",
+      "path": "/match-history/update/6a82f2cded4b26f25a75b590",
+      "status": 200,
+      "ms": 103,
+      "ok": true
+    },
+    {
+      "name": "PATCH /match-player-data/update",
+      "method": "PATCH",
+      "path": "/match-player-data/update",
+      "status": 200,
+      "ms": 944,
+      "ok": true
+    },
+    {
+      "name": "GET /match-player-data/user",
+      "method": "GET",
+      "path": "/match-player-data/user?room_type=0&game_mode=0",
+      "status": 200,
+      "ms": 104,
+      "ok": true
+    },
+    {
+      "name": "GET /match-player-data/user-stats",
+      "method": "GET",
+      "path": "/match-player-data/user-stats?game_mode=0&season=0",
+      "status": 200,
+      "ms": 91,
+      "ok": true
+    },
+    {
+      "name": "GET /friend-req/friends/status",
+      "method": "GET",
+      "path": "/friend-req/friends/status",
+      "status": 200,
+      "ms": 138,
+      "ok": true
+    },
+    {
+      "name": "GET /friend-req/friend/requests?type=sent",
+      "method": "GET",
+      "path": "/friend-req/friend/requests?type=sent",
+      "status": 200,
+      "ms": 74,
+      "ok": true
+    },
+    {
+      "name": "GET /friend-req/friend/requests?type=received",
+      "method": "GET",
+      "path": "/friend-req/friend/requests?type=received",
+      "status": 200,
+      "ms": 85,
+      "ok": true
+    },
+    {
+      "name": "GET /friend-req/friend/requests invalid type",
+      "method": "GET",
+      "path": "/friend-req/friend/requests?type=nope",
+      "status": 400,
+      "ms": 68,
+      "ok": true
+    },
+    {
+      "name": "GET /friend-req/friend/remove/:id unknown",
+      "method": "GET",
+      "path": "/friend-req/friend/remove/1586648043",
+      "status": 404,
+      "ms": 99,
+      "ok": true
+    },
+    {
+      "name": "POST guest for game-data-trxn",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2157,
+      "ok": true
+    },
+    {
+      "name": "POST /game-data-trxn/create",
+      "method": "POST",
+      "path": "/game-data-trxn/create",
+      "status": 400,
+      "ms": 57,
+      "ok": false
+    },
+    {
+      "name": "POST /game-data/create invalid",
+      "method": "POST",
+      "path": "/game-data/create",
+      "status": 400,
+      "ms": 76,
+      "ok": true
+    },
+    {
+      "name": "POST /push-notification/send/user/:id",
+      "method": "POST",
+      "path": "/push-notification/send/user/7468211721",
+      "status": 400,
+      "ms": 70,
+      "ok": true
+    },
+    {
+      "name": "GET /store/list no auth",
+      "method": "GET",
+      "path": "/store/list",
+      "status": 401,
+      "ms": 41,
+      "ok": true
+    },
+    {
+      "name": "GET /car/findall (disabled)",
+      "method": "GET",
+      "path": "/car/findall",
+      "status": 404,
+      "ms": 77,
+      "ok": true
+    },
+    {
+      "name": "PATCH /car-config/update/car/1 (disabled)",
+      "method": "PATCH",
+      "path": "/car-config/update/car/1",
+      "status": 404,
+      "ms": 52,
+      "ok": true
+    },
+    {
+      "name": "GET /seasons/list (disabled)",
+      "method": "GET",
+      "path": "/seasons/list",
+      "status": 404,
+      "ms": 39,
+      "ok": true
+    },
+    {
+      "name": "GET /missions/list (disabled)",
+      "method": "GET",
+      "path": "/missions/list",
+      "status": 404,
+      "ms": 44,
+      "ok": true
+    },
+    {
+      "name": "GET /achievement (disabled)",
+      "method": "GET",
+      "path": "/achievement",
+      "status": 404,
+      "ms": 57,
+      "ok": true
+    },
+    {
+      "name": "GET /client-config (disabled)",
+      "method": "GET",
+      "path": "/client-config",
+      "status": 404,
+      "ms": 44,
+      "ok": true
+    },
+    {
+      "name": "GET /localization (disabled)",
+      "method": "GET",
+      "path": "/localization",
+      "status": 404,
+      "ms": 51,
+      "ok": true
+    },
+    {
+      "name": "GET /user-auth-provider/userAll/x (disabled)",
+      "method": "GET",
+      "path": "/user-auth-provider/userAll/x",
+      "status": 404,
+      "ms": 45,
+      "ok": true
+    },
+    {
+      "name": "GET /rank-progress/user/x (disabled)",
+      "method": "GET",
+      "path": "/rank-progress/user/x",
+      "status": 404,
+      "ms": 56,
+      "ok": true
+    },
+    {
+      "name": "SOCKET connect unauthorized",
+      "method": "WS",
+      "path": "/socket",
+      "status": 401,
+      "ms": 139,
+      "ok": true
+    },
+    {
+      "name": "POST guest for socket A",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2484,
+      "ok": true
+    },
+    {
+      "name": "POST guest for socket B",
+      "method": "POST",
+      "path": "/auth/login/guest",
+      "status": 200,
+      "ms": 2636,
+      "ok": true
+    },
+    {
+      "name": "SOCKET connect authorized A",
+      "method": "WS",
+      "path": "/socket",
+      "status": 202,
+      "ms": 171,
+      "ok": true
+    },
+    {
+      "name": "SOCKET connect authorized B",
+      "method": "WS",
+      "path": "/socket",
+      "status": 202,
+      "ms": 133,
+      "ok": true
+    },
+    {
+      "name": "SOCKET undermaintainance:get-status",
+      "method": "WS",
+      "path": "/socket",
+      "status": 200,
+      "ms": 58,
+      "ok": true
+    },
+    {
+      "name": "SOCKET friend:online:get",
+      "method": "WS",
+      "path": "/socket",
+      "status": 200,
+      "ms": 122,
+      "ok": true
+    },
+    {
+      "name": "SOCKET friend:request:send",
+      "method": "WS",
+      "path": "/socket",
+      "status": 200,
+      "ms": 267,
+      "ok": true
+    },
+    {
+      "name": "GET friend received for socket",
+      "method": "GET",
+      "path": "/friend-req/friend/requests?type=received",
+      "status": 200,
+      "ms": 122,
+      "ok": true
+    },
+    {
+      "name": "SOCKET friend:request:accept",
+      "method": "WS",
+      "path": "/socket",
+      "status": 200,
+      "ms": 403,
+      "ok": true
+    },
+    {
+      "name": "HTTP unfriend after socket accept",
+      "method": "GET",
+      "path": "/friend-req/friend/remove/2112799722",
+      "status": 200,
+      "ms": 229,
+      "ok": true
+    },
+    {
+      "name": "cleanup PATCH /game-setting/update/:id",
+      "method": "PATCH",
+      "path": "/game-setting/update/6a6c5ed50a7e7d6a5a125c0f",
+      "status": 200,
+      "ms": 89,
+      "ok": true
+    },
+    {
+      "name": "cleanup PATCH /inventory/user/update",
+      "method": "PATCH",
+      "path": "/inventory/user/update",
+      "status": 200,
+      "ms": 1268,
+      "ok": true
+    },
+    {
+      "name": "cleanup unfriend secondary",
+      "method": "GET",
+      "path": "/friend-req/friend/remove/1586648043",
+      "status": 404,
+      "ms": 113,
+      "ok": true
+    },
+    {
+      "name": "cleanup GET /auth/logout",
+      "method": "GET",
+      "path": "/auth/logout",
+      "status": 200,
+      "ms": 625,
+      "ok": true
+    },
+    {
+      "name": "cleanup GET /auth/logout",
+      "method": "GET",
+      "path": "/auth/logout",
+      "status": 200,
+      "ms": 610,
+      "ok": true
+    },
+    {
+      "name": "cleanup GET /auth/logout",
+      "method": "GET",
+      "path": "/auth/logout",
+      "status": 200,
+      "ms": 602,
+      "ok": true
+    },
+    {
+      "name": "cleanup GET /auth/logout",
+      "method": "GET",
+      "path": "/auth/logout",
+      "status": 200,
+      "ms": 611,
+      "ok": true
+    },
+    {
+      "name": "cleanup GET /auth/logout",
+      "method": "GET",
+      "path": "/auth/logout",
+      "status": 200,
+      "ms": 622,
+      "ok": true
+    },
+    {
+      "name": "cleanup GET /auth/logout",
+      "method": "GET",
+      "path": "/auth/logout",
+      "status": 200,
+      "ms": 643,
+      "ok": true
+    },
+    {
+      "name": "cleanup GET /auth/logout",
+      "method": "GET",
+      "path": "/auth/logout",
+      "status": 200,
+      "ms": 647,
+      "ok": true
+    }
+  ]
+}

@@ -1052,8 +1052,21 @@ i have attached the all gameData docs, 46 assetData and achievement system pdf n
 
 ---
 
-what if we do somthnig like this:
+I am making the store api, I have shared the few screen image here of our car drifting game store. Store has similar structure as inventory. here by navigation panel on left user click on particular assetType button and the we show the list of that assetType so user can see and equippe them if want then purchase from store.
 
+<<<<<<< HEAD
+now main issue is how we should make api here so that we can soomthly cater the assets to user.
+
+suggest the best industry standard or best approach here based no screen structrure i should make the api.
+
+Approach1 : when user open store we fetch all assets then no navigation client can filter just like current inventory approach.
+
+Approach2: when user click on particular assetType button we fetch the asset of that type from existing store collection. here we can cache the assets here so api do not have to fetch assets from store collection instead it get them from redis.
+
+there approach i can think of. suggest best approach 1 or 2 or any other you can suggest.
+
+we do not know how many assets we can catter in store but if at production what if we add 100-200 or more assets in store then suggested approach must works in every condition.
+=======
 Achievement
 DailyReward
 PlayerLevel
@@ -1172,6 +1185,9 @@ every where we have used eqpDecals change there as per above structure.
 when we assign the car skin combos to user in creating the inventory at that time we must add the car-config docs as per skin user own in owned_carSkins fields not based on no. car models user own but theme.
 
 make appropriate cahnges and also perform testes on inventory module then give me final structure of findByUserId and updateByUserId input strucutre with field and types.
+<<<<<<< HEAD
+>>>>>>> main
+=======
 
 > > > > > > > main
 
@@ -1199,6 +1215,10 @@ also change the location type number to enum as given below values:
 
 do not remove the decalAssetId from car-config!!
 
+<<<<<<< HEAD
+keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
+>>>>>>> main
+=======
 ## keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
 
 Basic scoreboard calculation(all this we still get from client)
@@ -1349,6 +1369,9 @@ Edge cases & risks
    i fixed it??
 
 ---
+<<<<<<< HEAD
+>>>>>>> main
+=======
 
 Identical rankings across periods — yes i have seed the data with same value so you might get same data, you can add som user match so we can get user data for different rank or drift score as per perdio wise.
 String period aliases fail silently — period=ALL_TIME|today|weekly|season → check and fix it.
@@ -1356,6 +1379,9 @@ Identity gameMode crashes — gameMode=DriftDual / Dune → add validation need 
 global query is unused — right now not used any where so keep as it is we will use in future, do not add any validation in this fields keep it optional, even client send it we will ignore it for now.
 Old params mode / filter no longer map : remove all param as per new param i have added in controller:
 as per new url => New leader board api: leaderboard/table?gameMode="modeId"&period="number"&global="true/false"
+<<<<<<< HEAD
+>>>>>>> main
+=======
 
 ---
 
@@ -1390,3 +1416,4 @@ Cross-player match history/stats via playerId query (if not intentional) => ever
 Full game-data / score-config / asset docs readable by any player => how other player can access them??
 Socket handlers rely on connection-time auth only (no per-event WS guard; race window): explain me in brief!!
 Internal error.message leaked on some socket errors: stop this leakage
+>>>>>>> main
