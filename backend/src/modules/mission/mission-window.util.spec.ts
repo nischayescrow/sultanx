@@ -6,8 +6,6 @@ describe('computeSeasonMissionWindow', () => {
     const result = computeSeasonMissionWindow(
       {
         startDate: start,
-        timezone: 'UTC',
-        weekDurationDays: 7,
         totalWeeks: 8,
       },
       start,
@@ -21,8 +19,6 @@ describe('computeSeasonMissionWindow', () => {
     const result = computeSeasonMissionWindow(
       {
         startDate: start,
-        timezone: 'UTC',
-        weekDurationDays: 7,
         totalWeeks: 8,
       },
       now,
@@ -37,8 +33,6 @@ describe('computeSeasonMissionWindow', () => {
     const result = computeSeasonMissionWindow(
       {
         startDate: start,
-        timezone: 'UTC',
-        weekDurationDays: 7,
         totalWeeks: 4,
       },
       now,
