@@ -22,6 +22,6 @@ export class StoreController {
     @Req() req: FastifyRequest,
     @Query('assetType', new ParseEnumPipe(AssetType)) assetType: AssetType,
   ) {
-    return this.storeService.getStoreList(req.user, assetType);
+    return this.storeService.findActiveWithAssets(req.user, assetType);
   }
 }
