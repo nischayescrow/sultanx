@@ -8,7 +8,6 @@ import {
   GameDataTrxnSchema,
 } from './schemas/game-data-transaction.schema';
 import { GameDataTrxnRepository } from './repositories/game-data-transaction.repository';
-import { GameDataTrxnController } from './game-data-transaction.controller';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { UserModule } from '../user/user.module';
@@ -26,7 +25,6 @@ import { AssetDataModule } from '../assetData/assetData.module';
     forwardRef(() => AssetDataModule),
     GameDataModule,
   ],
-  controllers: [GameDataTrxnController],
   providers: [GameDataTrxnService, GameDataTrxnRepository],
   exports: [GameDataTrxnService],
 })

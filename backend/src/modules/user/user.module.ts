@@ -30,6 +30,8 @@ import { CarConfigModule } from '../car-config/car-config.module';
 import { SocketModule } from '../socket/socket.module';
 import { AuthModule } from '../auth/auth.module';
 import { AdminGuard } from '@/common/guards/admin.guard';
+import { MissionModule } from '../mission/mission.module';
+import { MissionProgressModule } from '../mission-progress/mission-progress.module';
 
 @Module({
   imports: [
@@ -56,6 +58,8 @@ import { AdminGuard } from '@/common/guards/admin.guard';
     forwardRef(() => CarConfigModule),
     forwardRef(() => SocketModule),
     forwardRef(() => AuthModule),
+    forwardRef(() => MissionModule),
+    MissionProgressModule,
     RedisModule,
     LocalizationModule,
   ],

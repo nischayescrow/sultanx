@@ -1,11 +1,14 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
+  forwardRef,
 } from '@nestjs/common';
 import { MissionProgressRepository } from './repositories/mission-progress.repository';
 import { SeasonService } from '../season/season.service';
 import { RedisService } from '../redis/redis.service';
+import { MissionService } from '../mission/mission.service';
 import {
   CreateMissionProgressDto,
   MissionProgressItemDto,
@@ -22,25 +25,46 @@ export class MissionProgressService {
     private readonly progressRepo: MissionProgressRepository,
     private readonly seasonService: SeasonService,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => MissionService))
+    private readonly missionService: MissionService,
   ) {}
 
+  /** Maps internal model shape to client or engine format. */
   private toCacheDoc(doc: any) {
     if (!doc) return doc;
-    if (typeof doc.toObject === 'function') {
-      return doc.toObject({ depopulate: true });
+    const plain =
+      typeof doc.toObject === 'function'
+        ? doc.toObject({ depopulate: true })
+        : { ...doc };
+    if (plain._id != null) {
+      plain._id = String(
+        typeof plain._id?.toHexString === 'function'
+          ? plain._id.toHexString()
+          : plain._id,
+      );
     }
-    return doc;
+    if (plain.userId != null) {
+      plain.userId = String(
+        typeof plain.userId?.toHexString === 'function'
+          ? plain.userId.toHexString()
+          : plain.userId,
+      );
+    }
+    return plain;
   }
 
+  /** Clears Redis cache keys after catalog or config changes. */
   private async invalidateListCaches() {
     await this.redisService.delPattern('missionProgress:list:all:*');
   }
 
+  /** Internal: refresh user list cache. */
   private async refreshUserListCache(userId: string) {
     const docs = await this.progressRepo.findByUserId(userId);
     await this.redisService.set(`missionProgress:user:${userId}`, docs);
   }
 
+  /** Internal: write through progress. */
   private async writeThroughProgress(doc: any) {
     const cacheDoc = this.toCacheDoc(doc);
     const id = String(cacheDoc._id);
@@ -58,6 +82,7 @@ export class MissionProgressService {
     ]);
   }
 
+  /** Removes document(s) and related cache entries. */
   private async deleteProgressCaches(
     id: string,
     userId: string,
@@ -86,6 +111,34 @@ export class MissionProgressService {
     await Promise.all(ops);
   }
 
+  /**
+   * Active catalog missionIds for a season (excludes deleted + inactive).
+   * Used only when shaping API responses — DB progress rows are never deleted.
+   */
+  private async getVisibleMissionIds(
+    seasonId: number,
+  ): Promise<Set<number>> {
+    const { data } = await this.missionService.findBySeasonId(seasonId);
+    return new Set((data ?? []).map((m) => m.missionId));
+  }
+
+  /**
+   * Strip progress rows for missions that were deleted or set inactive.
+   * Full progress remains in Mongo for when admin reactivates / for sync.
+   */
+  private async omitHiddenProgressItems<
+    T extends { seasonId: number; progress?: Array<{ missionId: number }> },
+  >(doc: T): Promise<T> {
+    const visible = await this.getVisibleMissionIds(doc.seasonId);
+    return {
+      ...doc,
+      progress: (doc.progress ?? []).filter((p) =>
+        visible.has(p.missionId),
+      ),
+    } as T;
+  }
+
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -94,7 +147,9 @@ export class MissionProgressService {
       if (!projection) {
         const cached = await this.redisService.get(`missionProgress:${id}`);
         if (cached) {
-          return { data: JSON.parse(cached) };
+          return {
+            data: await this.omitHiddenProgressItems(JSON.parse(cached)),
+          };
         }
       }
 
@@ -104,58 +159,86 @@ export class MissionProgressService {
         await this.redisService.set(`missionProgress:${id}`, findDoc);
       }
 
-      return { data: findDoc };
+      return { data: await this.omitHiddenProgressItems(findDoc) };
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
   ): Promise<{ data: MongoEntity<MissionProgress>[] }> {
     try {
       const cacheKey = `missionProgress:user:${userId}`;
       const cached = await this.redisService.get(cacheKey);
-      if (cached) {
-        return { data: JSON.parse(cached) };
+      const docs = cached
+        ? (JSON.parse(cached) as MongoEntity<MissionProgress>[])
+        : await this.progressRepo.findByUserId(userId);
+
+      if (!cached) {
+        await this.redisService.set(cacheKey, docs);
       }
 
-      const docs = await this.progressRepo.findByUserId(userId);
-      await this.redisService.set(cacheKey, docs);
-      return { data: docs };
+      const data = await Promise.all(
+        docs.map((doc) => this.omitHiddenProgressItems(doc)),
+      );
+      return { data };
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
+  /**
+   * Internal: full progress including rows for deleted/inactive missions.
+   * Board sync / evaluator must keep those rows untouched in Mongo.
+   */
+  async findByUserAndSeasonOrNull(
+    userId: string,
+    seasonId: number,
+  ): Promise<MongoEntity<MissionProgress> | null> {
+    try {
+      const cacheKey = `missionProgress:user:${userId}:season:${seasonId}`;
+      const cached = await this.redisService.get(cacheKey);
+      if (cached) {
+        return JSON.parse(cached);
+      }
+
+      const doc = await this.progressRepo.findByUserAndSeason(userId, seasonId);
+      if (!doc) {
+        return null;
+      }
+
+      await this.redisService.set(cacheKey, doc);
+      return doc;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /** Queries records by By User And Season. */
   async findByUserAndSeason(
     userId: string,
     seasonId: number,
   ): Promise<{ data: MongoEntity<MissionProgress> }> {
     try {
-      const cacheKey = `missionProgress:user:${userId}:season:${seasonId}`;
-      const cached = await this.redisService.get(cacheKey);
-      if (cached) {
-        return { data: JSON.parse(cached) };
-      }
-
-      const doc = await this.progressRepo.findByUserAndSeason(userId, seasonId);
+      const doc = await this.findByUserAndSeasonOrNull(userId, seasonId);
       if (!doc) {
         throw new NotFoundException(
           'Mission progress not found for this user and season',
         );
       }
-
-      await this.redisService.set(cacheKey, doc);
-      return { data: doc };
+      return { data: await this.omitHiddenProgressItems(doc) };
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -163,19 +246,30 @@ export class MissionProgressService {
     try {
       const cacheKey = `missionProgress:list:all:${limit}:${page}`;
       const cached = await this.redisService.get(cacheKey);
-      if (cached) {
-        return JSON.parse(cached);
+      const result = cached
+        ? (JSON.parse(cached) as {
+            data: MongoEntity<MissionProgress>[];
+            total: number;
+          })
+        : await this.progressRepo.findAll(limit, page);
+
+      if (!cached) {
+        await this.redisService.set(cacheKey, result);
       }
 
-      const result = await this.progressRepo.findAll(limit, page);
-      await this.redisService.set(cacheKey, result);
-      return result;
+      return {
+        total: result.total,
+        data: await Promise.all(
+          result.data.map((doc) => this.omitHiddenProgressItems(doc)),
+        ),
+      };
     } catch (error) {
       console.log(error);
       throw error;
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createDto: CreateMissionProgressDto) {
     try {
       await this.seasonService.findBySeasonId(createDto.seasonId);
@@ -201,6 +295,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateDto: UpdateMissionProgressDto) {
     try {
       const payload = removeUndefined<UpdateMissionProgressDto>(updateDto);
@@ -250,6 +345,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Replaces entire collection contents (seed/migration). */
   async replaceProgress(id: string, progress: MissionProgressItemDto[]) {
     try {
       this.assertUniqueMissionIds(progress);
@@ -262,6 +358,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Upsert Progress Item. */
   async upsertProgressItem(id: string, item: MissionProgressItemDto) {
     try {
       const updated = await this.progressRepo.upsertProgressItem(id, item);
@@ -273,6 +370,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateProgressItemStatus(
     id: string,
     missionId: number,
@@ -298,6 +396,7 @@ export class MissionProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       const deleted = await this.progressRepo.delete(id);
@@ -313,6 +412,49 @@ export class MissionProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
+  async deleteByUserId(userId: string) {
+    try {
+      const docs = await this.progressRepo.findByUserId(userId);
+      const result = await this.progressRepo.deleteByUserId(userId);
+      await Promise.all(
+        docs.map((doc) =>
+          this.deleteProgressCaches(String(doc._id), userId, doc.seasonId),
+        ),
+      );
+      return result;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /** Bulk seed insert without per-doc Redis writes. */
+  async createManyForSeed(rows: CreateMissionProgressDto[]) {
+    try {
+      const result = await this.progressRepo.createMany(rows);
+      await this.invalidateListCaches();
+      return result;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /** Find Existing User Ids For Season. */
+  async findExistingUserIdsForSeason(seasonId: number): Promise<Set<string>> {
+    const ids = await this.progressRepo.findUserIdsBySeason(seasonId);
+    return new Set(ids);
+  }
+
+  /** Drop season cache keys so next board read hits Mongo. */
+  async invalidateUserSeasonCache(userId: string, seasonId: number) {
+    await this.redisService.del(
+      `missionProgress:user:${userId}:season:${seasonId}`,
+    );
+  }
+
+  /** Internal: assert unique mission ids. */
   private assertUniqueMissionIds(progress?: MissionProgressItemDto[]) {
     if (!progress?.length) return;
     const ids = progress.map((p) => p.missionId);

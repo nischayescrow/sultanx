@@ -44,7 +44,6 @@ import { DeleteAccReqStatus } from '../delete-acc-req/schema/delete-acc-req.sche
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
-import { GameOpenService } from '../game-open/game-open.service';
 import { SocketService } from '@/modules/socket/socket.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import {
@@ -74,7 +73,6 @@ export class AuthService {
     private readonly deleteAccReqService: DeleteAccReqService,
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
-    private readonly gameOpenService: GameOpenService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
     private readonly userAuthProviderService: UserAuthProviderService,
@@ -87,12 +85,12 @@ export class AuthService {
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
 
-  /** Fast hash for high-entropy refresh JWTs (bcrypt is for passwords, not tokens). */
+  /** Fast hash for high-entropy refresh JWTs. */
   private hashRefreshToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
   }
 
-  /** Accepts new SHA-256 hashes and legacy bcrypt hashes until sessions expire. */
+  /** Compares refresh JWT to stored hash (SHA-256 or legacy bcrypt). */
   private async matchesRefreshToken(
     token: string,
     storedHash: string,
@@ -108,6 +106,7 @@ export class AuthService {
     return timingSafeEqual(incoming, stored);
   }
 
+  /** Active linked sign-in methods for a user (guest, Google, etc.). */
   async getUserProviderTypes(userId: string): Promise<AuthType[]> {
     const docs = await this.userAuthProviderService.findByUserId(userId, {
       authType: 1,
@@ -118,8 +117,9 @@ export class AuthService {
       .map((p) => p.authType);
   }
 
-  // Generates a unique user name: Guest#NNNNNNN / Player#NNNNNNN (7 digits).
-  // Falls back to Guest# / Player# + alphanumeric nanoid after max collisions.
+  /**
+   * Picks a unused display name (Guest#/Player# + digits), nanoid fallback on collisions.
+   */
   async generateUniqueUserName(authType: AuthType): Promise<string> {
     const prefix = authType === AuthType.GUEST ? 'Guest' : 'Player';
     const MAX_ATTEMPTS = 10;
@@ -134,10 +134,8 @@ export class AuthService {
     return `${prefix}#${nanoIdAlnum()}`;
   }
 
-  // New implementation using google-auth-library
+  /** Exchanges Google auth code for tokens and resolves Play Games player id. */
   async getUserDataGoogle(authCode: string): Promise<GoogleUserData> {
-    console.log('authCode: ', authCode);
-
     try {
       // Empty redirect_uri matches Android/Unity/Play Games server auth codes
       // (same as the old axios flow which omitted redirect_uri entirely).
@@ -164,8 +162,6 @@ export class AuthService {
 
       const payload = ticket.getPayload();
 
-      console.log('id_token payload: ', payload);
-
       if (!payload || !payload.email) {
         throw new InternalServerErrorException('Failed to login with google!');
       }
@@ -175,23 +171,15 @@ export class AuthService {
         url: 'https://games.googleapis.com/games/v1/players/me',
       });
 
-      console.log('playGamesRes: ', playGamesRes.data);
-
       return {
         sub: playGamesRes.data?.playerId ?? payload.sub,
-        // email: payload.email,
-        // picture: payload.picture ?? '',
-        // name: payload.name ?? '',
-        // given_name: payload.given_name ?? '',
-        // family_name: payload.family_name,
       };
     } catch (error: any) {
-      console.log(error);
       throw error;
     }
   }
 
-  //with apple-signin-auth library - 1.2m weekly downloads
+  /** Validates Apple identity token against configured client ids and returns claims. */
   async getUserDataApple(identityToken: string): Promise<AppleUserData> {
     try {
       // Verifies signature (against Apple's public JWKS), iss, exp and aud.
@@ -200,8 +188,6 @@ export class AuthService {
         audience: process.env.APPLE_CLIENT_ID!.split(','),
         ignoreExpiration: false,
       });
-
-      console.log('apple id_token payload: ', payload);
 
       if (!payload || !payload.sub) {
         throw new UnauthorizedException('Failed to login with apple!');
@@ -246,6 +232,7 @@ export class AuthService {
   //   }
   // }
 
+  /** Loads Redis session hash; revokes and returns null when expired or mismatched. */
   async verifySession(
     session_id: string,
     user_id: string,
@@ -263,7 +250,7 @@ export class AuthService {
         return null;
       }
 
-      if (findSession.expiresAt < new Date()) {
+      if (findSession.expiresAt < new Date(Date.now())) {
         await this.revokeSession(user_id);
         return null;
       }
@@ -275,100 +262,50 @@ export class AuthService {
     }
   }
 
-  async createSession(
-    user_id: string,
-    timings?: Record<string, number>,
-  ): Promise<NewSessionResType> {
-    const t0 = performance.now();
-    const mark = async <T>(
-      name: string,
-      work: Promise<T>,
-    ): Promise<T> => {
-      const s = performance.now();
-      try {
-        return await work;
-      } finally {
-        if (timings) timings[name] = Math.round(performance.now() - s);
-      }
-    };
-
+  /** Creates JWT pair, persists session in Redis, marks user online, and warms caches. */
+  async createSession(user_id: string): Promise<NewSessionResType> {
     const createdSession = randomUUID();
 
     const [access_token, refresh_token, userLang] = await Promise.all([
-      mark(
-        'session.signAccessToken',
-        this.tokenService.signAccessToken({
-          session_id: createdSession,
-          user_id: user_id,
-        }),
-      ),
-      mark(
-        'session.signRefreshToken',
-        this.tokenService.signRefreshToken({
-          session_id: createdSession,
-          user_id: user_id,
-        }),
-      ),
-      mark('session.getUserLang', this.gameSettingService.getUserLang(user_id)),
+      this.tokenService.signAccessToken({
+        session_id: createdSession,
+        user_id: user_id,
+      }),
+      this.tokenService.signRefreshToken({
+        session_id: createdSession,
+        user_id: user_id,
+      }),
+      this.gameSettingService.getUserLang(user_id),
     ]);
-    if (timings) {
-      timings['session.tokens+lang.wall'] = Math.round(performance.now() - t0);
-    }
 
     setContextLang(user_id, userLang);
 
-    const hashStart = performance.now();
     const refresh_token_hashed = this.hashRefreshToken(refresh_token);
-    if (timings) {
-      timings['session.hashRefreshToken'] = Math.round(
-        performance.now() - hashStart,
-      );
-    }
+
+    // Persist ONLINE before warming user caches so login reads are not stale OFFLINE.
+    await this.userService.setLiveStatus(user_id, UserLiveStatus.ONLINE);
 
     //Store session data in redis + warm related caches
-    const sideStart = performance.now();
     await Promise.all([
-      mark(
-        'session.redis.hset+pexpire',
-        Promise.all([
-          this.redisService.hset(`sessions:${user_id}`, {
-            session_id: createdSession,
-            user_id: user_id,
-            hashedToken: refresh_token_hashed,
-            status: SessionStatus.ACTIVE,
-            createdAt: new Date(Date.now()),
-            expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
-            lang: userLang,
-          }),
-          this.redisService.pexpire(
-            `sessions:${user_id}`,
-            this.REFRESH_TOKEN_TTL_MS,
-          ),
-        ]).then(() => undefined),
-      ),
-      mark(
-        'session.gameOpen.create',
-        this.gameOpenService.create({
-          user_id,
-          lastOpenedAt: new Date(Date.now()),
+      Promise.all([
+        this.redisService.hset(`sessions:${user_id}`, {
+          session_id: createdSession,
+          user_id: user_id,
+          hashedToken: refresh_token_hashed,
+          status: SessionStatus.ACTIVE,
+          createdAt: new Date(Date.now()),
+          expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
+          lang: userLang,
         }),
-      ),
-      mark('session.user.findById', this.userService.findById(user_id)),
-      mark(
-        'session.dailyReward.getDailyReward',
-        this.userDailyRewardService.getDailyReward(user_id),
-      ),
-      mark(
-        'session.inventory.findByUserId',
-        this.playerInventoryService.findByUserId(user_id),
-      ),
+        this.redisService.pexpire(
+          `sessions:${user_id}`,
+          this.REFRESH_TOKEN_TTL_MS,
+        ),
+      ]),
+      this.userService.findById(user_id),
+      this.userDailyRewardService.getDailyReward(user_id),
+      this.playerInventoryService.findByUserId(user_id),
     ]);
-    if (timings) {
-      timings['session.sideEffects.wall'] = Math.round(
-        performance.now() - sideStart,
-      );
-      timings['session.total'] = Math.round(performance.now() - t0);
-    }
 
     return {
       session_id: createdSession,
@@ -377,6 +314,7 @@ export class AuthService {
     };
   }
 
+  /** Cancels a pending account-deletion request when the user signs in again. */
   async getUserAccDelReq(user_id: string) {
     try {
       const findReq =
@@ -402,6 +340,7 @@ export class AuthService {
     }
   }
 
+  /** Google login/signup flow: link provider, session, and client user payload. */
   async loginWithGoogle(
     googleLoginDto: GoogleLoginDto,
   ): Promise<LoginUserRes | any> {
@@ -439,6 +378,7 @@ export class AuthService {
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
+          true,
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
@@ -498,7 +438,7 @@ export class AuthService {
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
-        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        live_status: UserLiveStatus.ONLINE,
         providers,
       };
 
@@ -514,6 +454,7 @@ export class AuthService {
     }
   }
 
+  /** Apple login/signup flow: link provider, session, and client user payload. */
   async loginWithApple(appleLoginDto: AppleLoginDto): Promise<LoginUserRes> {
     try {
       let findUser: FindByIdFullUserType | null = null,
@@ -552,6 +493,7 @@ export class AuthService {
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
+          true,
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
@@ -611,7 +553,7 @@ export class AuthService {
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
-        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        live_status: UserLiveStatus.ONLINE,
         providers,
       };
 
@@ -627,6 +569,7 @@ export class AuthService {
     }
   }
 
+  /** Ensures the Facebook user token is valid and issued for this app id. */
   async verifyFacebookToken(token: string): Promise<void> {
     try {
       // App access token = "app_id|app_secret"
@@ -669,6 +612,7 @@ export class AuthService {
     }
   }
 
+  /** Fetches Facebook /me profile after debug_token validation. */
   async getFacebookProfile(token: string) {
     try {
       // Verify the token belongs to our app before trusting it
@@ -704,6 +648,7 @@ export class AuthService {
     }
   }
 
+  /** Facebook login/signup flow: link provider, session, and client user payload. */
   async loginWithFacebook(
     facebookLoginDto: FacebookLoginDto,
   ): Promise<LoginUserRes> {
@@ -715,8 +660,6 @@ export class AuthService {
       const userFbProfile = await this.getFacebookProfile(
         facebookLoginDto.access_token,
       );
-
-      console.log('userFbProfile: ', userFbProfile);
 
       const findUserAuthProvider =
         await this.userAuthProviderService.findByAuthTypeAndAuthId(
@@ -743,6 +686,7 @@ export class AuthService {
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
+          true,
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
@@ -794,7 +738,7 @@ export class AuthService {
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
-        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        live_status: UserLiveStatus.ONLINE,
         providers,
       };
 
@@ -810,6 +754,7 @@ export class AuthService {
     }
   }
 
+  /** Clears session key, marks user offline, and tears down socket presence. */
   async revokeSession(user_id: string): Promise<void> {
     await Promise.all([
       this.userService.updateById(user_id, {
@@ -820,6 +765,7 @@ export class AuthService {
     ]);
   }
 
+  /** Public logout wrapper around {@link revokeSession}. */
   async logout(user_id: string) {
     try {
       await this.revokeSession(user_id);
@@ -833,6 +779,7 @@ export class AuthService {
     }
   }
 
+  /** Rotates tokens when refresh JWT matches stored hash; revokes on reuse. */
   async refreshToken(refresh_token: string): Promise<RefreshTokenRes> {
     try {
       const tokenDecoded =
@@ -909,84 +856,47 @@ export class AuthService {
     }
   }
 
+  /** Guest login/signup keyed by client auth_id; same response shape as social logins. */
   async loginAsGuest(guestLoginDto: GuestLoginDto): Promise<LoginUserRes> {
-    // TEMP profiling — remove after guest-login timing investigation
-    const timings: Record<string, number> = {};
-    const totalStart = performance.now();
-    const mark = async <T>(name: string, work: Promise<T>): Promise<T> => {
-      const s = performance.now();
-      try {
-        return await work;
-      } finally {
-        timings[name] = Math.round(performance.now() - s);
-      }
-    };
-
     try {
       let findUser: FindByIdFullUserType | null = null,
         newUser: UserDocument = {} as UserDocument,
         newUserRankText: string = '';
-      let path: 'new' | 'existing' = 'existing';
 
-      const findUserAuthProvider = await mark(
-        'findAuthProvider',
-        this.userAuthProviderService.findByAuthTypeAndAuthId(
+      const findUserAuthProvider =
+        await this.userAuthProviderService.findByAuthTypeAndAuthId(
           AuthType.GUEST,
           guestLoginDto.auth_id,
-        ),
-      );
+        );
 
       if (!findUserAuthProvider) {
-        path = 'new';
-        const uniqueName = await mark(
-          'generateUniqueUserName',
-          this.generateUniqueUserName(AuthType.GUEST),
-        );
-        newUser = await mark(
-          'user.create',
-          this.userService.create({
-            firstName: uniqueName,
-            primaryPlatform: guestLoginDto.primaryPlatform,
-          }),
-        );
+        const uniqueName = await this.generateUniqueUserName(AuthType.GUEST);
+        newUser = await this.userService.create({
+          firstName: uniqueName,
+          primaryPlatform: guestLoginDto.primaryPlatform,
+        });
 
-        const provisionStart = performance.now();
         const [_, playerRankData] = await Promise.all([
-          mark(
-            'authProvider.create',
-            this.userAuthProviderService.create({
-              userId: String(newUser._id),
-              authType: AuthType.GUEST,
-              authId: guestLoginDto.auth_id,
-            }),
-          ),
-          mark(
-            'playerRank.findByRank',
-            this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
-          ),
+          this.userAuthProviderService.create({
+            userId: String(newUser._id),
+            authType: AuthType.GUEST,
+            authId: guestLoginDto.auth_id,
+          }),
+          this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
-        timings['provisionAuth+rank.wall'] = Math.round(
-          performance.now() - provisionStart,
-        );
 
         newUserRankText = playerRankData.displayName as string;
       } else {
-        path = 'existing';
-        findUser = await mark(
-          'user.findByIdFullDoc',
-          this.userService.findByIdFullDoc(
-            String(findUserAuthProvider.userId),
-          ),
+        findUser = await this.userService.findByIdFullDoc(
+          String(findUserAuthProvider.userId),
+          true,
         );
 
         if (findUser.accStatus !== UserAccStatus.ACTIVE) {
           throw new BadRequestException('User account is not active');
         }
 
-        await mark(
-          'getUserAccDelReq',
-          this.getUserAccDelReq(String(findUser._id)),
-        );
+        await this.getUserAccDelReq(String(findUser._id));
       }
 
       if (!findUser && !newUser) {
@@ -996,21 +906,14 @@ export class AuthService {
       }
 
       const userId = findUser ? String(findUser._id) : newUser.id;
-      const parallelStart = performance.now();
       const [{ access_token, refresh_token }, currLevel, providers] =
         await Promise.all([
-          mark('createSession', this.createSession(userId, timings)),
-          mark(
-            'getPlayerLevelInfo',
-            this.playerLevelService.getPlayerLevelInfo(
-              findUser?.level ?? newUser.level,
-            ),
+          this.createSession(userId),
+          this.playerLevelService.getPlayerLevelInfo(
+            findUser?.level ?? newUser.level,
           ),
-          mark('getUserProviderTypes', this.getUserProviderTypes(userId)),
+          this.getUserProviderTypes(userId),
         ]);
-      timings['session+level+providers.wall'] = Math.round(
-        performance.now() - parallelStart,
-      );
 
       const xpFillImage_Percentage =
         ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
@@ -1038,15 +941,9 @@ export class AuthService {
         tutorial_progress: findUser
           ? findUser.tutorialProgress
           : newUser.tutorialProgress,
-        live_status: findUser ? findUser.liveStatus : newUser.liveStatus,
+        live_status: UserLiveStatus.ONLINE,
         providers,
       };
-
-      timings.total = Math.round(performance.now() - totalStart);
-      console.log(
-        '[guest-login-timing]',
-        JSON.stringify({ path, auth_id: guestLoginDto.auth_id, ...timings }),
-      );
 
       return {
         message: 'You have logged in successfully',
@@ -1060,6 +957,7 @@ export class AuthService {
     }
   }
 
+  /** Links a social provider to an existing account and disables active guest link. */
   async linkAuthProvider(
     userId: string,
     linkAuthProviderDto: LinkAuthProviderDto,
@@ -1072,7 +970,7 @@ export class AuthService {
         throw new NotFoundException('Guest account cannot be linked');
       }
 
-      const findUser = await this.userService.findByIdFullDoc(userId);
+      const findUser = await this.userService.findByIdFullDoc(userId, true);
 
       if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');
@@ -1173,13 +1071,14 @@ export class AuthService {
     }
   }
 
+  /** Removes a linked provider when at least one other active method remains. */
   async unlinkAuthProvider(userId: string, authType: AuthType) {
     try {
       if (authType === AuthType.GUEST) {
         throw new BadRequestException('Guest account cannot be unlinked');
       }
 
-      const findUser = await this.userService.findByIdFullDoc(userId);
+      const findUser = await this.userService.findByIdFullDoc(userId, true);
 
       if (findUser.accStatus !== UserAccStatus.ACTIVE) {
         throw new BadRequestException('User account is not active');

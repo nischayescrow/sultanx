@@ -19,11 +19,13 @@ export class DeleteAccReqRepository {
     private deleteAccReqModel: Model<DeleteAccReqDocument>,
   ) {}
 
+  /** Inserts a new account-deletion request document. */
   async create(data: CreateDeleteAccReqDto): Promise<DeleteAccReqDocument> {
     const delReq = new this.deleteAccReqModel(data);
     return await delReq.save();
   }
 
+  /** Loads one deletion request by Mongo id. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -44,6 +46,7 @@ export class DeleteAccReqRepository {
     return findDoc;
   }
 
+  /** All deletion requests submitted by a given user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -66,6 +69,7 @@ export class DeleteAccReqRepository {
     return findDoc;
   }
 
+  /** Single pending request for a user, or null when none is open. */
   async findPendingByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -88,6 +92,7 @@ export class DeleteAccReqRepository {
     return findDoc;
   }
 
+  /** Rows eligible for processing: pending/deleting status and `deleteAt` in the past. */
   async findAllPendingReq(
     projection?: MongoProjection,
   ): Promise<MongoEntity<DeleteAccReq>[]> {
@@ -108,6 +113,7 @@ export class DeleteAccReqRepository {
     return findDocs;
   }
 
+  /** Persists status and metadata changes on an existing request. */
   async update(
     id: string,
     data: UpdateDeleteAccReqDto,
@@ -119,6 +125,7 @@ export class DeleteAccReqRepository {
     return updated;
   }
 
+  /** Hard-deletes a deletion request by id. */
   async delete(id: string): Promise<DeleteAccReqDocument | null> {
     return await this.deleteAccReqModel.findByIdAndDelete(id);
   }

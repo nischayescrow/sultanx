@@ -1412,6 +1412,71 @@ describe('PlayerInventoryService', () => {
       });
     });
 
+    it('seeds combo themes with underglow owned but eqpUnderglow left at 0', async () => {
+      repo.findByUserId.mockRejectedValue(new NotFoundException());
+      const skinRef = 'aaaaaaaaaaaaaaaaaaaaaaaa';
+      const rimRef = 'bbbbbbbbbbbbbbbbbbbbbbbb';
+      const underglowRef = 'cccccccccccccccccccccccc';
+      gameData.getAllDefaultAsset.mockResolvedValue([
+        {
+          assetRefId: {
+            assetType: AssetType.CAR_MODEL,
+            assetId: 5,
+            assetName: { en: 'x' },
+          },
+        },
+        {
+          assetRefId: {
+            assetType: AssetType.COMBO,
+            assetId: 50,
+            assetName: { en: 'starter theme' },
+          },
+          comboItems: [
+            { assetRefId: skinRef, quantity: 1 },
+            { assetRefId: rimRef, quantity: 1 },
+            { assetRefId: underglowRef, quantity: 1 },
+          ],
+        },
+      ]);
+      assetData.fetchFullDocsByMongoIds.mockResolvedValue(
+        new Map([
+          [
+            skinRef,
+            {
+              assetType: AssetType.CAR_SKIN,
+              assetId: 9,
+              metaData: { parentAssetId: 5 },
+            },
+          ],
+          [rimRef, { assetType: AssetType.RIM, assetId: 3 }],
+          [
+            underglowRef,
+            { assetType: AssetType.NEON_UNDERGLOW, assetId: 1401 },
+          ],
+        ]),
+      );
+
+      await service.create(USER_ID);
+
+      expect(repo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ownUnderglows: [{ assetId: 1401, isNew: false }],
+        }),
+      );
+      expect(carConfigService.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          carAssetId: 5,
+          skinAssetId: 9,
+          eqpRims: 3,
+          eqpUnderglow: 0,
+          defaultConfig: expect.objectContaining({
+            eqpRims: 3,
+            eqpUnderglow: 0,
+          }),
+        }),
+      );
+    });
+
     it('rejects when the user already has inventory', async () => {
       await expect(service.create(USER_ID)).rejects.toThrow(
         BadRequestException,

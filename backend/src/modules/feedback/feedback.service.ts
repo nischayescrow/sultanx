@@ -13,6 +13,7 @@ export class FeedbackService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Validates question ids, stores user feedback, and clears cached feedback for that user. */
   async create(userId: string, createFeedbackDto: CreateFeedbackDto) {
     try {
       const questions = createFeedbackDto.questions
@@ -46,6 +47,7 @@ export class FeedbackService {
     }
   }
 
+  /** Removes all feedback documents for a user during account deletion. */
   async deleteByUserId(user_id: string) {
     try {
       await this.feedbackRepo.deleteByUserId(user_id);

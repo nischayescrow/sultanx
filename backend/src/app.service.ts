@@ -10,6 +10,7 @@ export class AppService {
     private readonly i18n: I18nService,
   ) {}
 
+  /** Resolves the i18n test greeting for en or ar. */
   async getHello(lang: 'en' | 'ar') {
     return this.i18n.t('test.HELLO', { lang });
   }

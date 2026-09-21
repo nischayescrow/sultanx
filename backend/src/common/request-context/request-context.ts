@@ -8,6 +8,7 @@ export type RequestContextStore = {
 
 export const requestContext = new AsyncLocalStorage<RequestContextStore>();
 
+/** Coerces unknown values to a supported game language enum, or undefined. */
 export function parseLanguage(value: unknown): Language | undefined {
   if (value === Language.ENGLISH || value === Language.ARABIC) {
     return value;
@@ -24,6 +25,7 @@ export function getContextLang(userId?: string): Language | undefined {
   return store.lang;
 }
 
+/** Stores language on the current request store when user id matches (or unset). */
 export function setContextLang(userId: string, lang: Language): void {
   const store = requestContext.getStore();
   if (!store) return;

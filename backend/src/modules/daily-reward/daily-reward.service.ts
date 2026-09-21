@@ -38,6 +38,7 @@ export class DailyRewardService implements OnModuleInit {
     private readonly gameDataService: GameDataService,
   ) {}
 
+  /** Bootstraps module data on Nest startup. */
   async onModuleInit() {
     try {
       await this.redisService.del(`dailyRewardData:currentCycle`);
@@ -115,6 +116,7 @@ export class DailyRewardService implements OnModuleInit {
     }
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findByIdFullDoc(id: string, projection?: MongoProjection) {
     try {
       const findDoc = await this.dailyRewardRepo.findById(id, projection);
@@ -179,6 +181,7 @@ export class DailyRewardService implements OnModuleInit {
 
       // Advance full cycle lengths until the new endDate covers today (Riyadh)
       while (
+        /** Get Riyadh Calendar Day Utc for API or internal callers. */
         getRiyadhCalendarDayUtc(cycleEnd).getTime() < todayRiyadh.getTime()
       ) {
         newRewards = [];
@@ -211,6 +214,7 @@ export class DailyRewardService implements OnModuleInit {
     return (await this.dailyRewardRepo.getActiveOne()) as unknown as MongoEntity<DailyReward>;
   }
 
+  /** Get Active Cycle for API or internal callers. */
   async getActiveCycle(lang: Language, projection?: MongoProjection) {
     try {
       const todayRiyadh = getRiyadhCalendarDayUtc();
@@ -236,6 +240,7 @@ export class DailyRewardService implements OnModuleInit {
       // Expired check must use Riyadh calendar day of endDate (UTC-midnight rows)
       let renewGuard = 0;
       while (
+        /** Get Riyadh Calendar Day Utc for API or internal callers. */
         getRiyadhCalendarDayUtc(new Date(findDoc.endDate)).getTime() <
           todayRiyadh.getTime() &&
         renewGuard < 5
@@ -246,6 +251,7 @@ export class DailyRewardService implements OnModuleInit {
       }
 
       if (
+        /** Get Riyadh Calendar Day Utc for API or internal callers. */
         getRiyadhCalendarDayUtc(new Date(findDoc.endDate)).getTime() <
         todayRiyadh.getTime()
       ) {
@@ -336,6 +342,7 @@ export class DailyRewardService implements OnModuleInit {
     }
   }
 
+  /** Get Next Cycle for API or internal callers. */
   async getNextCycle() {
     try {
       const findDocs = await this.dailyRewardRepo.findAll();
@@ -376,6 +383,7 @@ export class DailyRewardService implements OnModuleInit {
     }
   }
 
+  /** Queries records by By Day. */
   async findByDay(day: number, lang: Language): Promise<RewardDayResDoc> {
     try {
       const findDoc = await this.getActiveCycle(lang);
@@ -389,6 +397,7 @@ export class DailyRewardService implements OnModuleInit {
     }
   }
 
+  /** Find Bumper Reward. */
   async findBumperReward(lang: Language): Promise<{
     bumper_reward: BumperRewardResDoc | undefined;
   }> {
@@ -407,6 +416,7 @@ export class DailyRewardService implements OnModuleInit {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateDailyRewardDto: UpdateDailyRewardDto) {
     try {
       const findDoc = await this.findByIdFullDoc(id);

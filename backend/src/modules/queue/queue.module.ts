@@ -1,6 +1,5 @@
 import { Module, forwardRef } from '@nestjs/common';
 import { QueueService } from './queue.service';
-import { QueueController } from './queue.controller';
 import { BullModule } from '@nestjs/bullmq';
 import { GameDataTrxnWorker } from './workers/gameDataTrxn.worker';
 import { PresenceReaperWorker } from './workers/presence-reaper.worker';
@@ -21,7 +20,6 @@ import { SocketModule } from '@/modules/socket/socket.module';
     GameDataTrxnModule,
     forwardRef(() => SocketModule),
   ],
-  controllers: [QueueController],
   providers: [QueueService, GameDataTrxnWorker, PresenceReaperWorker],
   exports: [QueueService],
 })

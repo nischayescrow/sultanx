@@ -24,6 +24,7 @@ export class PresenceReaperWorker implements OnModuleInit, OnModuleDestroy {
     private readonly socketService: SocketService,
   ) {}
 
+  /** Start presence reaper worker and ensure the periodic scheduler exists. */
   async onModuleInit() {
     await this.queueService.ensurePresenceReaperScheduler();
 
@@ -40,6 +41,7 @@ export class PresenceReaperWorker implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Dispatch BullMQ jobs to SocketService presence deadline handling. */
   private async processJob(job: Job) {
     switch (job.name) {
       case JobName.SWEEP_PRESENCE_DEADLINES: {
@@ -49,6 +51,7 @@ export class PresenceReaperWorker implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Stop the presence reaper worker cleanly. */
   async onModuleDestroy() {
     if (this.worker) {
       await this.worker.close();

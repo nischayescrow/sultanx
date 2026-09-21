@@ -28,6 +28,7 @@ export class ClientConfigService {
     private readonly gameSettingService: GameSettingService,
   ) {}
 
+  /** Resolves master client config for a build version with localized maintenance text. */
   async findByVersion(
     version: number,
     user_id: string,

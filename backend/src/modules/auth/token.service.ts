@@ -6,6 +6,7 @@ import { TokenPayloadType } from './types/auth.type';
 export class TokenService {
   constructor(private readonly jwtService: JwtService) {}
 
+  /** Issues a short-lived access JWT bound to session_id and user_id. */
   async signAccessToken(payload: TokenPayloadType): Promise<string> {
     const access_token = await this.jwtService.signAsync(payload, {
       secret: process.env.ACCESS_TOKEN_SECRET,
@@ -15,6 +16,7 @@ export class TokenService {
     return access_token;
   }
 
+  /** Issues a refresh JWT using a separate secret and longer expiry. */
   async signRefreshToken(payload: TokenPayloadType): Promise<string> {
     const refresh_token = await this.jwtService.signAsync(payload, {
       secret: process.env.REFRESH_TOKEN_SECRET,
@@ -24,6 +26,7 @@ export class TokenService {
     return refresh_token;
   }
 
+  /** Verifies access JWT; returns null on expiry/signature errors (not unexpected throws). */
   async verifyAccessToken(token: string): Promise<TokenPayloadType | null> {
     try {
       const access_token_decoded = await this.jwtService.verifyAsync(token, {
@@ -39,6 +42,7 @@ export class TokenService {
     }
   }
 
+  /** Verifies refresh JWT; returns null on expiry/signature errors (not unexpected throws). */
   async verifyRefreshToken(token: string): Promise<TokenPayloadType | null> {
     try {
       const refresh_token_decoded = await this.jwtService.verifyAsync(token, {
@@ -54,6 +58,7 @@ export class TokenService {
     }
   }
 
+  /** Distinguishes normal JWT failures from config/network errors during verify. */
   private isExpectedJwtError(error: unknown): boolean {
     if (
       error instanceof TokenExpiredError ||

@@ -16,6 +16,7 @@ export class FeedbackQuestionService {
     private readonly localeService: LocalizationService,
   ) {}
 
+  /** Loads one active feedback question, optionally from Redis when unprojected. */
   async findById(id: string, projection?: MongoProjection) {
     try {
       if (!projection) {
@@ -60,6 +61,7 @@ export class FeedbackQuestionService {
     }
   }
 
+  /** Returns all active questions with text and options translated for the user's language. */
   async findAll(user_id: string) {
     try {
       const userLang = await this.gameSettService.getUserLang(user_id);

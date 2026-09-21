@@ -93,10 +93,12 @@ export type SoftResetNewSeasonState = {
   peakRankThisSeason: PlayerRankNo;
 };
 
+/** True while post-reset placement matches remain (PDF 5-match window). */
 export function isPlacementActive(placementRemaining: number): boolean {
   return placementRemaining > 0;
 }
 
+/** Decrements placement counter after a ranked match; floors at zero. */
 export function nextPlacementRemaining(current: number): number {
   return Math.max(0, current - 1);
 }

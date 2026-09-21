@@ -15,6 +15,11 @@ export class PlayerBoardDataDto {
   @IsString()
   player_name: string;
 
+  /** Real player numeric id as string, or `"AI"` for bots. */
+  @IsNotEmpty()
+  @IsString()
+  playerId: string;
+
   @IsNotEmpty()
   @IsNumber()
   @Min(0)
@@ -29,6 +34,16 @@ export class PlayerBoardDataDto {
   @IsNumber()
   @Min(0)
   longest_drift_time: number;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  equipped_avatar: number;
+
+  @IsNotEmpty()
+  @IsNumber()
+  @Min(0)
+  equipped_avatarFrame: number;
 }
 
 export class ValidatePlayersBoardDataDto {

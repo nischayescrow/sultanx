@@ -13,6 +13,7 @@ export class FeedbackQuetionRepository {
     @InjectModel(FeedbackQuestion.name)
     private feedbackQuestionModel: Model<FeedbackQuestionDocument>,
   ) {}
+  /** Loads an active question by id; `all` toggles the isActive filter. */
   async findById(
     id: string,
     all: boolean = true,
@@ -37,6 +38,7 @@ export class FeedbackQuetionRepository {
     return findDoc;
   }
 
+  /** Paginated or full list of active feedback questions for CMS or client fetch. */
   async findAll(
     limit: number = 10,
     page: number = 0,

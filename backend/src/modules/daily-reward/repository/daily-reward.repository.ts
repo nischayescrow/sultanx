@@ -20,6 +20,7 @@ export class DailyRewardRepository {
     @InjectModel(DailyReward.name)
     private dailyRewardModel: Model<DailyRewardDocument>,
   ) {}
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -42,6 +43,7 @@ export class DailyRewardRepository {
     return findDoc;
   }
 
+  /** Get Active One for API or internal callers. */
   async getActiveOne(
     projection?: MongoProjection,
   ): Promise<DailyRewardDocument> {
@@ -63,6 +65,7 @@ export class DailyRewardRepository {
     return findDoc;
   }
 
+  /** Queries records by By Day. */
   async findByDay(
     cycle_id: string,
     day: number,
@@ -79,6 +82,7 @@ export class DailyRewardRepository {
     return doc;
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(projection?: MongoProjection): Promise<DailyRewardDocument[]> {
     try {
       const query = this.dailyRewardModel.find({});
@@ -101,6 +105,7 @@ export class DailyRewardRepository {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async update(
     id: string,
     data: Partial<CreateDailyRewardPayloadDto>,
@@ -124,6 +129,7 @@ export class DailyRewardRepository {
     return updatedDailyReward;
   }
 
+  /** Deactive Others. */
   async deactiveOthers(id: string) {
     try {
       await this.dailyRewardModel.updateMany(

@@ -23,6 +23,7 @@ import type { FastifyRequest } from 'fastify';
 export class FeedbackController {
   constructor(private readonly feedbackService: FeedbackService) {}
 
+  /** Authenticated endpoint to submit in-game feedback answers. */
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   create(@Body() createFeedbackDto: CreateFeedbackDto, @Req() req: FastifyRequest) {

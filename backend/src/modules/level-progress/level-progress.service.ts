@@ -38,6 +38,7 @@ export class LevelProgressService {
     private readonly queueService: QueueService,
   ) {}
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -52,6 +53,7 @@ export class LevelProgressService {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -68,6 +70,7 @@ export class LevelProgressService {
     }
   }
 
+  /** Get User Level Pop Up for API or internal callers. */
   async getUserLevelPopUp(
     userId: string,
     projection?: MongoProjection,
@@ -75,6 +78,7 @@ export class LevelProgressService {
     try {
       const findDoc = await this.levelProgressRepo.getUserLevelPopup(
         userId,
+        /** Remove Undefined. */
         removeUndefined({
           currentLevel:
             projection && Object.hasOwn(projection, 'current_level')
@@ -105,6 +109,7 @@ export class LevelProgressService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createLevelProgressDto: CreateLevelProgressDto) {
     try {
       const created = await this.levelProgressRepo.create(
@@ -118,6 +123,7 @@ export class LevelProgressService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateLevelProgressDto: UpdateLevelProgressDto) {
     try {
       const updated = await this.levelProgressRepo.update(
@@ -132,6 +138,7 @@ export class LevelProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       const deleted = await this.levelProgressRepo.delete(id);
@@ -143,6 +150,7 @@ export class LevelProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(user_id: string) {
     try {
       await this.levelProgressRepo.deleteByUserId(user_id);
@@ -154,6 +162,7 @@ export class LevelProgressService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updatePlayerLevel(userId: string): Promise<{
     user: UserDocument;
     levelPopUp: Partial<LevelProgressPopUp>;
@@ -334,6 +343,7 @@ export class LevelProgressService {
     };
   }
 
+  /** Queues async work for inventory/audit processing. */
   private async enqueueLevelRewardTrxns(
     userId: string,
     trxns: GameDataTrxnCreatePayload[],

@@ -1,9 +1,7 @@
 import {
-  IsDate,
   IsEnum,
   IsNotEmpty,
   IsNumber,
-  IsString,
   Max,
   Min,
   ValidateNested,

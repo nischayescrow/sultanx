@@ -1,6 +1,7 @@
 import {
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -35,6 +36,7 @@ const SOCKET_RATE_LIMITS = {
   playerStatusSet: { limit: 60, windowSeconds: 60 },
 } as const;
 
+/** CORS for Socket.IO: allow missing Origin (Unity) or whitelisted web origins. */
 function buildSocketCors() {
   return {
     origin: (
@@ -67,7 +69,9 @@ function buildSocketCors() {
   cors: buildSocketCors(),
   namespace: '/socket',
 })
-export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class SocketGateway
+  implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
+{
   constructor(
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
@@ -82,10 +86,44 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer()
   public server: Server | null = null;
 
+  /**
+   * Auth runs in Socket.IO middleware before the connection is accepted, so
+   * `client.data.user` is set before any `@SubscribeMessage` handler can run.
+   */
+  afterInit(server: Server) {
+    server.use(async (socket, next) => {
+      try {
+        const result = await this.socketService.verifyClientAuth(socket);
+        if ('errorMessage' in result) {
+          socket.emit('message', {
+            status: 401,
+            message: result.errorMessage,
+          });
+          next(new Error('Unauthorized'));
+          return;
+        }
+
+        socket.data.user = result.userId;
+        next();
+      } catch (error) {
+        console.log(error);
+        next(new Error('Unauthorized'));
+      }
+    });
+  }
+
+  /** Register Redis presence and friend snapshot after middleware auth. */
   async handleConnection(client: Socket) {
     try {
-      const userId = await this.socketService.authenticateClient(client);
-      if (!userId) return;
+      const userId = client.data.user as string | undefined;
+      if (!userId) {
+        client.emit('message', {
+          status: 401,
+          message: 'Unauthorized request!',
+        });
+        client.disconnect();
+        return;
+      }
 
       await this.socketService.registerConnection(client, userId);
     } catch (error) {
@@ -94,6 +132,7 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  /** Start disconnect grace so brief reconnects do not flip friends offline. */
   async handleDisconnect(client: Socket) {
     try {
       await this.socketService.unregisterConnection(client);
@@ -103,6 +142,20 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
   }
 
+  /** Fail closed: every event requires middleware-authenticated `client.data.user`. */
+  private requireSocketUser(client: Socket): string | null {
+    const userId = client.data.user as string | undefined;
+    if (!userId) {
+      client.emit('message', {
+        status: 401,
+        message: 'Unauthorized request!',
+      });
+      return null;
+    }
+    return userId;
+  }
+
+  /** Per-user Redis token bucket for noisy socket actions. */
   private async enforceRateLimit(
     client: Socket,
     action: string,
@@ -135,10 +188,11 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return allowed;
   }
 
+  /** Client version check → maintenance / forced-update payload. */
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: unknown) {
-    if (!client.data.user) {
-      return { ok: true };
+    if (!this.requireSocketUser(client)) {
+      return { ok: false, status: 401 };
     }
 
     const validated = await validateSocketPayload(
@@ -152,8 +206,13 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
+  /** Validate payload and delegate outbound friend request to FriendReqService. */
   @SubscribeMessage('friend:request:send')
   async sentFriendReq(client: Socket, payload: unknown) {
+    if (!this.requireSocketUser(client)) {
+      return { ok: false, status: 401 };
+    }
+
     const validated = await validateSocketPayload(
       client,
       FriendRequestSendDto,
@@ -181,8 +240,13 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: result.ok, status: result.status };
   }
 
+  /** Accept a pending friend request and notify both parties over sockets. */
   @SubscribeMessage('friend:request:accept')
   async invitationAccepted(client: Socket, payload: unknown) {
+    if (!this.requireSocketUser(client)) {
+      return { ok: false, status: 401 };
+    }
+
     const validated = await validateSocketPayload(
       client,
       FriendRequestRespondDto,
@@ -210,8 +274,13 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
+  /** Reject a friend request with the same delivery path as accept. */
   @SubscribeMessage('friend:request:reject')
   async invitationRejected(client: Socket, payload: unknown) {
+    if (!this.requireSocketUser(client)) {
+      return { ok: false, status: 401 };
+    }
+
     const validated = await validateSocketPayload(
       client,
       FriendRequestRespondDto,
@@ -239,8 +308,13 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
+  /** Send a match room invite to an online friend (Redis-backed invite record). */
   @SubscribeMessage('room:invite:send')
   async sendRoomInvite(client: Socket, payload: unknown) {
+    if (!this.requireSocketUser(client)) {
+      return { ok: false, status: 401 };
+    }
+
     const validated = await validateSocketPayload(
       client,
       RoomInviteSendDto,
@@ -268,8 +342,13 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: result.ok, status: result.status };
   }
 
+  /** Accept or decline a room invite; notifies sender and clears Redis invite. */
   @SubscribeMessage('room:invite:respond')
   async respondRoomInvite(client: Socket, payload: unknown) {
+    if (!this.requireSocketUser(client)) {
+      return { ok: false, status: 401 };
+    }
+
     const validated = await validateSocketPayload(
       client,
       RoomInviteRespondDto,
@@ -297,8 +376,13 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: result.ok, status: result.status };
   }
 
+  /** Refresh friend:online:snapshot for the connected client (rate limited). */
   @SubscribeMessage('friend:online:get')
   async getOnlineFriends(client: Socket) {
+    if (!this.requireSocketUser(client)) {
+      return { ok: false, status: 401 };
+    }
+
     const allowed = await this.enforceRateLimit(
       client,
       'friend-online-get',
@@ -311,8 +395,13 @@ export class SocketGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return { ok: true };
   }
 
+  /** Update in-game/menu live status persisted on the user document. */
   @SubscribeMessage('player:status:set')
   async setPlayerStatus(client: Socket, payload: unknown) {
+    if (!this.requireSocketUser(client)) {
+      return { ok: false, status: 401 };
+    }
+
     const validated = await validateSocketPayload(
       client,
       PlayerStatusSetDto,

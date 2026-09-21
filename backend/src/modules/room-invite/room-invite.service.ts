@@ -41,10 +41,12 @@ export class RoomInviteService {
     private readonly gameSettingService: GameSettingService,
   ) {}
 
+  /** Redis key for a short-lived room invite payload. */
   private inviteKey(inviteId: string): string {
     return `${ROOM_INVITE_KEY_PREFIX}${inviteId}`;
   }
 
+  /** Validate receiver online, store invite in Redis, emit room:invite:received. */
   async sendRoomInvite(
     client: Socket,
     server: Server,
@@ -195,12 +197,13 @@ export class RoomInviteService {
       console.log(error);
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
       return { ok: false, status: 500 };
     }
   }
 
+  /** Accept/reject invite: verify receiver, delete Redis record, notify sender. */
   async respondRoomInvite(
     client: Socket,
     server: Server,
@@ -288,24 +291,18 @@ export class RoomInviteService {
         },
       );
 
-      client.emit('message', {
-        status: 200,
-        message: payload.accepted
-          ? 'Match invitation accepted'
-          : 'Match invitation rejected',
-      });
-
       return { ok: true, status };
     } catch (error: any) {
       console.log(error);
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
       return { ok: false, status: 500 };
     }
   }
 
+  /** Load equipped avatar/frame ids for the invite popup; defaults when no inventory. */
   private async findSenderInventoryEqp(senderId: string): Promise<{
     eqpAvatarFrame: number;
     eqpNameFrame: number;
@@ -326,6 +323,7 @@ export class RoomInviteService {
     }
   }
 
+  /** Shape the room:invite:received event body for Unity. */
   private buildRoomInviteReceivedPayload(args: {
     inviteId: string;
     roomId: string;

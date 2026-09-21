@@ -201,6 +201,7 @@ export function createRng(seed: number): () => number {
   };
 }
 
+/** Pick Opponent Rank (exported helper). */
 export function pickOpponentRank(
   playerRank: PlayerRankNo,
   rng: () => number,
@@ -510,7 +511,9 @@ export function buildEliminationInputDeterministic(
     Math.round(
       gauss(
         rng,
+        /** Scaled Mean. */
         scaledMean(perf.eliteMean) * 0.9,
+        /** Scaled Mean. */
         scaledMean(perf.eliteMean) * 0.3,
       ),
     ),
@@ -688,6 +691,7 @@ export function rankAtLeastAsHigh(
   return actual <= expectedMin;
 }
 
+/** Evaluate Season Against Pdf (exported helper). */
 export function evaluateSeasonAgainstPdf(result: SeasonSimResult): {
   pass: boolean;
   checks: Array<{ name: string; pass: boolean; detail: string }>;
@@ -775,6 +779,7 @@ export type MultiRunReport = {
   checkFailRates: Record<string, number>;
 };
 
+/** Run Multi Season Report (exported helper). */
 export function runMultiSeasonReport(
   archetype: PlayerArchetype,
   runs: number,

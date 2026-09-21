@@ -25,6 +25,7 @@ export class MissionProgressRepository {
     private readonly progressModel: Model<MissionProgressDocument>,
   ) {}
 
+  /** Maps internal model shape to client or engine format. */
   private toProgressItem(item: MissionProgressItemDto): MissionProgressItem {
     return {
       missionId: item.missionId,
@@ -39,6 +40,7 @@ export class MissionProgressRepository {
     };
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(
     data: CreateMissionProgressDto,
   ): Promise<MissionProgressDocument> {
@@ -50,6 +52,7 @@ export class MissionProgressRepository {
     return await doc.save();
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -69,6 +72,7 @@ export class MissionProgressRepository {
     return findDoc;
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -84,6 +88,7 @@ export class MissionProgressRepository {
     return await query.lean();
   }
 
+  /** Queries records by By User And Season. */
   async findByUserAndSeason(
     userId: string,
     seasonId: number,
@@ -96,6 +101,7 @@ export class MissionProgressRepository {
       .lean();
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -119,6 +125,7 @@ export class MissionProgressRepository {
     return { data, total };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async update(
     id: string,
     data: UpdateMissionProgressDto,
@@ -146,25 +153,50 @@ export class MissionProgressRepository {
     return updated;
   }
 
+  /** Replaces entire collection contents (seed/migration). */
   async replaceProgress(
     id: string,
     progress: MissionProgressItemDto[],
   ): Promise<MissionProgressDocument> {
-    const updated = await this.progressModel.findByIdAndUpdate(
-      id,
-      { $set: { progress: progress.map((item) => this.toProgressItem(item)) } },
-      { returnDocument: 'after' },
-    );
+    if (!id || !Types.ObjectId.isValid(id)) {
+      throw new NotFoundException(
+        `Mission progress id is invalid: "${id}"`,
+      );
+    }
 
-    if (!updated) {
+    try {
+      const updated = await this.progressModel.findByIdAndUpdate(
+        id,
+        {
+          $set: {
+            progress: progress.map((item) => this.toProgressItem(item)),
+          },
+        },
+        { returnDocument: 'after', runValidators: true },
+      );
+
+      if (!updated) {
+        throw new NotFoundException(
+          `Mission progress "${id}" not found while replacing progress`,
+        );
+      }
+
+      return updated;
+    } catch (error) {
+      if (
+        error instanceof NotFoundException ||
+        error instanceof InternalServerErrorException
+      ) {
+        throw error;
+      }
+      console.error('replaceProgress failed', { id, error });
       throw new InternalServerErrorException(
         'Error occured while updating mission progress!',
       );
     }
-
-    return updated;
   }
 
+  /** Upsert Progress Item. */
   async upsertProgressItem(
     id: string,
     item: MissionProgressItemDto,
@@ -209,6 +241,7 @@ export class MissionProgressRepository {
     return updated;
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateProgressItemStatus(
     id: string,
     missionId: number,
@@ -257,6 +290,7 @@ export class MissionProgressRepository {
     return updated;
   }
 
+  /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<MissionProgressDocument> {
     const deleted = await this.progressModel.findByIdAndDelete(id);
 
@@ -267,5 +301,41 @@ export class MissionProgressRepository {
     }
 
     return deleted;
+  }
+
+  /** Removes document(s) and related cache entries. */
+  async deleteByUserId(userId: string): Promise<{ deletedCount: number }> {
+    const result = await this.progressModel.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return { deletedCount: result.deletedCount ?? 0 };
+  }
+
+  /** Find User Ids By Season. */
+  async findUserIdsBySeason(seasonId: number): Promise<string[]> {
+    const docs = await this.progressModel
+      .find({ seasonId }, { userId: 1 })
+      .lean();
+    return docs.map((d) => String(d.userId));
+  }
+
+  /** Bulk insert (seed). Skips Redis write-through — caller may invalidate. */
+  async createMany(
+    rows: CreateMissionProgressDto[],
+  ): Promise<{ inserted: number }> {
+    if (!rows.length) {
+      return { inserted: 0 };
+    }
+
+    const docs = rows.map((data) => ({
+      userId: new Types.ObjectId(data.userId),
+      seasonId: data.seasonId,
+      progress: (data.progress ?? []).map((item) => this.toProgressItem(item)),
+    }));
+
+    const inserted = await this.progressModel.insertMany(docs, {
+      ordered: false,
+    });
+    return { inserted: inserted.length };
   }
 }

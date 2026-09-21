@@ -23,6 +23,7 @@ import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 export class MatchHistoryController {
   constructor(private readonly matchHistoryService: MatchHistoryService) {}
 
+  /** Load a match record by Mongo id (includes Redis cache when no projection). */
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id', ParseMongoIdPipe) id: string) {
@@ -30,12 +31,14 @@ export class MatchHistoryController {
   }
 
   // roomId is a string business id, not a Mongo ObjectId
+  /** Resolve the active (CREATED) match for a Unity room id string. */
   @Get('room/:id')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Param('id') id: string) {
     return this.matchHistoryService.findByRoomId(id.trim());
   }
 
+  /** Join or create match for room_id, ensure player join stub, mark user IN_GAME. */
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
   create(
@@ -49,6 +52,7 @@ export class MatchHistoryController {
     return this.matchHistoryService.create(req.user, createMatchHistoryDto);
   }
 
+  /** Client-driven status/end time update; busts match-history Redis cache. */
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(

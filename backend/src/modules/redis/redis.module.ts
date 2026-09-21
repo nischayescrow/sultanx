@@ -1,6 +1,5 @@
 import { forwardRef, Global, Module, Provider } from '@nestjs/common';
 import { RedisService } from './redis.service';
-import { RedisController } from './redis.controller';
 import Redis from 'ioredis';
 import { BULLMQ_REDIS, REDIS_CLIENT } from './redis.constant';
 import { SocketModule } from '../socket/socket.module';
@@ -46,7 +45,6 @@ const bullRedisProvider: Provider<Redis> = {
 @Global()
 @Module({
   imports: [forwardRef(() => SocketModule)],
-  controllers: [RedisController],
   providers: [redisClientFactory, bullRedisProvider, RedisService],
   exports: [REDIS_CLIENT, BULLMQ_REDIS, RedisService],
 })

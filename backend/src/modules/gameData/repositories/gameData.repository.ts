@@ -21,11 +21,13 @@ export class GameDataRepository {
     private gameDataModel: Model<GameDataDocument>,
   ) {}
 
+  /** Persists a new GameData document. */
   async create(data: CreateGameDataDto): Promise<GameDataDocument> {
     const doc = new this.gameDataModel(data);
     return await doc.save();
   }
 
+  /** Loads GameData by id; strips comboItems unless explicitly requested. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -54,6 +56,7 @@ export class GameDataRepository {
     return findDoc;
   }
 
+  /** Finds rewards linked to any of the given AssetData ids. */
   async findByAssetRefIds(
     assetRefIds: string[],
   ): Promise<MongoEntity<GameData>[]> {
@@ -92,6 +95,7 @@ export class GameDataRepository {
     return await query.lean();
   }
 
+  /** Aggregate fallback: GameData ids joined to asset type/id via $lookup. */
   async findByIdsWithAssetData(
     ids: string[],
   ): Promise<GameDataAssetInfoType[]> {
@@ -134,6 +138,7 @@ export class GameDataRepository {
     }));
   }
 
+  /** Paginated query over all GameData rows. */
   async findAll(
     limit: number = 10,
     page: number = 0,
@@ -166,6 +171,7 @@ export class GameDataRepository {
     };
   }
 
+  /** Active default-system rewards with populated asset references. */
   async getAllDefaultAssets(
     projection?: MongoProjection,
     includeComboItems = false,
@@ -189,6 +195,7 @@ export class GameDataRepository {
     return findDocs as GameDataPopDocType[];
   }
 
+  /** Applies an update to a GameData document. */
   async update(id: string, data: UpdateGameDataDto): Promise<GameDataDocument> {
     const updated = await this.gameDataModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
@@ -201,6 +208,7 @@ export class GameDataRepository {
     return updated;
   }
 
+  /** Deletes a GameData document by id. */
   async delete(id: string): Promise<GameDataDocument> {
     const deleted = await this.gameDataModel.findByIdAndDelete(id);
 

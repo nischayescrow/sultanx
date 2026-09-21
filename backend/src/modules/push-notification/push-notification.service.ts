@@ -6,6 +6,7 @@ import * as admin from 'firebase-admin';
 export class PushNotificationService {
   constructor(private readonly userService: UserService) {}
 
+  /** Sends a Firebase push to one user after resolving their stored FCM device token. */
   async sendToUser(
     user_id: string,
     title: string,
@@ -47,6 +48,7 @@ export class PushNotificationService {
     }
   }
 
+  /** Multicast push to every registered FCM token in the database. */
   async sendToAllUser(title: string, body: string, data?: Record<string, any>) {
     try {
       const findUserTokens = await this.userService.findAllFcmToken();

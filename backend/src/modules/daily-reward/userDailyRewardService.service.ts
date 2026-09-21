@@ -52,14 +52,17 @@ export class UserDailyRewardService {
     return claimStateMask | (1 << (day - 1));
   }
 
+  /** Returns whether is claimed. */
   isClaimed(claimStateMask: number, day: number): boolean {
     return (claimStateMask & (1 << (day - 1))) !== 0;
   }
 
+  /** Unclaim It. */
   unclaimIt(claimStateMask: number, day: number): number {
     return claimStateMask & ~(1 << (day - 1));
   }
 
+  /** Counts bitmask or collection entries. */
   countClaims(claimStateMask: number): number {
     let count: number = 0;
 
@@ -84,6 +87,7 @@ export class UserDailyRewardService {
     };
   }
 
+  /** Internal: map reward ids to asset info. */
   private mapRewardIdsToAssetInfo(
     rewardIds: string[],
     assetByGameDataId: Map<string, { assetType: AssetType; assetId: number }>,
@@ -111,6 +115,7 @@ export class UserDailyRewardService {
     return rewards;
   }
 
+  /** Get Resolved Cycle Assets for API or internal callers. */
   private async getResolvedCycleAssets(
     lang: Language,
   ): Promise<ResolvedCycleAssetsType> {
@@ -162,6 +167,7 @@ export class UserDailyRewardService {
     return resolved;
   }
 
+  /** Get Daily Reward for API or internal callers. */
   async getDailyReward(user_id: string) {
     try {
       const userLang = await this.gameSettService.getUserLang(user_id);
@@ -218,6 +224,7 @@ export class UserDailyRewardService {
     }
   }
 
+  /** Marks reward claimed and grants inventory when eligible. */
   async claimReward(user_id: string, isBumper: boolean = false) {
     const t0 = performance.now();
     const mark = (label: string, since: number) => {
@@ -362,6 +369,7 @@ export class UserDailyRewardService {
     }
   }
 
+  /** Queues async work for inventory/audit processing. */
   private async enqueueRewardTrxns(
     userId: string,
     trxns: GameDataTrxnCreatePayload[],
@@ -396,6 +404,7 @@ export class UserDailyRewardService {
     }
   }
 
+  /** Test/admin helper to backfill data for all users. */
   async seedReward() {
     const findUsers = await this.userService.findAll({ _id: 1 });
 
@@ -412,6 +421,7 @@ export class UserDailyRewardService {
     return { ok: true };
   }
 
+  /** Reset Reward. */
   async resetReward() {
     await this.rewardProgressService.resetAllUserDailyReward();
 

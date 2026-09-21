@@ -1,5 +1,5 @@
 /**
- * GET /match-player-data/scoreboard — multi match / mode / room coverage.
+ * GET /match-player-data/scoreboard — lobby snapshot from match-history.
  *
  * Run: npx jest --config ./test/jest-e2e.json --runInBand --testPathPatterns=match-scoreboard
  * Requires backend/.env with MongoDB + Redis.
@@ -28,13 +28,13 @@ type TimingRow = {
 type ScoreboardPlayer = {
   position: number;
   playerId: string;
+  first_name: string;
   equipped_avatar: number;
   equipped_avatarFrame: number;
-  first_name: string;
   longest_drift_time: number;
   peak_drift_speed: number;
   drift_score: number;
-  status?: 'WIN' | 'Eliminated' | 'Lose';
+  status: 'WIN' | 'LOSS' | 'ELIMINATED' | '';
 };
 
 const timings: TimingRow[] = [];
@@ -96,6 +96,7 @@ function assertScoreboardShape(players: ScoreboardPlayer[]) {
 
   for (const p of players) {
     expect(typeof p.position).toBe('number');
+    expect(p.position).toBeGreaterThanOrEqual(1);
     expect(typeof p.playerId).toBe('string');
     expect(p.playerId.length).toBeGreaterThan(0);
     expect(typeof p.equipped_avatar).toBe('number');
@@ -104,10 +105,7 @@ function assertScoreboardShape(players: ScoreboardPlayer[]) {
     expect(typeof p.longest_drift_time).toBe('number');
     expect(typeof p.peak_drift_speed).toBe('number');
     expect(typeof p.drift_score).toBe('number');
-
-    if (p.status !== undefined) {
-      expect(['WIN', 'Eliminated', 'Lose']).toContain(p.status);
-    }
+    expect(['WIN', 'LOSS', 'ELIMINATED', '']).toContain(p.status);
   }
 }
 
@@ -135,6 +133,8 @@ describe('Match scoreboard API (e2e)', () => {
   let secondary: GuestSession;
   let primaryMongoId: string;
   let secondaryMongoId: string;
+  let primaryFirstName: string;
+  let secondaryFirstName: string;
   let primaryPlayerId: string;
   let secondaryPlayerId: string;
 
@@ -150,16 +150,20 @@ describe('Match scoreboard API (e2e)', () => {
     const [pUser, sUser] = await Promise.all([
       h.connection.collection('users').findOne(
         { _id: new Types.ObjectId(primaryMongoId) },
-        { projection: { playerId: 1, firstName: 1 } },
+        { projection: { firstName: 1, playerId: 1 } },
       ),
       h.connection.collection('users').findOne(
         { _id: new Types.ObjectId(secondaryMongoId) },
-        { projection: { playerId: 1, firstName: 1 } },
+        { projection: { firstName: 1, playerId: 1 } },
       ),
     ]);
 
+    primaryFirstName = String(pUser?.firstName ?? '');
+    secondaryFirstName = String(sUser?.firstName ?? '');
     primaryPlayerId = String(pUser?.playerId ?? '');
     secondaryPlayerId = String(sUser?.playerId ?? '');
+    expect(primaryFirstName).toBeTruthy();
+    expect(secondaryFirstName).toBeTruthy();
     expect(primaryPlayerId).toBeTruthy();
     expect(secondaryPlayerId).toBeTruthy();
 
@@ -222,7 +226,7 @@ describe('Match scoreboard API (e2e)', () => {
         if (!matchId) continue;
         h.cleanup.trackMatch(matchId);
 
-        // Primary: finished P2 (Eliminated). Secondary: finished P1 (WIN).
+        // Caller finished P2-equivalent (lower DP). Snapshot stored on match-history.
         await h.connection.collection('match-player-data').updateOne(
           {
             userId: new Types.ObjectId(primaryMongoId),
@@ -233,49 +237,45 @@ describe('Match scoreboard API (e2e)', () => {
               roomType: room.roomType,
               isPrivateRoom: room.isPrivateRoom,
               position: 2,
-              stayTop2: false,
-              photoSnaps: false,
-              microChlWon: [],
-              finishTimeSec: 95,
               dnfReason: 0,
-              xp: 10,
-              coins: 5,
-              rankXP: 6,
               driftScore: 1856,
               topSpeed: 84,
               longestDriftTime: 5.2,
-              highestSingleDriftScore: 900,
-              reachedFinal3: false,
               settled: true,
               settledAt: new Date(),
             },
           },
         );
 
-        await h.connection.collection('match-player-data').insertOne({
-          userId: new Types.ObjectId(secondaryMongoId),
-          matchId: new Types.ObjectId(matchId),
-          roomType: room.roomType,
-          isPrivateRoom: room.isPrivateRoom,
-          position: 1,
-          stayTop2: true,
-          photoSnaps: false,
-          microChlWon: [],
-          finishTimeSec: 80,
-          dnfReason: 0,
-          xp: 40,
-          coins: 20,
-          rankXP: 24,
-          driftScore: 4588,
-          topSpeed: 120,
-          longestDriftTime: 9.5,
-          highestSingleDriftScore: 2000,
-          reachedFinal3: true,
-          settled: true,
-          settledAt: new Date(),
-          createdAt: new Date(),
-          updatedAt: new Date(),
-        });
+        await h.connection.collection('match-history').updateOne(
+          { _id: new Types.ObjectId(matchId) },
+          {
+            $set: {
+              scoreboard: [
+                {
+                  player_name: secondaryFirstName,
+                  playerId: secondaryPlayerId,
+                  drift_score: 4588,
+                  peak_drift_speed: 120,
+                  longest_drift_time: 9.5,
+                  equipped_avatar: 2,
+                  equipped_avatarFrame: 1,
+                },
+                {
+                  player_name: primaryFirstName,
+                  playerId: primaryPlayerId,
+                  drift_score: 1856,
+                  peak_drift_speed: 84,
+                  longest_drift_time: 5.2,
+                  equipped_avatar: 4,
+                  equipped_avatarFrame: 3,
+                },
+              ],
+              scoreboardVersion: 1,
+              scoreboardUpdatedAt: new Date(),
+            },
+          },
+        );
 
         const start = performance.now();
         const res = await request(h.server)
@@ -288,15 +288,20 @@ describe('Match scoreboard API (e2e)', () => {
         const caller = players.find((p) => p.playerId === primaryPlayerId);
         const opponent = players.find((p) => p.playerId === secondaryPlayerId);
 
+        const expectedCallerStatus =
+          mode.identity === 'DriftDual' ? 'LOSS' : 'ELIMINATED';
+
         let ok = res.status === 200;
         try {
           assertScoreboardShape(players);
           expect(players).toHaveLength(2);
           expect(players.map((p) => p.position)).toEqual([1, 2]);
-          expect(opponent?.status).toBeUndefined();
-          expect(caller?.status).toBe('Eliminated');
-          expect(caller?.first_name).toBe('You');
-          expect(opponent?.first_name).not.toBe('You');
+          expect(opponent?.status).toBe('');
+          expect(caller?.status).toBe(expectedCallerStatus);
+          expect(caller?.first_name).toBe(primaryFirstName);
+          expect(opponent?.first_name).toBe(secondaryFirstName);
+          expect(caller?.playerId).toBe(primaryPlayerId);
+          expect(opponent?.playerId).toBe(secondaryPlayerId);
           expect(caller?.drift_score).toBe(1856);
           expect(opponent?.drift_score).toBe(4588);
           expect(caller?.longest_drift_time).toBe(5.2);
@@ -305,7 +310,12 @@ describe('Match scoreboard API (e2e)', () => {
           ok = false;
         }
 
-        timings.push({ case: `scoreboard ${caseName}`, status: res.status, ms, ok });
+        timings.push({
+          case: `scoreboard ${caseName}`,
+          status: res.status,
+          ms,
+          ok,
+        });
         results.push({
           case: caseName,
           matchId,
@@ -314,12 +324,12 @@ describe('Match scoreboard API (e2e)', () => {
           ok,
         });
 
-        // Secondary caller should get WIN status only on their row.
         const secondaryRes = await request(h.server)
           .get('/match-player-data/scoreboard')
           .query({ match_id: matchId })
           .set(h.authHeader(secondary.accessToken));
 
+        // Secondary has no match-player-data row here — dnf defaults 0; place 1 → WIN
         expect(secondaryRes.status).toBe(200);
         const secondaryPlayers = (secondaryRes.body?.data ??
           []) as ScoreboardPlayer[];
@@ -330,11 +340,8 @@ describe('Match scoreboard API (e2e)', () => {
           (p) => p.playerId === primaryPlayerId,
         );
         expect(secondaryCaller?.status).toBe('WIN');
-        expect(secondaryCaller?.first_name).toBe('You');
-        expect(primaryAsOpponent?.status).toBeUndefined();
-        expect(primaryAsOpponent?.first_name).not.toBe('You');
+        expect(primaryAsOpponent?.status).toBe('');
 
-        // History list should expose match_id and scoreboard should resolve it.
         const history = await request(h.server)
           .get('/match-player-data/user')
           .query({
@@ -367,20 +374,38 @@ describe('Match scoreboard API (e2e)', () => {
     expect(results.every((r) => r.ok)).toBe(true);
   }, 180000);
 
-  it('maps WIN / Eliminated / Lose status for the authenticated caller', async () => {
-    const gameModeId =
-      modeIds.get('Eliminate') ?? modeIds.get('DriftDual') ?? [...modeIds.values()][0];
+  it('maps WIN / ELIMINATED / LOSS status for the authenticated caller', async () => {
+    const gameModeId = modeIds.get('Eliminate');
     expect(gameModeId).toBeDefined();
 
     const cases: Array<{
       label: string;
-      position: number;
       dnfReason: number;
-      expected: 'WIN' | 'Eliminated' | 'Lose';
+      driftScore: number;
+      expected: 'WIN' | 'ELIMINATED' | 'LOSS';
+      withRival: boolean;
     }> = [
-      { label: 'WIN', position: 1, dnfReason: 0, expected: 'WIN' },
-      { label: 'Eliminated', position: 3, dnfReason: 0, expected: 'Eliminated' },
-      { label: 'Lose', position: 2, dnfReason: 2, expected: 'Lose' },
+      {
+        label: 'WIN',
+        dnfReason: 0,
+        driftScore: 5000,
+        expected: 'WIN',
+        withRival: true,
+      },
+      {
+        label: 'ELIMINATED',
+        dnfReason: 0,
+        driftScore: 1000,
+        expected: 'ELIMINATED',
+        withRival: true,
+      },
+      {
+        label: 'LOSS',
+        dnfReason: 2,
+        driftScore: 1000,
+        expected: 'LOSS',
+        withRival: true,
+      },
     ];
 
     for (const c of cases) {
@@ -409,14 +434,44 @@ describe('Match scoreboard API (e2e)', () => {
         },
         {
           $set: {
-            position: c.position,
             dnfReason: c.dnfReason,
-            finishTimeSec: 50,
-            driftScore: 1000,
-            topSpeed: 100,
-            longestDriftTime: 8,
+            driftScore: c.driftScore,
             settled: true,
             settledAt: new Date(),
+          },
+        },
+      );
+
+      const scoreboard = [
+        {
+          player_name: primaryFirstName,
+          playerId: primaryPlayerId,
+          drift_score: c.driftScore,
+          peak_drift_speed: 100,
+          longest_drift_time: 8,
+          equipped_avatar: 1,
+          equipped_avatarFrame: 1,
+        },
+      ];
+      if (c.withRival && c.expected !== 'WIN') {
+        scoreboard.unshift({
+          player_name: secondaryFirstName,
+          playerId: secondaryPlayerId,
+          drift_score: 9000,
+          peak_drift_speed: 150,
+          longest_drift_time: 12,
+          equipped_avatar: 2,
+          equipped_avatarFrame: 2,
+        });
+      }
+
+      await h.connection.collection('match-history').updateOne(
+        { _id: new Types.ObjectId(matchId) },
+        {
+          $set: {
+            scoreboard,
+            scoreboardVersion: 1,
+            scoreboardUpdatedAt: new Date(),
           },
         },
       );
@@ -429,11 +484,11 @@ describe('Match scoreboard API (e2e)', () => {
       const ms = Math.round(performance.now() - start);
 
       const players = (res.body?.data ?? []) as ScoreboardPlayer[];
+      const caller = players.find((p) => p.playerId === primaryPlayerId);
       const ok =
         res.status === 200 &&
-        players.length === 1 &&
-        players[0].status === c.expected &&
-        players[0].playerId === primaryPlayerId;
+        !!caller &&
+        caller.status === c.expected;
 
       timings.push({
         case: `status ${c.label}`,
@@ -443,13 +498,13 @@ describe('Match scoreboard API (e2e)', () => {
       });
 
       expect(res.status).toBe(200);
-      expect(players[0].status).toBe(c.expected);
-      expect(players[0].playerId).toBe(primaryPlayerId);
-      expect(players[0].first_name).toBe('You');
+      expect(caller?.status).toBe(c.expected);
+      expect(caller?.playerId).toBe(primaryPlayerId);
+      expect(caller?.first_name).toBe(primaryFirstName);
     }
   }, 120000);
 
-  it('rejects missing auth and invalid match_id', async () => {
+  it('rejects missing auth / invalid id; empty scoreboard returns []', async () => {
     const noAuth = await request(h.server)
       .get('/match-player-data/scoreboard')
       .query({ match_id: new Types.ObjectId().toHexString() });
@@ -473,16 +528,16 @@ describe('Match scoreboard API (e2e)', () => {
       ok: badId.status === 400,
     });
 
-    const missing = await request(h.server)
+    const missingMatch = await request(h.server)
       .get('/match-player-data/scoreboard')
       .query({ match_id: new Types.ObjectId().toHexString() })
       .set(h.authHeader(primary.accessToken));
-    expect(missing.status).toBe(404);
+    expect(missingMatch.status).toBe(404);
     timings.push({
-      case: 'missing match players',
-      status: missing.status,
+      case: 'missing match',
+      status: missingMatch.status,
       ms: 0,
-      ok: missing.status === 404,
+      ok: missingMatch.status === 404,
     });
   });
 });

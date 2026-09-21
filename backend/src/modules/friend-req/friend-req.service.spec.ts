@@ -470,7 +470,7 @@ describe('FriendReqService.sentFriendReq', () => {
     expect(roomEmit).not.toHaveBeenCalled();
     expect(clientEmit).toHaveBeenCalledWith('message', {
       status: 500,
-      message: 'mongo down',
+      message: 'Something went wrong!',
     });
   });
 

@@ -14,6 +14,7 @@ export class QueueService implements OnModuleDestroy {
     private readonly redisClient: Redis,
   ) {}
 
+  /** Lazily create or return a BullMQ queue bound to the shared Redis connection. */
   registerQueue(name: string): Queue {
     if (!this.queues.has(name)) {
       this.queues.set(
@@ -27,6 +28,7 @@ export class QueueService implements OnModuleDestroy {
     return this.queues.get(name) as Queue;
   }
 
+  /** Enqueue a named job on a registered queue with optional BullMQ options. */
   async addJob(
     queueName: QueueName,
     jobName: JobName,
@@ -38,6 +40,7 @@ export class QueueService implements OnModuleDestroy {
     return queue.add(jobName, data, options);
   }
 
+  /** Register repeating job that sweeps expired Redis presence leases/grace windows. */
   async ensurePresenceReaperScheduler(): Promise<void> {
     const queue = this.registerQueue(QueueName.PRESENCE_REAPER);
     const everyMs = getPresenceReaperIntervalMs();
@@ -56,6 +59,7 @@ export class QueueService implements OnModuleDestroy {
     );
   }
 
+  /** Close all BullMQ queue handles on application shutdown. */
   async onModuleDestroy() {
     await Promise.all(
       [...this.queues.values()].map(async (queue) => {

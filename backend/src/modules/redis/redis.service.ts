@@ -56,11 +56,12 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /** Subscribes to maintenance pub/sub and forwards payloads to connected sockets. */
   async onModuleInit() {
     // console.log('Redis client initialized (lazy connect)!');
 
-    const InMaintainance = await this.redis.smembers(`undermaintainance:list`);
-    console.log('InMaintainance: ', InMaintainance);
+    // const InMaintainance = await this.redis.smembers(`undermaintainance:list`);
+    // console.log('InMaintainance: ', InMaintainance);
 
     await this.subscribe('under-maintenance:changed');
 
@@ -78,23 +79,28 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  /** Cleans up subscriber-side timers on shutdown. */
   onModuleDestroy() {
     console.log('Redis subscriber desconnected!!');
     if (this.umInteralId) clearInterval(this.umInteralId);
   }
 
+  /** Exposes the dedicated pub/sub Redis connection (keyPrefix driftgame:). */
   gerSubscriber() {
     return this.subscriber;
   }
 
+  /** Subscribes the internal client to a Redis channel. */
   async subscribe(channel: string) {
     return await this.subscriber.subscribe(channel);
   }
 
+  /** Unsubscribes the internal client from a Redis channel. */
   async unsubscribe(channel: string) {
     return await this.subscriber.unsubscribe(channel);
   }
 
+  /** GET string value for a logical key (prefix applied by ioredis). */
   async get(key: string) {
     if (!key || !key.length) return null;
 
@@ -108,6 +114,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.redis.mget(...keys);
   }
 
+  /** JSON-serializes value and SET with TTL defaulting to four hours. */
   async set(key: string, data: any, ttl?: number) {
     if (!key || !data) return null;
 
@@ -144,6 +151,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     await pipeline.exec();
   }
 
+  /** Deletes a single key when present. */
   async del(key: string) {
     if (!key) return null;
 
@@ -160,6 +168,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     ]);
   }
 
+  /** SCAN + UNLINK keys matching pattern under the driftgame: prefix. */
   async delPattern(pattern: string): Promise<void> {
     const prefix = 'driftgame:';
 
@@ -182,40 +191,47 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
+  /** Hash field GET wrapper. */
   async hget(key: string, ...arg: any) {
     if (!key || !key.length) return null;
 
     return await this.redis.hget(key, arg);
   }
 
+  /** Returns all fields for a Redis hash key (sessions, presence owner, etc.). */
   async hgetall(key: string, ...arg: any) {
     if (!key || !key.length) return null;
 
     return await this.redis.hgetall(key, arg);
   }
 
+  /** Hash multi-field SET used for session and presence updates. */
   async hset(key: string, ...arg: any) {
     if (!key || !key.length) return null;
 
     return await this.redis.hset(key, arg);
   }
 
+  /** Removes one or more hash fields. */
   async hdel(key: string, ...arg: any) {
     if (!key || !key.length) return null;
 
     return await this.redis.hdel(key, arg);
   }
 
+  /** Sets hash/key expiry in milliseconds (session TTL). */
   async pexpire(key: string, ...arg: any) {
     if (!key || !key.length) return null;
 
     return await this.redis.pexpire(key, arg);
   }
 
+  /** Atomic INCR for counters and rate-limit buckets. */
   async incr(key: string): Promise<number> {
     return await this.redis.incr(key);
   }
 
+  /** True when the key exists in Redis. */
   async exists(key: string): Promise<boolean> {
     if (!key) return false;
     return (await this.redis.exists(key)) === 1;
@@ -236,6 +252,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return count <= limit;
   }
 
+  /** Reads which socket owns presence and whether state is ONLINE or GRACE. */
   async getPresenceOwner(
     userId: string,
   ): Promise<{ socketId: string; state: PresenceState } | null> {
@@ -244,16 +261,20 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       'socket_id',
       'state',
     );
+
     const [socketId, state] = values as Array<string | null>;
+
     if (
       !socketId ||
       (state !== PresenceState.ONLINE && state !== PresenceState.GRACE)
     ) {
       return null;
     }
+
     return { socketId, state };
   }
 
+  /** Claims presence for a socket, superseding stale socket and scheduling lease ZSET. */
   async registerPresence(
     userId: string,
     socketId: string,
@@ -317,6 +338,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     };
   }
 
+  /** Extends lease TTL and promotes GRACE back to ONLINE for the live socket. */
   async refreshPresenceLease(
     userId: string,
     socketId: string,
@@ -366,6 +388,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return Number(refreshed) === 1;
   }
 
+  /** Starts disconnect grace period before marking user offline in Redis. */
   async beginPresenceGrace(
     userId: string,
     socketId: string,
@@ -412,6 +435,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return Number(started) === 1;
   }
 
+  /** Clears presence owner, lease, and deadline entries when socket fully leaves. */
   async finalizePresenceOffline(
     userId: string,
     socketId: string,
@@ -439,6 +463,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return Number(finalized) === 1;
   }
 
+  /** Returns lease/grace ZSET members whose score is at or past now (reaper input). */
   async listDuePresenceDeadlines(limit = 100): Promise<PresenceDeadline[]> {
     const now = Date.now();
     const members = await this.redis.zrangebyscore(
@@ -455,6 +480,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       .filter((entry): entry is PresenceDeadline => entry !== null);
   }
 
+  /** Drops a scheduled presence deadline after handling or cancel. */
   async removePresenceDeadline(
     userId: string,
     socketId: string,
@@ -466,6 +492,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  /** Filters user ids to those with ONLINE or GRACE presence in Redis. */
   async getConnectedUserIds(userIds: string[]): Promise<string[]> {
     if (userIds.length === 0) return [];
 

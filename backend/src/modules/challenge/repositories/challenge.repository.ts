@@ -15,6 +15,7 @@ export class ChallengeRepository {
     private challengeModel: Model<ChallengeDocument>,
   ) {}
 
+  /** Find Active By Id Or Null. */
   async findActiveByIdOrNull(
     id: string,
     projection?: MongoProjection,
@@ -27,6 +28,7 @@ export class ChallengeRepository {
     return query.lean();
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -38,6 +40,7 @@ export class ChallengeRepository {
     return findDoc;
   }
 
+  /** Queries records by By Code. */
   async findByCode(
     code: string,
     projection?: MongoProjection,
@@ -54,6 +57,7 @@ export class ChallengeRepository {
     return findDoc;
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAllActive(
     limit = 10,
     page = 0,
@@ -77,6 +81,7 @@ export class ChallengeRepository {
     return { data, total };
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAllActiveByMode(
     gameModeId: string,
     projection?: MongoProjection,

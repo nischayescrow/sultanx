@@ -23,6 +23,7 @@ export class SeasonService implements OnModuleInit {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Bootstraps module data on Nest startup. */
   async onModuleInit() {
     try {
       await this.ensureTempActiveSeason();
@@ -32,6 +33,7 @@ export class SeasonService implements OnModuleInit {
     }
   }
 
+  /** Clears Redis cache keys after catalog or config changes. */
   private async invalidateListCaches() {
     await Promise.all([
       this.redisService.del('season:list:active'),
@@ -39,6 +41,7 @@ export class SeasonService implements OnModuleInit {
     ]);
   }
 
+  /** Clears Redis cache keys after catalog or config changes. */
   private async invalidateCache(id: string, seasonId?: number) {
     const ops: Promise<unknown>[] = [
       this.redisService.del(`season:${id}`),
@@ -109,6 +112,7 @@ export class SeasonService implements OnModuleInit {
     }
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -134,6 +138,7 @@ export class SeasonService implements OnModuleInit {
     }
   }
 
+  /** Queries records by By Season Id. */
   async findBySeasonId(
     seasonId: number,
   ): Promise<{ data: MongoEntity<Season> }> {
@@ -153,6 +158,7 @@ export class SeasonService implements OnModuleInit {
     }
   }
 
+  /** Find Active. */
   async findActive(): Promise<{ data: MongoEntity<Season>[] }> {
     try {
       const cached = await this.redisService.get('season:list:active');
@@ -169,6 +175,7 @@ export class SeasonService implements OnModuleInit {
     }
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -189,6 +196,7 @@ export class SeasonService implements OnModuleInit {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createSeasonDto: CreateSeasonDto) {
     try {
       if (createSeasonDto.endDate <= createSeasonDto.startDate) {
@@ -220,6 +228,7 @@ export class SeasonService implements OnModuleInit {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(id: string, updateSeasonDto: UpdateSeasonDto) {
     try {
       const payload = removeUndefined<UpdateSeasonDto>(updateSeasonDto);
@@ -270,6 +279,7 @@ export class SeasonService implements OnModuleInit {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       const deleted = await this.seasonRepo.delete(id);

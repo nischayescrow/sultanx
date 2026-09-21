@@ -50,6 +50,7 @@ export class CarConfigService {
     private readonly assetDataService: AssetDataService,
   ) {}
 
+  /** Normalizes a Mongoose document for Redis serialization. */
   private toCacheDoc(doc: any) {
     if (!doc) return doc;
     if (typeof doc.toObject === 'function') {
@@ -58,12 +59,14 @@ export class CarConfigService {
     return doc;
   }
 
+  /** Drops localized garage views that embed car theme loadouts. */
   private async invalidateInventoryDerivedCaches(userId: string) {
     await this.redisService.delLangKeys(
       `playerInventoryData:user:${userId}`,
     );
   }
 
+  /** Refreshes car-config Redis keys and invalidates dependent inventory caches. */
   private async writeThroughConfig(doc: any, userId: string) {
     const cacheDoc = this.toCacheDoc(doc);
     const userConfigs = await this.carConfigRepo.findByUserId(userId);
@@ -75,6 +78,7 @@ export class CarConfigService {
     ]);
   }
 
+  /** Fills missing per-car accessory slots with empty defaults. */
   private normalizeLoadout(
     loadout?: CarThemeLoadoutDto,
   ): Required<CarThemeLoadoutDto> {
@@ -90,6 +94,7 @@ export class CarConfigService {
     };
   }
 
+  /** Builds a full loadout from create DTO theme keys only. */
   private currentLoadout(
     dto: CreateCarConfigDto,
   ): Required<CarThemeLoadoutDto> {
@@ -100,6 +105,7 @@ export class CarConfigService {
     );
   }
 
+  /** Picks only loadout fields present on a user update DTO. */
   private updateLoadout(
     dto: UpdateUserCarConfigDto,
   ): CarThemeLoadoutDto {
@@ -111,6 +117,7 @@ export class CarConfigService {
     ) as CarThemeLoadoutDto;
   }
 
+  /** Removes config caches after delete; optionally rebuilds the user's config list key. */
   private async deleteConfigCaches(
     id: string,
     userId: string,
@@ -133,6 +140,7 @@ export class CarConfigService {
     await Promise.all(ops);
   }
 
+  /** Loads one car theme config by id with Redis write-through. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -165,6 +173,7 @@ export class CarConfigService {
     }
   }
 
+  /** Lists all theme configs owned by a user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -199,6 +208,7 @@ export class CarConfigService {
     }
   }
 
+  /** Creates a per-car skin theme if it does not already exist for the user. */
   async create(createCarConfigDto: CreateCarConfigDto) {
     try {
       const skinAssetId =
@@ -247,6 +257,7 @@ export class CarConfigService {
     }
   }
 
+  /** Admin-style update of a car config document by Mongo id. */
   async updateById(
     id: string,
     updateCarConfigDto: UpdateCarConfigDto,
@@ -333,6 +344,7 @@ export class CarConfigService {
     }
   }
 
+  /** Client equip path: upserts theme for car+skin and patches accessory loadout. */
   async updateByCarAssetId(
     userId: string,
     carAssetId: number,
@@ -420,6 +432,7 @@ export class CarConfigService {
     }
   }
 
+  /** Deletes one theme config and clears related caches. */
   async deleteById(id: string): Promise<CarConfigDocument> {
     try {
       const deleted = await this.carConfigRepo.deleteById(id);
@@ -433,6 +446,7 @@ export class CarConfigService {
     }
   }
 
+  /** Removes all car configs for account deletion or reset flows. */
   async deleteByUserId(userId: string): Promise<{ ok: boolean }> {
     try {
       const existing = await this.carConfigRepo.findByUserId(userId, {

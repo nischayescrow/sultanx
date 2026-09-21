@@ -21,6 +21,7 @@ import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 export class StoreController {
   constructor(private readonly storeService: StoreService) {}
 
+  /** Authenticated store catalog for the given asset type. */
   @Get('list')
   @HttpCode(HttpStatus.OK)
   findActiveWithAssets(

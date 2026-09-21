@@ -32,6 +32,7 @@ export class ChallengeService {
     private readonly scoreConfigService: ScoreConfigService,
   ) {}
 
+  /** Maps internal model shape to client or engine format. */
   private toClientItem(
     doc: MongoEntity<Challenge>,
     language: Language = Language.ENGLISH,
@@ -43,6 +44,7 @@ export class ChallengeService {
     };
   }
 
+  /** Find Active By Id Or Null. */
   async findActiveByIdOrNull(
     id: string,
     projection?: MongoProjection,
@@ -72,6 +74,7 @@ export class ChallengeService {
     return challenge;
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -83,6 +86,7 @@ export class ChallengeService {
     return challenge;
   }
 
+  /** Get Free To Play Timings for API or internal callers. */
   private async getFreeToPlayTimings(): Promise<{
     duration: number;
     intervalTime: number;
@@ -109,6 +113,7 @@ export class ChallengeService {
     }
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(userId: string): Promise<ChallengeFindAllClientRes> {
     const userLang = await this.gamesettService.getUserLang(userId);
     const cacheKey = `challenge:list:active:v2:lang:${userLang}`;
