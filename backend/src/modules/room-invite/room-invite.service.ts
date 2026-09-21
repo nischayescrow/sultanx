@@ -46,6 +46,34 @@ export class RoomInviteService {
     return `${ROOM_INVITE_KEY_PREFIX}${inviteId}`;
   }
 
+  /** Resolve i18n string for a user (falls back to English). */
+  private async msgForUser(
+    userId: string | undefined,
+    key: string,
+    args?: Record<string, unknown>,
+  ): Promise<string> {
+    const lang = userId
+      ? await this.gameSettingService.getUserLang(String(userId))
+      : Language.ENGLISH;
+    return this.localService.translateByI18(key, lang, args);
+  }
+
+  /** Emit a localized `message` event to the acting socket user. */
+  private async emitSocketMessage(
+    client: Socket,
+    status: number,
+    key: string,
+    extra?: Record<string, unknown>,
+    args?: Record<string, unknown>,
+  ): Promise<void> {
+    const message = await this.msgForUser(
+      client.data?.user ? String(client.data.user) : undefined,
+      key,
+      args,
+    );
+    client.emit('message', { status, message, ...extra });
+  }
+
   /** Validate receiver online, store invite in Redis, emit room:invite:received. */
   async sendRoomInvite(
     client: Socket,
@@ -72,28 +100,23 @@ export class RoomInviteService {
         });
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Receiver id!',
-          });
+          await this.emitSocketMessage(
+            client,
+            400,
+            'common.InvalidReceiverId',
+          );
           return { ok: false, status: 400 };
         }
         throw error;
       }
 
       if (!receiver) {
-        client.emit('message', {
-          status: 400,
-          message: 'Receiver do not found!',
-        });
+        await this.emitSocketMessage(client, 400, 'common.ReceiverNotFound');
         return { ok: false, status: 400 };
       }
 
       if (String(receiver._id) === String(client.data.user)) {
-        client.emit('message', {
-          status: 400,
-          message: 'User can not send invitation himself!',
-        });
+        await this.emitSocketMessage(client, 400, 'common.CannotInviteSelf');
         return { ok: false, status: 400 };
       }
 
@@ -105,13 +128,8 @@ export class RoomInviteService {
         );
 
       if (receiverDelivery.socketsInRoom <= 0) {
-        client.emit('message', {
-          status: 400,
+        await this.emitSocketMessage(client, 400, 'common.ReceiverNotOnline', {
           code: 'RECEIVER_OFFLINE',
-          message: this.localService.translateByI18(
-            'common.ReceiverNotOnline',
-            await this.gameSettingService.getUserLang(String(client.data.user)),
-          ),
         });
         return { ok: false, status: 400 };
       }
@@ -129,20 +147,14 @@ export class RoomInviteService {
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Sender id!',
-          });
+          await this.emitSocketMessage(client, 400, 'common.InvalidSenderId');
           return { ok: false, status: 400 };
         }
         throw error;
       }
 
       if (!sender?._id) {
-        client.emit('message', {
-          status: 400,
-          message: 'Invalid Sender id!',
-        });
+        await this.emitSocketMessage(client, 400, 'common.InvalidSenderId');
         return { ok: false, status: 400 };
       }
 
@@ -166,39 +178,36 @@ export class RoomInviteService {
       );
 
       const senderInventory = await this.findSenderInventoryEqp(senderId);
-      const receivedEvent = this.buildRoomInviteReceivedPayload({
-        inviteId,
-        roomId: payload.room_id,
-        modeType: payload.mode_type,
-        maxPlayers: payload.max_players,
-        hasPassword: payload.has_password,
-        senderPlayerId: String(sender.playerId),
-        firstName: sender.firstName,
-        lastName: sender.lastName,
-        rankText: sender.rankText,
-        rankId: sender.rank,
-        level: sender.level,
-        picture: sender.picture,
-        eqpAvatarFrame: senderInventory.eqpAvatarFrame,
-        eqpNameFrame: senderInventory.eqpNameFrame,
-        eqpAvatar: senderInventory.eqpAvatar,
-      });
+      const receivedEvent = this.buildRoomInviteReceivedPayload(
+        {
+          inviteId,
+          roomId: payload.room_id,
+          modeType: payload.mode_type,
+          maxPlayers: payload.max_players,
+          hasPassword: payload.has_password,
+          senderPlayerId: String(sender.playerId),
+          firstName: sender.firstName,
+          lastName: sender.lastName,
+          rankText: sender.rankText,
+          rankId: sender.rank,
+          level: sender.level,
+          picture: sender.picture,
+          eqpAvatarFrame: senderInventory.eqpAvatarFrame,
+          eqpNameFrame: senderInventory.eqpNameFrame,
+          eqpAvatar: senderInventory.eqpAvatar,
+        },
+        receiverLang,
+      );
 
       const receiverRoom = this.socketService.getUserRoom(receiverId);
       server.to(receiverRoom).emit('room:invite:received', receivedEvent);
 
-      client.emit('message', {
-        status: 200,
-        message: 'Match invitation sent successfully',
-      });
+      await this.emitSocketMessage(client, 200, 'common.MatchInviteSent');
 
       return { ok: true, status: 200 };
     } catch (error: any) {
       console.log(error);
-      client.emit('message', {
-        status: 500,
-        message: 'Something went wrong!',
-      });
+      await this.emitSocketMessage(client, 500, 'common.SomethingWentWrong');
       return { ok: false, status: 500 };
     }
   }
@@ -216,10 +225,7 @@ export class RoomInviteService {
 
       const raw = await this.redisService.get(this.inviteKey(payload.invite_id));
       if (!raw) {
-        client.emit('message', {
-          status: 400,
-          message: 'Match invitation not found or expired!',
-        });
+        await this.emitSocketMessage(client, 400, 'common.MatchInviteNotFound');
         return { ok: false, status: 400 };
       }
 
@@ -230,19 +236,17 @@ export class RoomInviteService {
             ? (JSON.parse(raw) as RoomInviteRedisRecord)
             : (raw as RoomInviteRedisRecord);
       } catch {
-        client.emit('message', {
-          status: 400,
-          message: 'Match invitation not found or expired!',
-        });
+        await this.emitSocketMessage(client, 400, 'common.MatchInviteNotFound');
         return { ok: false, status: 400 };
       }
 
       if (String(invite.receiverId) !== String(client.data.user)) {
-        client.emit('message', {
-          status: 403,
-          code: 'ROOM_INVITE_FORBIDDEN',
-          message: 'You cannot respond to this match invitation.',
-        });
+        await this.emitSocketMessage(
+          client,
+          403,
+          'common.CannotRespondMatchInvite',
+          { code: 'ROOM_INVITE_FORBIDDEN' },
+        );
         return { ok: false, status: 403 };
       }
 
@@ -256,10 +260,7 @@ export class RoomInviteService {
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Receiver id!',
-          });
+          await this.emitSocketMessage(client, 400, 'common.InvalidReceiverId');
           return { ok: false, status: 400 };
         }
         throw error;
@@ -277,6 +278,9 @@ export class RoomInviteService {
       const receiverDisplayName =
         (receiver.firstName ?? '') +
         (receiver.lastName ? ` ${receiver.lastName}` : '');
+      const playerLabel =
+        receiverDisplayName ||
+        this.localService.translateByI18('common.APlayer', senderLang);
 
       const i18nKey = payload.accepted
         ? 'common.YourMatchInviteAccepted'
@@ -287,17 +291,14 @@ export class RoomInviteService {
         'message',
         {
           status,
-          message: `${receiverDisplayName || 'A player'} ${this.localService.translateByI18(i18nKey, senderLang)}`,
+          message: `${playerLabel} ${this.localService.translateByI18(i18nKey, senderLang)}`,
         },
       );
 
       return { ok: true, status };
     } catch (error: any) {
       console.log(error);
-      client.emit('message', {
-        status: 500,
-        message: 'Something went wrong!',
-      });
+      await this.emitSocketMessage(client, 500, 'common.SomethingWentWrong');
       return { ok: false, status: 500 };
     }
   }
@@ -324,23 +325,26 @@ export class RoomInviteService {
   }
 
   /** Shape the room:invite:received event body for Unity. */
-  private buildRoomInviteReceivedPayload(args: {
-    inviteId: string;
-    roomId: string;
-    modeType: number;
-    maxPlayers: number;
-    hasPassword: boolean;
-    senderPlayerId: string;
-    firstName?: string | null;
-    lastName?: string | null;
-    rankText?: string | null;
-    rankId?: number | null;
-    level?: number | null;
-    picture?: string | null;
-    eqpAvatarFrame?: number;
-    eqpNameFrame?: number;
-    eqpAvatar?: number;
-  }) {
+  private buildRoomInviteReceivedPayload(
+    args: {
+      inviteId: string;
+      roomId: string;
+      modeType: number;
+      maxPlayers: number;
+      hasPassword: boolean;
+      senderPlayerId: string;
+      firstName?: string | null;
+      lastName?: string | null;
+      rankText?: string | null;
+      rankId?: number | null;
+      level?: number | null;
+      picture?: string | null;
+      eqpAvatarFrame?: number;
+      eqpNameFrame?: number;
+      eqpAvatar?: number;
+    },
+    lang: Language,
+  ) {
     return {
       invite: {
         id: args.inviteId,
@@ -361,7 +365,10 @@ export class RoomInviteService {
           picture: args.picture ?? null,
         },
       },
-      message: 'You have recevied the Match Invitation',
+      message: this.localService.translateByI18(
+        'common.MatchInviteReceived',
+        lang,
+      ),
     };
   }
 }

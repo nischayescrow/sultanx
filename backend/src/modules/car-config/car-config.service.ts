@@ -19,10 +19,7 @@ import {
   PlayerAsset,
   PlayerInventory,
 } from '../player-inventory/schema/player-inventory.schema';
-import {
-  CAR_ACCESSORY_FIELDS,
-  carSlotAssetIds,
-} from '../player-inventory/inventory.fields';
+import { CAR_ACCESSORY_FIELDS } from '../player-inventory/inventory.fields';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 
@@ -60,9 +57,7 @@ export class CarConfigService {
 
   /** Drops localized garage views that embed car theme loadouts. */
   private async invalidateInventoryDerivedCaches(userId: string) {
-    await this.redisService.delLangKeys(
-      `playerInventoryData:user:${userId}`,
-    );
+    await this.redisService.delLangKeys(`playerInventoryData:user:${userId}`);
   }
 
   /** Refreshes car-config Redis keys and invalidates dependent inventory caches. */
@@ -105,9 +100,7 @@ export class CarConfigService {
   }
 
   /** Picks only loadout fields present on a user update DTO. */
-  private updateLoadout(
-    dto: UpdateUserCarConfigDto,
-  ): CarThemeLoadoutDto {
+  private updateLoadout(dto: UpdateUserCarConfigDto): CarThemeLoadoutDto {
     return Object.fromEntries(
       THEME_LOADOUT_KEYS.filter((key) => dto[key] !== undefined).map((key) => [
         key,
@@ -307,8 +300,9 @@ export class CarConfigService {
                 decalAssetId: number;
               }>
             ).map((decal) => decal.decalAssetId)
-          : (
-              field.multi ? (requested as number[]) : [requested as number]
+          : (field.multi
+              ? (requested as number[])
+              : [requested as number]
             ).filter((assetId) => assetId > 0);
 
       if (assetIds.length < 1) continue;

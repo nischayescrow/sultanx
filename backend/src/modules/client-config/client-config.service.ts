@@ -32,7 +32,7 @@ export class ClientConfigService {
   async findByVersion(
     version: number,
     user_id: string,
-    lang: Language = Language.ENGLISH,
+    lang?: Language,
     projection?: MongoProjection,
   ): Promise<{ data: ClientConfigResType }> {
     try {

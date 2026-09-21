@@ -79,7 +79,28 @@ describe('FriendReqService.sentFriendReq', () => {
 
   const mockRecentPlayerService = {};
   const mockLocalService = {
-    translateByI18: jest.fn((key: string) => key),
+    translateByI18: jest.fn((key: string, _lang?: Language, args?: Record<string, unknown>) => {
+      const map: Record<string, string> = {
+        'common.FriendRequestSent': 'Friend request sent successfully',
+        'common.FriendRequestReceived': `You have received a friend request from ${args?.name ?? 'a player'}.`,
+        'common.FriendRequestPending': 'Friend request still pending from user',
+        'common.FriendRequestAlreadyReceived':
+          'User alreay sent you request, check pending requests!',
+        'common.AlreadyFriends': 'User is friend already!',
+        'common.CannotFriendSelf': 'User can not send request himself!',
+        'common.InvalidReceiverId': 'Invalid Receiver id!',
+        'common.InvalidSenderId': 'Invalid Sender id!',
+        'common.ReceiverNotFound': 'User not found!',
+        'common.SomethingWentWrong': 'Something went wrong!',
+        'common.APlayer': 'a player',
+        'common.YourFriendReqAccepted': 'Your friend request has been accepted by',
+        'common.YourFriendReqRejected': 'Your friend request has been rejected by',
+        'common.FriendRequestNotFound': 'Friend Request do not found!',
+        'common.CannotRespondFriendRequest':
+          'You cannot respond to this friend request.',
+      };
+      return map[key] ?? key;
+    }),
   };
 
   const senderDoc = {
@@ -346,7 +367,7 @@ describe('FriendReqService.sentFriendReq', () => {
     expect(roomEmit).not.toHaveBeenCalled();
     expect(clientEmit).toHaveBeenCalledWith('message', {
       status: 500,
-      message: 'User not found!',
+      message: 'Something went wrong!',
     });
   });
 

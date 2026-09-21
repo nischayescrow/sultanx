@@ -18,7 +18,6 @@ describe('PlayerRankStateController', () => {
 
   const service = {
     getMyClientView: jest.fn().mockResolvedValue(VIEW),
-    getClientViewByPlayerId: jest.fn().mockResolvedValue(VIEW),
     seedForAllUsers: jest.fn().mockResolvedValue({
       ok: true,
       totalUsers: 2,
@@ -45,13 +44,7 @@ describe('PlayerRankStateController', () => {
     );
   });
 
-  it('GET /player-rank-state/user uses playerId when provided', async () => {
-    await controller.getUser(req, '1000000001');
-    expect(service.getClientViewByPlayerId).toHaveBeenCalledWith('1000000001');
-    expect(service.getMyClientView).not.toHaveBeenCalled();
-  });
-
-  it('GET /player-rank-state/user without playerId returns self', async () => {
+  it('GET /player-rank-state/user returns self ladder view', async () => {
     await controller.getUser(req);
     expect(service.getMyClientView).toHaveBeenCalledWith(USER_ID);
   });

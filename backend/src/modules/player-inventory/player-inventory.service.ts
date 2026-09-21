@@ -496,6 +496,7 @@ export class PlayerInventoryService implements OnModuleInit {
             field.type,
             skin.assetId,
           );
+
           return this.toCarSkinRes(
             skin,
             catalog,
@@ -641,11 +642,13 @@ export class PlayerInventoryService implements OnModuleInit {
               (skin) => skin.assetId === equipped_globalSkin,
             )
           : undefined;
+
         const carAssetId = this.parentCarId(
           catalog,
           AssetType.CAR_SKIN,
           equipped_globalSkin,
         );
+
         const config = carConfigs.data.find(
           (doc) =>
             doc.skinAssetId === equipped_globalSkin &&
@@ -731,8 +734,6 @@ export class PlayerInventoryService implements OnModuleInit {
     const owned = this.ownedOf(inventory, field).find(
       (asset) => asset.assetId === assetId,
     );
-
-    // console.log('owned', owned);
 
     if (!owned) {
       throw new BadRequestException(
@@ -969,7 +970,7 @@ export class PlayerInventoryService implements OnModuleInit {
   /** Garage equip PATCH: global slots, global skin, and per-theme car_configs. */
   async updateByUserId(user_id: string, updateDto: UpdatePlayerInvByUserDto) {
     try {
-      console.log('updateDto', updateDto);
+      // console.log('updateDto', updateDto);
 
       const findInvetory = await this.findByUserIdMongoDoc(user_id);
       const {
@@ -1249,7 +1250,7 @@ export class PlayerInventoryService implements OnModuleInit {
       if (owned.length < 1) continue;
 
       if (field.slots?.length) {
-        // Fill slots left-to-right from owned (e.g. 5 default emotes → 5 slots).
+        // Fill slots left-to-right from owned
         payload[field.eqp] = Object.fromEntries(
           field.slots.map((slot, index) => {
             owned[index].isNew = false;
@@ -1428,8 +1429,6 @@ export class PlayerInventoryService implements OnModuleInit {
             decalAssetIds,
             defaultGeometryByCar.get(carAssetId) ?? [],
           );
-
-          // console.log('themeLoadout: ', JSON.stringify(themeLoadout, null, 2));
         }
 
         addTheme(skin.assetId, carAssetId, themeLoadout);

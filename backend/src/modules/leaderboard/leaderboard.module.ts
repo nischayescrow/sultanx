@@ -8,6 +8,8 @@ import { LeaderboardRepository } from './repositories/leaderboard.repository';
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { SeasonModule } from '../season/season.module';
 import { FriendReqModule } from '../friend-req/friend-req.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -18,6 +20,8 @@ import { FriendReqModule } from '../friend-req/friend-req.module';
     forwardRef(() => FriendReqModule),
     GamemodeModule,
     SeasonModule,
+    GameSettingModule,
+    LocalizationModule,
   ],
   controllers: [LeaderboardController],
   providers: [LeaderboardService, LeaderboardRepository],

@@ -381,13 +381,21 @@ export class MissionProgressService {
       count?: number;
       stateCount?: number;
     },
+    options?: {
+      expectedStatus?: MissionProgressStatus;
+      throwIfMissing?: boolean;
+    },
   ) {
     try {
       const updated = await this.progressRepo.updateProgressItemStatus(
         id,
         missionId,
         fields,
+        options,
       );
+      if (!updated) {
+        return null;
+      }
       await this.writeThroughProgress(updated);
       return updated;
     } catch (error) {

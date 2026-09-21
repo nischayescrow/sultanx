@@ -107,6 +107,87 @@ export class RewardProgressRepository {
     return updatedRewardHistory;
   }
 
+  /**
+   * Atomically reserves a daily claim for `day` if that bit is still clear.
+   * Returns null when another request already claimed the same day.
+   */
+  async tryReserveDayClaim(
+    id: string,
+    day: number,
+    claimedAt: Date,
+  ): Promise<RewardProgressDocument | null> {
+    const bit = 1 << (day - 1);
+    return this.rewardProgressModel.findOneAndUpdate(
+      {
+        _id: id,
+        $bitsAllClear: { claimStateMask: bit },
+      },
+      {
+        $set: { lastClaimedAt: claimedAt },
+        $bit: { claimStateMask: { or: bit } },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /**
+   * Atomically reserves the bumper claim when not yet claimed.
+   * Returns null when another request already reserved/claimed it.
+   */
+  async tryReserveBumperClaim(
+    id: string,
+    claimedAt: Date,
+  ): Promise<RewardProgressDocument | null> {
+    return this.rewardProgressModel.findOneAndUpdate(
+      {
+        _id: id,
+        bumperRewardClaimed: false,
+      },
+      {
+        $set: {
+          bumperRewardClaimed: true,
+          lastClaimedAt: claimedAt,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /** Rolls back a reserved day claim bit after a failed grant. */
+  async releaseDayClaim(
+    id: string,
+    day: number,
+  ): Promise<RewardProgressDocument | null> {
+    const bit = 1 << (day - 1);
+    const clearMask = (~bit) >>> 0;
+    return this.rewardProgressModel.findOneAndUpdate(
+      {
+        _id: id,
+        $bitsAllSet: { claimStateMask: bit },
+      },
+      {
+        $bit: { claimStateMask: { and: clearMask } },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /** Rolls back a reserved bumper claim after a failed grant. */
+  async releaseBumperClaim(
+    id: string,
+  ): Promise<RewardProgressDocument | null> {
+    return this.rewardProgressModel.findOneAndUpdate(
+      {
+        _id: id,
+        bumperRewardClaimed: true,
+      },
+      {
+        $set: { bumperRewardClaimed: false },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
   /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<RewardProgressDocument> {
     const deleted = await this.rewardProgressModel.findByIdAndDelete(id, {

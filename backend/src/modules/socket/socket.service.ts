@@ -26,6 +26,7 @@ import {
 } from '../redis/presence.constants';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
 
 export type FriendReqReceiverDeliveryStatus =
   'connected' | 'connecting' | 'grace' | 'disconnected';
@@ -62,7 +63,21 @@ export class SocketService {
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
     private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettingService: GameSettingService,
   ) {}
+
+  /** Localized message for a known user id. */
+  private async msgForUser(
+    userId: string | undefined,
+    key: string,
+    args?: Record<string, unknown>,
+  ): Promise<string> {
+    const lang = userId
+      ? await this.gameSettingService.getUserLang(userId)
+      : Language.ENGLISH;
+    return this.localService.translateByI18(key, lang, args);
+  }
 
   /**
    * Verify access token + Redis session (no emit/disconnect).
@@ -75,7 +90,12 @@ export class SocketService {
       client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
     if (!token) {
-      return { errorMessage: 'Unauthorized request!' };
+      return {
+        errorMessage: this.localService.translateByI18(
+          'common.Unauthorized',
+          Language.ENGLISH,
+        ),
+      };
     }
 
     const tokenDecoded = await this.tokenService.verifyAccessToken(
@@ -83,7 +103,12 @@ export class SocketService {
     );
 
     if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
-      return { errorMessage: 'Unauthorized request!' };
+      return {
+        errorMessage: this.localService.translateByI18(
+          'common.Unauthorized',
+          Language.ENGLISH,
+        ),
+      };
     }
 
     const isValidSession = await this.authService.verifySession(
@@ -92,7 +117,15 @@ export class SocketService {
     );
 
     if (!isValidSession) {
-      return { errorMessage: 'No active session, please login again!' };
+      const lang = await this.gameSettingService.getUserLang(
+        String(tokenDecoded.user_id),
+      );
+      return {
+        errorMessage: this.localService.translateByI18(
+          'common.NoActiveSession',
+          lang,
+        ),
+      };
     }
 
     return { userId: String(tokenDecoded.user_id) };
@@ -403,7 +436,10 @@ export class SocketService {
         const displayName =
           (marked.first_name ?? '') +
           (marked.last_name ? ` ${marked.last_name}` : '');
-        const onlineMessage = `${displayName || 'A player'} ${this.localService.translateByI18(
+        const playerLabel =
+          displayName ||
+          this.localService.translateByI18('common.APlayer', language);
+        const onlineMessage = `${playerLabel} ${this.localService.translateByI18(
           'common.FriendIsOnline',
           language,
         )}`.trim();
@@ -757,7 +793,7 @@ export class SocketService {
     if (!userId) {
       client.emit('message', {
         status: 401,
-        message: 'Unauthorized request!',
+        message: await this.msgForUser(undefined, 'common.Unauthorized'),
       });
       return false;
     }
@@ -777,7 +813,10 @@ export class SocketService {
         client.emit('message', {
           status: 400,
           code: 'INVALID_SOCKET_PAYLOAD',
-          message: 'version must be a numeric string',
+          message: await this.msgForUser(
+            client.data?.user ? String(client.data.user) : undefined,
+            'common.VersionMustBeNumeric',
+          ),
         });
         return;
       }
@@ -798,7 +837,10 @@ export class SocketService {
 
       client.emit('message', {
         status: 500,
-        message: 'Something went wrong!',
+        message: await this.msgForUser(
+          client.data?.user ? String(client.data.user) : undefined,
+          'common.SomethingWentWrong',
+        ),
       });
     }
   }

@@ -1,9 +1,4 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { StoreRepository } from './repositories/store.repository';
 import { RedisService } from '../redis/redis.service';
 import { GameDataService } from '../gameData/gameData.service';
@@ -27,20 +22,20 @@ export class StoreService {
   ) {}
 
   /** Clears Redis keys for store list endpoints after catalog mutations. */
-  private async invalidateListCaches() {
-    await Promise.all([
-      this.redisService.del('store:list:active'),
-      this.redisService.delPattern('store:list:all:*'),
-    ]);
-  }
+  // private async invalidateListCaches() {
+  //   await Promise.all([
+  //     this.redisService.del('store:list:active'),
+  //     this.redisService.delPattern('store:list:all:*'),
+  //   ]);
+  // }
 
   /** Drops a single store item cache and refreshes list caches. */
-  private async invalidateCache(id: string) {
-    await Promise.all([
-      this.redisService.del(`store:${id}`),
-      this.invalidateListCaches(),
-    ]);
-  }
+  // private async invalidateCache(id: string) {
+  //   await Promise.all([
+  //     this.redisService.del(`store:${id}`),
+  //     this.invalidateListCaches(),
+  //   ]);
+  // }
 
   /** Resolves the shopper's UI language for localized store listings. */
   private async resolveLang(userId?: string): Promise<Language> {
@@ -135,47 +130,47 @@ export class StoreService {
     }
   }
 
-  /** Creates a store entry after validating the linked GameData exists. */
-  async create(createStoreDto: CreateStoreDto) {
-    try {
-      await this.gameDataService.findById(createStoreDto.gameDataId);
+  // /** Creates a store entry after validating the linked GameData exists. */
+  // async create(createStoreDto: CreateStoreDto) {
+  //   try {
+  //     await this.gameDataService.findById(createStoreDto.gameDataId);
 
-      const created = await this.storeRepo.create(createStoreDto);
-      await this.invalidateListCaches();
-      return created;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
+  //     const created = await this.storeRepo.create(createStoreDto);
+  //     await this.invalidateListCaches();
+  //     return created;
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
 
-  /** Updates a store item and refreshes its Redis cache. */
-  async updateById(id: string, updateStoreDto: UpdateStoreDto) {
-    try {
-      const payload = removeUndefined<UpdateStoreDto>(updateStoreDto);
+  // /** Updates a store item and refreshes its Redis cache. */
+  // async updateById(id: string, updateStoreDto: UpdateStoreDto) {
+  //   try {
+  //     const payload = removeUndefined<UpdateStoreDto>(updateStoreDto);
 
-      if (payload.gameDataId) {
-        await this.gameDataService.findById(payload.gameDataId);
-      }
+  //     if (payload.gameDataId) {
+  //       await this.gameDataService.findById(payload.gameDataId);
+  //     }
 
-      const updated = await this.storeRepo.update(id, payload);
-      await this.invalidateCache(id);
-      return updated;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
+  //     const updated = await this.storeRepo.update(id, payload);
+  //     await this.invalidateCache(id);
+  //     return updated;
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
 
-  /** Removes a store item and invalidates related caches. */
-  async deleteById(id: string) {
-    try {
-      const deleted = await this.storeRepo.delete(id);
-      await this.invalidateCache(id);
-      return deleted;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
+  // /** Removes a store item and invalidates related caches. */
+  // async deleteById(id: string) {
+  //   try {
+  //     const deleted = await this.storeRepo.delete(id);
+  //     await this.invalidateCache(id);
+  //     return deleted;
+  //   } catch (error) {
+  //     console.log(error);
+  //     throw error;
+  //   }
+  // }
 }

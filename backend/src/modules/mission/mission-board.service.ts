@@ -23,6 +23,8 @@ import {
 import { computeSeasonMissionWindow } from './mission-window.util';
 import { MissionProgressItemDto } from '../mission-progress/dto/mission-progress.dto';
 import { Types } from 'mongoose';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 function normalizeMongoId(id: unknown): string {
   if (id == null) return '';
@@ -92,7 +94,7 @@ export class MissionBoardService {
       const rewardId = String(mission.rewardId);
 
       if (!rewardCache.has(rewardId)) {
-        rewardCache.set(rewardId, await this.resolveReward(rewardId));
+        rewardCache.set(rewardId, await this.resolveReward(rewardId, lang));
       }
 
       const reward = rewardCache.get(rewardId)!;
@@ -507,15 +509,26 @@ export class MissionBoardService {
   }
 
   /** Resolve Reward. */
-  async resolveReward(rewardId: string): Promise<MissionBoardReward> {
+  async resolveReward(
+    rewardId: string,
+    lang: Language = Language.ENGLISH,
+  ): Promise<MissionBoardReward> {
     try {
       const full = await this.gameDataService.getGameAndAssetFullDoc(rewardId);
       const assetName = full.assetData?.assetName;
+      const localizedName =
+        typeof assetName === 'string'
+          ? assetName
+          : this.localizationService.translate(
+              (assetName ?? {}) as LocalizedText,
+              lang,
+            ) ||
+            (assetName as LocalizedText | undefined)?.en ||
+            '';
       return {
         rewardId,
         quantity: full.gameData.quantity ?? 0,
-        assetName:
-          typeof assetName === 'string' ? assetName : (assetName?.en ?? ''),
+        assetName: localizedName,
         assetId: full.assetData?.assetId ?? 0,
         assetType: String(full.assetData?.assetType ?? ''),
         currencyType: full.assetData?.currencyType,

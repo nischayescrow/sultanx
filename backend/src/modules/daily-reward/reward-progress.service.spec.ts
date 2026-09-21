@@ -36,6 +36,10 @@ describe('RewardProgressService.resetAllUserDailyReward', () => {
   const rewardProgressRepo = {
     findAll: jest.fn(),
     update: jest.fn(),
+    tryReserveDayClaim: jest.fn(),
+    tryReserveBumperClaim: jest.fn(),
+    releaseDayClaim: jest.fn(),
+    releaseBumperClaim: jest.fn(),
   };
 
   const dailyRewardService = {
@@ -153,6 +157,71 @@ describe('RewardProgressService.resetAllUserDailyReward', () => {
     expect(rewardProgressRepo.update).not.toHaveBeenCalled();
     expect(errorSpy).toHaveBeenCalled();
     errorSpy.mockRestore();
+  });
+});
+
+describe('RewardProgressService claim reserve', () => {
+  let service: RewardProgressService;
+
+  const rewardProgressRepo = {
+    tryReserveDayClaim: jest.fn(),
+    tryReserveBumperClaim: jest.fn(),
+    releaseDayClaim: jest.fn(),
+    releaseBumperClaim: jest.fn(),
+  };
+
+  const redisService = {
+    set: jest.fn(),
+    delLangKeys: jest.fn(),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        RewardProgressService,
+        { provide: RewardProgressRepository, useValue: rewardProgressRepo },
+        { provide: DailyRewardService, useValue: {} },
+        { provide: RedisService, useValue: redisService },
+      ],
+    }).compile();
+    service = module.get(RewardProgressService);
+  });
+
+  it('tryReserveClaim uses day bit path and write-throughs', async () => {
+    const claimedAt = new Date();
+    rewardProgressRepo.tryReserveDayClaim.mockResolvedValueOnce({
+      _id: 'p1',
+      userId: 'u1',
+      claimStateMask: 1,
+    });
+
+    const result = await service.tryReserveClaim('p1', {
+      isBumper: false,
+      day: 1,
+      claimedAt,
+    });
+
+    expect(result).toMatchObject({ claimStateMask: 1 });
+    expect(rewardProgressRepo.tryReserveDayClaim).toHaveBeenCalledWith(
+      'p1',
+      1,
+      claimedAt,
+    );
+    expect(redisService.set).toHaveBeenCalled();
+  });
+
+  it('tryReserveClaim returns null without cache write when lost race', async () => {
+    rewardProgressRepo.tryReserveBumperClaim.mockResolvedValueOnce(null);
+
+    const result = await service.tryReserveClaim('p1', {
+      isBumper: true,
+      day: 1,
+      claimedAt: new Date(),
+    });
+
+    expect(result).toBeNull();
+    expect(redisService.set).not.toHaveBeenCalled();
   });
 });
 

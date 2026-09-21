@@ -12,6 +12,9 @@ import { buildDefaultRankConfigPayload } from '../rank-config/defaults/default-r
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 describe('PlayerRankStateService', () => {
   let service: PlayerRankStateService;
@@ -28,7 +31,7 @@ describe('PlayerRankStateService', () => {
   const mockSeason = {
     requireActiveSeason: jest.fn().mockResolvedValue({
       seasonId: TEMP_SEASON_ID,
-      name: { en: 'Season I (Temp)' },
+      name: { en: 'Season I (Temp)', ar: 'الموسم الأول' },
       totalWeeks: 8,
       startDate: new Date('2026-01-01T00:00:00.000Z'),
       endDate: new Date('2099-12-31T23:59:59.000Z'),
@@ -56,15 +59,15 @@ describe('PlayerRankStateService', () => {
   const mockPlayerRank = {
     findAll: jest.fn().mockResolvedValue(
       [
-        [PlayerRankNo.SALIK, 'Salik'],
-        [PlayerRankNo.SAQR, 'Saqr'],
-        [PlayerRankNo.FURSAN, 'Fursan'],
-        [PlayerRankNo.AMEER, 'Ameer'],
-        [PlayerRankNo.MALIK, 'Malik'],
-        [PlayerRankNo.SULTAN_X, 'Sultan X'],
-      ].map(([rank, displayName]) => ({
+        [PlayerRankNo.SALIK, 'Salik', 'سالك'],
+        [PlayerRankNo.SAQR, 'Saqr', 'صقر'],
+        [PlayerRankNo.FURSAN, 'Fursan', 'فرسان'],
+        [PlayerRankNo.AMEER, 'Ameer', 'أمير'],
+        [PlayerRankNo.MALIK, 'Malik', 'مالك'],
+        [PlayerRankNo.SULTAN_X, 'Sultan X', 'سلطان'],
+      ].map(([rank, en, ar]) => ({
         rank,
-        displayName: { en: displayName },
+        displayName: { en, ar },
         rewardId: `reward-${rank}`,
       })),
     ),
@@ -76,7 +79,10 @@ describe('PlayerRankStateService', () => {
         rewardIds.map((_: string, index: number) => ({
           gameData: {},
           assetData: {
-            assetName: { en: `Rank reward ${index + 1}` },
+            assetName: {
+              en: `Rank reward ${index + 1}`,
+              ar: `مكافأة الرتبة ${index + 1}`,
+            },
             assetType: AssetType.CAR_SKIN,
             assetId: index,
           },
@@ -85,8 +91,20 @@ describe('PlayerRankStateService', () => {
     ),
   };
 
+  const mockGameSetting = {
+    getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+  };
+
+  const mockLocalization = {
+    translate: jest.fn(
+      (field: { en?: string; ar?: string }, lang: Language) =>
+        (lang === Language.ARABIC ? field?.ar : field?.en) ?? field?.en ?? '',
+    ),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockGameSetting.getUserLang.mockResolvedValue(Language.ENGLISH);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PlayerRankStateService,
@@ -97,6 +115,8 @@ describe('PlayerRankStateService', () => {
         { provide: RankConfigService, useValue: mockRankConfig },
         { provide: PlayerRankService, useValue: mockPlayerRank },
         { provide: GameDataService, useValue: mockGameData },
+        { provide: GameSettingService, useValue: mockGameSetting },
+        { provide: LocalizationService, useValue: mockLocalization },
       ],
     }).compile();
 

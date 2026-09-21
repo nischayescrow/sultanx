@@ -24,6 +24,9 @@ import { SeasonService } from '../season/season.service';
 import { LeaderboardTableResDoc } from './types/leaderboard.type';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RankedMode } from '../rank-config/types/rank-xp.types';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizationService } from '../localization/localization.service';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 const RANKED_LEADERBOARD_IDENTITIES = [
   RankedMode.DRIFT_DUEL,
@@ -40,6 +43,8 @@ export class LeaderboardService {
     private readonly seasonService: SeasonService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
+    private readonly gameSettingService: GameSettingService,
+    private readonly localizationService: LocalizationService,
   ) {}
 
   /** Load one leaderboard document by Mongo id. */
@@ -232,7 +237,7 @@ export class LeaderboardService {
 
       const limit = scopedUserIds ? Math.max(scopedUserIds.length, 1) : 100;
 
-      const [activeSeason, leaderBoard] = await Promise.all([
+      const [activeSeason, leaderBoard, userLang] = await Promise.all([
         this.seasonService.requireActiveSeason(),
         this.leaderboardRepo.getLeaderboardWithUsers(
           mode,
@@ -241,11 +246,17 @@ export class LeaderboardService {
           1,
           scopedUserIds,
         ),
+        this.gameSettingService.getUserLang(user_id),
       ]);
 
       const seasonName =
         typeof activeSeason.name === 'object' && activeSeason.name
-          ? (activeSeason.name.en ?? '')
+          ? this.localizationService.translate(
+              activeSeason.name as LocalizedText,
+              userLang,
+            ) ||
+            (activeSeason.name as LocalizedText).en ||
+            ''
           : String(activeSeason.name ?? '');
 
       const season = {

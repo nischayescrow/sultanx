@@ -10,9 +10,10 @@ import { UserService } from '../user/user.service';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { Socket } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { PresenceState } from '../redis/presence.constants';
-import { LocalizationService } from '../localization/localization.service';
 
 describe('SocketService', () => {
   let service: SocketService;
@@ -79,10 +80,21 @@ describe('SocketService', () => {
   };
 
   const mockLocalService = {
-    translateByI18: jest.fn(
-      (_key: string, _lang: Language, _args?: Record<string, unknown>) =>
-        'is online',
-    ),
+    translateByI18: jest.fn((key: string) => {
+      if (key === 'common.Unauthorized') return 'Unauthorized request!';
+      if (key === 'common.NoActiveSession')
+        return 'No active session, please login again!';
+      if (key === 'common.APlayer') return 'A player';
+      if (key === 'common.FriendIsOnline') return 'is online';
+      if (key === 'common.SomethingWentWrong') return 'Something went wrong!';
+      if (key === 'common.VersionMustBeNumeric')
+        return 'version must be a numeric string';
+      return key;
+    }),
+  };
+
+  const mockGameSetting = {
+    getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
   };
 
   beforeEach(async () => {
@@ -108,7 +120,18 @@ describe('SocketService', () => {
     mockFriendReqService.getAllFriendIds.mockResolvedValue([]);
     mockFriendReqService.getFriendPresenceProfiles.mockResolvedValue([]);
     mockFriendReqService.groupUserIdsByLanguage.mockResolvedValue(new Map());
-    mockLocalService.translateByI18.mockReturnValue('is online');
+    mockGameSetting.getUserLang.mockResolvedValue(Language.ENGLISH);
+    mockLocalService.translateByI18.mockImplementation((key: string) => {
+      if (key === 'common.Unauthorized') return 'Unauthorized request!';
+      if (key === 'common.NoActiveSession')
+        return 'No active session, please login again!';
+      if (key === 'common.APlayer') return 'A player';
+      if (key === 'common.FriendIsOnline') return 'is online';
+      if (key === 'common.SomethingWentWrong') return 'Something went wrong!';
+      if (key === 'common.VersionMustBeNumeric')
+        return 'version must be a numeric string';
+      return key;
+    });
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -121,6 +144,7 @@ describe('SocketService', () => {
         { provide: UserService, useValue: mockUserService },
         { provide: FriendReqService, useValue: mockFriendReqService },
         { provide: LocalizationService, useValue: mockLocalService },
+        { provide: GameSettingService, useValue: mockGameSetting },
       ],
     }).compile();
 

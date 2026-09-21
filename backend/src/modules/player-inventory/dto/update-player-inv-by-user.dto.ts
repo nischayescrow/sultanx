@@ -10,7 +10,6 @@ import { EquippedPlayerEmotesDto } from './create-player-inventory.dto';
 import { EquippedDecalDto } from '@/modules/car-config/dto/create-car-config.dto';
 
 export class UpdateCarConfigByUserItemDto {
-  /** Ignored. Theme is selected by `eqpCarSkins` only. */
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -27,7 +26,6 @@ export class UpdateCarConfigByUserItemDto {
   @Min(0)
   eqpRims?: number;
 
-  /** Theme id: which car-config document to patch. */
   @IsNumber()
   @Min(0)
   eqpCarSkins: number;

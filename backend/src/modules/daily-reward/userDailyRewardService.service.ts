@@ -315,11 +315,37 @@ export class UserDailyRewardService {
       });
       t = mark('4.buildTrxnPayloads', t);
 
-      await this.gameDataTrxnService.grantInventoryCredits(trxnPayloads);
-      t = mark('5.grantInventoryCredits', t);
+      const progressId = String(userProgress.data._id);
+      const currentDay = userProgress.data.currentDay as number;
+      const claimedAt = new Date();
+
+      const reserved = await this.rewardProgressService.tryReserveClaim(
+        progressId,
+        {
+          isBumper,
+          day: currentDay,
+          claimedAt,
+        },
+      );
+
+      if (!reserved) {
+        throw new BadRequestException('User already claimed reward!');
+      }
+      t = mark('5.reserveClaim', t);
+
+      try {
+        await this.gameDataTrxnService.grantInventoryCredits(trxnPayloads);
+      } catch (grantError) {
+        await this.rewardProgressService.releaseClaim(progressId, {
+          isBumper,
+          day: currentDay,
+        });
+        throw grantError;
+      }
+      t = mark('6.grantInventoryCredits', t);
 
       void this.enqueueRewardTrxns(user_id, trxnPayloads);
-      t = mark('6.enqueueRewardTrxns(fire-and-forget)', t);
+      t = mark('7.enqueueRewardTrxns(fire-and-forget)', t);
 
       let levelPopUp: Partial<LevelProgressPopUp> | undefined;
       const hasXp = trxnPayloads.some(
@@ -330,28 +356,12 @@ export class UserDailyRewardService {
         const levelResult =
           await this.levelProgressService.updatePlayerLevel(user_id);
         levelPopUp = levelResult?.levelPopUp;
-        t = mark('7.updatePlayerLevel', t);
+        t = mark('8.updatePlayerLevel', t);
       } else {
-        t = mark('7.updatePlayerLevel(skipped-no-xp)', t);
+        t = mark('8.updatePlayerLevel(skipped-no-xp)', t);
       }
 
-      await this.rewardProgressService.updateById(
-        String(userProgress.data._id),
-        isBumper
-          ? {
-              lastClaimedAt: new Date(Date.now()),
-              bumperRewardClaimed: true,
-            }
-          : {
-              lastClaimedAt: new Date(Date.now()),
-              claimStateMask: this.claimIt(
-                userProgress.data.claimStateMask,
-                userProgress.data.currentDay,
-              ),
-            },
-      );
-
-      mark('8.updateRewardProgress', t);
+      mark('9.done', t);
       console.log(
         `[claimReward] DONE total=${Math.round(performance.now() - t0)}ms user=${user_id} bumper=${isBumper} rewards=${getRewardIds.length} hasXp=${hasXp}`,
       );

@@ -5,6 +5,9 @@ import { FriendReqService } from '../friend-req/friend-req.service';
 import { RoomInviteService } from '../room-invite/room-invite.service';
 import { RedisService } from '../redis/redis.service';
 import { Socket } from 'socket.io';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 describe('SocketGateway', () => {
   let gateway: SocketGateway;
@@ -35,6 +38,21 @@ describe('SocketGateway', () => {
     checkRateLimit: jest.fn(),
   };
 
+  const mockLocalService = {
+    translateByI18: jest.fn((key: string) => {
+      if (key === 'common.Unauthorized') return 'Unauthorized request!';
+      if (key === 'common.RateLimited')
+        return 'Too many requests. Please try again later.';
+      if (key === 'common.InvalidSocketPayload')
+        return 'Invalid socket payload.';
+      return key;
+    }),
+  };
+
+  const mockGameSetting = {
+    getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     mockRedisService.checkRateLimit.mockResolvedValue(true);
@@ -47,6 +65,7 @@ describe('SocketGateway', () => {
       ok: true,
       status: 200,
     });
+    mockGameSetting.getUserLang.mockResolvedValue(Language.ENGLISH);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -55,6 +74,8 @@ describe('SocketGateway', () => {
         { provide: FriendReqService, useValue: mockFriendService },
         { provide: RoomInviteService, useValue: mockRoomInviteService },
         { provide: RedisService, useValue: mockRedisService },
+        { provide: LocalizationService, useValue: mockLocalService },
+        { provide: GameSettingService, useValue: mockGameSetting },
       ],
     }).compile();
 

@@ -149,14 +149,90 @@ export class MissionProgressTransactionRepository {
     return updated;
   }
 
-  /** Mark Claimed. */
+  /**
+   * Atomically reserves a claim: COMPLETED → CLAIMED.
+   * Returns null when already claimed / not COMPLETED (lost race).
+   */
+  async tryReserveClaim(
+    id: string,
+    claimedAt: Date,
+  ): Promise<MissionProgressTransactionDocument | null> {
+    return this.trxnModel.findOneAndUpdate(
+      {
+        _id: id,
+        status: MissionProgressStatus.COMPLETED,
+      },
+      {
+        $set: {
+          status: MissionProgressStatus.CLAIMED,
+          claimedAt,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /** Attaches inventory trxn id after a successful grant. */
+  async attachGameDataTrnxId(
+    id: string,
+    gameDataTrnxId: string,
+  ): Promise<MissionProgressTransactionDocument> {
+    const updated = await this.trxnModel.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          gameDataTrnxId: new Types.ObjectId(gameDataTrnxId),
+        },
+      },
+      { returnDocument: 'after' },
+    );
+
+    if (!updated) {
+      throw new InternalServerErrorException(
+        'Error occured while attaching game data transaction to mission claim!',
+      );
+    }
+
+    return updated;
+  }
+
+  /**
+   * Rolls back a reserved claim to COMPLETED after a failed grant
+   * so the player can retry.
+   */
+  async releaseClaim(
+    id: string,
+  ): Promise<MissionProgressTransactionDocument | null> {
+    return this.trxnModel.findOneAndUpdate(
+      {
+        _id: id,
+        status: MissionProgressStatus.CLAIMED,
+      },
+      {
+        $set: {
+          status: MissionProgressStatus.COMPLETED,
+          claimedAt: null,
+          gameDataTrnxId: null,
+        },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /**
+   * @deprecated Prefer tryReserveClaim + attachGameDataTrnxId (reserve-before-grant).
+   * Kept for any callers that still pass gameDataTrnxId in one step; still atomic on COMPLETED.
+   */
   async markClaimed(
     id: string,
     gameDataTrnxId: string,
     claimedAt: Date,
-  ): Promise<MissionProgressTransactionDocument> {
-    const updated = await this.trxnModel.findByIdAndUpdate(
-      id,
+  ): Promise<MissionProgressTransactionDocument | null> {
+    return this.trxnModel.findOneAndUpdate(
+      {
+        _id: id,
+        status: MissionProgressStatus.COMPLETED,
+      },
       {
         $set: {
           status: MissionProgressStatus.CLAIMED,
@@ -166,14 +242,6 @@ export class MissionProgressTransactionRepository {
       },
       { returnDocument: 'after' },
     );
-
-    if (!updated) {
-      throw new InternalServerErrorException(
-        'Error occured while marking mission progress transaction claimed!',
-      );
-    }
-
-    return updated;
   }
 
   /** Removes document(s) and related cache entries. */

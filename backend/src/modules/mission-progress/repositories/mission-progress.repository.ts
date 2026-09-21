@@ -252,7 +252,11 @@ export class MissionProgressRepository {
       count?: number;
       stateCount?: number;
     },
-  ): Promise<MissionProgressDocument> {
+    options?: {
+      expectedStatus?: MissionProgressStatus;
+      throwIfMissing?: boolean;
+    },
+  ): Promise<MissionProgressDocument | null> {
     const $set: Record<string, unknown> = {
       'progress.$.status': fields.status,
     };
@@ -275,13 +279,28 @@ export class MissionProgressRepository {
       $set['progress.$.stateCount'] = fields.stateCount;
     }
 
+    const filter: Record<string, unknown> = options?.expectedStatus
+      ? {
+          _id: id,
+          progress: {
+            $elemMatch: {
+              missionId,
+              status: options.expectedStatus,
+            },
+          },
+        }
+      : { _id: id, 'progress.missionId': missionId };
+
     const updated = await this.progressModel.findOneAndUpdate(
-      { _id: id, 'progress.missionId': missionId },
+      filter,
       { $set },
       { returnDocument: 'after' },
     );
 
     if (!updated) {
+      if (options?.throwIfMissing === false) {
+        return null;
+      }
       throw new NotFoundException(
         `Mission progress item "${missionId}" not found!`,
       );

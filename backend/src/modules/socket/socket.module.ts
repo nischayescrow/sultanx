@@ -8,6 +8,7 @@ import { FriendReqModule } from '../friend-req/friend-req.module';
 import { RoomInviteModule } from '../room-invite/room-invite.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { LocalizationModule } from '../localization/localization.module';
     forwardRef(() => RoomInviteModule),
     forwardRef(() => RedisModule),
     LocalizationModule,
+    forwardRef(() => GameSettingModule),
   ],
   providers: [SocketService, SocketGateway],
   exports: [SocketService, SocketGateway],

@@ -265,6 +265,7 @@ export class MissionEvaluatorService {
 
       const reward = await this.boardService.resolveReward(
         String(args.mission.rewardId),
+        args.lang,
       );
 
       return {
@@ -284,6 +285,7 @@ export class MissionEvaluatorService {
       // Leave COMPLETED for manual CLAIM fallback.
       const reward = await this.boardService.resolveReward(
         String(args.mission.rewardId),
+        args.lang,
       );
       return {
         missionId: args.missionId,

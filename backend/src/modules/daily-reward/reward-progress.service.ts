@@ -177,6 +177,48 @@ export class RewardProgressService {
     }
   }
 
+  /**
+   * Conditionally reserves a daily (or bumper) claim before inventory grant.
+   * Returns null if another concurrent claim already won the race.
+   */
+  async tryReserveClaim(
+    id: string,
+    options: { isBumper: boolean; day: number; claimedAt: Date },
+  ) {
+    const updated = options.isBumper
+      ? await this.rewardProgressRepo.tryReserveBumperClaim(
+          id,
+          options.claimedAt,
+        )
+      : await this.rewardProgressRepo.tryReserveDayClaim(
+          id,
+          options.day,
+          options.claimedAt,
+        );
+
+    if (updated) {
+      await this.writeThroughProgress(updated);
+    }
+
+    return updated;
+  }
+
+  /** Compensates a reserved claim when inventory grant fails. */
+  async releaseClaim(
+    id: string,
+    options: { isBumper: boolean; day: number },
+  ) {
+    const updated = options.isBumper
+      ? await this.rewardProgressRepo.releaseBumperClaim(id)
+      : await this.rewardProgressRepo.releaseDayClaim(id, options.day);
+
+    if (updated) {
+      await this.writeThroughProgress(updated);
+    }
+
+    return updated;
+  }
+
   /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {

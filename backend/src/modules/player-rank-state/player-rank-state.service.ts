@@ -29,6 +29,10 @@ import {
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
 
 type RankRewardStatus = 'locked' | 'claimed';
 
@@ -80,7 +84,19 @@ export class PlayerRankStateService {
     private readonly rankConfigService: RankConfigService,
     private readonly playerRankService: PlayerRankService,
     private readonly gameDataService: GameDataService,
+    private readonly gameSettingService: GameSettingService,
+    private readonly localizationService: LocalizationService,
   ) {}
+
+  /** Picks LocalizedText for the viewer language with English fallback. */
+  private localizeText(
+    field: LocalizedText | string | undefined | null,
+    lang: Language,
+  ): string {
+    if (!field) return '';
+    if (typeof field === 'string') return field;
+    return this.localizationService.translate(field, lang) ?? field.en ?? '';
+  }
 
   /** Redis key helper for one user+season row. */
   private cacheKey(userId: string, seasonId: number) {
@@ -268,8 +284,11 @@ export class PlayerRankStateService {
    * Ladder widget for the authenticated player (creates seasonal row if missing).
    */
   async getMyClientView(userId: string): Promise<PlayerRankStateClientView> {
-    const state = await this.ensureForUser(userId);
-    return this.toClientView(state);
+    const [state, lang] = await Promise.all([
+      this.ensureForUser(userId),
+      this.gameSettingService.getUserLang(userId),
+    ]);
+    return this.toClientView(state, lang);
   }
 
   /**
@@ -277,37 +296,45 @@ export class PlayerRankStateService {
    */
   async getClientViewForUser(
     userId: string,
+    viewerId?: string,
   ): Promise<PlayerRankStateClientView> {
     const sid = await this.resolveSeasonId();
+    const lang = await this.gameSettingService.getUserLang(
+      viewerId ?? userId,
+    );
     const existing = await this.findByUserAndSeason(userId, sid);
     if (existing) {
-      return this.toClientView(existing);
+      return this.toClientView(existing, lang);
     }
 
     const user = await this.userService.findLeanById(userId, { rank: 1 });
     const rank = user?.rank ?? PlayerRankNo.SALIK;
-    return this.toClientView({
-      seasonId: sid,
-      rank,
-      subTier: defaultSubTierForRank(rank),
-      rankXp: 0,
-      demotionShieldActive: false,
-      duelWinStreak: 0,
-      peakRankThisSeason: rank,
-      lastRankedMatchAt: null,
-      placementRemaining: 0,
-    });
+    return this.toClientView(
+      {
+        seasonId: sid,
+        rank,
+        subTier: defaultSubTierForRank(rank),
+        rankXp: 0,
+        demotionShieldActive: false,
+        duelWinStreak: 0,
+        peakRankThisSeason: rank,
+        lastRankedMatchAt: null,
+        placementRemaining: 0,
+      },
+      lang,
+    );
   }
 
   /** Ladder view looked up by public playerId (not Mongo user id). */
   async getClientViewByPlayerId(
     playerId: string,
+    viewerId?: string,
   ): Promise<PlayerRankStateClientView> {
     const user = await this.userService.existsByPlayerId(playerId);
     if (!user) {
       throw new NotFoundException('User not found');
     }
-    return this.getClientViewForUser(String(user._id));
+    return this.getClientViewForUser(String(user._id), viewerId);
   }
 
   /** Assembles season header, player bar, and rank reward ladder for the client. */
@@ -324,6 +351,7 @@ export class PlayerRankStateService {
       | 'lastRankedMatchAt'
       | 'placementRemaining'
     > & { seasonId?: number },
+    lang: Language,
   ): Promise<PlayerRankStateClientView> {
     const seasonId = state.seasonId ?? (await this.resolveSeasonId());
     const [season, config, rankCatalog] = await Promise.all([
@@ -353,12 +381,12 @@ export class PlayerRankStateService {
       const reward = rewardDocs[index].assetData;
       const view: RankClientView = {
         rank: tier.rank,
-        displayName: catalog.displayName?.en ?? '',
+        displayName: this.localizeText(catalog.displayName, lang),
         subTierCount: tier.subTierCount,
         xpPerSubTier: tier.xpPerSubTier,
         cumulativeXpRequired: cumulativeRequired,
         status: state.peakRankThisSeason <= tier.rank ? 'claimed' : 'locked',
-        assetName: reward.assetName?.en ?? '',
+        assetName: this.localizeText(reward.assetName, lang),
         assetType: reward.assetType,
         assetId: reward.assetId,
       };
@@ -394,7 +422,7 @@ export class PlayerRankStateService {
     return {
       season: {
         seasonId,
-        name: season.name?.en ?? '',
+        name: this.localizeText(season.name, lang),
         totalWeeks: season.totalWeeks,
         startDate: season.startDate,
         endDate: season.endDate,

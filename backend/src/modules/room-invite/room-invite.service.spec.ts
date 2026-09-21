@@ -55,6 +55,26 @@ describe('RoomInviteService', () => {
       if (key === 'common.YourMatchInviteRejected') {
         return 'has rejected match invitation';
       }
+      if (key === 'common.MatchInviteSent') {
+        return 'Match invitation sent successfully';
+      }
+      if (key === 'common.MatchInviteReceived') {
+        return 'You have recevied the Match Invitation';
+      }
+      if (key === 'common.APlayer') return 'A player';
+      if (key === 'common.InvalidReceiverId') return 'Invalid Receiver id!';
+      if (key === 'common.InvalidSenderId') return 'Invalid Sender id!';
+      if (key === 'common.ReceiverNotFound') return 'Receiver do not found!';
+      if (key === 'common.CannotInviteSelf') {
+        return 'User can not send invitation himself!';
+      }
+      if (key === 'common.MatchInviteNotFound') {
+        return 'Match invitation not found or expired!';
+      }
+      if (key === 'common.CannotRespondMatchInvite') {
+        return 'You cannot respond to this match invitation.';
+      }
+      if (key === 'common.SomethingWentWrong') return 'Something went wrong!';
       return key;
     });
 

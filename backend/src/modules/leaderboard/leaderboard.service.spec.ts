@@ -8,6 +8,9 @@ import { SeasonService } from '../season/season.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { LeaderboardPeriod } from './schemas/leaderboard.schema';
 import { RankedMode } from '../rank-config/types/rank-xp.types';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { LocalizationService } from '../localization/localization.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 describe('LeaderboardService', () => {
   let service: LeaderboardService;
@@ -48,7 +51,7 @@ describe('LeaderboardService', () => {
   const mockSeason = {
     requireActiveSeason: jest.fn().mockResolvedValue({
       seasonId: 1,
-      name: { en: 'Season 1' },
+      name: { en: 'Season 1', ar: 'الموسم 1' },
       endDate: new Date('2099-12-31'),
     }),
   };
@@ -59,6 +62,17 @@ describe('LeaderboardService', () => {
 
   const mockUser = {
     findAll: jest.fn().mockResolvedValue([]),
+  };
+
+  const mockGameSetting = {
+    getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+  };
+
+  const mockLocalization = {
+    translate: jest.fn(
+      (field: { en?: string; ar?: string }, lang: Language) =>
+        (lang === Language.ARABIC ? field?.ar : field?.en) ?? field?.en ?? '',
+    ),
   };
 
   const multiUserRows = [
@@ -96,6 +110,7 @@ describe('LeaderboardService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockGameSetting.getUserLang.mockResolvedValue(Language.ENGLISH);
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         LeaderboardService,
@@ -104,6 +119,8 @@ describe('LeaderboardService', () => {
         { provide: GamemodeService, useValue: mockGameMode },
         { provide: SeasonService, useValue: mockSeason },
         { provide: FriendReqService, useValue: mockFriendReq },
+        { provide: GameSettingService, useValue: mockGameSetting },
+        { provide: LocalizationService, useValue: mockLocalization },
       ],
     }).compile();
 

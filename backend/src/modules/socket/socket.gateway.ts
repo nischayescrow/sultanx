@@ -26,6 +26,9 @@ import {
   RoomInviteSendDto,
   UnderMaintenanceStatusDto,
 } from './dto/socket-events.dto';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 const SOCKET_RATE_LIMITS = {
   friendRequest: { limit: 20, windowSeconds: 60 },
@@ -79,10 +82,31 @@ export class SocketGateway
     private readonly roomInviteService: RoomInviteService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => GameSettingService))
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
   @WebSocketServer()
   public server: Server | null = null;
+
+  /** Localized socket toast for the acting user (English fallback). */
+  private async emitLocalizedMessage(
+    client: Socket,
+    status: number,
+    key: string,
+    extra?: Record<string, unknown>,
+  ): Promise<void> {
+    const userId = client.data?.user as string | undefined;
+    const lang = userId
+      ? await this.gameSettingService.getUserLang(userId)
+      : Language.ENGLISH;
+    client.emit('message', {
+      status,
+      message: this.localService.translateByI18(key, lang),
+      ...extra,
+    });
+  }
 
   /**
    * Auth runs in Socket.IO middleware before the connection is accepted, so
@@ -115,10 +139,7 @@ export class SocketGateway
     try {
       const userId = client.data.user as string | undefined;
       if (!userId) {
-        client.emit('message', {
-          status: 401,
-          message: 'Unauthorized request!',
-        });
+        await this.emitLocalizedMessage(client, 401, 'common.Unauthorized');
         client.disconnect();
         return;
       }
@@ -141,13 +162,10 @@ export class SocketGateway
   }
 
   /** Fail closed: every event requires middleware-authenticated `client.data.user`. */
-  private requireSocketUser(client: Socket): string | null {
+  private async requireSocketUser(client: Socket): Promise<string | null> {
     const userId = client.data.user as string | undefined;
     if (!userId) {
-      client.emit('message', {
-        status: 401,
-        message: 'Unauthorized request!',
-      });
+      await this.emitLocalizedMessage(client, 401, 'common.Unauthorized');
       return null;
     }
     return userId;
@@ -162,10 +180,7 @@ export class SocketGateway
   ): Promise<boolean> {
     const userId = client.data.user;
     if (!userId) {
-      client.emit('message', {
-        status: 401,
-        message: 'Unauthorized request!',
-      });
+      await this.emitLocalizedMessage(client, 401, 'common.Unauthorized');
       return false;
     }
 
@@ -176,10 +191,8 @@ export class SocketGateway
     );
 
     if (!allowed) {
-      client.emit('message', {
-        status: 429,
+      await this.emitLocalizedMessage(client, 429, 'common.RateLimited', {
         code: 'RATE_LIMITED',
-        message: 'Too many requests. Please try again later.',
       });
     }
 
@@ -189,7 +202,7 @@ export class SocketGateway
   /** Client version check → maintenance / forced-update payload. */
   @SubscribeMessage('undermaintainance:get-status')
   async checkMaintainanceStatus(client: Socket, payload: unknown) {
-    if (!this.requireSocketUser(client)) {
+    if (!(await this.requireSocketUser(client))) {
       return { ok: false, status: 401 };
     }
 
@@ -197,6 +210,7 @@ export class SocketGateway
       client,
       UnderMaintenanceStatusDto,
       payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
     );
     if (!validated) return { ok: false };
 
@@ -207,7 +221,7 @@ export class SocketGateway
   /** Validate payload and delegate outbound friend request to FriendReqService. */
   @SubscribeMessage('friend:request:send')
   async sentFriendReq(client: Socket, payload: unknown) {
-    if (!this.requireSocketUser(client)) {
+    if (!(await this.requireSocketUser(client))) {
       return { ok: false, status: 401 };
     }
 
@@ -215,6 +229,7 @@ export class SocketGateway
       client,
       FriendRequestSendDto,
       payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
     );
     if (!validated) return { ok: false };
 
@@ -241,7 +256,7 @@ export class SocketGateway
   /** Accept a pending friend request and notify both parties over sockets. */
   @SubscribeMessage('friend:request:accept')
   async invitationAccepted(client: Socket, payload: unknown) {
-    if (!this.requireSocketUser(client)) {
+    if (!(await this.requireSocketUser(client))) {
       return { ok: false, status: 401 };
     }
 
@@ -249,6 +264,7 @@ export class SocketGateway
       client,
       FriendRequestRespondDto,
       payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
     );
     if (!validated) return { ok: false };
 
@@ -275,7 +291,7 @@ export class SocketGateway
   /** Reject a friend request with the same delivery path as accept. */
   @SubscribeMessage('friend:request:reject')
   async invitationRejected(client: Socket, payload: unknown) {
-    if (!this.requireSocketUser(client)) {
+    if (!(await this.requireSocketUser(client))) {
       return { ok: false, status: 401 };
     }
 
@@ -283,6 +299,7 @@ export class SocketGateway
       client,
       FriendRequestRespondDto,
       payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
     );
     if (!validated) return { ok: false };
 
@@ -309,7 +326,7 @@ export class SocketGateway
   /** Send a match room invite to an online friend (Redis-backed invite record). */
   @SubscribeMessage('room:invite:send')
   async sendRoomInvite(client: Socket, payload: unknown) {
-    if (!this.requireSocketUser(client)) {
+    if (!(await this.requireSocketUser(client))) {
       return { ok: false, status: 401 };
     }
 
@@ -317,6 +334,7 @@ export class SocketGateway
       client,
       RoomInviteSendDto,
       payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
     );
     if (!validated) return { ok: false };
 
@@ -343,7 +361,7 @@ export class SocketGateway
   /** Accept or decline a room invite; notifies sender and clears Redis invite. */
   @SubscribeMessage('room:invite:respond')
   async respondRoomInvite(client: Socket, payload: unknown) {
-    if (!this.requireSocketUser(client)) {
+    if (!(await this.requireSocketUser(client))) {
       return { ok: false, status: 401 };
     }
 
@@ -351,6 +369,7 @@ export class SocketGateway
       client,
       RoomInviteRespondDto,
       payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
     );
     if (!validated) return { ok: false };
 
@@ -377,7 +396,7 @@ export class SocketGateway
   /** Refresh friend:online:snapshot for the connected client (rate limited). */
   @SubscribeMessage('friend:online:get')
   async getOnlineFriends(client: Socket) {
-    if (!this.requireSocketUser(client)) {
+    if (!(await this.requireSocketUser(client))) {
       return { ok: false, status: 401 };
     }
 
@@ -396,7 +415,7 @@ export class SocketGateway
   /** Update in-game/menu live status persisted on the user document. */
   @SubscribeMessage('player:status:set')
   async setPlayerStatus(client: Socket, payload: unknown) {
-    if (!this.requireSocketUser(client)) {
+    if (!(await this.requireSocketUser(client))) {
       return { ok: false, status: 401 };
     }
 
@@ -404,6 +423,7 @@ export class SocketGateway
       client,
       PlayerStatusSetDto,
       payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
     );
     if (!validated) return { ok: false };
 
@@ -420,5 +440,13 @@ export class SocketGateway
       validated.live_status,
     );
     return { ok };
+  }
+
+  private async msg(client: Socket, key: string): Promise<string> {
+    const userId = client.data?.user as string | undefined;
+    const lang = userId
+      ? await this.gameSettingService.getUserLang(userId)
+      : Language.ENGLISH;
+    return this.localService.translateByI18(key, lang);
   }
 }

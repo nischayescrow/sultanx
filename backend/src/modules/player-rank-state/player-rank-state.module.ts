@@ -20,6 +20,7 @@ import { GameDataModule } from '../gameData/gameData.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { QueueModule } from '../queue/queue.module';
 import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { LocalizationModule } from '../localization/localization.module';
     GameDataTrxnModule,
     QueueModule,
     LocalizationModule,
+    GameSettingModule,
     forwardRef(() => RankProgressModule),
     forwardRef(() => UserModule),
   ],

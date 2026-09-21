@@ -14,7 +14,7 @@ function firstValidationMessage(errors: ValidationError[]): string {
       if (nested) return nested;
     }
   }
-  return 'Invalid socket payload.';
+  return '';
 }
 
 /** Validate and transform a socket event payload; emits INVALID_SOCKET_PAYLOAD on failure. */
@@ -22,6 +22,7 @@ export async function validateSocketPayload<T extends object>(
   client: Socket,
   DtoClass: new () => T,
   payload: unknown,
+  invalidPayloadMessage = 'Invalid socket payload.',
 ): Promise<T | null> {
   const instance = plainToInstance(
     DtoClass,
@@ -33,7 +34,7 @@ export async function validateSocketPayload<T extends object>(
     client.emit('message', {
       status: 400,
       code: 'INVALID_SOCKET_PAYLOAD',
-      message: firstValidationMessage(errors),
+      message: firstValidationMessage(errors) || invalidPayloadMessage,
     });
     return null;
   }

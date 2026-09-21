@@ -54,8 +54,6 @@ export class CreatePlayerInventoryDto {
   @IsMongoId()
   userId: string;
 
-  // Global equip: assetId pointer into the matching own* list
-
   @IsOptional()
   @IsNumber()
   @Min(0)
@@ -146,7 +144,6 @@ export class CreatePlayerInventoryDto {
   @Type(() => PlayerAssetDto)
   ownCars?: PlayerAssetDto[];
 
-  //Car accessories
   @IsOptional()
   @IsNumber()
   @Min(0)

@@ -120,23 +120,24 @@ export class GameDataTrxnService {
     if (!payloads.length) return;
 
     const userId = String(payloads[0].userId);
-    const findInvetory = await this.playerInvService.findByUserIdMongoDoc(
-      userId,
-    );
+    const findInvetory =
+      await this.playerInvService.findByUserIdMongoDoc(userId);
     const owned = findInvetory as unknown as Record<string, PlayerAsset[]>;
     const patch: UpdatePlayerInventoryDto = {};
 
-    const currentOwned = (fieldName: keyof UpdatePlayerInventoryDto): PlayerAsset[] =>
-      (patch[fieldName] as PlayerAsset[] | undefined) ??
-      [...((owned[fieldName as string] ?? []) as PlayerAsset[])];
+    const currentOwned = (
+      fieldName: keyof UpdatePlayerInventoryDto,
+    ): PlayerAsset[] =>
+      (patch[fieldName] as PlayerAsset[] | undefined) ?? [
+        ...((owned[fieldName as string] ?? []) as PlayerAsset[]),
+      ];
 
     const carConfigJobs: Promise<unknown>[] = [];
     let coins = 0;
     let xp = 0;
 
     for (const payload of payloads) {
-      const txType =
-        payload.transactionType ?? GameDataTrxnType.CREDIT;
+      const txType = payload.transactionType ?? GameDataTrxnType.CREDIT;
       const grantField = FIELD_BY_TYPE.get(payload.assetType);
 
       if (txType === GameDataTrxnType.CREDIT && grantField) {
@@ -188,14 +189,17 @@ export class GameDataTrxnService {
         this.playerInvService.updateById(String(findInvetory._id), patch),
       );
     }
+
     if (coins > 0) {
       writes.push(
         this.userService.incrementWallet(userId, { totalCoins: coins }),
       );
     }
+
     if (xp > 0) {
       writes.push(this.userService.incrementWallet(userId, { totalXp: xp }));
     }
+
     writes.push(...carConfigJobs);
 
     if (writes.length) {
@@ -206,8 +210,6 @@ export class GameDataTrxnService {
   /** Updates a transaction row and clears related inventory/trxn caches. */
   async updateById(id: string, updateGameDataTrxnDto: UpdateGameDataTrxnDto) {
     try {
-      // await this.findById(id);
-
       updateGameDataTrxnDto = removeUndefined<UpdateGameDataTrxnDto>(
         updateGameDataTrxnDto,
       );

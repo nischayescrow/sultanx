@@ -341,15 +341,29 @@ export class MissionProgressTransactionService {
         payload.rarity = rewardDoc.assetData.rarity;
       }
 
-      // Grant reward first (same as daily reward), then update ledger + progress.
-      const rewardTrxn = await this.gameDataTrxnService.create(payload);
       const claimedAt = new Date();
+      const reserved = await this.trxnRepo.tryReserveClaim(
+        String(ledger._id),
+        claimedAt,
+      );
+
+      if (!reserved) {
+        throw new BadRequestException('Mission reward already claimed');
+      }
+
+      let rewardTrxn;
+      try {
+        rewardTrxn = await this.gameDataTrxnService.create(payload);
+      } catch (grantError) {
+        await this.trxnRepo.releaseClaim(String(ledger._id));
+        throw grantError;
+      }
+
       const gameDataTrnxId = String(rewardTrxn.id ?? rewardTrxn._id);
 
-      const transaction = await this.trxnRepo.markClaimed(
+      const transaction = await this.trxnRepo.attachGameDataTrnxId(
         String(ledger._id),
         gameDataTrnxId,
-        claimedAt,
       );
 
       const updatedProgress =
@@ -361,12 +375,16 @@ export class MissionProgressTransactionService {
             claimedAt,
             gameDataTrnxId,
           },
+          {
+            expectedStatus: MissionProgressStatus.COMPLETED,
+            throwIfMissing: false,
+          },
         );
 
       return {
         message: 'Mission reward claimed successfully!',
         transaction,
-        progress: updatedProgress,
+        progress: updatedProgress ?? progress,
         gameDataTrnxId,
       };
     } catch (error) {

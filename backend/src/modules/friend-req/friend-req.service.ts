@@ -534,27 +534,22 @@ export class FriendReqService {
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Receiver id!',
-          });
+          await this.emitSocketMessage(
+            client,
+            400,
+            'common.InvalidReceiverId',
+          );
           return { ok: false, status: 400 };
         }
       }
 
       if (!receiver) {
-        client.emit('message', {
-          status: 400,
-          message: 'Receiver do not found!',
-        });
+        await this.emitSocketMessage(client, 400, 'common.ReceiverNotFound');
         return { ok: false, status: 400 };
       }
 
       if (String(receiver._id) === String(client.data.user)) {
-        client.emit('message', {
-          status: 400,
-          message: 'User can not send request himself!',
-        });
+        await this.emitSocketMessage(client, 400, 'common.CannotFriendSelf');
         return { ok: false, status: 400 };
       }
 
@@ -573,20 +568,14 @@ export class FriendReqService {
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Sender id!',
-          });
+          await this.emitSocketMessage(client, 400, 'common.InvalidSenderId');
           return { ok: false, status: 400 };
         }
         throw error;
       }
 
       if (!sender?._id) {
-        client.emit('message', {
-          status: 400,
-          message: 'Invalid Sender id!',
-        });
+        await this.emitSocketMessage(client, 400, 'common.InvalidSenderId');
         return { ok: false, status: 400 };
       }
 
@@ -600,26 +589,25 @@ export class FriendReqService {
         usersRelationDoc &&
         usersRelationDoc.status == FriendReqStatus.ACCEPTED
       ) {
-        client.emit('message', {
-          status: 400,
-          message: `User is friend already!`,
-        });
+        await this.emitSocketMessage(client, 400, 'common.AlreadyFriends');
         return { ok: false, status: 400 };
       } else if (
         usersRelationDoc &&
         usersRelationDoc.status === FriendReqStatus.PENDING
       ) {
         if (String(usersRelationDoc.senderId) === String(sender._id)) {
-          client.emit('message', {
-            status: 400,
-            message: `Friend request still pending from user`,
-          });
+          await this.emitSocketMessage(
+            client,
+            400,
+            'common.FriendRequestPending',
+          );
           return { ok: false, status: 400 };
         } else {
-          client.emit('message', {
-            status: 400,
-            message: `User alreay sent you request, check pending requests!`,
-          });
+          await this.emitSocketMessage(
+            client,
+            400,
+            'common.FriendRequestAlreadyReceived',
+          );
           return { ok: false, status: 400 };
         }
       }
@@ -653,10 +641,11 @@ export class FriendReqService {
         });
       } catch (error) {
         if (this.isMongoDuplicateKeyError(error)) {
-          client.emit('message', {
-            status: 400,
-            message: 'Friend request still pending from user',
-          });
+          await this.emitSocketMessage(
+            client,
+            400,
+            'common.FriendRequestPending',
+          );
           return { ok: false, status: 400 };
         }
         throw error;
@@ -695,6 +684,7 @@ export class FriendReqService {
         eqpAvatarFrame: senderInventory.eqpAvatarFrame,
         eqpNameFrame: senderInventory.eqpNameFrame,
         eqpAvatar: senderInventory.eqpAvatar,
+        lang: receiverLang,
       });
 
       console.log(
@@ -735,10 +725,7 @@ export class FriendReqService {
         );
       }
 
-      client.emit('message', {
-        status: 200,
-        message: `Friend request sent successfully`,
-      });
+      await this.emitSocketMessage(client, 200, 'common.FriendRequestSent');
       console.log(
         '[friend-req:send] sender notified success',
         JSON.stringify({
@@ -753,10 +740,7 @@ export class FriendReqService {
     } catch (error: any) {
       console.log(error);
 
-      client.emit('message', {
-        status: 500,
-        message: 'Something went wrong!',
-      });
+      await this.emitSocketMessage(client, 500, 'common.SomethingWentWrong');
       return { ok: false, status: 500 };
     }
   }
@@ -819,6 +803,7 @@ export class FriendReqService {
               eqpAvatarFrame: sender.equipped_avatarFrame,
               eqpNameFrame: sender.equipped_nameFrame,
               eqpAvatar: sender.avatar_id,
+              lang: userLang,
             });
 
             client.emit('friend:request:received', payload);
@@ -895,6 +880,34 @@ export class FriendReqService {
     );
   }
 
+  /** Resolve i18n string for a user (falls back to English). */
+  private async msgForUser(
+    userId: string | undefined,
+    key: string,
+    args?: Record<string, unknown>,
+  ): Promise<string> {
+    const lang = userId
+      ? await this.gameSettingService.getUserLang(String(userId))
+      : Language.ENGLISH;
+    return this.localService.translateByI18(key, lang, args);
+  }
+
+  /** Emit a localized `message` event to the acting socket user. */
+  private async emitSocketMessage(
+    client: Socket,
+    status: number,
+    key: string,
+    extra?: Record<string, unknown>,
+    args?: Record<string, unknown>,
+  ): Promise<void> {
+    const message = await this.msgForUser(
+      client.data?.user ? String(client.data.user) : undefined,
+      key,
+      args,
+    );
+    client.emit('message', { status, message, ...extra });
+  }
+
   /** Shapes the `friend:request:received` event payload expected by the Unity client. */
   private buildFriendRequestReceivedPayload(args: {
     requestId: string;
@@ -908,9 +921,13 @@ export class FriendReqService {
     eqpAvatarFrame?: number;
     eqpNameFrame?: number;
     eqpAvatar?: number;
+    lang: Language;
   }) {
     const displayName =
       (args.firstName ?? '') + (args.lastName ? ` ${args.lastName}` : '');
+    const name =
+      displayName ||
+      this.localService.translateByI18('common.APlayer', args.lang);
 
     return {
       request: {
@@ -928,7 +945,11 @@ export class FriendReqService {
           picture: args.picture ?? null,
         },
       },
-      message: `You have received a friend request from ${displayName || 'a player'}.`,
+      message: this.localService.translateByI18(
+        'common.FriendRequestReceived',
+        args.lang,
+        { name },
+      ),
     };
   }
 
@@ -942,19 +963,21 @@ export class FriendReqService {
       const findReqest = await this.findById(payload.requestId);
 
       if (!findReqest || findReqest.data.status !== FriendReqStatus.PENDING) {
-        client.emit('message', {
-          status: 400,
-          message: `Friend Request do not found!`,
-        });
+        await this.emitSocketMessage(
+          client,
+          400,
+          'common.FriendRequestNotFound',
+        );
         return;
       }
 
       if (String(findReqest.data.receiverId) !== String(client.data.user)) {
-        client.emit('message', {
-          status: 403,
-          code: 'FRIEND_REQUEST_FORBIDDEN',
-          message: 'You cannot respond to this friend request.',
-        });
+        await this.emitSocketMessage(
+          client,
+          403,
+          'common.CannotRespondFriendRequest',
+          { code: 'FRIEND_REQUEST_FORBIDDEN' },
+        );
         return;
       }
 
@@ -967,10 +990,7 @@ export class FriendReqService {
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Sender id!',
-          });
+          await this.emitSocketMessage(client, 400, 'common.InvalidSenderId');
           return;
         }
       }
@@ -988,10 +1008,7 @@ export class FriendReqService {
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Receiver id!',
-          });
+          await this.emitSocketMessage(client, 400, 'common.InvalidReceiverId');
           return;
         }
       }
@@ -1004,10 +1021,11 @@ export class FriendReqService {
       );
 
       if (!updated) {
-        client.emit('message', {
-          status: 400,
-          message: `Friend Request do not found!`,
-        });
+        await this.emitSocketMessage(
+          client,
+          400,
+          'common.FriendRequestNotFound',
+        );
         return;
       }
 
@@ -1027,11 +1045,14 @@ export class FriendReqService {
         ),
       ]);
 
+      const receiverName =
+        receiver.firstName +
+        (receiver.lastName ? ' ' + receiver.lastName : '');
       server
         .to(this.socketService.getUserRoom(String(sender._id)))
         .emit('message', {
           status: 200,
-          message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver.lastName : '')}`,
+          message: `${this.localService.translateByI18('common.YourFriendReqAccepted', senderLang)} ${receiverName}`,
         });
 
       // if friend is in recent player then remove him
@@ -1054,10 +1075,7 @@ export class FriendReqService {
     } catch (error: any) {
       console.log(error);
 
-      client.emit('message', {
-        status: 500,
-        message: 'Something went wrong!',
-      });
+      await this.emitSocketMessage(client, 500, 'common.SomethingWentWrong');
     }
   }
 
@@ -1071,19 +1089,21 @@ export class FriendReqService {
       const findReqest = await this.findById(payload.requestId);
 
       if (!findReqest || findReqest.data.status !== FriendReqStatus.PENDING) {
-        client.emit('message', {
-          status: 400,
-          message: `Friend Request do not found!`,
-        });
+        await this.emitSocketMessage(
+          client,
+          400,
+          'common.FriendRequestNotFound',
+        );
         return;
       }
 
       if (String(findReqest.data.receiverId) !== String(client.data.user)) {
-        client.emit('message', {
-          status: 403,
-          code: 'FRIEND_REQUEST_FORBIDDEN',
-          message: 'You cannot respond to this friend request.',
-        });
+        await this.emitSocketMessage(
+          client,
+          403,
+          'common.CannotRespondFriendRequest',
+          { code: 'FRIEND_REQUEST_FORBIDDEN' },
+        );
         return;
       }
 
@@ -1096,10 +1116,7 @@ export class FriendReqService {
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Sender id!',
-          });
+          await this.emitSocketMessage(client, 400, 'common.InvalidSenderId');
           return;
         }
       }
@@ -1117,29 +1134,26 @@ export class FriendReqService {
         );
       } catch (error) {
         if (error instanceof NotFoundException) {
-          client.emit('message', {
-            status: 400,
-            message: 'Invalid Receiver id!',
-          });
+          await this.emitSocketMessage(client, 400, 'common.InvalidReceiverId');
           return;
         }
       }
 
       await this.deleteById(String(payload.requestId));
 
+      const receiverName =
+        receiver.firstName +
+        (receiver.lastName ? ' ' + receiver?.lastName : '');
       server
         .to(this.socketService.getUserRoom(String(sender._id)))
         .emit('message', {
           status: 201,
-          message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiver.firstName + (receiver.lastName ? ' ' + receiver?.lastName : '')}`,
+          message: `${this.localService.translateByI18('common.YourFriendReqRejected', senderLang)} ${receiverName}`,
         });
     } catch (error: any) {
       console.log(error);
 
-      client.emit('message', {
-        status: 500,
-        message: 'Something went wrong!',
-      });
+      await this.emitSocketMessage(client, 500, 'common.SomethingWentWrong');
     }
   }
 
@@ -1155,10 +1169,7 @@ export class FriendReqService {
     } catch (error: any) {
       console.log(error);
 
-      client.emit('message', {
-        status: 500,
-        message: 'Something went wrong!',
-      });
+      await this.emitSocketMessage(client, 500, 'common.SomethingWentWrong');
     }
   }
 }

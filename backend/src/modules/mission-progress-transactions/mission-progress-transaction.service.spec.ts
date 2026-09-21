@@ -22,6 +22,9 @@ describe('MissionProgressTransactionService', () => {
     findAll: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
+    tryReserveClaim: jest.fn(),
+    attachGameDataTrnxId: jest.fn(),
+    releaseClaim: jest.fn(),
     markClaimed: jest.fn(),
     delete: jest.fn(),
   };
@@ -238,7 +241,7 @@ describe('MissionProgressTransactionService', () => {
       expect(mockProgressService.findByUserAndSeason).not.toHaveBeenCalled();
     });
 
-    it('grants reward and marks CLAIMED with gameDataTrnxId', async () => {
+    it('reserves claim before grant and marks CLAIMED with gameDataTrnxId', async () => {
       mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
         data: { missionId: 101, rewardId, isActive: true },
       });
@@ -263,11 +266,15 @@ describe('MissionProgressTransactionService', () => {
           expiresAt: undefined,
         },
       });
+      mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.CLAIMED,
+      });
       mockGameDataTrxnService.create.mockResolvedValueOnce({
         id: 'gdt1',
         _id: 'gdt1',
       });
-      mockTrxnRepo.markClaimed.mockResolvedValueOnce({
+      mockTrxnRepo.attachGameDataTrnxId.mockResolvedValueOnce({
         _id: 't1',
         status: MissionProgressStatus.CLAIMED,
         gameDataTrnxId: 'gdt1',
@@ -284,11 +291,19 @@ describe('MissionProgressTransactionService', () => {
 
       expect(result.message).toContain('claimed');
       expect(result.gameDataTrnxId).toBe('gdt1');
+      expect(mockTrxnRepo.tryReserveClaim).toHaveBeenCalledWith(
+        't1',
+        expect.any(Date),
+      );
       expect(mockGameDataTrxnService.create).toHaveBeenCalled();
-      expect(mockTrxnRepo.markClaimed).toHaveBeenCalledWith(
+      const reserveOrder =
+        mockTrxnRepo.tryReserveClaim.mock.invocationCallOrder[0];
+      const grantOrder =
+        mockGameDataTrxnService.create.mock.invocationCallOrder[0];
+      expect(reserveOrder).toBeLessThan(grantOrder);
+      expect(mockTrxnRepo.attachGameDataTrnxId).toHaveBeenCalledWith(
         't1',
         'gdt1',
-        expect.any(Date),
       );
       expect(mockProgressService.updateProgressItemStatus).toHaveBeenCalledWith(
         progressId,
@@ -297,7 +312,87 @@ describe('MissionProgressTransactionService', () => {
           status: MissionProgressStatus.CLAIMED,
           gameDataTrnxId: 'gdt1',
         }),
+        expect.objectContaining({
+          expectedStatus: MissionProgressStatus.COMPLETED,
+        }),
       );
+    });
+
+    it('rejects when concurrent reserve loses the race', async () => {
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId, isActive: true },
+      });
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce(
+        completedProgress,
+      );
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+      });
+      mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
+        assetData: {
+          assetName: { en: 'Coins' },
+          assetType: AssetType.CURRENCY,
+          assetId: 1,
+          description: null,
+        },
+        gameData: {
+          quantity: 100,
+          isConsumable: true,
+          isTradable: false,
+          expiresAt: undefined,
+        },
+      });
+      mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce(null);
+
+      await expect(
+        service.claimReward({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(mockGameDataTrxnService.create).not.toHaveBeenCalled();
+    });
+
+    it('releases reserved claim when grant fails', async () => {
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId, isActive: true },
+      });
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce(
+        completedProgress,
+      );
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+      });
+      mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
+        assetData: {
+          assetName: { en: 'Coins' },
+          assetType: AssetType.CURRENCY,
+          assetId: 1,
+          description: null,
+        },
+        gameData: {
+          quantity: 100,
+          isConsumable: true,
+          isTradable: false,
+          expiresAt: undefined,
+        },
+      });
+      mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.CLAIMED,
+      });
+      mockGameDataTrxnService.create.mockRejectedValueOnce(
+        new Error('inventory grant failed'),
+      );
+      mockTrxnRepo.releaseClaim.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+      });
+
+      await expect(
+        service.claimReward({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toThrow('inventory grant failed');
+      expect(mockTrxnRepo.releaseClaim).toHaveBeenCalledWith('t1');
+      expect(mockTrxnRepo.attachGameDataTrnxId).not.toHaveBeenCalled();
     });
 
     it('rejects double claim', async () => {
