@@ -2,6 +2,7 @@ import { Socket } from 'socket.io';
 import { plainToInstance } from 'class-transformer';
 import { validate, ValidationError } from 'class-validator';
 
+/** Pick the first class-validator message for socket error responses. */
 function firstValidationMessage(errors: ValidationError[]): string {
   for (const error of errors) {
     if (error.constraints) {
@@ -16,6 +17,7 @@ function firstValidationMessage(errors: ValidationError[]): string {
   return 'Invalid socket payload.';
 }
 
+/** Validate and transform a socket event payload; emits INVALID_SOCKET_PAYLOAD on failure. */
 export async function validateSocketPayload<T extends object>(
   client: Socket,
   DtoClass: new () => T,

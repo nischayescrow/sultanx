@@ -1,11 +1,6 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-} from '@nestjs/common';
+import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   User,
   UserAccStatus,
@@ -16,7 +11,6 @@ import {
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { FriendReqRepository } from '@/modules/friend-req/repository/friend-req.repository';
 
 /** Players omit `role`; admins have `role: ADMIN`. `$ne` matches missing field. */
 const NOT_ADMIN_FILTER = { role: { $ne: UserRole.ADMIN } };
@@ -30,16 +24,19 @@ export class UserRepository {
     private readonly friendReqService: FriendReqService,
   ) {}
 
+  /** Persists a new user document (caller supplies playerId when required). */
   async create(data: CreateUserDto): Promise<UserDocument> {
     const user = new this.userModel(data);
     return await user.save();
   }
 
+  /** True when any user already uses this firstName (display name uniqueness). */
   async existsByFirstName(firstName: string): Promise<boolean> {
     const doc = await this.userModel.exists({ firstName });
     return doc !== null;
   }
 
+  /** Returns Mongo _id when the public playerId is taken, else null. */
   async existsByPlayerId(playerId: string): Promise<{
     _id: Types.ObjectId;
   } | null> {
@@ -47,6 +44,7 @@ export class UserRepository {
     return doc !== null ? doc : null;
   }
 
+  /** Finds user by _id; `all` skips active-only filter but still hides admins. */
   async findById(
     id: string,
     all: boolean = false,
@@ -79,6 +77,7 @@ export class UserRepository {
     return findDoc;
   }
 
+  /** Resolves active non-admin user by public numeric playerId. */
   async findUserByPlayerId(
     playerId: string,
     projection?: MongoProjection,
@@ -102,6 +101,7 @@ export class UserRepository {
     return findDoc;
   }
 
+  /** Batch load by _id with optional active-only and projection. */
   async findByIds(
     ids: string[],
     all: boolean = false,
@@ -122,12 +122,14 @@ export class UserRepository {
     return await query.lean();
   }
 
+  /** Maps a 10-digit playerId string to Mongo _id when it exists. */
   async isValidPlayerId(playerId: string): Promise<string | null> {
     if (!/^\d{10}$/.test(playerId)) return null;
     const doc = await this.userModel.exists({ playerId });
     return doc !== null ? doc._id.toString() : null;
   }
 
+  /** Name or playerId search with friend-request exclusions and relevance scoring. */
   async search(
     user_id: string,
     text: string,
@@ -269,6 +271,7 @@ export class UserRepository {
     }
   }
 
+  /** Lists all non-admin users with optional field projection. */
   async findAll(projection?: MongoProjection): Promise<MongoEntity<User>[]> {
     const query = this.userModel.find(NOT_ADMIN_FILTER);
 
@@ -281,12 +284,14 @@ export class UserRepository {
     return findDoc;
   }
 
+  /** Full-document update by _id; returns updated mongoose doc. */
   async update(id: string, data: UpdateUserDto): Promise<UserDocument | null> {
     return await this.userModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
     });
   }
 
+  /** Atomic $inc on wallet stats and optional liveStatus $set. */
   async incrementWallet(
     id: string,
     inc: {
@@ -316,6 +321,7 @@ export class UserRepository {
     });
   }
 
+  /** Raises level/levelTarget only when the new level is strictly greater. */
   async setLevelIfHigher(
     id: string,
     level: number,
@@ -328,6 +334,7 @@ export class UserRepository {
     );
   }
 
+  /** Hard-deletes the user document by _id. */
   async delete(id: string): Promise<UserDocument | null> {
     return await this.userModel.findByIdAndDelete(id);
   }

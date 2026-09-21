@@ -25,6 +25,7 @@ export class MatchPlayerDataRepository {
     private readonly matchPlayerDataModel: Model<MatchPlayerDataDocument>,
   ) {}
 
+  /** Insert a match-player-data document. */
   async create(
     data: Partial<MatchDataPayloadType>,
   ): Promise<MatchPlayerDataDocument> {
@@ -32,6 +33,7 @@ export class MatchPlayerDataRepository {
     return await matchPlayer.save();
   }
 
+  /** Load one row by id; throws NotFound when absent. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -118,6 +120,7 @@ export class MatchPlayerDataRepository {
   //   }
   // }
 
+  /** Recent matches for user filtered by online/custom room and game mode (max 50). */
   async findByUserId(
     user_id: string,
     room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
@@ -167,6 +170,7 @@ export class MatchPlayerDataRepository {
           id: { $toString: '$_id' },
           match_id: { $toString: '$matchId' },
           position: '$position',
+          dnf_reason: { $ifNull: ['$dnfReason', 0] },
           drift_score: '$driftScore',
           xp: '$xp',
           rankXP: { $ifNull: ['$rankXP', 0] },
@@ -181,6 +185,7 @@ export class MatchPlayerDataRepository {
     ]);
   }
 
+  /** All rows for a user sorted by createdAt descending. */
   async findByUserIdAll(
     userId: string,
     projection?: MongoProjection,
@@ -203,6 +208,7 @@ export class MatchPlayerDataRepository {
     }
   }
 
+  /** Aggregate join to match-history to filter rows by game mode id. */
   async findByUserIdAndModeId(
     userId: string,
     gameMode: string,
@@ -247,6 +253,7 @@ export class MatchPlayerDataRepository {
     }
   }
 
+  /** Latest user+match row; throws if none (legacy strict lookup). */
   async findByUserIdAndMatchId(
     userId: string,
     matchId: string,
@@ -333,6 +340,7 @@ export class MatchPlayerDataRepository {
     return updated;
   }
 
+  /** All player rows sharing a match id. */
   async findByMatchId(
     id: string,
     projection?: MongoProjection,
@@ -396,6 +404,7 @@ export class MatchPlayerDataRepository {
     ]);
   }
 
+  /** Scan entire collection (seeding/admin). */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchPlayerData>[]> {
@@ -410,6 +419,7 @@ export class MatchPlayerDataRepository {
     return findDocs;
   }
 
+  /** Partial update by document id. */
   async update(
     id: string,
     data: Partial<MatchDataPayloadType>,
@@ -431,6 +441,7 @@ export class MatchPlayerDataRepository {
     return updatedPlayer;
   }
 
+  /** Remove one match-player row by id. */
   async delete(id: string): Promise<MatchPlayerDataDocument> {
     const deleted = await this.matchPlayerDataModel.findByIdAndDelete(id);
 
@@ -443,18 +454,21 @@ export class MatchPlayerDataRepository {
     return deleted;
   }
 
+  /** Delete every row owned by the user. */
   async deleteByUserId(userId: string) {
     return await this.matchPlayerDataModel.deleteMany({
       userId,
     });
   }
 
+  /** Document count for a user id. */
   async countByUserId(userId: string): Promise<number> {
     return this.matchPlayerDataModel.countDocuments({
       userId: new Types.ObjectId(userId),
     });
   }
 
+  /** Settled rows for stats: position per match in one game mode. */
   async findUserMatchStats(
     userId: string,
     gameMode: string,

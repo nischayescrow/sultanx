@@ -42,6 +42,7 @@ export class LeaderboardService {
     private readonly friendReqService: FriendReqService,
   ) {}
 
+  /** Load one leaderboard document by Mongo id. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -54,6 +55,7 @@ export class LeaderboardService {
     }
   }
 
+  /** Board row for a user in a specific ranked game mode. */
   async findByUserIdAndMode(
     userId: string,
     gameMode: string,
@@ -77,6 +79,7 @@ export class LeaderboardService {
     }
   }
 
+  /** Create a single leaderboard row if the user does not already have one for the mode. */
   async create(createLeaderboardDto: CreateLeaderboardDto) {
     try {
       const existing = await this.leaderboardRepo.findByUserIdAndMode(
@@ -131,6 +134,7 @@ export class LeaderboardService {
     }
   }
 
+  /** Patch stored period RankXP or related fields on one board document. */
   async updateById(id: string, updateLeaderboardDto: UpdateLeaderboardDto) {
     try {
       updateLeaderboardDto =
@@ -173,6 +177,7 @@ export class LeaderboardService {
     }
   }
 
+  /** Delete one leaderboard record by id. */
   async deleteById(id: string) {
     try {
       await this.leaderboardRepo.delete(id);
@@ -186,6 +191,7 @@ export class LeaderboardService {
     }
   }
 
+  /** Remove all leaderboard rows for a user (signup reset / account delete). */
   async deleteByUserId(user_id: string) {
     try {
       await this.leaderboardRepo.deleteByUserId(user_id);
@@ -197,6 +203,7 @@ export class LeaderboardService {
     }
   }
 
+  /** Build Unity table: top rows, active season meta, and viewer rank in scope. */
   async getLeaderboard(
     mode: string,
     period: LeaderboardPeriod,
@@ -312,6 +319,7 @@ export class LeaderboardService {
     }
   }
 
+  /** Zero the RankXP field matching the requested period across all boards. */
   async resetAllLeaderboards(period: LeaderboardPeriod) {
     try {
       if (period === LeaderboardPeriod.TODAY) {
@@ -331,6 +339,7 @@ export class LeaderboardService {
     }
   }
 
+  /** Wipe and recreate ranked boards for every user, then apply sample scores. */
   async seedLeaderboard() {
     try {
       const findUsers = await this.userService.findAll({ _id: 1 });

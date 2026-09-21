@@ -11,6 +11,7 @@ export class PlayerRankRepository {
     private plRankModel: Model<PlayerRankDocument>,
   ) {}
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -31,6 +32,7 @@ export class PlayerRankRepository {
     return findDoc;
   }
 
+  /** Queries records by By Rank No. */
   async findByRankNo(
     rank: number,
     projection?: MongoProjection,
@@ -51,6 +53,7 @@ export class PlayerRankRepository {
     return findDoc;
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerRank>[]> {

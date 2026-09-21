@@ -53,10 +53,17 @@ const EnvSchema = z.object({
   PRESENCE_GRACE_MS: z.string().optional().default('10000'),
   PRESENCE_REAPER_INTERVAL_MS: z.string().optional().default('2000'),
   SOCKET_ALLOWED_ORIGINS: z.string().optional().default(''),
+
+  // #HTTP API rate limiting (Nest Throttler)
+  THROTTLE_SHORT_TTL_MS: z.string().min(1, 'Throttle short ttl is required!'),
+  THROTTLE_SHORT_LIMIT: z.string().min(1, 'Throttle short limit is required!'),
+  THROTTLE_TTL_MS: z.string().min(1, 'Throttle ttl is required!'),
+  THROTTLE_LIMIT: z.string().min(1, 'Throttle limit is required!'),
 });
 
 export type EnvSchemaType = z.infer<typeof EnvSchema>;
 
+/** Validates process env against the Zod schema; throws with field errors on failure. */
 export const validate = (config: Record<string, unknown>) => {
   const result = EnvSchema.safeParse(config);
 

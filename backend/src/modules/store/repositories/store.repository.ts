@@ -20,6 +20,34 @@ export class StoreRepository {
     private storeModel: Model<StoreDocument>,
   ) {}
 
+  /** Persists a new store document. */
+  async create(data: CreateStoreDto): Promise<StoreDocument> {
+    const doc = new this.storeModel(data);
+    return await doc.save();
+  }
+
+  /** Loads a store row by Mongo id; throws when missing. */
+  async findById(
+    id: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<Store>> {
+    const query = this.storeModel.findOne({ _id: id });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const findDoc = await query.lean();
+
+    if (!findDoc) {
+      console.log('StoreId: ', id);
+      throw new NotFoundException('Store item do not found!');
+    }
+
+    return findDoc;
+  }
+
+  /** Aggregates active store rows with joined GameData and AssetData for client lists. */
   async findActive(
     assetType: AssetType,
     lang: Language = Language.ENGLISH,
@@ -68,5 +96,57 @@ export class StoreRepository {
     ]);
 
     return result;
+  }
+
+  /** Paginated fetch of all store documents. */
+  async findAll(
+    limit = 10,
+    page = 0,
+    projection?: MongoProjection,
+  ): Promise<{ data: MongoEntity<Store>[]; total: number }> {
+    const skip = page * limit;
+    const total = await this.storeModel.countDocuments({});
+
+    const query = this.storeModel
+      .find({})
+      .sort({ sortOrder: 1, createdAt: 1 })
+      .limit(limit)
+      .skip(skip);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    const data = await query.lean();
+
+    return { data, total };
+  }
+
+  /** Applies partial updates to a store document. */
+  async update(id: string, data: UpdateStoreDto): Promise<StoreDocument> {
+    const updated = await this.storeModel.findByIdAndUpdate(id, data, {
+      returnDocument: 'after',
+    });
+
+    if (!updated) {
+      throw new InternalServerErrorException(
+        'Error occured while updating store item.!',
+      );
+    }
+
+    return updated;
+  }
+
+  /** Deletes a store document by id. */
+  async delete(id: string): Promise<StoreDocument> {
+    const deleted = await this.storeModel.findByIdAndDelete(id);
+
+    if (!deleted) {
+      throw new InternalServerErrorException(
+        'Error occured while deleting store item.!',
+      );
+    }
+
+    return deleted;
   }
 }

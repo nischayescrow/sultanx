@@ -22,6 +22,7 @@ export class AuthGuard implements CanActivate {
     private readonly authService: AuthService,
   ) {}
 
+  /** Validates Bearer access token, active Redis session, and fills request CLS. */
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const isPublic = this.reflector.getAllAndOverride<boolean>(IS_PUBLIC_KEY, [
       context.getHandler(),
@@ -36,18 +37,9 @@ export class AuthGuard implements CanActivate {
     const authorization = req.headers.authorization;
     const token = authorization?.split(' ')[1];
 
-    console.log(
-      'AuthGuard-path: ',
-      req.url,
-      'token: ',
-      token ? token.slice(0, 10) + '...' : 'missing',
-    );
+    console.log('AuthGuard-path: ', req.url, 'token: ', Boolean(token));
 
-    if (
-      !authorization ||
-      authorization?.split(' ')[0] !== 'Bearer' ||
-      !token
-    ) {
+    if (!authorization || authorization?.split(' ')[0] !== 'Bearer' || !token) {
       throw new UnauthorizedException();
     }
 
@@ -63,14 +55,13 @@ export class AuthGuard implements CanActivate {
     );
 
     if (!session) {
-      throw new UnauthorizedException(
-        'No active session, please login again!',
-      );
+      throw new UnauthorizedException('No active session, please login again!');
     }
 
     req.user = tokenDecoded.user_id;
 
     const store = requestContext.getStore();
+
     if (store) {
       store.userId = tokenDecoded.user_id;
       const lang = parseLanguage(session.lang);

@@ -1,6 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { ClientConfigService } from './client-config.service';
-import { ClientConfigController } from './client-config.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   ClientConfig,
@@ -20,7 +19,6 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     LocalizationModule,
     forwardRef(() => GameSettingModule),
   ],
-  controllers: [ClientConfigController],
   providers: [ClientConfigService, ClientConfigRepository],
   exports: [ClientConfigService],
 })

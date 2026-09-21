@@ -1,0 +1,213 @@
+import { Test, TestingModule } from '@nestjs/testing';
+import { MissionEvaluatorService } from './mission-evaluator.service';
+import { MissionBoardService } from './mission-board.service';
+import { MissionProgressService } from '../mission-progress/mission-progress.service';
+import { MissionProgressTransactionService } from '../mission-progress-transactions/mission-progress-transaction.service';
+import { SeasonService } from '../season/season.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import {
+  MissionMatchType,
+  MissionMode,
+  MissionTaskType,
+  MissionType,
+} from './types/mission.type';
+
+describe('MissionEvaluatorService', () => {
+  let service: MissionEvaluatorService;
+
+  const boardService = {
+    syncActiveWindow: jest.fn(),
+    isInCurrentWindow: jest.fn().mockReturnValue(true),
+    resolveReward: jest.fn().mockResolvedValue({
+      rewardId: 'r1',
+      quantity: 120,
+      assetName: 'Royal Credit',
+      assetId: 1,
+      assetType: 'CURRENCY',
+    }),
+  };
+
+  const progressService = {
+    updateProgressItemStatus: jest.fn(),
+  };
+
+  const trxnService = {
+    completeMission: jest.fn().mockResolvedValue({}),
+    claimReward: jest.fn().mockResolvedValue({ gameDataTrnxId: 't1' }),
+  };
+
+  const seasonService = {
+    requireActiveSeason: jest.fn().mockResolvedValue({
+      seasonId: 1,
+      startDate: new Date(),
+      timezone: 'UTC',
+      weekDurationDays: 7,
+      totalWeeks: 8,
+    }),
+  };
+
+  beforeEach(async () => {
+    jest.clearAllMocks();
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        MissionEvaluatorService,
+        { provide: MissionBoardService, useValue: boardService },
+        { provide: MissionProgressService, useValue: progressService },
+        {
+          provide: MissionProgressTransactionService,
+          useValue: trxnService,
+        },
+        { provide: SeasonService, useValue: seasonService },
+        {
+          provide: LocalizationService,
+          useValue: { translate: jest.fn().mockReturnValue('Play') },
+        },
+        {
+          provide: GameSettingService,
+          useValue: { getUserLang: jest.fn().mockResolvedValue('en') },
+        },
+      ],
+    }).compile();
+
+    service = module.get(MissionEvaluatorService);
+  });
+
+  describe('applyTaskProgress', () => {
+    it('SR1 adds play minutes', () => {
+      const next = service.applyTaskProgress({
+        mission: {
+          taskType: MissionTaskType.SR1,
+          matchType: MissionMatchType.CUMULATIVE,
+          target: 30,
+        },
+        count: 5,
+        stateCount: 0,
+        isWin: false,
+        playMinutes: 10,
+        driftScore: 0,
+        topSpeed: 0,
+        highestSingleDriftScore: 0,
+      });
+      expect(next.count).toBe(15);
+    });
+
+    it('SR2 single match takes max DP', () => {
+      const next = service.applyTaskProgress({
+        mission: {
+          taskType: MissionTaskType.SR2,
+          matchType: MissionMatchType.SINGLE_MATCH,
+          target: 8000,
+        },
+        count: 1000,
+        stateCount: 0,
+        isWin: false,
+        playMinutes: 0,
+        driftScore: 5000,
+        topSpeed: 0,
+        highestSingleDriftScore: 0,
+      });
+      expect(next.count).toBe(5000);
+    });
+
+    it('SR6 resets streak on loss', () => {
+      const next = service.applyTaskProgress({
+        mission: {
+          taskType: MissionTaskType.SR6,
+          matchType: MissionMatchType.CUMULATIVE,
+          target: 3,
+        },
+        count: 2,
+        stateCount: 2,
+        isWin: false,
+        playMinutes: 0,
+        driftScore: 0,
+        topSpeed: 0,
+        highestSingleDriftScore: 0,
+      });
+      expect(next).toEqual({ count: 0, stateCount: 0 });
+    });
+
+    it('SR4 completes when peak reaches target', () => {
+      const next = service.applyTaskProgress({
+        mission: {
+          taskType: MissionTaskType.SR4,
+          matchType: MissionMatchType.SINGLE_MATCH,
+          target: 120,
+        },
+        count: 0,
+        stateCount: 0,
+        isWin: false,
+        playMinutes: 0,
+        driftScore: 0,
+        topSpeed: 130,
+        highestSingleDriftScore: 0,
+      });
+      expect(next.count).toBe(120);
+    });
+  });
+
+  it('applyForSettledMatch auto-grants when target reached', async () => {
+    boardService.syncActiveWindow.mockResolvedValueOnce({
+      progress: {
+        _id: 'p1',
+        progress: [
+          {
+            missionId: 101,
+            type: MissionType.DAILY,
+            count: 0,
+            stateCount: 0,
+            status: 'ACTIVE',
+          },
+        ],
+      },
+      catalog: [
+        {
+          missionId: 101,
+          type: MissionType.DAILY,
+          taskType: MissionTaskType.SR5,
+          mode: MissionMode.DRIFT_DUEL,
+          matchType: MissionMatchType.CUMULATIVE,
+          target: 1,
+          missionText: { en: 'Win 1' },
+          rewardId: 'r1',
+          day: 1,
+          week: null,
+        },
+      ],
+    });
+
+    const res = await service.applyForSettledMatch({
+      userId: 'u1',
+      gameModeIdentity: 'DriftDual',
+      roomType: 0,
+      position: 1,
+      dnfReason: 0,
+      finishTimeSec: 120,
+      driftScore: 100,
+      topSpeed: 80,
+      highestSingleDriftScore: 50,
+    });
+
+    expect(trxnService.completeMission).toHaveBeenCalled();
+    expect(trxnService.claimReward).toHaveBeenCalled();
+    expect(res.missionPopUp).toHaveLength(1);
+    expect(res.missionPopUp[0].missionId).toBe(101);
+  });
+
+  it('skips FreeToPlay / unknown modes', async () => {
+    const res = await service.applyForSettledMatch({
+      userId: 'u1',
+      gameModeIdentity: 'FreeToPlay',
+      roomType: 0,
+      position: 1,
+      dnfReason: 0,
+      finishTimeSec: 60,
+      driftScore: 0,
+      topSpeed: 0,
+      highestSingleDriftScore: 0,
+    });
+    expect(res.missionPopUp).toEqual([]);
+    expect(boardService.syncActiveWindow).not.toHaveBeenCalled();
+  });
+});

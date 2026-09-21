@@ -52,7 +52,16 @@ export type UserAuthProviderDocument = HydratedDocument<UserAuthProvider>;
 export const UserAuthProviderSchema =
   SchemaFactory.createForClass(UserAuthProvider);
 
-// UserAuthProviderSchema.index({ authType: 1, authId: 1 }, { unique: true });
+/** One ACTIVE binding per external id; DISABLED/UNLINKED rows may reuse the same authId. */
+UserAuthProviderSchema.index(
+  { authType: 1, authId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: AuthProviderStatus.ACTIVE },
+    name: 'auth_provider_active_type_id_unique',
+  },
+);
+
 UserAuthProviderSchema.index(
   {
     userId: 1,

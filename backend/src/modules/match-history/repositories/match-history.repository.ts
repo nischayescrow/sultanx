@@ -16,6 +16,7 @@ export class MatchHistoryRepository {
     private matchHistoryModel: Model<MatchHistoryDocument>,
   ) {}
 
+  /** Persist a new match-history document. */
   async create(
     data: Partial<MatchHistoryPayload>,
   ): Promise<MatchHistoryDocument> {
@@ -23,6 +24,7 @@ export class MatchHistoryRepository {
     return await match.save();
   }
 
+  /** Lean fetch by Mongo id; null when missing. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -38,6 +40,7 @@ export class MatchHistoryRepository {
     return findDoc;
   }
 
+  /** Latest CREATED match for the given Unity room id. */
   async findByRoomId(
     id: string,
     projection?: MongoProjection,
@@ -56,6 +59,7 @@ export class MatchHistoryRepository {
     return findDoc;
   }
 
+  /** List all match-history rows (optional field projection). */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchHistory>[]> {
@@ -70,6 +74,7 @@ export class MatchHistoryRepository {
     return findDoc;
   }
 
+  /** Partial update by id; throws when the document does not exist. */
   async update(
     id: string,
     data: Partial<MatchHistoryDocument>,
@@ -91,6 +96,36 @@ export class MatchHistoryRepository {
     return updatedMatchHistory;
   }
 
+  /**
+   * Atomically replace lobby scoreboard snapshot and bump version.
+   * Last successful settle write wins (no freeze).
+   */
+  async replaceScoreboard(
+    id: string,
+    scoreboard: Array<{
+      player_name: string;
+      playerId: string;
+      drift_score: number;
+      peak_drift_speed: number;
+      longest_drift_time: number;
+      equipped_avatar: number;
+      equipped_avatarFrame: number;
+    }>,
+  ): Promise<MatchHistoryDocument | null> {
+    return this.matchHistoryModel.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          scoreboard,
+          scoreboardUpdatedAt: new Date(),
+        },
+        $inc: { scoreboardVersion: 1 },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /** Hard-delete match history by id. */
   async delete(id: string): Promise<MatchHistoryDocument | null> {
     const deleted = await this.matchHistoryModel.findByIdAndDelete(id);
 

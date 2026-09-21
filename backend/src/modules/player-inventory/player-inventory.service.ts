@@ -129,6 +129,7 @@ export class PlayerInventoryService implements OnModuleInit {
     private readonly socketService: SocketService,
   ) {}
 
+  /** Precomputes default inventory and car-theme templates at startup. */
   async onModuleInit() {
     await Promise.all([
       this.createDeafultInvPayload(false),
@@ -136,6 +137,7 @@ export class PlayerInventoryService implements OnModuleInit {
     ]);
   }
 
+  /** Converts Mongoose docs to plain objects for Redis write-through. */
   private toCacheDoc(doc: any) {
     if (!doc) return doc;
     if (typeof doc.toObject === 'function') {
@@ -144,10 +146,12 @@ export class PlayerInventoryService implements OnModuleInit {
     return doc;
   }
 
+  /** Clears per-language garage GET caches after inventory mutations. */
   private async invalidateDerivedInventoryCaches(userId: string) {
     await this.redisService.delLangKeys(`playerInventoryData:user:${userId}`);
   }
 
+  /** Refreshes canonical Mongo inventory keys and busts derived garage views. */
   private async writeThroughCanonicalInventory(doc: any) {
     const cacheDoc = this.toCacheDoc(doc);
     const id = String(cacheDoc._id);
@@ -163,6 +167,7 @@ export class PlayerInventoryService implements OnModuleInit {
     ]);
   }
 
+  /** Removes Redis inventory keys on delete or account cleanup. */
   private async deleteInventoryCaches(id: string, userId: string) {
     await Promise.all([
       this.redisService.del(`playerInventoryData:${id}`),
@@ -171,7 +176,7 @@ export class PlayerInventoryService implements OnModuleInit {
     ]);
   }
 
-  //CRUD apis
+  /** Loads raw inventory by Mongo id with optional Redis cache. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -208,6 +213,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Localized display name from a prefetched catalog map. */
   private catalogName(
     catalog: Map<string, MongoEntity<AssetData>>,
     assetType: AssetType,
@@ -221,6 +227,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return names[lang] ?? names.en ?? '';
   }
 
+  /** Reads `metaData.parentAssetId` for car-bound cosmetics. */
   private parentCarId(
     catalog: Map<string, MongoEntity<AssetData>>,
     assetType: AssetType,
@@ -231,6 +238,7 @@ export class PlayerInventoryService implements OnModuleInit {
     );
   }
 
+  /** Builds `{ assetId, assetName }` for friend-list equip snapshots. */
   private toLocalizedNamed(
     assetId: number | null | undefined,
     assetType: AssetType,
@@ -245,6 +253,7 @@ export class PlayerInventoryService implements OnModuleInit {
     };
   }
 
+  /** Batch equip snapshot (avatar frames, title) for social UI. */
   async findEquippedByUserIds(
     userIds: string[],
     lang: Language = Language.ENGLISH,
@@ -289,6 +298,7 @@ export class PlayerInventoryService implements OnModuleInit {
     );
   }
 
+  /** Canonical Mongo inventory for a user (Redis-backed when uncached). */
   async findByUserIdMongoDoc(
     id: string,
     projection?: MongoProjection,
@@ -328,6 +338,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Reads the `own*` array for an inventory field definition. */
   private ownedOf(
     inventory: Partial<PlayerInventory>,
     field: InventoryField,
@@ -335,6 +346,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return ((inventory as InventoryFields)[field.own] as PlayerAsset[]) ?? [];
   }
 
+  /** Reads global equip slot value(s) for a field definition. */
   private equippedOf(
     inventory: Partial<PlayerInventory>,
     field: InventoryField,
@@ -347,6 +359,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return value as number | EquippedSlots;
   }
 
+  /** Maps an owned asset to the client garage list item shape. */
   private toAssetRes(
     asset: PlayerAsset,
     assetType: AssetType,
@@ -364,6 +377,7 @@ export class PlayerInventoryService implements OnModuleInit {
     };
   }
 
+  /** Garage list entry for an owned car model. */
   private toCarRes(
     car: PlayerAsset,
     catalog: Map<string, MongoEntity<AssetData>>,
@@ -372,6 +386,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return this.toAssetRes(car, AssetType.CAR_MODEL, catalog, lang);
   }
 
+  /** Normalizes car-config accessory slots for API responses. */
   private toThemeLoadout(config?: Partial<CarConfig>): PlayerCarThemeLoadout {
     return {
       eqpDecals: Array.isArray(config?.eqpDecals) ? config.eqpDecals : [],
@@ -385,6 +400,7 @@ export class PlayerInventoryService implements OnModuleInit {
     };
   }
 
+  /** Owned skin row including parent car and merged theme loadout. */
   private toCarSkinRes(
     skin: PlayerAsset,
     catalog: Map<string, MongoEntity<AssetData>>,
@@ -405,6 +421,7 @@ export class PlayerInventoryService implements OnModuleInit {
     };
   }
 
+  /** Public profile subset of a skin (omits defaultConfig snapshot). */
   private toEquippedSkinProfile(
     skin: PlayerAsset,
     catalog: Map<string, MongoEntity<AssetData>>,
@@ -440,6 +457,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return [...byKey.values()];
   }
 
+  /** Assembles the full localized garage GET payload from Mongo + car configs. */
   private async toGaragePayload(
     inventory: Partial<PlayerInventory>,
     carConfigs: MongoEntity<CarConfig>[],
@@ -517,6 +535,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return data;
   }
 
+  /** Client garage GET with language cache and optional field projection. */
   async findByUserId(
     id: string,
     lang?: Language,
@@ -568,6 +587,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** View another player's level and equipped character/car theme. */
   async findOtherPlayerProfile(
     viewerId: string,
     playerId: string,
@@ -658,6 +678,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Internal/admin inventory patch with cache write-through. */
   async updateById(
     id: string,
     updatePlayerInventoryDto: UpdatePlayerInventoryDto,
@@ -701,6 +722,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Ensures the user owns an asset before equipping; returns the asset id. */
   private requireOwned(
     inventory: Partial<PlayerInventory>,
     field: InventoryField,
@@ -721,6 +743,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return owned.assetId;
   }
 
+  /** Merges multi-slot equip requests (emotes) with validation per slot. */
   private buildEquipSlots(
     inventory: Partial<PlayerInventory>,
     field: InventoryField,
@@ -748,10 +771,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return slots;
   }
 
-  /*
-   * When an owned asset is equipped, clear its `isNew` flag on the own* list.
-   * Writes the full own array only if something actually changed.
-   */
+  /** Clears `isNew` on owned rows when they are equipped (writes own* only if changed). */
   private clearIsNewOnEquip(
     inventory: Partial<PlayerInventory>,
     field: InventoryField,
@@ -779,6 +799,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Extracts car-config loadout keys from a garage PATCH car_configs item. */
   private toCarConfigLoadout(
     item: UpdateCarConfigByUserItemDto,
   ): UpdateUserCarConfigDto {
@@ -793,10 +814,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return loadout;
   }
 
-  /*
-   * Theme selector: owned skin → parent car (must also be owned) → compatibility.
-   * `carAssetId` on the client payload is ignored.
-   */
+  /** Resolves skin → parent car from ownership and catalog compatibility rules. */
   private async resolveOwnedSkinTheme(
     inventory: Partial<PlayerInventory>,
     skinAssetId: number,
@@ -838,10 +856,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return { carAssetId, skinAssetId };
   }
 
-  /*
-   * Same rules as car-config loadout validation: owned accessories, 0/[] clear a
-   * slot, car-bound assets must match the theme's parent car.
-   */
+  /** Validates per-car accessory equips against ownership and car binding. */
   private async assertCarLoadout(
     inventory: Partial<PlayerInventory>,
     carAssetId: number,
@@ -897,6 +912,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Clears `isNew` for accessories touched in a car loadout update. */
   private clearIsNewOnCarLoadout(
     inventory: Partial<PlayerInventory>,
     loadout: UpdateUserCarConfigDto,
@@ -927,6 +943,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Merges loadout patches for the same car+skin theme within one request. */
   private upsertCarUpdate(
     carUpdates: Array<{
       carAssetId: number;
@@ -949,6 +966,7 @@ export class PlayerInventoryService implements OnModuleInit {
     carUpdates.push({ carAssetId, loadout });
   }
 
+  /** Garage equip PATCH: global slots, global skin, and per-theme car_configs. */
   async updateByUserId(user_id: string, updateDto: UpdatePlayerInvByUserDto) {
     try {
       console.log('updateDto', updateDto);
@@ -1091,6 +1109,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Deletes inventory and clears Redis during account removal. */
   async deleteByUserId(user_id: string) {
     try {
       let inventoryId: string | undefined;
@@ -1120,6 +1139,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Builds default owned/equipped arrays from catalog default GameData (cached). */
   async createDeafultInvPayload(
     fromCache: boolean = true,
   ): Promise<UpdatePlayerInventoryDto> {
@@ -1286,6 +1306,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return defaultInvPayload;
   }
 
+  /** Zeroed accessory slots for a new car theme template. */
   private emptyThemeLoadout(): Required<CarThemeLoadoutDto> {
     return {
       eqpDecals: [],
@@ -1299,6 +1320,7 @@ export class PlayerInventoryService implements OnModuleInit {
     };
   }
 
+  /** Derives starter car-config rows from default combos/skins (cached). */
   private async createDefaultCarThemePayloads(
     fromCache = true,
   ): Promise<DefaultCarThemeConfig[]> {
@@ -1379,7 +1401,10 @@ export class PlayerInventoryService implements OnModuleInit {
         if (
           !field?.car ||
           child.assetType === AssetType.CAR_SKIN ||
-          child.assetType === AssetType.DECAL
+          child.assetType === AssetType.DECAL ||
+          // Underglow may be owned via combo, but never auto-equipped on
+          // default themes — player equips it after account creation.
+          child.assetType === AssetType.NEON_UNDERGLOW
         ) {
           continue;
         }
@@ -1396,7 +1421,7 @@ export class PlayerInventoryService implements OnModuleInit {
         (child) => child.assetType === AssetType.CAR_SKIN,
       )) {
         const carAssetId = skin.metaData?.parentAssetId;
-        const themeLoadout = { ...loadout };
+        const themeLoadout = { ...loadout, eqpUnderglow: 0 };
 
         if (comboHasDecals && carAssetId !== undefined && carAssetId !== null) {
           themeLoadout.eqpDecals = buildEquippedDecalsFromTheme(
@@ -1416,6 +1441,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return themes;
   }
 
+  /** Creates inventory, default themes, and queues default asset audit trxns. */
   async create(userId: string): Promise<PlayerInventoryDocument> {
     let findInvetory: MongoEntity<PlayerInventory>;
 
@@ -1468,6 +1494,7 @@ export class PlayerInventoryService implements OnModuleInit {
     }
   }
 
+  /** Ensures every user has an inventory document. */
   async seed() {
     const findUsers = await this.userService.findAll({ _id: 1 });
 
@@ -1480,6 +1507,7 @@ export class PlayerInventoryService implements OnModuleInit {
     return { ok: true };
   }
 
+  /** Dev helper: randomizes equipped cosmetics for all users. */
   async seedEquippedItems() {
     const findUsers = await this.userService.findAll({ _id: 1 });
 

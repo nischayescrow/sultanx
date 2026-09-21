@@ -17,6 +17,7 @@ import { Public } from '@/common/decorators/public.decorator';
 export class LeaderboardController {
   constructor(private readonly leaderboardService: LeaderboardService) {}
 
+  /** Ranked table for a game mode and period (global or friends-only scope). */
   @Get('table')
   @HttpCode(HttpStatus.OK)
   getLeaderboardTable(
@@ -35,12 +36,16 @@ export class LeaderboardController {
     );
   }
 
+  // TODO: remove it on production
+  /** Dev-only: rebuild leaderboard docs and sample RankXP for all users. */
   @Public()
   @Get('seed')
   async seedLeaderBoard() {
     return await this.leaderboardService.seedLeaderboard();
   }
 
+  // TODO: remove it on production (or lock behind AdminGuard if kept as cron hook)
+  /** Cron/admin hook to zero daily, weekly, or season RankXP counters. */
   @Get('reset')
   async resetLeaderBoard(@Query('period') period: LeaderboardPeriod) {
     return await this.leaderboardService.resetAllLeaderboards(Number(period));

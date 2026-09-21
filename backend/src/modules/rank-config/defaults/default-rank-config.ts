@@ -110,6 +110,7 @@ export const DEFAULT_RANK_INPUT_CAPS: RankInputCaps = {
   maxSpeedKmh: 400,
 };
 
+/** Pure helper assembling input for downstream services. */
 export function buildDefaultRankConfigPayload(
   version = 1,
 ): Omit<RankConfig, 'createdAt' | 'updatedAt'> {

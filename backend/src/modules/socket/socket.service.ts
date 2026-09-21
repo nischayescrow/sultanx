@@ -25,6 +25,7 @@ import {
   presenceLeaseKey,
 } from '../redis/presence.constants';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizationService } from '../localization/localization.service';
 
 export type FriendReqReceiverDeliveryStatus =
   'connected' | 'connecting' | 'grace' | 'disconnected';
@@ -60,19 +61,21 @@ export class SocketService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => FriendReqService))
     private readonly friendReqService: FriendReqService,
+    private readonly localService: LocalizationService,
   ) {}
 
-  async authenticateClient(client: Socket): Promise<string | null> {
+  /**
+   * Verify access token + Redis session (no emit/disconnect).
+   * Used by Socket.IO middleware so auth completes before any event handlers.
+   */
+  async verifyClientAuth(
+    client: Socket,
+  ): Promise<{ userId: string } | { errorMessage: string }> {
     const token =
       client.handshake?.auth?.token || client.handshake?.headers?.auth;
 
     if (!token) {
-      client.emit('message', {
-        status: 401,
-        message: 'Unauthorized request!',
-      });
-      client.disconnect();
-      return null;
+      return { errorMessage: 'Unauthorized request!' };
     }
 
     const tokenDecoded = await this.tokenService.verifyAccessToken(
@@ -80,12 +83,7 @@ export class SocketService {
     );
 
     if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
-      client.emit('message', {
-        status: 401,
-        message: 'Unauthorized request!',
-      });
-      client.disconnect();
-      return null;
+      return { errorMessage: 'Unauthorized request!' };
     }
 
     const isValidSession = await this.authService.verifySession(
@@ -94,17 +92,39 @@ export class SocketService {
     );
 
     if (!isValidSession) {
-      client.emit('message', {
-        status: 401,
-        message: 'No active session, please login again!',
-      });
-      client.disconnect();
+      return { errorMessage: 'No active session, please login again!' };
+    }
+
+    return { userId: String(tokenDecoded.user_id) };
+  }
+
+  /**
+   * Verify access token + session; optionally emit 401 and disconnect on failure.
+   * Prefer Socket.IO middleware + {@link verifyClientAuth} for new connections.
+   */
+  async authenticateClient(
+    client: Socket,
+    options: { notifyAndDisconnect?: boolean } = {
+      notifyAndDisconnect: true,
+    },
+  ): Promise<string | null> {
+    const result = await this.verifyClientAuth(client);
+
+    if ('errorMessage' in result) {
+      if (options.notifyAndDisconnect !== false) {
+        client.emit('message', {
+          status: 401,
+          message: result.errorMessage,
+        });
+        client.disconnect();
+      }
       return null;
     }
 
-    return String(tokenDecoded.user_id);
+    return result.userId;
   }
 
+  /** Join user room, claim Redis presence, evict stale socket, fan out online to friends. */
   async registerConnection(client: Socket, userId: string): Promise<void> {
     client.data.user = userId;
 
@@ -166,6 +186,7 @@ export class SocketService {
     });
   }
 
+  /** Clear lease timer and enter presence grace unless ownership already moved. */
   async unregisterConnection(client: Socket): Promise<void> {
     const userId = client.data.user;
     this.clearLeaseRefreshTimer(client.id);
@@ -188,12 +209,14 @@ export class SocketService {
     delete client.data.user;
   }
 
+  /** Force-disconnect every socket in the cross-instance user room. */
   async disconnectByUserId(userId: string): Promise<void> {
     this.socketGateway.server
       ?.in(this.getUserRoom(userId))
       .disconnectSockets(true);
   }
 
+  /** Disconnect one socket id and stop its presence lease refresh loop. */
   async disconnectBySocketId(socketId: string): Promise<void> {
     this.socketGateway.server?.in(socketId).disconnectSockets(true);
     this.clearLeaseRefreshTimer(socketId);
@@ -229,6 +252,7 @@ export class SocketService {
     await this.disconnectByUserId(userId);
   }
 
+  /** BullMQ reaper entry: expire leases into grace, then finalize grace to offline. */
   async processExpiredPresenceDeadlines(): Promise<void> {
     const deadlines = await this.redisService.listDuePresenceDeadlines(100);
 
@@ -287,6 +311,7 @@ export class SocketService {
     }
   }
 
+  /** Emit an event to all connected clients on this namespace. */
   broadcast(event: string, payload: unknown): void {
     if (!this.socketGateway.server) {
       throw new InternalServerErrorException('Socket server do not found!');
@@ -295,6 +320,7 @@ export class SocketService {
     this.socketGateway.server.emit(event, payload);
   }
 
+  /** Send versioned list of friends currently connected in Redis. */
   async emitOnlineFriendSnapshot(client: Socket): Promise<void> {
     const userId = client.data.user;
     if (!userId) return;
@@ -321,6 +347,7 @@ export class SocketService {
     });
   }
 
+  /** Notify online friends when this user goes online (with toast) or offline. */
   async emitFriendPresenceChange(
     userId: string,
     online: boolean,
@@ -373,6 +400,13 @@ export class SocketService {
         if (!profile) return;
 
         const marked = this.markOnline(profile);
+        const displayName =
+          (marked.first_name ?? '') +
+          (marked.last_name ? ` ${marked.last_name}` : '');
+        const onlineMessage = `${displayName || 'A player'} ${this.localService.translateByI18(
+          'common.FriendIsOnline',
+          language,
+        )}`.trim();
 
         await Promise.all(
           recipientIds.map(async (recipientId) => {
@@ -380,13 +414,18 @@ export class SocketService {
               `friendPresence:version:${recipientId}`,
             );
 
+            const room = this.getUserRoom(recipientId);
             this.socketGateway.server
-              ?.to(this.getUserRoom(recipientId))
+              ?.to(room)
               .emit('friend:presence:changed', {
                 version,
                 online: true,
                 friend: marked,
               });
+            this.socketGateway.server?.to(room).emit('message', {
+              status: 200,
+              message: onlineMessage,
+            });
           }),
         );
       }),
@@ -451,6 +490,7 @@ export class SocketService {
     }
   }
 
+  /** Increment presence version and emit friend:presence:changed patch per recipient. */
   private async emitFriendProfilePatch(
     recipientIds: string[],
     friend: FriendProfilePatch,
@@ -471,6 +511,7 @@ export class SocketService {
     );
   }
 
+  /** Build minimal friend object containing only requested profile fields. */
   private pickFriendProfileFields(
     profile: UserWithEqpInvDocType,
     fields: FriendProfileField[],
@@ -506,6 +547,7 @@ export class SocketService {
     }
   }
 
+  /** Push new-friend online delta (or totalFriends only) to one connected recipient. */
   private async emitNewFriendTo(
     recipientId: string,
     newFriendId: string,
@@ -574,6 +616,7 @@ export class SocketService {
     }
   }
 
+  /** Tell a connected user to drop an unfriended player from their online list. */
   private async emitRemovedFriendTo(
     recipientId: string,
     removedFriendPlayerId: string,
@@ -597,6 +640,7 @@ export class SocketService {
       });
   }
 
+  /** Socket.IO room name used for user-targeted emits across instances. */
   getUserRoom(userId: string): string {
     return `user:${userId}`;
   }
@@ -653,6 +697,7 @@ export class SocketService {
     return profile;
   }
 
+  /** Periodically extend Redis lease; self-heals if Redis lost presence but socket lives. */
   private startLeaseRefreshTimer(userId: string, socketId: string): void {
     this.clearLeaseRefreshTimer(socketId);
 
@@ -683,6 +728,7 @@ export class SocketService {
     this.leaseRefreshTimers.set(socketId, timer);
   }
 
+  /** True when this process still has an active Socket.IO connection for the id. */
   private async isLocalSocketConnected(socketId: string): Promise<boolean> {
     if (!this.socketGateway.server) return false;
 
@@ -690,6 +736,7 @@ export class SocketService {
     return sockets.length > 0;
   }
 
+  /** Stop lease refresh interval when the socket disconnects or is evicted. */
   private clearLeaseRefreshTimer(socketId: string): void {
     const timer = this.leaseRefreshTimers.get(socketId);
     if (!timer) return;
@@ -719,6 +766,7 @@ export class SocketService {
     return true;
   }
 
+  /** Load client-config maintenance flags for the connected user and emit response. */
   async checkUnderMaintainanceStatus(
     client: Socket,
     payload: { version: string },
@@ -750,11 +798,12 @@ export class SocketService {
 
       client.emit('message', {
         status: 500,
-        message: error.message,
+        message: 'Something went wrong!',
       });
     }
   }
 
+  /** Tell the user to reload friend list after an unfriend (legacy event). */
   async emitUnfriend(user_id: string) {
     try {
       if (this.socketGateway.server) {

@@ -4,6 +4,7 @@ import { RankConfigConstants } from '@/modules/rank-config/types/rank-config.typ
 import { RankSubTier } from './schemas/player-rank-state.schema';
 import {
   applyRankXpDelta,
+  effectiveBoardRankXpDelta,
   RankLadderSnapshot,
   RankProgressionEventType,
 } from './rank-progression.engine';
@@ -256,6 +257,88 @@ describe('rank-progression.engine', () => {
       );
       expect(result.state.duelWinStreak).toBe(3);
       expect(result.state.lastRankedMatchAt).toBeInstanceOf(Date);
+    });
+  });
+
+  describe('effectiveBoardRankXpDelta', () => {
+    it('passes through positive match RankXP', () => {
+      expect(
+        effectiveBoardRankXpDelta({
+          previousRankXp: 8,
+          currentRankXp: 48,
+          calculatedDelta: 40,
+          events: [],
+        }),
+      ).toBe(40);
+    });
+
+    it('clamps floored Salik loss to XP actually removed from the bar', () => {
+      expect(
+        effectiveBoardRankXpDelta({
+          previousRankXp: 8,
+          currentRankXp: 0,
+          calculatedDelta: -30,
+          events: [],
+        }),
+      ).toBe(-8);
+    });
+
+    it('returns 0 when already at 0 RankXP', () => {
+      expect(
+        effectiveBoardRankXpDelta({
+          previousRankXp: 0,
+          currentRankXp: 0,
+          calculatedDelta: -30,
+          events: [],
+        }),
+      ).toBe(0);
+    });
+
+    it('clamps shield absorb to XP actually removed from the bar', () => {
+      expect(
+        effectiveBoardRankXpDelta({
+          previousRankXp: 50,
+          currentRankXp: 0,
+          calculatedDelta: -100,
+          events: [
+            {
+              type: RankProgressionEventType.SHIELD_ABSORB,
+              rank: PlayerRankNo.FURSAN,
+              subTier: RankSubTier.I,
+            },
+          ],
+        }),
+      ).toBe(-50);
+    });
+
+    it('keeps full calculated loss when a demotion consumes the debt', () => {
+      expect(
+        effectiveBoardRankXpDelta({
+          previousRankXp: 5,
+          currentRankXp: 150,
+          calculatedDelta: -20,
+          events: [
+            {
+              type: RankProgressionEventType.FULL_RANK_DEMOTE,
+              fromRank: PlayerRankNo.FURSAN,
+              toRank: PlayerRankNo.SAQR,
+              toSubTier: RankSubTier.III,
+              rankXp: 150,
+            },
+          ],
+        }),
+      ).toBe(-20);
+    });
+
+    it('passes through normal in-bar losses', () => {
+      expect(
+        effectiveBoardRankXpDelta({
+          previousRankXp: 100,
+          currentRankXp: 70,
+          calculatedDelta: -30,
+          events: [],
+        }),
+      ).toBe(-30);
     });
   });
 });

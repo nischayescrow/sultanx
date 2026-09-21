@@ -9,6 +9,7 @@ import {
   InternalServerErrorException,
   HttpStatus,
 } from '@nestjs/common';
+import { Throttle } from '@nestjs/throttler';
 import { AuthService } from './auth.service';
 import type { FastifyRequest } from 'fastify';
 import {
@@ -20,16 +21,22 @@ import {
 import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 import { Public } from '@/common/decorators/public.decorator';
 
+/** Tighter limits for auth endpoints (override global short/default). */
+const AUTH_THROTTLE = {
+  short: { limit: 5, ttl: 1000 },
+  default: { limit: 20, ttl: 60000 },
+} as const;
+
 @Controller('auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('login/google')
   @HttpCode(HttpStatus.OK)
+  /** Signs in or registers via Google Play Games auth code; returns tokens and profile. */
   async loginWithGoogle(@Body() googleLoginDto: GoogleLoginDto) {
-    console.log('googleLoginDto: ', googleLoginDto);
-
     const loginRes = await this.authService.loginWithGoogle(googleLoginDto);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
@@ -40,11 +47,11 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('login/facebook')
   @HttpCode(HttpStatus.OK)
+  /** Signs in or registers via Facebook access token; returns tokens and profile. */
   async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
-    console.log('facebookLoginDto: ', facebookLoginDto);
-
     const loginRes = await this.authService.loginWithFacebook(facebookLoginDto);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
@@ -55,11 +62,11 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('login/apple')
   @HttpCode(HttpStatus.OK)
+  /** Signs in or registers via Apple identity token; returns tokens and profile. */
   async loginWithApple(@Body() appleLoginDto: AppleLoginDto) {
-    console.log('appleLoginDto: ', appleLoginDto);
-
     const loginRes = await this.authService.loginWithApple(appleLoginDto);
 
     if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
@@ -70,8 +77,10 @@ export class AuthController {
   }
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Post('login/guest')
   @HttpCode(HttpStatus.OK)
+  /** Signs in or registers a device-scoped guest using client auth_id. */
   async loginAsGuest(@Body() guestLoginDto: GuestLoginDto) {
     const loginRes = await this.authService.loginAsGuest(guestLoginDto);
 
@@ -84,6 +93,7 @@ export class AuthController {
 
   @Post('link/provider')
   @HttpCode(HttpStatus.OK)
+  /** Attaches Google/Facebook/Apple to the logged-in user and disables guest link. */
   async linkAuthProvider(
     @Body() linkAuthProviderDto: LinkAuthProviderDto,
     @Req() req: FastifyRequest,
@@ -107,8 +117,10 @@ export class AuthController {
   // }
 
   @Public()
+  @Throttle(AUTH_THROTTLE)
   @Get('refresh')
   @HttpCode(HttpStatus.OK)
+  /** Rotates access/refresh JWTs when the Bearer refresh token matches Redis session. */
   async refreshToken(@Req() req: FastifyRequest) {
     const authorization = req.headers.authorization;
     const refresh_token = authorization?.split(' ')[1];
@@ -132,6 +144,7 @@ export class AuthController {
 
   @Get('logout')
   @HttpCode(HttpStatus.OK)
+  /** Revokes Redis session, presence, and sets user offline. */
   async logoutUser(@Req() req: FastifyRequest) {
     return await this.authService.logout(req.user);
   }

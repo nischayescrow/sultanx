@@ -24,6 +24,7 @@ export class MatchPlayerDataController {
     private readonly matchPlayerDataService: MatchPlayerDataService,
   ) {}
 
+  /** Paginated match history for the caller (or optional playerId) by room type and game mode. */
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(
@@ -40,6 +41,7 @@ export class MatchPlayerDataController {
     );
   }
 
+  /** Lobby scoreboard snapshot for a match; optional playerId selects whose row gets WIN/LOSS status. */
   @Get('scoreboard')
   @HttpCode(HttpStatus.OK)
   getMatchScoreboard(
@@ -51,9 +53,11 @@ export class MatchPlayerDataController {
     return this.matchPlayerDataService.getMatchScoreboard(
       req.user,
       findMatchScoreboardDto.match_id,
+      findMatchScoreboardDto.playerId,
     );
   }
 
+  /** End-of-match settle: scores, rewards, rank/leaderboard side-effects for the authenticated player. */
   @Patch('update')
   @HttpCode(HttpStatus.OK)
   savePlayerMatchData(
@@ -70,6 +74,7 @@ export class MatchPlayerDataController {
     );
   }
 
+  /** Aggregate win rate and (Eliminate) placement distribution for profile/stats UI. */
   @Get('user-stats')
   @HttpCode(HttpStatus.OK)
   getUserMatchStats(

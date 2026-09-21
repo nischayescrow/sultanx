@@ -23,11 +23,13 @@ export class LevelProgressRepository {
     private levelProgressModel: Model<LevelProgressDocument>,
   ) {}
 
+  /** Persists a new document from the DTO payload. */
   async create(data: CreateLevelProgressDto): Promise<LevelProgressDocument> {
     const levelDoc = new this.levelProgressModel(data);
     return await levelDoc.save();
   }
 
+  /** Persists a new document from the DTO payload. */
   async createMany(docs: CreateLevelProgressDto[]): Promise<void> {
     if (!docs.length) return;
     try {
@@ -39,6 +41,7 @@ export class LevelProgressRepository {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -56,6 +59,7 @@ export class LevelProgressRepository {
     return findDoc;
   }
 
+  /** Get User Level Popup for API or internal callers. */
   async getUserLevelPopup(
     userId: string,
     projection?: MongoProjection,
@@ -73,6 +77,7 @@ export class LevelProgressRepository {
     return findDoc;
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -93,6 +98,7 @@ export class LevelProgressRepository {
     return findDoc;
   }
 
+  /** Applies a partial update and returns the saved document. */
   async update(
     id: string,
     data: UpdateLevelProgressDto,
@@ -110,6 +116,7 @@ export class LevelProgressRepository {
     return updated;
   }
 
+  /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<LevelProgressDocument> {
     const deleted = await this.levelProgressModel.findByIdAndDelete(id);
 
@@ -122,6 +129,7 @@ export class LevelProgressRepository {
     return deleted;
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(userId: string) {
     return await this.levelProgressModel.deleteMany({
       userId,

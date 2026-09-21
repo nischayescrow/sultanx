@@ -23,6 +23,7 @@ export class RankConfigService implements OnModuleInit {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Bootstraps module data on Nest startup. */
   async onModuleInit() {
     try {
       await this.ensureActiveConfig();
@@ -37,6 +38,7 @@ export class RankConfigService implements OnModuleInit {
     let active = await this.rankConfigRepo.findActive();
     if (!active) {
       const created = await this.rankConfigRepo.create(
+        /** Pure helper assembling input for downstream services. */
         buildDefaultRankConfigPayload(1),
       );
       active = created.toObject() as MongoEntity<RankConfig>;
@@ -46,6 +48,7 @@ export class RankConfigService implements OnModuleInit {
     return active;
   }
 
+  /** Clears Redis cache keys after catalog or config changes. */
   async invalidateCaches(id?: string) {
     const ops: Promise<unknown>[] = [
       this.redisService.del(RANK_CONFIG_ACTIVE_CACHE_KEY),
@@ -57,6 +60,7 @@ export class RankConfigService implements OnModuleInit {
     await Promise.all(ops);
   }
 
+  /** Refreshes hot Redis keys from Mongo. */
   async warmActiveCache() {
     const activeDocs = await this.rankConfigRepo.findAllActive();
     if (!activeDocs.length) {
@@ -66,6 +70,7 @@ export class RankConfigService implements OnModuleInit {
     await this.redisService.set(RANK_CONFIG_ACTIVE_CACHE_KEY, activeDocs[0]);
   }
 
+  /** Get Active for API or internal callers. */
   async getActive(): Promise<RankConfigConstants> {
     const cached = await this.redisService.get(RANK_CONFIG_ACTIVE_CACHE_KEY);
     if (cached) {
@@ -81,6 +86,7 @@ export class RankConfigService implements OnModuleInit {
     return active;
   }
 
+  /** Get Xp Per Sub Tier for API or internal callers. */
   async getXpPerSubTier(rank: number): Promise<number> {
     const config = await this.getActive();
     const tier = config.ladder.find((t) => t.rank === rank);
@@ -90,6 +96,7 @@ export class RankConfigService implements OnModuleInit {
     return tier.xpPerSubTier;
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -108,6 +115,7 @@ export class RankConfigService implements OnModuleInit {
     return { data: findDoc };
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 20,
     page = 0,

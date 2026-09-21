@@ -118,7 +118,7 @@ describe('MissionProgressTransactionService', () => {
       });
       mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce(null);
       mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
-        data: { missionId: 101, rewardId },
+        data: { missionId: 101, rewardId, isActive: true },
       });
       mockTrxnRepo.create.mockResolvedValueOnce({
         _id: 't1',
@@ -150,6 +150,29 @@ describe('MissionProgressTransactionService', () => {
         { status: MissionProgressStatus.COMPLETED },
       );
     });
+
+    it('rejects inactive missions', async () => {
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
+        data: {
+          _id: progressId,
+          progress: [
+            {
+              missionId: 101,
+              type: MissionType.DAILY,
+              status: MissionProgressStatus.ACTIVE,
+            },
+          ],
+        },
+      });
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce(null);
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId, isActive: false },
+      });
+
+      await expect(
+        service.completeMission({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toBeInstanceOf(BadRequestException);
+    });
   });
 
   describe('claimReward', () => {
@@ -167,6 +190,9 @@ describe('MissionProgressTransactionService', () => {
     };
 
     it('rejects when not completed', async () => {
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId, isActive: true },
+      });
       mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
         data: {
           _id: progressId,
@@ -186,6 +212,9 @@ describe('MissionProgressTransactionService', () => {
     });
 
     it('rejects when ledger missing', async () => {
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId, isActive: true },
+      });
       mockProgressService.findByUserAndSeason.mockResolvedValueOnce(
         completedProgress,
       );
@@ -196,16 +225,29 @@ describe('MissionProgressTransactionService', () => {
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
+    it('throws Mission do not found! when admin deleted the mission', async () => {
+      mockMissionService.findBySeasonAndMissionId.mockRejectedValueOnce(
+        new NotFoundException('Mission "101" not found in season "1"'),
+      );
+
+      await expect(
+        service.claimReward({ userId, seasonId: 1, missionId: 101 }),
+      ).rejects.toMatchObject({
+        response: { message: 'Mission do not found!' },
+      });
+      expect(mockProgressService.findByUserAndSeason).not.toHaveBeenCalled();
+    });
+
     it('grants reward and marks CLAIMED with gameDataTrnxId', async () => {
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId, isActive: true },
+      });
       mockProgressService.findByUserAndSeason.mockResolvedValueOnce(
         completedProgress,
       );
       mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce({
         _id: 't1',
         status: MissionProgressStatus.COMPLETED,
-      });
-      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
-        data: { missionId: 101, rewardId },
       });
       mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
         assetData: {
@@ -259,6 +301,9 @@ describe('MissionProgressTransactionService', () => {
     });
 
     it('rejects double claim', async () => {
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId, isActive: true },
+      });
       mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
         data: {
           _id: progressId,

@@ -1,6 +1,5 @@
 import { Module } from '@nestjs/common';
 import { RankProgressService } from './rank-progress.service';
-import { RankProgressController } from './rank-progress.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import {
   RankProgress,
@@ -16,7 +15,6 @@ import { GameDataTrxnModule } from '../game-data-transaction/game-data-transacti
     ]),
     GameDataTrxnModule,
   ],
-  controllers: [RankProgressController],
   providers: [RankProgressService, RankProgressRepository],
   exports: [RankProgressService],
 })

@@ -15,11 +15,13 @@ export class RankConfigRepository {
     private readonly configModel: Model<RankConfigDocument>,
   ) {}
 
+  /** Persists a new document from the DTO payload. */
   async create(data: Partial<RankConfig>): Promise<RankConfigDocument> {
     const doc = new this.configModel(data);
     return doc.save();
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -33,6 +35,7 @@ export class RankConfigRepository {
     return findDoc;
   }
 
+  /** Find Active. */
   async findActive(
     projection?: MongoProjection,
   ): Promise<MongoEntity<RankConfig> | null> {
@@ -43,6 +46,7 @@ export class RankConfigRepository {
     return query.lean();
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAllActive(
     projection?: MongoProjection,
   ): Promise<MongoEntity<RankConfig>[]> {
@@ -53,6 +57,7 @@ export class RankConfigRepository {
     return query.lean();
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 20,
     page = 0,

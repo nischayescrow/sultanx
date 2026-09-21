@@ -18,6 +18,7 @@ export class AchievementRepository {
     private achievementModel: Model<AchievementDocument>,
   ) {}
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -38,6 +39,7 @@ export class AchievementRepository {
     return findDoc;
   }
 
+  /** Queries records by By Task Key. */
   async findByTaskKey(
     taskKey: AchievementTaskKey,
     projection?: MongoProjection,
@@ -51,6 +53,7 @@ export class AchievementRepository {
     return await query.lean();
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<Achievement>[]> {
@@ -63,6 +66,7 @@ export class AchievementRepository {
     return await query.lean();
   }
 
+  /** Upsert By Task Key. */
   async upsertByTaskKey(
     taskKey: AchievementTaskKey,
     data: Partial<Achievement>,
@@ -78,10 +82,12 @@ export class AchievementRepository {
     return updated as MongoEntity<Achievement>;
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteAll(): Promise<void> {
     await this.achievementModel.deleteMany({});
   }
 
+  /** Replaces entire collection contents (seed/migration). */
   async replaceAll(
     docs: Array<Partial<Achievement> & { taskKey: AchievementTaskKey }>,
   ): Promise<MongoEntity<Achievement>[]> {

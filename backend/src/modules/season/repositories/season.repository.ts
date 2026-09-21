@@ -16,11 +16,13 @@ export class SeasonRepository {
     private readonly seasonModel: Model<SeasonDocument>,
   ) {}
 
+  /** Persists a new document from the DTO payload. */
   async create(data: CreateSeasonDto): Promise<SeasonDocument> {
     const doc = new this.seasonModel(data);
     return await doc.save();
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -40,12 +42,14 @@ export class SeasonRepository {
     return findDoc;
   }
 
+  /** Queries records by By Season Id. */
   async findBySeasonId(
     seasonId: number,
   ): Promise<MongoEntity<Season> | null> {
     return this.seasonModel.findOne({ seasonId }).lean();
   }
 
+  /** Require By Season Id for API or internal callers. */
   async requireBySeasonId(seasonId: number): Promise<MongoEntity<Season>> {
     const season = await this.findBySeasonId(seasonId);
     if (!season) {
@@ -54,6 +58,7 @@ export class SeasonRepository {
     return season;
   }
 
+  /** Find Active. */
   async findActive(
     projection?: MongoProjection,
   ): Promise<MongoEntity<Season>[]> {
@@ -77,6 +82,7 @@ export class SeasonRepository {
     return result.modifiedCount;
   }
 
+  /** Set Active By Season Id. */
   async setActiveBySeasonId(
     seasonId: number,
     isActive: boolean,
@@ -90,6 +96,7 @@ export class SeasonRepository {
       .lean();
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -113,6 +120,7 @@ export class SeasonRepository {
     return { data, total };
   }
 
+  /** Applies a partial update and returns the saved document. */
   async update(id: string, data: UpdateSeasonDto): Promise<SeasonDocument> {
     const updated = await this.seasonModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
@@ -127,6 +135,7 @@ export class SeasonRepository {
     return updated;
   }
 
+  /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<SeasonDocument> {
     const deleted = await this.seasonModel.findByIdAndDelete(id);
 

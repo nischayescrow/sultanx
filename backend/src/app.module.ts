@@ -2,13 +2,17 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
+import { ThrottlerModule } from '@nestjs/throttler';
+import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
+import Redis from 'ioredis';
 import { AuthModule } from './modules/auth/auth.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { JwtModule } from '@nestjs/jwt';
 import { AuthGuard } from './common/guards/auth.guard';
+import { ThrottlerBehindProxyGuard } from './common/guards/throttler-behind-proxy.guard';
 import { RequestContextHook } from './common/request-context/request-context.hook';
 import { ClientConfigModule } from './modules/client-config/client-config.module';
 import { SocketModule } from './modules/socket/socket.module';
@@ -49,19 +53,49 @@ import { StoreModule } from './modules/store/store.module';
 import { ScoreConfigModule } from './modules/score-config/score-config.module';
 import { ChallengeModule } from './modules/challenge/challenge.module';
 import { RankConfigModule } from './modules/rank-config/rank-config.module';
-// RankXP uses SeasonModule (temp seasonId=1). Mission / battle-pass stay off.
 import { SeasonModule } from './modules/season/season.module';
 import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-state.module';
-// FUTURE: re-enable mission stack when battle-pass work resumes
-// import { MissionModule } from './modules/mission/mission.module';
-// import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
-// import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
+import { MissionModule } from './modules/mission/mission.module';
+import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
+import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({
       validate,
       isGlobal: true,
+    }),
+    ThrottlerModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => {
+        const throttleRedis = new Redis({
+          host: config.getOrThrow<string>('REDIS_HOST'),
+          port: parseInt(config.getOrThrow<string>('REDIS_PORT'), 10),
+          username: config.get<string>('REDIS_USERNAME'),
+          password: config.get<string>('REDIS_PASSWORD'),
+          keyPrefix: 'driftgame:throttle:',
+        });
+
+        throttleRedis.on('error', (err) =>
+          console.log('Throttle Redis client error: ', err),
+        );
+
+        return {
+          throttlers: [
+            {
+              name: 'short',
+              ttl: parseInt(config.getOrThrow<string>('THROTTLE_SHORT_TTL_MS'), 10),
+              limit: parseInt(config.getOrThrow<string>('THROTTLE_SHORT_LIMIT'), 10),
+            },
+            {
+              name: 'default',
+              ttl: parseInt(config.getOrThrow<string>('THROTTLE_TTL_MS'), 10),
+              limit: parseInt(config.getOrThrow<string>('THROTTLE_LIMIT'), 10),
+            },
+          ],
+          storage: new ThrottlerStorageRedisService(throttleRedis),
+        };
+      },
     }),
     MongooseModule.forRoot(process.env.MONGODB_URI!, {
       onConnectionCreate: (connection: Connection) => {
@@ -124,15 +158,18 @@ import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-s
     UserAuthProviderModule,
     SeasonModule,
     PlayerRankStateModule,
-    // FUTURE: mission / mission-progress / mission-progress-transactions
-    // MissionModule,
-    // MissionProgressModule,
-    // MissionProgressTransactionModule,
+    MissionModule,
+    MissionProgressModule,
+    MissionProgressTransactionModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
     RequestContextHook,
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerBehindProxyGuard,
+    },
     {
       provide: APP_GUARD,
       useClass: AuthGuard,

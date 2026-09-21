@@ -22,6 +22,7 @@ export class GameOpenService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Loads one game-open log by id with Redis cache. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -59,6 +60,7 @@ export class GameOpenService {
     }
   }
 
+  /** Lists open logs for a user, optionally bounded by UTC date range. */
   async findByUserId(
     user_id: string,
     min?: Date,
@@ -82,6 +84,7 @@ export class GameOpenService {
     }
   }
 
+  /** Records daily app open: updates today's row or inserts the first open of the day. */
   async create(createGameOpenLogDto: CreateGameOpenLogDto) {
     try {
       const Today_Start = new Date(createGameOpenLogDto.lastOpenedAt);
@@ -122,6 +125,7 @@ export class GameOpenService {
     }
   }
 
+  /** Patches a log entry and clears its Redis cache. */
   async updateById(id: string, updateGameOpenLogDto: UpdateGameOpenLogDto) {
     try {
       await this.gameOpenLogRepo.update(id, updateGameOpenLogDto);
@@ -139,6 +143,7 @@ export class GameOpenService {
     }
   }
 
+  /** Deletes a log document and drops cached copy. */
   async deleteById(id: string) {
     try {
       // console.log('UpdateId: ', id);
@@ -157,6 +162,7 @@ export class GameOpenService {
     }
   }
 
+  /** Removes all open logs for account cleanup. */
   async deleteByUserId(user_id: string) {
     try {
       await this.gameOpenLogRepo.deleteByUserId(user_id);

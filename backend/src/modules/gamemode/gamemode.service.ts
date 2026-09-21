@@ -34,6 +34,7 @@ export class GamemodeService implements OnModuleInit {
     private readonly localService: LocalizationService,
   ) {}
 
+  /** Warms gamemode list and identity-map caches at startup (fail-fast on error). */
   async onModuleInit() {
     try {
       await Promise.all([
@@ -47,6 +48,7 @@ export class GamemodeService implements OnModuleInit {
     }
   }
 
+  /** Loads or builds Redis-backed maps between mode identity strings and Mongo ids. */
   private async getIdentityMaps(): Promise<IdentityMaps> {
     const cached = await this.redisService.get(IDENTITY_MAP_KEY);
     if (cached) {
@@ -69,6 +71,7 @@ export class GamemodeService implements OnModuleInit {
     return maps;
   }
 
+  /** Updates identity maps when a mode id/identity pair is discovered. */
   private async rememberIdentity(id: string, identity?: string) {
     if (!id || !identity) return;
     const maps = await this.getIdentityMaps();
@@ -84,6 +87,7 @@ export class GamemodeService implements OnModuleInit {
     await this.redisService.set(IDENTITY_MAP_KEY, maps);
   }
 
+  /** Resolves stable mode identity (e.g. `ranked`) from a Mongo id. */
   async getIdentityById(id: string): Promise<string | undefined> {
     const maps = await this.getIdentityMaps();
     const cached = maps.idToIdentity[id];
@@ -94,6 +98,7 @@ export class GamemodeService implements OnModuleInit {
     return found.data.identity;
   }
 
+  /** Maps mode identity strings to Mongo ids for matchmaking and analytics. */
   async getIdsByIdentities(
     identities: string[],
   ): Promise<Map<string, string>> {
@@ -116,11 +121,13 @@ export class GamemodeService implements OnModuleInit {
     return result;
   }
 
+  /** Exposes the cached id → identity map for bulk lookups. */
   async getIdToIdentityMap(): Promise<Map<string, string>> {
     const maps = await this.getIdentityMaps();
     return new Map(Object.entries(maps.idToIdentity));
   }
 
+  /** Loads one game mode document with optional Redis cache. */
   async findById(
     id: string,
     all: boolean = false,
@@ -161,6 +168,7 @@ export class GamemodeService implements OnModuleInit {
     }
   }
 
+  /** Finds a mode by stable identity, preferring cached id shortcuts. */
   async findByIdentity(
     identity: string,
     all: boolean = false,
@@ -203,6 +211,7 @@ export class GamemodeService implements OnModuleInit {
     }
   }
 
+  /** Localized, paginated list of active game modes for the client lobby. */
   async findAll(
     limit: number = 10,
     page: number = 0,

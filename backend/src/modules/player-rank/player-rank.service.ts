@@ -20,6 +20,7 @@ export class PlayerRankService {
     private readonly localService: LocalizationService,
   ) {}
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -32,6 +33,7 @@ export class PlayerRankService {
     }
   }
 
+  /** Find Catalog By Rank. */
   async findCatalogByRank(
     rank: number,
     projection?: MongoProjection,
@@ -39,6 +41,7 @@ export class PlayerRankService {
     return this.playerRankRepo.findByRankNo(rank, projection);
   }
 
+  /** Queries records by By Rank. */
   async findByRank(
     rank: number,
     lang: Language,
@@ -47,6 +50,7 @@ export class PlayerRankService {
     try {
       if (!projection) {
         const getDataFromRedis = await this.redisService.get(
+          /** Player Rank Lang Cache Key. */
           playerRankLangCacheKey(rank, lang),
         );
 
@@ -79,10 +83,12 @@ export class PlayerRankService {
     }
   }
 
+  /** Clears Redis cache keys after catalog or config changes. */
   async invalidateRankCache(rank: number) {
     await this.redisService.delLangKeys(playerRankLangCachePrefix(rank));
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerRank>[]> {

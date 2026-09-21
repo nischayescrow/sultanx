@@ -7,6 +7,7 @@ import { I18nService } from 'nestjs-i18n';
 export class LocalizationService {
   constructor(private readonly i18n: I18nService) {}
 
+  /** Picks en/ar string from embedded LocalizedText with env default fallback. */
   translate(field: LocalizedText, lang: Language): string {
     if (!field) return '';
     else {
@@ -14,6 +15,7 @@ export class LocalizationService {
     }
   }
 
+  /** Resolves a nestjs-i18n JSON key for the given language and interpolation args. */
   translateByI18(
     key: string,
     lang: Language,
@@ -28,6 +30,7 @@ export class LocalizationService {
   }
 }
 
+/** Maps listed document fields from LocalizedText blobs into a single language. */
 export function localizeFields<T>(
   doc: any,
   fields: string[],

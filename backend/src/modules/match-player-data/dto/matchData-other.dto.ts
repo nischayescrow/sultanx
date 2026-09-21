@@ -58,4 +58,12 @@ export class FindMatchScoreboardDto {
   @IsNotEmpty()
   @IsMongoId()
   match_id: string;
+
+  /**
+   * History subject to highlight with status.
+   * Omit → use authenticated caller's playerId.
+   */
+  @IsOptional()
+  @IsString()
+  playerId?: string;
 }

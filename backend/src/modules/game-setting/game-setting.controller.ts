@@ -17,27 +17,30 @@ import type { FastifyRequest } from 'fastify';
 export class GameSettingController {
   constructor(private readonly gameSettingService: GameSettingService) {}
 
-  // @Get('find/:id')
-  // @HttpCode(HttpStatus.OK)
-  // findById(@Param('id', ParseMongoIdPipe) id: string) {
-  //   return this.gameSettingService.findById(id);
-  // }
-
+  /** Returns the authenticated user's game settings. */
   @Get('user')
   @HttpCode(HttpStatus.OK)
   findByUserId(@Req() req: FastifyRequest) {
     return this.gameSettingService.findByUserId(req.user);
   }
 
+  /** Updates the authenticated user's settings document (`:id` must belong to them). */
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
+    @Req() req: FastifyRequest,
     @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateGameSettingDto: UpdateGameSettingDto,
   ) {
-    return this.gameSettingService.updateById(id, updateGameSettingDto);
+    return this.gameSettingService.updateById(
+      id,
+      req.user,
+      updateGameSettingDto,
+    );
   }
 
+  // TODO: remove it on production
+  /** Dev/admin helper to seed settings for all users. */
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedSettings() {

@@ -134,6 +134,7 @@ function runSeasonLoop(
         const row = rows?.[duelIndex + elimIndex];
         const input =
           row?.input ??
+          /** Pure helper assembling input for downstream services. */
           buildPdfSheetInput(
             archetype,
             state,
@@ -337,6 +338,7 @@ export type PdfSheetSeasonEndCheck = {
   }>;
 };
 
+/** Evaluate Pdf Sheet Season End (exported helper). */
 export function evaluatePdfSheetSeasonEnd(
   result: SeasonSimResult,
   cumXpTolerance = 0.08,

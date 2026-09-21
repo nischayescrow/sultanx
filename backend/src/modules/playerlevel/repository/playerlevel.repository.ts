@@ -16,6 +16,7 @@ export class PlayerLevelRepository {
     @InjectModel(PlayerLevel.name)
     private plLevelModel: Model<PlayerLevelDocument>,
   ) {}
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -38,6 +39,7 @@ export class PlayerLevelRepository {
     return findDoc;
   }
 
+  /** Queries records by By Level Nos. */
   async findByLevelNos(
     levels: number[],
     projection?: MongoProjection,
@@ -55,6 +57,7 @@ export class PlayerLevelRepository {
     return query.lean();
   }
 
+  /** Queries records by By Level No. */
   async findByLevelNo(
     level: number,
     projection?: MongoProjection,
@@ -77,6 +80,7 @@ export class PlayerLevelRepository {
     return findDoc;
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerLevel>[]> {
@@ -91,6 +95,7 @@ export class PlayerLevelRepository {
     return findDoc;
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAllWithGameData(lang: Language): Promise<AllLevelDocType[]> {
     const findDocs: AllLevelDocType[] = await this.plLevelModel.aggregate([
       {

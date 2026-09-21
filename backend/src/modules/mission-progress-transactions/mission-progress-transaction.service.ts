@@ -32,6 +32,7 @@ export class MissionProgressTransactionService {
     private readonly gameDataTrxnService: GameDataTrxnService,
   ) {}
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -45,6 +46,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
   ): Promise<{ data: MongoEntity<MissionProgressTransaction>[] }> {
@@ -57,6 +59,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Queries records by By User Season Mission. */
   async findByUserSeasonMission(
     userId: string,
     seasonId: number,
@@ -80,6 +83,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
     page = 0,
@@ -95,6 +99,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createDto: CreateMissionProgressTransactionDto) {
     try {
       const existing = await this.trxnRepo.findByUserSeasonMission(
@@ -115,10 +120,8 @@ export class MissionProgressTransactionService {
     }
   }
 
-  async updateById(
-    id: string,
-    updateDto: UpdateMissionProgressTransactionDto,
-  ) {
+  /** Applies a partial update and returns the saved document. */
+  async updateById(id: string, updateDto: UpdateMissionProgressTransactionDto) {
     try {
       const payload =
         removeUndefined<UpdateMissionProgressTransactionDto>(updateDto);
@@ -129,6 +132,7 @@ export class MissionProgressTransactionService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       return await this.trxnRepo.delete(id);
@@ -185,11 +189,23 @@ export class MissionProgressTransactionService {
         );
       }
 
-      const { data: mission } =
-        await this.missionService.findBySeasonAndMissionId(
+      let mission: { rewardId: unknown; isActive?: boolean };
+      try {
+        const resolved = await this.missionService.findBySeasonAndMissionId(
           dto.seasonId,
           dto.missionId,
         );
+        mission = resolved.data;
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          throw new NotFoundException('Mission do not found!');
+        }
+        throw error;
+      }
+
+      if (mission.isActive === false) {
+        throw new BadRequestException('Mission is not active');
+      }
 
       const completedAt = new Date();
 
@@ -227,6 +243,25 @@ export class MissionProgressTransactionService {
    */
   async claimReward(dto: ClaimMissionRewardDto) {
     try {
+      // Deleted missions must fail before progress/ledger work so Unity gets a clear 404.
+      let mission: { rewardId: unknown; isActive?: boolean };
+      try {
+        const resolved = await this.missionService.findBySeasonAndMissionId(
+          dto.seasonId,
+          dto.missionId,
+        );
+        mission = resolved.data;
+      } catch (error) {
+        if (error instanceof NotFoundException) {
+          throw new NotFoundException('Mission do not found!');
+        }
+        throw error;
+      }
+
+      if (mission.isActive === false) {
+        throw new BadRequestException('Mission is not active');
+      }
+
       const { data: progress } =
         await this.missionProgressService.findByUserAndSeason(
           dto.userId,
@@ -234,6 +269,7 @@ export class MissionProgressTransactionService {
         );
 
       const item = progress.progress.find((p) => p.missionId === dto.missionId);
+
       if (!item) {
         throw new NotFoundException(
           `Mission "${dto.missionId}" not found in user progress`,
@@ -259,6 +295,7 @@ export class MissionProgressTransactionService {
         dto.seasonId,
         dto.missionId,
       );
+
       if (!ledger) {
         throw new BadRequestException(
           'No completion transaction found for this mission',
@@ -274,12 +311,6 @@ export class MissionProgressTransactionService {
           'Mission transaction is not in COMPLETED state',
         );
       }
-
-      const { data: mission } =
-        await this.missionService.findBySeasonAndMissionId(
-          dto.seasonId,
-          dto.missionId,
-        );
 
       const rewardDoc = await this.gameDataService.getGameAndAssetFullDoc(
         String(mission.rewardId),

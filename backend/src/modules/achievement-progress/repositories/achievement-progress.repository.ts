@@ -23,6 +23,7 @@ export class AchmtProgressRepository {
     private achievementProgressModel: Model<AchmtProgressDoc>,
   ) {}
 
+  /** Persists a new document from the DTO payload. */
   async create(data: CreateAchmtProgressDto): Promise<AchmtProgressDoc> {
     const doc = new this.achievementProgressModel({
       userId: data.userId,
@@ -31,6 +32,7 @@ export class AchmtProgressRepository {
     return await doc.save();
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -44,6 +46,7 @@ export class AchmtProgressRepository {
     return await query.lean();
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -66,6 +69,7 @@ export class AchmtProgressRepository {
     return findDoc;
   }
 
+  /** Applies a partial update and returns the saved document. */
   async update(
     id: string,
     data: UpdateAchmtProgressDto | UpdateQuery<AchmtProgressDoc>,
@@ -104,6 +108,7 @@ export class AchmtProgressRepository {
       .exec();
   }
 
+  /** Removes document(s) and related cache entries. */
   async delete(id: string): Promise<AchmtProgressDoc> {
     const deleted = await this.achievementProgressModel.findByIdAndDelete(id);
 
@@ -116,10 +121,12 @@ export class AchmtProgressRepository {
     return deleted;
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(userId: string) {
     await this.achievementProgressModel.deleteMany({ userId });
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAllUserIds(): Promise<string[]> {
     const docs = await this.achievementProgressModel
       .find({}, { userId: 1 })

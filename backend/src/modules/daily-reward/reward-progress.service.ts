@@ -27,6 +27,7 @@ export class RewardProgressService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Maps internal model shape to client or engine format. */
   private toCacheDoc(doc: any) {
     if (!doc) return doc;
     if (typeof doc.toObject === 'function') {
@@ -35,6 +36,7 @@ export class RewardProgressService {
     return doc;
   }
 
+  /** Internal: write through progress. */
   private async writeThroughProgress(doc: any) {
     const cacheDoc = this.toCacheDoc(doc);
     const id = String(cacheDoc._id ?? cacheDoc.id);
@@ -47,6 +49,7 @@ export class RewardProgressService {
     ]);
   }
 
+  /** Removes document(s) and related cache entries. */
   private async deleteProgressCaches(id: string, userId: string) {
     await Promise.all([
       this.redisService.del(`dailyRewardProgressData:${id}`),
@@ -90,6 +93,7 @@ export class RewardProgressService {
     }
   }
 
+  /** Lists progress/history rows for one user. */
   async findByUserId(user_id: string, projection?: MongoProjection) {
     try {
       let findDoc: MongoEntity<RewardProgress> | null = null;
@@ -127,6 +131,7 @@ export class RewardProgressService {
     }
   }
 
+  /** Persists a new document from the DTO payload. */
   async create(createRewardProgressDto: CreateRewardProgressDto) {
     try {
       const activeCycle = await this.dailyRewardService.getActiveCycle(
@@ -152,6 +157,7 @@ export class RewardProgressService {
     }
   }
 
+  /** Applies a partial update and returns the saved document. */
   async updateById(
     id: string,
     updateRewardProgressDto: UpdateRewardProgressDto,
@@ -171,6 +177,7 @@ export class RewardProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteById(id: string) {
     try {
       const deleted = await this.rewardProgressRepo.delete(id);
@@ -186,6 +193,7 @@ export class RewardProgressService {
     }
   }
 
+  /** Removes document(s) and related cache entries. */
   async deleteByUserId(user_id: string) {
     try {
       let progressId: string | undefined;

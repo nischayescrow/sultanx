@@ -19,6 +19,7 @@ export class GameModeRepository {
     private gameModeModel: Model<GameModeDocument>,
   ) {}
 
+  /** Loads a game mode by Mongo id, active-only unless `all` is true. */
   async findById(
     id: string,
     all: boolean = false,
@@ -49,6 +50,7 @@ export class GameModeRepository {
     return findDoc;
   }
 
+  /** Finds a mode by its stable `identity` field. */
   async findByIdentity(
     identity: string,
     all: boolean,
@@ -79,6 +81,7 @@ export class GameModeRepository {
     return findDoc;
   }
 
+  /** Paginated active modes, or full active set when `all` is true. */
   async findAll(
     limit: number,
     page: number,

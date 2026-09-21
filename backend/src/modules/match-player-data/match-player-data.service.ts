@@ -33,7 +33,7 @@ import {
   UserMatchStatsResponse,
   ValidatePlayersBoardDataRes,
 } from './types/match-player-data.types';
-import { ConvertSeconds, removeUndefined } from '@/utils/helperFunctions';
+import { removeUndefined } from '@/utils/helperFunctions';
 import { UserLiveStatus } from '../user/schemas/user.schema';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { CompletedAchmDoc } from '../achievement-progress/types/achievement-progress.type';
@@ -59,6 +59,7 @@ import {
 } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { reachedFinal3FromPosition } from '../player-rank-state/rank-match-evidence';
+import { effectiveBoardRankXpDelta } from '../player-rank-state/rank-progression.engine';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { ScoreBoardLabelCopy } from '../score-config/schemas/score-config.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
@@ -69,6 +70,7 @@ import {
 } from './dto/save-player-baord-data.dto';
 import { ChallengeResultDto } from './dto/generate-scoreboard.dto';
 import { PlayerBoardDataRes } from './types/match-player-data.types';
+import { MissionEvaluatorService } from '../mission/mission-evaluator.service';
 
 /** Modes that allow multiple unsettled→settled attempts under the same matchId. */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -99,12 +101,15 @@ export class MatchPlayerDataService {
     private readonly scoreCalculatorService: ScoreCalculatorService,
     @Inject(forwardRef(() => RankMatchSettleService))
     private readonly rankMatchSettleService: RankMatchSettleService,
+    private readonly missionEvaluatorService: MissionEvaluatorService,
   ) {}
 
+  /** Count settled/unsettled player rows owned by the user (account deletion, limits). */
   async countByUserId(userId: string): Promise<number> {
     return this.matchPlayerDataRepo.countByUserId(userId);
   }
 
+  /** Single player row by id with Redis cache on full reads. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -142,6 +147,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** All match-player rows for a user, newest first. */
   async findAllByUserId(
     user_id: string,
     projection?: MongoProjection,
@@ -159,6 +165,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Client match history list with WIN/LOSS labels derived from mode and placement. */
   async findByUserId(
     userId: string,
     room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
@@ -193,11 +200,16 @@ export class MatchPlayerDataService {
         id: String(doc.id),
         match_id: String(doc.match_id),
         position:
-          doc.position === 1
-            ? 'WIN'
-            : `${doc.position}/${findGameMode.players}`,
+          (doc.dnf_reason ?? 0) > 0
+            ? 'LOSS'
+            : game_mode === FindByUserGameMode.DRIFT_DUAL
+              ? doc.position === 1
+                ? 'WIN'
+                : 'LOSS'
+              : doc.position === 1
+                ? 'WIN'
+                : `${doc.position}/${findGameMode.players}`,
         drift_score: doc.drift_score,
-        // Unity match-history list: `xp` is per-match RankXP (not scoreboard XP).
         xp: doc.rankXP ?? 0,
         longest_drift_time: doc.longest_drift_time,
         peak_drift_speed: doc.peak_drift_speed,
@@ -214,42 +226,87 @@ export class MatchPlayerDataService {
   }
 
   /**
-   * History → scoreboard drill-down: all players for a match_id.
-   * `status` is only attached for the authenticated caller.
+   * History → scoreboard drill-down from match-history lobby snapshot.
+   * Positions assigned by drift_score desc, then peak_drift_speed desc (1-based).
+   * Status is set only for the subject playerId (query `playerId`, else caller).
    */
   async getMatchScoreboard(
     userId: string,
     matchId: string,
+    playerId?: string,
   ): Promise<{ data: MatchScoreboardPlayerDoc[] }> {
     try {
-      const players =
-        await this.matchPlayerDataRepo.findMatchScoreboardByMatchId(matchId);
+      const match = await this.matchHistoryService.findById(matchId, {
+        scoreboard: 1,
+        gameMode: 1,
+      });
 
-      if (!players.length) {
-        throw new NotFoundException('Match players not found');
+      const snapshot = Array.isArray(match.scoreboard) ? match.scoreboard : [];
+      if (!snapshot.length) {
+        return { data: [] };
       }
 
-      const data: MatchScoreboardPlayerDoc[] = players.map((player) => {
-        const isCaller = player.userId === userId;
-        const row: MatchScoreboardPlayerDoc = {
-          position: player.position,
-          playerId: player.playerId ?? '',
-          equipped_avatar: player.equipped_avatar ?? 0,
-          equipped_avatarFrame: player.equipped_avatarFrame ?? 0,
-          first_name: isCaller ? 'You' : (player.first_name ?? ''),
-          longest_drift_time: player.longestDriftTime ?? 0,
-          peak_drift_speed: player.topSpeed ?? 0,
-          drift_score: player.driftScore ?? 0,
-        };
+      const sorted = [...snapshot].sort((a, b) => {
+        const dp = (b.drift_score ?? 0) - (a.drift_score ?? 0);
+        if (dp !== 0) return dp;
+        return (b.peak_drift_speed ?? 0) - (a.peak_drift_speed ?? 0);
+      });
 
-        if (isCaller) {
-          row.status = this.resolveMatchScoreboardStatus(
-            player.dnfReason,
-            player.position,
-          );
+      const subjectPlayerIdQuery = playerId?.trim() ?? '';
+      let subjectMongoId = userId;
+      let subjectPlayerId = '';
+
+      if (subjectPlayerIdQuery) {
+        const findUser =
+          await this.userService.existsByPlayerId(subjectPlayerIdQuery);
+        if (!findUser) {
+          throw new NotFoundException('User do not found!');
         }
+        subjectMongoId = String(findUser._id);
+        subjectPlayerId = subjectPlayerIdQuery;
+      } else {
+        const callerUser = await this.userService.findById(userId);
+        subjectPlayerId = String(callerUser?.data?.id ?? '').trim();
+      }
 
-        return row;
+      const [subjectRow, gameModeIdentity] = await Promise.all([
+        this.matchPlayerDataRepo.findLatestByUserAndMatch(
+          subjectMongoId,
+          matchId,
+          { dnfReason: 1 },
+        ),
+        this.resolveGameModeIdentityForSettle(String(match.gameMode)),
+      ]);
+
+      const subjectDnf = Number(
+        (subjectRow as { dnfReason?: number } | null)?.dnfReason ?? 0,
+      );
+
+      const data: MatchScoreboardPlayerDoc[] = sorted.map((row, index) => {
+        const position = index + 1;
+        const rowPlayerId = String(row.playerId ?? '');
+        const isSubject =
+          subjectPlayerId.length > 0 &&
+          rowPlayerId !== 'AI' &&
+          rowPlayerId === subjectPlayerId;
+
+        return {
+          position,
+          playerId: rowPlayerId,
+          first_name: String(row.player_name ?? ''),
+          equipped_avatar: row.equipped_avatar ?? 0,
+          equipped_avatarFrame: row.equipped_avatarFrame ?? 0,
+          longest_drift_time: row.longest_drift_time ?? 0,
+          peak_drift_speed: row.peak_drift_speed ?? 0,
+          drift_score: row.drift_score ?? 0,
+          status: isSubject
+            ? this.resolveMatchScoreboardStatus(
+                subjectDnf,
+                position,
+                gameModeIdentity,
+              )
+            : '',
+        };
       });
 
       return { data };
@@ -259,17 +316,24 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Map DNF and placement to scoreboard status for DriftDual vs Eliminate. */
   private resolveMatchScoreboardStatus(
     dnfReason: number,
     position: number,
+    gameModeIdentity?: string | null,
   ): MatchScoreboardStatus {
-    if (dnfReason > 0) {
-      return 'Lose';
+    if (gameModeIdentity === 'DriftDual') {
+      if (dnfReason > 0) return 'LOSS';
+      return position === 1 ? 'WIN' : 'LOSS';
     }
 
-    return position === 1 ? 'WIN' : 'Eliminated';
+    // Eliminate (and any other lobby mode using this board)
+    if (dnfReason > 0) return 'LOSS';
+    if (position === 1) return 'WIN';
+    return 'ELIMINATED';
   }
 
+  /** Player rows for one user filtered to a game mode via match-history join. */
   async findByUserAndModeId(
     userId: string,
     gameMode: string,
@@ -289,6 +353,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** All participants in a match; cached as a list when no projection. */
   async findByMatchId(
     match_id: string,
     projection?: MongoProjection,
@@ -329,6 +394,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Insert join/settle row and invalidate per-match Redis keys. */
   async create(
     userId: string,
     createMatchPlayerDataDto: CreateMatchPlayerDataDto,
@@ -390,6 +456,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Patch row fields, bust caches, and re-run achievement evaluation. */
   async updateById(
     id: string,
     updateMatchHistoryDto: Partial<MatchDataPayloadType>,
@@ -496,17 +563,7 @@ export class MatchPlayerDataService {
    * Wallet, persisted match row, and leaderboard use scoreboard totals.
    */
   async savePlayerMatchData(userId: string, dto: SavePlayerMatchDataDto) {
-    const t0 = performance.now();
-    const mark = (label: string, since: number) => {
-      const now = performance.now();
-      console.log(
-        `[settle] ${label}: ${Math.round(now - since)}ms (total ${Math.round(now - t0)}ms)`,
-      );
-      return now;
-    };
-
     try {
-      let t = t0;
       console.log('dto', dto);
 
       if (!dto.match_id) {
@@ -518,10 +575,6 @@ export class MatchPlayerDataService {
         this.matchHistoryService.findById(dto.match_id),
         this.resolveUnsettledPlayerRowId(userId, dto.match_id),
       ]);
-      t = mark(
-        `1.findMatch+playerRow(alreadySettled=${unsettled.alreadySettled})`,
-        t,
-      );
 
       const matchId = String(findMatch._id);
       const gameModeId = String(findMatch.gameMode);
@@ -532,16 +585,11 @@ export class MatchPlayerDataService {
       if (alreadySettled) {
         const gameModeIdentity =
           await this.resolveGameModeIdentityForSettle(gameModeId);
-        t = mark('2.resolveGameModeIdentity(already-settled)', t);
         const players = await this.resolveClampedLobbyPlayersForMode(
           gameModeIdentity,
           dto.players,
           gameModeId,
           room,
-        );
-        mark('2b.alreadySettled.clampPlayers', t);
-        console.log(
-          `[settle] DONE already-settled total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId}`,
         );
         return removeUndefined({
           message: 'Match already settled',
@@ -563,7 +611,6 @@ export class MatchPlayerDataService {
         this.resolveSettleScoreContext(userId, gameModeId, matchId),
         this.gameSettService.getUserLang(userId),
       ]);
-      t = mark('2.parallel(identity+preLevel+config+scoreCtx+lang)', t);
 
       const clampedPlayers = this.clampLobbyPlayersForMode(
         gameModeIdentity,
@@ -571,6 +618,15 @@ export class MatchPlayerDataService {
         config,
         room,
       );
+
+      if (
+        this.isLobbyScoreBoardMode(gameModeIdentity) &&
+        !clampedPlayers?.length
+      ) {
+        throw new BadRequestException(
+          'players array required for DriftDual and Eliminate settle',
+        );
+      }
 
       const activeMicroChlWon = this.filterActiveMicroChallenges(
         dto.microChlWon,
@@ -588,13 +644,11 @@ export class MatchPlayerDataService {
         settleScoreContext,
         room,
       );
-      t = mark('3.buildScoreInput+clamp', t);
 
       const scored = await this.computeScoreBoardBreakdown(
         config,
         scoreCalcInput,
       );
-      t = mark('4.computeScoreBoardBreakdown', t);
 
       console.log('[savePlayerMatchData] xp/coins comparison', {
         client: { xp: dto.xp ?? 0, coins: dto.coins ?? 0 },
@@ -619,7 +673,6 @@ export class MatchPlayerDataService {
         highestSingleDriftScore: dto.highest_single_drift_score,
         reachedFinal3: reachedFinal3FromPosition(dto.position),
       });
-      t = mark('5.buildSettlePayload', t);
 
       // ── Phase A: atomic settle claim (must succeed first) ──────────────
       const savedMatchData = await this.claimSettleOnly(
@@ -628,16 +681,19 @@ export class MatchPlayerDataService {
         userId,
         payload,
       );
-      t = mark('6.claimSettleOnly', t);
 
       if (!savedMatchData) {
-        console.log(
-          `[settle] DONE race-already-settled total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId}`,
-        );
         return removeUndefined({
           message: 'Match already settled',
           players: clampedPlayers,
         });
+      }
+
+      if (clampedPlayers?.length) {
+        await this.matchHistoryService.replaceLobbyScoreboard(
+          matchId,
+          clampedPlayers,
+        );
       }
 
       const hasRewards =
@@ -652,30 +708,13 @@ export class MatchPlayerDataService {
       });
 
       // ── Phase B: progression fan-out (parallel) ────────────────────────
-      const phaseBStart = performance.now();
-      const timedLeg = async <T>(
-        name: string,
-        work: () => Promise<T>,
-      ): Promise<T> => {
-        const start = performance.now();
-        try {
-          return await work();
-        } finally {
-          console.log(
-            `[settle:phaseB] ${name}: ${Math.round(performance.now() - start)}ms`,
-          );
-        }
-      };
-
-      const [userAchievement, levelPopUp, rankSettle] = await Promise.all([
-        timedLeg('achievements.updateAchievement', () =>
+      const [userAchievement, levelPopUp, rankSettle, missionResult] =
+        await Promise.all([
           this.achmProgressService.updateAchievement(savedMatchData, {
             gameModeId,
             userLang,
             gameModeIdentity,
           }),
-        ),
-        timedLeg('rewards.applyMatchUserRewards', () =>
           hasRewards
             ? this.applyMatchUserRewards(userId, {
                 xp: scored.total_xp,
@@ -683,32 +722,40 @@ export class MatchPlayerDataService {
                 driftScore: payload.driftScore,
               })
             : Promise.resolve(undefined),
-        ),
-        timedLeg('rank.applyForSettledMatch', async () => {
-          const rows = await lobbyPeers;
-          return this.rankMatchSettleService.applyForSettledMatch({
+          (async () => {
+            const rows = await lobbyPeers;
+            return this.rankMatchSettleService.applyForSettledMatch({
+              userId,
+              matchId,
+              gameModeIdentity,
+              roomType: savedMatchData.roomType,
+              isPrivateRoom: savedMatchData.isPrivateRoom === true,
+              userLang,
+              dto,
+              peers: rows.map((row) => ({
+                userId: String(row.userId),
+                driftScore: row.driftScore,
+                position: row.position,
+              })),
+            });
+          })(),
+          this.missionEvaluatorService.applyForSettledMatch({
             userId,
-            matchId,
             gameModeIdentity,
             roomType: savedMatchData.roomType,
-            isPrivateRoom: savedMatchData.isPrivateRoom === true,
+            position: savedMatchData.position ?? dto.position ?? 0,
+            dnfReason: savedMatchData.dnfReason ?? dto.dnf_reason ?? 0,
+            finishTimeSec:
+              savedMatchData.finishTimeSec ?? payload.finishTimeSec ?? 0,
+            driftScore: payload.driftScore ?? savedMatchData.driftScore ?? 0,
+            topSpeed: payload.topSpeed ?? savedMatchData.topSpeed ?? 0,
+            highestSingleDriftScore:
+              payload.highestSingleDriftScore ??
+              savedMatchData.highestSingleDriftScore ??
+              0,
             userLang,
-            dto,
-            peers: rows.map((row) => ({
-              userId: String(row.userId),
-              driftScore: row.driftScore,
-              position: row.position,
-            })),
-          });
-        }),
-      ]);
-      console.log(
-        `[settle:phaseB] wall=${Math.round(performance.now() - phaseBStart)}ms hasRewards=${hasRewards}`,
-      );
-      t = mark(
-        `7.phaseB(achievements+rewards+rank) hasRewards=${hasRewards}`,
-        t,
-      );
+          }),
+        ]);
 
       if (!hasRewards) {
         void this.userService
@@ -725,14 +772,19 @@ export class MatchPlayerDataService {
           rankSettle.rankXpDelta,
         ).catch((err) => console.error('persistMatchRankXp failed', err));
 
-        void this.leaderboardService
-          .applyRankXpDelta(userId, gameModeId, rankSettle.rankXpDelta)
-          .catch((err) => console.error('applyRankXpDelta failed', err));
+        // Boards track XP that actually left/entered the ladder bar (floor/shield clamp).
+        const boardDelta = effectiveBoardRankXpDelta({
+          previousRankXp: rankSettle.previous?.rankXp ?? 0,
+          currentRankXp: rankSettle.current?.rankXp ?? 0,
+          calculatedDelta: rankSettle.rankXpDelta,
+          events: rankSettle.events ?? [],
+        });
+        if (boardDelta !== 0) {
+          void this.leaderboardService
+            .applyRankXpDelta(userId, gameModeId, boardDelta)
+            .catch((err) => console.error('applyRankXpDelta failed', err));
+        }
       }
-      t = mark(
-        `8.rankXpPersist(${rankSettle ? 'async' : 'skipped'})`,
-        t,
-      );
 
       // ── Phase C: best-effort social (non-blocking) ──────────────────────
       void this.linkRecentPlayersAfterMatch(userId, matchId).catch((err) =>
@@ -742,10 +794,7 @@ export class MatchPlayerDataService {
       console.log('userAchievement', userAchievement.userAchieved);
       console.log('levelPopUp', levelPopUp);
       console.log('rankSettle', rankSettle);
-      mark('9.buildResponse', t);
-      console.log(
-        `[settle] DONE total=${Math.round(performance.now() - t0)}ms user=${userId} match=${matchId} hasRewards=${hasRewards}`,
-      );
+      console.log('missionPopUp', missionResult.missionPopUp);
 
       return removeUndefined({
         message: 'Match settled successfully',
@@ -762,16 +811,18 @@ export class MatchPlayerDataService {
           userLang,
         ),
         rankPopUp: rankSettle?.rankPopUp ?? undefined,
+        missionPopUp:
+          missionResult.missionPopUp.length > 0
+            ? missionResult.missionPopUp
+            : undefined,
       });
     } catch (error) {
-      console.log(
-        `[settle] FAILED after ${Math.round(performance.now() - t0)}ms`,
-        error,
-      );
+      console.log(error);
       throw error;
     }
   }
 
+  /** Pre-settle validation: clamp lobby player stats for DriftDual/Eliminate only. */
   async validatePlayersBoardData(
     dto: ValidatePlayersBoardDataDto,
   ): Promise<ValidatePlayersBoardDataRes> {
@@ -818,6 +869,7 @@ export class MatchPlayerDataService {
     );
   }
 
+  /** Return clamped lobby rows when mode supports in-match scoreboard; else undefined. */
   private clampLobbyPlayersForMode(
     gameModeIdentity: string | null | undefined,
     players: PlayerBoardDataDto[] | undefined,
@@ -831,6 +883,7 @@ export class MatchPlayerDataService {
     return this.clampLobbyPlayers(players, config, room);
   }
 
+  /** Load active score config then clamp lobby payload (idempotent settle path). */
   private async resolveClampedLobbyPlayersForMode(
     gameModeIdentity: string | null | undefined,
     players: PlayerBoardDataDto[] | undefined,
@@ -845,6 +898,7 @@ export class MatchPlayerDataService {
     return this.clampLobbyPlayers(players, config, room);
   }
 
+  /** Apply score-config input caps to each lobby player row. */
   private clampLobbyPlayers(
     players: PlayerBoardDataDto[] | undefined,
     config: ScoreConfigConstants,
@@ -869,11 +923,15 @@ export class MatchPlayerDataService {
 
       return {
         player_name: player.player_name,
+        playerId: String(player.playerId ?? ''),
         ...clamped,
+        equipped_avatar: player.equipped_avatar ?? 0,
+        equipped_avatarFrame: player.equipped_avatarFrame ?? 0,
       };
     });
   }
 
+  /** Win streak and first-match-of-day flags excluding the match being settled. */
   private async resolveSettleScoreContext(
     userId: string,
     gameModeId: string,
@@ -910,6 +968,7 @@ export class MatchPlayerDataService {
     );
   }
 
+  /** Normalize client settle DTO into calculator input (outcome, streak, room caps). */
   private buildSettleScoreCalcInput(
     dto: SavePlayerMatchDataDto,
     ctx: { winStreak: number; isFirstMatchOfDay: boolean },
@@ -943,6 +1002,7 @@ export class MatchPlayerDataService {
     };
   }
 
+  /** Delegate to ScoreCalculatorService using the active mode config. */
   private async computeScoreBoardBreakdown(
     config: ScoreConfigConstants,
     input: ScoreCalcInput,
@@ -950,6 +1010,7 @@ export class MatchPlayerDataService {
     return this.scoreCalculatorService.calculateMatchScore(input, config);
   }
 
+  /** Merge pre-match level snapshot and localized labels into the scoreboard response. */
   private attachPreMatchLevelFields(
     scored: ScoreCalcResult,
     preMatchLevel: ScoreboardLevelSnapshot,
@@ -989,6 +1050,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Resolve scoreboard label strings for the user's language with DB fallbacks. */
   private buildScoreBoardLabels(
     labels: ScoreBoardLabelCopy,
     lang: Language,
@@ -1182,6 +1244,7 @@ export class MatchPlayerDataService {
     );
   }
 
+  /** After settle, record non-friend opponents in each player's recent list. */
   private async linkRecentPlayersAfterMatch(
     userId: string,
     matchId: string,
@@ -1201,6 +1264,7 @@ export class MatchPlayerDataService {
     );
   }
 
+  /** Delete one player row and related Redis cache keys. */
   async deleteById(id: string) {
     try {
       const findPlayerData = await this.findById(id, { userId: 1, matchId: 1 });
@@ -1225,6 +1289,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Remove all match-player documents for a user (account wipe). */
   async deleteByUserId(user_id: string) {
     try {
       await this.matchPlayerDataRepo.deleteByUserId(user_id);
@@ -1236,6 +1301,7 @@ export class MatchPlayerDataService {
     }
   }
 
+  /** Dev helper: randomize finish times on all rows via updateById. */
   async seedPlayerData() {
     const findAll = await this.matchPlayerDataRepo.findAll({ _id: 1 });
 
@@ -1250,6 +1316,7 @@ export class MatchPlayerDataService {
     return { ok: true };
   }
 
+  /** Profile stats: match count, wins, win rate, Eliminate placement histogram. */
   async getUserMatchStats(
     userId: string,
     gameMode: UserStateGameMode = UserStateGameMode.DRIFT_DUAL,

@@ -8,6 +8,7 @@ import { RankXpCalcInput, RankXpCalcResult } from './types/rank-xp.types';
 export class RankXpCalculatorService {
   constructor(private readonly rankConfigService: RankConfigService) {}
 
+  /** Computes RankXP or derived values from config. */
   calculate(
     input: RankXpCalcInput,
     config: RankConfigConstants,

@@ -15,6 +15,7 @@ import { AssetType } from '../assetData/schemas/assetData.schema';
 export class StoreController {
   constructor(private readonly storeService: StoreService) {}
 
+  /** Authenticated store catalog for the given asset type. */
   @Get('list')
   @HttpCode(HttpStatus.OK)
   findActiveWithAssets(

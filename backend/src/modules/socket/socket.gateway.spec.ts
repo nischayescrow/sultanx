@@ -10,6 +10,7 @@ describe('SocketGateway', () => {
   let gateway: SocketGateway;
 
   const mockSocketService = {
+    verifyClientAuth: jest.fn(),
     authenticateClient: jest.fn(),
     registerConnection: jest.fn(),
     unregisterConnection: jest.fn(),
@@ -65,26 +66,102 @@ describe('SocketGateway', () => {
     expect(gateway).toBeDefined();
   });
 
-  it('handleConnection authenticates then registers', async () => {
-    const client = { id: 'c1', data: {} } as Socket;
-    mockSocketService.authenticateClient.mockResolvedValue('u1');
+  it('afterInit registers auth middleware that sets client.data.user', async () => {
+    const use = jest.fn();
+    const server = { use } as unknown as import('socket.io').Server;
+    mockSocketService.verifyClientAuth.mockResolvedValue({ userId: 'u1' });
+
+    gateway.afterInit(server);
+
+    expect(use).toHaveBeenCalledTimes(1);
+    const middleware = use.mock.calls[0][0] as (
+      socket: Socket,
+      next: (err?: Error) => void,
+    ) => Promise<void>;
+
+    const socket = { data: {}, emit: jest.fn() } as unknown as Socket;
+    const next = jest.fn();
+    await middleware(socket, next);
+
+    expect(mockSocketService.verifyClientAuth).toHaveBeenCalledWith(socket);
+    expect(socket.data.user).toBe('u1');
+    expect(next).toHaveBeenCalledWith();
+  });
+
+  it('afterInit middleware rejects when auth fails', async () => {
+    const use = jest.fn();
+    const server = { use } as unknown as import('socket.io').Server;
+    mockSocketService.verifyClientAuth.mockResolvedValue({
+      errorMessage: 'Unauthorized request!',
+    });
+
+    gateway.afterInit(server);
+    const middleware = use.mock.calls[0][0] as (
+      socket: Socket,
+      next: (err?: Error) => void,
+    ) => Promise<void>;
+
+    const socket = { data: {}, emit: jest.fn() } as unknown as Socket;
+    const next = jest.fn();
+    await middleware(socket, next);
+
+    expect(socket.emit).toHaveBeenCalledWith('message', {
+      status: 401,
+      message: 'Unauthorized request!',
+    });
+    expect(next).toHaveBeenCalledWith(expect.any(Error));
+    expect(socket.data.user).toBeUndefined();
+  });
+
+  it('handleConnection registers using middleware-set user', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: 'u1' },
+      emit: jest.fn(),
+      disconnect: jest.fn(),
+    } as unknown as Socket;
 
     await gateway.handleConnection(client);
 
-    expect(mockSocketService.authenticateClient).toHaveBeenCalledWith(client);
     expect(mockSocketService.registerConnection).toHaveBeenCalledWith(
       client,
       'u1',
     );
   });
 
-  it('handleConnection skips register when auth fails', async () => {
-    const client = { id: 'c1', data: {} } as Socket;
-    mockSocketService.authenticateClient.mockResolvedValue(null);
+  it('handleConnection skips register when user missing', async () => {
+    const client = {
+      id: 'c1',
+      data: {},
+      emit: jest.fn(),
+      disconnect: jest.fn(),
+    } as unknown as Socket;
 
     await gateway.handleConnection(client);
 
     expect(mockSocketService.registerConnection).not.toHaveBeenCalled();
+    expect(client.emit).toHaveBeenCalledWith('message', {
+      status: 401,
+      message: 'Unauthorized request!',
+    });
+    expect(client.disconnect).toHaveBeenCalled();
+  });
+
+  it('undermaintainance:get-status rejects unauthenticated clients', async () => {
+    const client = {
+      id: 'c1',
+      data: {},
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    const result = await gateway.checkMaintainanceStatus(client, {
+      version: '1.0.0',
+    });
+
+    expect(result).toEqual({ ok: false, status: 401 });
+    expect(
+      mockSocketService.checkUnderMaintainanceStatus,
+    ).not.toHaveBeenCalled();
   });
 
   it('handleDisconnect delegates unregister', async () => {

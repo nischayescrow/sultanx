@@ -217,6 +217,7 @@ export const ALL_GARAGE_RES_KEYS = [...OWN_RES_KEYS, ...EQUIP_RES_KEYS] as const
 const ALL_GARAGE_RES_KEY_SET = new Set<string>(ALL_GARAGE_RES_KEYS);
 
 export class UnknownGarageFieldError extends Error {
+  /** Thrown when `fields` query contains keys outside the garage response schema. */
   constructor(public readonly invalid: readonly string[]) {
     super(`Unknown inventory fields: ${invalid.join(', ')}`);
     this.name = 'UnknownGarageFieldError';

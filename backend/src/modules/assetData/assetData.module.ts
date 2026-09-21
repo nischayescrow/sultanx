@@ -2,8 +2,6 @@ import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { AssetData, AssetDataSchema } from './schemas/assetData.schema';
 import { RedisModule } from '../redis/redis.module';
-import { LocalizationModule } from '../localization/localization.module';
-import { AssetDataController } from './assetData.controller';
 import { AssetDataRepository } from './repositories/assetData.repository';
 import { AssetDataService } from './assetData.service';
 
@@ -14,7 +12,6 @@ import { AssetDataService } from './assetData.service';
     ]),
     forwardRef(() => RedisModule),
   ],
-  controllers: [AssetDataController],
   providers: [AssetDataService, AssetDataRepository],
   exports: [AssetDataService],
 })

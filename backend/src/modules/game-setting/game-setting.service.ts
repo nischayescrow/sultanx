@@ -36,6 +36,7 @@ export class GameSettingService {
     private readonly redisService: RedisService,
   ) {}
 
+  /** Normalizes a Mongoose settings document for Redis storage. */
   private toCacheDoc(doc: any) {
     if (!doc) return doc;
     if (typeof doc.toObject === 'function') {
@@ -44,6 +45,7 @@ export class GameSettingService {
     return doc;
   }
 
+  /** Updates settings and language caches plus in-request context after writes. */
   private async writeThroughSetting(doc: any) {
     const cacheDoc = this.toCacheDoc(doc);
     const id = String(cacheDoc._id);
@@ -59,9 +61,11 @@ export class GameSettingService {
       this.redisService.set(`userLang:user:${userId}`, language),
       this.syncSessionLang(userId, language),
     ]);
+
     setContextLang(userId, language);
   }
 
+  /** Mirrors gameplay language into the live Redis session hash when present. */
   private async syncSessionLang(userId: string, language: Language) {
     const sessionKey = `sessions:${userId}`;
     if (await this.redisService.exists(sessionKey)) {
@@ -69,6 +73,7 @@ export class GameSettingService {
     }
   }
 
+  /** Removes settings and language keys for a user after delete. */
   private async deleteSettingCaches(id: string, userId: string) {
     await Promise.all([
       this.redisService.del(`gameSettingData:${id}`),
@@ -77,6 +82,7 @@ export class GameSettingService {
     ]);
   }
 
+  /** Loads settings by document id with Redis cache. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -111,6 +117,7 @@ export class GameSettingService {
     }
   }
 
+  /** Client settings payload keyed by user id (gameplay/controls/graphics/sound). */
   async findByUserId(
     user_id: string,
     projection?: MongoProjection,
@@ -172,6 +179,7 @@ export class GameSettingService {
     }
   }
 
+  /** Resolves UI language from request context, Redis, or Mongo (with session backfill). */
   async getUserLang(user_id?: string): Promise<Language> {
     try {
       if (!user_id) {
@@ -222,6 +230,7 @@ export class GameSettingService {
     }
   }
 
+  /** Batch language lookup with env default for users without settings. */
   async getUsersLang(userIds: string[]): Promise<Map<string, Language>> {
     const defaultLanguage =
       (process.env.DEFAULT_LANGUAGE as Language) ?? Language.ENGLISH;
@@ -235,6 +244,7 @@ export class GameSettingService {
     );
   }
 
+  /** Creates default game settings for a new user (one document per user). */
   async create(id: string, createGameSettingDto: CreateGameSettingDto) {
     try {
       try {
@@ -266,17 +276,21 @@ export class GameSettingService {
     }
   }
 
-  async updateById(id: string, updateGameSettingDto: UpdateGameSettingDto) {
+  /** Patches settings owned by `userId` and refreshes language-related caches. */
+  async updateById(
+    id: string,
+    userId: string,
+    updateGameSettingDto: UpdateGameSettingDto,
+  ) {
     try {
       const updated = await this.gameSettingRepo.update(
         id,
+        userId,
         updateGameSettingDto,
       );
 
       if (!updated) {
-        throw new InternalServerErrorException(
-          'Error occurs while updating game settings!',
-        );
+        throw new NotFoundException('Game setting do not found!');
       }
 
       // Write-through: keep canonical setting + language caches warm
@@ -292,6 +306,7 @@ export class GameSettingService {
     }
   }
 
+  /** Deletes settings by Mongo id and clears caches. */
   async deleteById(id: string) {
     try {
       const deleted = await this.gameSettingRepo.delete(id);
@@ -316,6 +331,7 @@ export class GameSettingService {
     }
   }
 
+  /** Removes settings during account deletion. */
   async deleteByUserId(user_id: string) {
     try {
       let settingId: string | undefined;
@@ -348,6 +364,7 @@ export class GameSettingService {
     }
   }
 
+  /** Backfills default settings for every existing user (idempotent per user). */
   async seedSettings() {
     try {
       const findUsers = await this.userService.findAll({ _id: 1 });

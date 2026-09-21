@@ -4,6 +4,7 @@ import { MissionProgressService } from './mission-progress.service';
 import { MissionProgressRepository } from './repositories/mission-progress.repository';
 import { SeasonService } from '../season/season.service';
 import { RedisService } from '../redis/redis.service';
+import { MissionService } from '../mission/mission.service';
 import {
   MissionProgressStatus,
   MissionType,
@@ -36,14 +37,24 @@ describe('MissionProgressService', () => {
     delPattern: jest.fn().mockResolvedValue(undefined),
   };
 
+  const mockMission = {
+    findBySeasonId: jest.fn().mockResolvedValue({
+      data: [{ missionId: 1 }, { missionId: 2 }],
+    }),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockMission.findBySeasonId.mockResolvedValue({
+      data: [{ missionId: 1 }, { missionId: 2 }],
+    });
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         MissionProgressService,
         { provide: MissionProgressRepository, useValue: mockRepo },
         { provide: SeasonService, useValue: mockSeason },
         { provide: RedisService, useValue: mockRedis },
+        { provide: MissionService, useValue: mockMission },
       ],
     }).compile();
 
@@ -62,15 +73,43 @@ describe('MissionProgressService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('caches on hit path miss', async () => {
-      const doc = { _id: 'p1', userId: 'u1', seasonId: 1, progress: [] };
+    it('caches full doc but returns progress without deleted/inactive missions', async () => {
+      const doc = {
+        _id: 'p1',
+        userId: 'u1',
+        seasonId: 1,
+        progress: [
+          { missionId: 1, type: MissionType.DAILY, count: 3 },
+          { missionId: 99, type: MissionType.DAILY, count: 7 },
+          { missionId: 2, type: MissionType.WEEKLY, count: 1 },
+        ],
+      };
       mockRepo.findByUserAndSeason.mockResolvedValueOnce(doc);
       const result = await service.findByUserAndSeason('u1', 1);
-      expect(result.data).toEqual(doc);
+      expect(result.data.progress.map((p) => p.missionId)).toEqual([1, 2]);
       expect(mockRedis.set).toHaveBeenCalledWith(
         'missionProgress:user:u1:season:1',
         doc,
       );
+      expect(mockMission.findBySeasonId).toHaveBeenCalledWith(1);
+    });
+  });
+
+  describe('findByUserAndSeasonOrNull', () => {
+    it('returns full progress including orphan missions for sync', async () => {
+      const doc = {
+        _id: 'p1',
+        userId: 'u1',
+        seasonId: 1,
+        progress: [
+          { missionId: 1, type: MissionType.DAILY, count: 3 },
+          { missionId: 99, type: MissionType.DAILY, count: 7 },
+        ],
+      };
+      mockRepo.findByUserAndSeason.mockResolvedValueOnce(doc);
+      const result = await service.findByUserAndSeasonOrNull('u1', 1);
+      expect(result?.progress).toHaveLength(2);
+      expect(mockMission.findBySeasonId).not.toHaveBeenCalled();
     });
   });
 

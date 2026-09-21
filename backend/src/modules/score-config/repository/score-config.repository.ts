@@ -15,6 +15,7 @@ export class ScoreConfigRepository {
     private scoreConfigModel: Model<ScoreConfigDocument>,
   ) {}
 
+  /** Load score config by id; throws when not found. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -28,6 +29,7 @@ export class ScoreConfigRepository {
     return findDoc;
   }
 
+  /** ACTIVE config row for a game mode (used by settle and cache warm). */
   async findActiveByMode(
     gameModeId: string,
     projection?: MongoProjection,
@@ -40,6 +42,7 @@ export class ScoreConfigRepository {
     return query.lean();
   }
 
+  /** All ACTIVE configs for startup cache hydration. */
   async findAllActive(
     projection?: MongoProjection,
   ): Promise<MongoEntity<ScoreConfig>[]> {
@@ -50,6 +53,7 @@ export class ScoreConfigRepository {
     return query.lean();
   }
 
+  /** Paginated score config listing with total count. */
   async findAll(
     limit = 20,
     page = 0,

@@ -12,6 +12,7 @@ import { Socket } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { PresenceState } from '../redis/presence.constants';
+import { LocalizationService } from '../localization/localization.service';
 
 describe('SocketService', () => {
   let service: SocketService;
@@ -77,6 +78,13 @@ describe('SocketService', () => {
     findByVersion: jest.fn(),
   };
 
+  const mockLocalService = {
+    translateByI18: jest.fn(
+      (_key: string, _lang: Language, _args?: Record<string, unknown>) =>
+        'is online',
+    ),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
@@ -100,6 +108,7 @@ describe('SocketService', () => {
     mockFriendReqService.getAllFriendIds.mockResolvedValue([]);
     mockFriendReqService.getFriendPresenceProfiles.mockResolvedValue([]);
     mockFriendReqService.groupUserIdsByLanguage.mockResolvedValue(new Map());
+    mockLocalService.translateByI18.mockReturnValue('is online');
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -111,6 +120,7 @@ describe('SocketService', () => {
         { provide: AuthService, useValue: mockAuthService },
         { provide: UserService, useValue: mockUserService },
         { provide: FriendReqService, useValue: mockFriendReqService },
+        { provide: LocalizationService, useValue: mockLocalService },
       ],
     }).compile();
 
@@ -123,6 +133,34 @@ describe('SocketService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('verifyClientAuth', () => {
+    it('rejects when token is missing', async () => {
+      const client = mockClient();
+
+      const result = await service.verifyClientAuth(client);
+
+      expect(result).toEqual({ errorMessage: 'Unauthorized request!' });
+      expect(client.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('returns user id when auth succeeds', async () => {
+      const client = mockClient();
+      (client.handshake as any).auth = { token: 'token' };
+      mockTokenService.verifyAccessToken.mockResolvedValue({
+        session_id: 's1',
+        user_id: 'u1',
+      });
+      mockAuthService.verifySession.mockResolvedValue({
+        session: 's1',
+        user: 'u1',
+      });
+
+      const result = await service.verifyClientAuth(client);
+
+      expect(result).toEqual({ userId: 'u1' });
+    });
   });
 
   describe('authenticateClient', () => {
@@ -183,6 +221,18 @@ describe('SocketService', () => {
       const result = await service.authenticateClient(client);
 
       expect(result).toBe('u1');
+      expect(client.disconnect).not.toHaveBeenCalled();
+    });
+
+    it('can skip emit/disconnect for middleware use', async () => {
+      const client = mockClient();
+
+      const result = await service.authenticateClient(client, {
+        notifyAndDisconnect: false,
+      });
+
+      expect(result).toBeNull();
+      expect(client.emit).not.toHaveBeenCalled();
       expect(client.disconnect).not.toHaveBeenCalled();
     });
   });
@@ -268,6 +318,53 @@ describe('SocketService', () => {
         'friend:presence:changed',
         expect.anything(),
       );
+    });
+
+    it('broadcasts message event to online friends when announcing online', async () => {
+      const client = mockClient();
+      mockFriendReqService.getAllFriendIds.mockResolvedValue(['u2']);
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['u2']);
+      mockFriendReqService.groupUserIdsByLanguage.mockResolvedValue(
+        new Map([[Language.ENGLISH, ['u2']]]),
+      );
+      mockFriendReqService.getPresenceProfile.mockResolvedValue({
+        id: '1000000001',
+        first_name: 'Nova',
+        last_name: 'Drift',
+        equipped_avatarFrame: 0,
+        equipped_nameFrame: 0,
+        equipped_title: {},
+        rank_text: 'Salik',
+        rank_id: 1,
+        level: 5,
+        picture: null,
+        avatar_id: 1,
+        live_status: UserLiveStatus.OFFLINE,
+      });
+      mockRedisService.incr.mockResolvedValue(3);
+
+      await service.registerConnection(client, 'u1');
+
+      expect(mockLocalService.translateByI18).toHaveBeenCalledWith(
+        'common.FriendIsOnline',
+        Language.ENGLISH,
+      );
+      expect(mockGateway.server.to).toHaveBeenCalledWith('user:u2');
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'friend:presence:changed',
+        expect.objectContaining({
+          version: 3,
+          online: true,
+          friend: expect.objectContaining({
+            id: '1000000001',
+            live_status: UserLiveStatus.ONLINE,
+          }),
+        }),
+      );
+      expect(mockGateway.server.emit).toHaveBeenCalledWith('message', {
+        status: 200,
+        message: 'Nova Drift is online',
+      });
     });
   });
 

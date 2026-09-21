@@ -22,6 +22,7 @@ export class GameSettingRepository {
     private gameSettingModel: Model<GameSettingDocument>,
   ) {}
 
+  /** Inserts settings with `userId` set to the owning account id. */
   async create(
     id: string,
     data: CreateGameSettingDto,
@@ -31,6 +32,7 @@ export class GameSettingRepository {
     return await config.save();
   }
 
+  /** Loads the settings document for a user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -58,6 +60,7 @@ export class GameSettingRepository {
     }
   }
 
+  /** Reads gameplay.language from Mongo, falling back to env default. */
   async getUserLang(userId: string): Promise<Language> {
     try {
       const findLangauge = await this.gameSettingModel
@@ -76,6 +79,7 @@ export class GameSettingRepository {
     }
   }
 
+  /** Bulk fetch of gameplay language per user id. */
   async getUsersLang(userIds: string[]): Promise<Map<string, Language>> {
     if (userIds.length === 0) return new Map();
 
@@ -92,6 +96,7 @@ export class GameSettingRepository {
     );
   }
 
+  /** Loads settings by Mongo document id. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -119,6 +124,7 @@ export class GameSettingRepository {
     }
   }
 
+  /** Returns every settings document (admin tooling). */
   async findAll(
     projection?: MongoProjection,
   ): Promise<MongoEntity<GameSetting>[]> {
@@ -138,15 +144,17 @@ export class GameSettingRepository {
     }
   }
 
+  /** Applies nested settings updates via dot-notation `$set` (owner-scoped). */
   async update(
     id: string,
+    userId: string,
     data: UpdateGameSettingDto,
   ): Promise<GameSettingDocument | null> {
     try {
       const dotUpdate = toDotNotation(data);
 
-      const updatedGameSettings = await this.gameSettingModel.findByIdAndUpdate(
-        id,
+      const updatedGameSettings = await this.gameSettingModel.findOneAndUpdate(
+        { _id: id, userId },
         { $set: dotUpdate },
         { returnDocument: 'after' },
       );
@@ -158,6 +166,7 @@ export class GameSettingRepository {
     }
   }
 
+  /** Deletes a settings document by id. */
   async delete(id: string): Promise<GameSettingDocument | null> {
     try {
       return await this.gameSettingModel.findByIdAndDelete(id);
@@ -167,6 +176,7 @@ export class GameSettingRepository {
     }
   }
 
+  /** Deletes all settings rows for a user. */
   async deleteByUserId(userId: string) {
     return await this.gameSettingModel.deleteMany({
       userId,

@@ -11,6 +11,7 @@ export class CarRepository {
     private carModel: Model<CarDocument>,
   ) {}
 
+  /** Finds a car by Mongo id, optionally including inactive rows. */
   async findById(
     id: string,
     all: boolean = false,
@@ -41,6 +42,7 @@ export class CarRepository {
     return findDoc;
   }
 
+  /** Finds a car by catalog `assetId`. */
   async findByAssetId(
     assetId: number,
     all: boolean = false,
@@ -71,6 +73,7 @@ export class CarRepository {
     return findDoc;
   }
 
+  /** Returns all cars, filtered to active status unless `all` is true. */
   async findAll(
     all: boolean = false,
     projection?: MongoProjection,

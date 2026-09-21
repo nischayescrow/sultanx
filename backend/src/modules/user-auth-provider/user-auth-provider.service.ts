@@ -16,6 +16,7 @@ export class UserAuthProviderService {
     private readonly userAuthProviderRepo: UserAuthProviderRepository,
   ) {}
 
+  /** Loads one provider link document by Mongo _id. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -28,6 +29,7 @@ export class UserAuthProviderService {
     }
   }
 
+  /** All auth provider rows for a user (any status). */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
@@ -40,6 +42,7 @@ export class UserAuthProviderService {
     }
   }
 
+  /** Single provider row for user + auth type (e.g. one Google link). */
   async findByUserIdAndAuthType(
     userId: string,
     authType: AuthType,
@@ -57,6 +60,7 @@ export class UserAuthProviderService {
     }
   }
 
+  /** Reverse lookup for login: active link by platform id (Google sub, etc.). */
   async findByAuthTypeAndAuthId(
     authType: AuthType,
     authId: string,
@@ -74,6 +78,7 @@ export class UserAuthProviderService {
     }
   }
 
+  /** Inserts a new user ↔ provider association. */
   async create(createUserAuthProviderDto: CreateUserAuthProviderDto) {
     try {
       return await this.userAuthProviderRepo.create(createUserAuthProviderDto);
@@ -83,6 +88,7 @@ export class UserAuthProviderService {
     }
   }
 
+  /** Patches provider status/metadata by document _id. */
   async updateById(
     id: string,
     updateUserAuthProviderDto: UpdateUserAuthProviderDto,
@@ -98,6 +104,7 @@ export class UserAuthProviderService {
     }
   }
 
+  /** Removes one provider link document. */
   async deleteById(id: string) {
     try {
       return await this.userAuthProviderRepo.delete(id);
@@ -107,6 +114,7 @@ export class UserAuthProviderService {
     }
   }
 
+  /** Deletes every provider row when purging a user account. */
   async deleteByUserId(userId: string) {
     try {
       await this.userAuthProviderRepo.deleteByUserId(userId);

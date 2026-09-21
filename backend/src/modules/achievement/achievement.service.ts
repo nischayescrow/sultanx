@@ -21,6 +21,7 @@ export class AchievementService implements OnModuleInit {
     private readonly gameDataService: GameDataService,
   ) {}
 
+  /** Bootstraps module data on Nest startup. */
   async onModuleInit() {
     try {
       await this.findAll();
@@ -30,10 +31,12 @@ export class AchievementService implements OnModuleInit {
     }
   }
 
+  /** Drops cached catalog/list keys. */
   private async clearCatalogCache() {
     await this.redisService.del('achievement:all');
   }
 
+  /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -63,6 +66,7 @@ export class AchievementService implements OnModuleInit {
     }
   }
 
+  /** Queries records by By Task Key. */
   async findByTaskKey(
     taskKey: AchievementTaskKey,
   ): Promise<MongoEntity<Achievement> | null> {
@@ -70,6 +74,7 @@ export class AchievementService implements OnModuleInit {
     return all.data.find((a) => a.taskKey === taskKey) ?? null;
   }
 
+  /** Paginated or full list with optional Redis cache. */
   async findAll(
     projection?: MongoProjection,
   ): Promise<{ data: MongoEntity<Achievement>[] }> {

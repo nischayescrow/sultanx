@@ -17,11 +17,13 @@ export class FeedbackRepository {
     private feedbackModel: Model<FeedbackDocument>,
   ) {}
 
+  /** Persists a feedback document linked to the submitting user. */
   async create(data: Partial<FeedbackDocument>): Promise<FeedbackDocument> {
     const feedback = new this.feedbackModel(data);
     return await feedback.save();
   }
 
+  /** Loads one feedback row by id or throws not found. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -42,6 +44,7 @@ export class FeedbackRepository {
     return findDoc;
   }
 
+  /** Lists a user's feedback submissions newest first. */
   async findByUserId(
     id: string,
     projection?: MongoProjection,
@@ -64,6 +67,7 @@ export class FeedbackRepository {
     return findDoc;
   }
 
+  /** Applies nested DTO fields via dot notation for partial updates. */
   async update(
     id: string,
     data: UpdateFeedbackDto,
@@ -73,10 +77,12 @@ export class FeedbackRepository {
     return await this.feedbackModel.findByIdAndUpdate(id, updatedData);
   }
 
+  /** Deletes a single feedback document by id. */
   async delete(id: string): Promise<FeedbackDocument | null> {
     return await this.feedbackModel.findByIdAndDelete(id);
   }
 
+  /** Deletes every feedback row owned by the given user id. */
   async deleteByUserId(userId: string) {
     return await this.feedbackModel.deleteMany({ userId });
   }

@@ -14,6 +14,7 @@ export class CarService {
     private readonly carRepo: CarRepository,
   ) {}
 
+  /** Loads a car by Mongo id with optional Redis cache and localized name. */
   async findById(
     id: string,
     all: boolean = false,
@@ -53,6 +54,7 @@ export class CarService {
     }
   }
 
+  /** Resolves a car by catalog `assetId` (game-facing id). */
   async findByAssetId(
     assetId: number,
     lang: Language = Language.ENGLISH,
@@ -93,6 +95,7 @@ export class CarService {
     }
   }
 
+  /** Lists cars for garage/bootstrap flows with localized names and decal defaults. */
   async findAll(all: boolean = false, lang: Language = Language.ENGLISH) {
     try {
       const findCar = await this.carRepo.findAll(all);

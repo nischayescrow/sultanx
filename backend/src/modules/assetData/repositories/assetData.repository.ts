@@ -15,6 +15,7 @@ export class AssetDataRepository {
     private assetDataModel: Model<AssetDataDocument>,
   ) {}
 
+  /** Loads one AssetData row by Mongo id. */
   async findById(
     id: string,
     projection?: MongoProjection,
@@ -76,6 +77,7 @@ export class AssetDataRepository {
     return await query.lean();
   }
 
+  /** Returns every AssetData document of the given type. */
   async findByType(
     assetType: AssetType,
     projection?: MongoProjection,

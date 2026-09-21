@@ -1,6 +1,5 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { CarConfigService } from './car-config.service';
-import { CarConfigController } from './car-config.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { CarConfig, CarConfigSchema } from './schema/car-config.schema';
 import { CarConfigRepository } from './repository/car-config.repository';
@@ -20,7 +19,6 @@ import { AssetDataModule } from '../assetData/assetData.module';
     forwardRef(() => PlayerInventoryModule),
     forwardRef(() => AssetDataModule),
   ],
-  controllers: [CarConfigController],
   providers: [CarConfigService, CarConfigRepository],
   exports: [CarConfigService],
 })

@@ -1,7 +1,6 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { UserAuthProviderService } from './user-auth-provider.service';
-import { UserAuthProviderController } from './user-auth-provider.controller';
 import {
   UserAuthProvider,
   UserAuthProviderSchema,
@@ -16,7 +15,6 @@ import { UserModule } from '../user/user.module';
     ]),
     forwardRef(() => UserModule),
   ],
-  controllers: [UserAuthProviderController],
   providers: [UserAuthProviderService, UserAuthProviderRepository],
   exports: [UserAuthProviderService],
 })
