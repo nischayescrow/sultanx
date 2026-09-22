@@ -503,7 +503,10 @@ export class UserService {
     }
   }
 
-  /** Search hits enriched with equipped inventory for the caller's language. */
+  /**
+   * Search hits enriched with equipped inventory for the caller's language.
+   * Truncates query text to 32 chars (no error).
+   */
   async search(
     user_id: string,
     text: string,
@@ -516,9 +519,17 @@ export class UserService {
         page = 1;
       }
 
+      const searchText = String(text ?? '')
+        .trim()
+        .slice(0, 32);
+
+      if (!searchText) {
+        return { data: [], total: 0, page, limit };
+      }
+
       const [userLang, findUsers] = await Promise.all([
         this.gameSettingService.getUserLang(user_id),
-        this.userRepo.search(user_id, text, limit, page, {
+        this.userRepo.search(user_id, searchText, limit, page, {
           _id: 1,
         }),
       ]);

@@ -158,6 +158,43 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.redis.del(key);
   }
 
+  /**
+   * Acquire a short-lived mutex (`SET key token PX ttl NX`).
+   * Returns true when this caller owns the lock.
+   */
+  async tryLock(
+    key: string,
+    token: string,
+    ttlMs: number,
+  ): Promise<boolean> {
+    if (!key || !token || ttlMs <= 0) return false;
+
+    const result = await this.redis.set(key, token, 'PX', ttlMs, 'NX');
+    return result === 'OK';
+  }
+
+  /**
+   * Release a mutex only if `token` still owns it (compare-and-del).
+   * Safe when the lock TTL expired and another owner took over.
+   */
+  async unlock(key: string, token: string): Promise<boolean> {
+    if (!key || !token) return false;
+
+    // Lua: delete only when value matches token.
+    const released = await this.redis.eval(
+      `if redis.call("get", KEYS[1]) == ARGV[1] then
+         return redis.call("del", KEYS[1])
+       else
+         return 0
+       end`,
+      1,
+      key,
+      token,
+    );
+
+    return Number(released) > 0;
+  }
+
   /** Explicit DEL of known en/ar derived caches — avoids SCAN (delPattern). */
   async delLangKeys(keyPrefix: string): Promise<void> {
     if (!keyPrefix) return;
@@ -192,38 +229,48 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Hash field GET wrapper. */
-  async hget(key: string, ...arg: any) {
-    if (!key || !key.length) return null;
+  async hget(key: string, field: string) {
+    if (!key || !field) return null;
 
-    return await this.redis.hget(key, arg);
+    return await this.redis.hget(key, field);
   }
 
   /** Returns all fields for a Redis hash key (sessions, presence owner, etc.). */
-  async hgetall(key: string, ...arg: any) {
-    if (!key || !key.length) return null;
+  async hgetall(key: string) {
+    if (!key) return null;
 
-    return await this.redis.hgetall(key, arg);
+    return await this.redis.hgetall(key);
   }
 
   /** Hash multi-field SET used for session and presence updates. */
-  async hset(key: string, ...arg: any) {
-    if (!key || !key.length) return null;
+  async hset(key: string, ...arg: any[]) {
+    if (!key) return null;
 
-    return await this.redis.hset(key, arg);
+    // Callers pass either a field map object or classic (field, value, ...) pairs.
+    if (
+      arg.length === 1 &&
+      typeof arg[0] === 'object' &&
+      arg[0] !== null &&
+      !Array.isArray(arg[0])
+    ) {
+      return await this.redis.hset(key, arg[0] as Record<string, unknown>);
+    }
+
+    return await this.redis.hset(key, ...arg);
   }
 
   /** Removes one or more hash fields. */
-  async hdel(key: string, ...arg: any) {
-    if (!key || !key.length) return null;
+  async hdel(key: string, ...arg: any[]) {
+    if (!key || !arg.length) return null;
 
-    return await this.redis.hdel(key, arg);
+    return await this.redis.hdel(key, ...arg);
   }
 
   /** Sets hash/key expiry in milliseconds (session TTL). */
-  async pexpire(key: string, ...arg: any) {
-    if (!key || !key.length) return null;
+  async pexpire(key: string, ttlMs: number) {
+    if (!key || ttlMs <= 0) return null;
 
-    return await this.redis.pexpire(key, arg);
+    return await this.redis.pexpire(key, ttlMs);
   }
 
   /** Atomic INCR for counters and rate-limit buckets. */

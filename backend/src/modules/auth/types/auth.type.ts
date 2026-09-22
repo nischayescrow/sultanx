@@ -20,6 +20,8 @@ export interface RefreshTokenRes {
 export interface TokenPayloadType {
   user_id: string;
   session_id: string;
+  /** Unique id so refresh JWTs differ even when signed in the same second. */
+  jti?: string;
   isRefreshToken?: boolean;
 }
 

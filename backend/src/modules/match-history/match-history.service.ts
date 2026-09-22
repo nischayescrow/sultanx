@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   forwardRef,
   Inject,
   Injectable,
@@ -232,9 +233,23 @@ export class MatchHistoryService {
     }
   }
 
-  /** Patch status/end from client; invalidates cached match-history documents. */
-  async updateById(id: string, updateMatchHistoryDto: FrontEndUpdateMatchDto) {
+  /** Patch status/end from client; only match participants may update. */
+  async updateById(
+    userId: string,
+    id: string,
+    updateMatchHistoryDto: FrontEndUpdateMatchDto,
+  ) {
     try {
+      const played = await this.matchPlayerDataService.wasUserInMatch(
+        userId,
+        id,
+      );
+      if (!played) {
+        throw new ForbiddenException(
+          'You are not allowed to update this match history!',
+        );
+      }
+
       const updated = await this.matchHistoryRepo.update(id, {
         status: updateMatchHistoryDto.status ?? undefined,
         endedAt: updateMatchHistoryDto.ended_at

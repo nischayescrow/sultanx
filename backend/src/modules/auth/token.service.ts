@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Injectable } from '@nestjs/common';
 import { JsonWebTokenError, JwtService, TokenExpiredError } from '@nestjs/jwt';
 import { TokenPayloadType } from './types/auth.type';
@@ -16,12 +17,19 @@ export class TokenService {
     return access_token;
   }
 
-  /** Issues a refresh JWT using a separate secret and longer expiry. */
+  /**
+   * Issues a refresh JWT using a separate secret and longer expiry.
+   * Always embeds a fresh `jti` so rotation produces a new token/hash even
+   * when signed in the same second with the same session/user claims.
+   */
   async signRefreshToken(payload: TokenPayloadType): Promise<string> {
-    const refresh_token = await this.jwtService.signAsync(payload, {
-      secret: process.env.REFRESH_TOKEN_SECRET,
-      expiresIn: process.env.REFRESH_EXPIRES_AT_MS! as any,
-    });
+    const refresh_token = await this.jwtService.signAsync(
+      { ...payload, jti: randomUUID() },
+      {
+        secret: process.env.REFRESH_TOKEN_SECRET,
+        expiresIn: process.env.REFRESH_EXPIRES_AT_MS! as any,
+      },
+    );
 
     return refresh_token;
   }

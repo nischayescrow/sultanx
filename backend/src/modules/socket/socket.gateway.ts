@@ -323,7 +323,7 @@ export class SocketGateway
     return { ok: true };
   }
 
-  /** Send a match room invite to an online friend (Redis-backed invite record). */
+  /** Send a match room invite to an online friend or recent player (Redis-backed). */
   @SubscribeMessage('room:invite:send')
   async sendRoomInvite(client: Socket, payload: unknown) {
     if (!(await this.requireSocketUser(client))) {

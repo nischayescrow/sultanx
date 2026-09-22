@@ -13,6 +13,8 @@ import { SocketService } from '../socket/socket.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { FriendReqService } from '../friend-req/friend-req.service';
+import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { MongoEntity } from '@/types/common.type';
 import { FindByIdFullUserType } from '../user/types/user.type';
 import { User } from '../user/schemas/user.schema';
@@ -39,6 +41,10 @@ export class RoomInviteService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => FriendReqService))
+    private readonly friendReqService: FriendReqService,
+    @Inject(forwardRef(() => RecentPlayerService))
+    private readonly recentPlayerService: RecentPlayerService,
   ) {}
 
   /** Redis key for a short-lived room invite payload. */
@@ -72,6 +78,27 @@ export class RoomInviteService {
       args,
     );
     client.emit('message', { status, message, ...extra });
+  }
+
+  /**
+   * Invite target must be an accepted friend or appear on either user's
+   * recent-players list (matched together recently).
+   */
+  private async canInviteReceiver(
+    senderId: string,
+    receiverId: string,
+  ): Promise<boolean> {
+    const friendIds = await this.friendReqService.getAllFriendIds(senderId);
+    if (friendIds.some((id) => String(id) === receiverId)) {
+      return true;
+    }
+
+    const recent = await this.recentPlayerService.findByRecentPlayerId(
+      senderId,
+      receiverId,
+      { _id: 1 },
+    );
+    return !!recent;
   }
 
   /** Validate receiver online, store invite in Redis, emit room:invite:received. */
@@ -121,6 +148,19 @@ export class RoomInviteService {
       }
 
       const receiverId = String(receiver._id);
+      const senderId = String(client.data.user);
+
+      const allowed = await this.canInviteReceiver(senderId, receiverId);
+      if (!allowed) {
+        await this.emitSocketMessage(
+          client,
+          403,
+          'common.CanOnlyInviteFriendOrRecent',
+          { code: 'INVITE_NOT_ALLOWED' },
+        );
+        return { ok: false, status: 403 };
+      }
+
       const receiverDelivery =
         await this.socketService.inspectReceiverDeliveryState(
           server,
@@ -141,7 +181,7 @@ export class RoomInviteService {
       let sender: FindByIdFullUserType | null = null;
       try {
         sender = await this.userService.findByIdFullDoc(
-          String(client.data.user),
+          senderId,
           false,
           receiverLang,
         );
@@ -158,7 +198,6 @@ export class RoomInviteService {
         return { ok: false, status: 400 };
       }
 
-      const senderId = String(sender._id);
       const inviteId = nanoid();
       const record: RoomInviteRedisRecord = {
         id: inviteId,

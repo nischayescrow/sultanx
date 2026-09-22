@@ -27,6 +27,7 @@
   "MatchInviteReceived": "لقد تلقيت دعوة المباراة",
   "MatchInviteNotFound": "دعوة المباراة غير موجودة أو منتهية الصلاحية!",
   "CannotInviteSelf": "لا يمكن للمستخدم إرسال دعوة لنفسه!",
+  "CanOnlyInviteFriendOrRecent": "يمكنك دعوة الأصدقاء أو اللاعبين الأخيرين فقط.",
   "CannotRespondMatchInvite": "لا يمكنك الرد على دعوة المباراة هذه.",
   "Unauthorized": "طلب غير مصرح به!",
   "NoActiveSession": "لا توجد جلسة نشطة، يرجى تسجيل الدخول مرة أخرى!",

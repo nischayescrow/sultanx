@@ -7,6 +7,8 @@ import { SocketService } from '../socket/socket.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { FriendReqService } from '../friend-req/friend-req.service';
+import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { Socket } from 'socket.io';
 
@@ -41,12 +43,22 @@ describe('RoomInviteService', () => {
     getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
   };
 
+  const mockFriendReq = {
+    getAllFriendIds: jest.fn().mockResolvedValue(['receiverMongo']),
+  };
+
+  const mockRecentPlayer = {
+    findByRecentPlayerId: jest.fn().mockResolvedValue(undefined),
+  };
+
   const server = {
     to: jest.fn().mockReturnValue({ emit: jest.fn() }),
   } as any;
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockFriendReq.getAllFriendIds.mockResolvedValue(['receiverMongo']);
+    mockRecentPlayer.findByRecentPlayerId.mockResolvedValue(undefined);
     mockLocal.translateByI18.mockImplementation((key: string) => {
       if (key === 'common.ReceiverNotOnline') return 'User is not online';
       if (key === 'common.YourMatchInviteAccepted') {
@@ -68,6 +80,9 @@ describe('RoomInviteService', () => {
       if (key === 'common.CannotInviteSelf') {
         return 'User can not send invitation himself!';
       }
+      if (key === 'common.CanOnlyInviteFriendOrRecent') {
+        return 'You can only invite friends or recent players.';
+      }
       if (key === 'common.MatchInviteNotFound') {
         return 'Match invitation not found or expired!';
       }
@@ -87,6 +102,8 @@ describe('RoomInviteService', () => {
         { provide: PlayerInventoryService, useValue: mockPlayerInv },
         { provide: LocalizationService, useValue: mockLocal },
         { provide: GameSettingService, useValue: mockGameSetting },
+        { provide: FriendReqService, useValue: mockFriendReq },
+        { provide: RecentPlayerService, useValue: mockRecentPlayer },
       ],
     }).compile();
 
@@ -252,6 +269,86 @@ describe('RoomInviteService', () => {
 
     expect(result).toEqual({ ok: false, status: 400 });
     expect(mockRedis.del).not.toHaveBeenCalled();
+  });
+
+  it('rejects send when receiver is neither friend nor recent player', async () => {
+    const client = {
+      data: { user: 'senderMongo' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+
+    mockUserService.findUserByPlayerId.mockResolvedValue({
+      _id: 'strangerMongo',
+    });
+    mockFriendReq.getAllFriendIds.mockResolvedValue([]);
+    mockRecentPlayer.findByRecentPlayerId.mockResolvedValue(undefined);
+
+    const result = await service.sendRoomInvite(client, server, {
+      receiver_id: '9999999999',
+      room_id: '4821',
+      mode_type: 1,
+      max_players: 5,
+      has_password: false,
+    });
+
+    expect(result).toEqual({ ok: false, status: 403 });
+    expect(client.emit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({
+        status: 403,
+        code: 'INVITE_NOT_ALLOWED',
+        message: 'You can only invite friends or recent players.',
+      }),
+    );
+    expect(mockRedis.set).not.toHaveBeenCalled();
+    expect(mockSocketService.inspectReceiverDeliveryState).not.toHaveBeenCalled();
+  });
+
+  it('allows send when receiver is a recent player (not friend)', async () => {
+    const client = {
+      data: { user: 'senderMongo' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    const roomEmit = jest.fn();
+    server.to.mockReturnValue({ emit: roomEmit });
+
+    mockUserService.findUserByPlayerId.mockResolvedValue({
+      _id: 'receiverMongo',
+    });
+    mockFriendReq.getAllFriendIds.mockResolvedValue([]);
+    mockRecentPlayer.findByRecentPlayerId.mockResolvedValue({
+      _id: 'recent1',
+    });
+    mockSocketService.inspectReceiverDeliveryState.mockResolvedValue({
+      socketsInRoom: 1,
+      deliveryStatus: 'connected',
+    });
+    mockUserService.findByIdFullDoc.mockResolvedValue({
+      _id: 'senderMongo',
+      playerId: '1111111111',
+      firstName: 'Alice',
+      lastName: 'S',
+      rankText: 'Gold',
+      rank: 2,
+      level: 10,
+      picture: null,
+    });
+    mockPlayerInv.findByUserIdMongoDoc.mockResolvedValue({
+      eqpAvatarFrame: 1,
+      eqpNameFrame: 2,
+      eqpAvatar: 3,
+    });
+
+    const result = await service.sendRoomInvite(client, server, {
+      receiver_id: '1234567890',
+      room_id: '4821',
+      mode_type: 1,
+      max_players: 5,
+      has_password: true,
+    });
+
+    expect(result).toEqual({ ok: true, status: 200 });
+    expect(mockRedis.set).toHaveBeenCalled();
   });
 
   it('rejects send when receiver playerId is invalid', async () => {

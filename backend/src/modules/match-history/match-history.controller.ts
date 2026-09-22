@@ -52,13 +52,22 @@ export class MatchHistoryController {
     return this.matchHistoryService.create(req.user, createMatchHistoryDto);
   }
 
-  /** Client-driven status/end time update; busts match-history Redis cache. */
+  /** Client-driven status/end time update; only players in the match may update. */
   @Patch('update/:id')
   @HttpCode(HttpStatus.OK)
   updateById(
     @Param('id', ParseMongoIdPipe) id: string,
     @Body() updateMatchHistoryDto: UpdateMatchHistoryDto,
+    @Req() req: FastifyRequest,
   ) {
-    return this.matchHistoryService.updateById(id, updateMatchHistoryDto);
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.matchHistoryService.updateById(
+      req.user,
+      id,
+      updateMatchHistoryDto,
+    );
   }
 }

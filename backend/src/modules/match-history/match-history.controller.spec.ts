@@ -70,11 +70,18 @@ describe('MatchHistoryController', () => {
     expect(service.create).not.toHaveBeenCalled();
   });
 
-  it('PATCH /match-history/update/:id delegates to service', async () => {
+  it('PATCH /match-history/update/:id forwards authenticated user + dto', async () => {
     const dto = { status: 1, ended_at: new Date() };
 
-    await controller.updateById(MATCH_ID, dto as never);
+    await controller.updateById(MATCH_ID, dto as never, req);
 
-    expect(service.updateById).toHaveBeenCalledWith(MATCH_ID, dto);
+    expect(service.updateById).toHaveBeenCalledWith(USER_ID, MATCH_ID, dto);
+  });
+
+  it('PATCH /match-history/update/:id rejects missing auth user', () => {
+    expect(() =>
+      controller.updateById(MATCH_ID, {} as never, {} as FastifyRequest),
+    ).toThrow(UnauthorizedException);
+    expect(service.updateById).not.toHaveBeenCalled();
   });
 });

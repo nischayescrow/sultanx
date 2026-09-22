@@ -27,6 +27,7 @@
   "MatchInviteReceived": "You have received the Match Invitation",
   "MatchInviteNotFound": "Match invitation not found or expired!",
   "CannotInviteSelf": "User can not send invitation himself!",
+  "CanOnlyInviteFriendOrRecent": "You can only invite friends or recent players.",
   "CannotRespondMatchInvite": "You cannot respond to this match invitation.",
   "Unauthorized": "Unauthorized request!",
   "NoActiveSession": "No active session, please login again!",

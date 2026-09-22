@@ -211,11 +211,8 @@ export class PlayerRankStateService {
     knownCurrent?: Pick<PlayerRankState, 'peakRankThisSeason' | 'seasonId'>,
   ): Promise<MongoEntity<PlayerRankState>> {
     const sid =
-      seasonId ??
-      knownCurrent?.seasonId ??
-      (await this.resolveSeasonId());
-    const current =
-      knownCurrent ?? (await this.ensureForUser(userId, sid));
+      seasonId ?? knownCurrent?.seasonId ?? (await this.resolveSeasonId());
+    const current = knownCurrent ?? (await this.ensureForUser(userId, sid));
 
     const nextPatch = { ...patch };
     if (
@@ -299,9 +296,7 @@ export class PlayerRankStateService {
     viewerId?: string,
   ): Promise<PlayerRankStateClientView> {
     const sid = await this.resolveSeasonId();
-    const lang = await this.gameSettingService.getUserLang(
-      viewerId ?? userId,
-    );
+    const lang = await this.gameSettingService.getUserLang(viewerId ?? userId);
     const existing = await this.findByUserAndSeason(userId, sid);
     if (existing) {
       return this.toClientView(existing, lang);

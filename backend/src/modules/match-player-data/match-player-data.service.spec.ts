@@ -19,6 +19,10 @@ import { MissionEvaluatorService } from '../mission/mission-evaluator.service';
 import { MatchOutcome } from '../score-config/types/score-config.types';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
+import {
+  FindByUserGameMode,
+  FindByUserRoomType,
+} from './schemas/match-players-data.schema';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const MATCH_ID = '507f1f77bcf86cd799439012';
@@ -94,6 +98,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     update: jest.fn(),
     findByMatchId: jest.fn().mockResolvedValue([]),
     findMatchScoreboardByMatchId: jest.fn().mockResolvedValue([]),
+    findByUserId: jest.fn().mockResolvedValue([]),
     getWinStreakForGameMode: jest.fn().mockResolvedValue(0),
     isFirstMatchOfDayForGameMode: jest.fn().mockResolvedValue(true),
   };
@@ -132,6 +137,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       .mockImplementation((_id: string) =>
         Promise.resolve({ data: { identity: 'FreeToPlay' } }),
       ),
+    findByIdentity: jest.fn().mockResolvedValue({
+      _id: GAME_MODE_ID,
+      players: 4,
+    }),
   };
 
   const rankMatchSettleService = {
@@ -596,6 +605,129 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     expect(res.scoreBoard.labels.coins).toBe('لقد حصلت على');
     expect(res.scoreBoard.labels.level).toBe('المستوى');
     expect(res.scoreBoard.match_result).toBe('فوز');
+  });
+
+  describe('findByUserId position localization', () => {
+    const createdAt = new Date('2026-01-15T12:00:00.000Z');
+
+    it('returns English WIN/LOSS for DriftDual when user lang is en', async () => {
+      matchPlayerDataRepo.findByUserId.mockResolvedValueOnce([
+        {
+          id: PLAYER_ROW_ID,
+          match_id: MATCH_ID,
+          position: 1,
+          dnf_reason: 0,
+          drift_score: 100,
+          rankXP: 10,
+          longest_drift_time: 5,
+          peak_drift_speed: 180,
+          createdAt,
+        },
+        {
+          id: '507f1f77bcf86cd799439099',
+          match_id: MATCH_ID,
+          position: 2,
+          dnf_reason: 0,
+          drift_score: 50,
+          rankXP: 0,
+          longest_drift_time: 2,
+          peak_drift_speed: 90,
+          createdAt,
+        },
+      ]);
+
+      const res = await service.findByUserId(
+        USER_ID,
+        FindByUserRoomType.ONLINE,
+        FindByUserGameMode.DRIFT_DUAL,
+      );
+
+      expect(gameSettService.getUserLang).toHaveBeenCalledWith(USER_ID);
+      expect(localService.translateByI18).toHaveBeenCalledWith(
+        'common.MATCH_WIN',
+        Language.ENGLISH,
+      );
+      expect(localService.translateByI18).toHaveBeenCalledWith(
+        'common.MATCH_LOSS',
+        Language.ENGLISH,
+      );
+      expect(res.data[0].position).toBe('WIN');
+      expect(res.data[1].position).toBe('LOSS');
+    });
+
+    it('returns Arabic فوز/خسارة for DriftDual when user lang is ar', async () => {
+      gameSettService.getUserLang.mockResolvedValueOnce(Language.ARABIC);
+      matchPlayerDataRepo.findByUserId.mockResolvedValueOnce([
+        {
+          id: PLAYER_ROW_ID,
+          match_id: MATCH_ID,
+          position: 1,
+          dnf_reason: 0,
+          drift_score: 100,
+          rankXP: 10,
+          longest_drift_time: 5,
+          peak_drift_speed: 180,
+          createdAt,
+        },
+        {
+          id: '507f1f77bcf86cd799439099',
+          match_id: MATCH_ID,
+          position: 2,
+          dnf_reason: 2,
+          drift_score: 50,
+          rankXP: 0,
+          longest_drift_time: 2,
+          peak_drift_speed: 90,
+          createdAt,
+        },
+      ]);
+
+      const res = await service.findByUserId(
+        USER_ID,
+        FindByUserRoomType.ONLINE,
+        FindByUserGameMode.DRIFT_DUAL,
+      );
+
+      expect(localService.translateByI18).toHaveBeenCalledWith(
+        'common.MATCH_WIN',
+        Language.ARABIC,
+      );
+      expect(localService.translateByI18).toHaveBeenCalledWith(
+        'common.MATCH_LOSS',
+        Language.ARABIC,
+      );
+      expect(res.data[0].position).toBe('فوز');
+      expect(res.data[1].position).toBe('خسارة');
+    });
+
+    it('keeps place string x/y unlocalized for Eliminate non-first place', async () => {
+      gameSettService.getUserLang.mockResolvedValueOnce(Language.ARABIC);
+      gameModeService.findByIdentity.mockResolvedValueOnce({
+        _id: GAME_MODE_ID,
+        players: 4,
+      });
+      matchPlayerDataRepo.findByUserId.mockResolvedValueOnce([
+        {
+          id: PLAYER_ROW_ID,
+          match_id: MATCH_ID,
+          position: 2,
+          dnf_reason: 0,
+          drift_score: 100,
+          rankXP: 5,
+          longest_drift_time: 5,
+          peak_drift_speed: 180,
+          createdAt,
+        },
+      ]);
+
+      const res = await service.findByUserId(
+        USER_ID,
+        FindByUserRoomType.ONLINE,
+        FindByUserGameMode.ELIMINATE,
+      );
+
+      expect(res.data[0].position).toBe('2/4');
+    });
   });
 
   it('localizes scoreBoard.match_result LOSS via i18n for Arabic', async () => {

@@ -120,7 +120,7 @@ export class RewardProgressRepository {
     return this.rewardProgressModel.findOneAndUpdate(
       {
         _id: id,
-        $bitsAllClear: { claimStateMask: bit },
+        claimStateMask: { $bitsAllClear: bit },
       },
       {
         $set: { lastClaimedAt: claimedAt },
@@ -163,7 +163,7 @@ export class RewardProgressRepository {
     return this.rewardProgressModel.findOneAndUpdate(
       {
         _id: id,
-        $bitsAllSet: { claimStateMask: bit },
+        claimStateMask: { $bitsAllSet: bit },
       },
       {
         $bit: { claimStateMask: { and: clearMask } },

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   forwardRef,
   HttpException,
+  HttpStatus,
   Inject,
   Injectable,
   InternalServerErrorException,
@@ -84,6 +85,9 @@ export class AuthService {
   ) {}
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
+  private readonly REFRESH_LOCK_TTL_MS = 8_000;
+  private readonly REFRESH_LOCK_RETRY_ATTEMPTS = 8;
+  private readonly REFRESH_LOCK_RETRY_DELAY_MS = 75;
 
   /** Fast hash for high-entropy refresh JWTs. */
   private hashRefreshToken(token: string): string {
@@ -773,8 +777,86 @@ export class AuthService {
     }
   }
 
-  /** Rotates tokens when refresh JWT matches stored hash; revokes on reuse. */
+  /**
+   * Rotates tokens when refresh JWT matches stored hash; revokes on reuse.
+   * Uses a per-user Redis lock so concurrent refresh calls cannot race-rotate.
+   */
   async refreshToken(refresh_token: string): Promise<RefreshTokenRes> {
+    // --- OLD (unlocked) refresh logic kept for reference ---
+    // try {
+    //   const tokenDecoded =
+    //     await this.tokenService.verifyRefreshToken(refresh_token);
+    //
+    //   if (!tokenDecoded || !tokenDecoded.session_id || !tokenDecoded.user_id) {
+    //     throw new UnauthorizedException();
+    //   }
+    //
+    //   const findSession = await this.verifySession(
+    //     tokenDecoded.session_id,
+    //     tokenDecoded.user_id,
+    //   );
+    //
+    //   if (!findSession) {
+    //     throw new UnauthorizedException(
+    //       'No active session, please login again!',
+    //     );
+    //   }
+    //
+    //   const isMatch = await this.matchesRefreshToken(
+    //     refresh_token,
+    //     findSession.hashedToken,
+    //   );
+    //
+    //   if (!isMatch) {
+    //     console.warn(
+    //       `Refresh token reuse detected for user: ${tokenDecoded.user_id}`,
+    //     );
+    //     await this.revokeSession(tokenDecoded.user_id);
+    //     throw new UnauthorizedException('Invalid refresh token!');
+    //   }
+    //
+    //   const sessionLang = parseLanguage(findSession.lang);
+    //   const userLangPromise = sessionLang
+    //     ? Promise.resolve(sessionLang)
+    //     : this.gameSettingService.getUserLang(tokenDecoded.user_id);
+    //
+    //   const [new_access_token, new_refresh_token, userLang] = await Promise.all(
+    //     [
+    //       this.tokenService.signAccessToken({
+    //         session_id: tokenDecoded.session_id,
+    //         user_id: tokenDecoded.user_id,
+    //       }),
+    //       this.tokenService.signRefreshToken({
+    //         session_id: tokenDecoded.session_id,
+    //         user_id: tokenDecoded.user_id,
+    //       }),
+    //       userLangPromise,
+    //     ],
+    //   );
+    //
+    //   const new_refresh_token_hashed = this.hashRefreshToken(new_refresh_token);
+    //
+    //   await Promise.all([
+    //     this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
+    //       hashedToken: new_refresh_token_hashed,
+    //       expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
+    //       lang: userLang,
+    //     }),
+    //     this.redisService.pexpire(
+    //       `sessions:${tokenDecoded.user_id}`,
+    //       this.REFRESH_TOKEN_TTL_MS,
+    //     ),
+    //   ]);
+    //
+    //   return {
+    //     access_token: new_access_token,
+    //     refresh_token: new_refresh_token,
+    //   };
+    // } catch (error) {
+    //   console.log(error);
+    //   throw error;
+    // }
+
     try {
       const tokenDecoded =
         await this.tokenService.verifyRefreshToken(refresh_token);
@@ -783,67 +865,97 @@ export class AuthService {
         throw new UnauthorizedException();
       }
 
-      const findSession = await this.verifySession(
-        tokenDecoded.session_id,
-        tokenDecoded.user_id,
-      );
+      const userId = String(tokenDecoded.user_id);
+      const lockKey = `refreshLock:${userId}`;
+      const lockToken = randomUUID();
 
-      if (!findSession) {
-        throw new UnauthorizedException(
-          'No active session, please login again!',
+      let lockAcquired = false;
+      for (let attempt = 0; attempt < this.REFRESH_LOCK_RETRY_ATTEMPTS; attempt++) {
+        lockAcquired = await this.redisService.tryLock(
+          lockKey,
+          lockToken,
+          this.REFRESH_LOCK_TTL_MS,
+        );
+        if (lockAcquired) break;
+        await new Promise((resolve) =>
+          setTimeout(resolve, this.REFRESH_LOCK_RETRY_DELAY_MS),
         );
       }
 
-      const isMatch = await this.matchesRefreshToken(
-        refresh_token,
-        findSession.hashedToken,
-      );
-
-      if (!isMatch) {
-        console.warn(
-          `Refresh token reuse detected for user: ${tokenDecoded.user_id}`,
+      if (!lockAcquired) {
+        throw new HttpException(
+          'Refresh already in progress, please retry',
+          HttpStatus.TOO_MANY_REQUESTS,
         );
-        await this.revokeSession(tokenDecoded.user_id);
-        throw new UnauthorizedException('Invalid refresh token!');
       }
 
-      const sessionLang = parseLanguage(findSession.lang);
-      const userLangPromise = sessionLang
-        ? Promise.resolve(sessionLang)
-        : this.gameSettingService.getUserLang(tokenDecoded.user_id);
+      try {
+        const findSession = await this.verifySession(
+          tokenDecoded.session_id,
+          userId,
+        );
 
-      const [new_access_token, new_refresh_token, userLang] = await Promise.all(
-        [
-          this.tokenService.signAccessToken({
-            session_id: tokenDecoded.session_id,
-            user_id: tokenDecoded.user_id,
+        if (!findSession) {
+          throw new UnauthorizedException(
+            'No active session, please login again!',
+          );
+        }
+
+        const isMatch = await this.matchesRefreshToken(
+          refresh_token,
+          findSession.hashedToken,
+        );
+
+        if (!isMatch) {
+          // Under Redis lock, a waiter often holds the pre-rotation token after
+          // another request already refreshed. Reject without killing the session
+          // (full revoke-on-reuse remains in the commented legacy path / future grace window).
+          console.warn(
+            `Refresh token mismatch for user: ${userId} (rejected, session kept)`,
+          );
+          throw new UnauthorizedException('Invalid refresh token!');
+        }
+
+        const sessionLang = parseLanguage(findSession.lang);
+        const userLangPromise = sessionLang
+          ? Promise.resolve(sessionLang)
+          : this.gameSettingService.getUserLang(userId);
+
+        const [new_access_token, new_refresh_token, userLang] =
+          await Promise.all([
+            this.tokenService.signAccessToken({
+              session_id: tokenDecoded.session_id,
+              user_id: userId,
+            }),
+            this.tokenService.signRefreshToken({
+              session_id: tokenDecoded.session_id,
+              user_id: userId,
+            }),
+            userLangPromise,
+          ]);
+
+        const new_refresh_token_hashed =
+          this.hashRefreshToken(new_refresh_token);
+
+        await Promise.all([
+          this.redisService.hset(`sessions:${userId}`, {
+            hashedToken: new_refresh_token_hashed,
+            expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
+            lang: userLang,
           }),
-          this.tokenService.signRefreshToken({
-            session_id: tokenDecoded.session_id,
-            user_id: tokenDecoded.user_id,
-          }),
-          userLangPromise,
-        ],
-      );
+          this.redisService.pexpire(
+            `sessions:${userId}`,
+            this.REFRESH_TOKEN_TTL_MS,
+          ),
+        ]);
 
-      const new_refresh_token_hashed = this.hashRefreshToken(new_refresh_token);
-
-      await Promise.all([
-        this.redisService.hset(`sessions:${tokenDecoded.user_id}`, {
-          hashedToken: new_refresh_token_hashed,
-          expiresAt: new Date(Date.now() + this.REFRESH_TOKEN_TTL_MS),
-          lang: userLang,
-        }),
-        this.redisService.pexpire(
-          `sessions:${tokenDecoded.user_id}`,
-          this.REFRESH_TOKEN_TTL_MS,
-        ),
-      ]);
-
-      return {
-        access_token: new_access_token,
-        refresh_token: new_refresh_token,
-      };
+        return {
+          access_token: new_access_token,
+          refresh_token: new_refresh_token,
+        };
+      } finally {
+        await this.redisService.unlock(lockKey, lockToken);
+      }
     } catch (error) {
       console.log(error);
       throw error;

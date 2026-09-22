@@ -109,6 +109,16 @@ export class MatchPlayerDataService {
     return this.matchPlayerDataRepo.countByUserId(userId);
   }
 
+  /** True when the user has a match-player-data row for this match. */
+  async wasUserInMatch(userId: string, matchId: string): Promise<boolean> {
+    const row = await this.matchPlayerDataRepo.findLatestByUserAndMatch(
+      userId,
+      matchId,
+      { _id: 1 },
+    );
+    return !!row;
+  }
+
   /** Single player row by id with Redis cache on full reads. */
   async findById(
     id: string,
@@ -173,10 +183,15 @@ export class MatchPlayerDataService {
     playerId?: string,
   ): Promise<{ data: FindByUserMatchPlyDataResDoc[] }> {
     try {
-      const findGameMode = await this.gameModeService.findByIdentity(
-        MatchDataHistoryGameMode[game_mode],
-        true,
-      );
+      const callerUserId = userId;
+
+      const [findGameMode, userLang] = await Promise.all([
+        this.gameModeService.findByIdentity(
+          MatchDataHistoryGameMode[game_mode],
+          true,
+        ),
+        this.gameSettService.getUserLang(callerUserId),
+      ]);
 
       if (playerId) {
         const findUser = await this.userService.existsByPlayerId(playerId);
@@ -188,26 +203,27 @@ export class MatchPlayerDataService {
         userId = String(findUser._id);
       }
 
-      // console.log('playerId: ', userId);
-
       const findMatchs = await this.matchPlayerDataRepo.findByUserId(
         userId,
         room_type,
         String(findGameMode._id),
       );
 
+      const winLabel = this.localizeMatchResult(MatchOutcome.WIN, userLang);
+      const lossLabel = this.localizeMatchResult(MatchOutcome.LOSS, userLang);
+
       const data: FindByUserMatchPlyDataResDoc[] = findMatchs.map((doc) => ({
         id: String(doc.id),
         match_id: String(doc.match_id),
         position:
           (doc.dnf_reason ?? 0) > 0
-            ? 'LOSS'
+            ? lossLabel
             : game_mode === FindByUserGameMode.DRIFT_DUAL
               ? doc.position === 1
-                ? 'WIN'
-                : 'LOSS'
+                ? winLabel
+                : lossLabel
               : doc.position === 1
-                ? 'WIN'
+                ? winLabel
                 : `${doc.position}/${findGameMode.players}`,
         drift_score: doc.drift_score,
         xp: doc.rankXP ?? 0,
