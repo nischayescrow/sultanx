@@ -29,7 +29,8 @@ async function bootstrap() {
   });
 
   // Cookie parser (Fastify plugin)
-  await app.register(cookie);
+  // Cast: @fastify/cookie typings disagree with Nest FastifyAdapter's register().
+  await app.register(cookie as unknown as Parameters<NestFastifyApplication['register']>[0]);
 
   // Validation pipe
   app.useGlobalPipes(
