@@ -20,6 +20,13 @@ interface AssetDataListResult {
   total: number;
 }
 
+export interface AssetDataSearchFilters {
+  text?: string;
+  assetType?: AssetType;
+  rarity?: AssetRarity;
+  isActive?: boolean;
+}
+
 @Injectable()
 export class AssetDataRepository {
   constructor(
@@ -80,21 +87,38 @@ export class AssetDataRepository {
   }
 
   async search(
-    text: string,
+    filters: AssetDataSearchFilters = {},
     limit = 10,
     page = 0,
   ): Promise<AssetDataListResult> {
-    const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const or: Record<string, unknown>[] = [
-      { 'assetName.en': { $regex: escapedText, $options: 'i' } },
-      { assetType: { $regex: escapedText, $options: 'i' } },
-    ];
+    const and: Record<string, unknown>[] = [];
+    const text = filters.text?.trim();
 
-    if (isValidObjectId(text)) or.push({ _id: new Types.ObjectId(text) });
-    const numericText = Number(text);
-    if (Number.isInteger(numericText)) or.push({ assetId: numericText });
+    if (text) {
+      const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const or: Record<string, unknown>[] = [
+        { 'assetName.en': { $regex: escapedText, $options: 'i' } },
+        { assetType: { $regex: escapedText, $options: 'i' } },
+      ];
 
-    const filter = { $or: or };
+      if (isValidObjectId(text)) or.push({ _id: new Types.ObjectId(text) });
+      const numericText = Number(text);
+      if (Number.isInteger(numericText)) or.push({ assetId: numericText });
+
+      and.push({ $or: or });
+    }
+
+    if (filters.assetType !== undefined) {
+      and.push({ assetType: filters.assetType });
+    }
+    if (filters.rarity !== undefined) {
+      and.push({ rarity: filters.rarity });
+    }
+    if (filters.isActive !== undefined) {
+      and.push({ isActive: filters.isActive });
+    }
+
+    const filter = and.length ? { $and: and } : {};
     const query = this.assetDataModel
       .find(filter)
       .sort({ createdAt: -1 })

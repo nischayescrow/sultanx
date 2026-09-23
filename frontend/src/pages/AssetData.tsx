@@ -55,6 +55,7 @@ const AssetData = () => {
   const [adding, setAdding] = useState(false);
   const [fetchingAsset, setFetchingAsset] = useState(false);
   const [searchText, setSearchText] = useState("");
+  const [filters, setFilters] = useState<Record<string, any>>({});
 
   const [totalAssets, setTotalAssets] = useState<number>(0);
   const [paginationModel, setPaginationModel] = useState({
@@ -187,11 +188,12 @@ const AssetData = () => {
 
   const searchAsset = async (text: string = "") => {
     setLoading(true);
-    const searchRes = await searchAssetData(
-      text,
-      paginationModel.pageSize,
-      paginationModel.page,
-    );
+    const searchRes = await searchAssetData({
+      text: text || undefined,
+      limit: paginationModel.pageSize,
+      page: paginationModel.page,
+      ...filters,
+    });
 
     setTimeout(() => {
       setLoading(false);
@@ -218,9 +220,18 @@ const AssetData = () => {
     await searchAsset(searchText);
   };
 
+  const handleResetFilters = () => {
+    setFilters({});
+    setSearchText("");
+  };
+
   useEffect(() => {
     handleAssetSearch(searchText);
-  }, [paginationModel, searchText]);
+  }, [paginationModel, searchText, filters]);
+
+  useEffect(() => {
+    setPaginationModel((prev) => ({ ...prev, page: 0 }));
+  }, [searchText, filters]);
 
   const {
     control: addAssetControl,
@@ -463,6 +474,99 @@ const AssetData = () => {
           >
             <FiPlus />
             <span>Add Asset</span>
+          </button>
+        </div>
+
+        <div className="flex justify-between items-center gap-x-5 my-5">
+          <div className="flex gap-x-5 flex-wrap">
+            <div className="min-w-45">
+              <FormControl fullWidth>
+                <InputLabel id="filter-asset-type-select-label">
+                  Asset Type
+                </InputLabel>
+                <Select
+                  size="small"
+                  labelId="filter-asset-type-select-label"
+                  id="filter-asset-type-select"
+                  label="Asset Type"
+                  value={filters.assetType ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      assetType: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {AssetType.map((type) => (
+                    <MenuItem key={type} value={type}>
+                      {CapitalizeIt(type.replaceAll("_", " "))}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-40">
+              <FormControl fullWidth>
+                <InputLabel id="filter-asset-rarity-select-label">
+                  Rarity
+                </InputLabel>
+                <Select
+                  size="small"
+                  labelId="filter-asset-rarity-select-label"
+                  id="filter-asset-rarity-select"
+                  label="Rarity"
+                  value={filters.rarity ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      rarity: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  {AssetRarity.map((rarity) => (
+                    <MenuItem key={rarity} value={rarity}>
+                      {CapitalizeIt(rarity)}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </div>
+
+            <div className="min-w-30">
+              <FormControl fullWidth>
+                <InputLabel id="filter-asset-status-select-label">
+                  Status
+                </InputLabel>
+                <Select
+                  size="small"
+                  labelId="filter-asset-status-select-label"
+                  id="filter-asset-status-select"
+                  label="Status"
+                  value={filters.isActive ?? "all"}
+                  onChange={(event) => {
+                    setFilters((prev) => ({
+                      ...prev,
+                      isActive: event.target.value,
+                    }));
+                  }}
+                >
+                  <MenuItem value="all">All</MenuItem>
+                  <MenuItem value="true">Active</MenuItem>
+                  <MenuItem value="false">Not Active</MenuItem>
+                </Select>
+              </FormControl>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            className="bg-primary text-center cursor-pointer px-2 py-1 rounded-sm text-white text-lg shrink-0"
+            onClick={handleResetFilters}
+          >
+            <span>Reset</span>
           </button>
         </div>
 

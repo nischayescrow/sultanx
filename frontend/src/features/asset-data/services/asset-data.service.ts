@@ -22,15 +22,29 @@ export const fetchAllAssetData = async (limit: number, page: number) => {
   }
 };
 
-export const searchAssetData = async (
-  text: string,
-  limit: number,
-  page: number,
-) => {
+export const searchAssetData = async (data: {
+  text?: string;
+  limit?: number;
+  page?: number;
+  assetType?: string;
+  rarity?: string;
+  isActive?: boolean | string;
+}) => {
   try {
-    const searchRes = await api.get(
-      `/admin/asset-data/search?text=${text}&limit=${limit}&page=${page}`,
-    );
+    const params = new URLSearchParams();
+
+    Object.entries(data).forEach(([key, value]) => {
+      if (value !== undefined && value !== "all" && value !== "") {
+        params.append(key, String(value));
+      }
+    });
+
+    const query = params.toString();
+    const searchUrl = query
+      ? `/admin/asset-data/search?${query}`
+      : `/admin/asset-data/search`;
+
+    const searchRes = await api.get(searchUrl);
 
     return searchRes;
   } catch (error: any) {

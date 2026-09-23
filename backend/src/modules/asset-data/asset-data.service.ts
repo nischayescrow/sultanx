@@ -89,12 +89,26 @@ export class AssetDataService {
     };
   }
 
-  async search(
-    text: string,
-    limit = 10,
-    page = 0,
-  ): Promise<AssetDataFindAllResType> {
-    const assets = await this.assetDataRepo.search(text.trim(), limit, page);
+  async search(params: {
+    text?: string;
+    assetType?: AssetType;
+    rarity?: AssetRarity;
+    isActive?: boolean;
+    limit?: number;
+    page?: number;
+  }): Promise<AssetDataFindAllResType> {
+    const limit = params.limit ?? 10;
+    const page = params.page ?? 0;
+    const assets = await this.assetDataRepo.search(
+      {
+        text: params.text?.trim(),
+        assetType: params.assetType,
+        rarity: params.rarity,
+        isActive: params.isActive,
+      },
+      limit,
+      page,
+    );
 
     return {
       data: assets.data.map((asset) => this.toEnglishDocument(asset)),
