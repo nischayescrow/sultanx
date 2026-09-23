@@ -1,12 +1,7 @@
 import type { LocalizedTextType } from "../../types/common.type";
 
-export enum DecalLocation {
-  FRONT = 0,
-  REAR = 1,
-  LEFT = 2,
-  RIGHT = 3,
-  TOP = 4,
-}
+/** 0=Front, 1=Rear, 2=Left, 3=Right, 4=Top */
+export type DecalLocation = 0 | 1 | 2 | 3 | 4;
 
 export interface DecalGeometry {
   location: DecalLocation;
