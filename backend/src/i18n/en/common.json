@@ -5,6 +5,7 @@
   "MATCH_WIN": "WIN",
   "MATCH_LOSS": "LOSS",
   "MATCH_DRAW": "DRAW",
+  "MATCH_ELIMINATED": "ELIMINATED",
   "APlayer": "A player",
   "YourFriendReqAccepted": "Your friend request has been accepted by",
   "YourFriendReqRejected": "Your friend request has been rejected by",

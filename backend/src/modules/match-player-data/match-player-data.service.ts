@@ -246,6 +246,11 @@ export class MatchPlayerDataService {
    * Positions assigned by drift_score desc, then peak_drift_speed desc (1-based).
    * Status is set only for the subject playerId (query `playerId`, else caller).
    */
+  /**
+   * Lobby scoreboard from match-history snapshot.
+   * Subject row `status` is localized WIN/LOSS/ELIMINATED for the caller's language
+   * (same i18n keys as savePlayerMatchData.match_result).
+   */
   async getMatchScoreboard(
     userId: string,
     matchId: string,
@@ -285,13 +290,14 @@ export class MatchPlayerDataService {
         subjectPlayerId = String(callerUser?.data?.id ?? '').trim();
       }
 
-      const [subjectRow, gameModeIdentity] = await Promise.all([
+      const [subjectRow, gameModeIdentity, userLang] = await Promise.all([
         this.matchPlayerDataRepo.findLatestByUserAndMatch(
           subjectMongoId,
           matchId,
           { dnfReason: 1 },
         ),
         this.resolveGameModeIdentityForSettle(String(match.gameMode)),
+        this.gameSettService.getUserLang(userId),
       ]);
 
       const subjectDnf = Number(
@@ -316,10 +322,13 @@ export class MatchPlayerDataService {
           peak_drift_speed: row.peak_drift_speed ?? 0,
           drift_score: row.drift_score ?? 0,
           status: isSubject
-            ? this.resolveMatchScoreboardStatus(
-                subjectDnf,
-                position,
-                gameModeIdentity,
+            ? this.localizeMatchScoreboardStatus(
+                this.resolveMatchScoreboardStatus(
+                  subjectDnf,
+                  position,
+                  gameModeIdentity,
+                ),
+                userLang,
               )
             : '',
         };
@@ -349,6 +358,17 @@ export class MatchPlayerDataService {
     return 'ELIMINATED';
   }
 
+  /** Localize scoreboard status tokens with the same keys as settle match_result. */
+  private localizeMatchScoreboardStatus(
+    status: MatchScoreboardStatus,
+    lang: Language,
+  ): string {
+    if (!status) return '';
+    if (status === 'ELIMINATED') {
+      return this.localService.translateByI18('common.MATCH_ELIMINATED', lang);
+    }
+    return this.localizeMatchResult(status, lang);
+  }
   /** Player rows for one user filtered to a game mode via match-history join. */
   async findByUserAndModeId(
     userId: string,
@@ -427,49 +447,58 @@ export class MatchPlayerDataService {
           )._id,
         );
 
-      const payload: Partial<MatchDataPayloadType> = {
-        userId,
-        matchId: createMatchPlayerDataDto.match_id,
-        roomType: createMatchPlayerDataDto.room_type,
-        isPrivateRoom: createMatchPlayerDataDto.isPrivateRoom,
-        position: createMatchPlayerDataDto.position,
-        stayTop2: createMatchPlayerDataDto.stayTop2,
-        photoSnaps: createMatchPlayerDataDto.photoSnaps,
-        microChlWon: createMatchPlayerDataDto.microChlWon ?? [],
-        finishTimeSec: createMatchPlayerDataDto.finish_time_ms,
-        dnfReason: createMatchPlayerDataDto.dnf_reason,
-        xp: createMatchPlayerDataDto.xp,
-        coins: createMatchPlayerDataDto.coins,
-        rankXP: 0,
-        driftScore: createMatchPlayerDataDto.drift_score,
-        topSpeed: createMatchPlayerDataDto.top_speed,
-        longestDriftTime: createMatchPlayerDataDto.longest_drift_time ?? 0,
-        highestSingleDriftScore:
-          createMatchPlayerDataDto.highest_single_drift_score ?? 0,
-        reachedFinal3: reachedFinal3FromPosition(
-          createMatchPlayerDataDto.position,
-        ),
-        settled: false,
-        settledAt: null,
-      };
+      const payload = this.buildJoinStubPayload(userId, createMatchPlayerDataDto);
 
       const created = await this.matchPlayerDataRepo.create(
         removeUndefined(payload),
       );
 
-      //remove data in redis
-      await Promise.all([
-        this.redisService.del(
-          `matchPlayersData:match:${matchIdForCache}:${userId}`,
-        ),
-        this.redisService.del(`matchScoreBoardData:match:${matchIdForCache}`),
-      ]);
+      await this.invalidateJoinCaches(matchIdForCache, userId);
 
       return created;
     } catch (error) {
       console.log(error);
       throw error;
     }
+  }
+
+  /** Build the unsettled join-stub payload shared by create + competitive upsert. */
+  private buildJoinStubPayload(
+    userId: string,
+    dto: CreateMatchPlayerDataDto,
+  ): Partial<MatchDataPayloadType> {
+    return {
+      userId,
+      matchId: dto.match_id,
+      roomType: dto.room_type,
+      isPrivateRoom: dto.isPrivateRoom,
+      position: dto.position,
+      stayTop2: dto.stayTop2,
+      photoSnaps: dto.photoSnaps,
+      microChlWon: dto.microChlWon ?? [],
+      finishTimeSec: dto.finish_time_ms,
+      dnfReason: dto.dnf_reason,
+      xp: dto.xp,
+      coins: dto.coins,
+      rankXP: 0,
+      driftScore: dto.drift_score,
+      topSpeed: dto.top_speed,
+      longestDriftTime: dto.longest_drift_time ?? 0,
+      highestSingleDriftScore: dto.highest_single_drift_score ?? 0,
+      reachedFinal3: reachedFinal3FromPosition(dto.position),
+      settled: false,
+      settledAt: null,
+    };
+  }
+
+  private async invalidateJoinCaches(
+    matchId: string,
+    userId: string,
+  ): Promise<void> {
+    await Promise.all([
+      this.redisService.del(`matchPlayersData:match:${matchId}:${userId}`),
+      this.redisService.del(`matchScoreBoardData:match:${matchId}`),
+    ]);
   }
 
   /** Patch row fields, bust caches, and re-run achievement evaluation. */
@@ -519,8 +548,8 @@ export class MatchPlayerDataService {
 
   /**
    * Ensure a join stub exists for the match.
-   * FreeToPlay/Training: always a new unsettled row (multi-round in same room).
-   * DriftDual/Eliminate (+ others): reuse unsettled row; after settle do not create another.
+   * FreeToPlay/Training: always insert a new unsettled row (multi-round in same room).
+   * DriftDual/Eliminate (+ others): one row per user+match via upsert (no double find).
    */
   async ensureJoinPlayerRow(
     userId: string,
@@ -530,42 +559,47 @@ export class MatchPlayerDataService {
     const matchId = stub.match_id;
     const multiAttempt = MULTI_ATTEMPT_IDENTITIES.has(gameModeIdentity);
 
-    if (!multiAttempt) {
-      const unsettled =
-        await this.matchPlayerDataRepo.findLatestUnsettledByUserAndMatch(
-          userId,
-          matchId,
-          { _id: 1, settled: 1 },
-        );
-
-      if (unsettled) {
-        return {
-          created: false,
-          reused: true,
-          playerDataId: String(unsettled._id),
-        };
-      }
-
-      const latest = await this.matchPlayerDataRepo.findLatestByUserAndMatch(
-        userId,
-        matchId,
-        { _id: 1, settled: 1 },
-      );
-
-      // Already settled competitive match — do not open a second row for same matchId
-      if (latest?.settled) {
-        return {
-          created: false,
-          reused: false,
-          playerDataId: String(latest._id),
-        };
-      }
+    // Multi-attempt modes: always insert a fresh unsettled row (never upsert).
+    if (multiAttempt) {
+      const created = await this.create(userId, stub, {
+        knownMatchId: matchId,
+      });
+      return {
+        created: true,
+        playerDataId: String(created._id ?? created.id),
+      };
     }
 
-    const created = await this.create(userId, stub);
+    // Competitive: single atomic upsert — replaces find-unsettled + find-latest + insert.
+    const payload = removeUndefined(this.buildJoinStubPayload(userId, stub));
+    const { doc, created } =
+      await this.matchPlayerDataRepo.upsertByUserAndMatch(
+        userId,
+        matchId,
+        payload,
+      );
+
+    if (created) {
+      await this.invalidateJoinCaches(matchId, userId);
+      return {
+        created: true,
+        playerDataId: String(doc._id),
+      };
+    }
+
+    // Matched existing row: reuse if unsettled; do not open another after settle.
+    if (doc.settled) {
+      return {
+        created: false,
+        reused: false,
+        playerDataId: String(doc._id),
+      };
+    }
+
     return {
-      created: true,
-      playerDataId: String(created._id ?? created.id),
+      created: false,
+      reused: true,
+      playerDataId: String(doc._id),
     };
   }
 

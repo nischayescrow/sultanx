@@ -33,6 +33,52 @@ export class MatchPlayerDataRepository {
     return await matchPlayer.save();
   }
 
+  /**
+   * Atomic join stub for competitive modes (one row per user+match).
+   * Uses upsert + $setOnInsert so concurrent joins do not need a prior find.
+   * Returns whether this call inserted (`created`) vs matched an existing doc.
+   */
+  async upsertByUserAndMatch(
+    userId: string,
+    matchId: string,
+    data: Partial<MatchDataPayloadType>,
+  ): Promise<{ doc: MatchPlayerDataDocument; created: boolean }> {
+    const userOid = new Types.ObjectId(userId);
+    const matchOid = new Types.ObjectId(matchId);
+
+    const setOnInsert: Record<string, unknown> = {
+      ...data,
+      userId: userOid,
+      matchId: matchOid,
+      settled: data.settled ?? false,
+      settledAt: data.settledAt ?? null,
+    };
+
+    const result = await this.matchPlayerDataModel.findOneAndUpdate(
+      { userId: userOid, matchId: matchOid },
+      { $setOnInsert: setOnInsert },
+      {
+        upsert: true,
+        new: true,
+        sort: { createdAt: -1 },
+        includeResultMetadata: true,
+      },
+    );
+
+    const doc = result.value;
+    if (!doc) {
+      throw new InternalServerErrorException(
+        'Failed to upsert match player join row',
+      );
+    }
+
+    // updatedExisting === true → matched existing; false/undefined with upserted → created
+    const updatedExisting = Boolean(result.lastErrorObject?.updatedExisting);
+    const created = !updatedExisting;
+
+    return { doc, created };
+  }
+
   /** Load one row by id; throws NotFound when absent. */
   async findById(
     id: string,

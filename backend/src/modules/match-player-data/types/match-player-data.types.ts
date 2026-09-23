@@ -35,8 +35,8 @@ export type MatchScoreboardPlayerDoc = {
   longest_drift_time: number;
   peak_drift_speed: number;
   drift_score: number;
-  /** Subject only (query playerId or caller): WIN / LOSS / ELIMINATED; others always "". */
-  status: MatchScoreboardStatus;
+  /** Subject only: localized WIN / LOSS / ELIMINATED (or ""); others always "". */
+  status: string;
 };
 
 export type MatchScoreboardAggDoc = {

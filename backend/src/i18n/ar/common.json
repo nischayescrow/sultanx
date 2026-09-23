@@ -1,10 +1,11 @@
 {
   "NO_TITLE": "لا يوجد لقب",
   "COIN": "عملة",
-  "XP": "نقاط الخبرة",
+  "XP": "XP",
   "MATCH_WIN": "فوز",
   "MATCH_LOSS": "خسارة",
   "MATCH_DRAW": "تعادل",
+  "MATCH_ELIMINATED": "مستبعد",
   "APlayer": "لاعب",
   "YourFriendReqAccepted": "تم قبول طلب الصداقة الخاص بك بواسطة",
   "YourFriendReqRejected": "تم رفض طلب الصداقة الخاص بك بواسطة",

@@ -41,7 +41,7 @@ export class MatchPlayerDataController {
     );
   }
 
-  /** Lobby scoreboard snapshot for a match; optional playerId selects whose row gets WIN/LOSS status. */
+  /** Lobby scoreboard snapshot for a match; optional playerId selects whose row gets localized WIN/LOSS/ELIMINATED status. */
   @Get('scoreboard')
   @HttpCode(HttpStatus.OK)
   getMatchScoreboard(

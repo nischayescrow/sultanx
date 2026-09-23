@@ -94,6 +94,8 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   const matchPlayerDataRepo = {
     findLatestUnsettledByUserAndMatch: jest.fn(),
     findLatestByUserAndMatch: jest.fn(),
+    upsertByUserAndMatch: jest.fn(),
+    create: jest.fn(),
     claimSettle: jest.fn(),
     update: jest.fn(),
     findByMatchId: jest.fn().mockResolvedValue([]),
@@ -189,6 +191,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         'common.MATCH_WIN': { en: 'WIN', ar: 'فوز' },
         'common.MATCH_LOSS': { en: 'LOSS', ar: 'خسارة' },
         'common.MATCH_DRAW': { en: 'DRAW', ar: 'تعادل' },
+        'common.MATCH_ELIMINATED': { en: 'ELIMINATED', ar: 'مستبعد' },
       };
       const entry = map[key];
       if (!entry) return key;
@@ -1359,6 +1362,38 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       expect(lose.data[0].status).toBe('LOSS');
     });
 
+    it('localizes DriftDual status for Arabic caller lang', async () => {
+      gameSettService.getUserLang.mockResolvedValueOnce(Language.ARABIC);
+      matchHistoryService.findById.mockResolvedValueOnce({
+        _id: MATCH_ID,
+        gameMode: GAME_MODE_ID,
+        scoreboard: [
+          {
+            player_name: 'RealCallerName',
+            playerId: CALLER_PLAYER_ID,
+            drift_score: 100,
+            peak_drift_speed: 100,
+            longest_drift_time: 10,
+            equipped_avatar: 1,
+            equipped_avatarFrame: 1,
+          },
+        ],
+      });
+      gameModeService.findById.mockResolvedValueOnce({
+        data: { identity: 'DriftDual' },
+      });
+      matchPlayerDataRepo.findLatestByUserAndMatch.mockResolvedValueOnce({
+        dnfReason: 0,
+      });
+
+      const win = await service.getMatchScoreboard(USER_ID, MATCH_ID);
+      expect(win.data[0].status).toBe('فوز');
+      expect(localService.translateByI18).toHaveBeenCalledWith(
+        'common.MATCH_WIN',
+        Language.ARABIC,
+      );
+    });
+
     it('Eliminate dnf>0 is LOSS; finished place>1 is ELIMINATED', async () => {
       matchHistoryService.findById.mockResolvedValueOnce({
         _id: MATCH_ID,
@@ -1519,6 +1554,116 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
 
       const res = await service.getMatchScoreboard(USER_ID, MATCH_ID);
       expect(res.data).toEqual([]);
+    });
+  });
+
+  describe('ensureJoinPlayerRow', () => {
+    const joinStub = {
+      match_id: MATCH_ID,
+      room_type: 0 as const,
+      isPrivateRoom: false,
+      position: 0,
+      stayTop2: false,
+      photoSnaps: false,
+      microChlWon: [],
+      finish_time_ms: 0,
+      dnf_reason: 0,
+      xp: 0,
+      coins: 0,
+      drift_score: 0,
+      top_speed: 0,
+    };
+
+    it('FreeToPlay: inserts via create with knownMatchId (no match reload)', async () => {
+      matchPlayerDataRepo.create.mockResolvedValueOnce({
+        _id: PLAYER_ROW_ID,
+      });
+
+      const res = await service.ensureJoinPlayerRow(
+        USER_ID,
+        joinStub,
+        'FreeToPlay',
+      );
+
+      expect(res).toEqual({
+        created: true,
+        playerDataId: PLAYER_ROW_ID,
+      });
+      expect(matchPlayerDataRepo.create).toHaveBeenCalled();
+      expect(matchHistoryService.findById).not.toHaveBeenCalled();
+      expect(matchPlayerDataRepo.upsertByUserAndMatch).not.toHaveBeenCalled();
+      expect(matchPlayerDataRepo.findLatestUnsettledByUserAndMatch).not.toHaveBeenCalled();
+      expect(matchPlayerDataRepo.findLatestByUserAndMatch).not.toHaveBeenCalled();
+    });
+
+    it('DriftDual: upserts and reports created when insert wins', async () => {
+      matchPlayerDataRepo.upsertByUserAndMatch.mockResolvedValueOnce({
+        doc: { _id: PLAYER_ROW_ID, settled: false },
+        created: true,
+      });
+
+      const res = await service.ensureJoinPlayerRow(
+        USER_ID,
+        joinStub,
+        'DriftDual',
+      );
+
+      expect(res).toEqual({
+        created: true,
+        playerDataId: PLAYER_ROW_ID,
+      });
+      expect(matchPlayerDataRepo.upsertByUserAndMatch).toHaveBeenCalledWith(
+        USER_ID,
+        MATCH_ID,
+        expect.objectContaining({
+          userId: USER_ID,
+          matchId: MATCH_ID,
+          settled: false,
+        }),
+      );
+      expect(matchPlayerDataRepo.create).not.toHaveBeenCalled();
+      expect(matchPlayerDataRepo.findLatestUnsettledByUserAndMatch).not.toHaveBeenCalled();
+      expect(redisService.del).toHaveBeenCalled();
+    });
+
+    it('DriftDual: reuses unsettled row from upsert match', async () => {
+      matchPlayerDataRepo.upsertByUserAndMatch.mockResolvedValueOnce({
+        doc: { _id: PLAYER_ROW_ID, settled: false },
+        created: false,
+      });
+
+      const res = await service.ensureJoinPlayerRow(
+        USER_ID,
+        joinStub,
+        'DriftDual',
+      );
+
+      expect(res).toEqual({
+        created: false,
+        reused: true,
+        playerDataId: PLAYER_ROW_ID,
+      });
+      expect(redisService.del).not.toHaveBeenCalled();
+    });
+
+    it('DriftDual: does not open a second row after settle', async () => {
+      matchPlayerDataRepo.upsertByUserAndMatch.mockResolvedValueOnce({
+        doc: { _id: PLAYER_ROW_ID, settled: true },
+        created: false,
+      });
+
+      const res = await service.ensureJoinPlayerRow(
+        USER_ID,
+        joinStub,
+        'DriftDual',
+      );
+
+      expect(res).toEqual({
+        created: false,
+        reused: false,
+        playerDataId: PLAYER_ROW_ID,
+      });
+      expect(matchPlayerDataRepo.create).not.toHaveBeenCalled();
     });
   });
 });

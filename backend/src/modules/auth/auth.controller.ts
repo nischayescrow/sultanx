@@ -21,10 +21,18 @@ import {
 import { LinkAuthProviderDto } from './dto/linkAuthProvider.dto';
 import { Public } from '@/common/decorators/public.decorator';
 
-/** Tighter limits for auth endpoints (override global short/default). */
+/** Tighter limits for auth endpoints (override global short/default).
+ * Local load tests may raise via AUTH_THROTTLE_SHORT_LIMIT / AUTH_THROTTLE_LIMIT.
+ */
 const AUTH_THROTTLE = {
-  short: { limit: 5, ttl: 1000 },
-  default: { limit: 20, ttl: 60000 },
+  short: {
+    limit: Number(process.env.AUTH_THROTTLE_SHORT_LIMIT || 5),
+    ttl: Number(process.env.AUTH_THROTTLE_SHORT_TTL_MS || 1000),
+  },
+  default: {
+    limit: Number(process.env.AUTH_THROTTLE_LIMIT || 20),
+    ttl: Number(process.env.AUTH_THROTTLE_TTL_MS || 60000),
+  },
 } as const;
 
 @Controller('auth')
