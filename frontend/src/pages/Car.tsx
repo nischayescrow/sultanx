@@ -27,6 +27,7 @@ import {
 import {
   AddCarSchema,
   CarStatusOptions,
+  DecalLocationOptions,
   EditCarSchema,
   type AddCarSchemaType,
   type EditCarSchemaType,
@@ -35,8 +36,7 @@ import type { CarDoc, CarFullDoc } from "../features/car/car.type";
 import { PaginationOption } from "../components/common/Constants";
 import TranslationsBox from "../components/ui/TranslationsBox";
 
-const emptyDecal = () => ({
-  decalAssetId: "" as unknown as number,
+const emptyDecalGeometry = () => ({
   location: "" as unknown as number,
   radius: "" as unknown as number,
   angle: "" as unknown as number,
@@ -93,15 +93,15 @@ const Car = () => {
       width: 110,
     },
     {
-      field: "defaultDecalPlacement",
-      headerName: "Default Decals",
+      field: "defaultDecalGeometry",
+      headerName: "Default Geometry",
       type: "number",
       headerAlign: "left",
       align: "left",
-      width: 130,
+      width: 140,
       valueGetter: (_value, row) =>
-        Array.isArray(row.defaultDecalPlacement)
-          ? row.defaultDecalPlacement.length
+        Array.isArray(row.defaultDecalGeometry)
+          ? row.defaultDecalGeometry.length
           : 0,
     },
     {
@@ -212,7 +212,7 @@ const Car = () => {
     defaultValues: {
       name: "",
       assetId: "" as unknown as number,
-      defaultDecalPlacement: [],
+      defaultDecalGeometry: [],
     },
   });
 
@@ -222,7 +222,7 @@ const Car = () => {
     remove: addDecalRemove,
   } = useFieldArray({
     control: addCarControl,
-    name: "defaultDecalPlacement",
+    name: "defaultDecalGeometry",
   });
 
   const openAddDialog = () => {
@@ -271,7 +271,7 @@ const Car = () => {
       name: "",
       assetId: 0,
       status: 1,
-      defaultDecalPlacement: [],
+      defaultDecalGeometry: [],
     },
   });
 
@@ -282,7 +282,7 @@ const Car = () => {
     replace: editDecalReplace,
   } = useFieldArray({
     control: editCarControl,
-    name: "defaultDecalPlacement",
+    name: "defaultDecalGeometry",
   });
 
   const openEditDialog = async (carId: string) => {
@@ -301,7 +301,7 @@ const Car = () => {
           );
           editCarSetVal("assetId", doc.assetId);
           editCarSetVal("status", doc.status);
-          editDecalReplace(doc.defaultDecalPlacement ?? []);
+          editDecalReplace(doc.defaultDecalGeometry ?? []);
         }
       }
     } catch (error: any) {
@@ -393,34 +393,34 @@ const Car = () => {
     }
   }, [editDialog]);
 
-  const renderDecalFields = (
+  const renderDecalGeometryFields = (
     fields: { id: string }[],
     control: any,
     errors: any,
-    append: (value: ReturnType<typeof emptyDecal>) => void,
+    append: (value: ReturnType<typeof emptyDecalGeometry>) => void,
     remove: (index: number) => void,
     disabled: boolean,
   ) => (
     <div className="mb-3">
       <div className="flex items-center justify-between mb-2">
-        <p className="font-semibold text-sm">Default Decal Placement</p>
+        <p className="font-semibold text-sm">Default Decal Geometry</p>
         <Button
           type="button"
           size="small"
           variant="outlined"
           disabled={disabled}
-          onClick={() => append(emptyDecal())}
+          onClick={() => append(emptyDecalGeometry())}
         >
-          Add Decal
+          Add Geometry
         </Button>
       </div>
-      {typeof errors.defaultDecalPlacement?.message === "string" && (
+      {typeof errors.defaultDecalGeometry?.message === "string" && (
         <p className="min-h-5 text-sm text-red-600">
-          {errors.defaultDecalPlacement.message}
+          {errors.defaultDecalGeometry.message}
         </p>
       )}
       {fields.length === 0 && (
-        <p className="text-xs text-slate-500 mb-2">No default decals</p>
+        <p className="text-xs text-slate-500 mb-2">No default decal geometry</p>
       )}
       {fields.map((field, index) => (
         <div
@@ -429,7 +429,7 @@ const Car = () => {
         >
           <div className="flex items-center justify-between mb-2">
             <p className="text-xs font-semibold text-slate-600">
-              Decal #{index + 1}
+              Geometry #{index + 1}
             </p>
             <Button
               type="button"
@@ -444,57 +444,38 @@ const Car = () => {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <Controller
-                name={`defaultDecalPlacement.${index}.decalAssetId`}
+                name={`defaultDecalGeometry.${index}.location`}
                 control={control}
                 render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Decal Asset Id"
-                      variant="outlined"
+                  <FormControl fullWidth size="small">
+                    <InputLabel id={`decal-location-${index}`}>
+                      Location
+                    </InputLabel>
+                    <Select
                       name={name}
-                      value={value ?? ""}
-                      onChange={onChange}
-                      disabled={disabled}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {errors.defaultDecalPlacement?.[index]?.decalAssetId
-                        ?.message ?? ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-            <div>
-              <Controller
-                name={`defaultDecalPlacement.${index}.location`}
-                control={control}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
+                      labelId={`decal-location-${index}`}
+                      value={value === "" || value === undefined ? "" : value}
                       label="Location"
-                      variant="outlined"
-                      name={name}
-                      value={value ?? ""}
                       onChange={onChange}
                       disabled={disabled}
-                    />
+                    >
+                      {DecalLocationOptions.map((opt) => (
+                        <MenuItem key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </MenuItem>
+                      ))}
+                    </Select>
                     <p className="min-h-5 text-sm text-red-600">
-                      {errors.defaultDecalPlacement?.[index]?.location
+                      {errors.defaultDecalGeometry?.[index]?.location
                         ?.message ?? ""}
                     </p>
-                  </>
+                  </FormControl>
                 )}
               />
             </div>
             <div>
               <Controller
-                name={`defaultDecalPlacement.${index}.radius`}
+                name={`defaultDecalGeometry.${index}.radius`}
                 control={control}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -510,7 +491,7 @@ const Car = () => {
                       disabled={disabled}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {errors.defaultDecalPlacement?.[index]?.radius
+                      {errors.defaultDecalGeometry?.[index]?.radius
                         ?.message ?? ""}
                     </p>
                   </>
@@ -519,7 +500,7 @@ const Car = () => {
             </div>
             <div>
               <Controller
-                name={`defaultDecalPlacement.${index}.angle`}
+                name={`defaultDecalGeometry.${index}.angle`}
                 control={control}
                 render={({ field: { onChange, value, name } }) => (
                   <>
@@ -535,7 +516,7 @@ const Car = () => {
                       disabled={disabled}
                     />
                     <p className="min-h-5 text-sm text-red-600">
-                      {errors.defaultDecalPlacement?.[index]?.angle?.message ??
+                      {errors.defaultDecalGeometry?.[index]?.angle?.message ??
                         ""}
                     </p>
                   </>
@@ -693,7 +674,7 @@ const Car = () => {
             />
           </div>
 
-          {renderDecalFields(
+          {renderDecalGeometryFields(
             addDecalFields,
             addCarControl,
             addCarError,
@@ -838,7 +819,7 @@ const Car = () => {
               />
             </div>
 
-            {renderDecalFields(
+            {renderDecalGeometryFields(
               editDecalFields,
               editCarControl,
               editCarError,

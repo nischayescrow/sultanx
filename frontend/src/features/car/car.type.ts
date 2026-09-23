@@ -1,8 +1,15 @@
 import type { LocalizedTextType } from "../../types/common.type";
 
-export interface EquippedDecal {
-  decalAssetId: number;
-  location: number;
+export enum DecalLocation {
+  FRONT = 0,
+  REAR = 1,
+  LEFT = 2,
+  RIGHT = 3,
+  TOP = 4,
+}
+
+export interface DecalGeometry {
+  location: DecalLocation;
   radius: number;
   angle: number;
 }
@@ -12,7 +19,7 @@ export interface CarDoc {
   name: string;
   assetId: number;
   status: number;
-  defaultDecalPlacement?: EquippedDecal[];
+  defaultDecalGeometry?: DecalGeometry[];
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -22,7 +29,7 @@ export interface CarFullDoc {
   name: LocalizedTextType;
   assetId: number;
   status: number;
-  defaultDecalPlacement?: EquippedDecal[];
+  defaultDecalGeometry?: DecalGeometry[];
   createdAt?: Date;
   updatedAt?: Date;
 }

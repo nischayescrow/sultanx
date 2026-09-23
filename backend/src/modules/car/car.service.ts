@@ -82,7 +82,7 @@ export class CarService {
       name: await this.localize(dto.name.trim()),
       assetId: dto.assetId,
       status: dto.status ?? CarStatus.ACTIVE,
-      defaultDecalPlacement: dto.defaultDecalPlacement ?? [],
+      defaultDecalGeometry: dto.defaultDecalGeometry ?? [],
     };
 
     const created = await this.carRepo.create(payload);
@@ -98,7 +98,7 @@ export class CarService {
     const payload: Partial<CarPayload> = {
       assetId: dto.assetId,
       status: dto.status,
-      defaultDecalPlacement: dto.defaultDecalPlacement,
+      defaultDecalGeometry: dto.defaultDecalGeometry,
     };
 
     if (dto.name !== undefined) {
@@ -146,7 +146,7 @@ export class CarService {
       name: car.name as LocalizedTextType,
       assetId: car.assetId,
       status: car.status as CarStatus,
-      defaultDecalPlacement: car.defaultDecalPlacement ?? [],
+      defaultDecalGeometry: car.defaultDecalGeometry ?? [],
       createdAt: car.createdAt,
       updatedAt: car.updatedAt,
     };

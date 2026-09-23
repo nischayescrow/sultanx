@@ -1,17 +1,16 @@
 import { LocalizedTextType } from '../../localization/types/localized.type';
-import { EquippedDecal } from '@/modules/car-config/schemas/car-config.schema';
-import { CarStatus } from '../schemas/car.schema';
+import { CarStatus, DecalGeometry } from '../schemas/car.schema';
 
 export interface CarPayload {
   name: LocalizedTextType;
   assetId: number;
   status: CarStatus;
-  defaultDecalPlacement?: EquippedDecal[];
+  defaultDecalGeometry?: DecalGeometry[];
 }
 
 export interface CarFullDoc extends CarPayload {
   id: string;
-  defaultDecalPlacement: EquippedDecal[];
+  defaultDecalGeometry: DecalGeometry[];
   createdAt: Date;
   updatedAt: Date;
 }

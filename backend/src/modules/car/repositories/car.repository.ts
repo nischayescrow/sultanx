@@ -7,7 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '../../../types/common.type';
 import { removeUndefined } from '../../../utils/helperFunctions';
-import { Car, CarDocument, CarStatus } from '../schemas/car.schema';
+import { Car, CarDocument } from '../schemas/car.schema';
 import { CarPayload } from '../types/car.type';
 
 interface CarListResult {
