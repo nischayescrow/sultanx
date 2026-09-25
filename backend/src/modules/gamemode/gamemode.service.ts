@@ -1,12 +1,6 @@
-import {
-  Inject,
-  Injectable,
-  NotFoundException,
-  OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { GameModeRepository } from './repository/gamemode.repository';
 import {
-  GameModeDoc,
   GameModeFindAllResType,
   GameModeResDoc,
 } from './types/gamemode.type';
@@ -17,6 +11,7 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameMode } from './schemas/gameMode.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { Types } from 'mongoose';
 
 const IDENTITY_MAP_KEY = 'gameModeData:identityMap';
 
@@ -27,6 +22,8 @@ type IdentityMaps = {
 
 @Injectable()
 export class GamemodeService implements OnModuleInit {
+  private readonly logger = new Logger(GamemodeService.name);
+
   constructor(
     private readonly gameModeRepo: GameModeRepository,
     private readonly gamesettService: GameSettingService,
@@ -38,12 +35,12 @@ export class GamemodeService implements OnModuleInit {
   async onModuleInit() {
     try {
       await Promise.all([
-        this.findAll(100, 0, false, undefined, Language.ENGLISH),
-        this.findAll(100, 0, false, undefined, Language.ARABIC),
+        this.findAll(false, undefined, Language.ENGLISH),
+        this.findAll(false, undefined, Language.ARABIC),
         this.getIdentityMaps(),
       ]);
     } catch (error) {
-      console.log(error);
+      this.logger.error(`onModuleInit failed: ${error}`);
       process.exit(1);
     }
   }
@@ -55,7 +52,8 @@ export class GamemodeService implements OnModuleInit {
       return JSON.parse(cached);
     }
 
-    const all = await this.gameModeRepo.findAll(100, 0, true, {
+    // Include inactive/deleted so historical mode ids still resolve.
+    const all = await this.gameModeRepo.findAll(true, {
       identity: 1,
     });
 
@@ -134,16 +132,13 @@ export class GamemodeService implements OnModuleInit {
     projection?: MongoProjection,
   ): Promise<{ data: MongoEntity<GameMode> }> {
     try {
-      if (!projection) {
-        //Get data from redis if exist
+      if (!projection && id && Types.ObjectId.isValid(id)) {
         const getDataFromRedis = await this.redisService.get(
           `gameModeData:${id}`,
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data: MongoEntity<GameMode> = JSON.parse(getDataFromRedis);
-
           return { data };
         }
       }
@@ -155,7 +150,6 @@ export class GamemodeService implements OnModuleInit {
       );
 
       if (!projection) {
-        //Store data in redis for 4 hr
         await this.redisService.set(`gameModeData:${id}`, findGameMode);
       }
 
@@ -163,7 +157,7 @@ export class GamemodeService implements OnModuleInit {
         data: findGameMode,
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findById failed id=${id}: ${error}`);
       throw error;
     }
   }
@@ -206,15 +200,16 @@ export class GamemodeService implements OnModuleInit {
       );
       return findGameMode;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findByIdentity failed identity=${identity}: ${error}`);
       throw error;
     }
   }
 
-  /** Localized, paginated list of active game modes for the client lobby. */
+  /**
+   * Localized full list of game modes for the client lobby.
+   * Client path uses active-only (`all=false`) and caches the whole list per lang.
+   */
   async findAll(
-    limit: number = 10,
-    page: number = 0,
     all: boolean = false,
     user_id?: string,
     lang: Language = Language.ENGLISH,
@@ -225,71 +220,55 @@ export class GamemodeService implements OnModuleInit {
         ? await this.gamesettService.getUserLang(user_id)
         : lang;
 
-      if (!projection) {
-        //Get data from redis if exist,
-        // ======> if game mode is more then 10 we have change here in redis <======
+      // Client list is active-only; cache that full response per language.
+      if (!projection && !all) {
         const getDataFromRedis = await this.redisService.get(
           `gameModeData:all:lang:${userLang}`,
         );
 
         if (getDataFromRedis) {
           const cached: GameModeFindAllResType = JSON.parse(getDataFromRedis);
-
           return cached;
         }
       }
 
-      const findGameModes = await this.gameModeRepo.findAll(
-        limit,
-        page,
-        all,
-        projection,
-      );
-
-      // console.log('findGameModes', findGameModes);
+      const findGameModes = await this.gameModeRepo.findAll(all, projection);
 
       if (!findGameModes || findGameModes.total <= 0) {
         return {
           data: [],
           total: 0,
-          page,
-          limit,
-        };
-      } else {
-        let data: Partial<GameModeResDoc>[] = await Promise.all(
-          findGameModes.data.map(async (md) => {
-            const response: Partial<GameModeResDoc> = {
-              id: String(md._id),
-              name: this.localService.translate(md.name, userLang),
-              identity: md.identity,
-              purpose: this.localService.translate(md.purpose, userLang),
-              map: md.map,
-              players: md.players,
-            };
-
-            return removeUndefined<Partial<GameModeResDoc>>(response);
-          }),
-        );
-
-        if (!projection) {
-          //Store data in redis for 4 hr
-          await this.redisService.set(`gameModeData:all:lang:${userLang}`, {
-            data,
-            total: findGameModes.total,
-            page,
-            limit,
-          });
-        }
-
-        return {
-          data,
-          total: findGameModes.total,
-          page,
-          limit,
         };
       }
+
+      const data: Partial<GameModeResDoc>[] = findGameModes.data.map((md) => {
+        const response: Partial<GameModeResDoc> = {
+          id: String(md._id),
+          name: this.localService.translate(md.name, userLang),
+          identity: md.identity,
+          purpose: this.localService.translate(md.purpose, userLang),
+          map: md.map,
+          players: md.players,
+        };
+
+        return removeUndefined<Partial<GameModeResDoc>>(response);
+      });
+
+      const result: GameModeFindAllResType = {
+        data,
+        total: findGameModes.total,
+      };
+
+      if (!projection && !all) {
+        await this.redisService.set(
+          `gameModeData:all:lang:${userLang}`,
+          result,
+        );
+      }
+
+      return result;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findAll failed: ${error}`);
       throw error;
     }
   }

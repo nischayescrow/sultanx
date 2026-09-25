@@ -1,9 +1,11 @@
 import {
   BadRequestException,
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
@@ -23,7 +25,7 @@ import {
   PlayerCarSkinProfileRes,
   PlayerCarSkinRes,
   PlayerCarThemeLoadout,
-  PlayerInvetoryByUser,
+  PlayerInventoryByUser,
 } from './types/player-inventory.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UserService } from '../user/user.service';
@@ -52,6 +54,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { RedisService } from '../redis/redis.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { Types } from 'mongoose';
 import { CarConfigService } from '../car-config/car-config.service';
 import {
   CarThemeLoadoutDto,
@@ -108,8 +111,10 @@ type DefaultCarThemeConfig = Omit<CreateCarConfigDto, 'userId'>;
 
 @Injectable()
 export class PlayerInventoryService implements OnModuleInit {
+  private readonly logger = new Logger(PlayerInventoryService.name);
+
   constructor(
-    private readonly playerInvetoryRepo: PlayerInventoryRepository,
+    private readonly playerInventoryRepo: PlayerInventoryRepository,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     @Inject(forwardRef(() => AssetDataService))
@@ -132,7 +137,7 @@ export class PlayerInventoryService implements OnModuleInit {
   /** Precomputes default inventory and car-theme templates at startup. */
   async onModuleInit() {
     await Promise.all([
-      this.createDeafultInvPayload(false),
+      this.createDefaultInvPayload(false),
       this.createDefaultCarThemePayloads(false),
     ]);
   }
@@ -182,33 +187,28 @@ export class PlayerInventoryService implements OnModuleInit {
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerInventory>> {
     try {
-      if (!projection) {
-        //Get data from redis if exist
+      if (!projection && id && Types.ObjectId.isValid(id)) {
         const getDataFromRedis = await this.redisService.get(
           `playerInventoryData:${id}`,
         );
 
         if (getDataFromRedis) {
-          const data: MongoEntity<PlayerInventory> =
-            JSON.parse(getDataFromRedis);
-
-          return data;
+          return JSON.parse(getDataFromRedis) as MongoEntity<PlayerInventory>;
         }
       }
 
-      const findInvetory = await this.playerInvetoryRepo.findById(
+      const findInventory = await this.playerInventoryRepo.findById(
         id,
         projection,
       );
 
       if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(`playerInventoryData:${id}`, findInvetory);
+        await this.redisService.set(`playerInventoryData:${id}`, findInventory);
       }
 
-      return findInvetory;
+      return findInventory;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findById failed id=${id}: ${error}`);
       throw error;
     }
   }
@@ -260,7 +260,7 @@ export class PlayerInventoryService implements OnModuleInit {
   ): Promise<Map<string, EquippedInventoryDoc>> {
     if (userIds.length === 0) return new Map();
 
-    const inventories = await this.playerInvetoryRepo.findByUserIds(userIds, {
+    const inventories = await this.playerInventoryRepo.findByUserIds(userIds, {
       userId: 1,
       eqpAvatar: 1,
       eqpAvatarFrame: 1,
@@ -304,36 +304,31 @@ export class PlayerInventoryService implements OnModuleInit {
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerInventory>> {
     try {
-      if (!projection) {
-        //Get data from redis if exist
+      if (!projection && id && Types.ObjectId.isValid(id)) {
         const getDataFromRedis = await this.redisService.get(
           `playerInventoryData:user:mongo:${id}`,
         );
 
         if (getDataFromRedis) {
-          const data: MongoEntity<PlayerInventory> =
-            JSON.parse(getDataFromRedis);
-
-          return data;
+          return JSON.parse(getDataFromRedis) as MongoEntity<PlayerInventory>;
         }
       }
 
-      const findInvetory = await this.playerInvetoryRepo.findByUserId(
+      const findInventory = await this.playerInventoryRepo.findByUserId(
         id,
         projection,
       );
 
       if (!projection) {
-        //Store data in redis for 4 hr
         await this.redisService.set(
           `playerInventoryData:user:mongo:${id}`,
-          findInvetory,
+          findInventory,
         );
       }
 
-      return findInvetory;
+      return findInventory;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findByUserIdMongoDoc failed userId=${id}: ${error}`);
       throw error;
     }
   }
@@ -462,7 +457,7 @@ export class PlayerInventoryService implements OnModuleInit {
     inventory: Partial<PlayerInventory>,
     carConfigs: MongoEntity<CarConfig>[],
     lang: Language,
-  ): Promise<PlayerInvetoryByUser> {
+  ): Promise<PlayerInventoryByUser> {
     const catalog = await this.assetDataService.fetchFullDocs(
       this.collectCatalogRefs(inventory),
     );
@@ -474,7 +469,7 @@ export class PlayerInventoryService implements OnModuleInit {
       ]),
     );
 
-    const data: PlayerInvetoryByUser = {};
+    const data: PlayerInventoryByUser = {};
 
     for (const field of INVENTORY_FIELDS) {
       const owned = this.ownedOf(inventory, field);
@@ -541,7 +536,7 @@ export class PlayerInventoryService implements OnModuleInit {
     id: string,
     lang?: Language,
     fields?: string,
-  ): Promise<{ data: PlayerInvetoryByUser | Partial<PlayerInvetoryByUser> }> {
+  ): Promise<{ data: PlayerInventoryByUser | Partial<PlayerInventoryByUser> }> {
     try {
       let requested: Set<string> | null;
       try {
@@ -561,9 +556,9 @@ export class PlayerInventoryService implements OnModuleInit {
       const cacheKey = `playerInventoryData:user:${id}:lang:${userLang}`;
       const getDataFromRedis = await this.redisService.get(cacheKey);
 
-      let full: PlayerInvetoryByUser;
+      let full: PlayerInventoryByUser;
       if (getDataFromRedis) {
-        full = JSON.parse(getDataFromRedis) as PlayerInvetoryByUser;
+        full = JSON.parse(getDataFromRedis) as PlayerInventoryByUser;
       } else {
         const [findInvetory, carConfigs] = await Promise.all([
           this.findByUserIdMongoDoc(id),
@@ -583,7 +578,7 @@ export class PlayerInventoryService implements OnModuleInit {
         data: requested ? pickGarageFields(full, requested) : full,
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(error);
       throw error;
     }
   }
@@ -604,7 +599,7 @@ export class PlayerInventoryService implements OnModuleInit {
       ]);
 
       if (!existing) {
-        throw new NotFoundException('User do not found!');
+        throw new NotFoundException('User not found!');
       }
 
       const targetUserId = String(existing._id);
@@ -616,7 +611,7 @@ export class PlayerInventoryService implements OnModuleInit {
       ]);
 
       if (!userRes?.data) {
-        throw new NotFoundException('User do not found!');
+        throw new NotFoundException('User not found!');
       }
 
       const equipped_character =
@@ -676,7 +671,7 @@ export class PlayerInventoryService implements OnModuleInit {
         },
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(error);
       throw error;
     }
   }
@@ -700,18 +695,18 @@ export class PlayerInventoryService implements OnModuleInit {
         );
 
         if (findOtherInvetory && String(findOtherInvetory._id) !== id) {
-          throw new BadRequestException('Player inventory already exist!');
+          throw new BadRequestException('Player inventory already exists!');
         }
       }
 
-      const updated = await this.playerInvetoryRepo.update(
+      const updated = await this.playerInventoryRepo.update(
         id,
         updatePlayerInventoryDto,
       );
 
       if (!updated) {
         throw new InternalServerErrorException(
-          'Error occured while updating inventory!',
+          'Error occurred while updating inventory!',
         );
       }
 
@@ -720,7 +715,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
       return updated;
     } catch (error) {
-      console.log(error);
+      this.logger.error(error);
       throw error;
     }
   }
@@ -737,7 +732,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
     if (!owned) {
       throw new BadRequestException(
-        `User do not own given ${field.resEqp ?? field.resOwn}!`,
+        `User does not own given ${field.resEqp ?? field.resOwn}!`,
       );
     }
 
@@ -893,7 +888,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
         if (!isOwned) {
           throw new BadRequestException(
-            `User do not own given ${field.type} ${assetId}!`,
+            `User does not own given ${field.type} ${assetId}!`,
           );
         }
 
@@ -1069,7 +1064,7 @@ export class PlayerInventoryService implements OnModuleInit {
 
       const updated =
         Object.keys(target).length > 0
-          ? await this.playerInvetoryRepo.update(
+          ? await this.playerInventoryRepo.update(
               String(findInvetory._id),
               target,
             )
@@ -1086,7 +1081,9 @@ export class PlayerInventoryService implements OnModuleInit {
           void this.socketService
             .emitFriendProfileChanged(user_id, [...friendFields])
             .catch((error) =>
-              console.log('Failed to notify friends of equip change', error),
+              this.logger.warn(
+                `Failed to notify friends of equip change: ${error}`,
+              ),
             );
         }
       }
@@ -1105,7 +1102,7 @@ export class PlayerInventoryService implements OnModuleInit {
         message: 'Inventory updated successfully',
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(error);
       throw error;
     }
   }
@@ -1115,7 +1112,7 @@ export class PlayerInventoryService implements OnModuleInit {
     try {
       let inventoryId: string | undefined;
       try {
-        const existing = await this.playerInvetoryRepo.findByUserId(user_id, {
+        const existing = await this.playerInventoryRepo.findByUserId(user_id, {
           _id: 1,
         });
         inventoryId = String(existing._id);
@@ -1125,7 +1122,7 @@ export class PlayerInventoryService implements OnModuleInit {
         }
       }
 
-      await this.playerInvetoryRepo.deleteByUserId(user_id);
+      await this.playerInventoryRepo.deleteByUserId(user_id);
 
       if (inventoryId) {
         await this.deleteInventoryCaches(inventoryId, user_id);
@@ -1135,13 +1132,13 @@ export class PlayerInventoryService implements OnModuleInit {
 
       return { status: true };
     } catch (error) {
-      console.log(error);
+      this.logger.error(error);
       throw error;
     }
   }
 
   /** Builds default owned/equipped arrays from catalog default GameData (cached). */
-  async createDeafultInvPayload(
+  async createDefaultInvPayload(
     fromCache: boolean = true,
   ): Promise<UpdatePlayerInventoryDto> {
     //Get data from redis if exist
@@ -1297,11 +1294,10 @@ export class PlayerInventoryService implements OnModuleInit {
       }
     }
 
-    //Store data in redis for 4 hr
+    // Store in Redis using CACHE_TTL default from RedisService.
     await this.redisService.set(
       `playerInventoryData:defaultInventory`,
       defaultInvPayload,
-      30 * 60 * 60,
     );
 
     return defaultInvPayload;
@@ -1436,19 +1432,17 @@ export class PlayerInventoryService implements OnModuleInit {
     }
 
     const themes = [...byTheme.values()];
-    await this.redisService.set(cacheKey, themes, 30 * 60 * 60);
+    await this.redisService.set(cacheKey, themes);
     return themes;
   }
 
   /** Creates inventory, default themes, and queues default asset audit trxns. */
   async create(userId: string): Promise<PlayerInventoryDocument> {
-    let findInvetory: MongoEntity<PlayerInventory>;
-
     try {
-      findInvetory = await this.playerInvetoryRepo.findByUserId(userId);
+      const existing = await this.playerInventoryRepo.findByUserId(userId);
 
-      if (findInvetory) {
-        throw new BadRequestException('Player already have inventory!');
+      if (existing) {
+        throw new BadRequestException('Player already has inventory!');
       }
     } catch (error) {
       if (!(error instanceof NotFoundException)) {
@@ -1458,37 +1452,68 @@ export class PlayerInventoryService implements OnModuleInit {
 
     try {
       const [defaultInvPayload, defaultCarThemes] = await Promise.all([
-        this.createDeafultInvPayload(),
+        this.createDefaultInvPayload(),
         this.createDefaultCarThemePayloads(),
       ]);
 
-      const [createdInventory, _, __] = await Promise.all([
-        this.playerInvetoryRepo.create({
-          ...defaultInvPayload,
-          userId,
-        }),
-        defaultCarThemes.length > 0
-          ? Promise.all(
+      let createdInventory: PlayerInventoryDocument;
+
+      try {
+        const [created, ,] = await Promise.all([
+          this.playerInventoryRepo.create({
+            ...defaultInvPayload,
+            userId,
+          }),
+          defaultCarThemes.length > 0
+            ? Promise.all(
+                defaultCarThemes.map((theme) =>
+                  this.carConfigService.create({
+                    userId,
+                    ...theme,
+                  }),
+                ),
+              )
+            : Promise.resolve(),
+          this.queueService.addJob(
+            QueueName.GAME_DATA_TRXN,
+            JobName.CREATE_DEFAULT_ASSET_TRXNS,
+            { userId },
+          ),
+        ]);
+        createdInventory = created;
+      } catch (error) {
+        // Unique userId race: another request won the insert.
+        if (error instanceof ConflictException) {
+          const existing = await this.playerInventoryRepo.findByUserId(userId);
+          await this.writeThroughCanonicalInventory(existing);
+
+          // Idempotent follow-up in case the winner crashed mid-create.
+          if (defaultCarThemes.length > 0) {
+            await Promise.all(
               defaultCarThemes.map((theme) =>
                 this.carConfigService.create({
                   userId,
                   ...theme,
                 }),
               ),
-            )
-          : Promise.resolve(),
-        this.queueService.addJob(
-          QueueName.GAME_DATA_TRXN,
-          JobName.CREATE_DEFAULT_ASSET_TRXNS,
-          { userId },
-        ),
-      ]);
+            );
+          }
+          await this.queueService.addJob(
+            QueueName.GAME_DATA_TRXN,
+            JobName.CREATE_DEFAULT_ASSET_TRXNS,
+            { userId },
+          );
+
+          return existing as unknown as PlayerInventoryDocument;
+        }
+        throw error;
+      }
 
       await this.writeThroughCanonicalInventory(createdInventory);
 
       return createdInventory;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`create failed userId=${userId}: ${error}`);
       throw error;
     }
   }

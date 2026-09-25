@@ -9,7 +9,6 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import { GameDataTrxnType } from '../schemas/game-data-transaction.schema';
 import { CreateLocalizedTextDto } from '@/modules/localization/dto/createLocalizedText.dto';
@@ -84,5 +83,3 @@ export class CreateGameDataTrxnDto {
 }
 
 export type GameDataTrxnCreatePayload = CreateGameDataTrxnDto & { _id?: string };
-
-export class UpdateGameDataTrxnDto extends PartialType(CreateGameDataTrxnDto) {}

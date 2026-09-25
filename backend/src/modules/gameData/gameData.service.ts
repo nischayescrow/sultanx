@@ -3,6 +3,8 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  Logger,
+  NotFoundException,
 } from '@nestjs/common';
 import {
   GameDataAssetInfoType,
@@ -16,15 +18,12 @@ import { GameDataRepository } from './repositories/gameData.repository';
 import { AssetDataService } from '../assetData/assetData.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameData } from './schemas/gameData.schema';
-import {
-  CreateGameDataDto,
-  UpdateGameDataDto,
-} from './dto/gameData.dto';
-import { removeUndefined } from '@/utils/helperFunctions';
 import { Types } from 'mongoose';
 
 @Injectable()
 export class GameDataService {
+  private readonly logger = new Logger(GameDataService.name);
+
   constructor(
     private readonly gameDataRepo: GameDataRepository,
     private readonly assetDataService: AssetDataService,
@@ -37,14 +36,6 @@ export class GameDataService {
     return includeComboItems ? `gameData:${id}:combo` : `gameData:${id}`;
   }
 
-  /** Clears both plain and combo-expanded cache entries for a GameData id. */
-  private async invalidateCache(id: string) {
-    await Promise.all([
-      this.redisService.del(`gameData:${id}`),
-      this.redisService.del(`gameData:${id}:combo`),
-    ]);
-  }
-
   /**
    * Default responses omit `comboItems` so reward/level/inventory flows are unchanged.
    * Pass `includeComboItems: true` when pack contents are needed (e.g. store bundles).
@@ -55,7 +46,7 @@ export class GameDataService {
     includeComboItems = false,
   ): Promise<{ data: MongoEntity<GameData> }> {
     try {
-      if (!projection) {
+      if (!projection && id && Types.ObjectId.isValid(id)) {
         const getDataFromRedis = await this.redisService.get(
           this.cacheKey(id, includeComboItems),
         );
@@ -84,7 +75,7 @@ export class GameDataService {
 
       return { data: findDoc };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findById failed id=${id}: ${error}`);
       throw error;
     }
   }
@@ -121,7 +112,9 @@ export class GameDataService {
         assetData: findAssetData.data,
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(
+        `getGameAndAssetData failed reward_id=${reward_id}: ${error}`,
+      );
       throw error;
     }
   }
@@ -236,7 +229,7 @@ export class GameDataService {
 
       return result;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`getAssetInfoByGameDataIds failed: ${error}`);
       throw error;
     }
   }
@@ -271,7 +264,9 @@ export class GameDataService {
         assetData: findAssetData,
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(
+        `getGameAndAssetFullDoc failed reward_id=${reward_id}: ${error}`,
+      );
       throw error;
     }
   }
@@ -301,7 +296,7 @@ export class GameDataService {
       return rewardIds.map((id) => {
         const gameData = gameDataById.get(String(id));
         if (!gameData) {
-          throw new BadRequestException(`GameData ${id} not found`);
+          throw new NotFoundException(`GameData ${id} not found`);
         }
         if (!gameData.assetRefId) {
           throw new BadRequestException(
@@ -311,13 +306,13 @@ export class GameDataService {
 
         const assetData = assetsById.get(String(gameData.assetRefId));
         if (!assetData) {
-          throw new BadRequestException(`Reward asset not found for id ${id}`);
+          throw new NotFoundException(`Reward asset not found for id ${id}`);
         }
 
         return { gameData, assetData };
       });
     } catch (error) {
-      console.log(error);
+      this.logger.error(`getGameAndAssetFullDocs failed: ${error}`);
       throw error;
     }
   }
@@ -328,14 +323,12 @@ export class GameDataService {
     includeComboItems = false,
   ): Promise<GameDataPopDocType[]> {
     try {
-      const findDocs = await this.gameDataRepo.getAllDefaultAssets(
+      return await this.gameDataRepo.getAllDefaultAssets(
         projection,
         includeComboItems,
       );
-
-      return findDocs;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`getAllDefaultAsset failed: ${error}`);
       throw error;
     }
   }
@@ -354,43 +347,7 @@ export class GameDataService {
         includeComboItems,
       );
     } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  /** Creates a GameData catalog entry. */
-  async create(createGameDataDto: CreateGameDataDto) {
-    try {
-      const created = await this.gameDataRepo.create(createGameDataDto);
-      return created;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  /** Updates GameData and busts Redis cache for that id. */
-  async updateById(id: string, updateGameDataDto: UpdateGameDataDto) {
-    try {
-      const payload = removeUndefined<UpdateGameDataDto>(updateGameDataDto);
-      const updated = await this.gameDataRepo.update(id, payload);
-      await this.invalidateCache(id);
-      return updated;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  /** Deletes GameData and clears cached copies. */
-  async deleteById(id: string) {
-    try {
-      const deleted = await this.gameDataRepo.delete(id);
-      await this.invalidateCache(id);
-      return deleted;
-    } catch (error) {
-      console.log(error);
+      this.logger.error(`findAll failed: ${error}`);
       throw error;
     }
   }

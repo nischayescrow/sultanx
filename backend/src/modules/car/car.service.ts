@@ -1,18 +1,30 @@
-import { forwardRef, Inject, Injectable, NotFoundException } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { CarRepository } from './repository/car.repository';
 import { RedisService } from '../redis/redis.service';
-import { MongoProjection } from '@/types/common.type';
+import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { localizeFields } from '../localization/localization.service';
 import { CarResDocType, CarResponseDocType } from './types/car.type';
+import { Car } from './schemas/car.schema';
+import { Types } from 'mongoose';
 
 @Injectable()
 export class CarService {
+  private readonly logger = new Logger(CarService.name);
+
   constructor(
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     private readonly carRepo: CarRepository,
   ) {}
+
+  /** Write-through both Mongo-id and assetId Redis keys for the same catalog doc. */
+  private async cacheCar(doc: MongoEntity<Car>) {
+    await this.redisService.setMany([
+      { key: `carData:${String(doc._id)}`, data: doc },
+      { key: `carData:assetId:${doc.assetId}`, data: doc },
+    ]);
+  }
 
   /** Loads a car by Mongo id with optional Redis cache and localized name. */
   async findById(
@@ -22,7 +34,7 @@ export class CarService {
     projection?: MongoProjection,
   ) {
     try {
-      if (!projection) {
+      if (!projection && id && Types.ObjectId.isValid(id)) {
         const getDataFromRedis = await this.redisService.get(`carData:${id}`);
 
         if (getDataFromRedis) {
@@ -34,22 +46,17 @@ export class CarService {
         }
       }
 
-      const findCar = await this.carRepo.findById(id, all);
-
-      if (!findCar) {
-        console.log('Car do not found!', id);
-        throw new NotFoundException('Car do not found!');
-      }
+      const findCar = await this.carRepo.findById(id, all, projection);
 
       if (!projection) {
-        await this.redisService.set(`carData:${findCar._id}`, findCar);
+        await this.cacheCar(findCar);
       }
 
       return {
         data: localizeFields<CarResDocType>(findCar, ['name'], lang),
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findById failed id=${id}: ${error}`);
       throw error;
     }
   }
@@ -59,6 +66,7 @@ export class CarService {
     assetId: number,
     lang: Language = Language.ENGLISH,
     projection?: MongoProjection,
+    all: boolean = false,
   ) {
     try {
       if (!projection) {
@@ -75,22 +83,21 @@ export class CarService {
         }
       }
 
-      const findCar = await this.carRepo.findByAssetId(assetId);
-
-      if (!findCar) {
-        console.log('Car do not found!', assetId);
-        throw new NotFoundException('Car do not found!');
-      }
+      const findCar = await this.carRepo.findByAssetId(
+        assetId,
+        all,
+        projection,
+      );
 
       if (!projection) {
-        await this.redisService.set(`carData:assetId:${assetId}`, findCar);
+        await this.cacheCar(findCar);
       }
 
       return {
         data: localizeFields<CarResDocType>(findCar, ['name'], lang),
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findByAssetId failed assetId=${assetId}: ${error}`);
       throw error;
     }
   }
@@ -115,13 +122,13 @@ export class CarService {
         return {
           data,
         };
-      } else {
-        return {
-          data: [],
-        };
       }
+
+      return {
+        data: [],
+      };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findAll failed: ${error}`);
       throw error;
     }
   }

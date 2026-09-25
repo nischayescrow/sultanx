@@ -1,19 +1,20 @@
 import {
   BadRequestException,
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
+  Logger,
 } from '@nestjs/common';
 import { CarConfigRepository } from './repository/car-config.repository';
 import { RedisService } from '../redis/redis.service';
 import {
   CarThemeLoadoutDto,
   CreateCarConfigDto,
-  UpdateCarConfigDto,
   UpdateUserCarConfigDto,
 } from './dto/create-car-config.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { CarConfig, CarConfigDocument } from './schema/car-config.schema';
+import { CarConfig } from './schema/car-config.schema';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import {
   PlayerAsset,
@@ -22,6 +23,7 @@ import {
 import { CAR_ACCESSORY_FIELDS } from '../player-inventory/inventory.fields';
 import { AssetDataService } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { Types } from 'mongoose';
 
 const THEME_LOADOUT_KEYS = [
   'eqpDecals',
@@ -36,6 +38,8 @@ const THEME_LOADOUT_KEYS = [
 
 @Injectable()
 export class CarConfigService {
+  private readonly logger = new Logger(CarConfigService.name);
+
   constructor(
     private readonly carConfigRepo: CarConfigRepository,
     @Inject(forwardRef(() => RedisService))
@@ -109,70 +113,13 @@ export class CarConfigService {
     ) as CarThemeLoadoutDto;
   }
 
-  /** Removes config caches after delete; optionally rebuilds the user's config list key. */
-  private async deleteConfigCaches(
-    id: string,
-    userId: string,
-    refreshUserList = true,
-  ) {
-    const ops: Promise<unknown>[] = [
-      this.redisService.del(`carConfigData:${id}`),
-      this.invalidateInventoryDerivedCaches(userId),
-    ];
-
-    if (refreshUserList) {
-      const userConfigs = await this.carConfigRepo.findByUserId(userId);
-      ops.push(
-        this.redisService.set(`carConfigData:user:${userId}`, userConfigs),
-      );
-    } else {
-      ops.push(this.redisService.del(`carConfigData:user:${userId}`));
-    }
-
-    await Promise.all(ops);
-  }
-
-  /** Loads one car theme config by id with Redis write-through. */
-  async findById(
-    id: string,
-    projection?: MongoProjection,
-  ): Promise<{ data: MongoEntity<CarConfig> }> {
-    try {
-      if (!projection) {
-        //Get data from redis if exist
-        const getDataFromRedis = await this.redisService.get(
-          `carConfigData:${id}`,
-        );
-
-        if (getDataFromRedis) {
-          const data: MongoEntity<CarConfig> = JSON.parse(getDataFromRedis);
-
-          return { data };
-        }
-      }
-
-      const findDoc = await this.carConfigRepo.findById(id, projection);
-
-      if (!projection) {
-        //Store data in redis for 4 hr
-        await this.redisService.set(`carConfigData:${id}`, findDoc);
-      }
-
-      return { data: findDoc };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
   /** Lists all theme configs owned by a user. */
   async findByUserId(
     userId: string,
     projection?: MongoProjection,
   ): Promise<{ data: MongoEntity<CarConfig>[] }> {
     try {
-      if (!projection) {
-        //Get data from redis if exist
+      if (!projection && userId && Types.ObjectId.isValid(userId)) {
         const getDataFromRedis = await this.redisService.get(
           `carConfigData:user:${userId}`,
         );
@@ -189,31 +136,25 @@ export class CarConfigService {
       );
 
       if (!projection) {
-        //Store data in redis for 4 hr
         await this.redisService.set(`carConfigData:user:${userId}`, findDocs);
       }
 
       return { data: findDocs };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findByUserId failed userId=${userId}: ${error}`);
       throw error;
     }
   }
 
-  /** Creates a per-car skin theme if it does not already exist for the user. */
+  /** Creates a per-car-skin theme config if it does not already exist for the user. */
   async create(createCarConfigDto: CreateCarConfigDto) {
     try {
-      let skinAssetId =
+      const skinAssetId =
         createCarConfigDto.skinAssetId ?? createCarConfigDto.eqpCarSkins;
-      if (skinAssetId === undefined || skinAssetId === null) {
-        skinAssetId = await this.assetDataService.getDefaultSkinAssetId(
-          createCarConfigDto.carAssetId,
-        );
-      }
 
       if (skinAssetId === undefined || skinAssetId === null) {
         throw new BadRequestException(
-          `Car ${createCarConfigDto.carAssetId} has no skin for theme config!`,
+          `Car ${createCarConfigDto.carAssetId} requires a skinAssetId for theme config!`,
         );
       }
 
@@ -221,14 +162,17 @@ export class CarConfigService {
         createCarConfigDto.userId,
       );
 
-      const alreadyExists = findUserConfigs.data.some(
+      const existing = findUserConfigs.data.find(
         (doc) =>
           doc.carAssetId === createCarConfigDto.carAssetId &&
           doc.skinAssetId === skinAssetId,
       );
 
-      if (alreadyExists) {
-        return;
+      // Idempotent: return existing theme instead of inserting a duplicate.
+      if (existing) {
+        return existing as unknown as Awaited<
+          ReturnType<CarConfigRepository['create']>
+        >;
       }
 
       const { eqpCarSkins: _selector, ...createDto } = createCarConfigDto;
@@ -242,34 +186,31 @@ export class CarConfigService {
         ),
       };
 
-      const created = await this.carConfigRepo.create(payload);
-
-      // Write-through canonical config keys; invalidate inventory derived views
-      await this.writeThroughConfig(created, createCarConfigDto.userId);
-
-      return created;
+      try {
+        const created = await this.carConfigRepo.create(payload);
+        await this.writeThroughConfig(created, createCarConfigDto.userId);
+        return created;
+      } catch (error) {
+        // Unique (userId, carAssetId, skinAssetId) race: another request won.
+        if (error instanceof ConflictException) {
+          const raced = await this.carConfigRepo.findByUserCarSkin(
+            createCarConfigDto.userId,
+            createCarConfigDto.carAssetId,
+            skinAssetId,
+          );
+          if (raced) {
+            await this.writeThroughConfig(raced, createCarConfigDto.userId);
+            return raced as unknown as Awaited<
+              ReturnType<CarConfigRepository['create']>
+            >;
+          }
+        }
+        throw error;
+      }
     } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  /** Admin-style update of a car config document by Mongo id. */
-  async updateById(
-    id: string,
-    updateCarConfigDto: UpdateCarConfigDto,
-  ): Promise<CarConfigDocument> {
-    try {
-      const updated = await this.carConfigRepo.updateById(
-        id,
-        updateCarConfigDto,
+      this.logger.error(
+        `create failed userId=${createCarConfigDto.userId} car=${createCarConfigDto.carAssetId}: ${error}`,
       );
-
-      await this.writeThroughConfig(updated, String(updated.userId));
-
-      return updated;
-    } catch (error) {
-      console.log(error);
       throw error;
     }
   }
@@ -314,7 +255,7 @@ export class CarConfigService {
 
         if (!isOwned) {
           throw new BadRequestException(
-            `User do not own given ${field.type} ${assetId}!`,
+            `User does not own given ${field.type} ${assetId}!`,
           );
         }
 
@@ -341,16 +282,16 @@ export class CarConfigService {
     updateCarConfigDto: UpdateUserCarConfigDto,
   ): Promise<{ status: boolean }> {
     try {
-      const findInvetory =
+      const inventory =
         await this.playerInventoryService.findByUserIdMongoDoc(userId);
 
       const skinAssetId =
-        updateCarConfigDto.eqpCarSkins ?? findInvetory.eqpGlobalSkin;
+        updateCarConfigDto.eqpCarSkins ?? inventory.eqpGlobalSkin;
       if (skinAssetId === undefined || skinAssetId === null) {
         throw new BadRequestException('No car skin/theme selected!');
       }
 
-      const ownsSkin = (findInvetory.ownCarSkins ?? []).some(
+      const ownsSkin = (inventory.ownCarSkins ?? []).some(
         (skin) => skin.assetId === skinAssetId,
       );
       if (
@@ -366,7 +307,7 @@ export class CarConfigService {
         );
       }
 
-      await this.validateLoadout(findInvetory, carAssetId, updateCarConfigDto);
+      await this.validateLoadout(inventory, carAssetId, updateCarConfigDto);
 
       const carConfigs = await this.findByUserId(userId);
       let updatedConfig = carConfigs.data.find(
@@ -401,21 +342,9 @@ export class CarConfigService {
 
       return { status: true };
     } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  /** Deletes one theme config and clears related caches. */
-  async deleteById(id: string): Promise<CarConfigDocument> {
-    try {
-      const deleted = await this.carConfigRepo.deleteById(id);
-
-      await this.deleteConfigCaches(id, String(deleted.userId), true);
-
-      return deleted;
-    } catch (error) {
-      console.log(error);
+      this.logger.error(
+        `updateByCarAssetId failed userId=${userId} car=${carAssetId}: ${error}`,
+      );
       throw error;
     }
   }
@@ -439,7 +368,7 @@ export class CarConfigService {
 
       return { ok: true };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`deleteByUserId failed userId=${userId}: ${error}`);
       throw error;
     }
   }

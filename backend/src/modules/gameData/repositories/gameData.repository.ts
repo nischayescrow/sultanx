@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -12,20 +12,15 @@ import {
   GameDataPopDocType,
 } from '../types/gameData.type';
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
-import { CreateGameDataDto, UpdateGameDataDto } from '../dto/gameData.dto';
 
 @Injectable()
 export class GameDataRepository {
+  private readonly logger = new Logger(GameDataRepository.name);
+
   constructor(
     @InjectModel(GameData.name)
     private gameDataModel: Model<GameDataDocument>,
   ) {}
-
-  /** Persists a new GameData document. */
-  async create(data: CreateGameDataDto): Promise<GameDataDocument> {
-    const doc = new this.gameDataModel(data);
-    return await doc.save();
-  }
 
   /** Loads GameData by id; strips comboItems unless explicitly requested. */
   async findById(
@@ -33,6 +28,11 @@ export class GameDataRepository {
     projection?: MongoProjection,
     includeComboItems = false,
   ): Promise<MongoEntity<GameData>> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Game data id is invalid: "${id}"`);
+      throw new NotFoundException('Game data not found!');
+    }
+
     const query = this.gameDataModel.findOne({ _id: id });
 
     if (projection) {
@@ -49,8 +49,8 @@ export class GameDataRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('GameDataId: ', id);
-      throw new NotFoundException('Game data do not found!');
+      this.logger.warn(`Game data not found for id=${id}`);
+      throw new NotFoundException('Game data not found!');
     }
 
     return findDoc;
@@ -193,29 +193,5 @@ export class GameDataRepository {
     const findDocs = await query.lean<GameDataPopDocType[]>();
 
     return findDocs as GameDataPopDocType[];
-  }
-
-  /** Applies an update to a GameData document. */
-  async update(id: string, data: UpdateGameDataDto): Promise<GameDataDocument> {
-    const updated = await this.gameDataModel.findByIdAndUpdate(id, data, {
-      returnDocument: 'after',
-    });
-
-    if (!updated) {
-      throw new NotFoundException('Game data do not found!');
-    }
-
-    return updated;
-  }
-
-  /** Deletes a GameData document by id. */
-  async delete(id: string): Promise<GameDataDocument> {
-    const deleted = await this.gameDataModel.findByIdAndDelete(id);
-
-    if (!deleted) {
-      throw new NotFoundException('Game data do not found!');
-    }
-
-    return deleted;
   }
 }

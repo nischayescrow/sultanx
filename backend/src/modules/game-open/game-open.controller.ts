@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Post,
   HttpCode,
@@ -6,6 +7,7 @@ import {
   Req,
 } from '@nestjs/common';
 import { GameOpenService } from './game-open.service';
+import { CreateGameOpenDto } from './dto/create-game-open.dto';
 import type { FastifyRequest } from 'fastify';
 
 @Controller('game-open')
@@ -14,11 +16,15 @@ export class GameOpenController {
 
   /**
    * Client heartbeat when the game is opened.
-   * No body — user from token; lastOpenedAt = server receive time.
+   * Optional body fields are accepted then ignored — user from token;
+   * lastOpenedAt = server receive time.
    */
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Req() req: FastifyRequest) {
+  create(
+    @Req() req: FastifyRequest,
+    @Body() _body: CreateGameOpenDto,
+  ) {
     return this.gameOpenService.create(req.user);
   }
 }

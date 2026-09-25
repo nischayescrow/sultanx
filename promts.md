@@ -1448,3 +1448,90 @@ OK / lower priority
 Redis invalidation - admin can handle it
 Extra index: true on assetId => remove it if redundent
 description: this is optional field
+
+---
+
+Blockers / harden:
+console.log + rethrow / "do not found" - fix it
+Invalid Mongo id on findById / update / delete - fix it
+Missing indexes => add needed indexes
+Schema quantity has no min: 1 => add validation
+update without runValidators: true => add it
+isActive on findById / batch => keep as it is for now
+CRUD (create / updateById / deleteById): remove it if not needed or used
+Missing GameData in getGameAndAssetFullDocs : fix it
+
+OK / lower priority:
+Redis TTL 4h vs assetData 24h — fine while update busts cache; align TTL optional => explain first
+Empty GameMetaData placeholder — documented => explain first
+Multiple GameData rows per assetRefId — allowe it
+
+---
+
+Blockers / harden
+Schema require: true on userId => fix it
+No { userId: 1 } index => add required indexes
+console.log + "do not found" => fix
+Invalid Mongo id on findById => add validation
+Schema quantity no min: 1 => add it
+Typo createAt (should rely on timestamps → createdAt) => fix it
+update/delete → InternalServerErrorException when missing => fix ir
+update without runValidators => fix it
+createDefaultAstTrxns => what we can do here??
+
+updateById / deleteById / createMany => remove like CRUD except Keep deleteByUserId (purge) and create (mission) if not used any where.
+
+findByUserId - if not used remove it.
+DEBIT - keep for future
+Double-credit risk on coin/XP - what we can do here??
+
+---
+
+Blockers / harden
+GET /inventory/seed is @Public() => keep it for now will remove it on prod.
+
+GET /inventory/seedEquipe: => keep it for now will remove it on prod.
+
+create() check-then-insert race => what we can do here?
+
+console.log + "do not found" / "Deafult" / "Invetory" typos => fix it
+
+Invalid Mongo id on findById => fix it.
+
+userId has both unique: true and index: true => fix it.
+
+update without runValidators => fix.
+
+defaultCarThemes TTL hardcoded 30 _ 60 _ 60 => use CACHE_TTL
+
+Design / confirm with you:
+Typos in public API messages => fix it
+
+---
+
+Blockers / harden
+console.log + "Car do not found!" => fix it
+Invalid Mongo id on findById => fix it
+AssetId unique unnamed; Prop missing explicit type: Number => fix it.
+Dead not-found check in service => fix it
+projection ignored => where??
+Dual Redis keys not dual-written => what we can do here??
+Stub => delete it if not need or used
+Unused CreateCarDto / UpdateCarDto => remove it, admin only can created or modify it
+
+---
+
+Must fix
+Indexes: identity -add, name - remove it
+ObjectId validation => fix it
+Logger + messages => fix it
+findAll Redis cache ignores limit/page => in findAll api let remove the pagination(limit& page) we must send all active gamemods when api called then cache that response unless admin change it or invalidate it. make it proper all flag give all mode active and inactive too(take here if all flag we have used internally).
+Controller query validation - remove it
+Stub specs - remove it if not needed/unused
+
+Should fix
+Unused imports / dead type - remove it if not needed/unused
+Schema polish: players:add min:1, other keep as it is.
+onModuleInit => yes i need it.
+
+## Redis invalidation - admin will take care

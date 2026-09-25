@@ -60,7 +60,6 @@ export class CarConfig {
     type: SchemaTypes.ObjectId,
     ref: 'User',
     required: true,
-    index: true,
   })
   userId: Types.ObjectId;
 
@@ -111,7 +110,8 @@ export type CarConfigDocument = HydratedDocument<CarConfig>;
 
 export const CarConfigSchema = SchemaFactory.createForClass(CarConfig);
 
+/** One theme loadout per user + car model + skin. */
 CarConfigSchema.index(
   { userId: 1, carAssetId: 1, skinAssetId: 1 },
-  { unique: true },
+  { unique: true, name: 'userId_carAssetId_skinAssetId_unique' },
 );

@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { DeleteResult, Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   CreateCarConfigDto,
   UpdateCarConfigDto,
@@ -10,8 +15,19 @@ import { CarConfig, CarConfigDocument } from '../schema/car-config.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { toDotNotation } from '@/utils/helperFunctions';
 
+function isMongoDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
+
 @Injectable()
 export class CarConfigRepository {
+  private readonly logger = new Logger(CarConfigRepository.name);
+
   constructor(
     @InjectModel(CarConfig.name)
     private carConfigModel: Model<CarConfigDocument>,
@@ -19,8 +35,17 @@ export class CarConfigRepository {
 
   /** Inserts a new car theme configuration document. */
   async create(data: CreateCarConfigDto): Promise<CarConfigDocument> {
-    const carInvetory = new this.carConfigModel(data);
-    return await carInvetory.save();
+    const carConfig = new this.carConfigModel(data);
+    try {
+      return await carConfig.save();
+    } catch (error) {
+      if (isMongoDuplicateKeyError(error)) {
+        throw new ConflictException(
+          'Car theme config already exists for this user/car/skin!',
+        );
+      }
+      throw error;
+    }
   }
 
   /** Loads a car config by Mongo id. */
@@ -28,6 +53,11 @@ export class CarConfigRepository {
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<CarConfig>> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Car config id is invalid: "${id}"`);
+      throw new NotFoundException('Car config not found!');
+    }
+
     const query = this.carConfigModel.findOne({ _id: id });
 
     if (projection) {
@@ -37,11 +67,38 @@ export class CarConfigRepository {
     const findConfig = await query.lean();
 
     if (!findConfig) {
-      console.log('Car config do not found!', id);
-      throw new NotFoundException('Car config do not found!');
+      this.logger.warn(`Car config not found for id=${id}`);
+      throw new NotFoundException('Car config not found!');
     }
 
     return findConfig;
+  }
+
+  /** Loads one theme config by user + car + skin (Mongo, no cache). */
+  async findByUserCarSkin(
+    userId: string,
+    carAssetId: number,
+    skinAssetId: number,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<CarConfig> | null> {
+    if (!userId || !Types.ObjectId.isValid(userId)) {
+      this.logger.warn(
+        `Car config userId is invalid on findByUserCarSkin: "${userId}"`,
+      );
+      return null;
+    }
+
+    const query = this.carConfigModel.findOne({
+      userId,
+      carAssetId,
+      skinAssetId,
+    });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
   }
 
   /** Returns every theme config for a user, oldest first. */
@@ -49,6 +106,11 @@ export class CarConfigRepository {
     userId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<CarConfig>[]> {
+    if (!userId || !Types.ObjectId.isValid(userId)) {
+      this.logger.warn(`Car config userId is invalid: "${userId}"`);
+      throw new NotFoundException('Car config not found!');
+    }
+
     const query = this.carConfigModel
       .find({
         userId,
@@ -59,9 +121,7 @@ export class CarConfigRepository {
       query.select(projection);
     }
 
-    const findConfigs = await query.lean();
-
-    return findConfigs;
+    return await query.lean();
   }
 
   /** Patches loadout fields using dot notation for nested updates. */
@@ -69,36 +129,33 @@ export class CarConfigRepository {
     id: string,
     data: Partial<UpdateCarConfigDto | UpdateUserCarConfigDto>,
   ): Promise<CarConfigDocument> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Car config id is invalid on update: "${id}"`);
+      throw new NotFoundException('Car config not found!');
+    }
+
     data = toDotNotation(data);
 
     const updated = await this.carConfigModel.findByIdAndUpdate(id, data, {
       returnDocument: 'after',
+      runValidators: true,
     });
 
     if (!updated) {
-      console.log('Error occured while updating car config!', id);
-      throw new NotFoundException('Error occured while updating car config!');
+      this.logger.warn(`Car config not found while updating id=${id}`);
+      throw new NotFoundException('Car config not found!');
     }
 
     return updated;
   }
 
-  /** Deletes a single car config document. */
-  async deleteById(id: string): Promise<CarConfigDocument> {
-    const deleted = await this.carConfigModel.findByIdAndDelete(id, {
-      returnDocument: 'after',
-    });
-
-    if (!deleted) {
-      console.log('Error occured while deleting car config!', id);
-      throw new NotFoundException('Error occured while deleting car config!');
-    }
-
-    return deleted;
-  }
-
   /** Deletes all car configs belonging to a user. */
   async deleteByUserId(userId: string): Promise<void> {
+    if (!userId || !Types.ObjectId.isValid(userId)) {
+      this.logger.warn(`Car config userId is invalid on delete: "${userId}"`);
+      return;
+    }
+
     await this.carConfigModel.deleteMany({ userId });
   }
 }

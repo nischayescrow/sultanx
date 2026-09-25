@@ -75,7 +75,7 @@ export type PlayerInventoryResValue =
   | null;
 
 /** Garage payload: `equipped_*` / `owned_*` keys from the field map. */
-export type PlayerInvetoryByUser = Record<string, PlayerInventoryResValue>;
+export type PlayerInventoryByUser = Record<string, PlayerInventoryResValue>;
 
 /** Slot container as stored: slot -> owned assetId (or null). */
 export type EquippedSlots = Record<string, number | null>;

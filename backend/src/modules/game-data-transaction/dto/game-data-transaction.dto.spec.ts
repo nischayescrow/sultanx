@@ -1,8 +1,5 @@
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
-import {
-  CreateGameDataTrxnDto,
-  UpdateGameDataTrxnDto,
-} from './game-data-transaction.dto';
+import { CreateGameDataTrxnDto } from './game-data-transaction.dto';
 import { GameDataSource } from '@/modules/gameData/schemas/gameData.schema';
 import {
   AssetType,
@@ -45,10 +42,5 @@ describe('GameDataTrxn DTOs (unit)', () => {
       quantity: 0,
     });
     expect(hasErrorOn(errors, 'quantity')).toBe(true);
-  });
-
-  it('UpdateGameDataTrxnDto accepts partial', async () => {
-    const errors = await validateDto(UpdateGameDataTrxnDto, { quantity: 2 });
-    expect(errors).toHaveLength(0);
   });
 });

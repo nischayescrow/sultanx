@@ -140,7 +140,6 @@ describe('PlayerInventoryService', () => {
     fetchFullDocs: jest.Mock;
     fetchFullDocsByMongoIds: jest.Mock;
     getParentAssetId: jest.Mock;
-    getDefaultSkinAssetId: jest.Mock;
     isCompatible: jest.Mock;
   };
   let carConfigService: {
@@ -188,7 +187,6 @@ describe('PlayerInventoryService', () => {
               ? skinCompat[assetId]
               : undefined,
         ),
-      getDefaultSkinAssetId: jest.fn().mockResolvedValue(9),
       isCompatible: jest.fn().mockImplementation(
         async (assetType: AssetType, assetId: number, parentAssetId: number) =>
           assetType === AssetType.CAR_SKIN
@@ -804,7 +802,7 @@ describe('PlayerInventoryService', () => {
     });
   });
 
-  describe('createDeafultInvPayload', () => {
+  describe('createDefaultInvPayload', () => {
     const defaultAsset = (assetType: AssetType, assetId: number) => ({
       assetRefId: { assetType, assetId, assetName: { en: 'x' } },
     });
@@ -831,7 +829,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('routes each default asset to its owned array, sorted by assetId', async () => {
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(payload.ownCharacters).toEqual([
         { assetId: 1, isNew: false },
@@ -842,7 +840,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('ignores asset types that are not inventory categories', async () => {
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(Object.values(payload).flat()).not.toContainEqual(
         expect.objectContaining({ assetType: AssetType.CURRENCY }),
@@ -850,7 +848,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('equips all default global slots that support defaultEquip', async () => {
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(payload.eqpCharacter).toBe(1);
       expect(payload.eqpAvatar).toBe(1);
@@ -863,7 +861,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('fills all five emote slots from the five default emotes', async () => {
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(payload.ownPlayerEmotes).toEqual([
         { assetId: 1, isNew: false },
@@ -884,7 +882,7 @@ describe('PlayerInventoryService', () => {
     it('creates every owned array even when there are no defaults', async () => {
       gameData.getAllDefaultAsset.mockResolvedValue([]);
 
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(payload.ownCharacters).toEqual([]);
       expect(payload.ownVictorySprays).toEqual([]);
@@ -898,14 +896,14 @@ describe('PlayerInventoryService', () => {
         JSON.stringify({ ownCharacters: [{ assetId: 9, isNew: false }] }),
       );
 
-      const payload = await service.createDeafultInvPayload(true);
+      const payload = await service.createDefaultInvPayload(true);
 
       expect(payload.ownCharacters).toEqual([{ assetId: 9, isNew: false }]);
       expect(gameData.getAllDefaultAsset).not.toHaveBeenCalled();
     });
 
     it('loads default assets with comboItems included', async () => {
-      await service.createDeafultInvPayload(false);
+      await service.createDefaultInvPayload(false);
 
       expect(gameData.getAllDefaultAsset).toHaveBeenCalledWith(undefined, true);
     });
@@ -978,7 +976,7 @@ describe('PlayerInventoryService', () => {
         ]),
       );
 
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(payload.ownCharacters).toEqual([{ assetId: 1, isNew: false }]);
       expect(payload.ownRims).toEqual([{ assetId: 3, isNew: false }]);
@@ -1049,7 +1047,7 @@ describe('PlayerInventoryService', () => {
         ]),
       );
 
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(payload.ownCarSkins).toEqual([
         { assetId: 9, isNew: false },
@@ -1105,7 +1103,7 @@ describe('PlayerInventoryService', () => {
         ]),
       );
 
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(payload.ownCarSkins?.map((skin) => skin.assetId)).toEqual([9, 21]);
       expect(payload.eqpGlobalSkin).toBe(9);
@@ -1113,7 +1111,7 @@ describe('PlayerInventoryService', () => {
     });
 
     it('leaves eqpGlobalSkin unset when no default skins are granted', async () => {
-      const payload = await service.createDeafultInvPayload(false);
+      const payload = await service.createDefaultInvPayload(false);
 
       expect(payload.ownCarSkins).toEqual([]);
       expect(payload.eqpGlobalSkin).toBeUndefined();

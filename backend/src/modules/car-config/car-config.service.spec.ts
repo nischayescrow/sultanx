@@ -17,13 +17,13 @@ describe('CarConfigService theme configs', () => {
   };
   let inventoryService: { findByUserIdMongoDoc: jest.Mock };
   let assetDataService: {
-    getDefaultSkinAssetId: jest.Mock;
     isCompatible: jest.Mock;
   };
 
   beforeEach(() => {
     repo = {
       findByUserId: jest.fn().mockResolvedValue([]),
+      findByUserCarSkin: jest.fn().mockResolvedValue(null),
       create: jest.fn().mockImplementation(async (payload) => ({
         _id: 'config-id',
         ...payload,
@@ -51,7 +51,6 @@ describe('CarConfigService theme configs', () => {
       }),
     };
     assetDataService = {
-      getDefaultSkinAssetId: jest.fn().mockResolvedValue(9),
       isCompatible: jest.fn().mockResolvedValue(true),
     };
 

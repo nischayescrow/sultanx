@@ -1,10 +1,6 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   GameMode,
   GameModeDocument,
@@ -14,6 +10,8 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class GameModeRepository {
+  private readonly logger = new Logger(GameModeRepository.name);
+
   constructor(
     @InjectModel(GameMode.name)
     private gameModeModel: Model<GameModeDocument>,
@@ -25,6 +23,11 @@ export class GameModeRepository {
     all: boolean = false,
     projection?: MongoProjection,
   ): Promise<MongoEntity<GameMode>> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Game mode id is invalid: "${id}"`);
+      throw new NotFoundException('Game mode not found!');
+    }
+
     const findQuery = all
       ? {
           _id: id,
@@ -43,8 +46,8 @@ export class GameModeRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('Game mode do not found!', id);
-      throw new NotFoundException('Game mode do not found!');
+      this.logger.warn(`Game mode not found for id=${id}`);
+      throw new NotFoundException('Game mode not found!');
     }
 
     return findDoc;
@@ -74,35 +77,27 @@ export class GameModeRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('Game mode do not found!', identity);
-      throw new NotFoundException('Game mode do not found!');
+      this.logger.warn(`Game mode not found for identity=${identity}`);
+      throw new NotFoundException('Game mode not found!');
     }
 
     return findDoc;
   }
 
-  /** Paginated active modes, or full active set when `all` is true. */
+  /**
+   * Full catalog list (no pagination).
+   * `all=false` → active only; `all=true` → every status (active + inactive + deleted).
+   */
   async findAll(
-    limit: number,
-    page: number,
     all: boolean = false,
     projection?: MongoProjection,
   ): Promise<{
     data: MongoEntity<GameMode>[];
     total: number;
   }> {
-    const skip = page * limit;
+    const filter = all ? {} : { status: GameModeStatus.ACTIVE };
 
-    const totalModes = await this.gameModeModel.countDocuments({
-      status: GameModeStatus.ACTIVE,
-    });
-
-    const query = all
-      ? this.gameModeModel.find({ status: GameModeStatus.ACTIVE })
-      : this.gameModeModel
-          .find({ status: GameModeStatus.ACTIVE })
-          .limit(limit)
-          .skip(skip);
+    const query = this.gameModeModel.find(filter).sort({ createdAt: 1 });
 
     if (projection) {
       query.select(projection);
@@ -112,7 +107,7 @@ export class GameModeRepository {
 
     return {
       data: findDoc,
-      total: totalModes,
+      total: findDoc.length,
     };
   }
 }

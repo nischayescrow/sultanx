@@ -27,12 +27,18 @@ import {
 export class RedisService implements OnModuleInit, OnModuleDestroy {
   private subscriber: Redis;
   private umInteralId?: NodeJS.Timeout;
+  /** Default key TTL in seconds from CACHE_TTL (fallback 4h). */
+  private readonly defaultCacheTtlSeconds: number;
 
   constructor(
     @Inject(REDIS_CLIENT) private readonly redis: Redis,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
   ) {
+    const parsed = Number(process.env.CACHE_TTL);
+    this.defaultCacheTtlSeconds =
+      Number.isFinite(parsed) && parsed > 0 ? parsed : 4 * 60 * 60;
+
     this.subscriber = new Redis({
       host: process.env.REDIS_HOST!,
       port: parseInt(process.env.REDIS_PORT!),
@@ -114,7 +120,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     return await this.redis.mget(...keys);
   }
 
-  /** JSON-serializes value and SET with TTL defaulting to four hours. */
+  /** JSON-serializes value and SET with TTL defaulting to CACHE_TTL (seconds). */
   async set(key: string, data: any, ttl?: number) {
     if (!key || !data) return null;
 
@@ -122,7 +128,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
       key,
       JSON.stringify(data),
       'EX',
-      ttl ?? 4 * 60 * 60,
+      ttl ?? this.defaultCacheTtlSeconds,
     );
   }
 
@@ -133,7 +139,7 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
     if (!entries.length) return;
 
     const pipeline = this.redis.pipeline();
-    const defaultTtl = 4 * 60 * 60;
+    const defaultTtl = this.defaultCacheTtlSeconds;
 
     for (const entry of entries) {
       if (!entry.key || entry.data === undefined || entry.data === null) {

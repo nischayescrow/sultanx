@@ -52,8 +52,6 @@ export class PlayerInventory {
     type: SchemaTypes.ObjectId,
     ref: 'User',
     required: true,
-    unique: true,
-    index: true,
   })
   userId: Types.ObjectId;
 
@@ -158,3 +156,9 @@ export type PlayerInventoryDocument = HydratedDocument<PlayerInventory>;
 
 export const PlayerInventorySchema =
   SchemaFactory.createForClass(PlayerInventory);
+
+/** One inventory document per user. */
+PlayerInventorySchema.index(
+  { userId: 1 },
+  { unique: true, name: 'userId_1_unique' },
+);

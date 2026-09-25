@@ -1,6 +1,11 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, UpdateQuery } from 'mongoose';
+import { Model, Types, UpdateQuery } from 'mongoose';
 import { CreatePlayerInventoryDto } from '../dto/create-player-inventory.dto';
 import {
   PlayerInventory,
@@ -8,8 +13,19 @@ import {
 } from '../schema/player-inventory.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
+function isMongoDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
+
 @Injectable()
 export class PlayerInventoryRepository {
+  private readonly logger = new Logger(PlayerInventoryRepository.name);
+
   constructor(
     @InjectModel(PlayerInventory.name)
     private playerInventoryModel: Model<PlayerInventoryDocument>,
@@ -20,7 +36,14 @@ export class PlayerInventoryRepository {
     data: CreatePlayerInventoryDto,
   ): Promise<PlayerInventoryDocument> {
     const playerInventory = new this.playerInventoryModel(data);
-    return await playerInventory.save();
+    try {
+      return await playerInventory.save();
+    } catch (error) {
+      if (isMongoDuplicateKeyError(error)) {
+        throw new ConflictException('Player already has inventory!');
+      }
+      throw error;
+    }
   }
 
   /** Loads inventory by Mongo document id. */
@@ -28,6 +51,11 @@ export class PlayerInventoryRepository {
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerInventory>> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Player inventory id is invalid: "${id}"`);
+      throw new NotFoundException('Player inventory not found!');
+    }
+
     const query = this.playerInventoryModel.findOne({ _id: id });
 
     if (projection) {
@@ -37,8 +65,8 @@ export class PlayerInventoryRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('Player inventory do not found!', id);
-      throw new NotFoundException('Player inventory do not found!');
+      this.logger.warn(`Player inventory not found for id=${id}`);
+      throw new NotFoundException('Player inventory not found!');
     }
 
     return findDoc;
@@ -49,6 +77,11 @@ export class PlayerInventoryRepository {
     userId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<PlayerInventory>> {
+    if (!userId || !Types.ObjectId.isValid(userId)) {
+      this.logger.warn(`Player inventory userId is invalid: "${userId}"`);
+      throw new NotFoundException('Player inventory not found!');
+    }
+
     const query = this.playerInventoryModel.findOne({
       userId,
     });
@@ -60,8 +93,8 @@ export class PlayerInventoryRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('Player inventory do not found!', userId);
-      throw new NotFoundException('Player inventory do not found!');
+      this.logger.warn(`Player inventory not found for userId=${userId}`);
+      throw new NotFoundException('Player inventory not found!');
     }
 
     return findDoc;
@@ -74,8 +107,14 @@ export class PlayerInventoryRepository {
   ): Promise<MongoEntity<PlayerInventory>[]> {
     if (userIds.length === 0) return [];
 
+    const objectIds = [
+      ...new Set(userIds.filter((id) => Types.ObjectId.isValid(id))),
+    ].map((id) => new Types.ObjectId(id));
+
+    if (!objectIds.length) return [];
+
     const query = this.playerInventoryModel.find({
-      userId: { $in: userIds },
+      userId: { $in: objectIds },
     });
 
     if (projection) {
@@ -90,19 +129,23 @@ export class PlayerInventoryRepository {
     id: string,
     data: UpdateQuery<PlayerInventoryDocument>,
   ): Promise<PlayerInventoryDocument> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Player inventory id is invalid on update: "${id}"`);
+      throw new NotFoundException('Player inventory not found!');
+    }
+
     const updated = await this.playerInventoryModel.findByIdAndUpdate(
       id,
       data,
       {
         returnDocument: 'after',
+        runValidators: true,
       },
     );
 
     if (!updated) {
-      console.log('Error occured while updating Player inventory!', id);
-      throw new NotFoundException(
-        'Error occured while updating Player inventory!',
-      );
+      this.logger.warn(`Player inventory not found while updating id=${id}`);
+      throw new NotFoundException('Player inventory not found!');
     }
 
     return updated;

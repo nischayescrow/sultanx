@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument } from 'mongoose';
 import { LocalizedText } from '../../localization/schema/localizedText.schema';
 
 export enum GameModeStatus {
@@ -13,7 +13,7 @@ export enum GameModeStatus {
   timestamps: true,
 })
 export class GameMode {
-  @Prop({ type: LocalizedText, required: true, unique: true })
+  @Prop({ type: LocalizedText, required: true })
   name: LocalizedText;
 
   @Prop({ type: String, required: true, trim: true })
@@ -25,7 +25,7 @@ export class GameMode {
   @Prop({ type: String, required: false, trim: true })
   map: string;
 
-  @Prop({ type: Number, required: true })
+  @Prop({ type: Number, required: true, min: 1 })
   players: number;
 
   @Prop({
@@ -41,3 +41,6 @@ export class GameMode {
 
 export type GameModeDocument = HydratedDocument<GameMode>;
 export const GameModeSchema = SchemaFactory.createForClass(GameMode);
+
+/** Stable game-facing mode key (e.g. ranked, FreeToPlay). */
+GameModeSchema.index({ identity: 1 }, { unique: true, name: 'identity_1_unique' });

@@ -13,7 +13,6 @@ export type AssetRef = {
   assetId: number;
 };
 
-const CATALOG_TTL_SECONDS = 24 * 60 * 60;
 const LOCALIZE_FIELDS = ['assetName', 'description'] as const;
 
 /** Stable map key for a catalog ref: `character:5`. */
@@ -53,7 +52,6 @@ export class AssetDataService {
         docs.map((doc) => ({
           key: this.redisTypeKey(doc.assetType, doc.assetId),
           data: doc,
-          ttl: CATALOG_TTL_SECONDS,
         })),
       ),
       this.redisService.setMany(
@@ -62,7 +60,6 @@ export class AssetDataService {
           .map((doc) => ({
             key: `assetData:${String(doc._id)}`,
             data: doc,
-            ttl: CATALOG_TTL_SECONDS,
           })),
       ),
     ]);
@@ -233,20 +230,6 @@ export class AssetDataService {
     return required === undefined || required === null
       ? true
       : required === parentAssetId;
-  }
-
-  /**
-   * Default skin for a car_model from catalog metaData.defaultSkinAssetId.
-   * Returns undefined when the car has no declared default skin.
-   */
-  async getDefaultSkinAssetId(carAssetId: number): Promise<number | undefined> {
-    const docs = await this.fetchFullDocs([
-      { assetType: AssetType.CAR_MODEL, assetId: carAssetId },
-    ]);
-    const skinId = docs.get(assetRefKey(AssetType.CAR_MODEL, carAssetId))
-      ?.metaData?.defaultSkinAssetId;
-
-    return skinId === undefined || skinId === null ? undefined : skinId;
   }
 
   /**

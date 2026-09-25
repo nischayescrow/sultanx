@@ -1,7 +1,7 @@
 import { AssetType } from '@/modules/assetData/schemas/assetData.schema';
 import { CarConfig } from '@/modules/car-config/schema/car-config.schema';
 import { PlayerInventory } from './schema/player-inventory.schema';
-import { PlayerInvetoryByUser } from './types/player-inventory.type';
+import { PlayerInventoryByUser } from './types/player-inventory.type';
 
 export type OwnFieldName = Extract<keyof PlayerInventory, `own${string}`>;
 export type EqpFieldName = Extract<keyof PlayerInventory, `eqp${string}`>;
@@ -252,10 +252,10 @@ export function parseGarageFieldQuery(raw?: string): Set<string> | null {
 
 /** Returns only the requested keys from a full garage payload. */
 export function pickGarageFields(
-  full: PlayerInvetoryByUser,
+  full: PlayerInventoryByUser,
   requested: Set<string>,
-): Partial<PlayerInvetoryByUser> {
-  const data: Partial<PlayerInvetoryByUser> = {};
+): Partial<PlayerInventoryByUser> {
+  const data: Partial<PlayerInventoryByUser> = {};
 
   for (const key of requested) {
     if (Object.prototype.hasOwnProperty.call(full, key)) {

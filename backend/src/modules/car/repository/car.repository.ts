@@ -1,11 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { Car, CarDocument, CarStatus } from '../schemas/car.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class CarRepository {
+  private readonly logger = new Logger(CarRepository.name);
+
   constructor(
     @InjectModel(Car.name)
     private carModel: Model<CarDocument>,
@@ -17,6 +19,11 @@ export class CarRepository {
     all: boolean = false,
     projection?: MongoProjection,
   ): Promise<MongoEntity<Car>> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Car id is invalid: "${id}"`);
+      throw new NotFoundException('Car not found!');
+    }
+
     const findQuery = all
       ? {
           _id: id,
@@ -35,8 +42,8 @@ export class CarRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('Car do not found!', id);
-      throw new NotFoundException('Car do not found!');
+      this.logger.warn(`Car not found for id=${id}`);
+      throw new NotFoundException('Car not found!');
     }
 
     return findDoc;
@@ -66,8 +73,8 @@ export class CarRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('Car do not found!', assetId);
-      throw new NotFoundException('Car do not found!');
+      this.logger.warn(`Car not found for assetId=${assetId}`);
+      throw new NotFoundException('Car not found!');
     }
 
     return findDoc;
@@ -86,8 +93,6 @@ export class CarRepository {
       query.select(projection);
     }
 
-    const cars = await query.lean();
-
-    return cars;
+    return await query.lean();
   }
 }
