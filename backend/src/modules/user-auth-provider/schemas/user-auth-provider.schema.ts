@@ -12,7 +12,8 @@ export enum AuthType {
 export enum AuthProviderStatus {
   ACTIVE = 0,
   DISABLED = 1,
-  UNLINKED = 2,
+  /** Soft-deleted / unlinked row (value 2 kept for existing docs). */
+  DELETE = 2,
 }
 
 @Schema({
@@ -52,7 +53,7 @@ export type UserAuthProviderDocument = HydratedDocument<UserAuthProvider>;
 export const UserAuthProviderSchema =
   SchemaFactory.createForClass(UserAuthProvider);
 
-/** One ACTIVE binding per external id; DISABLED/UNLINKED rows may reuse the same authId. */
+/** One ACTIVE binding per external id; DISABLED/DELETE rows may reuse the same authId. */
 UserAuthProviderSchema.index(
   { authType: 1, authId: 1 },
   {

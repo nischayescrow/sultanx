@@ -1,6 +1,8 @@
 import {
+  ConflictException,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -18,8 +20,19 @@ import {
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 
+function isMongoDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
+
 @Injectable()
 export class UserAuthProviderRepository {
+  private readonly logger = new Logger(UserAuthProviderRepository.name);
+
   constructor(
     @InjectModel(UserAuthProvider.name)
     private userAuthProviderModel: Model<UserAuthProviderDocument>,
@@ -33,7 +46,17 @@ export class UserAuthProviderRepository {
       ...data,
       linkedAt: data.linkedAt ?? new Date(),
     });
-    return await doc.save();
+
+    try {
+      return await doc.save();
+    } catch (error) {
+      if (isMongoDuplicateKeyError(error)) {
+        throw new ConflictException(
+          'Auth provider is already linked to an account',
+        );
+      }
+      throw error;
+    }
   }
 
   /** Lists provider docs for a user, newest linkedAt first. */
@@ -43,6 +66,22 @@ export class UserAuthProviderRepository {
   ): Promise<MongoEntity<UserAuthProvider>[]> {
     const query = this.userAuthProviderModel
       .find({ userId })
+      .sort({ linkedAt: -1 });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return await query.lean();
+  }
+
+  /** ACTIVE provider rows only (unlink “≥2 methods” checks). */
+  async findActiveByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<UserAuthProvider>[]> {
+    const query = this.userAuthProviderModel
+      .find({ userId, status: AuthProviderStatus.ACTIVE })
       .sort({ linkedAt: -1 });
 
     if (projection) {
@@ -102,7 +141,7 @@ export class UserAuthProviderRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('User auth provider not found!', id);
+      this.logger.warn(`User auth provider not found: ${id}`);
       throw new NotFoundException('User auth provider not found!');
     }
 
@@ -115,19 +154,31 @@ export class UserAuthProviderRepository {
     data: UpdateUserAuthProviderDto,
   ): Promise<UserAuthProviderDocument> {
     data = removeUndefined(data);
-    const updated = await this.userAuthProviderModel.findByIdAndUpdate(
-      id,
-      data,
-      { returnDocument: 'after' },
-    );
-
-    if (!updated) {
-      throw new InternalServerErrorException(
-        'Error occured while updating user auth provider!',
+    try {
+      const updated = await this.userAuthProviderModel.findByIdAndUpdate(
+        id,
+        data,
+        { returnDocument: 'after' },
       );
-    }
 
-    return updated;
+      if (!updated) {
+        throw new InternalServerErrorException(
+          'Error occured while updating user auth provider!',
+        );
+      }
+
+      return updated;
+    } catch (error) {
+      if (error instanceof InternalServerErrorException) {
+        throw error;
+      }
+      if (isMongoDuplicateKeyError(error)) {
+        throw new ConflictException(
+          'Auth provider is already linked to an account',
+        );
+      }
+      throw error;
+    }
   }
 
   /** Hard-deletes one provider document by _id. */

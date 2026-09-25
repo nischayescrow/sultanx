@@ -263,10 +263,7 @@ if (matchId) {
   );
 }
 
-await addWrite("POST /game-open/create", "POST", "/game-open/create", {
-  user_id: jwt.user_id,
-  lastOpenedAt: new Date().toISOString(),
-});
+await addWrite("POST /game-open/create", "POST", "/game-open/create", {});
 await addWrite("POST /feedback/create", "POST", "/feedback/create", {
   rating: 5,
   description: "avg-timing",

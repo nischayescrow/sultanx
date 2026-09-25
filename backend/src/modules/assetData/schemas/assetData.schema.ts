@@ -82,7 +82,7 @@ export class AssetData {
   })
   currencyType?: CurrencyType;
 
-  @Prop({ type: Number, required: true, index: true })
+  @Prop({ type: Number, required: true })
   assetId: number;
 
   @Prop({ type: LocalizedText, default: null })
@@ -109,4 +109,8 @@ export class AssetData {
 export type AssetDataDocument = HydratedDocument<AssetData>;
 export const AssetDataSchema = SchemaFactory.createForClass(AssetData);
 
-AssetDataSchema.index({ assetType: 1, assetId: 1 }, { unique: true });
+/** One catalog row per asset type + numeric asset id. */
+AssetDataSchema.index(
+  { assetType: 1, assetId: 1 },
+  { unique: true, name: 'assetType_assetId_unique' },
+);

@@ -1,0 +1,417 @@
+{
+  "runId": "loadtest-1790231296905",
+  "base": "http://localhost:5000",
+  "startedAt": "2026-09-24T06:28:16.905Z",
+  "finishedAt": "2026-09-24T06:58:57.866Z",
+  "aborted": false,
+  "abortReason": null,
+  "config": {
+    "MAX_USERS": 200,
+    "SPIKE_USERS": 250,
+    "SPIKE_SEC": 45,
+    "SOAK_SEC": 150,
+    "ABORT_FREE_MB": 800,
+    "BATCH_SIZE": 20
+  },
+  "host": {
+    "freeMbEnd": 2855,
+    "totalMb": 8080,
+    "cpus": 4
+  },
+  "players": {
+    "attempted": 250,
+    "bootOk": 250,
+    "bootOkRate": 100
+  },
+  "api": [
+    {
+      "key": "PATCH /match-player-data/update",
+      "count": 540,
+      "ok": 540,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 1672,
+      "p95": 6097,
+      "p99": 10467,
+      "max": 11532,
+      "statuses": {
+        "200": 540
+      },
+      "errors": []
+    },
+    {
+      "key": "POST /auth/login/guest",
+      "count": 251,
+      "ok": 251,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 3309,
+      "p95": 4931,
+      "p99": 5118,
+      "max": 5687,
+      "statuses": {
+        "200": 251
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /missions/board",
+      "count": 250,
+      "ok": 250,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 1538,
+      "p95": 2356,
+      "p99": 2453,
+      "max": 2625,
+      "statuses": {
+        "200": 250
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /match-player-data/scoreboard",
+      "count": 540,
+      "ok": 540,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 273,
+      "p95": 932,
+      "p99": 943,
+      "max": 978,
+      "statuses": {
+        "200": 540
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /match-player-data/user-stats",
+      "count": 540,
+      "ok": 540,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 143,
+      "p95": 876,
+      "p99": 899,
+      "max": 911,
+      "statuses": {
+        "200": 540
+      },
+      "errors": []
+    },
+    {
+      "key": "POST /match-history/create",
+      "count": 540,
+      "ok": 540,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 225,
+      "p95": 727,
+      "p99": 810,
+      "max": 1113,
+      "statuses": {
+        "201": 540
+      },
+      "errors": []
+    },
+    {
+      "key": "DELETE /user/delete/me",
+      "count": 250,
+      "ok": 250,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 128,
+      "p95": 413,
+      "p99": 425,
+      "max": 434,
+      "statuses": {
+        "200": 250
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /user/find",
+      "count": 250,
+      "ok": 250,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 217,
+      "p95": 226,
+      "p99": 338,
+      "max": 479,
+      "statuses": {
+        "200": 250
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /player-rank-state/user",
+      "count": 250,
+      "ok": 250,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 203,
+      "p95": 217,
+      "p99": 222,
+      "max": 278,
+      "statuses": {
+        "200": 250
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /friend-req/friends/status",
+      "count": 1965,
+      "ok": 1965,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 89,
+      "p95": 151,
+      "p99": 167,
+      "max": 455,
+      "statuses": {
+        "200": 1965
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /inventory/user",
+      "count": 250,
+      "ok": 250,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 94,
+      "p95": 104,
+      "p99": 146,
+      "max": 164,
+      "statuses": {
+        "200": 250
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /game-setting/user",
+      "count": 250,
+      "ok": 250,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 89,
+      "p95": 100,
+      "p99": 104,
+      "max": 456,
+      "statuses": {
+        "200": 250
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /gamemode/findall",
+      "count": 1,
+      "ok": 1,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 89,
+      "p95": 89,
+      "p99": 89,
+      "max": 89,
+      "statuses": {
+        "200": 1
+      },
+      "errors": []
+    },
+    {
+      "key": "GET /health",
+      "count": 1,
+      "ok": 1,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 63,
+      "p95": 63,
+      "p99": 63,
+      "max": 63,
+      "statuses": {
+        "200": 1
+      },
+      "errors": []
+    }
+  ],
+  "sockets": [
+    {
+      "key": "friend:request:accept",
+      "count": 13,
+      "ok": 13,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 510,
+      "p95": 546,
+      "p99": 546,
+      "max": 546,
+      "statuses": {
+        "200": 13
+      },
+      "errors": []
+    },
+    {
+      "key": "friend:request:send",
+      "count": 25,
+      "ok": 25,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 348,
+      "p95": 427,
+      "p99": 542,
+      "max": 542,
+      "statuses": {
+        "200": 25
+      },
+      "errors": []
+    },
+    {
+      "key": "friend:request:reject",
+      "count": 12,
+      "ok": 12,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 295,
+      "p95": 357,
+      "p99": 357,
+      "max": 357,
+      "statuses": {
+        "200": 12
+      },
+      "errors": []
+    },
+    {
+      "key": "room:invite:send",
+      "count": 13,
+      "ok": 13,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 270,
+      "p95": 291,
+      "p99": 291,
+      "max": 291,
+      "statuses": {
+        "200": 13
+      },
+      "errors": []
+    },
+    {
+      "key": "friend:online:get",
+      "count": 6701,
+      "ok": 6701,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 100,
+      "p95": 188,
+      "p99": 219,
+      "max": 513,
+      "statuses": {
+        "200": 6701
+      },
+      "errors": []
+    },
+    {
+      "key": "room:invite:respond",
+      "count": 13,
+      "ok": 13,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 167,
+      "p95": 168,
+      "p99": 168,
+      "max": 168,
+      "statuses": {
+        "200": 5,
+        "201": 8
+      },
+      "errors": []
+    },
+    {
+      "key": "player:status:set",
+      "count": 2380,
+      "ok": 2380,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 100,
+      "p95": 137,
+      "p99": 214,
+      "max": 450,
+      "statuses": {
+        "200": 2380
+      },
+      "errors": []
+    },
+    {
+      "key": "undermaintainance:get-status",
+      "count": 989,
+      "ok": 989,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 63,
+      "p95": 82,
+      "p99": 129,
+      "max": 354,
+      "statuses": {
+        "200": 989
+      },
+      "errors": []
+    },
+    {
+      "key": "connect+welcome",
+      "count": 250,
+      "ok": 250,
+      "fail": 0,
+      "okRate": 100,
+      "p50": 49,
+      "p95": 52,
+      "p99": 64,
+      "max": 83,
+      "statuses": {
+        "202": 250
+      },
+      "errors": []
+    }
+  ],
+  "cleanup": {
+    "deleted": 250
+  },
+  "phases": [
+    {
+      "name": "ramp-50",
+      "users": 50,
+      "freeMb": 2683,
+      "sec": 231
+    },
+    {
+      "name": "ramp-100",
+      "users": 100,
+      "freeMb": 2500,
+      "sec": 277
+    },
+    {
+      "name": "ramp-150",
+      "users": 150,
+      "freeMb": 2772,
+      "sec": 335
+    },
+    {
+      "name": "ramp-200",
+      "users": 200,
+      "freeMb": 2795,
+      "sec": 388
+    },
+    {
+      "name": "soak",
+      "users": 200,
+      "freeMb": 2795,
+      "sec": 152
+    },
+    {
+      "name": "spike",
+      "users": 250,
+      "freeMb": 2839,
+      "sec": 450
+    }
+  ]
+}

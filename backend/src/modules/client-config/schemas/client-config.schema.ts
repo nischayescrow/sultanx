@@ -19,13 +19,13 @@ export class UnderMaintenance {
   timestamps: true,
 })
 export class ClientConfig extends Document {
-  @Prop({ type: Number, required: true, unique: true, trim: true })
+  @Prop({ type: Number, required: true })
   clientBuildVersion: number;
 
   @Prop({ type: Boolean, default: false })
   updateRequired: boolean;
 
-  @Prop({ type: UnderMaintenance })
+  @Prop({ type: UnderMaintenance, required: true })
   underMaintenance: UnderMaintenance;
 
   createdAt?: Date;
@@ -35,3 +35,9 @@ export class ClientConfig extends Document {
 export type ClientConfigDocument = HydratedDocument<ClientConfig>;
 
 export const ClientConfigSchema = SchemaFactory.createForClass(ClientConfig);
+
+/** One master config row per client build version. */
+ClientConfigSchema.index(
+  { clientBuildVersion: 1 },
+  { unique: true, name: 'clientBuildVersion_1_unique' },
+);

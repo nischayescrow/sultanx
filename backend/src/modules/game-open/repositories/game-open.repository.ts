@@ -1,15 +1,8 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { GameOpenLog, GameOpenLogDocument } from '../schemas/game-open.schema';
-import {
-  CreateGameOpenLogDto,
-  UpdateGameOpenLogDto,
-} from '../dto/create-game-open.dto';
+import { UpdateGameOpenLogDto } from '../dto/create-game-open.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
@@ -19,13 +12,31 @@ export class GameOpenLogRepository {
     private gameOpenLogModel: Model<GameOpenLogDocument>,
   ) {}
 
-  /** Inserts a new daily open log row. */
-  async create(data: {
+  /**
+   * Race-safe daily open: upsert by userId + openDay, bump lastOpenedAt.
+   */
+  async upsertDailyOpen(data: {
     userId: string;
+    openDay: string;
     lastOpenedAt: Date;
   }): Promise<GameOpenLogDocument> {
-    const config = new this.gameOpenLogModel(data);
-    return await config.save();
+    const updated = await this.gameOpenLogModel.findOneAndUpdate(
+      { userId: data.userId, openDay: data.openDay },
+      {
+        $set: { lastOpenedAt: data.lastOpenedAt },
+        $setOnInsert: {
+          userId: data.userId,
+          openDay: data.openDay,
+        },
+      },
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true },
+    );
+
+    if (!updated) {
+      throw new NotFoundException('Game open log upsert failed!');
+    }
+
+    return updated;
   }
 
   /** Queries logs for a user with optional `lastOpenedAt` range filters. */
@@ -50,7 +61,7 @@ export class GameOpenLogRepository {
       };
     } else if (min) {
       findQuery.lastOpenedAt = {
-        $gte: max,
+        $gte: min,
       };
     } else if (max) {
       findQuery.lastOpenedAt = {
@@ -64,9 +75,7 @@ export class GameOpenLogRepository {
       query.select(projection);
     }
 
-    const findDoc = await query.lean();
-
-    return findDoc;
+    return await query.lean();
   }
 
   /** Loads one open log by Mongo id. */
@@ -102,9 +111,7 @@ export class GameOpenLogRepository {
       query.select(projection);
     }
 
-    const findDoc = await query.lean();
-
-    return findDoc;
+    return await query.lean();
   }
 
   /** Updates fields on an existing open log. */

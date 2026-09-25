@@ -1,6 +1,5 @@
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
 import { UpdateUserByClientDto } from './updateUserByClient.dto';
-import { UserLiveStatus } from '../schemas/user.schema';
 
 describe('User DTOs (unit)', () => {
   describe('UpdateUserByClientDto', () => {
@@ -9,23 +8,16 @@ describe('User DTOs (unit)', () => {
       expect(errors).toHaveLength(0);
     });
 
-    it('accepts valid fields', async () => {
+    it('accepts valid profile fields (no liveStatus on DTO)', async () => {
       const errors = await validateDto(UpdateUserByClientDto, {
         firstName: 'Drift',
         lastName: 'Racer',
-        liveStatus: UserLiveStatus.ONLINE,
         tutorialProgress: 2,
         fcmToken: 'token',
         picture: 'https://example.com/p.png',
       });
       expect(errors).toHaveLength(0);
-    });
-
-    it('rejects invalid liveStatus', async () => {
-      const errors = await validateDto(UpdateUserByClientDto, {
-        liveStatus: 99,
-      });
-      expect(hasErrorOn(errors, 'liveStatus')).toBe(true);
+      expect('liveStatus' in new UpdateUserByClientDto()).toBe(false);
     });
 
     it('rejects non-string firstName', async () => {

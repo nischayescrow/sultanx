@@ -4,11 +4,13 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import {
   User,
+  UserAccStatus,
   UserDocument,
   UserLiveStatus,
   UserRole,
@@ -64,8 +66,42 @@ import { MissionBoardService } from '../mission/mission-board.service';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { randomInt } from 'node:crypto';
 
+/** Named purge steps for resume-on-retry account deletion. */
+export const USER_PURGE_STEPS = [
+  'achievement-progress',
+  'feedback',
+  'friend-req',
+  'game-open',
+  'leaderboard',
+  'level-progress',
+  'match-player-data',
+  'rank-progress',
+  'player-rank-state',
+  'recent-players',
+  'reward-progress',
+  'mission-progress',
+  'game-data-trxn',
+  'player-inventory',
+  'car-config',
+  'game-setting',
+  'user-auth-provider',
+  'user',
+  'redis-cache',
+] as const;
+
+export type UserPurgeStepId = (typeof USER_PURGE_STEPS)[number];
+
+export type UserPurgeResult = {
+  completedSteps: string[];
+  done: boolean;
+  failedStep?: string;
+  error?: string;
+};
+
 @Injectable()
 export class UserService {
+  private readonly logger = new Logger(UserService.name);
+
   constructor(
     private readonly userRepo: UserRepository,
     @Inject(forwardRef(() => GameSettingService))
@@ -149,6 +185,29 @@ export class UserService {
     ]);
   }
 
+  /**
+   * Client lookups must not use cached ADMIN / non-ACTIVE users.
+   * Returns true when the cache entry should be ignored (and preferably purged).
+   */
+  private isCachedUserHiddenFromClients(
+    user: { role?: UserRole; accStatus?: UserAccStatus },
+    all: boolean,
+  ): boolean {
+    if (all) {
+      return false;
+    }
+    if (user.role === UserRole.ADMIN) {
+      return true;
+    }
+    if (
+      user.accStatus !== undefined &&
+      user.accStatus !== UserAccStatus.ACTIVE
+    ) {
+      return true;
+    }
+    return false;
+  }
+
   /** Mongo + rank label load with canonical/full Redis caching (admin hidden unless all). */
   async findByIdFullDoc(
     id: string,
@@ -172,11 +231,11 @@ export class UserService {
           const data: MongoEntity<User> & { rankText: string } =
             JSON.parse(getDataFromRedis);
 
-          if (data.role === UserRole.ADMIN) {
-            throw new NotFoundException('User do not found!');
+          if (this.isCachedUserHiddenFromClients(data, all)) {
+            await this.deleteUserCaches(id);
+          } else {
+            return data;
           }
-
-          return data;
         }
       }
 
@@ -188,8 +247,9 @@ export class UserService {
         );
         if (canonical) {
           const cachedUser: MongoEntity<User> = JSON.parse(canonical);
-          // Repo hides admins unless all=true; skip stale/wrong canonical for clients
-          if (cachedUser.role !== UserRole.ADMIN || all) {
+          if (this.isCachedUserHiddenFromClients(cachedUser, all)) {
+            await this.deleteUserCaches(id);
+          } else {
             findUser = cachedUser;
           }
         }
@@ -201,6 +261,11 @@ export class UserService {
 
       if (!findUser) {
         console.log('User do not found!', id);
+        throw new NotFoundException('User do not found!');
+      }
+
+      // Defense in depth if Mongo was read with all=true by mistake path
+      if (this.isCachedUserHiddenFromClients(findUser, all)) {
         throw new NotFoundException('User do not found!');
       }
 
@@ -238,7 +303,12 @@ export class UserService {
           `userData:${id}:canonical`,
         );
         if (canonical) {
-          return JSON.parse(canonical);
+          const cachedUser: MongoEntity<User> = JSON.parse(canonical);
+          if (this.isCachedUserHiddenFromClients(cachedUser, false)) {
+            await this.deleteUserCaches(id);
+          } else {
+            return cachedUser;
+          }
         }
       }
 
@@ -605,30 +675,49 @@ export class UserService {
         throw new Error('Unable to generate unique player ID');
       }
 
-      // const created = await this.userRepo.create(createUserDto);
+      try {
+        await Promise.all([
+          // create user default Game settings
+          this.gameSettingService.create(created.id, DefaultGameSetting),
 
-      await Promise.all([
-        // create user default Game settings
-        this.gameSettingService.create(created.id, DefaultGameSetting),
+          // create user default leaderboards
+          this.leaderBoardService.createUserLeaderBoards(created.id),
 
-        // create user default leaderboards
-        this.leaderBoardService.createUserLeaderBoards(created.id),
+          // create user default daily-reward-progress
+          this.rewardProgressService.create({ userId: created.id }),
 
-        // create user default daily-reward-progress
-        this.rewardProgressService.create({ userId: created.id }),
+          //Create user deafult achievement progress
+          this.achmtProgressService.createUserAchievements(created.id),
 
-        //Create user deafult achievement progress
-        this.achmtProgressService.createUserAchievements(created.id),
+          // create user default mission-progress (active season, all missions @ 0)
+          this.missionBoardService.ensureForUser(created.id),
 
-        // create user default mission-progress (active season, all missions @ 0)
-        this.missionBoardService.ensureForUser(created.id),
+          //create player default inventory
+          this.playerInvService.create(created.id),
 
-        //create player default inventory
-        this.playerInvService.create(created.id),
-
-        // seasonal RankXP ladder state (temp season 1)
-        this.playerRankStateService.ensureForUser(created.id),
-      ]);
+          // seasonal RankXP ladder state (temp season 1)
+          this.playerRankStateService.ensureForUser(created.id),
+        ]);
+      } catch (seedError) {
+        this.logger.error(
+          `User create seed failed for ${created.id}; compensating with purge`,
+          seedError instanceof Error ? seedError.stack : seedError,
+        );
+        try {
+          const purge = await this.deleteUserAllData(String(created.id));
+          if (!purge.done) {
+            this.logger.warn(
+              `Compensate purge incomplete for ${created.id} step=${purge.failedStep}: ${purge.error}`,
+            );
+          }
+        } catch (purgeError) {
+          this.logger.error(
+            `Compensate purge failed for ${created.id}`,
+            purgeError instanceof Error ? purgeError.stack : purgeError,
+          );
+        }
+        throw seedError;
+      }
 
       await this.writeThroughCanonicalUser(created.id, created);
 
@@ -917,89 +1006,209 @@ export class UserService {
   }
 
   // ===============> Be careful with this once delete one user all data gone for permenently from all collection!!! <===============
-  /** Irreversible purge of user row and all related module data plus Redis caches. */
-  async deleteUserAllData(user_id: string) {
+
+  /**
+   * Cron pre-purge: revoke session / sockets, then soft-block.
+   * Idempotent — safe on retry when user is already blocked or gone.
+   */
+  async prepareUserForPurge(userId: string): Promise<void> {
     try {
-      // User data must be deleted from All Modules:
-      await Promise.all([
-        // achievement-progress
-        this.achmtProgressService.deleteByUserId(user_id),
-        // console.log('achievement-progress DELETED');
-
-        // feedback-user
-        this.feedbackService.deleteByUserId(user_id),
-        // console.log('feedback-user DELETED');
-
-        // friend-req
-        this.friendReqService.deleteByUserId(user_id),
-        // console.log('friend-req DELETED');
-
-        // gameOpenLog
-        this.gameOpenService.deleteByUserId(user_id),
-        // console.log('gameOpenLog DELTED');
-
-        // leaderboard
-        this.leaderBoardService.deleteByUserId(user_id),
-        // console.log('leaderboard DELETED');
-
-        //level-progress
-        this.levelProgressService.deleteByUserId(user_id),
-        // console.log('level-progress DELTED');
-
-        // match-player-data
-        this.matchPlayerDataService.deleteByUserId(user_id),
-        // console.log('match-player-data DELETED');
-
-        // rank-progress
-        this.rankProgressService.deleteByUserId(user_id),
-        // console.log('rank-progress DELETED');
-
-        // player-rank-state
-        this.playerRankStateService.deleteByUserId(user_id),
-
-        // recent-players
-        this.recentPlayerService.deleteByUserId(user_id),
-        // console.log('recent-players DELETED');
-
-        //reward-progress
-        this.rewardProgressService.deleteByUserId(user_id),
-        // console.log('reward-progress DELETED');
-
-        // mission-progress
-        this.missionProgressService.deleteByUserId(user_id),
-
-        // reward-transaction
-        this.gameDataTrxnService.deleteByUserId(user_id),
-        // console.log('reward-transaction DELETED');
-
-        // player-inventory
-        this.playerInvService.deleteByUserId(user_id),
-        // console.log('player-inventory DELETED');
-
-        // car-configs
-        this.carConfigService.deleteByUserId(user_id),
-
-        //gameSetting
-        this.gameSettingService.deleteByUserId(user_id),
-        // console.log('gameSetting DELETED');
-
-        // user auth providers
-        this.userAuthProviderService.deleteByUserId(user_id),
-
-        // Delete user
-        this.userRepo.delete(user_id),
-      ]);
-
-      //remove data from redis
-      await this.deleteUserCaches(user_id);
-
-      console.log('========> User all data deleted successfully!!<========');
-
-      return { ok: true };
+      await this.authService.revokeSession(userId);
     } catch (error) {
-      console.log(error);
-      throw error;
+      this.logger.warn(
+        `prepareUserForPurge revokeSession failed for ${userId}: ${error}`,
+      );
     }
+
+    try {
+      await this.socketService.disconnectByUserId(userId);
+    } catch (error) {
+      this.logger.warn(
+        `prepareUserForPurge disconnect failed for ${userId}: ${error}`,
+      );
+    }
+
+    try {
+      const existing = await this.userRepo.findById(userId, true);
+      if (!existing) {
+        return;
+      }
+      if (existing.accStatus === UserAccStatus.BLOCKED) {
+        return;
+      }
+      await this.updateById(userId, {
+        accStatus: UserAccStatus.BLOCKED,
+        liveStatus: UserLiveStatus.OFFLINE,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `prepareUserForPurge block failed for ${userId}: ${error}`,
+      );
+    }
+  }
+
+  /**
+   * Irreversible purge of related module data + user row + Redis caches.
+   * Skips steps in `completedSteps`; returns progress for cron resume.
+   */
+  async deleteUserAllData(
+    user_id: string,
+    completedSteps: string[] = [],
+  ): Promise<UserPurgeResult> {
+    const done = new Set(completedSteps);
+    const newlyCompleted = [...completedSteps];
+
+    const mark = (id: UserPurgeStepId) => {
+      if (!newlyCompleted.includes(id)) {
+        newlyCompleted.push(id);
+      }
+      done.add(id);
+    };
+
+    const childSteps: { id: UserPurgeStepId; run: () => Promise<unknown> }[] =
+      [
+        {
+          id: 'achievement-progress',
+          run: () => this.achmtProgressService.deleteByUserId(user_id),
+        },
+        {
+          id: 'feedback',
+          run: () => this.feedbackService.deleteByUserId(user_id),
+        },
+        {
+          id: 'friend-req',
+          run: () => this.friendReqService.deleteByUserId(user_id),
+        },
+        {
+          id: 'game-open',
+          run: () => this.gameOpenService.deleteByUserId(user_id),
+        },
+        {
+          id: 'leaderboard',
+          run: () => this.leaderBoardService.deleteByUserId(user_id),
+        },
+        {
+          id: 'level-progress',
+          run: () => this.levelProgressService.deleteByUserId(user_id),
+        },
+        {
+          id: 'match-player-data',
+          run: () => this.matchPlayerDataService.deleteByUserId(user_id),
+        },
+        {
+          id: 'rank-progress',
+          run: () => this.rankProgressService.deleteByUserId(user_id),
+        },
+        {
+          id: 'player-rank-state',
+          run: () => this.playerRankStateService.deleteByUserId(user_id),
+        },
+        {
+          id: 'recent-players',
+          run: () => this.recentPlayerService.deleteByUserId(user_id),
+        },
+        {
+          id: 'reward-progress',
+          run: () => this.rewardProgressService.deleteByUserId(user_id),
+        },
+        {
+          id: 'mission-progress',
+          run: () => this.missionProgressService.deleteByUserId(user_id),
+        },
+        {
+          id: 'game-data-trxn',
+          run: () => this.gameDataTrxnService.deleteByUserId(user_id),
+        },
+        {
+          id: 'player-inventory',
+          run: () => this.playerInvService.deleteByUserId(user_id),
+        },
+        {
+          id: 'car-config',
+          run: () => this.carConfigService.deleteByUserId(user_id),
+        },
+        {
+          id: 'game-setting',
+          run: () => this.gameSettingService.deleteByUserId(user_id),
+        },
+      ];
+
+    const remainingChildren = childSteps.filter((s) => !done.has(s.id));
+    if (remainingChildren.length > 0) {
+      const results = await Promise.allSettled(
+        remainingChildren.map((s) => s.run()),
+      );
+
+      let failedStep: string | undefined;
+      let error: string | undefined;
+
+      for (let i = 0; i < remainingChildren.length; i++) {
+        const result = results[i];
+        if (result.status === 'fulfilled') {
+          mark(remainingChildren[i].id);
+        } else {
+          failedStep ??= remainingChildren[i].id;
+          error ??=
+            result.reason instanceof Error
+              ? result.reason.message
+              : String(result.reason);
+        }
+      }
+
+      if (failedStep) {
+        this.logger.warn(
+          `deleteUserAllData partial failure user=${user_id} step=${failedStep}: ${error}`,
+        );
+        return {
+          completedSteps: newlyCompleted,
+          done: false,
+          failedStep,
+          error,
+        };
+      }
+    }
+
+    const finalSteps: { id: UserPurgeStepId; run: () => Promise<unknown> }[] =
+      [
+        {
+          id: 'user-auth-provider',
+          run: () => this.userAuthProviderService.deleteByUserId(user_id),
+        },
+        {
+          id: 'user',
+          run: async () => {
+            await this.userRepo.delete(user_id);
+          },
+        },
+        {
+          id: 'redis-cache',
+          run: () => this.deleteUserCaches(user_id),
+        },
+      ];
+
+    for (const step of finalSteps) {
+      if (done.has(step.id)) {
+        continue;
+      }
+      try {
+        await step.run();
+        mark(step.id);
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        this.logger.warn(
+          `deleteUserAllData failed user=${user_id} step=${step.id}: ${message}`,
+        );
+        return {
+          completedSteps: newlyCompleted,
+          done: false,
+          failedStep: step.id,
+          error: message,
+        };
+      }
+    }
+
+    this.logger.log(`User all data deleted successfully: ${user_id}`);
+    return { completedSteps: newlyCompleted, done: true };
   }
 
   /** Loads push notification token for a valid user _id. */

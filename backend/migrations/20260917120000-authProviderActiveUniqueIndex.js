@@ -1,6 +1,6 @@
 /**
  * Ensure at most one ACTIVE (authType, authId) row, then add a partial unique
- * index. DISABLED/UNLINKED rows may keep the same authId (guest → social link
+ * index. DISABLED/DELETE rows may keep the same authId (guest → social link
  * → new guest on same device).
  */
 const INDEX_NAME = 'auth_provider_active_type_id_unique';

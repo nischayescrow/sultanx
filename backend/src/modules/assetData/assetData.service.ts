@@ -1,4 +1,4 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { AssetDataResDoc } from './types/assetData.type';
 import { RedisService } from '../redis/redis.service';
 import { localizeFields } from '../localization/localization.service';
@@ -23,6 +23,8 @@ export function assetRefKey(assetType: AssetType, assetId: number): string {
 
 @Injectable()
 export class AssetDataService {
+  private readonly logger = new Logger(AssetDataService.name);
+
   constructor(
     private readonly assetDataRepo: AssetDataRepository,
     @Inject(forwardRef(() => RedisService))
@@ -272,7 +274,7 @@ export class AssetDataService {
       const findDoc = await this.findByIdFullDoc(id, projection);
       return { data: this.localizeDoc(findDoc, lang) };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findById failed id=${id}: ${error}`);
       throw error;
     }
   }
@@ -283,7 +285,7 @@ export class AssetDataService {
     projection?: MongoProjection,
   ): Promise<MongoEntity<AssetData>> {
     try {
-      if (!projection) {
+      if (!projection && id && Types.ObjectId.isValid(id)) {
         const getDataFromRedis = await this.redisService.get(`assetData:${id}`);
 
         if (getDataFromRedis) {
@@ -299,7 +301,7 @@ export class AssetDataService {
 
       return findDoc;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findByIdFullDoc failed id=${id}: ${error}`);
       throw error;
     }
   }

@@ -268,23 +268,10 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       const res = await request(h.server)
         .post('/game-open/create')
         .set(h.authHeader(primary.accessToken))
-        .send({
-          user_id: primary.userId,
-          lastOpenedAt: new Date().toISOString(),
-        });
+        .send({});
       if (okStatus(res.status, [200, 201])) m.passed++;
       else m.failed++;
       expect(okStatus(res.status, [200, 201])).toBe(true);
-    });
-
-    it('POST /game-open/create rejects invalid body', async () => {
-      const res = await request(h.server)
-        .post('/game-open/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({ user_id: 'bad' });
-      if (okStatus(res.status, [400])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(400);
     });
   });
 

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
@@ -261,15 +262,27 @@ export class GameSettingService {
         }
       }
 
-      const created = await this.gameSettingRepo.create(
-        id,
-        createGameSettingDto,
-      );
-      await this.writeThroughSetting(created);
+      try {
+        const created = await this.gameSettingRepo.create(
+          id,
+          createGameSettingDto,
+        );
+        await this.writeThroughSetting(created);
 
-      return {
-        message: 'Game Setting created successfully',
-      };
+        return {
+          message: 'Game Setting created successfully',
+        };
+      } catch (error) {
+        // Unique userId race: another request won the insert.
+        if (error instanceof ConflictException) {
+          const existing = await this.gameSettingRepo.findByUserId(id);
+          await this.writeThroughSetting(existing);
+          return {
+            message: 'Game Setting created successfully',
+          };
+        }
+        throw error;
+      }
     } catch (error) {
       console.log(error);
       throw error;

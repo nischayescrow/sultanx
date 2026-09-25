@@ -32,6 +32,7 @@
     "bench:api": "node --env-file=.env scripts/api-bench.mjs",
     "smoke:socket": "node --env-file=.env scripts/socket-smoke.mjs",
     "load:local-players": "node --env-file=.env scripts/load-test-player-journey.mjs",
+    "load:settle-concurrent": "node --env-file=.env scripts/load-test-settle-concurrent.mjs",
     "test:e2e:redis-socket-adapter": "jest --config ./test/jest-e2e.json --runInBand --testPathPatterns=redis-socket-adapter.e2e-spec",
     "migrate:status": "migrate-mongo status",
     "migrate:create": "migrate-mongo create",

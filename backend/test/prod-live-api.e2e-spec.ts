@@ -665,10 +665,7 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
         '/game-open/create',
         {
           token: primary.accessToken,
-          body: {
-            user_id: primary.mongoId,
-            lastOpenedAt: new Date().toISOString(),
-          },
+          body: {},
           accept: [200, 201],
         },
       );

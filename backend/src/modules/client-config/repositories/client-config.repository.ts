@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import {
@@ -9,10 +9,13 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class ClientConfigRepository {
+  private readonly logger = new Logger(ClientConfigRepository.name);
+
   constructor(
     @InjectModel(ClientConfig.name)
     private clientConfigModel: Model<ClientConfigDocument>,
   ) {}
+
   /** Loads the config document matching clientBuildVersion or throws 404. */
   async findByBuildVer(
     version: number,
@@ -29,8 +32,8 @@ export class ClientConfigRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('Client config do not fonud!', version);
-      throw new NotFoundException('Client config do not fonud!');
+      this.logger.warn(`Client config not found for version=${version}`);
+      throw new NotFoundException('Client config not found!');
     }
 
     return findDoc;

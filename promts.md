@@ -1065,8 +1065,8 @@ Approach2: when user click on particular assetType button we fetch the asset of 
 
 there approach i can think of. suggest best approach 1 or 2 or any other you can suggest.
 
-we do not know how many assets we can catter in store but if at production what if we add 100-200 or more assets in store then suggested approach must works in every condition.
-=======
+# we do not know how many assets we can catter in store but if at production what if we add 100-200 or more assets in store then suggested approach must works in every condition.
+
 Achievement
 DailyReward
 PlayerLevel
@@ -1186,8 +1186,8 @@ when we assign the car skin combos to user in creating the inventory at that tim
 
 make appropriate cahnges and also perform testes on inventory module then give me final structure of findByUserId and updateByUserId input strucutre with field and types.
 <<<<<<< HEAD
->>>>>>> main
-=======
+
+> > > > > > > # main
 
 > > > > > > > main
 
@@ -1217,8 +1217,9 @@ do not remove the decalAssetId from car-config!!
 
 <<<<<<< HEAD
 keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
->>>>>>> main
-=======
+
+> > > > > > > # main
+
 ## keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
 
 Basic scoreboard calculation(all this we still get from client)
@@ -1369,9 +1370,10 @@ Edge cases & risks
    i fixed it??
 
 ---
+
 <<<<<<< HEAD
->>>>>>> main
-=======
+
+> > > > > > > # main
 
 Identical rankings across periods — yes i have seed the data with same value so you might get same data, you can add som user match so we can get user data for different rank or drift score as per perdio wise.
 String period aliases fail silently — period=ALL_TIME|today|weekly|season → check and fix it.
@@ -1380,8 +1382,8 @@ global query is unused — right now not used any where so keep as it is we will
 Old params mode / filter no longer map : remove all param as per new param i have added in controller:
 as per new url => New leader board api: leaderboard/table?gameMode="modeId"&period="number"&global="true/false"
 <<<<<<< HEAD
->>>>>>> main
-=======
+
+> > > > > > > # main
 
 ---
 
@@ -1416,4 +1418,33 @@ Cross-player match history/stats via playerId query (if not intentional) => ever
 Full game-data / score-config / asset docs readable by any player => how other player can access them??
 Socket handlers rely on connection-time auth only (no per-event WS guard; race window): explain me in brief!!
 Internal error.message leaked on some socket errors: stop this leakage
->>>>>>> main
+
+> > > > > > > main
+
+---
+
+Blockers / harden
+Redis cache never invalidated => not need here because it was done by admin only
+underMaintenance not required : make is required
+Schema: trim: true on Number clientBuildVersion : remove it
+console.log + rethrow / typo "fonud" : fix it
+Stub : remove it if not needed/used
+Unused imports : remove it if not needed/used
+
+OK / lower priority
+Socket validates version as numeric string: yes unity will send the numeric string
+Typo filename client-cnofig.types.ts, unused ClientConfigDataType — cleanup
+Socket maps 404 config → generic 500 — socket concern : what we can do here?
+
+---
+
+Blockers / harden:
+console.log + rethrow / "do not found" => fix it
+Unique index unnamed => name it
+isActive never filtered => not need this filter for now
+Invalid Mongo id on findById => fix it.
+
+OK / lower priority
+Redis invalidation - admin can handle it
+Extra index: true on assetId => remove it if redundent
+description: this is optional field

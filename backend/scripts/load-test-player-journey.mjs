@@ -333,6 +333,11 @@ async function matchTick(player) {
   const matchId = created.data?.match_id || created.data?.data?.match_id;
   if (!created.ok || !matchId) return;
 
+  const drift = 1000 + Math.floor(Math.random() * 4000);
+  const peak = 80 + Math.floor(Math.random() * 80);
+  const longest = 5 + Math.floor(Math.random() * 20);
+  const selfId = String(player.playerId || 'AI');
+
   await http('PATCH /match-player-data/update', '/match-player-data/update', {
     method: 'PATCH',
     token: player.token,
@@ -341,9 +346,30 @@ async function matchTick(player) {
       position: 1,
       finish_time: 60 + Math.floor(Math.random() * 40),
       dnf_reason: 0,
-      drift_score: 1000 + Math.floor(Math.random() * 4000),
-      peak_drift_speed: 80 + Math.floor(Math.random() * 80),
-      longest_drift_time: 5 + Math.floor(Math.random() * 20),
+      drift_score: drift,
+      peak_drift_speed: peak,
+      longest_drift_time: longest,
+      // DriftDual/Eliminate require lobby players rows
+      players: [
+        {
+          player_name: `P${player.index}`,
+          playerId: selfId,
+          drift_score: drift,
+          peak_drift_speed: peak,
+          longest_drift_time: longest,
+          equipped_avatar: 0,
+          equipped_avatarFrame: 0,
+        },
+        {
+          player_name: 'RivalAI',
+          playerId: 'AI',
+          drift_score: Math.max(100, drift - 200),
+          peak_drift_speed: Math.max(50, peak - 10),
+          longest_drift_time: Math.max(1, longest - 2),
+          equipped_avatar: 0,
+          equipped_avatarFrame: 0,
+        },
+      ],
     },
   });
 
@@ -362,6 +388,9 @@ async function matchTick(player) {
 async function socialPair(a, b) {
   if (!a?.alive || !b?.alive || !a.playerId || !b.playerId) return;
   if (!a.socket?.connected || !b.socket?.connected) return;
+  if (a._socialUsed || b._socialUsed) return;
+  a._socialUsed = true;
+  b._socialUsed = true;
 
   const receivedP = waitEvent(
     b.socket,
@@ -379,7 +408,6 @@ async function socialPair(a, b) {
 
   if (Math.random() < 0.6) {
     await emitAck(b.socket, 'friend:request:accept', { requestId });
-    // room invite only after friends likely exist
     await sleep(300);
     const inviteP = waitEvent(b.socket, 'room:invite:received', 8000).catch(
       () => null,
@@ -431,19 +459,19 @@ async function runActivity(seconds, label) {
     if (checkAbort(label)) break;
     loops += 1;
     const alive = players.filter((p) => p.ok && p.alive && p.socket?.connected);
-    // Lobby ticks: sample ~40% each loop to reduce PC pressure
-    const lobbySample = alive.filter(() => Math.random() < 0.4);
+    // Lobby ticks: higher sample under high-concurrency capacity runs
+    const lobbySample = alive.filter(() => Math.random() < 0.55);
     await Promise.all(lobbySample.map((p) => lobbyTick(p)));
 
     if (loops % 2 === 0) {
-      const matchers = alive.filter((p) => p.role === 'match').slice(0, 12);
+      const matchers = alive.filter((p) => p.role === 'match').slice(0, 28);
       await Promise.all(matchers.map((p) => matchTick(p)));
     }
 
     if (loops % 3 === 0) {
       const socials = alive.filter((p) => p.role === 'social');
       for (let i = 0; i + 1 < socials.length; i += 2) {
-        if (Math.random() < 0.5) await socialPair(socials[i], socials[i + 1]);
+        if (Math.random() < 0.55) await socialPair(socials[i], socials[i + 1]);
       }
     }
 
@@ -621,8 +649,11 @@ async function main() {
     console.log(`Using game_mode=${gameModeId} (${dual?.identity || 'n/a'})`);
   }
 
-  const rampSteps = [50, 100, 150, MAX_USERS].filter(
-    (n, i, arr) => n <= MAX_USERS && (i === 0 || n > arr[i - 1]),
+  const rampCandidates = [
+    50, 100, 150, 200, 250, 300, 350, 400, 450, 500, MAX_USERS,
+  ];
+  const rampSteps = [...new Set(rampCandidates.filter((n) => n <= MAX_USERS))].sort(
+    (a, b) => a - b,
   );
 
   let already = 0;

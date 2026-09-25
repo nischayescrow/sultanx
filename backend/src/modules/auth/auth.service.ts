@@ -1,11 +1,13 @@
 import {
   BadRequestException,
+  ConflictException,
   forwardRef,
   HttpException,
   HttpStatus,
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -66,6 +68,8 @@ const nanoIdAlnum = customAlphabet(
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly userService: UserService,
     private readonly tokenService: TokenService,
@@ -112,13 +116,50 @@ export class AuthService {
 
   /** Active linked sign-in methods for a user (guest, Google, etc.). */
   async getUserProviderTypes(userId: string): Promise<AuthType[]> {
-    const docs = await this.userAuthProviderService.findByUserId(userId, {
-      authType: 1,
-      status: 1,
-    });
-    return docs
-      .filter((p) => p.status === AuthProviderStatus.ACTIVE)
-      .map((p) => p.authType);
+    const docs = await this.userAuthProviderService.findActiveByUserId(
+      userId,
+      { authType: 1 },
+    );
+    return docs.map((p) => p.authType);
+  }
+
+  /**
+   * After signup user create: bind provider race-safely.
+   * If another request won the unique index race, purge the orphan user and
+   * return the winning account's userId.
+   */
+  private async bindProviderAfterSignup(
+    newUserId: string,
+    authType: AuthType,
+    authId: string,
+  ): Promise<{ userId: string; created: boolean }> {
+    const { provider, created } =
+      await this.userAuthProviderService.findOrCreate({
+        userId: newUserId,
+        authType,
+        authId,
+      });
+
+    if (created || String(provider.userId) === newUserId) {
+      return { userId: newUserId, created };
+    }
+
+    void this.userService
+      .deleteUserAllData(newUserId)
+      .then((result) => {
+        if (!result.done) {
+          this.logger.warn(
+            `Orphan user purge incomplete ${newUserId} step=${result.failedStep}: ${result.error}`,
+          );
+        }
+      })
+      .catch((error) => {
+        this.logger.warn(
+          `Failed to purge orphan user ${newUserId} after auth race: ${error}`,
+        );
+      });
+
+    return { userId: String(provider.userId), created: false };
   }
 
   /**
@@ -321,19 +362,18 @@ export class AuthService {
   /** Cancels a pending account-deletion request when the user signs in again. */
   async getUserAccDelReq(user_id: string) {
     try {
-      const findReq =
-        await this.deleteAccReqService.findPendingByUserId(user_id);
+      const findReq = await this.deleteAccReqService.findOpenByUserId(user_id);
 
       if (!findReq) {
         return null;
       }
 
+      // Purge already in progress — do not cancel; treat as unavailable.
       if (findReq.status === DeleteAccReqStatus.DELETING) {
-        console.log('User do not found!', user_id);
         throw new NotFoundException('User do not found!');
       }
 
-      //once user login after requested to delete account, request will be cancelled.
+      // once user login after requested to delete account, request will be cancelled.
       await this.deleteAccReqService.updateById(String(findReq._id), {
         status: DeleteAccReqStatus.CANCELLED,
         cancelledAt: new Date(Date.now()),
@@ -369,16 +409,28 @@ export class AuthService {
           primaryPlatform: googleLoginDto.primaryPlatform,
         });
 
-        const [_, playerRankData] = await Promise.all([
-          this.userAuthProviderService.create({
-            userId: String(newUser._id),
-            authType: AuthType.GOOGLE,
-            authId: userData.sub,
-          }),
+        const [bind, playerRankData] = await Promise.all([
+          this.bindProviderAfterSignup(
+            String(newUser._id),
+            AuthType.GOOGLE,
+            userData.sub,
+          ),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
 
-        newUserRankText = playerRankData.displayName as string;
+        if (!bind.created) {
+          findUser = await this.userService.findByIdFullDoc(bind.userId, true);
+          if (findUser.accStatus !== UserAccStatus.ACTIVE) {
+            throw new BadRequestException('User account is not active!');
+          }
+          const [getUserLang] = await Promise.all([
+            this.gameSettingService.getUserLang(String(findUser._id)),
+            this.getUserAccDelReq(String(findUser._id)),
+          ]);
+          userLang = getUserLang;
+        } else {
+          newUserRankText = playerRankData.displayName as string;
+        }
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
@@ -482,16 +534,28 @@ export class AuthService {
           primaryPlatform: appleLoginDto.primaryPlatform,
         });
 
-        const [_, playerRankData] = await Promise.all([
-          this.userAuthProviderService.create({
-            userId: String(newUser._id),
-            authType: AuthType.APPLE,
-            authId: userData.sub,
-          }),
+        const [bind, playerRankData] = await Promise.all([
+          this.bindProviderAfterSignup(
+            String(newUser._id),
+            AuthType.APPLE,
+            userData.sub,
+          ),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
 
-        newUserRankText = playerRankData.displayName as string;
+        if (!bind.created) {
+          findUser = await this.userService.findByIdFullDoc(bind.userId, true);
+          if (findUser.accStatus !== UserAccStatus.ACTIVE) {
+            throw new BadRequestException('User account is not active!');
+          }
+          const [getUserLang] = await Promise.all([
+            this.gameSettingService.getUserLang(String(findUser._id)),
+            this.getUserAccDelReq(String(findUser._id)),
+          ]);
+          userLang = getUserLang;
+        } else {
+          newUserRankText = playerRankData.displayName as string;
+        }
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
@@ -673,16 +737,24 @@ export class AuthService {
           primaryPlatform: facebookLoginDto.primaryPlatform,
         });
 
-        const [_, playerRankData] = await Promise.all([
-          this.userAuthProviderService.create({
-            userId: String(newUser._id),
-            authType: AuthType.FACEBOOK,
-            authId: userFbProfile.id,
-          }),
+        const [bind, playerRankData] = await Promise.all([
+          this.bindProviderAfterSignup(
+            String(newUser._id),
+            AuthType.FACEBOOK,
+            userFbProfile.id,
+          ),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
 
-        newUserRankText = playerRankData.displayName as string;
+        if (!bind.created) {
+          findUser = await this.userService.findByIdFullDoc(bind.userId, true);
+          if (findUser.accStatus !== UserAccStatus.ACTIVE) {
+            throw new BadRequestException('User account is not active');
+          }
+          await this.getUserAccDelReq(String(findUser._id));
+        } else {
+          newUserRankText = playerRankData.displayName as string;
+        }
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
@@ -870,7 +942,11 @@ export class AuthService {
       const lockToken = randomUUID();
 
       let lockAcquired = false;
-      for (let attempt = 0; attempt < this.REFRESH_LOCK_RETRY_ATTEMPTS; attempt++) {
+      for (
+        let attempt = 0;
+        attempt < this.REFRESH_LOCK_RETRY_ATTEMPTS;
+        attempt++
+      ) {
         lockAcquired = await this.redisService.tryLock(
           lockKey,
           lockToken,
@@ -982,16 +1058,24 @@ export class AuthService {
           primaryPlatform: guestLoginDto.primaryPlatform,
         });
 
-        const [_, playerRankData] = await Promise.all([
-          this.userAuthProviderService.create({
-            userId: String(newUser._id),
-            authType: AuthType.GUEST,
-            authId: guestLoginDto.auth_id,
-          }),
+        const [bind, playerRankData] = await Promise.all([
+          this.bindProviderAfterSignup(
+            String(newUser._id),
+            AuthType.GUEST,
+            guestLoginDto.auth_id,
+          ),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
 
-        newUserRankText = playerRankData.displayName as string;
+        if (!bind.created) {
+          findUser = await this.userService.findByIdFullDoc(bind.userId, true);
+          if (findUser.accStatus !== UserAccStatus.ACTIVE) {
+            throw new BadRequestException('User account is not active');
+          }
+          await this.getUserAccDelReq(String(findUser._id));
+        } else {
+          newUserRankText = playerRankData.displayName as string;
+        }
       } else {
         findUser = await this.userService.findByIdFullDoc(
           String(findUserAuthProvider.userId),
@@ -1138,11 +1222,20 @@ export class AuthService {
         );
       }
 
-      await this.userAuthProviderService.create({
-        userId,
-        authType,
-        authId,
-      });
+      try {
+        await this.userAuthProviderService.create({
+          userId,
+          authType,
+          authId,
+        });
+      } catch (error) {
+        if (error instanceof ConflictException) {
+          throw new BadRequestException(
+            'This auth provider is already linked to another account',
+          );
+        }
+        throw error;
+      }
 
       //disable guest auth provider if it is active
       const getUserGuestAuthProvider =
@@ -1188,22 +1281,19 @@ export class AuthService {
         throw new BadRequestException('User account is not active');
       }
 
-      const existingUserProviders =
-        await this.userAuthProviderService.findByUserId(userId);
+      // Disabled/unlinked rows must not satisfy the “keep one method” rule.
+      const activeProviders =
+        await this.userAuthProviderService.findActiveByUserId(userId);
 
-      if (existingUserProviders && existingUserProviders.length < 2) {
+      if (activeProviders.length < 2) {
         throw new BadRequestException('At least one auth provider is required');
       }
 
       const existingAuthProvider =
-        existingUserProviders.find(
-          (provider) => provider.authType === authType,
-        ) ?? undefined;
+        activeProviders.find((provider) => provider.authType === authType) ??
+        undefined;
 
-      if (
-        !existingAuthProvider ||
-        existingAuthProvider.status !== AuthProviderStatus.ACTIVE
-      ) {
+      if (!existingAuthProvider) {
         throw new BadRequestException('Auth provider not found or not active');
       }
 
@@ -1211,7 +1301,7 @@ export class AuthService {
       // await this.userAuthProviderService.updateById(
       //   String(existingAuthProvider._id),
       //   {
-      //     status: AuthProviderStatus.UNLINKED,
+      //     status: AuthProviderStatus.DELETE,
       //   },
       // );
 

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { UserAuthProviderRepository } from './repositories/user-auth-provider.repository';
 import {
   CreateUserAuthProviderDto,
@@ -12,6 +12,8 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class UserAuthProviderService {
+  private readonly logger = new Logger(UserAuthProviderService.name);
+
   constructor(
     private readonly userAuthProviderRepo: UserAuthProviderRepository,
   ) {}
@@ -21,12 +23,7 @@ export class UserAuthProviderService {
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<UserAuthProvider>> {
-    try {
-      return await this.userAuthProviderRepo.findById(id, projection);
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return await this.userAuthProviderRepo.findById(id, projection);
   }
 
   /** All auth provider rows for a user (any status). */
@@ -34,12 +31,18 @@ export class UserAuthProviderService {
     userId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<UserAuthProvider>[]> {
-    try {
-      return await this.userAuthProviderRepo.findByUserId(userId, projection);
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return await this.userAuthProviderRepo.findByUserId(userId, projection);
+  }
+
+  /** ACTIVE provider rows only (disabled/unlinked ignored). */
+  async findActiveByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<UserAuthProvider>[]> {
+    return await this.userAuthProviderRepo.findActiveByUserId(
+      userId,
+      projection,
+    );
   }
 
   /** Single provider row for user + auth type (e.g. one Google link). */
@@ -48,16 +51,11 @@ export class UserAuthProviderService {
     authType: AuthType,
     projection?: MongoProjection,
   ): Promise<MongoEntity<UserAuthProvider> | null> {
-    try {
-      return await this.userAuthProviderRepo.findByUserIdAndAuthType(
-        userId,
-        authType,
-        projection,
-      );
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return await this.userAuthProviderRepo.findByUserIdAndAuthType(
+      userId,
+      authType,
+      projection,
+    );
   }
 
   /** Reverse lookup for login: active link by platform id (Google sub, etc.). */
@@ -66,24 +64,56 @@ export class UserAuthProviderService {
     authId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<UserAuthProvider> | null> {
-    try {
-      return await this.userAuthProviderRepo.findByAuthTypeAndAuthId(
-        authType,
-        authId,
-        projection,
-      );
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return await this.userAuthProviderRepo.findByAuthTypeAndAuthId(
+      authType,
+      authId,
+      projection,
+    );
   }
 
   /** Inserts a new user ↔ provider association. */
   async create(createUserAuthProviderDto: CreateUserAuthProviderDto) {
+    return await this.userAuthProviderRepo.create(createUserAuthProviderDto);
+  }
+
+  /**
+   * Race-safe bind: returns existing ACTIVE row if insert loses unique-index race.
+   * Relies on unique (authType, authId) ACTIVE + ConflictException from create.
+   */
+  async findOrCreate(
+    createUserAuthProviderDto: CreateUserAuthProviderDto,
+  ): Promise<{ provider: MongoEntity<UserAuthProvider>; created: boolean }> {
+    const existing = await this.userAuthProviderRepo.findByAuthTypeAndAuthId(
+      createUserAuthProviderDto.authType,
+      createUserAuthProviderDto.authId,
+    );
+
+    if (existing) {
+      return { provider: existing, created: false };
+    }
+
     try {
-      return await this.userAuthProviderRepo.create(createUserAuthProviderDto);
+      const created = await this.userAuthProviderRepo.create(
+        createUserAuthProviderDto,
+      );
+      return {
+        provider: created.toObject() as MongoEntity<UserAuthProvider>,
+        created: true,
+      };
     } catch (error) {
-      console.log(error);
+      if (error instanceof ConflictException) {
+        const raced = await this.userAuthProviderRepo.findByAuthTypeAndAuthId(
+          createUserAuthProviderDto.authType,
+          createUserAuthProviderDto.authId,
+        );
+
+        if (raced) {
+          this.logger.warn(
+            `findOrCreate lost race authType=${createUserAuthProviderDto.authType} authId=${createUserAuthProviderDto.authId}`,
+          );
+          return { provider: raced, created: false };
+        }
+      }
       throw error;
     }
   }
@@ -93,36 +123,20 @@ export class UserAuthProviderService {
     id: string,
     updateUserAuthProviderDto: UpdateUserAuthProviderDto,
   ) {
-    try {
-      return await this.userAuthProviderRepo.update(
-        id,
-        updateUserAuthProviderDto,
-      );
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return await this.userAuthProviderRepo.update(
+      id,
+      updateUserAuthProviderDto,
+    );
   }
 
   /** Removes one provider link document. */
   async deleteById(id: string) {
-    try {
-      return await this.userAuthProviderRepo.delete(id);
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    return await this.userAuthProviderRepo.delete(id);
   }
 
   /** Deletes every provider row when purging a user account. */
   async deleteByUserId(userId: string) {
-    try {
-      await this.userAuthProviderRepo.deleteByUserId(userId);
-
-      return { status: true };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
+    await this.userAuthProviderRepo.deleteByUserId(userId);
+    return { status: true };
   }
 }

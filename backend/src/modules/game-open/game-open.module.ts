@@ -4,7 +4,6 @@ import { GameOpenController } from './game-open.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { GameOpenLog, GameOpenLogSchema } from './schemas/game-open.schema';
 import { GameOpenLogRepository } from './repositories/game-open.repository';
-import { DailyRewardModule } from '../daily-reward/daily-reward.module';
 import { RedisModule } from '../redis/redis.module';
 
 @Module({
@@ -12,7 +11,6 @@ import { RedisModule } from '../redis/redis.module';
     MongooseModule.forFeature([
       { name: GameOpenLog.name, schema: GameOpenLogSchema },
     ]),
-    DailyRewardModule,
     RedisModule,
   ],
   controllers: [GameOpenController],

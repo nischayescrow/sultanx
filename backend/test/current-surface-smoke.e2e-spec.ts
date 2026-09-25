@@ -321,10 +321,7 @@ describe('Current surface smoke — all APIs + socket events (local)', () => {
     );
 
     await expectOk('HTTP', 'POST /game-open/create', async () =>
-      request(server)
-        .post('/game-open/create')
-        .set(auth(a))
-        .send({ user_id: a.userId, lastOpenedAt: new Date().toISOString() }),
+      request(server).post('/game-open/create').set(auth(a)).send({}),
     );
 
     const settings = await expectOk('HTTP', 'GET /game-setting/user', async () =>

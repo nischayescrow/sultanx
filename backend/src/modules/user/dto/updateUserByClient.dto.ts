@@ -1,6 +1,6 @@
-import { IsEnum, IsNumber, IsOptional, IsString } from 'class-validator';
-import { UserLiveStatus } from '../schemas/user.schema';
+import { IsNumber, IsOptional, IsString } from 'class-validator';
 
+/** Client PATCH allowlist — liveStatus is socket-owned, not HTTP. */
 export class UpdateUserByClientDto {
   @IsOptional()
   @IsString()
@@ -17,10 +17,6 @@ export class UpdateUserByClientDto {
   @IsOptional()
   @IsString()
   picture?: string;
-
-  @IsOptional()
-  @IsEnum(UserLiveStatus)
-  liveStatus?: UserLiveStatus;
 
   @IsOptional()
   @IsNumber()

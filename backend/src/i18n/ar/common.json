@@ -35,5 +35,6 @@
   "RateLimited": "طلبات كثيرة جداً. يرجى المحاولة مرة أخرى لاحقاً.",
   "SomethingWentWrong": "حدث خطأ ما!",
   "InvalidSocketPayload": "بيانات الحدث غير صالحة.",
-  "VersionMustBeNumeric": "يجب أن يكون الإصدار نصاً رقمياً"
+  "VersionMustBeNumeric": "يجب أن يكون الإصدار نصاً رقمياً",
+  "ClientConfigNotFound": "إعدادات العميل غير موجودة لإصدار البناء هذا."
 }

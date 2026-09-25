@@ -535,10 +535,7 @@ async function main() {
       method: 'POST',
       auth: 'token',
       token: existingToken,
-      body: () => ({
-        user_id: existingMongoId,
-        lastOpenedAt: new Date().toISOString(),
-      }),
+      body: () => ({}),
       cached: false,
       skipWarm: true,
     },

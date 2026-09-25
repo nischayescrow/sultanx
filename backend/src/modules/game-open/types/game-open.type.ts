@@ -1,5 +1,5 @@
-export interface GameOpenDataType {
-  id: string;
-  user_id: string;
+export type GameOpenLogDoc = {
+  userId: string;
+  openDay: string;
   lastOpenedAt: Date;
-}
+};

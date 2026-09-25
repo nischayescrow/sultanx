@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  NotFoundException,
 } from '@nestjs/common';
 import { Socket, Server } from 'socket.io';
 import { ClientConfigService } from '../client-config/client-config.service';
@@ -833,14 +834,27 @@ export class SocketService {
         });
       }
     } catch (error: any) {
+      const userId = client.data?.user
+        ? String(client.data.user)
+        : undefined;
+
+      if (error instanceof NotFoundException) {
+        client.emit('message', {
+          status: 404,
+          code: 'CLIENT_CONFIG_NOT_FOUND',
+          message: await this.msgForUser(
+            userId,
+            'common.ClientConfigNotFound',
+          ),
+        });
+        return;
+      }
+
       console.log(error);
 
       client.emit('message', {
         status: 500,
-        message: await this.msgForUser(
-          client.data?.user ? String(client.data.user) : undefined,
-          'common.SomethingWentWrong',
-        ),
+        message: await this.msgForUser(userId, 'common.SomethingWentWrong'),
       });
     }
   }

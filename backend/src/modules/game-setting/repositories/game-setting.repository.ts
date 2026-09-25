@@ -1,10 +1,10 @@
 import {
-  BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import {
   GameSetting,
   GameSettingDocument,
@@ -14,6 +14,15 @@ import { CreateGameSettingDto } from '../dto/create-game-setting.dto';
 import { UpdateGameSettingDto } from '../dto/update-game-setting.dto';
 import { toDotNotation } from '@/utils/helperFunctions';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+
+function isMongoDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
 
 @Injectable()
 export class GameSettingRepository {
@@ -29,7 +38,16 @@ export class GameSettingRepository {
   ): Promise<GameSettingDocument> {
     const finalData = { ...data, userId: id };
     const config = new this.gameSettingModel(finalData);
-    return await config.save();
+    try {
+      return await config.save();
+    } catch (error) {
+      if (isMongoDuplicateKeyError(error)) {
+        throw new ConflictException(
+          'User already have Game settings document!',
+        );
+      }
+      throw error;
+    }
   }
 
   /** Loads the settings document for a user. */

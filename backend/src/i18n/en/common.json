@@ -35,5 +35,6 @@
   "RateLimited": "Too many requests. Please try again later.",
   "SomethingWentWrong": "Something went wrong!",
   "InvalidSocketPayload": "Invalid socket payload.",
-  "VersionMustBeNumeric": "version must be a numeric string"
+  "VersionMustBeNumeric": "version must be a numeric string",
+  "ClientConfigNotFound": "Client config not found for this build version."
 }

@@ -89,6 +89,8 @@ describe('SocketService', () => {
       if (key === 'common.SomethingWentWrong') return 'Something went wrong!';
       if (key === 'common.VersionMustBeNumeric')
         return 'version must be a numeric string';
+      if (key === 'common.ClientConfigNotFound')
+        return 'Client config not found for this build version.';
       return key;
     }),
   };
@@ -130,6 +132,8 @@ describe('SocketService', () => {
       if (key === 'common.SomethingWentWrong') return 'Something went wrong!';
       if (key === 'common.VersionMustBeNumeric')
         return 'version must be a numeric string';
+      if (key === 'common.ClientConfigNotFound')
+        return 'Client config not found for this build version.';
       return key;
     });
 

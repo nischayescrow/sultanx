@@ -84,6 +84,14 @@ export class DeleteAccReqService {
     }
   }
 
+  /** PENDING or DELETING request for login cancel / in-progress checks. */
+  async findOpenByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq> | null> {
+    return await this.delAccReqRepo.findOpenByUserId(userId, projection);
+  }
+
   /** Lists requests ready for the background job (pending/deleting and past scheduled delete time). */
   async findAllPendingReq(
     projection?: MongoProjection,

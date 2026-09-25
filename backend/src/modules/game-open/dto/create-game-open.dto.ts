@@ -1,16 +1,4 @@
-import { IsDate, IsMongoId, IsNotEmpty } from 'class-validator';
-import { Type } from 'class-transformer';
-import { PartialType } from '@nestjs/mapped-types';
-
-export class CreateGameOpenLogDto {
-  @IsNotEmpty()
-  @IsMongoId()
-  user_id: string;
-
-  @IsNotEmpty()
-  @Type(() => Date)
-  @IsDate()
-  lastOpenedAt: Date;
+/** Internal patch of an existing open-log row (not client-facing). */
+export class UpdateGameOpenLogDto {
+  lastOpenedAt?: Date;
 }
-
-export class UpdateGameOpenLogDto extends PartialType(CreateGameOpenLogDto) {}

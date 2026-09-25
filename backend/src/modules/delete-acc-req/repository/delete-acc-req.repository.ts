@@ -92,6 +92,25 @@ export class DeleteAccReqRepository {
     return findDoc;
   }
 
+  /** Open request for cancel/login checks: PENDING or DELETING. */
+  async findOpenByUserId(
+    userId: string,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<DeleteAccReq> | null> {
+    const query = this.deleteAccReqModel.findOne({
+      userId,
+      status: {
+        $in: [DeleteAccReqStatus.PENDING, DeleteAccReqStatus.DELETING],
+      },
+    });
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return (await query.lean()) ?? null;
+  }
+
   /** Rows eligible for processing: pending/deleting status and `deleteAt` in the past. */
   async findAllPendingReq(
     projection?: MongoProjection,

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -10,6 +10,8 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
 export class AssetDataRepository {
+  private readonly logger = new Logger(AssetDataRepository.name);
+
   constructor(
     @InjectModel(AssetData.name)
     private assetDataModel: Model<AssetDataDocument>,
@@ -20,6 +22,11 @@ export class AssetDataRepository {
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<AssetData>> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Asset data id is invalid: "${id}"`);
+      throw new NotFoundException('Asset data not found!');
+    }
+
     const query = this.assetDataModel.findOne({ _id: id });
 
     if (projection) {
@@ -29,8 +36,8 @@ export class AssetDataRepository {
     const findDoc = await query.lean();
 
     if (!findDoc) {
-      console.log('Asset data do not found!', id);
-      throw new NotFoundException('Asset data do not found!');
+      this.logger.warn(`Asset data not found for id=${id}`);
+      throw new NotFoundException('Asset data not found!');
     }
 
     return findDoc;

@@ -1,12 +1,4 @@
 import { Types } from 'mongoose';
-import { UnderMaintenance } from '../schemas/client-config.schema';
-
-export interface ClientConfigDataType {
-  id: string;
-  clientBuildVersion: number;
-  updateRequired: boolean;
-  underMaintenance: UnderMaintenance;
-}
 
 export interface ClientConfigResType {
   _id: Types.ObjectId;

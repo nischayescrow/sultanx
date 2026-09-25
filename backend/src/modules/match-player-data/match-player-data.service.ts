@@ -447,7 +447,10 @@ export class MatchPlayerDataService {
           )._id,
         );
 
-      const payload = this.buildJoinStubPayload(userId, createMatchPlayerDataDto);
+      const payload = this.buildJoinStubPayload(
+        userId,
+        createMatchPlayerDataDto,
+      );
 
       const created = await this.matchPlayerDataRepo.create(
         removeUndefined(payload),
@@ -683,11 +686,11 @@ export class MatchPlayerDataService {
         config,
       );
 
-      console.log('activeMicroChlWon debug', {
-        sent: dto.microChlWon,
-        configChallengeCodes: config.challenges?.map((c) => c.code) ?? [],
-        activeMicroChlWon,
-      });
+      // console.log('activeMicroChlWon debug', {
+      //   sent: dto.microChlWon,
+      //   configChallengeCodes: config.challenges?.map((c) => c.code) ?? [],
+      //   activeMicroChlWon,
+      // });
 
       const scoreCalcInput = this.buildSettleScoreCalcInput(
         { ...dto, microChlWon: activeMicroChlWon },

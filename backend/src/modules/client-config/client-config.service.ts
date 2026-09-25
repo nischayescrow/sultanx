@@ -1,24 +1,17 @@
-import {
-  BadRequestException,
-  forwardRef,
-  Inject,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
 import { ClientConfigRepository } from './repositories/client-config.repository';
-import { ClientConfigResType } from './types/client-cnofig.types';
+import { ClientConfigResType } from './types/client-config.types';
 import { RedisService } from '../redis/redis.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
-import {
-  LocalizationService,
-  localizeFields,
-} from '../localization/localization.service';
+import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { ClientConfig } from './schemas/client-config.schema';
 
 @Injectable()
 export class ClientConfigService {
+  private readonly logger = new Logger(ClientConfigService.name);
+
   constructor(
     private readonly clientConfigRepo: ClientConfigRepository,
     @Inject(forwardRef(() => RedisService))
@@ -40,13 +33,11 @@ export class ClientConfigService {
         lang ?? (await this.gameSettingService.getUserLang(user_id));
 
       if (!projection) {
-        //Get user from redis if exist
         const getDataFromRedis = await this.redisService.get(
           `masterClientConfig:${version}`,
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
           const data: MongoEntity<ClientConfig> = JSON.parse(getDataFromRedis);
 
           return {
@@ -70,7 +61,6 @@ export class ClientConfigService {
       );
 
       if (!projection) {
-        //Store user data in redis for 4 hr
         await this.redisService.set(
           `masterClientConfig:${version}`,
           findConfig,
@@ -90,7 +80,9 @@ export class ClientConfigService {
         },
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(
+        `findByVersion failed version=${version} user=${user_id}: ${error}`,
+      );
       throw error;
     }
   }

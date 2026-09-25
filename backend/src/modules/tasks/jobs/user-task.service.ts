@@ -1,11 +1,13 @@
-import { forwardRef, Inject, Injectable } from '@nestjs/common';
-import { Cron, CronExpression, Interval } from '@nestjs/schedule';
+import { forwardRef, Inject, Injectable, Logger } from '@nestjs/common';
+import { Interval } from '@nestjs/schedule';
 import { DeleteAccReqService } from '@/modules/delete-acc-req/delete-acc-req.service';
 import { UserService } from '@/modules/user/user.service';
 import { DeleteAccReqStatus } from '@/modules/delete-acc-req/schema/delete-acc-req.schema';
 
 @Injectable()
 export class UserTaskService {
+  private readonly logger = new Logger(UserTaskService.name);
+
   constructor(
     @Inject(forwardRef(() => DeleteAccReqService))
     private readonly delAccService: DeleteAccReqService,
@@ -13,34 +15,77 @@ export class UserTaskService {
     private readonly userService: UserService,
   ) {}
 
-  /** Every minute: executes due account-deletion requests via user data wipe and status updates. */
+  /**
+   * Every minute: due account-deletion requests.
+   * Order: claim DELETING → logout/session revoke → block → purge steps → COMPLETED or retry.
+   */
   @Interval(60 * 1000)
   async processPendingAccDeletions() {
     const requests = await this.delAccService.findAllPendingReq();
-    console.log(
-      'Cron:processPendingAccDeletions Called! - requests: ',
-      requests,
-    );
 
     if (!requests || requests.length < 1) {
       return;
     }
 
-    for (const req of requests) {
-      try {
-        await Promise.all([
-          this.delAccService.updateById(String(req._id), {
-            status: DeleteAccReqStatus.DELETING,
-          }),
-          this.userService.deleteUserAllData(String(req.userId)),
-        ]);
+    this.logger.log(
+      `processPendingAccDeletions: ${requests.length} request(s)`,
+    );
 
-        this.delAccService.updateById(String(req._id), {
-          status: DeleteAccReqStatus.COMPLETED,
-          deletedAt: new Date(Date.now()),
+    for (const req of requests) {
+      const reqId = String(req._id);
+      const userId = String(req.userId);
+
+      try {
+        await this.delAccService.updateById(reqId, {
+          status: DeleteAccReqStatus.DELETING,
+          attempts: (req.attempts ?? 0) + 1,
+          lastAttemptAt: new Date(),
         });
+
+        // Logout / kill session, then soft-block, then data wipe.
+        await this.userService.prepareUserForPurge(userId);
+
+        const result = await this.userService.deleteUserAllData(
+          userId,
+          req.completedSteps ?? [],
+        );
+
+        if (result.done) {
+          await this.delAccService.updateById(reqId, {
+            status: DeleteAccReqStatus.COMPLETED,
+            completedSteps: result.completedSteps,
+            deletedAt: new Date(),
+            lastError: null,
+          });
+          this.logger.log(`Account purge completed user=${userId} req=${reqId}`);
+        } else {
+          await this.delAccService.updateById(reqId, {
+            status: DeleteAccReqStatus.DELETING,
+            completedSteps: result.completedSteps,
+            lastError: result.error
+              ? `${result.failedStep}: ${result.error}`
+              : result.failedStep ?? 'unknown',
+          });
+          this.logger.warn(
+            `Account purge incomplete user=${userId} step=${result.failedStep} — will retry`,
+          );
+        }
       } catch (error) {
-        console.log(error);
+        const message = error instanceof Error ? error.message : String(error);
+        this.logger.error(
+          `processPendingAccDeletions failed req=${reqId} user=${userId}: ${message}`,
+        );
+        try {
+          await this.delAccService.updateById(reqId, {
+            status: DeleteAccReqStatus.DELETING,
+            lastError: message,
+            lastAttemptAt: new Date(),
+          });
+        } catch (updateError) {
+          this.logger.error(
+            `Failed to persist purge error for req=${reqId}: ${updateError}`,
+          );
+        }
       }
     }
   }

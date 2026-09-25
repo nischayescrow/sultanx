@@ -1,10 +1,13 @@
 import { PartialType } from '@nestjs/mapped-types';
 import {
+  IsArray,
   IsDate,
   IsEnum,
   IsMongoId,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
+  IsString,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { DeleteAccReqStatus } from '../schema/delete-acc-req.schema';
@@ -37,6 +40,24 @@ export class CreateDeleteAccReqDto {
   @Type(() => Date)
   @IsDate()
   cancelledAt?: Date;
+
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  completedSteps?: string[];
+
+  @IsOptional()
+  @IsNumber()
+  attempts?: number;
+
+  @IsOptional()
+  @IsString()
+  lastError?: string | null;
+
+  @IsOptional()
+  @Type(() => Date)
+  @IsDate()
+  lastAttemptAt?: Date | null;
 }
 
 export class UpdateDeleteAccReqDto extends PartialType(CreateDeleteAccReqDto) {}
