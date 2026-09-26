@@ -26,6 +26,7 @@ import {
   requestContext,
   setContextLang,
 } from '@/common/request-context/request-context';
+import { LocalizationService } from '../localization/localization.service';
 
 @Injectable()
 export class GameSettingService {
@@ -35,6 +36,7 @@ export class GameSettingService {
     private readonly userService: UserService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
 
   /** Normalizes a Mongoose settings document for Redis storage. */
@@ -269,16 +271,25 @@ export class GameSettingService {
         );
         await this.writeThroughSetting(created);
 
+        const userLang = await this.getUserLang(id);
+
         return {
-          message: 'Game Setting created successfully',
+          message: this.localService.translateByI18(
+            'common.GameSettingCreatedSuccessfully',
+            userLang,
+          ),
         };
       } catch (error) {
         // Unique userId race: another request won the insert.
         if (error instanceof ConflictException) {
           const existing = await this.gameSettingRepo.findByUserId(id);
           await this.writeThroughSetting(existing);
+          const userLang = await this.getUserLang(id);
           return {
-            message: 'Game Setting created successfully',
+            message: this.localService.translateByI18(
+              'common.GameSettingCreatedSuccessfully',
+              userLang,
+            ),
           };
         }
         throw error;
@@ -309,9 +320,14 @@ export class GameSettingService {
       // Write-through: keep canonical setting + language caches warm
       await this.writeThroughSetting(updated);
 
+      const userLang = await this.getUserLang(userId);
+
       return {
         status: true,
-        message: 'Game Setting updated successfully',
+        message: this.localService.translateByI18(
+          'common.GameSettingUpdatedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);
@@ -335,8 +351,13 @@ export class GameSettingService {
         String(deleted.userId),
       );
 
+      const userLang = deleted.gameplay?.language ?? Language.ENGLISH;
+
       return {
-        message: 'Game Setting deleted successfully',
+        message: this.localService.translateByI18(
+          'common.GameSettingDeletedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);

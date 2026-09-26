@@ -4,12 +4,17 @@ import { UpdateGameOpenLogDto } from './dto/create-game-open.dto';
 import { RedisService } from '../redis/redis.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { GameOpenLog, toUtcOpenDay } from './schemas/game-open.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 @Injectable()
 export class GameOpenService {
   constructor(
     private readonly gameOpenLogRepo: GameOpenLogRepository,
     private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
   /** Loads one game-open log by id with Redis cache. */
@@ -79,8 +84,13 @@ export class GameOpenService {
         lastOpenedAt,
       });
 
+      const userLang = await this.gameSettingService.getUserLang(userId);
+
       return {
-        message: 'Game log created successfully',
+        message: this.localService.translateByI18(
+          'common.GameLogCreatedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);
@@ -102,9 +112,16 @@ export class GameOpenService {
 
       await this.redisService.del(`gameOpenData:${id}`);
 
+      const userLang = await this.gameSettingService.getUserLang(
+        String(updated.userId),
+      );
+
       return {
         status: true,
-        message: 'Game open log updated successfully',
+        message: this.localService.translateByI18(
+          'common.GameOpenLogUpdatedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);
@@ -115,11 +132,18 @@ export class GameOpenService {
   /** Deletes a log document and drops cached copy. */
   async deleteById(id: string) {
     try {
-      await this.gameOpenLogRepo.delete(id);
+      const deleted = await this.gameOpenLogRepo.delete(id);
       await this.redisService.del(`gameOpenData:${id}`);
 
+      const userLang = deleted?.userId
+        ? await this.gameSettingService.getUserLang(String(deleted.userId))
+        : Language.ENGLISH;
+
       return {
-        message: 'Game Log deleted successfully',
+        message: this.localService.translateByI18(
+          'common.GameLogDeletedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);

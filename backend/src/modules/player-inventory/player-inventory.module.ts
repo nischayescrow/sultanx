@@ -16,6 +16,7 @@ import { CarModule } from '../car/car.module';
 import { AssetDataModule } from '../assetData/assetData.module';
 import { QueueModule } from '@/modules/queue/queue.module';
 import { SocketModule } from '../socket/socket.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -31,6 +32,7 @@ import { SocketModule } from '../socket/socket.module';
     forwardRef(() => CarModule),
     forwardRef(() => CarConfigModule),
     QueueModule,
+    LocalizationModule,
   ],
   controllers: [PlayerInventoryController],
   providers: [PlayerInventoryService, PlayerInventoryRepository],

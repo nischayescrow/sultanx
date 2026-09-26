@@ -1,12 +1,21 @@
 import { BULLMQ_REDIS } from '@/modules/redis/redis.constant';
-import { Inject, Injectable, OnModuleDestroy } from '@nestjs/common';
-import { Queue } from 'bullmq';
+import { Inject, Injectable, Logger, OnModuleDestroy } from '@nestjs/common';
+import { JobsOptions, Queue } from 'bullmq';
 import Redis from 'ioredis';
 import { JobName, QueueName } from './queue.constants';
 import { getPresenceReaperIntervalMs } from '../redis/presence.constants';
 
+/** Sensible defaults so completed/failed jobs do not pile up unbounded in Redis. */
+const DEFAULT_JOB_OPTIONS: JobsOptions = {
+  attempts: 3,
+  backoff: { type: 'exponential', delay: 1000 },
+  removeOnComplete: 100,
+  removeOnFail: 100,
+};
+
 @Injectable()
 export class QueueService implements OnModuleDestroy {
+  private readonly logger = new Logger(QueueService.name);
   private queues = new Map<string, Queue>();
 
   constructor(
@@ -21,6 +30,7 @@ export class QueueService implements OnModuleDestroy {
         name,
         new Queue(name, {
           connection: this.redisClient,
+          defaultJobOptions: DEFAULT_JOB_OPTIONS,
         }),
       );
     }
@@ -33,11 +43,14 @@ export class QueueService implements OnModuleDestroy {
     queueName: QueueName,
     jobName: JobName,
     data: any,
-    options: Record<string, any> = {},
+    options: JobsOptions = {},
   ) {
     const queue = this.registerQueue(queueName);
 
-    return queue.add(jobName, data, options);
+    return queue.add(jobName, data, {
+      ...DEFAULT_JOB_OPTIONS,
+      ...options,
+    });
   }
 
   /** Register repeating job that sweeps expired Redis presence leases/grace windows. */
@@ -66,7 +79,7 @@ export class QueueService implements OnModuleDestroy {
         try {
           await queue.close();
         } catch (error) {
-          console.log('Failed to close queue', error);
+          this.logger.warn(`Failed to close queue ${queue.name}: ${error}`);
         }
       }),
     );

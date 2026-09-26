@@ -1,13 +1,12 @@
 import {
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
-import {
-  CreateRecentPlayerDto,
-  UpdateRecentPlayerDto,
-} from './dto/create-recent-player.dto';
+import { CreateRecentPlayerDto } from './dto/create-recent-player.dto';
 import { RecentPlayerRepository } from './repositories/recent-player.repository';
 import { UserService } from '../user/user.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
@@ -17,12 +16,16 @@ import {
   RecentPlayer,
 } from './schemas/recent-player.schema';
 import { RedisService } from '../redis/redis.service';
-import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { LocalizationService } from '../localization/localization.service';
+
+const MAX_RECENT_PLAYERS = 50;
 
 @Injectable()
 export class RecentPlayerService {
+  private readonly logger = new Logger(RecentPlayerService.name);
+
   constructor(
     private readonly recentPlayerRepo: RecentPlayerRepository,
     @Inject(forwardRef(() => UserService))
@@ -31,10 +34,9 @@ export class RecentPlayerService {
     private readonly friendReqService: FriendReqService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
-    @Inject(forwardRef(() => LocalizationService))
-    private readonly localService: LocalizationService,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
+    private readonly localService: LocalizationService,
   ) {}
 
   /** Raw recent-player docs for a user with Redis cache on full reads. */
@@ -43,40 +45,33 @@ export class RecentPlayerService {
     projection?: MongoProjection,
   ): Promise<MongoEntity<RecentPlayer>[]> {
     try {
-      let data: MongoEntity<RecentPlayer>[] = [];
-
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `recentPlayersData:user:${user_id}`,
-      );
-
-      if (getDataFromRedis && !projection) {
-        data = JSON.parse(getDataFromRedis);
-      } else {
-        const fetchPlayers = await this.recentPlayerRepo.findAllRecentPlayers(
-          user_id,
-          false,
-          projection,
+      if (!projection) {
+        const getDataFromRedis = await this.redisService.get(
+          `recentPlayersData:user:${user_id}`,
         );
 
-        if (!fetchPlayers || fetchPlayers.length < 1) {
-          data = [];
+        if (getDataFromRedis) {
+          return JSON.parse(getDataFromRedis);
         }
+      }
 
-        data = fetchPlayers;
+      const fetchPlayers = await this.recentPlayerRepo.findAllRecentPlayers(
+        user_id,
+        false,
+        projection,
+      );
 
-        if (!projection) {
-          //Store data in redis for 4 hr
-          await this.redisService.set(
-            `recentPlayersData:user:${user_id}`,
-            data,
-          );
-        }
+      const data = fetchPlayers ?? [];
+
+      if (!projection) {
+        await this.redisService.set(`recentPlayersData:user:${user_id}`, data);
       }
 
       return data;
     } catch (error) {
-      console.log(error);
+      this.logger.error(
+        `getCurrRecentPlayers failed userId=${user_id}: ${error}`,
+      );
       throw error;
     }
   }
@@ -89,9 +84,7 @@ export class RecentPlayerService {
       const findPlayers = await this.getCurrRecentPlayers(user_id);
 
       if (!findPlayers || findPlayers.length < 1) {
-        return {
-          data: [],
-        };
+        return { data: [] };
       }
 
       const userLang = await this.gameSettingService.getUserLang(user_id);
@@ -108,7 +101,9 @@ export class RecentPlayerService {
 
       return { data };
     } catch (error) {
-      console.log(error);
+      this.logger.error(
+        `findAllRecentPlayers failed userId=${user_id}: ${error}`,
+      );
       throw error;
     }
   }
@@ -120,29 +115,24 @@ export class RecentPlayerService {
   ): Promise<MongoEntity<RecentPlayer>> {
     try {
       if (!projection) {
-        //Get data from redis if exist
         const getDataFromRedis = await this.redisService.get(
           `recentPlayerData:${id}`,
         );
 
         if (getDataFromRedis) {
-          // console.log('From redis');
-          const data: MongoEntity<RecentPlayer> = JSON.parse(getDataFromRedis);
-
-          return data;
+          return JSON.parse(getDataFromRedis);
         }
       }
 
       const findPlayer = await this.recentPlayerRepo.findById(id, projection);
 
       if (!projection) {
-        //Store data in redis for 4 hr
         await this.redisService.set(`recentPlayerData:${id}`, findPlayer);
       }
 
       return findPlayer;
     } catch (error) {
-      console.log(error);
+      this.logger.error(`findById failed id=${id}: ${error}`);
       throw error;
     }
   }
@@ -150,7 +140,6 @@ export class RecentPlayerService {
   /** Remove one recent-player edge and bust list caches for both users. */
   async deleteById(id: string) {
     try {
-      // console.log('UpdateId: ', id);
       const findDoc = await this.findById(id, {
         _id: 1,
         userId: 1,
@@ -166,96 +155,111 @@ export class RecentPlayerService {
         ),
       ]);
 
+      const userLang = await this.gameSettingService.getUserLang(
+        String(findDoc.userId),
+      );
+
       return {
-        message: 'Recent player deleted successfully',
+        message: this.localService.translateByI18(
+          'common.RecentPlayerDeletedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`deleteById failed id=${id}: ${error}`);
       throw error;
     }
   }
 
-  /** Delete all recent-player records touching the user. */
+  /** Delete all recent-player records touching the user (bulk). */
   async deleteByUserId(user_id: string) {
     try {
-      const getAllRecentPlayers =
-        await this.recentPlayerRepo.findAllRecentPlayers(user_id, true);
-
-      await Promise.all(
-        getAllRecentPlayers.map((pl) => this.deleteById(String(pl._id))),
+      const existing = await this.recentPlayerRepo.findAllRecentPlayers(
+        user_id,
+        true,
+        { _id: 1, userId: 1, recentPlayerId: 1 },
       );
+
+      await this.recentPlayerRepo.deleteAllForUser(user_id);
+
+      const counterpartKeys = new Set<string>([
+        `recentPlayersData:user:${user_id}`,
+      ]);
+      const docKeys: string[] = [];
+
+      for (const doc of existing) {
+        docKeys.push(`recentPlayerData:${String(doc._id)}`);
+        counterpartKeys.add(`recentPlayersData:user:${String(doc.userId)}`);
+        counterpartKeys.add(
+          `recentPlayersData:user:${String(doc.recentPlayerId)}`,
+        );
+      }
+
+      await Promise.all([
+        ...docKeys.map((key) => this.redisService.del(key)),
+        ...[...counterpartKeys].map((key) => this.redisService.del(key)),
+      ]);
 
       return { status: true };
     } catch (error) {
-      console.log(error);
+      this.logger.error(`deleteByUserId failed userId=${user_id}: ${error}`);
       throw error;
     }
   }
 
-  /** Add opponent after match; skips friends/self and enforces max-50 LRU eviction. */
+  /**
+   * Add opponent after match; skips friends/self.
+   * Max 50 per user: if full, drop oldest (by createdAt) then insert newest.
+   */
   async create(userId: string, createRecentPlayerDto: CreateRecentPlayerDto) {
     try {
-      const MAX_RECENT_PLAYERS_ALLOWED: number = 50;
-
       if (userId === createRecentPlayerDto.recentPlayerId) {
-        console.log('Player itself');
         return;
       }
 
-      // check if recent player is friend or not
       const getUserFriends =
         await this.friendReqService.getAllFriendIds(userId);
 
       if (getUserFriends.includes(createRecentPlayerDto.recentPlayerId)) {
-        console.log('Recent Player is friend');
         return;
       }
 
-      const currRecentPlayers = await this.getCurrRecentPlayers(userId, {
-        recentPlayerId: 1,
-        userId: 1,
-      });
-
-      const isExit = currRecentPlayers.filter(
-        (pl) =>
-          String(pl.recentPlayerId) === createRecentPlayerDto.recentPlayerId ||
-          String(pl.userId) === createRecentPlayerDto.recentPlayerId,
-      );
-
-      // console.log('isExit: ', isExit);
-
-      if (isExit && isExit.length > 0) {
-        console.log('Recent Player already exist');
-        return;
-      }
-
-      if (currRecentPlayers.length === MAX_RECENT_PLAYERS_ALLOWED) {
-        const lastDoc = currRecentPlayers[currRecentPlayers.length - 1];
-
-        let lastPlayerId: string = '';
-
-        if (String(lastDoc.recentPlayerId) === userId) {
-          lastPlayerId = String(lastDoc.userId);
-        } else {
-          lastPlayerId = String(lastDoc.recentPlayerId);
-        }
-
-        const lastPlayerRecPlys = await this.getCurrRecentPlayers(
-          lastPlayerId,
-          { _id: 1 },
-        );
-
-        if (lastPlayerRecPlys.length === MAX_RECENT_PLAYERS_ALLOWED) {
-          await this.deleteById(String(lastDoc._id));
-        }
-      }
-
-      await this.recentPlayerRepo.create({
-        ...createRecentPlayerDto,
+      // Mongo existence (both directions) — avoid stale Redis false-negatives.
+      const alreadyLinked = await this.findByRecentPlayerId(
         userId,
-      });
+        createRecentPlayerDto.recentPlayerId,
+        { _id: 1 },
+      );
+      if (alreadyLinked) {
+        return;
+      }
 
-      //remove data from redis
+      // Newest first; last entry is oldest LRU victim.
+      const currRecentPlayers =
+        await this.recentPlayerRepo.findAllRecentPlayers(userId, false, {
+          _id: 1,
+          userId: 1,
+          recentPlayerId: 1,
+        });
+
+      if (currRecentPlayers.length >= MAX_RECENT_PLAYERS) {
+        const oldest = currRecentPlayers[currRecentPlayers.length - 1];
+        await this.deleteById(String(oldest._id));
+      }
+
+      try {
+        await this.recentPlayerRepo.create({
+          ...createRecentPlayerDto,
+          userId,
+        });
+      } catch (error) {
+        // Unique (userId, recentPlayerId) race: another request won.
+        if (error instanceof ConflictException) {
+          return { status: true };
+        }
+        throw error;
+      }
+
       await Promise.all([
         this.redisService.del(`recentPlayersData:user:${userId}`),
         this.redisService.del(
@@ -263,11 +267,11 @@ export class RecentPlayerService {
         ),
       ]);
 
-      return {
-        status: true,
-      };
+      return { status: true };
     } catch (error) {
-      console.log(error);
+      this.logger.error(
+        `create failed userId=${userId} recentPlayerId=${createRecentPlayerDto.recentPlayerId}: ${error}`,
+      );
       throw error;
     }
   }
@@ -279,47 +283,23 @@ export class RecentPlayerService {
     projection?: MongoProjection,
   ): Promise<MongoEntity<RecentPlayer> | undefined> {
     try {
-      const findPlayer = await this.recentPlayerRepo.findByRecentPlayerId(
+      return await this.recentPlayerRepo.findByRecentPlayerId(
         user_id,
         recent_player_id,
         projection,
       );
-
-      return findPlayer;
     } catch (error) {
-      console.log(error);
-      if (!(error instanceof NotFoundException)) {
-        throw error;
+      if (error instanceof NotFoundException) {
+        return;
       }
-      return;
-    }
-  }
-
-  /** Patch activity metadata and invalidate cached recent lists. */
-  async update(id: string, updateRecentPlayerDto: UpdateRecentPlayerDto) {
-    try {
-      const findDoc = await this.findById(id, { userId: 1, recentPlayerId: 1 });
-
-      //Remove data from redis
-      await Promise.all([
-        this.recentPlayerRepo.update(id, updateRecentPlayerDto),
-        this.redisService.del(`recentPlayerData:${id}`),
-        this.redisService.del(`recentPlayersData:user:${findDoc.userId}`),
-        this.redisService.del(
-          `recentPlayersData:user:${findDoc.recentPlayerId}`,
-        ),
-      ]);
-
-      return {
-        message: 'Recent player updated successfully',
-      };
-    } catch (error) {
-      console.log(error);
+      this.logger.error(
+        `findByRecentPlayerId failed userId=${user_id} recentPlayerId=${recent_player_id}: ${error}`,
+      );
       throw error;
     }
   }
 
-  /** Seed recent list with every other user (local/dev). */
+  /** Seed recent list with every other user (local/dev — remove at prod deploy). */
   async seed(user_id: string) {
     const fiftyUsers = await this.userService.findAll({ _id: 1 });
 

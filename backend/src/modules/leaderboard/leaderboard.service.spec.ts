@@ -73,6 +73,17 @@ describe('LeaderboardService', () => {
       (field: { en?: string; ar?: string }, lang: Language) =>
         (lang === Language.ARABIC ? field?.ar : field?.en) ?? field?.en ?? '',
     ),
+    translateByI18: jest.fn((key: string) => {
+      const map: Record<string, string> = {
+        'common.LeaderboardRecordCreatedSuccessfully':
+          'Leaderboard Record created successfully',
+        'common.LeaderboardRecordUpdatedSuccessfully':
+          'Leaderboard Record updated successfully',
+        'common.LeaderboardRecordDeletedSuccessfully':
+          'Leaderboard Record deleted successfully',
+      };
+      return map[key] ?? key;
+    }),
   };
 
   const multiUserRows = [

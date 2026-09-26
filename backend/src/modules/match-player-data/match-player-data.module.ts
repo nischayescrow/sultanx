@@ -13,7 +13,6 @@ import { MatchHistoryModule } from '../match-history/match-history.module';
 import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
 import { AchievementProgressModule } from '../achievement-progress/achievement-progress.module';
-import { PlayerRankModule } from '../player-rank/player-rank.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
@@ -34,7 +33,6 @@ import { MissionModule } from '../mission/mission.module';
     forwardRef(() => RecentPlayerModule),
     LeaderboardModule,
     forwardRef(() => AchievementProgressModule),
-    forwardRef(() => PlayerRankModule),
     GameSettingModule,
     LocalizationModule,
     RedisModule,

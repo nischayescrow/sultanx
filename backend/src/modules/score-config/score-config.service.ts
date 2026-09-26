@@ -2,13 +2,14 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleInit,
 } from '@nestjs/common';
 import { ScoreConfigRepository } from './repository/score-config.repository';
 import { RedisService } from '../redis/redis.service';
 import { ScoreConfig } from './schemas/score-config.schema';
-import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { MongoEntity } from '@/types/common.type';
 import { ScoreConfigConstants } from './types/score-config.types';
 import { ChallengeService } from '../challenge/challenge.service';
 import { Challenge } from '../challenge/schemas/challenge.schema';
@@ -16,6 +17,8 @@ import { DEFAULT_SCOREBOARD_LABELS } from './defaults/default-scoreboard-labels'
 
 @Injectable()
 export class ScoreConfigService implements OnModuleInit {
+  private readonly logger = new Logger(ScoreConfigService.name);
+
   constructor(
     private readonly scoreConfigRepo: ScoreConfigRepository,
     private readonly redisService: RedisService,
@@ -28,7 +31,7 @@ export class ScoreConfigService implements OnModuleInit {
     try {
       await this.warmActiveCache();
     } catch (error) {
-      console.log(error);
+      this.logger.error(`onModuleInit failed: ${error}`);
       process.exit(1);
     }
   }
@@ -121,57 +124,25 @@ export class ScoreConfigService implements OnModuleInit {
 
   /** Hot path for match settle: Redis first, else DB + cache write. */
   async getActive(gameModeId: string): Promise<ScoreConfigConstants> {
-    const cached = await this.redisService.get(this.activeKey(gameModeId));
-    if (cached) {
-      return JSON.parse(cached) as ScoreConfigConstants;
-    }
-
-    const doc = await this.scoreConfigRepo.findActiveByMode(gameModeId);
-    if (!doc) {
-      throw new NotFoundException(
-        `Active score config not found for gameMode ${gameModeId}`,
-      );
-    }
-
-    const constants = await this.attachChallenges(doc, this.toConstants(doc));
-    await this.redisService.set(this.activeKey(gameModeId), constants);
-    return constants;
-  }
-
-  /** Admin read of a score config document with optional Redis cache. */
-  async findById(
-    id: string,
-    projection?: MongoProjection,
-  ): Promise<{ data: MongoEntity<ScoreConfig> }> {
-    if (!projection) {
-      const cached = await this.redisService.get(`scoreConfig:${id}`);
+    try {
+      const cached = await this.redisService.get(this.activeKey(gameModeId));
       if (cached) {
-        return { data: JSON.parse(cached) };
+        return JSON.parse(cached) as ScoreConfigConstants;
       }
+
+      const doc = await this.scoreConfigRepo.findActiveByMode(gameModeId);
+      if (!doc) {
+        throw new NotFoundException(
+          `Active score config not found for gameMode ${gameModeId}`,
+        );
+      }
+
+      const constants = await this.attachChallenges(doc, this.toConstants(doc));
+      await this.redisService.set(this.activeKey(gameModeId), constants);
+      return constants;
+    } catch (error) {
+      this.logger.error(`getActive failed gameModeId=${gameModeId}: ${error}`);
+      throw error;
     }
-
-    const findDoc = await this.scoreConfigRepo.findById(id, projection);
-
-    if (!projection) {
-      await this.redisService.set(`scoreConfig:${id}`, findDoc);
-    }
-
-    return { data: findDoc };
-  }
-
-  /** Paginated list of score configs for tooling/admin APIs. */
-  async findAll(
-    limit = 20,
-    page = 0,
-  ): Promise<{ data: MongoEntity<ScoreConfig>[]; total: number }> {
-    const cacheKey = `scoreConfig:all:${limit}:${page}`;
-    const cached = await this.redisService.get(cacheKey);
-    if (cached) {
-      return JSON.parse(cached);
-    }
-
-    const result = await this.scoreConfigRepo.findAll(limit, page);
-    await this.redisService.set(cacheKey, result);
-    return result;
   }
 }

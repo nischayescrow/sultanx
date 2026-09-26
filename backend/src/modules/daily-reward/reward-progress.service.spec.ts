@@ -6,6 +6,8 @@ import { RewardProgressService } from './reward-progress.service';
 import { RewardProgressRepository } from './repository/reward-progress.repository';
 import { DailyRewardService } from './daily-reward.service';
 import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
 import {
   DAILY_REWARD_TZ,
   getRiyadhCalendarDayUtc,
@@ -65,6 +67,14 @@ describe('RewardProgressService.resetAllUserDailyReward', () => {
         { provide: RewardProgressRepository, useValue: rewardProgressRepo },
         { provide: DailyRewardService, useValue: dailyRewardService },
         { provide: RedisService, useValue: redisService },
+        {
+          provide: LocalizationService,
+          useValue: { translateByI18: jest.fn((_k, _l) => 'ok') },
+        },
+        {
+          provide: GameSettingService,
+          useValue: { getUserLang: jest.fn().mockResolvedValue('en') },
+        },
       ],
     }).compile();
 
@@ -183,6 +193,14 @@ describe('RewardProgressService claim reserve', () => {
         { provide: RewardProgressRepository, useValue: rewardProgressRepo },
         { provide: DailyRewardService, useValue: {} },
         { provide: RedisService, useValue: redisService },
+        {
+          provide: LocalizationService,
+          useValue: { translateByI18: jest.fn((_k, _l) => 'ok') },
+        },
+        {
+          provide: GameSettingService,
+          useValue: { getUserLang: jest.fn().mockResolvedValue('en') },
+        },
       ],
     }).compile();
     service = module.get(RewardProgressService);

@@ -1,8 +1,4 @@
-import {
-  Injectable,
-  InternalServerErrorException,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
@@ -13,38 +9,58 @@ import {
 } from '../schemas/match-players-data.schema';
 import {
   MatchDataPayloadType,
-  MatchScoreboardAggDoc,
   UserMatchHistoryDocs,
 } from '../types/match-player-data.types';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
+function isMongoDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
+
 @Injectable()
 export class MatchPlayerDataRepository {
+  private readonly logger = new Logger(MatchPlayerDataRepository.name);
+
   constructor(
     @InjectModel(MatchPlayerData.name)
     private readonly matchPlayerDataModel: Model<MatchPlayerDataDocument>,
   ) {}
 
-  /** Insert a match-player-data document. */
+  private toObjectIdOrNull(id: string, label: string): Types.ObjectId | null {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Invalid ObjectId (${label}): "${id}"`);
+      return null;
+    }
+    return new Types.ObjectId(id);
+  }
+
+  /** Insert a match-player-data document (FreeToPlay multi-attempt joins). */
   async create(
     data: Partial<MatchDataPayloadType>,
   ): Promise<MatchPlayerDataDocument> {
     const matchPlayer = new this.matchPlayerDataModel(data);
-    return await matchPlayer.save();
+    return matchPlayer.save();
   }
 
   /**
    * Atomic join stub for competitive modes (one row per user+match).
    * Uses upsert + $setOnInsert so concurrent joins do not need a prior find.
-   * Returns whether this call inserted (`created`) vs matched an existing doc.
    */
   async upsertByUserAndMatch(
     userId: string,
     matchId: string,
     data: Partial<MatchDataPayloadType>,
   ): Promise<{ doc: MatchPlayerDataDocument; created: boolean }> {
-    const userOid = new Types.ObjectId(userId);
-    const matchOid = new Types.ObjectId(matchId);
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    const matchOid = this.toObjectIdOrNull(matchId, 'matchId');
+    if (!userOid || !matchOid) {
+      throw new NotFoundException('Match data do not found!');
+    }
 
     const setOnInsert: Record<string, unknown> = {
       ...data,
@@ -52,119 +68,45 @@ export class MatchPlayerDataRepository {
       matchId: matchOid,
       settled: data.settled ?? false,
       settledAt: data.settledAt ?? null,
+      multiAttempt: false,
     };
 
-    const result = await this.matchPlayerDataModel.findOneAndUpdate(
-      { userId: userOid, matchId: matchOid },
-      { $setOnInsert: setOnInsert },
-      {
-        upsert: true,
-        new: true,
-        sort: { createdAt: -1 },
-        includeResultMetadata: true,
-      },
-    );
-
-    const doc = result.value;
-    if (!doc) {
-      throw new InternalServerErrorException(
-        'Failed to upsert match player join row',
+    try {
+      const result = await this.matchPlayerDataModel.findOneAndUpdate(
+        { userId: userOid, matchId: matchOid, multiAttempt: false },
+        { $setOnInsert: setOnInsert },
+        {
+          upsert: true,
+          returnDocument: 'after',
+          includeResultMetadata: true,
+        },
       );
+
+      const doc = result.value;
+      if (!doc) {
+        throw new NotFoundException('Failed to upsert match player join row');
+      }
+
+      const updatedExisting = Boolean(result.lastErrorObject?.updatedExisting);
+      return { doc, created: !updatedExisting };
+    } catch (error) {
+      if (isMongoDuplicateKeyError(error)) {
+        this.logger.warn(
+          `Join upsert race userId=${userId} matchId=${matchId}: re-reading`,
+        );
+        const existing = await this.matchPlayerDataModel.findOne({
+          userId: userOid,
+          matchId: matchOid,
+          multiAttempt: false,
+        });
+        if (!existing) {
+          throw error;
+        }
+        return { doc: existing, created: false };
+      }
+      throw error;
     }
-
-    // updatedExisting === true → matched existing; false/undefined with upserted → created
-    const updatedExisting = Boolean(result.lastErrorObject?.updatedExisting);
-    const created = !updatedExisting;
-
-    return { doc, created };
   }
-
-  /** Load one row by id; throws NotFound when absent. */
-  async findById(
-    id: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<MatchPlayerData>> {
-    const query = this.matchPlayerDataModel.findOne({ _id: id });
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const findDoc = await query.lean();
-
-    if (!findDoc) {
-      console.log('Match data do not found!', id);
-      throw new NotFoundException('Match data do not found!');
-    }
-
-    return findDoc;
-  }
-
-  // async findByUserId(
-  //   user_id: string,
-  //   room_type: RoomType = RoomType.ONLINE_ROOM,
-  //   game_mode_id: string,
-  //   limit: number = 50,
-  //   page: number = 1,
-  //   all: boolean = false,
-  //   projection?: MongoProjection,
-  // ): Promise<{ total: number; data: MongoEntity<MatchPlayerData>[] }> {
-  //   if (all) {
-  //     const totalMatches = await this.matchPlayerDataModel.countDocuments({});
-
-  //     const query = this.matchPlayerDataModel.find({}).sort({ createdAt: -1 });
-
-  //     if (projection) {
-  //       query.select(projection);
-  //     }
-
-  //     const findDoc = await query.lean();
-
-  //     return {
-  //       total: totalMatches,
-  //       data: findDoc,
-  //     };
-  //   } else {
-  //     const skip = (page - 1) * limit;
-
-  //     const results = await this.matchPlayerDataModel.aggregate([
-  //       {
-  //         $lookup: {
-  //           from: 'match-history',
-  //           localField: 'matchId',
-  //           foreignField: '_id',
-  //           as: 'mt',
-  //         },
-  //       },
-  //       {
-  //         $unwind: '$mt',
-  //       },
-  //       {
-  //         $match: {
-  //           userId: new Types.ObjectId(user_id),
-  //           roomType: Number(room_type),
-  //           'mt.gameMode': new Types.ObjectId(game_mode_id),
-  //         },
-  //       },
-  //       {
-  //         $sort: {
-  //           createdAt: -1,
-  //         },
-  //       },
-  //       {
-  //         $skip: skip,
-  //       },
-  //       { $limit: limit },
-  //     ]);
-
-  //     // console.log('results: ', results);
-
-  //     return {
-  //       total: results.length,
-  //       data: results,
-  //     };
-  //   }
-  // }
 
   /** Recent matches for user filtered by online/custom room and game mode (max 50). */
   async findByUserId(
@@ -172,6 +114,12 @@ export class MatchPlayerDataRepository {
     room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
     game_mode_id: string,
   ): Promise<UserMatchHistoryDocs[]> {
+    const userOid = this.toObjectIdOrNull(user_id, 'userId');
+    const modeOid = this.toObjectIdOrNull(game_mode_id, 'gameModeId');
+    if (!userOid || !modeOid) {
+      return [];
+    }
+
     return await this.matchPlayerDataModel.aggregate([
       {
         $lookup: {
@@ -181,16 +129,14 @@ export class MatchPlayerDataRepository {
           as: 'mt',
         },
       },
-      {
-        $unwind: '$mt',
-      },
+      { $unwind: '$mt' },
       {
         $match: {
-          userId: new Types.ObjectId(user_id),
+          userId: userOid,
           ...(room_type === FindByUserRoomType.ONLINE
             ? { roomType: RoomType.ONLINE_ROOM }
             : { roomType: { $ne: RoomType.ONLINE_ROOM } }),
-          'mt.gameMode': new Types.ObjectId(game_mode_id),
+          'mt.gameMode': modeOid,
         },
       },
       { $sort: { createdAt: -1 } },
@@ -231,105 +177,20 @@ export class MatchPlayerDataRepository {
     ]);
   }
 
-  /** All rows for a user sorted by createdAt descending. */
-  async findByUserIdAll(
-    userId: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<MatchPlayerData>[]> {
-    try {
-      const query = this.matchPlayerDataModel
-        .find({ userId })
-        .sort({ createdAt: -1 });
-
-      if (projection) {
-        query.select(projection);
-      }
-
-      const findDoc = await query.lean();
-
-      return findDoc;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  /** Aggregate join to match-history to filter rows by game mode id. */
-  async findByUserIdAndModeId(
-    userId: string,
-    gameMode: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<MatchPlayerData>[]> {
-    try {
-      const result = await this.matchPlayerDataModel.aggregate([
-        {
-          $match: {
-            userId: new Types.ObjectId(userId),
-          },
-        },
-        {
-          $lookup: {
-            from: 'match-history',
-            localField: 'matchId',
-            foreignField: '_id',
-            as: 'mt',
-          },
-        },
-        {
-          $unwind: '$mt',
-        },
-        { $match: { 'mt.gameMode': new Types.ObjectId(gameMode) } },
-        {
-          $sort: { createdAt: -1 },
-        },
-        {
-          $project: !projection
-            ? { mt: 0 }
-            : {
-                mt: 0,
-                ...projection,
-              },
-        },
-      ]);
-
-      return result;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  /** Latest user+match row; throws if none (legacy strict lookup). */
-  async findByUserIdAndMatchId(
-    userId: string,
-    matchId: string,
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<MatchPlayerData>> {
-    const findDoc = await this.findLatestByUserAndMatch(
-      userId,
-      matchId,
-      projection,
-    );
-
-    if (!findDoc) {
-      console.log('Match data do not found!', { userId, matchId });
-      throw new NotFoundException('Match data do not found!');
-    }
-
-    return findDoc;
-  }
-
-  /** Latest row for user+match (any settle state). Null if none. */
+  /** Latest row for user+match (any settle state). Null if none or ids invalid. */
   async findLatestByUserAndMatch(
     userId: string,
     matchId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchPlayerData> | null> {
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    const matchOid = this.toObjectIdOrNull(matchId, 'matchId');
+    if (!userOid || !matchOid) {
+      return null;
+    }
+
     const query = this.matchPlayerDataModel
-      .findOne({
-        userId: new Types.ObjectId(userId),
-        matchId: new Types.ObjectId(matchId),
-      })
+      .findOne({ userId: userOid, matchId: matchOid })
       .sort({ createdAt: -1 });
 
     if (projection) {
@@ -339,16 +200,22 @@ export class MatchPlayerDataRepository {
     return query.lean();
   }
 
-  /** Latest unsettled attempt for FreeToPlay multi-round under same matchId. */
+  /** Latest unsettled row for user+match. Null if none or ids invalid. */
   async findLatestUnsettledByUserAndMatch(
     userId: string,
     matchId: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchPlayerData> | null> {
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    const matchOid = this.toObjectIdOrNull(matchId, 'matchId');
+    if (!userOid || !matchOid) {
+      return null;
+    }
+
     const query = this.matchPlayerDataModel
       .findOne({
-        userId: new Types.ObjectId(userId),
-        matchId: new Types.ObjectId(matchId),
+        userId: userOid,
+        matchId: matchOid,
         settled: false,
       })
       .sort({ createdAt: -1 });
@@ -362,17 +229,19 @@ export class MatchPlayerDataRepository {
 
   /**
    * Atomic settle claim. Returns updated doc if this request won the race;
-   * null if already settled by another request.
+   * null if already settled, missing, or id invalid.
    */
   async claimSettle(
     id: string,
     data: Partial<MatchDataPayloadType>,
   ): Promise<MatchPlayerDataDocument | null> {
-    const updated = await this.matchPlayerDataModel.findOneAndUpdate(
-      {
-        _id: new Types.ObjectId(id),
-        settled: false,
-      },
+    const oid = this.toObjectIdOrNull(id, 'playerRowId');
+    if (!oid) {
+      return null;
+    }
+
+    return this.matchPlayerDataModel.findOneAndUpdate(
+      { _id: oid, settled: false },
       {
         $set: {
           ...data,
@@ -382,8 +251,6 @@ export class MatchPlayerDataRepository {
       },
       { returnDocument: 'after' },
     );
-
-    return updated;
   }
 
   /** All player rows sharing a match id. */
@@ -391,127 +258,43 @@ export class MatchPlayerDataRepository {
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchPlayerData>[]> {
-    const query = this.matchPlayerDataModel.find({
-      matchId: new Types.ObjectId(id),
-    });
+    const matchOid = this.toObjectIdOrNull(id, 'matchId');
+    if (!matchOid) {
+      return [];
+    }
+
+    const query = this.matchPlayerDataModel.find({ matchId: matchOid });
 
     if (projection) {
       query.select(projection);
     }
 
-    const findDocs = await query.lean();
-
-    return findDocs;
+    return query.lean();
   }
 
-  /** All players in a match with current equipped avatar / name for history scoreboard. */
-  async findMatchScoreboardByMatchId(
-    matchId: string,
-  ): Promise<MatchScoreboardAggDoc[]> {
-    return this.matchPlayerDataModel.aggregate([
-      { $match: { matchId: new Types.ObjectId(matchId) } },
-      { $sort: { position: 1 } },
-      {
-        $lookup: {
-          from: 'users',
-          localField: 'userId',
-          foreignField: '_id',
-          as: 'user',
-        },
-      },
-      { $unwind: { path: '$user', preserveNullAndEmptyArrays: true } },
-      {
-        $lookup: {
-          from: 'player-inventory',
-          localField: 'userId',
-          foreignField: 'userId',
-          as: 'inv',
-        },
-      },
-      {
-        $project: {
-          _id: 0,
-          userId: { $toString: '$userId' },
-          playerId: { $ifNull: ['$user.playerId', ''] },
-          position: 1,
-          dnfReason: 1,
-          driftScore: 1,
-          topSpeed: 1,
-          longestDriftTime: 1,
-          first_name: { $ifNull: ['$user.firstName', ''] },
-          equipped_avatar: {
-            $ifNull: [{ $arrayElemAt: ['$inv.eqpAvatar', 0] }, 0],
-          },
-          equipped_avatarFrame: {
-            $ifNull: [{ $arrayElemAt: ['$inv.eqpAvatarFrame', 0] }, 0],
-          },
-        },
-      },
-    ]);
-  }
-
-  /** Scan entire collection (seeding/admin). */
-  async findAll(
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<MatchPlayerData>[]> {
-    const query = this.matchPlayerDataModel.find({});
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const findDocs = await query.lean();
-
-    return findDocs;
-  }
-
-  /** Partial update by document id. */
+  /** Partial update by document id; null when missing or id invalid. */
   async update(
     id: string,
     data: Partial<MatchDataPayloadType>,
-  ): Promise<MatchPlayerDataDocument> {
-    const updatedPlayer = await this.matchPlayerDataModel.findByIdAndUpdate(
-      id,
-      data,
-      {
-        returnDocument: 'after',
-      },
-    );
-
-    if (!updatedPlayer) {
-      throw new InternalServerErrorException(
-        'Error occured while updating Match data ',
-      );
+  ): Promise<MatchPlayerDataDocument | null> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Invalid ObjectId on update: "${id}"`);
+      return null;
     }
 
-    return updatedPlayer;
-  }
-
-  /** Remove one match-player row by id. */
-  async delete(id: string): Promise<MatchPlayerDataDocument> {
-    const deleted = await this.matchPlayerDataModel.findByIdAndDelete(id);
-
-    if (!deleted) {
-      throw new InternalServerErrorException(
-        'Error occured while updating Match data ',
-      );
-    }
-
-    return deleted;
+    return this.matchPlayerDataModel.findByIdAndUpdate(id, data, {
+      returnDocument: 'after',
+    });
   }
 
   /** Delete every row owned by the user. */
   async deleteByUserId(userId: string) {
-    return await this.matchPlayerDataModel.deleteMany({
-      userId,
-    });
-  }
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    if (!userOid) {
+      return { deletedCount: 0 };
+    }
 
-  /** Document count for a user id. */
-  async countByUserId(userId: string): Promise<number> {
-    return this.matchPlayerDataModel.countDocuments({
-      userId: new Types.ObjectId(userId),
-    });
+    return this.matchPlayerDataModel.deleteMany({ userId: userOid });
   }
 
   /** Settled rows for stats: position per match in one game mode. */
@@ -519,12 +302,14 @@ export class MatchPlayerDataRepository {
     userId: string,
     gameMode: string,
   ): Promise<MongoEntity<MatchPlayerData>[]> {
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    const modeOid = this.toObjectIdOrNull(gameMode, 'gameModeId');
+    if (!userOid || !modeOid) {
+      return [];
+    }
+
     return this.matchPlayerDataModel.aggregate([
-      {
-        $match: {
-          userId: new Types.ObjectId(userId),
-        },
-      },
+      { $match: { userId: userOid } },
       {
         $lookup: {
           from: 'match-history',
@@ -533,10 +318,8 @@ export class MatchPlayerDataRepository {
           as: 'mt',
         },
       },
-      {
-        $unwind: '$mt',
-      },
-      { $match: { 'mt.gameMode': new Types.ObjectId(gameMode) } },
+      { $unwind: '$mt' },
+      { $match: { 'mt.gameMode': modeOid } },
       {
         $project: {
           _id: 1,
@@ -548,23 +331,29 @@ export class MatchPlayerDataRepository {
   }
 
   /**
-   * Consecutive wins (position === 1) from most recent *already settled* rows
-   * in a game mode. The match currently being settled is excluded so this is
-   * the prior streak; callers must add 1 when the current result is a win.
+   * Consecutive wins (position === 1) from most recent already-settled rows
+   * in a game mode (excludes the match currently being settled).
    */
   async getWinStreakForGameMode(
     userId: string,
     gameModeId: string,
     excludeMatchId: string,
   ): Promise<number> {
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    const modeOid = this.toObjectIdOrNull(gameModeId, 'gameModeId');
+    const excludeOid = this.toObjectIdOrNull(excludeMatchId, 'excludeMatchId');
+    if (!userOid || !modeOid || !excludeOid) {
+      return 0;
+    }
+
     const rows = await this.matchPlayerDataModel.aggregate<{
       position: number;
     }>([
       {
         $match: {
-          userId: new Types.ObjectId(userId),
+          userId: userOid,
           settled: true,
-          matchId: { $ne: new Types.ObjectId(excludeMatchId) },
+          matchId: { $ne: excludeOid },
         },
       },
       {
@@ -576,7 +365,7 @@ export class MatchPlayerDataRepository {
         },
       },
       { $unwind: '$mt' },
-      { $match: { 'mt.gameMode': new Types.ObjectId(gameModeId) } },
+      { $match: { 'mt.gameMode': modeOid } },
       { $sort: { settledAt: -1, createdAt: -1 } },
       { $limit: 20 },
       { $project: { _id: 0, position: 1 } },
@@ -599,16 +388,23 @@ export class MatchPlayerDataRepository {
     gameModeId: string,
     excludeMatchId: string,
   ): Promise<boolean> {
+    const userOid = this.toObjectIdOrNull(userId, 'userId');
+    const modeOid = this.toObjectIdOrNull(gameModeId, 'gameModeId');
+    const excludeOid = this.toObjectIdOrNull(excludeMatchId, 'excludeMatchId');
+    if (!userOid || !modeOid || !excludeOid) {
+      return true;
+    }
+
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
 
     const rows = await this.matchPlayerDataModel.aggregate<{ _id: unknown }>([
       {
         $match: {
-          userId: new Types.ObjectId(userId),
+          userId: userOid,
           settled: true,
           settledAt: { $gte: startOfDay },
-          matchId: { $ne: new Types.ObjectId(excludeMatchId) },
+          matchId: { $ne: excludeOid },
         },
       },
       {
@@ -620,7 +416,7 @@ export class MatchPlayerDataRepository {
         },
       },
       { $unwind: '$mt' },
-      { $match: { 'mt.gameMode': new Types.ObjectId(gameModeId) } },
+      { $match: { 'mt.gameMode': modeOid } },
       { $limit: 1 },
       { $project: { _id: 1 } },
     ]);

@@ -11,7 +11,7 @@ export class TokenService {
   async signAccessToken(payload: TokenPayloadType): Promise<string> {
     const access_token = await this.jwtService.signAsync(payload, {
       secret: process.env.ACCESS_TOKEN_SECRET,
-      expiresIn: process.env.ACCESS_EXPIRES_AT_MS! as any,
+      expiresIn: process.env.ACCESS_TOKEN_EXPIRES_IN! as any,
     });
 
     return access_token;
@@ -27,7 +27,7 @@ export class TokenService {
       { ...payload, jti: randomUUID() },
       {
         secret: process.env.REFRESH_TOKEN_SECRET,
-        expiresIn: process.env.REFRESH_EXPIRES_AT_MS! as any,
+        expiresIn: process.env.REFRESH_TOKEN_EXPIRES_IN! as any,
       },
     );
 

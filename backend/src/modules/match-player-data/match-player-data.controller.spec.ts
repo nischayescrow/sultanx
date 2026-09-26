@@ -37,17 +37,6 @@ describe('MatchPlayerDataController', () => {
       message: 'Match settled successfully',
       scoreBoard: { total_xp: 10, level: 1 },
     }),
-    validatePlayersBoardData: jest.fn().mockResolvedValue({
-      players: [
-        {
-          player_name: 'You',
-          playerId: '1000000001',
-          drift_score: 100,
-          peak_drift_speed: 80,
-          longest_drift_time: 5,
-        },
-      ],
-    }),
     getUserMatchStats: jest.fn().mockResolvedValue({
       totalMatches: 0,
       totalWins: 0,

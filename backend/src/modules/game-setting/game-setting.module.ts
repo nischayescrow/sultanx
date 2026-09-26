@@ -6,6 +6,7 @@ import { GameSetting, GameSettingSchema } from './schemas/game-setting.schema';
 import { GameSettingRepository } from './repositories/game-setting.repository';
 import { UserModule } from '../user/user.module';
 import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { RedisModule } from '../redis/redis.module';
     ]),
     forwardRef(() => UserModule),
     forwardRef(() => RedisModule),
+    LocalizationModule,
   ],
   controllers: [GameSettingController],
   providers: [GameSettingService, GameSettingRepository],

@@ -74,10 +74,21 @@ export function getPresenceReaperIntervalMs(): number {
   return Number(process.env.PRESENCE_REAPER_INTERVAL_MS ?? 2_000);
 }
 
-/** Comma-separated SOCKET_ALLOWED_ORIGINS env parsed for Socket.IO CORS. */
+/** Comma-separated SOCKET_ALLOWED_ORIGINS for optional browser clients.
+ * Empty = Unity-only (missing Origin allowed; any browser Origin rejected).
+ */
 export function getSocketAllowedOrigins(): string[] {
   return (process.env.SOCKET_ALLOWED_ORIGINS ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
+}
+
+/**
+ * Unity-first CORS: allow requests with no Origin (native/Unity).
+ * Browser Origins require an explicit SOCKET_ALLOWED_ORIGINS entry.
+ */
+export function isAllowedCorsOrigin(origin?: string | null): boolean {
+  if (!origin) return true;
+  return getSocketAllowedOrigins().includes(origin);
 }

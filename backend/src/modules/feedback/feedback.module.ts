@@ -6,6 +6,8 @@ import { Feedback, FeedbackSchema } from './schemas/feedback.schema';
 import { FeedbackRepository } from './repositories/feedback.repository';
 import { FeedbackQuestionModule } from '../feedback-question/feedback-question.module';
 import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -13,7 +15,9 @@ import { RedisModule } from '../redis/redis.module';
       { name: Feedback.name, schema: FeedbackSchema },
     ]),
     FeedbackQuestionModule,
-    RedisModule
+    RedisModule,
+    LocalizationModule,
+    GameSettingModule,
   ],
   controllers: [FeedbackController],
   providers: [FeedbackService, FeedbackRepository],

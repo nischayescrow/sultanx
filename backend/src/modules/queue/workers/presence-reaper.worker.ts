@@ -3,6 +3,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  Logger,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
@@ -14,6 +15,7 @@ import { SocketService } from '@/modules/socket/socket.service';
 
 @Injectable()
 export class PresenceReaperWorker implements OnModuleInit, OnModuleDestroy {
+  private readonly logger = new Logger(PresenceReaperWorker.name);
   private worker?: Worker;
 
   constructor(
@@ -37,7 +39,9 @@ export class PresenceReaperWorker implements OnModuleInit, OnModuleDestroy {
     );
 
     this.worker.on('failed', (job, error) => {
-      console.log('Presence reaper job failed', job?.id, error);
+      this.logger.warn(
+        `Presence reaper job failed id=${job?.id} name=${job?.name}: ${error}`,
+      );
     });
   }
 
@@ -47,6 +51,12 @@ export class PresenceReaperWorker implements OnModuleInit, OnModuleDestroy {
       case JobName.SWEEP_PRESENCE_DEADLINES: {
         await this.socketService.processExpiredPresenceDeadlines();
         break;
+      }
+      default: {
+        this.logger.warn(
+          `Unknown presenceReaper job name=${job.name} id=${job.id}`,
+        );
+        throw new Error(`Unknown presenceReaper job: ${job.name}`);
       }
     }
   }

@@ -480,7 +480,10 @@ export class DailyRewardService implements OnModuleInit {
 
       return {
         status: true,
-        message: 'Daily reward updated successfully',
+        message: this.localService.translateByI18(
+          'common.DailyRewardUpdatedSuccessfully',
+          Language.ENGLISH,
+        ),
       };
     } catch (error) {
       console.log(error);

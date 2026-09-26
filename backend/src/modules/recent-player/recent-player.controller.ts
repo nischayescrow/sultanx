@@ -17,7 +17,7 @@ export class RecentPlayerController {
   @Get('list')
   @HttpCode(HttpStatus.OK)
   async getRecentPlayers(@Req() req: FastifyRequest) {
-    if (!req.user || !req.user) {
+    if (!req.user) {
       throw new UnauthorizedException();
     }
     return await this.recentPlayerService.findAllRecentPlayers(req.user);

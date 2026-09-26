@@ -11,12 +11,13 @@ import {
   forwardRef,
   Inject,
   InternalServerErrorException,
+  Logger,
 } from '@nestjs/common';
 import { SocketService } from './socket.service';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { RoomInviteService } from '@/modules/room-invite/room-invite.service';
 import { RedisService } from '../redis/redis.service';
-import { getSocketAllowedOrigins } from '../redis/presence.constants';
+import { isAllowedCorsOrigin } from '../redis/presence.constants';
 import { validateSocketPayload } from './socket-payload.util';
 import {
   FriendRequestRespondDto,
@@ -37,25 +38,20 @@ const SOCKET_RATE_LIMITS = {
   playerStatusSet: { limit: 60, windowSeconds: 60 },
 } as const;
 
-/** CORS for Socket.IO: allow missing Origin (Unity) or whitelisted web origins. */
+/**
+ * Socket.IO CORS for Unity-first clients (same policy as HTTP).
+ * Missing Origin → allow; browser Origin → SOCKET_ALLOWED_ORIGINS only.
+ */
 function buildSocketCors() {
   return {
     origin: (
       origin: string | undefined,
       callback: (error: Error | null, allow?: boolean) => void,
     ) => {
-      // Native Unity clients often omit Origin.
-      if (!origin) {
+      if (isAllowedCorsOrigin(origin)) {
         callback(null, true);
         return;
       }
-
-      const allowedOrigins = getSocketAllowedOrigins();
-      if (allowedOrigins.length === 0 || allowedOrigins.includes(origin)) {
-        callback(null, true);
-        return;
-      }
-
       callback(new Error('Origin not allowed'), false);
     },
   };
@@ -73,6 +69,8 @@ function buildSocketCors() {
 export class SocketGateway
   implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect
 {
+  private readonly logger = new Logger(SocketGateway.name);
+
   constructor(
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
@@ -128,7 +126,7 @@ export class SocketGateway
         socket.data.user = result.userId;
         next();
       } catch (error) {
-        console.log(error);
+        this.logger.warn(`Socket auth middleware failed: ${error}`);
         next(new Error('Unauthorized'));
       }
     });
@@ -146,7 +144,7 @@ export class SocketGateway
 
       await this.socketService.registerConnection(client, userId);
     } catch (error) {
-      console.log(error);
+      this.logger.error(`handleConnection failed: ${error}`);
       throw error;
     }
   }
@@ -156,7 +154,7 @@ export class SocketGateway
     try {
       await this.socketService.unregisterConnection(client);
     } catch (error) {
-      console.log(error);
+      this.logger.warn(`handleDisconnect failed: ${error}`);
       client?.disconnect();
     }
   }
@@ -242,7 +240,7 @@ export class SocketGateway
     if (!allowed) return { ok: false };
 
     if (!this.server) {
-      throw new InternalServerErrorException('Socket server do not found!');
+      throw new InternalServerErrorException('Socket server not found!');
     }
 
     const result = await this.friendService.sentFriendReq(
@@ -283,7 +281,7 @@ export class SocketGateway
         validated,
       );
     } else {
-      throw new InternalServerErrorException('Socket server do not found!');
+      throw new InternalServerErrorException('Socket server not found!');
     }
     return { ok: true };
   }
@@ -318,7 +316,7 @@ export class SocketGateway
         validated,
       );
     } else {
-      throw new InternalServerErrorException('Socket server do not found!');
+      throw new InternalServerErrorException('Socket server not found!');
     }
     return { ok: true };
   }
@@ -347,7 +345,7 @@ export class SocketGateway
     if (!allowed) return { ok: false };
 
     if (!this.server) {
-      throw new InternalServerErrorException('Socket server do not found!');
+      throw new InternalServerErrorException('Socket server not found!');
     }
 
     const result = await this.roomInviteService.sendRoomInvite(
@@ -382,7 +380,7 @@ export class SocketGateway
     if (!allowed) return { ok: false };
 
     if (!this.server) {
-      throw new InternalServerErrorException('Socket server do not found!');
+      throw new InternalServerErrorException('Socket server not found!');
     }
 
     const result = await this.roomInviteService.respondRoomInvite(

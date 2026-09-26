@@ -87,4 +87,12 @@ export type MatchHistoryDocument = HydratedDocument<MatchHistory>;
 
 export const MatchHistorySchema = SchemaFactory.createForClass(MatchHistory);
 
-MatchHistorySchema.index({ roomId: 1, status: 1 });
+/** At most one active (CREATED) match per Unity room; COMPLETED rows drop out of the index. */
+MatchHistorySchema.index(
+  { roomId: 1 },
+  {
+    unique: true,
+    partialFilterExpression: { status: MatchStatus.CREATED },
+    name: 'match_history_created_roomId_unique',
+  },
+);

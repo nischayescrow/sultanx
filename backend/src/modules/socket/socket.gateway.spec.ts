@@ -243,7 +243,7 @@ describe('SocketGateway', () => {
 
     await expect(
       gateway.sentFriendReq(client, { receiver_id: '1234567890' }),
-    ).rejects.toThrow('Socket server do not found!');
+    ).rejects.toThrow('Socket server not found!');
     expect(mockFriendService.sentFriendReq).not.toHaveBeenCalled();
   });
 

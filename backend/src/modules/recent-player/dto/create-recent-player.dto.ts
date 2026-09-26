@@ -6,7 +6,6 @@ import {
   IsOptional,
 } from 'class-validator';
 import { RecentActivityType } from '../schemas/recent-player.schema';
-import { PartialType } from '@nestjs/mapped-types';
 
 export class CreateRecentPlayerDto {
   @IsOptional()
@@ -25,5 +24,3 @@ export class CreateRecentPlayerDto {
   @IsObject()
   metaData?: Record<string, any>;
 }
-
-export class UpdateRecentPlayerDto extends PartialType(CreateRecentPlayerDto) {}

@@ -48,4 +48,20 @@ export type RecentPlayerDocument = HydratedDocument<RecentPlayer>;
 
 export const RecentPlayerSchema = SchemaFactory.createForClass(RecentPlayer);
 
-RecentPlayerSchema.index({ userId: 1, recentPlayerId: 1, createdAt: -1 });
+/** One directed edge per pair (create race → E11000). */
+RecentPlayerSchema.index(
+  { userId: 1, recentPlayerId: 1 },
+  { unique: true, name: 'userId_recentPlayerId_unique' },
+);
+
+/** Owner list / LRU (newest first). */
+RecentPlayerSchema.index(
+  { userId: 1, createdAt: -1 },
+  { name: 'userId_createdAt' },
+);
+
+/** Reverse-side list lookups (`$or` recentPlayerId). */
+RecentPlayerSchema.index(
+  { recentPlayerId: 1, createdAt: -1 },
+  { name: 'recentPlayerId_createdAt' },
+);

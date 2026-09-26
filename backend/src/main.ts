@@ -7,6 +7,7 @@ import { ValidationPipe } from '@nestjs/common';
 import cookie from '@fastify/cookie';
 import { AppModule } from './app.module';
 import { RedisIoAdapter } from './modules/socket/redis-io.adapter';
+import { isAllowedCorsOrigin } from './modules/redis/presence.constants';
 
 /** Creates the Fastify app, wires WebSockets/validation, and listens on PORT. */
 async function bootstrap() {
@@ -20,9 +21,9 @@ async function bootstrap() {
   app.useWebSocketAdapter(redisIoAdapter);
   app.enableShutdownHooks();
 
-  // CORS
+  // Unity-first CORS (same as Socket.IO): no Origin → allow; browsers need allowlist.
   app.enableCors({
-    origin: true,
+    origin: async (origin: string | undefined) => isAllowedCorsOrigin(origin),
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'Auth'],
     credentials: true,
@@ -30,7 +31,9 @@ async function bootstrap() {
 
   // Cookie parser (Fastify plugin)
   // Cast: @fastify/cookie typings disagree with Nest FastifyAdapter's register().
-  await app.register(cookie as unknown as Parameters<NestFastifyApplication['register']>[0]);
+  await app.register(
+    cookie as unknown as Parameters<NestFastifyApplication['register']>[0],
+  );
 
   // Validation pipe
   app.useGlobalPipes(

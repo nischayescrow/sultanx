@@ -3,6 +3,7 @@ import {
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Socket, Server } from 'socket.io';
@@ -48,6 +49,7 @@ const LOCALIZED_FRIEND_PROFILE_FIELDS = new Set<FriendProfileField>([
 
 @Injectable()
 export class SocketService {
+  private readonly logger = new Logger(SocketService.name);
   private readonly leaseRefreshTimers = new Map<string, NodeJS.Timeout>();
 
   constructor(
@@ -163,7 +165,7 @@ export class SocketService {
     client.data.user = userId;
 
     if (!this.socketGateway.server) {
-      throw new InternalServerErrorException('Socket server do not found!');
+      throw new InternalServerErrorException('Socket server not found!');
     }
 
     const userRoom = this.getUserRoom(userId);
@@ -191,10 +193,12 @@ export class SocketService {
         liveStatus: UserLiveStatus.ONLINE,
       })
       .catch((error) =>
-        console.log('Failed to persist user online status', error),
+        this.logger.warn(`Failed to persist user online status: ${error}`),
       );
 
-    console.log(`Client connected:User:${userId} `, 'socketId:', client.id);
+    this.logger.debug(
+      `Client connected userId=${userId} socketId=${client.id}`,
+    );
 
     client.emit('message', {
       status: 202,
@@ -215,7 +219,9 @@ export class SocketService {
 
     presenceResults.forEach((result) => {
       if (result.status === 'rejected') {
-        console.log('Failed to initialize friend presence', result.reason);
+        this.logger.warn(
+          `Failed to initialize friend presence: ${result.reason}`,
+        );
       }
     });
   }
@@ -231,12 +237,8 @@ export class SocketService {
         client.id,
       );
 
-      console.log(
-        `Client disconnected:User:${userId}`,
-        'socketId:',
-        client.id,
-        'enteredGrace:',
-        enteredGrace,
+      this.logger.debug(
+        `Client disconnected userId=${userId} socketId=${client.id} enteredGrace=${enteredGrace}`,
       );
     }
 
@@ -274,7 +276,9 @@ export class SocketService {
             liveStatus: UserLiveStatus.OFFLINE,
           })
           .catch((error) =>
-            console.log('Failed to persist user offline status', error),
+            this.logger.warn(
+              `Failed to persist user offline status: ${error}`,
+            ),
           );
 
         await this.emitFriendPresenceChange(userId, false);
@@ -338,7 +342,7 @@ export class SocketService {
           liveStatus: UserLiveStatus.OFFLINE,
         })
         .catch((error) =>
-          console.log('Failed to persist user offline status', error),
+          this.logger.warn(`Failed to persist user offline status: ${error}`),
         );
 
       await this.emitFriendPresenceChange(deadline.userId, false);
@@ -348,7 +352,7 @@ export class SocketService {
   /** Emit an event to all connected clients on this namespace. */
   broadcast(event: string, payload: unknown): void {
     if (!this.socketGateway.server) {
-      throw new InternalServerErrorException('Socket server do not found!');
+      throw new InternalServerErrorException('Socket server not found!');
     }
 
     this.socketGateway.server.emit(event, payload);
@@ -523,7 +527,7 @@ export class SocketService {
         }),
       );
     } catch (error) {
-      console.log('Failed to emit friend profile change', error);
+      this.logger.warn(`Failed to emit friend profile change: ${error}`);
     }
   }
 
@@ -580,7 +584,7 @@ export class SocketService {
         this.emitNewFriendTo(receiverId, senderId, connected),
       ]);
     } catch (error) {
-      console.log('Failed to emit new friend presence', error);
+      this.logger.warn(`Failed to emit new friend presence: ${error}`);
     }
   }
 
@@ -649,7 +653,7 @@ export class SocketService {
         this.emitRemovedFriendTo(friendId, userPlayerId, connected),
       ]);
     } catch (error) {
-      console.log('Failed to emit removed friend presence', error);
+      this.logger.warn(`Failed to emit removed friend presence: ${error}`);
     }
   }
 
@@ -758,7 +762,7 @@ export class SocketService {
           await this.redisService.registerPresence(userId, socketId);
         })
         .catch((error) =>
-          console.log('Failed to refresh presence lease', error),
+          this.logger.warn(`Failed to refresh presence lease: ${error}`),
         );
     }, getPresenceRefreshMs());
 
@@ -850,7 +854,9 @@ export class SocketService {
         return;
       }
 
-      console.log(error);
+      this.logger.error(
+        `checkUnderMaintainanceStatus failed: ${error}`,
+      );
 
       client.emit('message', {
         status: 500,
@@ -868,7 +874,7 @@ export class SocketService {
           .emit('friend:list:update', { friendListUpdated: true });
       }
     } catch (error) {
-      console.log(error);
+      this.logger.warn(`emitUnfriend failed userId=${user_id}: ${error}`);
     }
   }
 }

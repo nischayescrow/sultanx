@@ -18,11 +18,15 @@ const EnvSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().min(1, 'Google client id is required!'),
   GOOGLE_CLIENT_SECRET: z.string().min(1, 'Google client secret is required!'),
 
-  // # Tocken
+  // # Token (JWT expiresIn strings, e.g. 24h / 7d)
   ACCESS_TOKEN_SECRET: z.string().min(1, 'Access token secret is required!'),
-  ACCESS_EXPIRES_AT_MS: z.string().min(1, 'Access token expiry is required!'),
-  REFRESH_TOKEN_SECRET: z.string().min(1, 'Refresh token is required!'),
-  REFRESH_EXPIRES_AT_MS: z.string().min(1, 'Refresh token is required!'),
+  ACCESS_TOKEN_EXPIRES_IN: z
+    .string()
+    .min(1, 'Access token expiry is required!'),
+  REFRESH_TOKEN_SECRET: z.string().min(1, 'Refresh token secret is required!'),
+  REFRESH_TOKEN_EXPIRES_IN: z
+    .string()
+    .min(1, 'Refresh token expiry is required!'),
 
   // #Firebase FCM
   FIREBASE_PROJECT_ID: z.string().min(1, 'Firebase project id is required!'),
@@ -52,6 +56,7 @@ const EnvSchema = z.object({
   PRESENCE_REFRESH_MS: z.string().optional().default('20000'),
   PRESENCE_GRACE_MS: z.string().optional().default('10000'),
   PRESENCE_REAPER_INTERVAL_MS: z.string().optional().default('2000'),
+  // Optional browser Origins for HTTP + Socket.IO; empty = Unity-only.
   SOCKET_ALLOWED_ORIGINS: z.string().optional().default(''),
 
   // #HTTP API rate limiting (Nest Throttler)

@@ -366,8 +366,13 @@ export class UserDailyRewardService {
         `[claimReward] DONE total=${Math.round(performance.now() - t0)}ms user=${user_id} bumper=${isBumper} rewards=${getRewardIds.length} hasXp=${hasXp}`,
       );
 
+      const userLang = await this.gameSettService.getUserLang(user_id);
+
       return {
-        message: 'Reward claimed successfully!',
+        message: this.localeService.translateByI18(
+          'common.RewardClaimedSuccessfully',
+          userLang,
+        ),
         levelPopUp: levelPopUp ?? undefined,
       };
     } catch (error) {

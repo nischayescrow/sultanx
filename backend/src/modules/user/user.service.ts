@@ -927,7 +927,10 @@ export class UserService {
       };
 
       return {
-        message: 'User updated successfully',
+        message: this.localService.translateByI18(
+          'common.UserUpdatedSuccessfully',
+          userLang,
+        ),
         data,
       };
     } catch (error) {
@@ -996,8 +999,13 @@ export class UserService {
         deleteAt: new Date(Date.now() + 30 * 1000),
       });
 
+      const userLang = await this.gameSettingService.getUserLang(id);
+
       return {
-        message: 'Account deletion request created successfully!!',
+        message: this.localService.translateByI18(
+          'common.AccountDeletionRequestCreated',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);

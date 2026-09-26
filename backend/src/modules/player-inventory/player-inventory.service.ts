@@ -79,6 +79,7 @@ import { QueueService } from '@/modules/queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
 import { SocketService } from '../socket/socket.service';
 import { FriendProfileField } from '../user/types/user.type';
+import { LocalizationService } from '../localization/localization.service';
 
 /** DTO equip keys that affect the friend-list snapshot. */
 const FRIEND_SNAPSHOT_EQUIP_KEYS = [
@@ -132,6 +133,7 @@ export class PlayerInventoryService implements OnModuleInit {
     private readonly queueService: QueueService,
     @Inject(forwardRef(() => SocketService))
     private readonly socketService: SocketService,
+    private readonly localService: LocalizationService,
   ) {}
 
   /** Precomputes default inventory and car-theme templates at startup. */
@@ -1098,8 +1100,13 @@ export class PlayerInventoryService implements OnModuleInit {
         ),
       );
 
+      const userLang = await this.gameSettingService.getUserLang(user_id);
+
       return {
-        message: 'Inventory updated successfully',
+        message: this.localService.translateByI18(
+          'common.InventoryUpdatedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       this.logger.error(error);

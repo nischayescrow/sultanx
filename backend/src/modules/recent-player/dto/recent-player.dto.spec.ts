@@ -1,8 +1,5 @@
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
-import {
-  CreateRecentPlayerDto,
-  UpdateRecentPlayerDto,
-} from './create-recent-player.dto';
+import { CreateRecentPlayerDto } from './create-recent-player.dto';
 import { RecentActivityType } from '../schemas/recent-player.schema';
 
 const MONGO = '507f1f77bcf86cd799439011';
@@ -23,12 +20,5 @@ describe('RecentPlayer DTOs (unit)', () => {
       recentActivity: RecentActivityType.MATCH,
     });
     expect(hasErrorOn(errors, 'recentPlayerId')).toBe(true);
-  });
-
-  it('UpdateRecentPlayerDto accepts partial', async () => {
-    const errors = await validateDto(UpdateRecentPlayerDto, {
-      recentActivity: RecentActivityType.CHAT,
-    });
-    expect(errors).toHaveLength(0);
   });
 });

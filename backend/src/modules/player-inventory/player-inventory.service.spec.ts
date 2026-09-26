@@ -11,6 +11,7 @@ import { CarConfigService } from '../car-config/car-config.service';
 import { CarService } from '../car/car.service';
 import { QueueService } from '../queue/queue.service';
 import { SocketService } from '../socket/socket.service';
+import { LocalizationService } from '../localization/localization.service';
 import { AssetType, AssetRarity } from '../assetData/schemas/assetData.schema';
 import { DecalLocation } from '../car-config/schema/car-config.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
@@ -261,6 +262,14 @@ describe('PlayerInventoryService', () => {
           provide: SocketService,
           useValue: {
             emitFriendProfileChanged: jest.fn().mockResolvedValue(undefined),
+          },
+        },
+        {
+          provide: LocalizationService,
+          useValue: {
+            translateByI18: jest.fn(
+              () => 'Inventory updated successfully',
+            ),
           },
         },
       ],

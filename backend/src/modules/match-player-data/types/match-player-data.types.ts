@@ -80,6 +80,8 @@ export interface MatchDataPayloadType {
   reachedFinal3?: boolean;
   settled?: boolean;
   settledAt?: Date | null;
+  /** True for FreeToPlay multi-row joins; false for competitive unique constraint. */
+  multiAttempt?: boolean;
 }
 
 export interface UserMatchStatsResponse {

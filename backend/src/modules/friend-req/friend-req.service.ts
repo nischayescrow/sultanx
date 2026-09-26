@@ -61,8 +61,15 @@ export class FriendReqService {
         String(created.id ?? (created as any)._id),
       );
 
+      const userLang = await this.gameSettingService.getUserLang(
+        String(createFriendReqDto.senderId),
+      );
+
       return {
-        message: 'Friend request created successfully',
+        message: this.localService.translateByI18(
+          'common.FriendRequestCreatedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);
@@ -193,8 +200,15 @@ export class FriendReqService {
         ),
       ]);
 
+      const userLang = await this.gameSettingService.getUserLang(
+        String(findReq.data.senderId),
+      );
+
       return {
-        message: 'Friend request updated successfully',
+        message: this.localService.translateByI18(
+          'common.FriendRequestUpdatedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);
@@ -226,8 +240,15 @@ export class FriendReqService {
         ),
       ]);
 
+      const userLang = await this.gameSettingService.getUserLang(
+        String(findReq.data.senderId),
+      );
+
       return {
-        message: 'Friend request deleted successfully',
+        message: this.localService.translateByI18(
+          'common.FriendRequestDeletedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);
@@ -483,8 +504,13 @@ export class FriendReqService {
         ),
       ]);
 
+      const userLang = await this.gameSettingService.getUserLang(user_id);
+
       return {
-        message: 'Friend removed successfully!',
+        message: this.localService.translateByI18(
+          'common.FriendRemovedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);

@@ -1,11 +1,4 @@
-import {
-  IsBoolean,
-  IsDate,
-  IsEnum,
-  IsNotEmpty,
-  IsOptional,
-  IsString,
-} from 'class-validator';
+import { IsDate, IsEnum, IsNotEmpty, IsOptional } from 'class-validator';
 import { Type } from 'class-transformer';
 import { MatchStatus } from '../schemas/match-history.schema';
 

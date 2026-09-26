@@ -1,7 +1,6 @@
 /**
  * Verifies inactive/missing challenges are skipped (no 404) across:
  * - GET /challenge/all
- * - GET /score-config/findall + find/:id
  * - PATCH /match-player-data/update (settle with microChlWon)
  *
  * Run: npm run test:e2e -- --testPathPatterns=challenge-disabled
@@ -21,7 +20,6 @@ describe('Disabled challenge APIs (e2e)', () => {
   let h: E2eHarness;
   let session: GuestSession;
   let freeToPlayModeId: string | undefined;
-  let scoreConfigId: string | undefined;
   let disabledChallenge: {
     _id: string;
     code: string;
@@ -38,14 +36,6 @@ describe('Disabled challenge APIs (e2e)', () => {
       .collection('gameModes')
       .findOne({ identity: FREE_TO_PLAY });
     freeToPlayModeId = modeDoc?._id ? String(modeDoc._id) : undefined;
-
-    const scoreDoc = freeToPlayModeId
-      ? await h.connection.collection('scoreConfigs').findOne({
-          gameMode: new Types.ObjectId(freeToPlayModeId),
-          status: 'active',
-        })
-      : null;
-    scoreConfigId = scoreDoc?._id ? String(scoreDoc._id) : undefined;
 
     const activeChallenges = await h.connection
       .collection('challenges')
@@ -119,23 +109,6 @@ describe('Disabled challenge APIs (e2e)', () => {
     ).toBe(true);
   });
 
-  it('GET /score-config/findall and find/:id succeed before disable', async () => {
-    const list = await request(h.server)
-      .get('/score-config/findall')
-      .query({ limit: 20, page: 0 })
-      .set(h.authHeader(session.accessToken));
-    expect(list.status).toBe(200);
-    expect(Array.isArray(list.body?.data)).toBe(true);
-
-    if (scoreConfigId) {
-      const byId = await request(h.server)
-        .get(`/score-config/find/${scoreConfigId}`)
-        .set(h.authHeader(session.accessToken));
-      expect(byId.status).toBe(200);
-      expect(byId.body?.data).toBeDefined();
-    }
-  });
-
   it('disables one challenge and clears caches', async () => {
     await h.connection.collection('challenges').updateOne(
       { _id: new Types.ObjectId(disabledChallenge!._id) },
@@ -155,21 +128,6 @@ describe('Disabled challenge APIs (e2e)', () => {
         (c: { code: string }) => c.code === disabledChallenge!.code,
       ),
     ).toBe(false);
-  });
-
-  it('GET /score-config/findall and find/:id still succeed after disable', async () => {
-    const list = await request(h.server)
-      .get('/score-config/findall')
-      .query({ limit: 20, page: 0 })
-      .set(h.authHeader(session.accessToken));
-    expect(list.status).toBe(200);
-
-    if (scoreConfigId) {
-      const byId = await request(h.server)
-        .get(`/score-config/find/${scoreConfigId}`)
-        .set(h.authHeader(session.accessToken));
-      expect(byId.status).toBe(200);
-    }
   });
 
   it('PATCH /match-player-data/update settles with mixed microChlWon (no 404)', async () => {

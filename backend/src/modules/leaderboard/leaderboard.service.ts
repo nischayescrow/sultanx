@@ -98,8 +98,15 @@ export class LeaderboardService {
 
       await this.leaderboardRepo.create(createLeaderboardDto);
 
+      const userLang = await this.gameSettingService.getUserLang(
+        createLeaderboardDto.userId,
+      );
+
       return {
-        message: 'Leaderboard Record created successfully',
+        message: this.localizationService.translateByI18(
+          'common.LeaderboardRecordCreatedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);
@@ -145,11 +152,21 @@ export class LeaderboardService {
       updateLeaderboardDto =
         removeUndefined<UpdateLeaderboardDto>(updateLeaderboardDto);
 
-      await this.leaderboardRepo.update(id, updateLeaderboardDto);
+      const updated = await this.leaderboardRepo.update(
+        id,
+        updateLeaderboardDto,
+      );
+
+      const userLang = await this.gameSettingService.getUserLang(
+        updated?.userId ? String(updated.userId) : undefined,
+      );
 
       return {
         status: true,
-        message: 'Leaderboard Record updated successfully',
+        message: this.localizationService.translateByI18(
+          'common.LeaderboardRecordUpdatedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);
@@ -185,10 +202,17 @@ export class LeaderboardService {
   /** Delete one leaderboard record by id. */
   async deleteById(id: string) {
     try {
-      await this.leaderboardRepo.delete(id);
+      const deleted = await this.leaderboardRepo.delete(id);
+
+      const userLang = deleted?.userId
+        ? await this.gameSettingService.getUserLang(String(deleted.userId))
+        : await this.gameSettingService.getUserLang();
 
       return {
-        message: 'Leaderboard Record deleted successfully',
+        message: this.localizationService.translateByI18(
+          'common.LeaderboardRecordDeletedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);

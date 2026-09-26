@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { MissionProgressTransactionRepository } from './repositories/mission-progress-transaction.repository';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { MissionService } from '../mission/mission.service';
@@ -21,6 +17,8 @@ import { CreateGameDataTrxnDto } from '../game-data-transaction/dto/game-data-tr
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-transaction.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
 export class MissionProgressTransactionService {
@@ -30,6 +28,8 @@ export class MissionProgressTransactionService {
     private readonly missionService: MissionService,
     private readonly gameDataService: GameDataService,
     private readonly gameDataTrxnService: GameDataTrxnService,
+    private readonly localService: LocalizationService,
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
   /** Loads a document by Mongo _id (throws or returns per repo). */
@@ -226,8 +226,13 @@ export class MissionProgressTransactionService {
           { status: MissionProgressStatus.COMPLETED },
         );
 
+      const userLang = await this.gameSettingService.getUserLang(dto.userId);
+
       return {
-        message: 'Mission completed successfully!',
+        message: this.localService.translateByI18(
+          'common.MissionCompletedSuccessfully',
+          userLang,
+        ),
         transaction,
         progress: updatedProgress,
       };
@@ -381,8 +386,13 @@ export class MissionProgressTransactionService {
           },
         );
 
+      const userLang = await this.gameSettingService.getUserLang(dto.userId);
+
       return {
-        message: 'Mission reward claimed successfully!',
+        message: this.localService.translateByI18(
+          'common.MissionRewardClaimedSuccessfully',
+          userLang,
+        ),
         transaction,
         progress: updatedProgress ?? progress,
         gameDataTrnxId,

@@ -133,7 +133,7 @@ export class ScoreConfig {
   })
   gameMode: Types.ObjectId;
 
-  @Prop({ type: Number, required: true, default: 1 })
+  @Prop({ type: Number, required: true, default: 1, min: 0 })
   version: number;
 
   @Prop({
@@ -144,40 +144,40 @@ export class ScoreConfig {
   })
   status: ScoreConfigStatus;
 
-  @Prop({ type: Number, required: true, default: 500 })
+  @Prop({ type: Number, required: true, default: 500, min: 0 })
   driftPointsPerExp: number;
 
-  @Prop({ type: Number, required: true, default: 1 })
+  @Prop({ type: Number, required: true, default: 1, min: 0 })
   driftPointExpPerUnit: number;
 
-  @Prop({ type: Number, required: true, default: 1 })
+  @Prop({ type: Number, required: true, default: 1, min: 0 })
   longestDriftBaseSeconds: number;
 
-  @Prop({ type: Number, required: true, default: 0.5 })
+  @Prop({ type: Number, required: true, default: 0.5, min: 0 })
   longestDriftExpPerSecond: number;
 
-  @Prop({ type: Number, required: true, default: 60 })
+  @Prop({ type: Number, required: true, default: 60, min: 0 })
   speedBaseSpeed: number;
 
-  @Prop({ type: Number, required: true, default: 2 })
+  @Prop({ type: Number, required: true, default: 2, min: 0 })
   speedBaseXp: number;
 
-  @Prop({ type: Number, required: true, default: 3 })
+  @Prop({ type: Number, required: true, default: 3, min: 0 })
   speedExponent: number;
 
-  @Prop({ type: Number, required: true, default: 200 })
+  @Prop({ type: Number, required: true, default: 200, min: 0 })
   speedCapSpeed: number;
 
-  @Prop({ type: Number, required: true, default: 74 })
+  @Prop({ type: Number, required: true, default: 74, min: 0 })
   speedCapXp: number;
 
-  @Prop({ type: Number, required: true, default: 30 })
+  @Prop({ type: Number, required: true, default: 30, min: 0 })
   matchWinExp: number;
 
-  @Prop({ type: Number, required: true, default: 10 })
+  @Prop({ type: Number, required: true, default: 10, min: 0 })
   matchLossExp: number;
 
-  @Prop({ type: Number, required: true, default: 15 })
+  @Prop({ type: Number, required: true, default: 15, min: 0 })
   matchDrawExp: number;
 
   @Prop({
@@ -191,16 +191,16 @@ export class ScoreConfig {
   })
   winStreakTiers: WinStreakTier[];
 
-  @Prop({ type: Number, required: true, default: 15 })
+  @Prop({ type: Number, required: true, default: 15, min: 0 })
   firstMatchOfDayExp: number;
 
-  @Prop({ type: Number, required: true, default: 1 })
+  @Prop({ type: Number, required: true, default: 1, min: 0 })
   playTimeBaseSeconds: number;
 
-  @Prop({ type: Number, required: true, default: 0.06 })
+  @Prop({ type: Number, required: true, default: 0.06, min: 0 })
   playTimeExpPerSecond: number;
 
-  @Prop({ type: Number, required: true, default: 0.1 })
+  @Prop({ type: Number, required: true, default: 0.1, min: 0 })
   softCurrencyRatio: number;
 
   @Prop({

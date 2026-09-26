@@ -1534,4 +1534,97 @@ Unused imports / dead type - remove it if not needed/unused
 Schema polish: players:add min:1, other keep as it is.
 onModuleInit => yes i need it.
 
-## Redis invalidation - admin will take care
+Redis invalidation - admin will take care
+
+---
+
+Score config
+Must fix
+Logger + messages - fix it
+ObjectId validation - add it
+Dead HTTP vs dead methods - if not need or used remove it
+
+Should fix
+Schema polish - add it min:0
+onModuleInit - keep it
+
+Redis invalidation - admin will do it.
+
+---
+
+recent-player
+Must fix
+/recent-player/seed - we will remove while deployment skip it for now
+Logger + messages & ObjectId validation - fix it
+Indexes / create race => what we can do here???
+Dead code - if not needed / unused remove them
+Controller cleanup - done
+
+Should fix
+deleteByUserId - optimize it as suggested
+Max-50 eviction logic - here i want to set the 50 max recent player we want to store per user i user is already 50 and one new player added then we remove last player in 50 player sorted by createdAt and add new one at top this logic i want for recent player. what we can do here??
+
+## runValidators => add it if needed.
+
+auth module
+Logger - fix it
+Google login error leak - fix it
+Dead / unused- Unused MongooseModule import remove it, Stub specs if not needed or used remove it. other keep it do not change them.
+Apple - skip it for now
+Message typo - fix it.
+
+Should fix
+Facebook error logging - fix it
+Align login catch blocks - fix it
+Token expiry env naming - env variable rename them
+
+---
+
+Logger - fix it
+Message typos - fix it
+CORS prod config - right now we do not want any browser clients only unity clients then can we turn off CORS??
+
+SOCKET_ALLOWED_ORIGINS => skip it for now
+
+---
+
+do not fix all just fix which i told you to do, for other give me answers
+
+GameDataTrxnWorker - what we can do here??
+Logger - fix it
+Dead Nest Bull setup - what we can do here??
+Job defaults on addJob - add it if needed
+Unknown job names - fix it
+
+Should fix
+Worker failed handlers - what we can do here??
+presence-reaper.worker.spec.ts - what we can do here??
+
+---
+
+roomId + CREATED race : what we can do here??
+
+answer be above one not fix that, only fix given below
+Must fix
+Logger : fix it
+PATCH DTO mismatch - use this DTO FrontEndUpdateMatchDto
+
+Should fix
+Dead code - delete them if not need or used
+Invalid ObjectId - fix it
+Repo update / delete - fix it
+
+---
+
+Match-player-data
+Post-claimSettle reward orphan: what we can do here??
+No unique (userId, matchId) for competitive: make userId and matchId unique becuase for each matchId is unique and for that user only created one doc only he can update it but no created again with same matchId.
+
+Redis key mismatch: fix it as per our match flow.
+console.log - fix it
+
+Should fix
+Stats aggregations include unsettled stubs - what we can do here?
+ObjectId/CastError → fix it
+Dead helpers (seedPlayerData, unused CRUD, PlayerRankService inject, dead scoreboard agg) - remove it if not used/needed
+Extra index for settled/settledAt streak/day queries at scale - add it.

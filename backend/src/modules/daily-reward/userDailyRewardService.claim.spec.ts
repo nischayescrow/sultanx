@@ -13,6 +13,7 @@ import { RedisService } from '../redis/redis.service';
 import { LevelProgressService } from '../level-progress/level-progress.service';
 import { QueueService } from '../queue/queue.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 describe('UserDailyRewardService.claimReward concurrency', () => {
   let service: UserDailyRewardService;
@@ -60,8 +61,12 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
         { provide: UserService, useValue: {} },
         { provide: GameDataService, useValue: gameDataService },
         { provide: GameDataTrxnService, useValue: gameDataTrxnService },
-        { provide: GameSettingService, useValue: {} },
-        { provide: LocalizationService, useValue: {} },
+        { provide: GameSettingService, useValue: {
+          getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+        } },
+        { provide: LocalizationService, useValue: {
+          translateByI18: jest.fn(() => 'Reward claimed successfully!'),
+        } },
         { provide: RedisService, useValue: {} },
         { provide: LevelProgressService, useValue: levelProgressService },
         { provide: QueueService, useValue: queueService },

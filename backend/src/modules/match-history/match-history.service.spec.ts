@@ -7,6 +7,9 @@ import { MatchPlayerDataService } from '../match-player-data/match-player-data.s
 import { UserService } from '../user/user.service';
 import { RedisService } from '../redis/redis.service';
 import { MatchStatus } from './schemas/match-history.schema';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 
 describe('MatchHistoryService', () => {
   let service: MatchHistoryService;
@@ -37,6 +40,20 @@ describe('MatchHistoryService', () => {
         },
         { provide: UserService, useValue: {} },
         { provide: RedisService, useValue: redisService },
+        {
+          provide: LocalizationService,
+          useValue: {
+            translateByI18: jest.fn(
+              () => 'Match history updated successfully',
+            ),
+          },
+        },
+        {
+          provide: GameSettingService,
+          useValue: {
+            getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+          },
+        },
       ],
     }).compile();
 

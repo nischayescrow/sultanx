@@ -82,6 +82,13 @@ describe('FriendReqService.sentFriendReq', () => {
     translateByI18: jest.fn((key: string, _lang?: Language, args?: Record<string, unknown>) => {
       const map: Record<string, string> = {
         'common.FriendRequestSent': 'Friend request sent successfully',
+        'common.FriendRequestCreatedSuccessfully':
+          'Friend request created successfully',
+        'common.FriendRequestUpdatedSuccessfully':
+          'Friend request updated successfully',
+        'common.FriendRequestDeletedSuccessfully':
+          'Friend request deleted successfully',
+        'common.FriendRemovedSuccessfully': 'Friend removed successfully!',
         'common.FriendRequestReceived': `You have received a friend request from ${args?.name ?? 'a player'}.`,
         'common.FriendRequestPending': 'Friend request still pending from user',
         'common.FriendRequestAlreadyReceived':

@@ -1,6 +1,6 @@
-import { Injectable, InternalServerErrorException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   MatchHistory,
   MatchHistoryDocument,
@@ -9,35 +9,62 @@ import {
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { MatchHistoryPayload } from '../types/match-history.types';
 
+function isMongoDuplicateKeyError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    (error as { code?: number }).code === 11000
+  );
+}
+
 @Injectable()
 export class MatchHistoryRepository {
+  private readonly logger = new Logger(MatchHistoryRepository.name);
+
   constructor(
     @InjectModel(MatchHistory.name)
     private matchHistoryModel: Model<MatchHistoryDocument>,
   ) {}
 
-  /** Persist a new match-history document. */
+  /**
+   * Persist a new match-history document.
+   * Returns null on E11000 (another CREATED row already exists for roomId).
+   */
   async create(
     data: Partial<MatchHistoryPayload>,
-  ): Promise<MatchHistoryDocument> {
+  ): Promise<MatchHistoryDocument | null> {
     const match = new this.matchHistoryModel(data);
-    return await match.save();
+    try {
+      return await match.save();
+    } catch (error) {
+      if (isMongoDuplicateKeyError(error)) {
+        this.logger.warn(
+          `Match history create race roomId=${data.roomId}: duplicate CREATED`,
+        );
+        return null;
+      }
+      throw error;
+    }
   }
 
-  /** Lean fetch by Mongo id; null when missing. */
+  /** Lean fetch by Mongo id; null when missing or id invalid. */
   async findById(
     id: string,
     projection?: MongoProjection,
   ): Promise<MongoEntity<MatchHistory> | null> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Match history id is invalid: "${id}"`);
+      return null;
+    }
+
     const query = this.matchHistoryModel.findOne({ _id: id });
 
     if (projection) {
       query.select(projection);
     }
 
-    const findDoc = await query.lean();
-
-    return findDoc;
+    return query.lean();
   }
 
   /** Latest CREATED match for the given Unity room id. */
@@ -54,46 +81,22 @@ export class MatchHistoryRepository {
       query.select(projection);
     }
 
-    const findDoc = await query.lean();
-
-    return findDoc;
+    return query.lean();
   }
 
-  /** List all match-history rows (optional field projection). */
-  async findAll(
-    projection?: MongoProjection,
-  ): Promise<MongoEntity<MatchHistory>[]> {
-    const query = this.matchHistoryModel.find({});
-
-    if (projection) {
-      query.select(projection);
-    }
-
-    const findDoc = await query.lean();
-
-    return findDoc;
-  }
-
-  /** Partial update by id; throws when the document does not exist. */
+  /** Partial update by id; null when missing or id invalid. */
   async update(
     id: string,
     data: Partial<MatchHistoryDocument>,
-  ): Promise<MatchHistoryDocument> {
-    const updatedMatchHistory = await this.matchHistoryModel.findByIdAndUpdate(
-      id,
-      data,
-      { returnDocument: 'after' },
-    );
-
-    if (!updatedMatchHistory) {
-      throw new InternalServerErrorException(
-        'Error occured while updating match history!',
-      );
+  ): Promise<MatchHistoryDocument | null> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Match history id is invalid on update: "${id}"`);
+      return null;
     }
 
-    // console.log('updatedMatchHistory: ', updatedMatchHistory);
-
-    return updatedMatchHistory;
+    return this.matchHistoryModel.findByIdAndUpdate(id, data, {
+      returnDocument: 'after',
+    });
   }
 
   /**
@@ -112,6 +115,13 @@ export class MatchHistoryRepository {
       equipped_avatarFrame: number;
     }>,
   ): Promise<MatchHistoryDocument | null> {
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(
+        `Match history id is invalid on replaceScoreboard: "${id}"`,
+      );
+      return null;
+    }
+
     return this.matchHistoryModel.findByIdAndUpdate(
       id,
       {
@@ -125,16 +135,13 @@ export class MatchHistoryRepository {
     );
   }
 
-  /** Hard-delete match history by id. */
+  /** Hard-delete match history by id; null when missing or id invalid. */
   async delete(id: string): Promise<MatchHistoryDocument | null> {
-    const deleted = await this.matchHistoryModel.findByIdAndDelete(id);
-
-    if (!deleted) {
-      throw new InternalServerErrorException(
-        'Error occured while deleting match history!',
-      );
+    if (!id || !Types.ObjectId.isValid(id)) {
+      this.logger.warn(`Match history id is invalid on delete: "${id}"`);
+      return null;
     }
 
-    return deleted;
+    return this.matchHistoryModel.findByIdAndDelete(id);
   }
 }

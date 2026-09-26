@@ -8,7 +8,6 @@ import { MatchHistoryService } from '../match-history/match-history.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
-import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
@@ -99,7 +98,6 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     claimSettle: jest.fn(),
     update: jest.fn(),
     findByMatchId: jest.fn().mockResolvedValue([]),
-    findMatchScoreboardByMatchId: jest.fn().mockResolvedValue([]),
     findByUserId: jest.fn().mockResolvedValue([]),
     getWinStreakForGameMode: jest.fn().mockResolvedValue(0),
     isFirstMatchOfDayForGameMode: jest.fn().mockResolvedValue(true),
@@ -192,6 +190,14 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         'common.MATCH_LOSS': { en: 'LOSS', ar: 'خسارة' },
         'common.MATCH_DRAW': { en: 'DRAW', ar: 'تعادل' },
         'common.MATCH_ELIMINATED': { en: 'ELIMINATED', ar: 'مستبعد' },
+        'common.MatchSettledSuccessfully': {
+          en: 'Match settled successfully',
+          ar: 'تم تسوية المباراة بنجاح',
+        },
+        'common.MatchAlreadySettled': {
+          en: 'Match already settled',
+          ar: 'المباراة تمت تسويتها بالفعل',
+        },
       };
       const entry = map[key];
       if (!entry) return key;
@@ -247,7 +253,6 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         { provide: RecentPlayerService, useValue: {} },
         { provide: LeaderboardService, useValue: leaderboardService },
         { provide: AchievementProgressService, useValue: achmProgressService },
-        { provide: PlayerRankService, useValue: {} },
         { provide: GameSettingService, useValue: gameSettService },
         { provide: LocalizationService, useValue: localService },
         { provide: RedisService, useValue: redisService },
@@ -1101,152 +1106,6 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
-  describe('validatePlayersBoardData', () => {
-    const boardDto = {
-      match_id: MATCH_ID,
-      players: [
-        {
-          player_name: 'PlayerOne',
-          playerId: 'AI',
-          drift_score: 4588,
-          peak_drift_speed: 120,
-          longest_drift_time: 9.5,
-        },
-        {
-          player_name: 'You',
-          playerId: CALLER_PLAYER_ID,
-          drift_score: 1856,
-          peak_drift_speed: 84,
-          longest_drift_time: 5.2,
-        },
-      ],
-    };
-
-    beforeEach(() => {
-      scoreConfigService.getActive.mockResolvedValue({
-        gameMode: GAME_MODE_ID,
-        inputCaps: {
-          maxDriftScore: 100000,
-          maxDriftScoreByRoom: {
-            online: 100000,
-            customPublic: 100000,
-            customPrivate: 100000,
-            training: 100000,
-          },
-          maxPeakSpeed: 400,
-          maxLongestDriftSec: 600,
-          maxPlayTimeSec: 300,
-        },
-      });
-      matchPlayerDataRepo.findByMatchId.mockResolvedValue([]);
-    });
-
-    it('returns clamped players for DriftDual', async () => {
-      gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
-
-      const res = await service.validatePlayersBoardData(boardDto);
-
-      expect(res.players).toEqual(
-        boardDto.players.map((p) => ({
-          ...p,
-          equipped_avatar: 0,
-          equipped_avatarFrame: 0,
-        })),
-      );
-      expect(matchHistoryService.findById).toHaveBeenCalledWith(MATCH_ID);
-    });
-
-    it('clamps values above inputCaps', async () => {
-      gameModeService.getIdentityById.mockResolvedValueOnce('Eliminate');
-
-      const res = await service.validatePlayersBoardData({
-        match_id: MATCH_ID,
-        players: [
-          {
-            player_name: 'OverCap',
-            playerId: CALLER_PLAYER_ID,
-            drift_score: 999999,
-            peak_drift_speed: 500,
-            longest_drift_time: 900,
-          },
-        ],
-      });
-
-      expect(res.players[0]).toEqual({
-        player_name: 'OverCap',
-        playerId: CALLER_PLAYER_ID,
-        drift_score: 100000,
-        peak_drift_speed: 400,
-        longest_drift_time: 600,
-        equipped_avatar: 0,
-        equipped_avatarFrame: 0,
-      });
-    });
-
-    it('clamps drift using room-specific maxDriftScoreByRoom', async () => {
-      gameModeService.getIdentityById.mockResolvedValueOnce('DriftDual');
-      scoreConfigService.getActive.mockResolvedValueOnce({
-        gameMode: GAME_MODE_ID,
-        inputCaps: {
-          maxDriftScore: 100000,
-          maxDriftScoreByRoom: {
-            online: 100000,
-            customPublic: 2500,
-            customPrivate: 100000,
-            training: 100000,
-          },
-          maxPeakSpeed: 400,
-          maxLongestDriftSec: 600,
-          maxPlayTimeSec: 300,
-        },
-      });
-      matchPlayerDataRepo.findByMatchId.mockResolvedValueOnce([
-        { roomType: 1, isPrivateRoom: false },
-      ]);
-
-      const res = await service.validatePlayersBoardData({
-        match_id: MATCH_ID,
-        players: [
-          {
-            player_name: 'CustomPublic',
-            playerId: CALLER_PLAYER_ID,
-            drift_score: 99999,
-            peak_drift_speed: 100,
-            longest_drift_time: 10,
-          },
-        ],
-      });
-
-      expect(res.players[0].drift_score).toBe(2500);
-      expect(res.players[0].peak_drift_speed).toBe(100);
-    });
-    it('rejects FreeToPlay mode', async () => {
-      gameModeService.getIdentityById.mockResolvedValue('FreeToPlay');
-
-      await expect(
-        service.validatePlayersBoardData(boardDto),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('rejects Training mode', async () => {
-      gameModeService.getIdentityById.mockResolvedValue('Training');
-
-      await expect(
-        service.validatePlayersBoardData(boardDto),
-      ).rejects.toBeInstanceOf(BadRequestException);
-    });
-
-    it('propagates missing match', async () => {
-      matchHistoryService.findById.mockRejectedValueOnce(
-        new NotFoundException('Match do not found!'),
-      );
-
-      await expect(
-        service.validatePlayersBoardData(boardDto),
-      ).rejects.toBeInstanceOf(NotFoundException);
-    });
-  });
-
   describe('getMatchScoreboard', () => {
     it('sorts by DP then peak speed, status only for caller matched by playerId', async () => {
       matchHistoryService.findById.mockResolvedValueOnce({
@@ -1574,7 +1433,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       top_speed: 0,
     };
 
-    it('FreeToPlay: inserts via create with knownMatchId (no match reload)', async () => {
+    it('FreeToPlay: always inserts a new row (same matchId rejoin allowed)', async () => {
       matchPlayerDataRepo.create.mockResolvedValueOnce({
         _id: PLAYER_ROW_ID,
       });
@@ -1589,11 +1448,18 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         created: true,
         playerDataId: PLAYER_ROW_ID,
       });
-      expect(matchPlayerDataRepo.create).toHaveBeenCalled();
-      expect(matchHistoryService.findById).not.toHaveBeenCalled();
+      expect(matchPlayerDataRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId: USER_ID,
+          matchId: MATCH_ID,
+          settled: false,
+          multiAttempt: true,
+        }),
+      );
       expect(matchPlayerDataRepo.upsertByUserAndMatch).not.toHaveBeenCalled();
-      expect(matchPlayerDataRepo.findLatestUnsettledByUserAndMatch).not.toHaveBeenCalled();
-      expect(matchPlayerDataRepo.findLatestByUserAndMatch).not.toHaveBeenCalled();
+      expect(redisService.del).toHaveBeenCalledWith(
+        `matchPlayersData:match:${MATCH_ID}`,
+      );
     });
 
     it('DriftDual: upserts and reports created when insert wins', async () => {
@@ -1619,11 +1485,13 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
           userId: USER_ID,
           matchId: MATCH_ID,
           settled: false,
+          multiAttempt: false,
         }),
       );
       expect(matchPlayerDataRepo.create).not.toHaveBeenCalled();
-      expect(matchPlayerDataRepo.findLatestUnsettledByUserAndMatch).not.toHaveBeenCalled();
-      expect(redisService.del).toHaveBeenCalled();
+      expect(redisService.del).toHaveBeenCalledWith(
+        `matchPlayersData:match:${MATCH_ID}`,
+      );
     });
 
     it('DriftDual: reuses unsettled row from upsert match', async () => {
@@ -1663,7 +1531,6 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         reused: false,
         playerDataId: PLAYER_ROW_ID,
       });
-      expect(matchPlayerDataRepo.create).not.toHaveBeenCalled();
     });
   });
 });

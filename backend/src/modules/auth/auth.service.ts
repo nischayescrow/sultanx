@@ -56,6 +56,7 @@ import {
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { PlayerInventoryService } from '../player-inventory/player-inventory.service';
 import { UserDailyRewardService } from '../daily-reward/userDailyRewardService.service';
+import { LocalizationService } from '../localization/localization.service';
 import {
   parseLanguage,
   setContextLang,
@@ -86,6 +87,7 @@ export class AuthService {
     private readonly userDailyRewardService: UserDailyRewardService,
     @Inject(forwardRef(() => PlayerInventoryService))
     private readonly playerInventoryService: PlayerInventoryService,
+    private readonly localService: LocalizationService,
   ) {}
 
   private readonly REFRESH_TOKEN_TTL_MS = 4 * 60 * 60 * 1000;
@@ -112,6 +114,27 @@ export class AuthService {
       return false;
     }
     return timingSafeEqual(incoming, stored);
+  }
+
+  /**
+   * Login/signup catch helper: preserve Nest HTTP errors; otherwise log and
+   * return a generic 500 (never leak provider/internal messages).
+   */
+  private rethrowLoginError(context: string, error: unknown): never {
+    if (error instanceof HttpException) {
+      throw error;
+    }
+    this.logger.error(`${context}: ${error}`);
+    throw new InternalServerErrorException('Failed to login!');
+  }
+
+  /** Log unexpected errors; rethrow Nest HTTP exceptions unchanged. */
+  private rethrowHttpError(context: string, error: unknown): never {
+    if (error instanceof HttpException) {
+      throw error;
+    }
+    this.logger.error(`${context}: ${error}`);
+    throw error;
   }
 
   /** Active linked sign-in methods for a user (guest, Google, etc.). */
@@ -248,7 +271,7 @@ export class AuthService {
           payload.is_private_email === true,
       };
     } catch (error: any) {
-      console.log(error);
+      this.logger.warn(`Invalid apple identity token: ${error}`);
       throw new UnauthorizedException('Invalid apple identity token!');
     }
   }
@@ -302,8 +325,7 @@ export class AuthService {
 
       return findSession;
     } catch (error) {
-      console.log(error);
-      throw error;
+      this.rethrowHttpError(`verifySession userId=${user_id}`, error);
     }
   }
 
@@ -370,7 +392,7 @@ export class AuthService {
 
       // Purge already in progress — do not cancel; treat as unavailable.
       if (findReq.status === DeleteAccReqStatus.DELETING) {
-        throw new NotFoundException('User do not found!');
+        throw new NotFoundException('User not found!');
       }
 
       // once user login after requested to delete account, request will be cancelled.
@@ -379,8 +401,7 @@ export class AuthService {
         cancelledAt: new Date(Date.now()),
       });
     } catch (error) {
-      console.log(error);
-      throw error;
+      this.rethrowHttpError(`getUserAccDelReq userId=${user_id}`, error);
     }
   }
 
@@ -497,14 +518,16 @@ export class AuthService {
       };
 
       return {
-        message: 'You have logged in successfully',
+        message: this.localService.translateByI18(
+          'common.LoggedInSuccessfully',
+          userLang,
+        ),
         data,
         access_token,
         refresh_token,
       };
     } catch (error: any) {
-      console.log('error: ', error.message);
-      throw new InternalServerErrorException(error.message);
+      this.rethrowLoginError('loginWithGoogle', error);
     }
   }
 
@@ -622,14 +645,16 @@ export class AuthService {
       };
 
       return {
-        message: 'You have logged in successfully',
+        message: this.localService.translateByI18(
+          'common.LoggedInSuccessfully',
+          userLang,
+        ),
         data,
         access_token,
         refresh_token,
       };
     } catch (error: any) {
-      console.log('error: ', error.message);
-      throw error;
+      this.rethrowLoginError('loginWithApple', error);
     }
   }
 
@@ -666,10 +691,8 @@ export class AuthService {
         throw error;
       }
 
-      console.log(
-        error?.response?.data?.error
-          ? error.response.data.error.message
-          : error,
+      this.logger.warn(
+        `Facebook token verify failed: ${error?.message ?? error}`,
       );
 
       throw new UnauthorizedException('Invalid facebook access token!');
@@ -691,24 +714,11 @@ export class AuthService {
       if (error instanceof UnauthorizedException) {
         throw error;
       }
-      console.log(
-        error &&
-          error.response &&
-          error.response.data &&
-          error.response.data.error
-          ? error.response.data.error.message
-          : error,
+      this.logger.warn(
+        `Facebook profile fetch failed: ${error?.message ?? error}`,
       );
 
-      throw new HttpException(
-        error &&
-          error.response &&
-          error.response.data &&
-          error.response.data.error
-          ? error.response.data.error.message
-          : 'Failed to login with facebook!',
-        error.status,
-      );
+      throw new UnauthorizedException('Invalid facebook access token!');
     }
   }
 
@@ -775,13 +785,14 @@ export class AuthService {
       }
 
       const userId = findUser ? String(findUser._id) : newUser.id;
-      const [{ access_token, refresh_token }, currLevel, providers] =
+      const [{ access_token, refresh_token }, currLevel, providers, userLang] =
         await Promise.all([
           this.createSession(userId),
           this.playerLevelService.getPlayerLevelInfo(
             findUser?.level ?? newUser.level,
           ),
           this.getUserProviderTypes(userId),
+          this.gameSettingService.getUserLang(userId),
         ]);
 
       const xpFillImage_Percentage =
@@ -813,14 +824,16 @@ export class AuthService {
       };
 
       return {
-        message: 'You have logged in successfully',
+        message: this.localService.translateByI18(
+          'common.LoggedInSuccessfully',
+          userLang,
+        ),
         data,
         access_token,
         refresh_token,
       };
     } catch (error) {
-      console.log('error: ', error);
-      throw error;
+      this.rethrowLoginError('loginWithFacebook', error);
     }
   }
 
@@ -838,14 +851,17 @@ export class AuthService {
   /** Public logout wrapper around {@link revokeSession}. */
   async logout(user_id: string) {
     try {
+      const userLang = await this.gameSettingService.getUserLang(user_id);
       await this.revokeSession(user_id);
 
       return {
-        message: 'User logout successfully',
+        message: this.localService.translateByI18(
+          'common.LogoutSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
-      console.log('error: ', error);
-      throw error;
+      this.rethrowHttpError(`logout userId=${user_id}`, error);
     }
   }
 
@@ -1033,8 +1049,7 @@ export class AuthService {
         await this.redisService.unlock(lockKey, lockToken);
       }
     } catch (error) {
-      console.log(error);
-      throw error;
+      this.rethrowHttpError('refreshToken', error);
     }
   }
 
@@ -1096,13 +1111,14 @@ export class AuthService {
       }
 
       const userId = findUser ? String(findUser._id) : newUser.id;
-      const [{ access_token, refresh_token }, currLevel, providers] =
+      const [{ access_token, refresh_token }, currLevel, providers, userLang] =
         await Promise.all([
           this.createSession(userId),
           this.playerLevelService.getPlayerLevelInfo(
             findUser?.level ?? newUser.level,
           ),
           this.getUserProviderTypes(userId),
+          this.gameSettingService.getUserLang(userId),
         ]);
 
       const xpFillImage_Percentage =
@@ -1134,14 +1150,16 @@ export class AuthService {
       };
 
       return {
-        message: 'You have logged in successfully',
+        message: this.localService.translateByI18(
+          'common.LoggedInSuccessfully',
+          userLang,
+        ),
         data,
         access_token,
         refresh_token,
       };
     } catch (error) {
-      console.log('error: ', error);
-      throw error;
+      this.rethrowLoginError('loginAsGuest', error);
     }
   }
 
@@ -1154,7 +1172,7 @@ export class AuthService {
       const { authType, access_token, auth_code } = linkAuthProviderDto;
 
       if (authType === AuthType.GUEST) {
-        console.log('Guest account cannot be linked', userId);
+        this.logger.warn(`Guest account cannot be linked userId=${userId}`);
         throw new NotFoundException('Guest account cannot be linked');
       }
 
@@ -1257,14 +1275,17 @@ export class AuthService {
       }
 
       const providers = await this.getUserProviderTypes(userId);
+      const userLang = await this.gameSettingService.getUserLang(userId);
 
       return {
-        message: 'Auth provider linked successfully',
+        message: this.localService.translateByI18(
+          'common.AuthProviderLinkedSuccessfully',
+          userLang,
+        ),
         providers: providers,
       };
     } catch (error) {
-      console.log('error: ', error);
-      throw error;
+      this.rethrowHttpError(`linkAuthProvider userId=${userId}`, error);
     }
   }
 
@@ -1310,12 +1331,19 @@ export class AuthService {
         String(existingAuthProvider._id),
       );
 
+      const userLang = await this.gameSettingService.getUserLang(userId);
+
       return {
-        message: 'Auth provider unlinked successfully',
+        message: this.localService.translateByI18(
+          'common.AuthProviderUnlinkedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
-      console.log('error: ', error);
-      throw error;
+      this.rethrowHttpError(
+        `unlinkAuthProvider userId=${userId} authType=${authType}`,
+        error,
+      );
     }
   }
 }

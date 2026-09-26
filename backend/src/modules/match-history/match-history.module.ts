@@ -10,8 +10,9 @@ import { MatchHistoryRepository } from './repositories/match-history.repository'
 import { GamemodeModule } from '../gamemode/gamemode.module';
 import { UserModule } from '../user/user.module';
 import { MatchPlayerDataModule } from '../match-player-data/match-player-data.module';
-import { RecentPlayerModule } from '../recent-player/recent-player.module';
 import { RedisModule } from '../redis/redis.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -21,8 +22,9 @@ import { RedisModule } from '../redis/redis.module';
     GamemodeModule,
     forwardRef(() => UserModule),
     forwardRef(() => MatchPlayerDataModule),
-    RecentPlayerModule,
     RedisModule,
+    LocalizationModule,
+    GameSettingModule,
   ],
   controllers: [MatchHistoryController],
   providers: [MatchHistoryService, MatchHistoryRepository],

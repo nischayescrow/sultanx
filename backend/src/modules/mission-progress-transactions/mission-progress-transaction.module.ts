@@ -10,6 +10,8 @@ import { MissionProgressModule } from '../mission-progress/mission-progress.modu
 import { MissionModule } from '../mission/mission.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
 
 @Module({
   imports: [
@@ -23,6 +25,8 @@ import { GameDataTrxnModule } from '../game-data-transaction/game-data-transacti
     forwardRef(() => MissionModule),
     GameDataModule,
     GameDataTrxnModule,
+    LocalizationModule,
+    GameSettingModule,
   ],
   providers: [
     MissionProgressTransactionService,

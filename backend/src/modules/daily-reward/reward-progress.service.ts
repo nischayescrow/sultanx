@@ -18,6 +18,8 @@ import {
   isSameRiyadhCalendarDay,
   resolveCurrentDayInCycle,
 } from './utils/daily-reward-date.util';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
 
 @Injectable()
 export class RewardProgressService {
@@ -25,6 +27,8 @@ export class RewardProgressService {
     private readonly rewardProgressRepo: RewardProgressRepository,
     private readonly dailyRewardService: DailyRewardService,
     private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
+    private readonly gameSettingService: GameSettingService,
   ) {}
 
   /** Maps internal model shape to client or engine format. */
@@ -226,8 +230,15 @@ export class RewardProgressService {
 
       await this.deleteProgressCaches(id, String(deleted.userId));
 
+      const userLang = await this.gameSettingService.getUserLang(
+        String(deleted.userId),
+      );
+
       return {
-        message: 'Reward progress document deleted successfully',
+        message: this.localService.translateByI18(
+          'common.RewardProgressDeletedSuccessfully',
+          userLang,
+        ),
       };
     } catch (error) {
       console.log(error);

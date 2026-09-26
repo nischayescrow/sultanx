@@ -220,7 +220,10 @@ export type GameSettingDocument = HydratedDocument<GameSetting>;
 export const GameSettingSchema = SchemaFactory.createForClass(GameSetting);
 
 /** Explicit unique index (one settings doc per user). */
-GameSettingSchema.index({ userId: 1 }, { unique: true, name: 'userId_1_unique' });
+GameSettingSchema.index(
+  { userId: 1 },
+  { unique: true, name: 'userId_1_unique' },
+);
 
 export const DefaultGameSetting: CreateGameSettingDto = {
   gameplay: {

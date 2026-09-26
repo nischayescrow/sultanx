@@ -6,6 +6,9 @@ import { MissionProgressService } from '../mission-progress/mission-progress.ser
 import { MissionService } from '../mission/mission.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
+import { LocalizationService } from '../localization/localization.service';
+import { GameSettingService } from '../game-setting/game-setting.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
 import {
   MissionProgressStatus,
   MissionType,
@@ -66,6 +69,26 @@ describe('MissionProgressTransactionService', () => {
         { provide: MissionService, useValue: mockMissionService },
         { provide: GameDataService, useValue: mockGameDataService },
         { provide: GameDataTrxnService, useValue: mockGameDataTrxnService },
+        {
+          provide: LocalizationService,
+          useValue: {
+            translateByI18: jest.fn((key: string) => {
+              const map: Record<string, string> = {
+                'common.MissionCompletedSuccessfully':
+                  'Mission completed successfully!',
+                'common.MissionRewardClaimedSuccessfully':
+                  'Mission reward claimed successfully!',
+              };
+              return map[key] ?? key;
+            }),
+          },
+        },
+        {
+          provide: GameSettingService,
+          useValue: {
+            getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+          },
+        },
       ],
     }).compile();
 
