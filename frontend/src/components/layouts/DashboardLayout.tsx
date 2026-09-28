@@ -21,6 +21,7 @@ import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { FaGift, FaStore } from "react-icons/fa";
 import {
+  MdDirectionsCar,
   MdFeedback,
   MdLeaderboard,
   MdOutlineAssignment,
@@ -401,6 +402,26 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Challenges</span>}
+              </NavLink>
+            </li>
+            {/* Car Grab Config */}
+            <li>
+              <NavLink
+                to="/car-grab-config"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Car Grab Config" placement="right" arrow>
+                  <MdDirectionsCar
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Car Grab Config</span>}
               </NavLink>
             </li>
             {/* Missions */}

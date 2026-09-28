@@ -21,6 +21,7 @@ import Store from "../pages/Store";
 import ScoreConfig from "../pages/ScoreConfig";
 import RankConfig from "../pages/RankConfig";
 import Challenge from "../pages/Challenge";
+import CarGrabConfig from "../pages/CarGrabConfig";
 import Mission from "../pages/Mission";
 
 const AppRouter = createBrowserRouter([
@@ -153,6 +154,14 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <Challenge />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/car-grab-config",
+        element: (
+          <DashboardLayout>
+            <CarGrabConfig />
           </DashboardLayout>
         ),
       },
