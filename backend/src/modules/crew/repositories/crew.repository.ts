@@ -1,0 +1,113 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { MongoEntity } from '@/types/common.type';
+import { Crew, CrewDocument, CrewVisibility } from '../schemas/crew.schema';
+
+export type CreateCrewRecord = {
+  name: string;
+  nameLower: string;
+  tag: string;
+  emblemId: number;
+  visibility: CrewVisibility;
+  crewCode: string;
+  leaderId: string;
+  memberCount: number;
+};
+
+@Injectable()
+export class CrewRepository {
+  constructor(
+    @InjectModel(Crew.name)
+    private readonly crewModel: Model<CrewDocument>,
+  ) {}
+
+  async create(data: CreateCrewRecord): Promise<CrewDocument> {
+    const crew = new this.crewModel({
+      ...data,
+      leaderId: new Types.ObjectId(data.leaderId),
+    });
+    return await crew.save();
+  }
+
+  async findById(id: string): Promise<MongoEntity<Crew> | null> {
+    return await this.crewModel.findById(id).lean();
+  }
+
+  async findByIds(ids: string[]): Promise<MongoEntity<Crew>[]> {
+    if (ids.length === 0) return [];
+    return await this.crewModel
+      .find({ _id: { $in: ids.map((id) => new Types.ObjectId(id)) } })
+      .lean();
+  }
+
+  async nameTaken(nameLower: string, exceptId?: string): Promise<boolean> {
+    const doc = await this.crewModel
+      .findOne({
+        nameLower,
+        ...(exceptId ? { _id: { $ne: new Types.ObjectId(exceptId) } } : {}),
+      })
+      .select({ _id: 1 })
+      .lean();
+    return !!doc;
+  }
+
+  async tagTaken(tag: string, exceptId?: string): Promise<boolean> {
+    const doc = await this.crewModel
+      .findOne({
+        tag,
+        ...(exceptId ? { _id: { $ne: new Types.ObjectId(exceptId) } } : {}),
+      })
+      .select({ _id: 1 })
+      .lean();
+    return !!doc;
+  }
+
+  async codeTaken(crewCode: string): Promise<boolean> {
+    const doc = await this.crewModel
+      .findOne({ crewCode })
+      .select({ _id: 1 })
+      .lean();
+    return !!doc;
+  }
+
+  /** Public directory. Empty query returns the fullest crews first. */
+  async searchPublic(
+    q: string | undefined,
+    limit: number,
+  ): Promise<MongoEntity<Crew>[]> {
+    const filter: Record<string, unknown> = {
+      visibility: CrewVisibility.PUBLIC,
+    };
+    const text = q?.trim();
+
+    if (text) {
+      const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      filter.$or = [
+        { name: { $regex: escaped, $options: 'i' } },
+        { tag: { $regex: escaped, $options: 'i' } },
+      ];
+    }
+
+    return await this.crewModel
+      .find(filter)
+      .sort({ memberCount: -1, name: 1 })
+      .limit(limit)
+      .lean();
+  }
+
+  async updateById(
+    id: string,
+    patch: Partial<
+      Pick<Crew, 'name' | 'nameLower' | 'tag' | 'emblemId' | 'visibility'>
+    >,
+  ): Promise<MongoEntity<Crew> | null> {
+    return await this.crewModel
+      .findByIdAndUpdate(id, { $set: patch }, { new: true })
+      .lean();
+  }
+
+  async deleteById(id: string): Promise<void> {
+    await this.crewModel.deleteOne({ _id: new Types.ObjectId(id) });
+  }
+}

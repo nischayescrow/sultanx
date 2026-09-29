@@ -12,6 +12,7 @@ import { Socket } from 'socket.io';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { CrewMemberService } from '../crew-member/crew-member.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { PresenceState } from '../redis/presence.constants';
 
@@ -35,7 +36,9 @@ describe('SocketService', () => {
       in: jest.fn().mockReturnThis(),
       except: jest.fn().mockReturnThis(),
       disconnectSockets: jest.fn(),
-      fetchSockets: jest.fn().mockResolvedValue([{ id: 'socket-1' }]),
+      fetchSockets: jest.fn().mockResolvedValue([{ id: 'socket-1', emit: jest.fn() }]),
+      socketsJoin: jest.fn(),
+      socketsLeave: jest.fn(),
     },
   };
 
@@ -97,6 +100,15 @@ describe('SocketService', () => {
 
   const mockGameSetting = {
     getUserLang: jest.fn().mockResolvedValue(Language.ENGLISH),
+    getUsersLang: jest.fn().mockResolvedValue(new Map()),
+  };
+
+  const mockCrewMemberService = {
+    findCrewIdByUserId: jest.fn().mockResolvedValue(null),
+    getRoster: jest.fn().mockResolvedValue(null),
+    buildBoardCard: jest.fn().mockResolvedValue(null),
+    listMemberUserIds: jest.fn().mockResolvedValue([]),
+    buildSnapshot: jest.fn().mockResolvedValue(null),
   };
 
   beforeEach(async () => {
@@ -123,6 +135,11 @@ describe('SocketService', () => {
     mockFriendReqService.getFriendPresenceProfiles.mockResolvedValue([]);
     mockFriendReqService.groupUserIdsByLanguage.mockResolvedValue(new Map());
     mockGameSetting.getUserLang.mockResolvedValue(Language.ENGLISH);
+    mockGameSetting.getUsersLang.mockResolvedValue(new Map());
+    mockCrewMemberService.getRoster.mockResolvedValue(null);
+    mockCrewMemberService.buildSnapshot.mockResolvedValue(null);
+    mockCrewMemberService.buildBoardCard.mockResolvedValue(null);
+    mockCrewMemberService.listMemberUserIds.mockResolvedValue([]);
     mockLocalService.translateByI18.mockImplementation((key: string) => {
       if (key === 'common.Unauthorized') return 'Unauthorized request!';
       if (key === 'common.NoActiveSession')
@@ -149,6 +166,7 @@ describe('SocketService', () => {
         { provide: FriendReqService, useValue: mockFriendReqService },
         { provide: LocalizationService, useValue: mockLocalService },
         { provide: GameSettingService, useValue: mockGameSetting },
+        { provide: CrewMemberService, useValue: mockCrewMemberService },
       ],
     }).compile();
 
@@ -927,6 +945,159 @@ describe('SocketService', () => {
         status: 401,
         message: 'Unauthorized request!',
       });
+    });
+  });
+
+  describe('crew online board', () => {
+    const card = {
+      id: '1000000001',
+      first_name: 'Aisha',
+      last_name: '',
+      equipped_avatarFrame: 1,
+      equipped_nameFrame: 1,
+      equipped_title: { 12: 'Al-Amir' },
+      rank_text: 'SALIK',
+      rank_id: 6,
+      level: 18,
+      picture: null,
+      avatar_id: 4,
+      live_status: UserLiveStatus.ONLINE,
+      userId: 'u1',
+      role: 0,
+      online: true,
+    };
+
+    it('emits an online-only snapshot with version to the caller', async () => {
+      const client = mockClient();
+      client.data.user = 'u1';
+      mockCrewMemberService.buildSnapshot.mockResolvedValue({
+        crewId: 'crew-1',
+        onlineCount: 1,
+        memberCount: 4,
+        members: [card],
+      });
+      mockRedisService.incr.mockResolvedValue(2);
+
+      const sent = await service.emitCrewMembersSnapshot(client);
+
+      expect(sent).toBe(true);
+      expect(client.join).toHaveBeenCalledWith('crew:crew-1');
+      expect(client.emit).toHaveBeenCalledWith('crew:members:snapshot', {
+        version: 2,
+        crewId: 'crew-1',
+        onlineCount: 1,
+        memberCount: 4,
+        members: [card],
+      });
+      expect(mockRedisService.incr).toHaveBeenCalledWith(
+        'crewPresence:version:u1',
+      );
+    });
+
+    it('adds a connected member to each other online crewmate', async () => {
+      mockCrewMemberService.getRoster.mockResolvedValue({
+        crewId: 'crew-1',
+        role: 0,
+        memberUserIds: ['u1', 'u2'],
+      });
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['u1', 'u2']);
+      mockGameSetting.getUsersLang.mockResolvedValue(
+        new Map([['u2', Language.ENGLISH]]),
+      );
+      mockCrewMemberService.buildBoardCard.mockResolvedValue(card);
+      mockRedisService.incr.mockResolvedValue(5);
+
+      await service.emitCrewMemberOnline('u1');
+
+      expect(mockGateway.server.to).toHaveBeenCalledWith('user:u2');
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'crew:member:presence',
+        expect.objectContaining({
+          version: 5,
+          crewId: 'crew-1',
+          online: true,
+          onlineCount: 2,
+          memberCount: 2,
+          member: card,
+        }),
+      );
+      expect(mockGateway.server.emit).not.toHaveBeenCalledWith(
+        'crew:member:presence',
+        expect.objectContaining({
+          member: expect.objectContaining({ userId: 'u2' }),
+        }),
+      );
+    });
+
+    it('sends a remove delta when a member goes offline', async () => {
+      mockCrewMemberService.getRoster.mockResolvedValue({
+        crewId: 'crew-1',
+        role: 2,
+        memberUserIds: ['u1', 'u2'],
+      });
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['u2']);
+      mockRedisService.incr.mockResolvedValue(6);
+
+      await service.emitCrewMemberOffline('u1');
+
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'crew:member:presence',
+        {
+          version: 6,
+          crewId: 'crew-1',
+          online: false,
+          onlineCount: 1,
+          memberCount: 2,
+          member: { id: '1000000001' },
+        },
+      );
+    });
+
+    it('patches live status without removing the row', async () => {
+      mockCrewMemberService.getRoster.mockResolvedValue({
+        crewId: 'crew-1',
+        role: 2,
+        memberUserIds: ['u1', 'u2'],
+      });
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['u1', 'u2']);
+      mockRedisService.incr.mockResolvedValue(7);
+
+      await service.emitCrewMemberStatus('u1', UserLiveStatus.IN_GAME);
+
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'crew:member:presence',
+        {
+          version: 7,
+          crewId: 'crew-1',
+          onlineCount: 2,
+          memberCount: 2,
+          member: { id: '1000000001', live_status: UserLiveStatus.IN_GAME },
+        },
+      );
+    });
+
+    it('drops a removed member from online crewmates and leaves the crew room', async () => {
+      mockCrewMemberService.listMemberUserIds.mockResolvedValue(['u2']);
+      mockRedisService.getConnectedUserIds.mockResolvedValue(['u2']);
+      mockRedisService.incr.mockResolvedValue(8);
+
+      await service.emitCrewMemberRemoved('crew-1', 'u1');
+
+      expect(mockGateway.server.emit).toHaveBeenCalledWith(
+        'crew:member:presence',
+        {
+          version: 8,
+          crewId: 'crew-1',
+          online: false,
+          onlineCount: 1,
+          memberCount: 1,
+          member: { id: '1000000001' },
+        },
+      );
+      expect(mockGateway.server.in).toHaveBeenCalledWith('user:u1');
+      expect(mockGateway.server.socketsLeave).toHaveBeenCalledWith(
+        'crew:crew-1',
+      );
     });
   });
 });

@@ -1,0 +1,46 @@
+import { CrewConfigService } from './crew-config.service';
+import { CrewConfigStatus } from './schemas/crew-config.schema';
+
+describe('CrewConfigService', () => {
+  const configRepo = {
+    findOne: jest.fn(),
+    findActive: jest.fn(),
+    create: jest.fn(),
+  };
+  const redisService = { get: jest.fn(), set: jest.fn() };
+
+  const service = new CrewConfigService(
+    configRepo as never,
+    redisService as never,
+  );
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    redisService.get.mockResolvedValue(null);
+  });
+
+  it('returns the active config for internal callers', async () => {
+    configRepo.findActive.mockResolvedValue({
+      _id: 'cfg-1',
+      status: CrewConfigStatus.ACTIVE,
+      maxMembers: 30,
+      maxOfficers: 3,
+      nameMinLength: 1,
+      nameMaxLength: 20,
+      tagMinLength: 3,
+      tagMaxLength: 4,
+      emblemIds: [1, 2],
+    });
+
+    const result = await service.getActive();
+
+    expect(result?.id).toBe('cfg-1');
+    expect(result?.maxMembers).toBe(30);
+  });
+
+  it('returns null when no active config exists', async () => {
+    configRepo.findActive.mockResolvedValue(null);
+
+    await expect(service.getActive()).resolves.toBeNull();
+  });
+});

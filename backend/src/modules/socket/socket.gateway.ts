@@ -36,6 +36,7 @@ const SOCKET_RATE_LIMITS = {
   roomInvite: { limit: 20, windowSeconds: 60 },
   friendOnlineGet: { limit: 30, windowSeconds: 60 },
   playerStatusSet: { limit: 60, windowSeconds: 60 },
+  crewMembersGet: { limit: 30, windowSeconds: 60 },
 } as const;
 
 /**
@@ -407,6 +408,30 @@ export class SocketGateway
     if (!allowed) return { ok: false };
 
     await this.socketService.emitOnlineFriendSnapshot(client);
+    return { ok: true };
+  }
+
+  /** Online crew members for the realtime board. Also joins `crew:{crewId}`. */
+  @SubscribeMessage('crew:members:get')
+  async getCrewMembers(client: Socket) {
+    if (!(await this.requireSocketUser(client))) {
+      return { ok: false, status: 401 };
+    }
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'crew-members-get',
+      SOCKET_RATE_LIMITS.crewMembersGet.limit,
+      SOCKET_RATE_LIMITS.crewMembersGet.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    const sent = await this.socketService.emitCrewMembersSnapshot(client);
+    if (!sent) {
+      await this.emitLocalizedMessage(client, 404, 'common.NotInCrew');
+      return { ok: false, status: 404 };
+    }
+
     return { ok: true };
   }
 

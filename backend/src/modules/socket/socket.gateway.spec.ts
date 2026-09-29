@@ -19,6 +19,7 @@ describe('SocketGateway', () => {
     unregisterConnection: jest.fn(),
     checkUnderMaintainanceStatus: jest.fn(),
     emitOnlineFriendSnapshot: jest.fn(),
+    emitCrewMembersSnapshot: jest.fn(),
     setPlayerLiveStatus: jest.fn(),
   };
 

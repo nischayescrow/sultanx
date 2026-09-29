@@ -504,6 +504,37 @@ export class UserService {
     }
   }
 
+  /** Display names for crew directory rows. Skips missing users. */
+  async findFirstNamesByIds(userIds: string[]): Promise<Map<string, string>> {
+    if (userIds.length === 0) return new Map();
+
+    const users = await this.userRepo.findByIds(userIds, true, {
+      firstName: 1,
+    });
+
+    return new Map(users.map((user) => [String(user._id), user.firstName]));
+  }
+
+  /** Mongo id to public player id and live status. Skips missing users. */
+  async findIdentityByIds(
+    userIds: string[],
+  ): Promise<
+    { userId: string; playerId: string; liveStatus: UserLiveStatus }[]
+  > {
+    if (userIds.length === 0) return [];
+
+    const users = await this.userRepo.findByIds(userIds, true, {
+      playerId: 1,
+      liveStatus: 1,
+    });
+
+    return users.map((user) => ({
+      userId: String(user._id),
+      playerId: user.playerId,
+      liveStatus: user.liveStatus,
+    }));
+  }
+
   /** Batch profile cards for many user ids preserving input order. */
   async getUsersWithEqpInventory(
     userIds: string[],

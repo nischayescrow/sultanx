@@ -29,6 +29,10 @@ import {
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import {
+  CrewMemberService,
+  CrewMemberSocketRow,
+} from '../crew-member/crew-member.service';
 
 export type FriendReqReceiverDeliveryStatus =
   'connected' | 'connecting' | 'grace' | 'disconnected';
@@ -68,6 +72,8 @@ export class SocketService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => CrewMemberService))
+    private readonly crewMemberService: CrewMemberService,
   ) {}
 
   /** Localized message for a known user id. */
@@ -209,10 +215,13 @@ export class SocketService {
       // Catch up requests that were emitted while this client was briefly
       // out of the Socket.IO room (reconnect / ping timeout / app resume).
       this.friendReqService.emitPendingReceivedRequests(client),
+      this.joinCrewRoom(client, userId),
+      this.emitCrewMembersSnapshot(client),
     ];
 
     if (registration.shouldAnnounceOnline) {
       presenceTasks.push(this.emitFriendPresenceChange(userId, true));
+      presenceTasks.push(this.emitCrewMemberOnline(userId));
     }
 
     const presenceResults = await Promise.allSettled(presenceTasks);
@@ -282,6 +291,7 @@ export class SocketService {
           );
 
         await this.emitFriendPresenceChange(userId, false);
+        await this.emitCrewMemberOffline(userId);
       }
 
       await this.disconnectBySocketId(owner.socketId);
@@ -346,6 +356,7 @@ export class SocketService {
         );
 
       await this.emitFriendPresenceChange(deadline.userId, false);
+      await this.emitCrewMemberOffline(deadline.userId);
     }
   }
 
@@ -804,7 +815,285 @@ export class SocketService {
     }
 
     await this.userService.setLiveStatus(userId, liveStatus);
+    if (liveStatus === UserLiveStatus.OFFLINE) {
+      await this.emitCrewMemberOffline(userId);
+    } else {
+      await this.emitCrewMemberStatus(userId, liveStatus);
+    }
     return true;
+  }
+
+  /** Socket.IO room for every member of one crew. */
+  crewRoom(crewId: string): string {
+    return `crew:${crewId}`;
+  }
+
+  /** Join the caller's crew room so roster and presence events reach them. */
+  async joinCrewRoom(client: Socket, userId: string): Promise<void> {
+    const crewId = await this.crewMemberService.findCrewIdByUserId(userId);
+    if (!crewId) return;
+    await client.join(this.crewRoom(crewId));
+  }
+
+  /**
+   * Online-only crew board for this socket, with a per-player version.
+   * Returns false when the player is not in a crew.
+   */
+  async emitCrewMembersSnapshot(client: Socket): Promise<boolean> {
+    const userId = client.data.user as string | undefined;
+    if (!userId) return false;
+
+    const snapshot = await this.crewMemberService.buildSnapshot(userId);
+    if (!snapshot) return false;
+
+    const version = await this.redisService.incr(
+      `crewPresence:version:${userId}`,
+    );
+    client.emit('crew:members:snapshot', { version, ...snapshot });
+    await client.join(this.crewRoom(snapshot.crewId));
+    return true;
+  }
+
+  /** Tell other online crew members to add this player to the board. */
+  async emitCrewMemberOnline(userId: string): Promise<void> {
+    try {
+      const roster = await this.crewMemberService.getRoster(userId);
+      if (!roster) return;
+
+      const connected = await this.redisService.getConnectedUserIds(
+        roster.memberUserIds,
+      );
+      if (!connected.includes(userId)) return;
+
+      await this.emitCrewMemberCard(
+        userId,
+        connected.filter((id) => id !== userId),
+        roster.crewId,
+        roster.memberUserIds.length,
+        connected.length,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit crew member online userId=${userId}: ${error}`,
+      );
+    }
+  }
+
+  /** Tell other online crew members to drop this player from the board. */
+  async emitCrewMemberOffline(userId: string): Promise<void> {
+    try {
+      const roster = await this.crewMemberService.getRoster(userId);
+      if (!roster) return;
+
+      const playerId = await this.userService.getPlayerIdByUserId(userId);
+      if (!playerId) return;
+
+      const connected = await this.redisService.getConnectedUserIds(
+        roster.memberUserIds,
+      );
+      const others = connected.filter((id) => id !== userId);
+
+      await this.emitCrewDelta(others, {
+        crewId: roster.crewId,
+        online: false,
+        onlineCount: others.length,
+        memberCount: roster.memberUserIds.length,
+        member: { id: playerId },
+      });
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit crew member offline userId=${userId}: ${error}`,
+      );
+    }
+  }
+
+  /** Patch live status on a member who is already on the online board. */
+  async emitCrewMemberStatus(
+    userId: string,
+    liveStatus: UserLiveStatus,
+  ): Promise<void> {
+    try {
+      const roster = await this.crewMemberService.getRoster(userId);
+      if (!roster) return;
+
+      const playerId = await this.userService.getPlayerIdByUserId(userId);
+      if (!playerId) return;
+
+      const connected = await this.redisService.getConnectedUserIds(
+        roster.memberUserIds,
+      );
+      if (!connected.includes(userId)) return;
+
+      await this.emitCrewDelta(
+        connected.filter((id) => id !== userId),
+        {
+          crewId: roster.crewId,
+          onlineCount: connected.length,
+          memberCount: roster.memberUserIds.length,
+          member: { id: playerId, live_status: liveStatus },
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit crew member status userId=${userId}: ${error}`,
+      );
+    }
+  }
+
+  /**
+   * A new member who is already connected appears on every other online
+   * member's board, and receives the current online snapshot.
+   */
+  async emitCrewMemberJoined(userId: string): Promise<void> {
+    try {
+      const roster = await this.crewMemberService.getRoster(userId);
+      if (!roster || !this.socketGateway.server) return;
+
+      const connected = await this.redisService.getConnectedUserIds(
+        roster.memberUserIds,
+      );
+      if (!connected.includes(userId)) return;
+
+      await this.socketGateway.server
+        .in(this.getUserRoom(userId))
+        .socketsJoin(this.crewRoom(roster.crewId));
+      await this.emitCrewMembersSnapshotToUser(userId);
+      await this.emitCrewMemberCard(
+        userId,
+        connected.filter((id) => id !== userId),
+        roster.crewId,
+        roster.memberUserIds.length,
+        connected.length,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit crew member joined userId=${userId}: ${error}`,
+      );
+    }
+  }
+
+  /**
+   * Drop a removed member from every online crewmate's board.
+   * Call after the membership row is gone. `crewId` is the crew they left.
+   */
+  async emitCrewMemberRemoved(crewId: string, userId: string): Promise<void> {
+    try {
+      if (!this.socketGateway.server) return;
+
+      const [memberUserIds, playerId] = await Promise.all([
+        this.crewMemberService.listMemberUserIds(crewId),
+        this.userService.getPlayerIdByUserId(userId),
+      ]);
+      if (!playerId) return;
+
+      const remaining = memberUserIds.filter((id) => id !== userId);
+      const connected = await this.redisService.getConnectedUserIds(remaining);
+
+      await this.emitCrewDelta(connected, {
+        crewId,
+        online: false,
+        onlineCount: connected.length,
+        memberCount: remaining.length,
+        member: { id: playerId },
+      });
+
+      await this.socketGateway.server
+        .in(this.getUserRoom(userId))
+        .socketsLeave(this.crewRoom(crewId));
+    } catch (error) {
+      this.logger.warn(
+        `Failed to emit crew member removed userId=${userId}: ${error}`,
+      );
+    }
+  }
+
+  private async emitCrewMembersSnapshotToUser(userId: string): Promise<void> {
+    if (!this.socketGateway.server) return;
+
+    const snapshot = await this.crewMemberService.buildSnapshot(userId);
+    if (!snapshot) return;
+
+    const version = await this.redisService.incr(
+      `crewPresence:version:${userId}`,
+    );
+    const payload = { version, ...snapshot };
+    const sockets = await this.socketGateway.server
+      .in(this.getUserRoom(userId))
+      .fetchSockets();
+
+    for (const remote of sockets) {
+      remote.emit('crew:members:snapshot', payload);
+    }
+  }
+
+  private async emitCrewMemberCard(
+    userId: string,
+    recipientIds: string[],
+    crewId: string,
+    memberCount: number,
+    onlineCount: number,
+  ): Promise<void> {
+    if (recipientIds.length === 0) return;
+
+    const groups = await this.groupUserIdsByLanguage(recipientIds);
+    await Promise.all(
+      [...groups.entries()].map(async ([language, ids]) => {
+        const card = await this.crewMemberService.buildBoardCard(
+          userId,
+          language,
+        );
+        if (!card) return;
+
+        await this.emitCrewDelta(ids, {
+          crewId,
+          online: true,
+          onlineCount,
+          memberCount,
+          member: card,
+        });
+      }),
+    );
+  }
+
+  private async emitCrewDelta(
+    recipientIds: string[],
+    body: {
+      crewId: string;
+      onlineCount: number;
+      memberCount: number;
+      online?: boolean;
+      member: CrewMemberSocketRow | { id: string; live_status?: UserLiveStatus };
+    },
+  ): Promise<void> {
+    if (!this.socketGateway.server || recipientIds.length === 0) return;
+
+    await Promise.all(
+      recipientIds.map(async (recipientId) => {
+        const version = await this.redisService.incr(
+          `crewPresence:version:${recipientId}`,
+        );
+
+        this.socketGateway.server
+          ?.to(this.getUserRoom(recipientId))
+          .emit('crew:member:presence', { version, ...body });
+      }),
+    );
+  }
+
+  private async groupUserIdsByLanguage(
+    userIds: string[],
+  ): Promise<Map<Language, string[]>> {
+    const languageByUser = await this.gameSettingService.getUsersLang(userIds);
+    const groups = new Map<Language, string[]>();
+
+    for (const userId of userIds) {
+      const language = languageByUser.get(userId) ?? Language.ENGLISH;
+      const group = groups.get(language) ?? [];
+      group.push(userId);
+      groups.set(language, group);
+    }
+
+    return groups;
   }
 
   /** Load client-config maintenance flags for the connected user and emit response. */

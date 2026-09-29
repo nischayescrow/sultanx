@@ -67,5 +67,9 @@
   "GameLogDeletedSuccessfully": "تم حذف سجل اللعبة بنجاح",
   "LeaderboardRecordCreatedSuccessfully": "تم إنشاء سجل لوحة المتصدرين بنجاح",
   "LeaderboardRecordUpdatedSuccessfully": "تم تحديث سجل لوحة المتصدرين بنجاح",
-  "LeaderboardRecordDeletedSuccessfully": "تم حذف سجل لوحة المتصدرين بنجاح"
+  "LeaderboardRecordDeletedSuccessfully": "تم حذف سجل لوحة المتصدرين بنجاح",
+  "CrewCreatedSuccessfully": "تم إنشاء الطاقم بنجاح",
+  "CrewUpdatedSuccessfully": "تم تحديث الطاقم بنجاح",
+  "CrewDeletedSuccessfully": "تم حذف الطاقم بنجاح",
+  "NotInCrew": "أنت لست في طاقم"
 }

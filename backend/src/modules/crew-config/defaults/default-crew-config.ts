@@ -1,0 +1,12 @@
+import { CrewConfigStatus } from '../schemas/crew-config.schema';
+
+export const DEFAULT_CREW_CONFIG = {
+  status: CrewConfigStatus.ACTIVE,
+  maxMembers: 30,
+  maxOfficers: 3,
+  nameMinLength: 1,
+  nameMaxLength: 20,
+  tagMinLength: 3,
+  tagMaxLength: 4,
+  emblemIds: [1, 2, 3, 4, 5, 6, 7, 8],
+};

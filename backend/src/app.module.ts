@@ -59,6 +59,8 @@ import { MissionModule } from './modules/mission/mission.module';
 import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
 import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
 import { AchievementProgressTrxnModule } from './modules/achievement-progress-trxn/achievement-progress-trxn.module';
+import { CrewModule } from './modules/crew/crew.module';
+import { CrewConfigModule } from './modules/crew-config/crew-config.module';
 
 @Module({
   imports: [
@@ -163,6 +165,8 @@ import { AchievementProgressTrxnModule } from './modules/achievement-progress-tr
     MissionProgressModule,
     MissionProgressTransactionModule,
     AchievementProgressTrxnModule,
+    CrewModule,
+    CrewConfigModule,
   ],
   controllers: [AppController],
   providers: [
