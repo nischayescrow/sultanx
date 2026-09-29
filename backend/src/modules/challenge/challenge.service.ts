@@ -10,6 +10,7 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { ScoreConfigService } from '../score-config/score-config.service';
+import { CarGrabConfigService } from './car-grab-config.service';
 import { ChallengeRepository } from './repositories/challenge.repository';
 import { Challenge, ChallengeStatus } from './schemas/challenge.schema';
 import {
@@ -30,6 +31,7 @@ export class ChallengeService {
     private readonly localService: LocalizationService,
     @Inject(forwardRef(() => ScoreConfigService))
     private readonly scoreConfigService: ScoreConfigService,
+    private readonly carGrabConfigService: CarGrabConfigService,
   ) {}
 
   /** Maps internal model shape to client or engine format. */
@@ -128,13 +130,17 @@ export class ChallengeService {
       await this.redisService.set(cacheKey, challenges);
     }
 
-    const timings = await this.getFreeToPlayTimings();
+    const [timings, carGrab] = await Promise.all([
+      this.getFreeToPlayTimings(),
+      this.carGrabConfigService.getClientConfig(userLang),
+    ]);
 
     return {
       duration: timings.duration,
       intervalTime: timings.intervalTime,
       popUpCountDown: timings.popUpCountDown,
       challenges,
+      carGrab,
     };
   }
 }

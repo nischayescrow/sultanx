@@ -91,6 +91,10 @@ export class LevelProgressService {
         return { data: [] };
       }
 
+      if (!findDoc.gameDataTrnxId) {
+        return { data: [] };
+      }
+
       const findData = await this.gameDataTrxnService.findById(
         String(findDoc.gameDataTrnxId),
       );
@@ -291,6 +295,7 @@ export class LevelProgressService {
         currentLevel: lvl,
         changedAt: now,
         gameDataTrnxId: String(trxnId),
+        acked: false,
       });
 
       levelPopUp = {

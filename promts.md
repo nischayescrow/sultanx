@@ -1628,3 +1628,37 @@ Stats aggregations include unsettled stubs - what we can do here?
 ObjectId/CastError → fix it
 Dead helpers (seedPlayerData, unused CRUD, PlayerRankService inject, dead scoreboard agg) - remove it if not used/needed
 Extra index for settled/settledAt streak/day queries at scale - add it.
+
+---
+
+match-player-data:
+
+Post-claimSettle reward orphan => do we have fixed this?
+
+after match user can get the reward multiple ways:
+level up
+rank up
+mission finished
+achievement completed
+
+these 4 ways the user can get the rewards use might get multiple rewards at same time what if one might fail but other successfully given to user.
+
+in retry how i can know which rewards is not given to user still from one flag => rewardsApplied
+
+for any reason if reward grant is failed then user still can claim them from respective screen like from rank/level/mission/achievement.
+
+## how we can solve this issue?? as AAA car game industry what they do here that works under scale with performance??
+
+let build the all 4 ledger as we have discussed:
+level-progress, rank-progress, mission-progress-transactions => do not rename it, just add new fields in schema for acknowledgement and reward trnx id and take of call dependecies and also check flow here when in match if user level up or rank up(for rank we only give reward when player full rank up happends) we must create the trxn.
+
+achievement-progress-trxn: create new module, when user unlock any new achievement we have to create trxn for that just like others.
+
+---
+
+now lets check weahter this ledger is working or not.
+let run one test here in which user play multiple matchs and if any one or multiple things unlocked after match like levelUp/RankUp/Mission/Achievement => make sure in test it must include all 4 covered if any one or more unlocked we must handle it check if ledge is updated or not and trxn is storing proper info. for audit or not.
+
+also test one scenario in which if user unlocked multiple or single reward then due to some error reward grant/ackowledgement happends then how backend reacts.
+
+run the test.

@@ -58,6 +58,7 @@ import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-s
 import { MissionModule } from './modules/mission/mission.module';
 import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
 import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
+import { AchievementProgressTrxnModule } from './modules/achievement-progress-trxn/achievement-progress-trxn.module';
 
 @Module({
   imports: [
@@ -161,6 +162,7 @@ import { MissionProgressTransactionModule } from './modules/mission-progress-tra
     MissionModule,
     MissionProgressModule,
     MissionProgressTransactionModule,
+    AchievementProgressTrxnModule,
   ],
   controllers: [AppController],
   providers: [

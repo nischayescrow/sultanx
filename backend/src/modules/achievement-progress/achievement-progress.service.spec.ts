@@ -12,6 +12,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { GameDataTrxnService } from '../game-data-transaction/game-data-transaction.service';
 import { QueueService } from '../queue/queue.service';
+import { AchievementProgressTrxnService } from '../achievement-progress-trxn/achievement-progress-trxn.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import {
   AchievementTaskKey,
@@ -107,6 +108,7 @@ describe('AchievementProgressService', () => {
     createAuditOnlyMany: jest.fn(),
   };
   const mockQueue = { addJob: jest.fn() };
+  const mockAchievementTrxn = { createMany: jest.fn().mockResolvedValue(undefined) };
 
   const catalog = {
     data: [
@@ -173,6 +175,10 @@ describe('AchievementProgressService', () => {
         { provide: RedisService, useValue: mockRedis },
         { provide: GameDataTrxnService, useValue: mockGameDataTrxn },
         { provide: QueueService, useValue: mockQueue },
+        {
+          provide: AchievementProgressTrxnService,
+          useValue: mockAchievementTrxn,
+        },
       ],
     }).compile();
 

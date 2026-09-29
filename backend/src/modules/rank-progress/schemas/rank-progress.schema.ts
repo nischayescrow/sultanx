@@ -52,10 +52,22 @@ export class RankProgress {
   @Prop({ type: Date, required: true })
   changedAt: Date;
 
-  /** Present for rank-up rewards; optional for demote / shield / decay audits. */
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'RewardTrnx', required: false })
-  gameDataTrnxId?: Types.ObjectId;
+  /**
+   * Reward ledger id for a full rank-up grant.
+   * Null means this row has no reward yet (sub-tier, demote, shield, decay, or grant not written).
+   */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'GameDataTrnx', default: null })
+  gameDataTrnxId?: Types.ObjectId | null;
+
+  /** Player has seen the rank-change popup. */
+  @Prop({ type: Boolean, required: true, default: false })
+  acked: boolean;
 }
 
 export type RankProgressDocument = HydratedDocument<RankProgress>;
 export const RankProgressSchema = SchemaFactory.createForClass(RankProgress);
+
+RankProgressSchema.index(
+  { userId: 1, acked: 1 },
+  { name: 'rank_progress_user_acked' },
+);

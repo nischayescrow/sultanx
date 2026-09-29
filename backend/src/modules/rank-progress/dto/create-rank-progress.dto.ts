@@ -1,4 +1,5 @@
 import {
+  IsBoolean,
   IsDate,
   IsEnum,
   IsMongoId,
@@ -51,7 +52,11 @@ export class CreateRankProgressDto {
 
   @IsOptional()
   @IsMongoId()
-  gameDataTrnxId?: string;
+  gameDataTrnxId?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  acked?: boolean;
 
   @IsNotEmpty()
   @Type(() => Date)

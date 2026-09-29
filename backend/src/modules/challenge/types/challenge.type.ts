@@ -1,4 +1,5 @@
 import { ChallengeMetric, ChallengeStatus } from '../schemas/challenge.schema';
+import { CarGrabStackClientItem } from '../utils/car-grab-stack.util';
 
 /** Localized client-facing challenge document. */
 export type ChallengeResDoc = {
@@ -23,12 +24,25 @@ export type ChallengeClientItem = {
   xpByRank: [number, number, number];
 };
 
+/** Spawn rules and resolved promo cars for Drift Club car grab. */
+export type CarGrabClientConfig = {
+  enabled: boolean;
+  configVersion: number;
+  minPlayers: number;
+  everyNthChallenge: number;
+  announcementLeadSeconds: number;
+  previousWinnerDelaySeconds: number;
+  announcementText: string;
+  stack: CarGrabStackClientItem[];
+};
+
 /** Client GET /challenge/all response — timings from FreeToPlay scoreConfig. */
 export type ChallengeFindAllClientRes = {
   duration: number;
   intervalTime: number;
   popUpCountDown: number;
   challenges: ChallengeClientItem[];
+  carGrab: CarGrabClientConfig;
 };
 
 export type ChallengeFindAllResType = {
