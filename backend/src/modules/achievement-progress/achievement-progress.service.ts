@@ -44,6 +44,8 @@ import { GameDataTrxnType } from '../game-data-transaction/schemas/game-data-tra
 import { GameDataSource } from '../gameData/schemas/gameData.schema';
 import { QueueService } from '../queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
+import { AchievementProgressTrxnService } from '../achievement-progress-trxn/achievement-progress-trxn.service';
+import { CreateAchievementProgressTrxn } from '../achievement-progress-trxn/types/achievement-progress-trxn.type';
 import { Types, UpdateQuery } from 'mongoose';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 
@@ -65,6 +67,7 @@ export class AchievementProgressService {
     @Inject(forwardRef(() => GameDataTrxnService))
     private readonly gameDataTrxnService: GameDataTrxnService,
     private readonly queueService: QueueService,
+    private readonly achievementProgressTrxnService: AchievementProgressTrxnService,
   ) {}
 
   /** Internal: user cache key. */
@@ -548,6 +551,7 @@ export class AchievementProgressService {
     userId: string,
     updates: TaskProgressUpdate[],
     userLang: Language,
+    matchId?: string,
   ): Promise<CompletedAchmDoc[]> {
     if (!updates.length) return [];
 
@@ -575,6 +579,7 @@ export class AchievementProgressService {
     type UnlockBucket = {
       family: MongoEntity<Achievement>;
       tiers: (typeof catalog.data)[0]['tiers'];
+      progressValue: number;
     };
     const unlockByTask = new Map<AchievementTaskKey, UnlockBucket>();
 
@@ -601,8 +606,13 @@ export class AchievementProgressService {
       const existing = unlockByTask.get(update.taskKey);
       if (existing) {
         existing.tiers.push(...newTiers);
+        existing.progressValue = afterValue;
       } else {
-        unlockByTask.set(update.taskKey, { family, tiers: [...newTiers] });
+        unlockByTask.set(update.taskKey, {
+          family,
+          tiers: [...newTiers],
+          progressValue: afterValue,
+        });
       }
     }
 
@@ -624,20 +634,23 @@ export class AchievementProgressService {
     );
 
     const completed: CompletedAchmDoc[] = [];
+    const ledgerRows: CreateAchievementProgressTrxn[] = [];
     const $addToSet: Record<string, { $each: number[] }> = {};
     const $set: Record<string, Date> = {};
     const trxns: GameDataTrxnCreatePayload[] = [];
+    const unlockedAt = new Date();
 
     for (const [taskKey, bucket] of unlockByTask) {
       const tierNums = bucket.tiers.map((t) => t.tier);
       $addToSet[`tasks.${taskKey}.unlockedTiers`] = { $each: tierNums };
 
       for (const tier of bucket.tiers) {
-        $set[`tasks.${taskKey}.unlockedAt.${tier.tier}`] = new Date();
+        $set[`tasks.${taskKey}.unlockedAt.${tier.tier}`] = unlockedAt;
 
         const rewardId = String(tier.rewardId);
         const reward = rewardsByRewardId.get(rewardId);
         const getData = fullByRewardId.get(rewardId);
+        let gameDataTrnxId: string | null = null;
 
         completed.push({
           taskKey: bucket.family.taskKey,
@@ -681,7 +694,21 @@ export class AchievementProgressService {
           }
 
           trxns.push(payload);
+          gameDataTrnxId = String(trxnId);
         }
+
+        ledgerRows.push({
+          userId,
+          taskKey,
+          tier: tier.tier,
+          requiredAmount: tier.requiredAmount,
+          progressValue: bucket.progressValue,
+          rewardId,
+          gameDataTrnxId,
+          matchId: matchId ?? null,
+          unlockedAt,
+          acked: false,
+        });
       }
     }
 
@@ -691,6 +718,7 @@ export class AchievementProgressService {
         $set,
       }),
       this.gameDataTrxnService.grantInventoryCredits(trxns),
+      this.achievementProgressTrxnService.createMany(ledgerRows),
     ]);
 
     await this.invalidateUserCache(userId);
@@ -819,6 +847,7 @@ export class AchievementProgressService {
       userId,
       updates,
       userLang,
+      String(matchData.matchId),
     );
 
     return { userAchieved };

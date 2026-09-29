@@ -217,6 +217,7 @@ export class MissionProgressTransactionService {
         rewardId: String(mission.rewardId),
         status: MissionProgressStatus.COMPLETED,
         completedAt,
+        acked: false,
       });
 
       const updatedProgress =

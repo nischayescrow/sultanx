@@ -64,13 +64,17 @@ export class MissionProgressTransaction {
   @Prop({ type: Date, default: null })
   claimedAt: Date | null;
 
-  /** Reward GameDataTrxn created when the user claims. */
+  /** Reward GameDataTrxn created when the user claims. Null means not granted. */
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'GameDataTrxn',
     default: null,
   })
   gameDataTrnxId: Types.ObjectId | null;
+
+  /** Player has seen the mission-complete popup. */
+  @Prop({ type: Boolean, required: true, default: false })
+  acked: boolean;
 
   createdAt?: Date;
   updatedAt?: Date;
@@ -88,3 +92,7 @@ MissionProgressTransactionSchema.index(
   { unique: true },
 );
 MissionProgressTransactionSchema.index({ userId: 1, status: 1 });
+MissionProgressTransactionSchema.index(
+  { userId: 1, acked: 1 },
+  { name: 'mission_progress_trxn_user_acked' },
+);

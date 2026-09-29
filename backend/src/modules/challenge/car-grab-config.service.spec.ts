@@ -157,6 +157,61 @@ describe('CarGrabConfigService', () => {
     expect(carService.findByAssetId).toHaveBeenCalledWith(12, lang, undefined, true);
   });
 
+  it('loads a car model whose assetId is 0', async () => {
+    const { svc } = service({
+      assets: new Map([
+        [
+          comboAssetId,
+          {
+            assetType: AssetType.COMBO,
+            assetId: 1,
+            assetName: { en: 'Pack', ar: 'Pack' },
+          },
+        ],
+        [
+          skinMongoId,
+          {
+            assetType: AssetType.CAR_SKIN,
+            assetId: 0,
+            assetName: { en: 'Stallion Standard', ar: 'ستاليون' },
+            rarity: 'common',
+            metaData: { parentAssetId: 0 },
+          },
+        ],
+      ]),
+    });
+
+    const assetDataService = (svc as unknown as {
+      assetDataService: { fetchFullDocs: jest.Mock };
+    }).assetDataService;
+    assetDataService.fetchFullDocs.mockResolvedValue(
+      new Map([
+        [
+          'car_model:0',
+          {
+            assetType: AssetType.CAR_MODEL,
+            assetId: 0,
+            assetName: { en: 'Stallion', ar: 'ستاليون' },
+            rarity: 'common',
+          },
+        ],
+      ]),
+    );
+
+    const result = await svc.getClientConfig(lang);
+
+    expect(assetDataService.fetchFullDocs).toHaveBeenCalledWith([
+      { assetType: AssetType.CAR_MODEL, assetId: 0 },
+    ]);
+    expect(result.stack[0]).toMatchObject({
+      skinAssetId: 0,
+      skinAssetName: 'Stallion Standard',
+      carAssetId: 0,
+      carAssetName: 'Stallion',
+      carAssetRarity: 'common',
+    });
+  });
+
   it('skips a missing combo and still returns the published config', async () => {
     const { svc } = service({ gameData: new Map() });
 

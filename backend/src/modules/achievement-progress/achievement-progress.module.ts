@@ -19,6 +19,7 @@ import { AssetDataModule } from '../assetData/assetData.module';
 import { GameDataModule } from '../gameData/gameData.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { QueueModule } from '../queue/queue.module';
+import { AchievementProgressTrxnModule } from '../achievement-progress-trxn/achievement-progress-trxn.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { QueueModule } from '../queue/queue.module';
     GameSettingModule,
     LocalizationModule,
     RedisModule,
+    AchievementProgressTrxnModule,
   ],
   controllers: [AchievementProgressController],
   providers: [AchievementProgressService, AchmtProgressRepository],

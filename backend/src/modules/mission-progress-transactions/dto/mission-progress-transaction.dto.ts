@@ -1,6 +1,7 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
 import {
+  IsBoolean,
   IsDate,
   IsEnum,
   IsMongoId,
@@ -48,6 +49,10 @@ export class CreateMissionProgressTransactionDto {
   @IsOptional()
   @IsMongoId()
   gameDataTrnxId?: string | null;
+
+  @IsOptional()
+  @IsBoolean()
+  acked?: boolean;
 }
 
 export class UpdateMissionProgressTransactionDto extends PartialType(

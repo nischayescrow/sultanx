@@ -201,7 +201,7 @@ export class CarGrabConfigService {
     carAssetId: number,
     lang: Language,
   ): Promise<PromoCarIdentity | null> {
-    if (!carAssetId) return null;
+    if (!Number.isInteger(carAssetId) || carAssetId < 0) return null;
 
     const docs = await this.assetDataService.fetchFullDocs([
       { assetType: AssetType.CAR_MODEL, assetId: carAssetId },
@@ -220,7 +220,7 @@ export class CarGrabConfigService {
     carAssetId: number,
     lang: Language,
   ): Promise<DecalGeometryLike[]> {
-    if (!carAssetId) return [];
+    if (!Number.isInteger(carAssetId) || carAssetId < 0) return [];
 
     try {
       const car = await this.carService.findByAssetId(

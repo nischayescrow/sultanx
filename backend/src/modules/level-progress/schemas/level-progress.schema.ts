@@ -17,9 +17,19 @@ export class LevelProgress {
   @Prop({ type: Date, required: true })
   changedAt: Date;
 
-  @Prop({ type: SchemaTypes.ObjectId, ref: 'GameDataTrnx', required: true })
-  gameDataTrnxId: Types.ObjectId;
+  /** Set when the level-up reward ledger row is written. Null means not granted. */
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'GameDataTrnx', default: null })
+  gameDataTrnxId: Types.ObjectId | null;
+
+  /** Player has seen the level-up popup. */
+  @Prop({ type: Boolean, required: true, default: false })
+  acked: boolean;
 }
 
 export type LevelProgressDocument = HydratedDocument<LevelProgress>;
 export const LevelProgressSchema = SchemaFactory.createForClass(LevelProgress);
+
+LevelProgressSchema.index(
+  { userId: 1, acked: 1 },
+  { name: 'level_progress_user_acked' },
+);

@@ -98,6 +98,7 @@ export function toRankProgressAudits(
       reason,
       rankXpDelta: meta.rankXpDelta,
       changedAt: meta.changedAt,
+      acked: false,
     };
 
     if (meta.matchId) {
