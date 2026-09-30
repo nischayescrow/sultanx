@@ -153,7 +153,7 @@ export class CrewService {
             emblemId: doc.emblemId,
             leaderName: leaderNames.get(String(doc.leaderId)) ?? '',
             memberCount: doc.memberCount,
-            seasonRank: seasonRanks.get(id) ?? 0,
+            seasonRank: seasonRanks.get(id) ?? null,
             joinState: this.joinState(
               doc.memberCount,
               maxMembers,
@@ -278,6 +278,20 @@ export class CrewService {
         lang,
       ),
     };
+  }
+
+  async findRecord(id: string) {
+    return await this.crewRepo.findById(id);
+  }
+
+  async incrementMemberCount(crewId: string) {
+    const updated = await this.crewRepo.incrementMemberCount(crewId);
+    await this.deleteCrewCache(crewId);
+    return updated;
+  }
+
+  async clearDetailCache(crewId: string) {
+    await this.deleteCrewCache(crewId);
   }
 
   async findCardsByIds(ids: string[]): Promise<CrewCard[]> {

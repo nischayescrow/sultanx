@@ -1,7 +1,9 @@
 import { Inject, Injectable, forwardRef } from '@nestjs/common';
+import { Socket } from 'socket.io';
 import { CrewJoinRequestRepository } from './repositories/crew-join-request.repository';
 import {
   CrewJoinKind,
+  CrewJoinRequest,
   CrewJoinStatus,
 } from './schemas/crew-join-request.schema';
 import { CrewMemberService } from '../crew-member/crew-member.service';
@@ -9,6 +11,24 @@ import { CrewRole } from '../crew-member/schemas/crew-member.schema';
 import { CrewService } from '../crew/crew.service';
 import { UserService } from '../user/user.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { CrewConfigService } from '../crew-config/crew-config.service';
+import { FriendReqService } from '../friend-req/friend-req.service';
+import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { RedisService } from '../redis/redis.service';
+import { LocalizationService } from '../localization/localization.service';
+import { SocketService } from '../socket/socket.service';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { CrewVisibility } from '../crew/schemas/crew.schema';
+import { CrewCard } from '../crew/types/crew.type';
+import { MongoEntity } from '@/types/common.type';
+
+export type CrewSocketResult = { ok: boolean; status: number };
+
+export enum CrewInviteTargetState {
+  INVITE = 0,
+  INVITED = 1,
+  IN_CREW = 2,
+}
 
 @Injectable()
 export class CrewJoinRequestService {
@@ -20,6 +40,16 @@ export class CrewJoinRequestService {
     private readonly crewService: CrewService,
     private readonly userService: UserService,
     private readonly gameSettingService: GameSettingService,
+    private readonly crewConfigService: CrewConfigService,
+    @Inject(forwardRef(() => FriendReqService))
+    private readonly friendReqService: FriendReqService,
+    @Inject(forwardRef(() => RecentPlayerService))
+    private readonly recentPlayerService: RecentPlayerService,
+    @Inject(forwardRef(() => RedisService))
+    private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socketService: SocketService,
   ) {}
 
   /** Crew ids the player has already asked to join and that are still pending. */
@@ -33,27 +63,25 @@ export class CrewJoinRequestService {
 
   /** Pending join requests for the caller's crew. Leader and Officer only. */
   async listJoinRequests(userId: string) {
+    const empty = {
+      data: { memberCount: 0, maxMembers: 0, spotsLeft: 0, requests: [] },
+    };
     const membership = await this.crewMemberService.findByUserId(userId);
-    if (
-      !membership ||
-      (membership.role !== CrewRole.LEADER &&
-        membership.role !== CrewRole.OFFICER)
-    ) {
-      return { data: [] };
-    }
+    if (!membership || !this.isStaff(membership.role)) return empty;
 
-    const requests = await this.requestRepo.findPendingByCrew(
-      String(membership.crewId),
-      CrewJoinKind.REQUEST,
-    );
+    const crewId = String(membership.crewId);
+    const [requests, crew, rules] = await Promise.all([
+      this.requestRepo.findPendingByCrew(crewId, CrewJoinKind.REQUEST),
+      this.crewService.findRecord(crewId),
+      this.crewConfigService.getActive(),
+    ]);
 
     const userIds = requests.map((request) => String(request.userId));
     const lang = await this.gameSettingService.getUserLang(userId);
-    const profiles = await this.userService.getUsersWithEqpInventory(
-      userIds,
-      lang,
-    );
-    const identities = await this.userService.findIdentityByIds(userIds);
+    const [profiles, identities] = await Promise.all([
+      this.userService.getUsersWithEqpInventory(userIds, lang),
+      this.userService.findIdentityByIds(userIds),
+    ]);
     const profileByPlayer = new Map(
       profiles.map((profile) => [profile.id, profile]),
     );
@@ -61,20 +89,28 @@ export class CrewJoinRequestService {
       identities.map((identity) => [identity.userId, identity.playerId]),
     );
 
+    const memberCount = crew?.memberCount ?? 0;
+    const maxMembers = rules?.maxMembers ?? 0;
+
     return {
-      data: requests.flatMap((request) => {
-        const playerId = playerByUser.get(String(request.userId));
-        const player = playerId ? profileByPlayer.get(playerId) : undefined;
-        if (!player) return [];
-        return [
-          {
-            id: String(request._id),
-            status: CrewJoinStatus.PENDING,
-            createdAt: request.createdAt,
-            player,
-          },
-        ];
-      }),
+      data: {
+        memberCount,
+        maxMembers,
+        spotsLeft: Math.max(0, maxMembers - memberCount),
+        requests: requests.flatMap((request) => {
+          const playerId = playerByUser.get(String(request.userId));
+          const player = playerId ? profileByPlayer.get(playerId) : undefined;
+          if (!player) return [];
+          return [
+            {
+              id: String(request._id),
+              status: CrewJoinStatus.PENDING,
+              createdAt: request.createdAt,
+              player,
+            },
+          ];
+        }),
+      },
     };
   }
 
@@ -84,11 +120,19 @@ export class CrewJoinRequestService {
       userId,
       CrewJoinKind.INVITE,
     );
+    if (invites.length === 0) return { data: [] };
 
-    const cards = await this.crewService.findCardsByIds(
-      invites.map((invite) => String(invite.crewId)),
-    );
+    const [cards, rules] = await Promise.all([
+      this.crewService.findCardsByIds(
+        invites.map((invite) => String(invite.crewId)),
+      ),
+      this.crewConfigService.getActive(),
+    ]);
     const cardById = new Map(cards.map((card) => [card.id, card]));
+    const leaderNames = await this.userService.findFullNamesByIds([
+      ...new Set(cards.map((card) => card.leaderId)),
+    ]);
+    const maxMembers = rules?.maxMembers ?? 0;
 
     return {
       data: invites.flatMap((invite) => {
@@ -97,16 +141,581 @@ export class CrewJoinRequestService {
         return [
           {
             id: String(invite._id),
-            status: CrewJoinStatus.PENDING,
-            createdAt: invite.createdAt,
-            crew,
+            ...this.receivedInviteFields(
+              crew,
+              leaderNames.get(crew.leaderId) ?? '',
+              maxMembers,
+              invite.createdAt,
+            ),
           },
         ];
       }),
     };
   }
 
+  /** Friends or recent players with INVITE / INVITED / IN A CREW for this crew. */
+  async listInviteTargets(userId: string, tab: 'friends' | 'recent') {
+    const membership = await this.crewMemberService.findByUserId(userId);
+    if (!membership || !this.isStaff(membership.role)) return { data: [] };
+
+    const crewId = String(membership.crewId);
+    const targetIds = await this.targetUserIds(userId, tab);
+    if (targetIds.length === 0) return { data: [] };
+
+    const lang = await this.gameSettingService.getUserLang(userId);
+    const [profiles, identities, memberships, pendingInvites] =
+      await Promise.all([
+        this.userService.getUsersWithEqpInventory(targetIds, lang),
+        this.userService.findIdentityByIds(targetIds),
+        this.crewMemberService.findByUserIds(targetIds),
+        this.requestRepo.findPendingInvitesForUsers(crewId, targetIds),
+      ]);
+
+    const cards = await this.crewService.findCardsByIds(
+      memberships.map((row) => String(row.crewId)),
+    );
+    const tagByCrew = new Map(cards.map((card) => [card.id, card.tag]));
+    const crewByUser = new Map(
+      memberships.map((row) => [String(row.userId), String(row.crewId)]),
+    );
+    const invited = new Set(pendingInvites.map((row) => String(row.userId)));
+    const profileByPlayer = new Map(
+      profiles.map((profile) => [profile.id, profile]),
+    );
+    const playerByUser = new Map(
+      identities.map((identity) => [identity.userId, identity.playerId]),
+    );
+
+    return {
+      data: targetIds.flatMap((targetId) => {
+        const playerId = playerByUser.get(targetId);
+        const player = playerId ? profileByPlayer.get(playerId) : undefined;
+        if (!player) return [];
+        const theirCrew = crewByUser.get(targetId);
+        const inCrew = Boolean(theirCrew);
+        return [
+          {
+            playerId: player.id,
+            first_name: player.first_name,
+            last_name: player.last_name,
+            equipped_avatarFrame: player.equipped_avatarFrame,
+            equipped_nameFrame: player.equipped_nameFrame,
+            equipped_title: player.equipped_title,
+            rank_text: player.rank_text,
+            rank_id: player.rank_id,
+            level: player.level,
+            avatar_id: player.avatar_id,
+            live_status: player.live_status,
+            crewTag: theirCrew ? (tagByCrew.get(theirCrew) ?? '') : '',
+            inviteState: inCrew
+              ? CrewInviteTargetState.IN_CREW
+              : invited.has(targetId)
+                ? CrewInviteTargetState.INVITED
+                : CrewInviteTargetState.INVITE,
+          },
+        ];
+      }),
+    };
+  }
+
+  async sendJoinRequest(
+    client: Socket,
+    crewId: string,
+  ): Promise<CrewSocketResult> {
+    const userId = this.userId(client);
+    if (!userId) return this.fail(client, 401, 'common.Unauthorized');
+
+    const existingCrew =
+      await this.crewMemberService.findCrewIdByUserId(userId);
+    if (existingCrew) return this.fail(client, 400, 'common.AlreadyInCrew');
+
+    const crew = await this.crewService.findRecord(crewId);
+    if (!crew) return this.fail(client, 404, 'common.CrewNotFound');
+    if (crew.visibility !== CrewVisibility.PUBLIC) {
+      return this.fail(client, 400, 'common.CrewIsPrivate');
+    }
+    if (await this.isFull(crew.memberCount)) {
+      return this.fail(client, 400, 'common.CrewIsFull');
+    }
+
+    const duplicate = await this.requestRepo.findPendingBetween(
+      crewId,
+      userId,
+      CrewJoinKind.REQUEST,
+    );
+    if (duplicate) {
+      return this.fail(client, 400, 'common.CrewJoinAlreadyRequested');
+    }
+
+    let created: { _id: unknown; createdAt?: Date };
+    try {
+      created = await this.requestRepo.create({
+        crewId,
+        userId,
+        kind: CrewJoinKind.REQUEST,
+      });
+    } catch (error) {
+      if (this.isDuplicate(error)) {
+        return this.fail(client, 400, 'common.CrewJoinAlreadyRequested');
+      }
+      throw error;
+    }
+
+    await this.notifyStaffOfRequest(
+      crewId,
+      userId,
+      String(created._id),
+      created.createdAt,
+    );
+    await this.toast(client, 200, 'common.CrewJoinRequestSent');
+    return { ok: true, status: 200 };
+  }
+
+  async respondJoinRequest(
+    client: Socket,
+    requestId: string,
+    accept: boolean,
+  ): Promise<CrewSocketResult> {
+    const userId = this.userId(client);
+    if (!userId) return this.fail(client, 401, 'common.Unauthorized');
+
+    const request = await this.requestRepo.findById(requestId);
+    if (
+      !request ||
+      request.status !== CrewJoinStatus.PENDING ||
+      request.kind !== CrewJoinKind.REQUEST
+    ) {
+      return this.fail(client, 404, 'common.CrewJoinRequestNotFound');
+    }
+
+    const crewId = String(request.crewId);
+    const requesterId = String(request.userId);
+    const membership = await this.crewMemberService.findByUserId(userId);
+    if (
+      !membership ||
+      !this.isStaff(membership.role) ||
+      String(membership.crewId) !== crewId
+    ) {
+      return this.fail(client, 403, 'common.OnlyCrewStaff');
+    }
+
+    if (!accept) {
+      await this.requestRepo.setStatus(requestId, CrewJoinStatus.REJECTED);
+      await this.crewService.clearDetailCache(crewId);
+      this.socketService.emitToUser(requesterId, 'crew:join:resolved', {
+        crewId,
+        requestId,
+        status: CrewJoinStatus.REJECTED,
+      });
+      await this.notifyStaffRequestRemoved(crewId, requestId, userId);
+      return { ok: true, status: 200 };
+    }
+
+    const joined = await this.acceptIntoCrew(crewId, requesterId, requestId);
+    if (joined === 'full') return this.fail(client, 400, 'common.CrewIsFull');
+    if (joined === 'in-crew') {
+      await this.requestRepo.setStatus(requestId, CrewJoinStatus.CANCELLED);
+      await this.notifyStaffRequestRemoved(crewId, requestId, userId);
+      return this.fail(client, 400, 'common.PlayerAlreadyInCrew');
+    }
+
+    this.socketService.emitToUser(requesterId, 'crew:join:resolved', {
+      crewId,
+      requestId,
+      status: CrewJoinStatus.ACCEPTED,
+    });
+    await this.notifyStaffRequestRemoved(crewId, requestId, userId);
+    return { ok: true, status: 200 };
+  }
+
+  async sendInvite(
+    client: Socket,
+    playerId: string,
+  ): Promise<CrewSocketResult> {
+    const userId = this.userId(client);
+    if (!userId) return this.fail(client, 401, 'common.Unauthorized');
+
+    const membership = await this.crewMemberService.findByUserId(userId);
+    if (!membership || !this.isStaff(membership.role)) {
+      return this.fail(client, 403, 'common.OnlyCrewStaff');
+    }
+
+    const crewId = String(membership.crewId);
+    const target = await this.userService.findUserByPlayerId(playerId, {
+      _id: 1,
+    });
+    if (!target) return this.fail(client, 404, 'common.ReceiverNotFound');
+
+    const targetId = String(target._id);
+    if (targetId === userId) {
+      return this.fail(client, 400, 'common.CannotInviteSelf');
+    }
+
+    const allowed = await this.canInvite(userId, targetId);
+    if (!allowed) return this.fail(client, 400, 'common.CrewInviteNotAllowed');
+
+    const targetCrew =
+      await this.crewMemberService.findCrewIdByUserId(targetId);
+    if (targetCrew) return this.fail(client, 400, 'common.PlayerAlreadyInCrew');
+
+    const crew = await this.crewService.findRecord(crewId);
+    if (!crew) return this.fail(client, 404, 'common.CrewNotFound');
+    if (await this.isFull(crew.memberCount)) {
+      return this.fail(client, 400, 'common.CrewIsFull');
+    }
+
+    const duplicate = await this.requestRepo.findPendingBetween(
+      crewId,
+      targetId,
+      CrewJoinKind.INVITE,
+    );
+    if (duplicate)
+      return this.fail(client, 400, 'common.CrewInviteAlreadySent');
+
+    let created: { _id: unknown; createdAt?: Date };
+    try {
+      created = await this.requestRepo.create({
+        crewId,
+        userId: targetId,
+        kind: CrewJoinKind.INVITE,
+        invitedBy: userId,
+      });
+    } catch (error) {
+      if (this.isDuplicate(error)) {
+        return this.fail(client, 400, 'common.CrewInviteAlreadySent');
+      }
+      throw error;
+    }
+
+    await this.notifyInviteReceived(
+      targetId,
+      crewId,
+      String(created._id),
+      created.createdAt,
+      crew.name,
+    );
+    await this.toast(client, 200, 'common.CrewInviteSent');
+    return { ok: true, status: 200 };
+  }
+
+  async respondInvite(
+    client: Socket,
+    requestId: string,
+    accept: boolean,
+  ): Promise<CrewSocketResult> {
+    const userId = this.userId(client);
+    if (!userId) return this.fail(client, 401, 'common.Unauthorized');
+
+    const request = await this.requestRepo.findById(requestId);
+    if (
+      !request ||
+      request.status !== CrewJoinStatus.PENDING ||
+      request.kind !== CrewJoinKind.INVITE ||
+      String(request.userId) !== userId
+    ) {
+      return this.fail(client, 404, 'common.CrewInviteNotFound');
+    }
+
+    const crewId = String(request.crewId);
+    const invitedBy = request.invitedBy ? String(request.invitedBy) : null;
+
+    if (!accept) {
+      await this.requestRepo.setStatus(requestId, CrewJoinStatus.REJECTED);
+      if (invitedBy) {
+        this.socketService.emitToUser(invitedBy, 'crew:invite:resolved', {
+          requestId,
+          crewId,
+          status: CrewJoinStatus.REJECTED,
+        });
+      }
+      return { ok: true, status: 200 };
+    }
+
+    const joined = await this.acceptIntoCrew(crewId, userId, requestId);
+    if (joined === 'full') return this.fail(client, 400, 'common.CrewIsFull');
+    if (joined === 'in-crew') {
+      await this.requestRepo.setStatus(requestId, CrewJoinStatus.CANCELLED);
+      return this.fail(client, 400, 'common.AlreadyInCrew');
+    }
+
+    if (invitedBy) {
+      this.socketService.emitToUser(invitedBy, 'crew:invite:resolved', {
+        requestId,
+        crewId,
+        status: CrewJoinStatus.ACCEPTED,
+      });
+    }
+    return { ok: true, status: 200 };
+  }
+
   async deleteByCrewId(crewId: string): Promise<void> {
     await this.requestRepo.deleteByCrewId(crewId);
+  }
+
+  private async acceptIntoCrew(
+    crewId: string,
+    userId: string,
+    requestId: string,
+  ): Promise<'ok' | 'full' | 'in-crew'> {
+    const existing = await this.crewMemberService.findCrewIdByUserId(userId);
+    if (existing) return 'in-crew';
+
+    const crew = await this.crewService.findRecord(crewId);
+    if (!crew) return 'in-crew';
+    if (await this.isFull(crew.memberCount)) return 'full';
+
+    try {
+      await this.crewMemberService.addMember(crewId, userId);
+    } catch (error) {
+      if (this.isDuplicate(error)) return 'in-crew';
+      throw error;
+    }
+
+    await this.crewService.incrementMemberCount(crewId);
+    await this.requestRepo.setStatus(requestId, CrewJoinStatus.ACCEPTED);
+    const cancelled = await this.requestRepo.cancelOtherPending(
+      userId,
+      requestId,
+    );
+    await this.notifyCancelled(cancelled);
+    await this.socketService.emitCrewMemberJoined(userId);
+    return 'ok';
+  }
+
+  private async notifyStaffOfRequest(
+    crewId: string,
+    requesterId: string,
+    requestId: string,
+    createdAt?: Date,
+  ) {
+    const online = await this.onlineStaff(crewId);
+    if (online.length === 0) return;
+
+    const groups = await this.groupByLanguage(online);
+    await Promise.all(
+      [...groups.entries()].map(async ([language, recipientIds]) => {
+        const [player] = await this.userService.getUsersWithEqpInventory(
+          [requesterId],
+          language,
+        );
+        if (!player) return;
+        const message = this.localService.translateByI18(
+          'common.CrewJoinRequestReceived',
+          language,
+          { name: player.first_name },
+        );
+        for (const recipientId of recipientIds) {
+          this.socketService.emitToUser(recipientId, 'crew:join:requested', {
+            requestId,
+            createdAt,
+            playerId: player.id,
+            firstName: player.first_name,
+            last_name: player.last_name,
+            equipped_avatarFrame: player.equipped_avatarFrame,
+            equipped_nameFrame: player.equipped_nameFrame,
+            equipped_title: player.equipped_title,
+            rank_text: player.rank_text,
+            rank_id: player.rank_id,
+            level: player.level,
+            picture: player.picture,
+            avatar_id: player.avatar_id,
+            live_status: player.live_status,
+          });
+          this.socketService.emitToUser(recipientId, 'message', {
+            status: 200,
+            message,
+          });
+        }
+      }),
+    );
+  }
+
+  private async notifyInviteReceived(
+    targetId: string,
+    crewId: string,
+    requestId: string,
+    createdAt: Date | undefined,
+    crewName: string,
+  ) {
+    const connected = await this.redisService.getConnectedUserIds([targetId]);
+    if (!connected.includes(targetId)) return;
+
+    const [[crew], rules] = await Promise.all([
+      this.crewService.findCardsByIds([crewId]),
+      this.crewConfigService.getActive(),
+    ]);
+    if (!crew) return;
+
+    const leaderNames = await this.userService.findFullNamesByIds([
+      crew.leaderId,
+    ]);
+    const lang = await this.gameSettingService.getUserLang(targetId);
+    const message = this.localService.translateByI18(
+      'common.CrewInviteReceived',
+      lang,
+      { name: crewName },
+    );
+    this.socketService.emitToUser(targetId, 'crew:invite:received', {
+      invitationId: requestId,
+      ...this.receivedInviteFields(
+        crew,
+        leaderNames.get(crew.leaderId) ?? '',
+        rules?.maxMembers ?? 0,
+        createdAt,
+      ),
+    });
+    this.socketService.emitToUser(targetId, 'message', {
+      status: 200,
+      message,
+    });
+  }
+
+  private receivedInviteFields(
+    crew: CrewCard,
+    leaderName: string,
+    maxMembers: number,
+    createdAt?: Date,
+  ) {
+    return {
+      status: CrewJoinStatus.PENDING,
+      inviteCreatedAt: createdAt,
+      crewId: crew.id,
+      crewCode: crew.crewCode,
+      crewName: crew.name,
+      emblemId: crew.emblemId,
+      tag: crew.tag,
+      leaderName,
+      visibility: crew.visibility,
+      memberCount: crew.memberCount,
+      maxMembers,
+    };
+  }
+
+  private async notifyStaffRequestRemoved(
+    crewId: string,
+    requestId: string,
+    exceptUserId?: string,
+  ) {
+    const online = await this.onlineStaff(crewId, exceptUserId);
+    for (const recipientId of online) {
+      this.socketService.emitToUser(recipientId, 'crew:join:removed', {
+        crewId,
+        requestId,
+      });
+    }
+  }
+
+  private async notifyCancelled(rows: MongoEntity<CrewJoinRequest>[]) {
+    await Promise.all(
+      rows.map(async (row) => {
+        const crewId = String(row.crewId);
+        const requestId = String(row._id);
+        if (row.kind === CrewJoinKind.REQUEST) {
+          await this.notifyStaffRequestRemoved(crewId, requestId);
+          return;
+        }
+        if (row.invitedBy) {
+          this.socketService.emitToUser(
+            String(row.invitedBy),
+            'crew:invite:resolved',
+            {
+              requestId,
+              crewId,
+              status: CrewJoinStatus.CANCELLED,
+            },
+          );
+        }
+      }),
+    );
+  }
+
+  private async onlineStaff(crewId: string, exceptUserId?: string) {
+    const staff = (
+      await this.crewMemberService.listStaffUserIds(crewId)
+    ).filter((id) => id !== exceptUserId);
+    if (staff.length === 0) return [];
+    const connected = await this.redisService.getConnectedUserIds(staff);
+    const online = new Set(connected);
+    return staff.filter((id) => online.has(id));
+  }
+
+  private async canInvite(senderId: string, receiverId: string) {
+    const friendIds = await this.friendReqService.getAllFriendIds(senderId);
+    if (friendIds.some((id) => String(id) === receiverId)) return true;
+    const recent = await this.recentPlayerService.findByRecentPlayerId(
+      senderId,
+      receiverId,
+      { _id: 1 },
+    );
+    return !!recent;
+  }
+
+  private async targetUserIds(userId: string, tab: 'friends' | 'recent') {
+    if (tab === 'friends') {
+      const ids = await this.friendReqService.getAllFriendIds(userId);
+      return [...new Set(ids.map(String))].filter((id) => id !== userId);
+    }
+
+    const rows = await this.recentPlayerService.getCurrRecentPlayers(userId);
+    const ids = rows.map((row) =>
+      String(row.userId) === userId
+        ? String(row.recentPlayerId)
+        : String(row.userId),
+    );
+    return [...new Set(ids)].filter((id) => id !== userId);
+  }
+
+  private async isFull(memberCount: number) {
+    const rules = await this.crewConfigService.getActive();
+    const maxMembers = rules?.maxMembers ?? 0;
+    return maxMembers > 0 && memberCount >= maxMembers;
+  }
+
+  private isStaff(role: CrewRole | undefined) {
+    return role === CrewRole.LEADER || role === CrewRole.OFFICER;
+  }
+
+  private userId(client: Socket): string | null {
+    return client.data?.user ? String(client.data.user) : null;
+  }
+
+  private async fail(
+    client: Socket,
+    status: number,
+    key: string,
+  ): Promise<CrewSocketResult> {
+    await this.toast(client, status, key);
+    return { ok: false, status };
+  }
+
+  private async toast(client: Socket, status: number, key: string) {
+    const userId = this.userId(client) ?? undefined;
+    const lang = userId
+      ? await this.gameSettingService.getUserLang(userId)
+      : Language.ENGLISH;
+    client.emit('message', {
+      status,
+      message: this.localService.translateByI18(key, lang),
+    });
+  }
+
+  private async groupByLanguage(userIds: string[]) {
+    const languageByUser = await this.gameSettingService.getUsersLang(userIds);
+    const groups = new Map<Language, string[]>();
+    for (const id of userIds) {
+      const language = languageByUser.get(id) ?? Language.ENGLISH;
+      const group = groups.get(language) ?? [];
+      group.push(id);
+      groups.set(language, group);
+    }
+    return groups;
+  }
+
+  private isDuplicate(error: unknown) {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      (error as { code?: number }).code === 11000
+    );
   }
 }

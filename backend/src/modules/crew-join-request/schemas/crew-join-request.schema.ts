@@ -4,7 +4,7 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 /** Player asked to join a public or private crew. */
 export enum CrewJoinKind {
   REQUEST = 0,
-  /** Crew invited this player. Sending invites is a later slice. */
+  /** Crew invited this player. */
   INVITE = 1,
 }
 

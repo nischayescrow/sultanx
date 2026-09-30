@@ -18,6 +18,7 @@ import { CrewService } from './crew.service';
 import {
   CreateCrewDto,
   CrewFieldsQueryDto,
+  CrewInviteTargetsQueryDto,
   CrewLeaderboardQueryDto,
   SearchCrewQueryDto,
   UpdateCrewDto,
@@ -64,12 +65,23 @@ export class CrewController {
     );
   }
 
-  /** Pending join requests for the caller's crew. Empty unless Leader or Officer. */
+  /** Pending join requests for the caller's crew, plus the size bar. */
   @Get('join-requests')
   @HttpCode(HttpStatus.OK)
   joinRequests(@Req() req: FastifyRequest) {
     this.assertUser(req);
     return this.crewJoinRequestService.listJoinRequests(req.user);
+  }
+
+  /** Friends or recent players the caller can invite. Leader or Officer only. */
+  @Get('invite-targets')
+  @HttpCode(HttpStatus.OK)
+  inviteTargets(
+    @Req() req: FastifyRequest,
+    @Query() query: CrewInviteTargetsQueryDto,
+  ) {
+    this.assertUser(req);
+    return this.crewJoinRequestService.listInviteTargets(req.user, query.tab);
   }
 
   /** Pending crew invites sent to the caller. */

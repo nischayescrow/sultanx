@@ -1689,3 +1689,28 @@ Crew member realtime list and Status by Socket
 Crew GET Leaderboard
 Crew GET Join requests
 Crew GET pending crew invites received
+
+---
+
+Socket events:
+crew:join:request - unity emit
+crew:join:respond - unity emit
+crew:join:requested - unity listens
+crew:join:resolved - unity listens
+crew:join:removed - unity listens
+
+crew:invite:send - unity emit
+crew:invite:respond - unity emit
+crew:invite:received - unity listens
+crew:invite:resolved - unity listens
+
+crew:members:get - unity emit
+crew:members:snapshot - unity listens
+crew:member:presence - unity listens
+
+message - unity listens
+
+API:
+GET /crew/join-requests
+GET /crew/invite-targets?tab=friends
+GET /crew/invites/received

@@ -515,6 +515,23 @@ export class UserService {
     return new Map(users.map((user) => [String(user._id), user.firstName]));
   }
 
+  /** First and last name for crew invite rows. Skips missing users. */
+  async findFullNamesByIds(userIds: string[]): Promise<Map<string, string>> {
+    if (userIds.length === 0) return new Map();
+
+    const users = await this.userRepo.findByIds(userIds, true, {
+      firstName: 1,
+      lastName: 1,
+    });
+
+    return new Map(
+      users.map((user) => [
+        String(user._id),
+        [user.firstName, user.lastName].filter((part) => part?.trim()).join(' '),
+      ]),
+    );
+  }
+
   /** Mongo id to public player id and live status. Skips missing users. */
   async findIdentityByIds(
     userIds: string[],

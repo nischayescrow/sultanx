@@ -71,6 +71,36 @@ export class RoomInviteRespondDto {
   accepted: boolean;
 }
 
+export class CrewJoinRequestDto {
+  @IsNotEmpty()
+  @IsMongoId()
+  crewId: string;
+}
+
+export class CrewJoinRespondDto {
+  @IsNotEmpty()
+  @IsMongoId()
+  requestId: string;
+
+  @IsBoolean()
+  accept: boolean;
+}
+
+export class CrewInviteSendDto {
+  @IsNotEmpty()
+  @Matches(/^\d{10}$/, { message: 'playerId must be a 10-digit playerId' })
+  playerId: string;
+}
+
+export class CrewInviteRespondDto {
+  @IsNotEmpty()
+  @IsMongoId()
+  requestId: string;
+
+  @IsBoolean()
+  accept: boolean;
+}
+
 export class UnderMaintenanceStatusDto {
   @IsNotEmpty()
   @IsNumberString()

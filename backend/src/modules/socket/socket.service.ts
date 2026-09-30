@@ -697,6 +697,13 @@ export class SocketService {
     return `user:${userId}`;
   }
 
+  /** Emit one event to a player's user room. No-op when the socket server is down. */
+  emitToUser(userId: string, event: string, payload: unknown): void {
+    this.socketGateway.server
+      ?.to(this.getUserRoom(userId))
+      .emit(event, payload);
+  }
+
   /**
    * Snapshot for friend-request live delivery debugging.
    * connected = in user room (will get room emit).

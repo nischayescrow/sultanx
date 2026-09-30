@@ -107,6 +107,12 @@ export class CrewRepository {
       .lean();
   }
 
+  async incrementMemberCount(id: string): Promise<MongoEntity<Crew> | null> {
+    return await this.crewModel
+      .findByIdAndUpdate(id, { $inc: { memberCount: 1 } }, { new: true })
+      .lean();
+  }
+
   async deleteById(id: string): Promise<void> {
     await this.crewModel.deleteOne({ _id: new Types.ObjectId(id) });
   }

@@ -55,6 +55,29 @@ export class CrewMemberService {
     });
   }
 
+  /** Member row when a request or invite is accepted. */
+  async addMember(crewId: string, userId: string): Promise<void> {
+    await this.memberRepo.create({
+      crewId,
+      userId,
+      role: CrewRole.MEMBER,
+    });
+  }
+
+  async listStaffUserIds(crewId: string): Promise<string[]> {
+    const members = await this.memberRepo.findByCrewId(crewId);
+    return members
+      .filter(
+        (member) =>
+          member.role === CrewRole.LEADER || member.role === CrewRole.OFFICER,
+      )
+      .map((member) => String(member.userId));
+  }
+
+  async findByUserIds(userIds: string[]) {
+    return await this.memberRepo.findByUserIds(userIds);
+  }
+
   async deleteByCrewId(crewId: string): Promise<void> {
     await this.memberRepo.deleteByCrewId(crewId);
   }

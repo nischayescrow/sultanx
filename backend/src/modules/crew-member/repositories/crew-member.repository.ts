@@ -34,6 +34,15 @@ export class CrewMemberRepository {
       .lean();
   }
 
+  async findByUserIds(userIds: string[]): Promise<MongoEntity<CrewMember>[]> {
+    if (userIds.length === 0) return [];
+    return await this.memberModel
+      .find({
+        userId: { $in: userIds.map((id) => new Types.ObjectId(id)) },
+      })
+      .lean();
+  }
+
   async findByCrewId(crewId: string): Promise<MongoEntity<CrewMember>[]> {
     return await this.memberModel
       .find({ crewId: new Types.ObjectId(crewId) })

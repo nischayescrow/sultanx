@@ -71,5 +71,20 @@
   "CrewCreatedSuccessfully": "تم إنشاء الطاقم بنجاح",
   "CrewUpdatedSuccessfully": "تم تحديث الطاقم بنجاح",
   "CrewDeletedSuccessfully": "تم حذف الطاقم بنجاح",
-  "NotInCrew": "أنت لست في طاقم"
+  "NotInCrew": "أنت لست في طاقم",
+  "AlreadyInCrew": "أنت بالفعل في طاقم",
+  "CrewNotFound": "الطاقم غير موجود",
+  "CrewIsPrivate": "هذا الطاقم خاص",
+  "CrewIsFull": "هذا الطاقم ممتلئ",
+  "CrewJoinAlreadyRequested": "لقد طلبت الانضمام إلى هذا الطاقم بالفعل",
+  "CrewJoinRequestSent": "تم إرسال طلب الانضمام",
+  "CrewJoinRequestReceived": "يريد {name} الانضمام إلى طاقمك",
+  "CrewJoinRequestNotFound": "طلب الانضمام غير موجود",
+  "OnlyCrewStaff": "قائد الطاقم أو الضابط فقط يمكنه فعل ذلك",
+  "PlayerAlreadyInCrew": "هذا اللاعب بالفعل في طاقم",
+  "CrewInviteNotAllowed": "يمكنك دعوة الأصدقاء أو اللاعبين الأخيرين فقط",
+  "CrewInviteAlreadySent": "تم إرسال الدعوة بالفعل",
+  "CrewInviteSent": "تم إرسال الدعوة",
+  "CrewInviteReceived": "تلقيت دعوة للانضمام إلى {name}",
+  "CrewInviteNotFound": "الدعوة غير موجودة"
 }

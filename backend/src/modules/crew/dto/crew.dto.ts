@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsEnum,
+  IsIn,
   IsInt,
   IsOptional,
   IsString,
@@ -65,6 +66,11 @@ export class CrewFieldsQueryDto {
   @IsOptional()
   @IsString()
   fields?: string;
+}
+
+export class CrewInviteTargetsQueryDto {
+  @IsIn(['friends', 'recent'])
+  tab: 'friends' | 'recent';
 }
 
 export class SearchCrewQueryDto {
