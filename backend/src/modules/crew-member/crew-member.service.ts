@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { CrewMemberRepository } from './repositories/crew-member.repository';
 import { CrewRole } from './schemas/crew-member.schema';
 import { UserService } from '../user/user.service';
@@ -31,8 +31,10 @@ export type CrewRoster = {
 export class CrewMemberService {
   constructor(
     private readonly memberRepo: CrewMemberRepository,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly gameSettingService: GameSettingService,
+    @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
   ) {}
 

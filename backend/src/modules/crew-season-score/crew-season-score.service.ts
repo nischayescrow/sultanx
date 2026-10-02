@@ -10,11 +10,13 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 export class CrewSeasonScoreService {
   constructor(
     private readonly scoreRepo: CrewSeasonScoreRepository,
+    @Inject(forwardRef(() => SeasonService))
     private readonly seasonService: SeasonService,
     @Inject(forwardRef(() => CrewMemberService))
     private readonly crewMemberService: CrewMemberService,
     @Inject(forwardRef(() => CrewService))
     private readonly crewService: CrewService,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly gameSettingService: GameSettingService,
   ) {}

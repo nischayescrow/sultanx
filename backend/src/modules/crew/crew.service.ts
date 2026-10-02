@@ -51,10 +51,12 @@ export class CrewService {
     private readonly crewJoinRequestService: CrewJoinRequestService,
     @Inject(forwardRef(() => CrewSeasonScoreService))
     private readonly crewSeasonScoreService: CrewSeasonScoreService,
+    @Inject(forwardRef(() => SeasonService))
     private readonly seasonService: SeasonService,
     private readonly localService: LocalizationService,
     private readonly gameSettingService: GameSettingService,
     private readonly crewConfigService: CrewConfigService,
+    @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,

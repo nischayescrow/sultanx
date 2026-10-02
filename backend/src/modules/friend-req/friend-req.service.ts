@@ -29,6 +29,9 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { User } from '../user/schemas/user.schema';
 import { FriendReqSocketResult } from './types/friend-req.type';
 
+/** Accepted friends only. Pending requests do not count toward the cap. */
+export const MAX_FRIENDS = 200;
+
 @Injectable()
 export class FriendReqService {
   constructor(
@@ -307,6 +310,12 @@ export class FriendReqService {
       console.log(error);
       throw error;
     }
+  }
+
+  /** True when this player already has the maximum accepted friends. */
+  private async isFriendListFull(userId: string): Promise<boolean> {
+    const count = await this.friendReqRepo.countAcceptedFriends(userId);
+    return count >= MAX_FRIENDS;
   }
 
   /** Returns Mongo user ids for accepted friends only (Redis-backed when available). */
@@ -640,6 +649,20 @@ export class FriendReqService {
 
       const receiverId = String(receiver._id);
       const senderId = String(sender._id);
+
+      if (await this.isFriendListFull(senderId)) {
+        await this.emitSocketMessage(client, 400, 'common.FriendLimitReached');
+        return { ok: false, status: 400 };
+      }
+
+      if (await this.isFriendListFull(receiverId)) {
+        await this.emitSocketMessage(
+          client,
+          400,
+          'common.OtherFriendLimitReached',
+        );
+        return { ok: false, status: 400 };
+      }
 
       const receiverDelivery =
         await this.socketService.inspectReceiverDeliveryState(server, receiverId);
@@ -1037,6 +1060,20 @@ export class FriendReqService {
           await this.emitSocketMessage(client, 400, 'common.InvalidReceiverId');
           return;
         }
+      }
+
+      if (await this.isFriendListFull(String(findReqest.data.receiverId))) {
+        await this.emitSocketMessage(client, 400, 'common.FriendLimitReached');
+        return;
+      }
+
+      if (await this.isFriendListFull(String(findReqest.data.senderId))) {
+        await this.emitSocketMessage(
+          client,
+          400,
+          'common.OtherFriendLimitReached',
+        );
+        return;
       }
 
       const updated = await this.friendReqRepo.updateIfPending(

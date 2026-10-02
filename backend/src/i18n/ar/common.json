@@ -19,6 +19,8 @@
   "FriendRequestPending": "طلب الصداقة من المستخدم لا يزال قيد الانتظار",
   "FriendRequestAlreadyReceived": "لقد أرسل لك المستخدم طلباً بالفعل، تحقق من الطلبات المعلقة!",
   "AlreadyFriends": "المستخدم صديق بالفعل!",
+  "FriendLimitReached": "لديك بالفعل 200 صديق. لا يمكنك إضافة المزيد.",
+  "OtherFriendLimitReached": "هذا اللاعب لديه بالفعل 200 صديق.",
   "CannotFriendSelf": "لا يمكن للمستخدم إرسال طلب لنفسه!",
   "CannotRespondFriendRequest": "لا يمكنك الرد على طلب الصداقة هذا.",
   "InvalidReceiverId": "معرّف المستلم غير صالح!",

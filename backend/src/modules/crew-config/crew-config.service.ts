@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, OnModuleInit, forwardRef } from '@nestjs/common';
 import { CrewConfigRepository } from './repositories/crew-config.repository';
 import { DEFAULT_CREW_CONFIG } from './defaults/default-crew-config';
 import { CrewConfigView } from './types/crew-config.type';
@@ -12,6 +12,7 @@ const ACTIVE_CACHE_KEY = 'crewConfig:active';
 export class CrewConfigService implements OnModuleInit {
   constructor(
     private readonly configRepo: CrewConfigRepository,
+    @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
   ) {}
 

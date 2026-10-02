@@ -1,8 +1,10 @@
 import {
   BadRequestException,
+  Inject,
   Injectable,
   NotFoundException,
   OnModuleInit,
+  forwardRef,
 } from '@nestjs/common';
 import { SeasonRepository } from './repositories/season.repository';
 import { CreateSeasonDto, UpdateSeasonDto } from './dto/season.dto';
@@ -20,6 +22,7 @@ import {
 export class SeasonService implements OnModuleInit {
   constructor(
     private readonly seasonRepo: SeasonRepository,
+    @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
   ) {}
 

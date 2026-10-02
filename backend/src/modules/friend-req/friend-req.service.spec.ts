@@ -44,6 +44,9 @@ describe('FriendReqService.sentFriendReq', () => {
     checkUsersRelation: jest.fn(),
     create: jest.fn(),
     getUserReceivedReqs: jest.fn(),
+    countAcceptedFriends: jest.fn(),
+    findById: jest.fn(),
+    updateIfPending: jest.fn(),
   };
 
   const mockUserService = {
@@ -63,6 +66,8 @@ describe('FriendReqService.sentFriendReq', () => {
   const mockRedisService = {
     getConnectedUserIds: jest.fn(),
     del: jest.fn(),
+    get: jest.fn(),
+    set: jest.fn(),
   };
 
   const mockSocketService = {
@@ -94,6 +99,10 @@ describe('FriendReqService.sentFriendReq', () => {
         'common.FriendRequestAlreadyReceived':
           'User alreay sent you request, check pending requests!',
         'common.AlreadyFriends': 'User is friend already!',
+        'common.FriendLimitReached':
+          'You already have 200 friends. You cannot add more.',
+        'common.OtherFriendLimitReached':
+          'This player already has 200 friends.',
         'common.CannotFriendSelf': 'User can not send request himself!',
         'common.InvalidReceiverId': 'Invalid Receiver id!',
         'common.InvalidSenderId': 'Invalid Sender id!',
@@ -138,6 +147,7 @@ describe('FriendReqService.sentFriendReq', () => {
     mockUserService.findByIdFullDoc.mockResolvedValue(senderDoc);
     mockGameSettingService.getUserLang.mockResolvedValue(Language.ENGLISH);
     mockFriendReqRepo.checkUsersRelation.mockResolvedValue(null);
+    mockFriendReqRepo.countAcceptedFriends.mockResolvedValue(0);
     mockFriendReqRepo.create.mockResolvedValue(createdRequest);
     mockFriendReqRepo.getUserReceivedReqs.mockResolvedValue([]);
     mockPlayerInvService.findByUserIdMongoDoc.mockResolvedValue({
@@ -147,6 +157,8 @@ describe('FriendReqService.sentFriendReq', () => {
     });
     mockRedisService.getConnectedUserIds.mockResolvedValue([]);
     mockRedisService.del.mockResolvedValue(undefined);
+    mockRedisService.get.mockResolvedValue(null);
+    mockRedisService.set.mockResolvedValue(undefined);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -407,6 +419,104 @@ describe('FriendReqService.sentFriendReq', () => {
     expect(clientEmit).toHaveBeenCalledWith('message', {
       status: 400,
       message: 'User can not send request himself!',
+    });
+  });
+
+  it('rejects a send when the sender already has 200 friends', async () => {
+    mockFriendReqRepo.countAcceptedFriends.mockImplementation(
+      async (userId: string) => (userId === SENDER_ID ? 200 : 0),
+    );
+
+    const result = await service.sentFriendReq(mockClient(), mockServer(), {
+      receiver_id: RECEIVER_PLAYER_ID,
+    });
+
+    expect(result).toEqual({ ok: false, status: 400 });
+    expect(mockFriendReqRepo.create).not.toHaveBeenCalled();
+    expect(clientEmit).toHaveBeenCalledWith('message', {
+      status: 400,
+      message: 'You already have 200 friends. You cannot add more.',
+    });
+  });
+
+  it('rejects a send when the receiver already has 200 friends', async () => {
+    mockFriendReqRepo.countAcceptedFriends.mockImplementation(
+      async (userId: string) => (userId === RECEIVER_ID ? 200 : 0),
+    );
+
+    const result = await service.sentFriendReq(mockClient(), mockServer(), {
+      receiver_id: RECEIVER_PLAYER_ID,
+    });
+
+    expect(result).toEqual({ ok: false, status: 400 });
+    expect(mockFriendReqRepo.create).not.toHaveBeenCalled();
+    expect(clientEmit).toHaveBeenCalledWith('message', {
+      status: 400,
+      message: 'This player already has 200 friends.',
+    });
+  });
+
+  it('rejects an accept when the player already has 200 friends', async () => {
+    mockFriendReqRepo.findById.mockResolvedValue({
+      _id: 'req-1',
+      senderId: SENDER_ID,
+      receiverId: RECEIVER_ID,
+      status: FriendReqStatus.PENDING,
+    });
+    mockFriendReqRepo.countAcceptedFriends.mockImplementation(
+      async (userId: string) => (userId === RECEIVER_ID ? 200 : 0),
+    );
+    mockUserService.findByIdFullDoc.mockImplementation(async (id: string) => ({
+      ...senderDoc,
+      _id: id,
+    }));
+
+    const client = {
+      id: 'socket-receiver',
+      data: { user: RECEIVER_ID },
+      emit: clientEmit,
+    } as unknown as Socket;
+
+    await service.friendReqAccepted(client, mockServer(), {
+      requestId: 'req-1',
+    });
+
+    expect(mockFriendReqRepo.updateIfPending).not.toHaveBeenCalled();
+    expect(clientEmit).toHaveBeenCalledWith('message', {
+      status: 400,
+      message: 'You already have 200 friends. You cannot add more.',
+    });
+  });
+
+  it('rejects an accept when the other player already has 200 friends', async () => {
+    mockFriendReqRepo.findById.mockResolvedValue({
+      _id: 'req-1',
+      senderId: SENDER_ID,
+      receiverId: RECEIVER_ID,
+      status: FriendReqStatus.PENDING,
+    });
+    mockFriendReqRepo.countAcceptedFriends.mockImplementation(
+      async (userId: string) => (userId === SENDER_ID ? 200 : 0),
+    );
+    mockUserService.findByIdFullDoc.mockImplementation(async (id: string) => ({
+      ...senderDoc,
+      _id: id,
+    }));
+
+    const client = {
+      id: 'socket-receiver',
+      data: { user: RECEIVER_ID },
+      emit: clientEmit,
+    } as unknown as Socket;
+
+    await service.friendReqAccepted(client, mockServer(), {
+      requestId: 'req-1',
+    });
+
+    expect(mockFriendReqRepo.updateIfPending).not.toHaveBeenCalled();
+    expect(clientEmit).toHaveBeenCalledWith('message', {
+      status: 400,
+      message: 'This player already has 200 friends.',
     });
   });
 

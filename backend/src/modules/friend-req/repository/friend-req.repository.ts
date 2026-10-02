@@ -109,6 +109,14 @@ export class FriendReqRepository {
     return data;
   }
 
+  /** Accepted friendships for this user. Pending requests do not count. */
+  async countAcceptedFriends(userId: string): Promise<number> {
+    return this.friendReqModel.countDocuments({
+      status: FriendReqStatus.ACCEPTED,
+      $or: [{ senderId: userId }, { receiverId: userId }],
+    });
+  }
+
   /** Pending requests this user has sent and not yet answered. */
   async getUserSentReqs(
     userId: string,

@@ -14,6 +14,7 @@ import { Language } from '../game-setting/schemas/game-setting.schema';
 import { Types } from 'mongoose';
 
 const IDENTITY_MAP_KEY = 'gameModeData:identityMap';
+const DEFAULT_SESSION_TIME_MINUTES = 2;
 
 type IdentityMaps = {
   identityToId: Record<string, string>;
@@ -228,7 +229,13 @@ export class GamemodeService implements OnModuleInit {
 
         if (getDataFromRedis) {
           const cached: GameModeFindAllResType = JSON.parse(getDataFromRedis);
-          return cached;
+          return {
+            ...cached,
+            data: cached.data.map((row) => ({
+              ...row,
+              sessionTime: row.sessionTime ?? DEFAULT_SESSION_TIME_MINUTES,
+            })),
+          };
         }
       }
 
@@ -249,6 +256,7 @@ export class GamemodeService implements OnModuleInit {
           purpose: this.localService.translate(md.purpose, userLang),
           map: md.map,
           players: md.players,
+          sessionTime: md.sessionTime ?? DEFAULT_SESSION_TIME_MINUTES,
         };
 
         return removeUndefined<Partial<GameModeResDoc>>(response);

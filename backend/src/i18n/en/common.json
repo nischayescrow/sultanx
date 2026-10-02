@@ -19,6 +19,8 @@
   "FriendRequestPending": "Friend request still pending from user",
   "FriendRequestAlreadyReceived": "User already sent you a request, check pending requests!",
   "AlreadyFriends": "User is friend already!",
+  "FriendLimitReached": "You already have 200 friends. You cannot add more.",
+  "OtherFriendLimitReached": "This player already has 200 friends.",
   "CannotFriendSelf": "User can not send request himself!",
   "CannotRespondFriendRequest": "You cannot respond to this friend request.",
   "InvalidReceiverId": "Invalid Receiver id!",

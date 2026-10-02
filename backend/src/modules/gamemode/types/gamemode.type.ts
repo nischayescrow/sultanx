@@ -5,6 +5,7 @@ export interface GameModeResDoc {
   purpose: string;
   map: string;
   players: number;
+  sessionTime: number;
   status?: number;
   createdAt?: Date;
   updatedAt?: Date;

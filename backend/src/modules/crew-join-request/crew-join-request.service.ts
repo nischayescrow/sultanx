@@ -37,6 +37,7 @@ export class CrewJoinRequestService {
     private readonly crewMemberService: CrewMemberService,
     @Inject(forwardRef(() => CrewService))
     private readonly crewService: CrewService,
+    @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly gameSettingService: GameSettingService,
     private readonly crewConfigService: CrewConfigService,
