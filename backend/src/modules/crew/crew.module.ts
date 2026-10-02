@@ -12,6 +12,7 @@ import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CrewConfigModule } from '../crew-config/crew-config.module';
 import { UserModule } from '../user/user.module';
+import { SocketModule } from '../socket/socket.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { UserModule } from '../user/user.module';
     forwardRef(() => GameSettingModule),
     CrewConfigModule,
     forwardRef(() => UserModule),
+    forwardRef(() => SocketModule),
   ],
   controllers: [CrewController],
   providers: [CrewService, CrewRepository],

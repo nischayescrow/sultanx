@@ -152,6 +152,29 @@ describe('CrewJoinRequestService', () => {
     );
   });
 
+  it('sends a join request to a private crew found by crew code', async () => {
+    crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+    crewService.findRecord.mockResolvedValue({
+      _id: 'crew-private',
+      name: 'Night Run',
+      visibility: CrewVisibility.PRIVATE,
+      memberCount: 4,
+    });
+    requestRepo.create.mockResolvedValue({
+      _id: 'req-private',
+      createdAt: new Date('2026-09-30T00:00:00Z'),
+    });
+
+    const result = await service.sendJoinRequest(client(), 'crew-private');
+
+    expect(result).toEqual({ ok: true, status: 200 });
+    expect(requestRepo.create).toHaveBeenCalledWith({
+      crewId: 'crew-private',
+      userId: 'user-1',
+      kind: CrewJoinKind.REQUEST,
+    });
+  });
+
   it('rejects a duplicate join request', async () => {
     crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
     crewService.findRecord.mockResolvedValue({

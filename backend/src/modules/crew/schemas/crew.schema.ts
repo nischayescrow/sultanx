@@ -27,7 +27,13 @@ export class Crew {
   @Prop({ type: String, required: true })
   nameLower: string;
 
-  @Prop({ type: String, required: true, uppercase: true, trim: true })
+  @Prop({
+    type: String,
+    required: true,
+    uppercase: true,
+    trim: true,
+    maxlength: CREW_TAG_SAFETY_MAX,
+  })
   tag: string;
 
   @Prop({ type: Number, required: true, min: 1 })

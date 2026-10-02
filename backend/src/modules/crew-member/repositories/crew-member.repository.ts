@@ -50,6 +50,30 @@ export class CrewMemberRepository {
       .lean();
   }
 
+  async setRole(
+    userId: string,
+    role: CrewRole,
+  ): Promise<MongoEntity<CrewMember> | null> {
+    return await this.memberModel
+      .findOneAndUpdate(
+        { userId: new Types.ObjectId(userId) },
+        { $set: { role } },
+        { new: true },
+      )
+      .lean();
+  }
+
+  async deleteByUserId(userId: string): Promise<void> {
+    await this.memberModel.deleteOne({ userId: new Types.ObjectId(userId) });
+  }
+
+  async countByRole(crewId: string, role: CrewRole): Promise<number> {
+    return await this.memberModel.countDocuments({
+      crewId: new Types.ObjectId(crewId),
+      role,
+    });
+  }
+
   async deleteByCrewId(crewId: string): Promise<void> {
     await this.memberModel.deleteMany({
       crewId: new Types.ObjectId(crewId),

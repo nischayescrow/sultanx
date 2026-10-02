@@ -71,6 +71,11 @@ export class CrewRepository {
     return !!doc;
   }
 
+  /** Exact crew code, public or private. */
+  async findByCrewCode(crewCode: string): Promise<MongoEntity<Crew> | null> {
+    return await this.crewModel.findOne({ crewCode }).lean();
+  }
+
   /** Public directory. Empty query returns the fullest crews first. */
   async searchPublic(
     q: string | undefined,
@@ -107,9 +112,32 @@ export class CrewRepository {
       .lean();
   }
 
+  async setLeaderId(
+    id: string,
+    leaderId: string,
+  ): Promise<MongoEntity<Crew> | null> {
+    return await this.crewModel
+      .findByIdAndUpdate(
+        id,
+        { $set: { leaderId: new Types.ObjectId(leaderId) } },
+        { new: true },
+      )
+      .lean();
+  }
+
   async incrementMemberCount(id: string): Promise<MongoEntity<Crew> | null> {
     return await this.crewModel
       .findByIdAndUpdate(id, { $inc: { memberCount: 1 } }, { new: true })
+      .lean();
+  }
+
+  async decrementMemberCount(id: string): Promise<MongoEntity<Crew> | null> {
+    return await this.crewModel
+      .findOneAndUpdate(
+        { _id: new Types.ObjectId(id), memberCount: { $gt: 1 } },
+        { $inc: { memberCount: -1 } },
+        { new: true },
+      )
       .lean();
   }
 

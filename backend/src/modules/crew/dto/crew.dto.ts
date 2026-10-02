@@ -13,6 +13,13 @@ import {
 } from 'class-validator';
 import { CREW_NAME_SAFETY_MAX, CrewVisibility } from '../schemas/crew.schema';
 
+/** Member action on PATCH /crew/:id. Sent with `playerId`, not with name or tag. */
+export enum CrewMemberAction {
+  PROMOTE = 0,
+  MAKE_LEADER = 1,
+  REMOVE = 2,
+}
+
 export class CreateCrewDto {
   @IsString()
   @MinLength(1)
@@ -20,7 +27,7 @@ export class CreateCrewDto {
   name: string;
 
   @IsString()
-  @Matches(/^[A-Za-z0-9]{1,8}$/, {
+  @Matches(/^[A-Za-z0-9]{2,4}$/, {
     message: 'Crew tag must be letters or numbers',
   })
   tag: string;
@@ -59,6 +66,22 @@ export class UpdateCrewDto {
   @Type(() => Number)
   @IsEnum(CrewVisibility)
   visibility?: CrewVisibility;
+
+  /** 10-digit player id of the member in the three-dot menu. */
+  @IsOptional()
+  @Matches(/^\d{10}$/, { message: 'playerId must be a 10-digit playerId' })
+  playerId?: string;
+
+  /** 0 promote to officer, 1 make leader, 2 remove from crew. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @IsIn([
+    CrewMemberAction.PROMOTE,
+    CrewMemberAction.MAKE_LEADER,
+    CrewMemberAction.REMOVE,
+  ])
+  memberAction?: CrewMemberAction;
 }
 
 export class CrewFieldsQueryDto {

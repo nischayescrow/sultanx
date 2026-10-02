@@ -18,7 +18,6 @@ import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { SocketService } from '../socket/socket.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
-import { CrewVisibility } from '../crew/schemas/crew.schema';
 import { CrewCard } from '../crew/types/crew.type';
 import { MongoEntity } from '@/types/common.type';
 
@@ -231,9 +230,6 @@ export class CrewJoinRequestService {
 
     const crew = await this.crewService.findRecord(crewId);
     if (!crew) return this.fail(client, 404, 'common.CrewNotFound');
-    if (crew.visibility !== CrewVisibility.PUBLIC) {
-      return this.fail(client, 400, 'common.CrewIsPrivate');
-    }
     if (await this.isFull(crew.memberCount)) {
       return this.fail(client, 400, 'common.CrewIsFull');
     }

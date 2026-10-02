@@ -56,7 +56,8 @@ export type CrewSearchRow = {
   emblemId: number;
   leaderName: string;
   memberCount: number;
-  seasonRank: number;
+  visibility: CrewVisibility;
+  seasonRank: number | null;
   joinState: CrewJoinState;
 };
 

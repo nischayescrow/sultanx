@@ -25,6 +25,7 @@ import {
 } from './dto/crew.dto';
 import { CrewSeasonScoreService } from '../crew-season-score/crew-season-score.service';
 import { CrewJoinRequestService } from '../crew-join-request/crew-join-request.service';
+import { CrewConfigService } from '../crew-config/crew-config.service';
 
 @Controller('crew')
 export class CrewController {
@@ -32,6 +33,7 @@ export class CrewController {
     private readonly crewService: CrewService,
     private readonly crewSeasonScoreService: CrewSeasonScoreService,
     private readonly crewJoinRequestService: CrewJoinRequestService,
+    private readonly crewConfigService: CrewConfigService,
   ) {}
 
   /** Create a crew. Caller becomes Leader and its only member. */
@@ -40,6 +42,14 @@ export class CrewController {
   create(@Req() req: FastifyRequest, @Body() dto: CreateCrewDto) {
     this.assertUser(req);
     return this.crewService.create(req.user, dto);
+  }
+
+  /** Emblem ids the create screen can offer. */
+  @Get('emblems')
+  @HttpCode(HttpStatus.OK)
+  emblems(@Req() req: FastifyRequest) {
+    this.assertUser(req);
+    return this.crewConfigService.getActiveEmblemIds();
   }
 
   /** Public crew directory. `q` matches name or tag. At most 100 rows. */
@@ -104,7 +114,7 @@ export class CrewController {
     return this.crewService.findById(req.user, id, query.fields);
   }
 
-  /** Leader updates name, tag, emblem, or public/private. */
+  /** Leader updates the crew card, or promotes, transfers, or removes a member. */
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
   update(

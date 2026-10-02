@@ -38,6 +38,24 @@ describe('CrewConfigService', () => {
     expect(result?.maxMembers).toBe(30);
   });
 
+  it('returns only the active emblem ids', async () => {
+    configRepo.findActive.mockResolvedValue({
+      _id: 'cfg-1',
+      status: CrewConfigStatus.ACTIVE,
+      maxMembers: 30,
+      maxOfficers: 3,
+      nameMinLength: 1,
+      nameMaxLength: 20,
+      tagMinLength: 3,
+      tagMaxLength: 4,
+      emblemIds: [1, 2, 3, 4, 5, 6, 7, 8],
+    });
+
+    await expect(service.getActiveEmblemIds()).resolves.toEqual({
+      data: { emblemIds: [1, 2, 3, 4, 5, 6, 7, 8] },
+    });
+  });
+
   it('returns null when no active config exists', async () => {
     configRepo.findActive.mockResolvedValue(null);
 

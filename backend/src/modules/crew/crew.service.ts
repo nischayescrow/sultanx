@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { randomInt } from 'crypto';
 import { CrewRepository } from './repositories/crew.repository';
-import { CreateCrewDto, UpdateCrewDto } from './dto/crew.dto';
+import { CreateCrewDto, CrewMemberAction, UpdateCrewDto } from './dto/crew.dto';
 import {
   CachedCrewDetail,
   CachedCrewMember,
@@ -37,6 +37,7 @@ import { CrewSeasonScoreService } from '../crew-season-score/crew-season-score.s
 import { CrewConfigService } from '../crew-config/crew-config.service';
 import { CrewConfigView } from '../crew-config/types/crew-config.type';
 import { UserService } from '../user/user.service';
+import { SocketService } from '../socket/socket.service';
 
 const SEARCH_LIMIT = 100;
 
@@ -57,6 +58,8 @@ export class CrewService {
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
+    @Inject(forwardRef(() => SocketService))
+    private readonly socketService: SocketService,
   ) {}
 
   async create(userId: string, dto: CreateCrewDto) {
@@ -74,7 +77,10 @@ export class CrewService {
     this.assertEmblem(dto.emblemId, rules);
 
     if (await this.crewRepo.nameTaken(nameLower)) {
-      throw new ConflictException('Crew name is already taken');
+      const lang = await this.gameSettingService.getUserLang(userId);
+      throw new BadRequestException(
+        this.localService.translateByI18('common.CrewNameTaken', lang),
+      );
     }
     if (await this.crewRepo.tagTaken(tag)) {
       throw new ConflictException('Crew tag is already taken');
@@ -114,13 +120,16 @@ export class CrewService {
     };
   }
 
-  /** Public directory for the search screen. At most the first 100 matches. */
+  /** Public directory. An exact `CR-` plus 5 digits also returns a private crew. */
   async search(
     viewerUserId: string,
     q?: string,
   ): Promise<{ data: CrewSearchResult }> {
+    const crewCode = this.crewCodeQuery(q);
     const [crews, rules] = await Promise.all([
-      this.crewRepo.searchPublic(q, SEARCH_LIMIT),
+      crewCode
+        ? this.crewsByCode(crewCode)
+        : this.crewRepo.searchPublic(q, SEARCH_LIMIT),
       this.crewConfigService.getActive(),
     ]);
     const maxMembers = rules?.maxMembers ?? 0;
@@ -135,7 +144,7 @@ export class CrewService {
     const leaderIds = [...new Set(crews.map((crew) => String(crew.leaderId)))];
 
     const [leaderNames, seasonRanks, requestedCrewIds] = await Promise.all([
-      this.userService.findFirstNamesByIds(leaderIds),
+      this.userService.findFullNamesByIds(leaderIds),
       this.crewSeasonScoreService.getSeasonRanks(crewIds),
       this.crewJoinRequestService.pendingRequestCrewIds(viewerUserId),
     ]);
@@ -153,6 +162,7 @@ export class CrewService {
             emblemId: doc.emblemId,
             leaderName: leaderNames.get(String(doc.leaderId)) ?? '',
             memberCount: doc.memberCount,
+            visibility: doc.visibility,
             seasonRank: seasonRanks.get(id) ?? null,
             joinState: this.joinState(
               doc.memberCount,
@@ -205,7 +215,14 @@ export class CrewService {
   }
 
   async update(userId: string, crewId: string, dto: UpdateCrewDto) {
-    await this.requireLeader(userId, crewId);
+    const crew = await this.findCrewOrThrow(crewId);
+    const caller = await this.requireCaller(userId, crewId);
+    if (this.hasMemberAction(dto)) {
+      return this.applyMemberAction(userId, caller.role, crew, dto);
+    }
+    if (caller.role !== CrewRole.LEADER) {
+      throw await this.localizedBadRequest(userId, 'common.CrewLeaderOnly');
+    }
     if (
       dto.name === undefined &&
       dto.tag === undefined &&
@@ -259,7 +276,6 @@ export class CrewService {
         'common.CrewUpdatedSuccessfully',
         lang,
       ),
-      data: this.toCard(updated),
     };
   }
 
@@ -299,12 +315,218 @@ export class CrewService {
     return crews.map((crew) => this.toCard(crew));
   }
 
-  private async requireLeader(userId: string, crewId: string) {
+  private hasMemberAction(dto: UpdateCrewDto): boolean {
+    return dto.playerId !== undefined || dto.memberAction !== undefined;
+  }
+
+  private async applyMemberAction(
+    callerUserId: string,
+    callerRole: CrewRole,
+    crew: MongoEntity<Crew>,
+    dto: UpdateCrewDto,
+  ) {
+    const crewId = String(crew._id);
+    if (
+      dto.name !== undefined ||
+      dto.tag !== undefined ||
+      dto.emblemId !== undefined ||
+      dto.visibility !== undefined
+    ) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewUpdateOneChange',
+      );
+    }
+    if (!dto.playerId || dto.memberAction === undefined) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewMemberActionRequired',
+      );
+    }
+
+    const target = await this.userService.findUserByPlayerId(dto.playerId, {
+      _id: 1,
+    });
+    if (!target) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewPlayerNotFound',
+      );
+    }
+
+    const targetUserId = String(target._id);
+    const membership = await this.crewMemberService.findByUserId(targetUserId);
+    if (!membership || String(membership.crewId) !== crewId) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewMemberNotInCrew',
+      );
+    }
+
+    if (dto.memberAction === CrewMemberAction.PROMOTE) {
+      await this.promoteToOfficer(
+        callerUserId,
+        callerRole,
+        crewId,
+        targetUserId,
+        membership.role,
+      );
+    } else if (dto.memberAction === CrewMemberAction.MAKE_LEADER) {
+      await this.transferLeadership(
+        callerUserId,
+        callerRole,
+        crewId,
+        targetUserId,
+        membership.role,
+      );
+    } else {
+      await this.removeFromCrew(
+        callerUserId,
+        callerRole,
+        crewId,
+        targetUserId,
+        membership.role,
+      );
+    }
+
+    await this.deleteCrewCache(crewId);
+    const lang = await this.gameSettingService.getUserLang(callerUserId);
+    return {
+      message: this.localService.translateByI18(
+        'common.CrewUpdatedSuccessfully',
+        lang,
+      ),
+    };
+  }
+
+  private async promoteToOfficer(
+    callerUserId: string,
+    callerRole: CrewRole,
+    crewId: string,
+    targetUserId: string,
+    role: CrewRole,
+  ) {
+    if (callerRole !== CrewRole.LEADER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewLeaderOnly',
+      );
+    }
+    if (role === CrewRole.LEADER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewCannotChangeLeader',
+      );
+    }
+    if (role === CrewRole.OFFICER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewAlreadyOfficer',
+      );
+    }
+    if (role !== CrewRole.MEMBER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewPromoteMemberOnly',
+      );
+    }
+
+    const rules = await this.activeRules();
+    const officers = await this.crewMemberService.countOfficers(crewId);
+    if (officers >= rules.maxOfficers) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewOfficerLimitReached',
+      );
+    }
+
+    await this.crewMemberService.setRole(targetUserId, CrewRole.OFFICER);
+    await this.socketService.emitCrewMemberOnline(targetUserId);
+  }
+
+  private async transferLeadership(
+    callerUserId: string,
+    callerRole: CrewRole,
+    crewId: string,
+    targetUserId: string,
+    role: CrewRole,
+  ) {
+    if (callerRole !== CrewRole.LEADER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewLeaderOnly',
+      );
+    }
+    if (role === CrewRole.LEADER || targetUserId === callerUserId) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewCannotChangeLeader',
+      );
+    }
+
+    await this.crewMemberService.setRole(targetUserId, CrewRole.LEADER);
+    await this.crewMemberService.setRole(callerUserId, CrewRole.MEMBER);
+    await this.crewRepo.setLeaderId(crewId, targetUserId);
+    await Promise.all([
+      this.socketService.emitCrewMemberOnline(targetUserId),
+      this.socketService.emitCrewMemberOnline(callerUserId),
+    ]);
+  }
+
+  private async removeFromCrew(
+    callerUserId: string,
+    callerRole: CrewRole,
+    crewId: string,
+    targetUserId: string,
+    role: CrewRole,
+  ) {
+    if (callerRole !== CrewRole.LEADER && callerRole !== CrewRole.OFFICER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.OnlyCrewStaff',
+      );
+    }
+    if (targetUserId === callerUserId) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewCannotRemoveSelf',
+      );
+    }
+    if (callerRole === CrewRole.OFFICER && role !== CrewRole.MEMBER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewOfficerRemovesMembersOnly',
+      );
+    }
+
+    await this.crewMemberService.removeMember(targetUserId);
+    await this.crewRepo.decrementMemberCount(crewId);
+    await this.socketService.emitCrewMemberRemoved(crewId, targetUserId);
+  }
+
+  private async localizedBadRequest(userId: string, key: string) {
+    const lang = await this.gameSettingService.getUserLang(userId);
+    return new BadRequestException(this.localService.translateByI18(key, lang));
+  }
+
+  private async findCrewOrThrow(crewId: string) {
     const crew = await this.crewRepo.findById(crewId);
     if (!crew) {
       throw new NotFoundException('Crew not found');
     }
+    return crew;
+  }
 
+  private async requireCaller(userId: string, crewId: string) {
+    const membership = await this.crewMemberService.findByUserId(userId);
+    if (!membership || String(membership.crewId) !== crewId) {
+      throw await this.localizedBadRequest(userId, 'common.NotInCrew');
+    }
+    return membership;
+  }
+
+  private async requireLeader(userId: string, crewId: string) {
+    const crew = await this.findCrewOrThrow(crewId);
     const membership = await this.crewMemberService.findByUserId(userId);
     if (
       !membership ||
@@ -453,6 +675,17 @@ export class CrewService {
       isMe,
       live_status: member.live_status,
     };
+  }
+
+  /** `CR-` plus 5 digits. Anything else stays a public name or tag search. */
+  private crewCodeQuery(q?: string): string | null {
+    const text = q?.trim().toUpperCase() ?? '';
+    return /^CR-\d{5}$/.test(text) ? text : null;
+  }
+
+  private async crewsByCode(crewCode: string): Promise<MongoEntity<Crew>[]> {
+    const crew = await this.crewRepo.findByCrewCode(crewCode);
+    return crew ? [crew] : [];
   }
 
   private joinState(

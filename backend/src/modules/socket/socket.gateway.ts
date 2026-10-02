@@ -443,7 +443,7 @@ export class SocketGateway
     return { ok: true };
   }
 
-  /** Player asks to join a public crew. Online staff get a live notice. */
+  /** Player asks to join a public crew, or a private crew found by crew code. */
   @SubscribeMessage('crew:join:request')
   async requestCrewJoin(client: Socket, payload: unknown) {
     if (!(await this.requireSocketUser(client))) {

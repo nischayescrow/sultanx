@@ -86,5 +86,18 @@
   "CrewInviteAlreadySent": "تم إرسال الدعوة بالفعل",
   "CrewInviteSent": "تم إرسال الدعوة",
   "CrewInviteReceived": "تلقيت دعوة للانضمام إلى {name}",
-  "CrewInviteNotFound": "الدعوة غير موجودة"
+  "CrewInviteNotFound": "الدعوة غير موجودة",
+  "CrewNameTaken": "اسم الطاقم هذا مستخدم بالفعل",
+  "CrewMemberActionRequired": "اختر لاعباً وإجراءً",
+  "CrewUpdateOneChange": "حدّث الطاقم أو عضواً، وليس الاثنين معاً",
+  "CrewPlayerNotFound": "اللاعب غير موجود",
+  "CrewMemberNotInCrew": "هذا اللاعب ليس في طاقمك",
+  "CrewOfficerLimitReached": "مقاعد الضباط ممتلئة",
+  "CrewPromoteMemberOnly": "يمكن ترقية العضو فقط إلى ضابط",
+  "CrewCannotChangeLeader": "هذا الإجراء لا ينطبق على القائد",
+  "CrewCannotRemoveLeader": "لا يمكن إزالة القائد",
+  "CrewLeaderOnly": "قائد الطاقم فقط يمكنه فعل ذلك",
+  "CrewAlreadyOfficer": "هذا اللاعب ضابط بالفعل",
+  "CrewCannotRemoveSelf": "لا يمكنك إزالة نفسك",
+  "CrewOfficerRemovesMembersOnly": "الضابط يمكنه إزالة عضو فقط"
 }

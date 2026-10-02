@@ -55,6 +55,18 @@ export class CrewMemberService {
     });
   }
 
+  async setRole(userId: string, role: CrewRole): Promise<void> {
+    await this.memberRepo.setRole(userId, role);
+  }
+
+  async removeMember(userId: string): Promise<void> {
+    await this.memberRepo.deleteByUserId(userId);
+  }
+
+  async countOfficers(crewId: string): Promise<number> {
+    return await this.memberRepo.countByRole(crewId, CrewRole.OFFICER);
+  }
+
   /** Member row when a request or invite is accepted. */
   async addMember(crewId: string, userId: string): Promise<void> {
     await this.memberRepo.create({

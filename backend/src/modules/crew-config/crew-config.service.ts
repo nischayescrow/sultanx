@@ -27,7 +27,13 @@ export class CrewConfigService implements OnModuleInit {
     }
   }
 
-  /** Active rules used by crew create and update. No public route. */
+  /** Emblem ids from the active crew config. Empty when no config is active. */
+  async getActiveEmblemIds(): Promise<{ data: { emblemIds: number[] } }> {
+    const rules = await this.getActive();
+    return { data: { emblemIds: rules?.emblemIds ?? [] } };
+  }
+
+  /** Active rules used by crew create and update. */
   async getActive(): Promise<CrewConfigView | null> {
     const cached = await this.redisService.get(ACTIVE_CACHE_KEY);
     if (cached) {

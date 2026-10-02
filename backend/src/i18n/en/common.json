@@ -86,5 +86,18 @@
   "CrewInviteAlreadySent": "Invitation already sent",
   "CrewInviteSent": "Invitation sent",
   "CrewInviteReceived": "You received an invitation to join {name}",
-  "CrewInviteNotFound": "Invitation not found"
+  "CrewInviteNotFound": "Invitation not found",
+  "CrewNameTaken": "This crew name is already taken",
+  "CrewMemberActionRequired": "Choose a player and an action",
+  "CrewUpdateOneChange": "Update the crew or a member, not both",
+  "CrewPlayerNotFound": "Player not found",
+  "CrewMemberNotInCrew": "That player is not in your crew",
+  "CrewOfficerLimitReached": "Officer slots are full",
+  "CrewPromoteMemberOnly": "Only a member can be promoted to officer",
+  "CrewCannotChangeLeader": "That action does not apply to the leader",
+  "CrewCannotRemoveLeader": "The leader cannot be removed",
+  "CrewLeaderOnly": "Only the crew leader can do this",
+  "CrewAlreadyOfficer": "That player is already an officer",
+  "CrewCannotRemoveSelf": "You cannot remove yourself",
+  "CrewOfficerRemovesMembersOnly": "An officer can only remove a member"
 }
