@@ -1,0 +1,143 @@
+{
+  "base": "http://64.227.171.181:5000",
+  "stamp": "muqqq3rk",
+  "crewCode": "CR-19666",
+  "privateCode": "CR-19010",
+  "results": [
+    {
+      "name": "login and socket",
+      "pass": true,
+      "detail": "33 guests connected"
+    },
+    {
+      "name": "GET /crew/emblems",
+      "pass": true,
+      "detail": "status 200 ids [1,2,3,4,5,6,7,8]"
+    },
+    {
+      "name": "POST /crew",
+      "pass": true,
+      "detail": "status 201 code CR-19666 members 1"
+    },
+    {
+      "name": "duplicate crew name",
+      "pass": true,
+      "detail": "status 400 This crew name is already taken"
+    },
+    {
+      "name": "invite friend then accept",
+      "pass": true,
+      "detail": "friendSend {\"ok\":true,\"status\":200} invite {\"ok\":true,\"status\":200} accept {\"ok\":true,\"status\":200} count 2 msg You received an invitation to join QAmuqqq3rk"
+    },
+    {
+      "name": "GET /crew/join-requests",
+      "pass": true,
+      "detail": "status 200 pending 28"
+    },
+    {
+      "name": "fill crew to max",
+      "pass": true,
+      "detail": "memberCount 30 max 30 promote 200 Crew updated successfully"
+    },
+    {
+      "name": "GET /crew/:id includes members",
+      "pass": true,
+      "detail": "members 30 myRole 0"
+    },
+    {
+      "name": "public name search",
+      "pass": true,
+      "detail": "rows 1 joinState 2 visibility 0"
+    },
+    {
+      "name": "join request when crew is full",
+      "pass": true,
+      "detail": "ack {\"ok\":false,\"status\":400} msg This crew is full"
+    },
+    {
+      "name": "member cannot edit crew card",
+      "pass": true,
+      "detail": "status 400 Only the crew leader can do this"
+    },
+    {
+      "name": "PATCH rejects card plus member action",
+      "pass": true,
+      "detail": "status 400 Update the crew or a member, not both"
+    },
+    {
+      "name": "officer cap is 3",
+      "pass": true,
+      "detail": "officerCount 3 results [{\"playerId\":\"5364792231\",\"status\":200,\"message\":\"Crew updated successfully\"},{\"playerId\":\"8841619884\",\"status\":200,\"message\":\"Crew updated successfully\"},{\"playerId\":\"0228287420\",\"status\":400,\"message\":\"Officer slots are full\"},{\"playerId\":\"7186393139\",\"status\":400,\"message\":\"Officer slots are full\"}]"
+    },
+    {
+      "name": "officer cannot promote",
+      "pass": true,
+      "detail": "status 400 Only the crew leader can do this"
+    },
+    {
+      "name": "officer can remove a member",
+      "pass": true,
+      "detail": "status 200 count 29 Crew updated successfully"
+    },
+    {
+      "name": "freed slot can be filled again",
+      "pass": true,
+      "detail": "request {\"ok\":true,\"status\":200} accept {\"ok\":true,\"status\":200}"
+    },
+    {
+      "name": "officer cannot remove an officer",
+      "pass": true,
+      "detail": "status 400 An officer can only remove a member"
+    },
+    {
+      "name": "leader cannot remove self",
+      "pass": true,
+      "detail": "status 400 You cannot remove yourself"
+    },
+    {
+      "name": "make leader",
+      "pass": true,
+      "detail": "status 200 newLeaderRole 0 Crew updated successfully"
+    },
+    {
+      "name": "crew:members:get snapshot",
+      "pass": true,
+      "detail": "ack {\"ok\":true} online 30 members 30 listed 30"
+    },
+    {
+      "name": "crew:members:get when not in a crew",
+      "pass": true,
+      "detail": "ack {\"ok\":false,\"status\":404} msg You are not in a crew"
+    },
+    {
+      "name": "private crew hidden by name, found by code",
+      "pass": true,
+      "detail": "create 201 code CR-19010 nameHit false codeHit true visibility 1"
+    },
+    {
+      "name": "private crew join by code search",
+      "pass": true,
+      "detail": "join {\"ok\":true,\"status\":200} accept {\"ok\":true,\"status\":200} count 2 msg Join request sent"
+    },
+    {
+      "name": "player already in a crew cannot request another",
+      "pass": true,
+      "detail": "ack {\"ok\":false,\"status\":400} msg You are already in a crew"
+    },
+    {
+      "name": "GET /crew/invite-targets",
+      "pass": true,
+      "detail": "status 200 rows 1"
+    },
+    {
+      "name": "non-staff join-requests is empty",
+      "pass": true,
+      "detail": "status 200 requests 0"
+    },
+    {
+      "name": "leader deletes both test crews",
+      "pass": false,
+      "detail": "private 400 public 400"
+    }
+  ]
+}
