@@ -1,0 +1,67 @@
+import { Injectable, OnModuleInit } from '@nestjs/common';
+import { CrewConfigRepository } from './repositories/crew-config.repository';
+import { DEFAULT_CREW_CONFIG } from './defaults/default-crew-config';
+import { CrewConfigView } from './types/crew-config.type';
+import { CrewConfig } from './schemas/crew-config.schema';
+import { MongoEntity } from '@/types/common.type';
+import { RedisService } from '../redis/redis.service';
+
+const ACTIVE_CACHE_KEY = 'crewConfig:active';
+
+@Injectable()
+export class CrewConfigService implements OnModuleInit {
+  constructor(
+    private readonly configRepo: CrewConfigRepository,
+    private readonly redisService: RedisService,
+  ) {}
+
+  /** Seeds the default document when the collection is empty. */
+  async onModuleInit() {
+    try {
+      const existing = await this.configRepo.findOne();
+      if (!existing) {
+        await this.configRepo.create(DEFAULT_CREW_CONFIG);
+      }
+    } catch (error) {
+      console.log('CrewConfig bootstrap failed:', error);
+    }
+  }
+
+  /** Emblem ids from the active crew config. Empty when no config is active. */
+  async getActiveEmblemIds(): Promise<{ data: { emblemIds: number[] } }> {
+    const rules = await this.getActive();
+    return { data: { emblemIds: rules?.emblemIds ?? [] } };
+  }
+
+  /** Active rules used by crew create and update. */
+  async getActive(): Promise<CrewConfigView | null> {
+    const cached = await this.redisService.get(ACTIVE_CACHE_KEY);
+    if (cached) {
+      return JSON.parse(cached) as CrewConfigView;
+    }
+
+    const doc = await this.configRepo.findActive();
+    if (!doc) return null;
+
+    const view = this.toView(doc);
+    await this.redisService.set(ACTIVE_CACHE_KEY, view);
+    return view;
+  }
+
+  private toView(doc: MongoEntity<CrewConfig> | CrewConfig): CrewConfigView {
+    const row = doc as MongoEntity<CrewConfig>;
+    return {
+      id: String(row._id),
+      status: row.status,
+      maxMembers: row.maxMembers,
+      maxOfficers: row.maxOfficers,
+      nameMinLength: row.nameMinLength,
+      nameMaxLength: row.nameMaxLength,
+      tagMinLength: row.tagMinLength,
+      tagMaxLength: row.tagMaxLength,
+      emblemIds: row.emblemIds,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+    };
+  }
+}

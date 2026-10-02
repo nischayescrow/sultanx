@@ -9,6 +9,8 @@ import { RoomInviteModule } from '../room-invite/room-invite.module';
 import { RedisModule } from '../redis/redis.module';
 import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { CrewMemberModule } from '../crew-member/crew-member.module';
+import { CrewJoinRequestModule } from '../crew-join-request/crew-join-request.module';
 
 @Module({
   imports: [
@@ -20,6 +22,8 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     forwardRef(() => RedisModule),
     LocalizationModule,
     forwardRef(() => GameSettingModule),
+    forwardRef(() => CrewMemberModule),
+    forwardRef(() => CrewJoinRequestModule),
   ],
   providers: [SocketService, SocketGateway],
   exports: [SocketService, SocketGateway],

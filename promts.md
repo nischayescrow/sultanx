@@ -1662,3 +1662,55 @@ let run one test here in which user play multiple matchs and if any one or multi
 also test one scenario in which if user unlocked multiple or single reward then due to some error reward grant/ackowledgement happends then how backend reacts.
 
 run the test.
+
+---
+
+I am working on Crew system for our AAA car game as given in excel sheet and images in folder : C:\Users\Sanket-Win10\Desktop\SultanXCrewSys.
+
+scan both files excel sheet has text explaination for crew system
+and html files has all crew system unity screen images from both source scan then tell me what things we have to build in backend like apis and socket events we have to build here.
+
+DO NOT CODE!
+
+---
+
+let start the implementationt of crew system:
+
+create these modules: Crew, CrewMember, CrewJoinRequest, CrewSeasonScore
+
+skip CrewReport for now.
+
+API and socket events i want
+Crew Create
+Crew Search
+Crew get by id
+Crew Update & Delete
+Crew member realtime list and Status by Socket
+Crew GET Leaderboard
+Crew GET Join requests
+Crew GET pending crew invites received
+
+---
+
+Socket events:
+crew:join:request - unity emit
+crew:join:respond - unity emit
+crew:join:requested - unity listens
+crew:join:resolved - unity listens
+crew:join:removed - unity listens
+
+crew:invite:send - unity emit
+crew:invite:respond - unity emit
+crew:invite:received - unity listens
+crew:invite:resolved - unity listens
+
+crew:members:get - unity emit
+crew:members:snapshot - unity listens
+crew:member:presence - unity listens
+
+message - unity listens
+
+API:
+GET /crew/join-requests
+GET /crew/invite-targets?tab=friends
+GET /crew/invites/received

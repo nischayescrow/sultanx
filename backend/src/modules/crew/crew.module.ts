@@ -1,0 +1,34 @@
+import { forwardRef, Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { Crew, CrewSchema } from './schemas/crew.schema';
+import { CrewRepository } from './repositories/crew.repository';
+import { CrewService } from './crew.service';
+import { CrewController } from './crew.controller';
+import { CrewMemberModule } from '../crew-member/crew-member.module';
+import { CrewJoinRequestModule } from '../crew-join-request/crew-join-request.module';
+import { CrewSeasonScoreModule } from '../crew-season-score/crew-season-score.module';
+import { SeasonModule } from '../season/season.module';
+import { LocalizationModule } from '../localization/localization.module';
+import { GameSettingModule } from '../game-setting/game-setting.module';
+import { CrewConfigModule } from '../crew-config/crew-config.module';
+import { UserModule } from '../user/user.module';
+import { SocketModule } from '../socket/socket.module';
+
+@Module({
+  imports: [
+    MongooseModule.forFeature([{ name: Crew.name, schema: CrewSchema }]),
+    forwardRef(() => CrewMemberModule),
+    forwardRef(() => CrewJoinRequestModule),
+    forwardRef(() => CrewSeasonScoreModule),
+    SeasonModule,
+    LocalizationModule,
+    forwardRef(() => GameSettingModule),
+    CrewConfigModule,
+    forwardRef(() => UserModule),
+    forwardRef(() => SocketModule),
+  ],
+  controllers: [CrewController],
+  providers: [CrewService, CrewRepository],
+  exports: [CrewService],
+})
+export class CrewModule {}

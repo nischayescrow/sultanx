@@ -16,10 +16,15 @@ import {
 import { SocketService } from './socket.service';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { RoomInviteService } from '@/modules/room-invite/room-invite.service';
+import { CrewJoinRequestService } from '@/modules/crew-join-request/crew-join-request.service';
 import { RedisService } from '../redis/redis.service';
 import { isAllowedCorsOrigin } from '../redis/presence.constants';
 import { validateSocketPayload } from './socket-payload.util';
 import {
+  CrewInviteRespondDto,
+  CrewInviteSendDto,
+  CrewJoinRequestDto,
+  CrewJoinRespondDto,
   FriendRequestRespondDto,
   FriendRequestSendDto,
   PlayerStatusSetDto,
@@ -36,6 +41,8 @@ const SOCKET_RATE_LIMITS = {
   roomInvite: { limit: 20, windowSeconds: 60 },
   friendOnlineGet: { limit: 30, windowSeconds: 60 },
   playerStatusSet: { limit: 60, windowSeconds: 60 },
+  crewMembersGet: { limit: 30, windowSeconds: 60 },
+  crewJoin: { limit: 20, windowSeconds: 60 },
 } as const;
 
 /**
@@ -78,6 +85,8 @@ export class SocketGateway
     private readonly friendService: FriendReqService,
     @Inject(forwardRef(() => RoomInviteService))
     private readonly roomInviteService: RoomInviteService,
+    @Inject(forwardRef(() => CrewJoinRequestService))
+    private readonly crewJoinRequestService: CrewJoinRequestService,
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
@@ -408,6 +417,145 @@ export class SocketGateway
 
     await this.socketService.emitOnlineFriendSnapshot(client);
     return { ok: true };
+  }
+
+  /** Online crew members for the realtime board. Also joins `crew:{crewId}`. */
+  @SubscribeMessage('crew:members:get')
+  async getCrewMembers(client: Socket) {
+    if (!(await this.requireSocketUser(client))) {
+      return { ok: false, status: 401 };
+    }
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'crew-members-get',
+      SOCKET_RATE_LIMITS.crewMembersGet.limit,
+      SOCKET_RATE_LIMITS.crewMembersGet.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    const sent = await this.socketService.emitCrewMembersSnapshot(client);
+    if (!sent) {
+      await this.emitLocalizedMessage(client, 404, 'common.NotInCrew');
+      return { ok: false, status: 404 };
+    }
+
+    return { ok: true };
+  }
+
+  /** Player asks to join a public crew, or a private crew found by crew code. */
+  @SubscribeMessage('crew:join:request')
+  async requestCrewJoin(client: Socket, payload: unknown) {
+    if (!(await this.requireSocketUser(client))) {
+      return { ok: false, status: 401 };
+    }
+
+    const validated = await validateSocketPayload(
+      client,
+      CrewJoinRequestDto,
+      payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'crew-join-request',
+      SOCKET_RATE_LIMITS.crewJoin.limit,
+      SOCKET_RATE_LIMITS.crewJoin.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    return this.crewJoinRequestService.sendJoinRequest(
+      client,
+      validated.crewId,
+    );
+  }
+
+  /** Leader or Officer accepts or rejects a join request. */
+  @SubscribeMessage('crew:join:respond')
+  async respondCrewJoin(client: Socket, payload: unknown) {
+    if (!(await this.requireSocketUser(client))) {
+      return { ok: false, status: 401 };
+    }
+
+    const validated = await validateSocketPayload(
+      client,
+      CrewJoinRespondDto,
+      payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'crew-join-respond',
+      SOCKET_RATE_LIMITS.crewJoin.limit,
+      SOCKET_RATE_LIMITS.crewJoin.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    return this.crewJoinRequestService.respondJoinRequest(
+      client,
+      validated.requestId,
+      validated.accept,
+    );
+  }
+
+  /** Leader or Officer invites a friend or recent player. */
+  @SubscribeMessage('crew:invite:send')
+  async sendCrewInvite(client: Socket, payload: unknown) {
+    if (!(await this.requireSocketUser(client))) {
+      return { ok: false, status: 401 };
+    }
+
+    const validated = await validateSocketPayload(
+      client,
+      CrewInviteSendDto,
+      payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'crew-invite-send',
+      SOCKET_RATE_LIMITS.crewJoin.limit,
+      SOCKET_RATE_LIMITS.crewJoin.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    return this.crewJoinRequestService.sendInvite(client, validated.playerId);
+  }
+
+  /** Invited player accepts or declines. */
+  @SubscribeMessage('crew:invite:respond')
+  async respondCrewInvite(client: Socket, payload: unknown) {
+    if (!(await this.requireSocketUser(client))) {
+      return { ok: false, status: 401 };
+    }
+
+    const validated = await validateSocketPayload(
+      client,
+      CrewInviteRespondDto,
+      payload,
+      await this.msg(client, 'common.InvalidSocketPayload'),
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'crew-invite-respond',
+      SOCKET_RATE_LIMITS.crewJoin.limit,
+      SOCKET_RATE_LIMITS.crewJoin.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    return this.crewJoinRequestService.respondInvite(
+      client,
+      validated.requestId,
+      validated.accept,
+    );
   }
 
   /** Update in-game/menu live status persisted on the user document. */

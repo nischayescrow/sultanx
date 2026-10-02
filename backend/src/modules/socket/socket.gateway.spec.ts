@@ -3,6 +3,7 @@ import { SocketGateway } from './socket.gateway';
 import { SocketService } from './socket.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RoomInviteService } from '../room-invite/room-invite.service';
+import { CrewJoinRequestService } from '../crew-join-request/crew-join-request.service';
 import { RedisService } from '../redis/redis.service';
 import { Socket } from 'socket.io';
 import { LocalizationService } from '../localization/localization.service';
@@ -19,6 +20,7 @@ describe('SocketGateway', () => {
     unregisterConnection: jest.fn(),
     checkUnderMaintainanceStatus: jest.fn(),
     emitOnlineFriendSnapshot: jest.fn(),
+    emitCrewMembersSnapshot: jest.fn(),
     setPlayerLiveStatus: jest.fn(),
   };
 
@@ -32,6 +34,13 @@ describe('SocketGateway', () => {
   const mockRoomInviteService = {
     sendRoomInvite: jest.fn(),
     respondRoomInvite: jest.fn(),
+  };
+
+  const mockCrewJoinRequestService = {
+    sendJoinRequest: jest.fn(),
+    respondJoinRequest: jest.fn(),
+    sendInvite: jest.fn(),
+    respondInvite: jest.fn(),
   };
 
   const mockRedisService = {
@@ -73,6 +82,10 @@ describe('SocketGateway', () => {
         { provide: SocketService, useValue: mockSocketService },
         { provide: FriendReqService, useValue: mockFriendService },
         { provide: RoomInviteService, useValue: mockRoomInviteService },
+        {
+          provide: CrewJoinRequestService,
+          useValue: mockCrewJoinRequestService,
+        },
         { provide: RedisService, useValue: mockRedisService },
         { provide: LocalizationService, useValue: mockLocalService },
         { provide: GameSettingService, useValue: mockGameSetting },
