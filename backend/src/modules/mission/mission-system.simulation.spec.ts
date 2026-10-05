@@ -461,7 +461,7 @@ describe('Mission system full simulation (seeded catalog)', () => {
       ).toBe(false);
     });
 
-    it('FreeToPlay identity is ignored (no Drift Club in scope)', async () => {
+    it('FreeToPlay identity evaluates Drift Club and leaves other modes unchanged', async () => {
       const res = await service.applyForSettledMatch({
         userId: 'u1',
         gameModeIdentity: 'FreeToPlay',
@@ -473,8 +473,9 @@ describe('Mission system full simulation (seeded catalog)', () => {
         topSpeed: 200,
         highestSingleDriftScore: 999,
       });
+      expect(boardService.syncActiveWindow).toHaveBeenCalled();
       expect(res.missionPopUp).toEqual([]);
-      expect(boardService.syncActiveWindow).not.toHaveBeenCalled();
+      expect(progressService.updateProgressItemStatus).not.toHaveBeenCalled();
     });
   });
 });

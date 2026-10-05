@@ -12,6 +12,7 @@ import { getConnectionToken } from '@nestjs/mongoose';
 import { Connection, Types } from 'mongoose';
 import request from 'supertest';
 import { io, Socket } from 'socket.io-client';
+import { allowEmptyJsonBody } from '../src/common/fastify/allow-empty-json-body';
 import { AppModule } from '../src/app.module';
 import { RedisIoAdapter } from '../src/modules/socket/redis-io.adapter';
 import { RedisService } from '../src/modules/redis/redis.service';
@@ -191,6 +192,7 @@ describe('Crew screens (local e2e)', () => {
     app.useWebSocketAdapter(redisIoAdapter);
 
     await app.init();
+    allowEmptyJsonBody(app.getHttpAdapter().getInstance());
     await app.getHttpAdapter().getInstance().ready();
     await app.listen(0, '127.0.0.1');
 
@@ -500,7 +502,8 @@ describe('Crew screens (local e2e)', () => {
 
     const memberDelete = await http
       .delete(`/crew/${crewId}`)
-      .set(auth(joiner.accessToken));
+      .set(auth(joiner.accessToken))
+      .set('Content-Type', 'application/json');
     expect(memberDelete.status).toBe(403);
 
     const privateTag = `${tag.slice(0, 3)}P`.slice(0, 4);
@@ -541,7 +544,8 @@ describe('Crew screens (local e2e)', () => {
 
     const deleted = await http
       .delete(`/crew/${crewId}`)
-      .set(auth(leader.accessToken));
+      .set(auth(leader.accessToken))
+      .set('Content-Type', 'application/json');
     expect(deleted.status).toBe(200);
     expect(deleted.body.message).toEqual(expect.any(String));
 

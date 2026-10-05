@@ -8,6 +8,7 @@ import { getConnectionToken } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
+import { allowEmptyJsonBody } from '../../src/common/fastify/allow-empty-json-body';
 import { AppModule } from '../../src/app.module';
 import { RedisService } from '../../src/modules/redis/redis.service';
 import { E2eMongoCleanup } from './mongo-cleanup';
@@ -56,6 +57,7 @@ export async function createE2eHarness(): Promise<E2eHarness> {
   );
 
   await app.init();
+  allowEmptyJsonBody(app.getHttpAdapter().getInstance());
   await app.getHttpAdapter().getInstance().ready();
 
   const server = app.getHttpServer() as App;

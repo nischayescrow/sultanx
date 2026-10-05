@@ -15,7 +15,7 @@ describe('Mission DTOs', () => {
     type: MissionType.DAILY,
     day: 1,
     taskType: MissionTaskType.SR1,
-    mode: MissionMode.FREE_PLAY,
+    mode: MissionMode.DRIFT_CLUB,
     matchType: MissionMatchType.CUMULATIVE,
     target: 10,
     missionText: { en: 'Play 10 minutes', ar: 'العب 10 دقائق' },

@@ -68,6 +68,7 @@ describe('SocketService', () => {
     findByIdFullDoc: jest.fn(),
     getPlayerIdByUserId: jest.fn(),
     setLiveStatus: jest.fn(),
+    markOnlineIfOffline: jest.fn(),
   };
 
   const mockFriendReqService = {
@@ -127,6 +128,7 @@ describe('SocketService', () => {
     mockRedisService.incr.mockResolvedValue(1);
     mockUserService.updateById.mockResolvedValue({});
     mockUserService.setLiveStatus.mockResolvedValue(undefined);
+    mockUserService.markOnlineIfOffline.mockResolvedValue(true);
     mockUserService.findByIdFullDoc.mockResolvedValue({ playerId: '1000000001' });
     mockUserService.getPlayerIdByUserId.mockImplementation((userId: string) =>
       Promise.resolve(userId === 'u1' ? '1000000001' : '1000000002'),
@@ -295,9 +297,8 @@ describe('SocketService', () => {
         'socket-1',
       );
       expect(client.join).toHaveBeenCalledWith('user:u1');
-      expect(mockUserService.updateById).toHaveBeenCalledWith('u1', {
-        liveStatus: UserLiveStatus.ONLINE,
-      });
+      expect(mockUserService.markOnlineIfOffline).toHaveBeenCalledWith('u1');
+      expect(mockUserService.updateById).not.toHaveBeenCalled();
       expect(client.emit).toHaveBeenCalledWith('message', { status: 202 });
       expect(client.emit).toHaveBeenCalledWith('friend:online:snapshot', {
         version: 1,
@@ -311,6 +312,49 @@ describe('SocketService', () => {
       expect(mockRedisService.incr).toHaveBeenCalledWith(
         'friendPresence:version:u1',
       );
+    });
+
+    it('keeps in-room status when connect races a status write', async () => {
+      let status: UserLiveStatus = UserLiveStatus.OFFLINE;
+      let releaseConnectWrite: () => void = () => undefined;
+      const connectWriteStarted = new Promise<void>((resolve) => {
+        mockUserService.markOnlineIfOffline.mockImplementation(async () => {
+          resolve();
+          await new Promise<void>((release) => {
+            releaseConnectWrite = release;
+          });
+          if (status !== UserLiveStatus.OFFLINE) return false;
+          status = UserLiveStatus.ONLINE;
+          return true;
+        });
+      });
+      mockUserService.setLiveStatus.mockImplementation(async (_id, next) => {
+        status = next;
+      });
+
+      const client = mockClient();
+      const connect = service.registerConnection(client, 'u1');
+      await connectWriteStarted;
+      await service.setPlayerLiveStatus(client, UserLiveStatus.IN_ROOM);
+      releaseConnectWrite();
+      await connect;
+
+      expect(status).toBe(UserLiveStatus.IN_ROOM);
+    });
+
+    it('does not clear in-game status on reconnect', async () => {
+      const client = mockClient();
+      let status: UserLiveStatus = UserLiveStatus.IN_GAME;
+      mockUserService.markOnlineIfOffline.mockImplementation(async () => {
+        if (status !== UserLiveStatus.OFFLINE) return false;
+        status = UserLiveStatus.ONLINE;
+        return true;
+      });
+
+      await service.registerConnection(client, 'u1');
+
+      expect(status).toBe(UserLiveStatus.IN_GAME);
+      expect(mockUserService.updateById).not.toHaveBeenCalled();
     });
 
     it('evicts the exact previous socket id', async () => {

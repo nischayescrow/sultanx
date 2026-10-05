@@ -46,7 +46,7 @@ describe('MissionService', () => {
     seasonId: 1,
     type: MissionType.DAILY,
     taskType: MissionTaskType.SR1,
-    mode: MissionMode.FREE_PLAY,
+    mode: MissionMode.DRIFT_CLUB,
     matchType: MissionMatchType.CUMULATIVE,
     target: 10,
     missionText: { en: 'Play' },

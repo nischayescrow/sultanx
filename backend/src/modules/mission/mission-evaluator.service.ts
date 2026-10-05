@@ -11,6 +11,7 @@ import {
   MissionMode,
   MissionProgressStatus,
   MissionTaskType,
+  catalogModeMatches,
   resolveMissionModeFromMatch,
 } from './types/mission.type';
 import {
@@ -80,7 +81,7 @@ export class MissionEvaluatorService {
 
       const activeForMode = catalog.filter(
         (m) =>
-          m.mode === mode &&
+          catalogModeMatches(m.mode, mode) &&
           this.boardService.isInCurrentWindow(m, currentDay, currentWeek),
       );
 

@@ -349,8 +349,9 @@ export class AuthService {
 
     const refresh_token_hashed = this.hashRefreshToken(refresh_token);
 
-    // Persist ONLINE before warming user caches so login reads are not stale OFFLINE.
-    await this.userService.setLiveStatus(user_id, UserLiveStatus.ONLINE);
+    // Raise OFFLINE to ONLINE before cache warm. Do not clear an in-room status
+    // when the client logs in again during a match.
+    await this.userService.markOnlineIfOffline(user_id);
 
     //Store session data in redis + warm related caches
     await Promise.all([

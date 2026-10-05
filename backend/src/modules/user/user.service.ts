@@ -930,6 +930,19 @@ export class UserService {
     return updated;
   }
 
+  /**
+   * Socket connect and login may only raise OFFLINE to ONLINE.
+   * A player already in a room or match keeps that status.
+   */
+  async markOnlineIfOffline(id: string): Promise<boolean> {
+    const updated = await this.userRepo.setLiveStatusIfOffline(id);
+    if (!updated) return false;
+
+    await this.writeThroughCanonicalUser(id, updated);
+    this.emitFriendSnapshotFields(id, ['live_status']);
+    return true;
+  }
+
   /** Sets online/offline live status via wallet update path and notifies friends. */
   async setLiveStatus(id: string, liveStatus: UserLiveStatus): Promise<void> {
     await this.incrementWallet(id, {}, { liveStatus });

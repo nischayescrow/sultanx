@@ -291,6 +291,28 @@ export class UserRepository {
     });
   }
 
+  /**
+   * Promotes OFFLINE (or a missing status) to ONLINE.
+   * Leaves IN_GAME, IN_ROOM, and IN_PRIVATE_ROOM unchanged so a reconnect
+   * cannot overwrite a friend who is already in a match or lobby.
+   */
+  async setLiveStatusIfOffline(id: string): Promise<UserDocument | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+
+    return this.userModel.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(id),
+        $or: [
+          { liveStatus: UserLiveStatus.OFFLINE },
+          { liveStatus: null },
+          { liveStatus: { $exists: false } },
+        ],
+      },
+      { $set: { liveStatus: UserLiveStatus.ONLINE } },
+      { returnDocument: 'after' },
+    );
+  }
+
   /** Atomic $inc on wallet stats and optional liveStatus $set. */
   async incrementWallet(
     id: string,

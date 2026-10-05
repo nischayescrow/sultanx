@@ -15,7 +15,7 @@ export enum MissionTaskType {
 export enum MissionMode {
   DRIFT_DUEL = 'DRIFT_DUEL',
   ELIMINATION = 'ELIMINATION',
-  FREE_PLAY = 'FREE_PLAY',
+  DRIFT_CLUB = 'DRIFT_CLUB',
   TRAINING = 'TRAINING',
 }
 
@@ -45,15 +45,31 @@ export const MISSION_MODE_IDENTITY: Record<
 > = {
   [MissionMode.DRIFT_DUEL]: 'DriftDual',
   [MissionMode.ELIMINATION]: 'Eliminate',
-  [MissionMode.FREE_PLAY]: 'FreeToPlay',
+  [MissionMode.DRIFT_CLUB]: 'FreeToPlay',
 };
 
-/** Modes evaluated by the mission engine (Drift Club / FreeToPlay excluded). */
+/** Modes evaluated by the mission engine. Drift Club uses GameMode identity FreeToPlay. */
 export const MISSION_EVAL_MODES: ReadonlySet<MissionMode> = new Set([
   MissionMode.DRIFT_DUEL,
   MissionMode.ELIMINATION,
+  MissionMode.DRIFT_CLUB,
   MissionMode.TRAINING,
 ]);
+
+/** Catalog rows saved before the rename still count as Drift Club. */
+const LEGACY_DRIFT_CLUB_MODE = 'FREE_PLAY';
+
+export function catalogModeMatches(
+  storedMode: string | null | undefined,
+  resolved: MissionMode,
+): boolean {
+  if (storedMode === resolved) {
+    return true;
+  }
+  return (
+    resolved === MissionMode.DRIFT_CLUB && storedMode === LEGACY_DRIFT_CLUB_MODE
+  );
+}
 
 export const MISSION_FTUE_MATCH_UNLOCK = 10;
 
@@ -71,6 +87,9 @@ export function resolveMissionModeFromMatch(
   }
   if (gameModeIdentity === 'Eliminate') {
     return MissionMode.ELIMINATION;
+  }
+  if (gameModeIdentity === 'FreeToPlay') {
+    return MissionMode.DRIFT_CLUB;
   }
   return null;
 }

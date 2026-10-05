@@ -194,13 +194,12 @@ export class SocketService {
 
     this.startLeaseRefreshTimer(userId, client.id);
 
-    void this.userService
-      .updateById(userId, {
-        liveStatus: UserLiveStatus.ONLINE,
-      })
-      .catch((error) =>
-        this.logger.warn(`Failed to persist user online status: ${error}`),
-      );
+    // Awaited and conditional: an in-flight ONLINE write used to finish after
+    // Unity or match-start had already stored IN_ROOM / IN_GAME, so friends
+    // sometimes read online for a player who was already in a room.
+    await this.userService.markOnlineIfOffline(userId).catch((error) =>
+      this.logger.warn(`Failed to persist user online status: ${error}`),
+    );
 
     this.logger.debug(
       `Client connected userId=${userId} socketId=${client.id}`,

@@ -101,5 +101,6 @@
   "CrewLeaderOnly": "قائد الطاقم فقط يمكنه فعل ذلك",
   "CrewAlreadyOfficer": "هذا اللاعب ضابط بالفعل",
   "CrewCannotRemoveSelf": "لا يمكنك إزالة نفسك",
+  "CrewLeaderMustTransferBeforeLeave": "سلّم القيادة قبل مغادرة الطاقم",
   "CrewOfficerRemovesMembersOnly": "الضابط يمكنه إزالة عضو فقط"
 }

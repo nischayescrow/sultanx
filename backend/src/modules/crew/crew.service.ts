@@ -484,19 +484,22 @@ export class CrewService {
     targetUserId: string,
     role: CrewRole,
   ) {
-    if (callerRole !== CrewRole.LEADER && callerRole !== CrewRole.OFFICER) {
+    if (targetUserId === callerUserId) {
+      if (role === CrewRole.LEADER) {
+        throw await this.localizedBadRequest(
+          callerUserId,
+          'common.CrewLeaderMustTransferBeforeLeave',
+        );
+      }
+    } else if (
+      callerRole !== CrewRole.LEADER &&
+      callerRole !== CrewRole.OFFICER
+    ) {
       throw await this.localizedBadRequest(
         callerUserId,
         'common.OnlyCrewStaff',
       );
-    }
-    if (targetUserId === callerUserId) {
-      throw await this.localizedBadRequest(
-        callerUserId,
-        'common.CrewCannotRemoveSelf',
-      );
-    }
-    if (callerRole === CrewRole.OFFICER && role !== CrewRole.MEMBER) {
+    } else if (callerRole === CrewRole.OFFICER && role !== CrewRole.MEMBER) {
       throw await this.localizedBadRequest(
         callerUserId,
         'common.CrewOfficerRemovesMembersOnly',

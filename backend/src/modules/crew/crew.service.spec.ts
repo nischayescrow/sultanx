@@ -581,17 +581,36 @@ describe('CrewService', () => {
     expect(result).not.toHaveProperty('data');
   });
 
+  it('rejects a leader leaving before handing over leadership', async () => {
+    asRoles({ 'user-1': CrewRole.LEADER });
+    target('user-1');
+    await expectRejected(
+      'user-1',
+      { playerId: '1000000001', memberAction: CrewMemberAction.REMOVE },
+      'common.CrewLeaderMustTransferBeforeLeave',
+    );
+  });
+
   it.each([
-    ['leader', 'user-1', CrewRole.LEADER],
     ['officer', 'officer-1', CrewRole.OFFICER],
-  ])('rejects a %s removing themself', async (_label, callerId, role) => {
+    ['member', 'member-1', CrewRole.MEMBER],
+  ])('lets a %s leave the crew', async (_label, callerId, role) => {
+    localService.translateByI18.mockReturnValue('Crew created successfully');
     asRoles({ [callerId]: role });
     target(callerId);
-    await expectRejected(
+
+    const result = await service.update(callerId, 'crew-1', {
+      playerId: '1000000001',
+      memberAction: CrewMemberAction.REMOVE,
+    });
+
+    expect(crewMemberService.removeMember).toHaveBeenCalledWith(callerId);
+    expect(crewRepo.decrementMemberCount).toHaveBeenCalledWith('crew-1');
+    expect(socketService.emitCrewMemberRemoved).toHaveBeenCalledWith(
+      'crew-1',
       callerId,
-      { playerId: '1000000001', memberAction: CrewMemberAction.REMOVE },
-      'common.CrewCannotRemoveSelf',
     );
+    expect(result).toEqual({ message: 'Crew created successfully' });
   });
 
   it.each([

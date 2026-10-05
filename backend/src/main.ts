@@ -8,6 +8,7 @@ import cookie from '@fastify/cookie';
 import { AppModule } from './app.module';
 import { RedisIoAdapter } from './modules/socket/redis-io.adapter';
 import { isAllowedCorsOrigin } from './modules/redis/presence.constants';
+import { allowEmptyJsonBody } from './common/fastify/allow-empty-json-body';
 
 /** Creates the Fastify app, wires WebSockets/validation, and listens on PORT. */
 async function bootstrap() {
@@ -44,6 +45,11 @@ async function bootstrap() {
       whitelist: true,
     }),
   );
+
+  // Nest registers its JSON parser during init. Replace it after that,
+  // before listen, so an empty application/json body is accepted.
+  await app.init();
+  allowEmptyJsonBody(app.getHttpAdapter().getInstance());
 
   await app.listen(process.env.PORT ?? 3000, '0.0.0.0');
 }

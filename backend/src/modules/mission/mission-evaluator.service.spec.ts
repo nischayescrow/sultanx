@@ -195,10 +195,111 @@ describe('MissionEvaluatorService', () => {
     expect(res.missionPopUp[0].missionId).toBe(101);
   });
 
-  it('skips FreeToPlay / unknown modes', async () => {
+  it('FreeToPlay identity saves Drift Club mission progress', async () => {
+    boardService.syncActiveWindow.mockResolvedValueOnce({
+      progress: {
+        _id: 'p1',
+        progress: [
+          {
+            missionId: 201,
+            type: MissionType.DAILY,
+            count: 0,
+            stateCount: 0,
+            status: 'ACTIVE',
+          },
+        ],
+      },
+      catalog: [
+        {
+          missionId: 201,
+          type: MissionType.DAILY,
+          taskType: MissionTaskType.SR2,
+          mode: MissionMode.DRIFT_CLUB,
+          matchType: MissionMatchType.CUMULATIVE,
+          target: 5000,
+          missionText: { en: 'Drift Club DP' },
+          rewardId: 'r1',
+          day: 1,
+          week: null,
+        },
+      ],
+    });
+
     const res = await service.applyForSettledMatch({
       userId: 'u1',
       gameModeIdentity: 'FreeToPlay',
+      roomType: 0,
+      position: 2,
+      dnfReason: 0,
+      finishTimeSec: 90,
+      driftScore: 1200,
+      topSpeed: 80,
+      highestSingleDriftScore: 400,
+    });
+
+    expect(progressService.updateProgressItemStatus).toHaveBeenCalledWith(
+      'p1',
+      201,
+      expect.objectContaining({
+        status: 'ACTIVE',
+        count: 1200,
+      }),
+    );
+    expect(trxnService.completeMission).not.toHaveBeenCalled();
+    expect(res.missionPopUp).toEqual([]);
+  });
+
+  it('legacy FREE_PLAY catalog rows still progress as Drift Club', async () => {
+    boardService.syncActiveWindow.mockResolvedValueOnce({
+      progress: {
+        _id: 'p1',
+        progress: [
+          {
+            missionId: 202,
+            type: MissionType.DAILY,
+            count: 0,
+            stateCount: 0,
+            status: 'ACTIVE',
+          },
+        ],
+      },
+      catalog: [
+        {
+          missionId: 202,
+          type: MissionType.DAILY,
+          taskType: MissionTaskType.SR2,
+          mode: 'FREE_PLAY',
+          matchType: MissionMatchType.CUMULATIVE,
+          target: 1000,
+          missionText: { en: 'Legacy Drift Club' },
+          rewardId: 'r1',
+          day: 1,
+          week: null,
+        },
+      ],
+    });
+
+    const res = await service.applyForSettledMatch({
+      userId: 'u1',
+      gameModeIdentity: 'FreeToPlay',
+      roomType: 0,
+      position: 1,
+      dnfReason: 0,
+      finishTimeSec: 60,
+      driftScore: 1000,
+      topSpeed: 0,
+      highestSingleDriftScore: 0,
+    });
+
+    expect(trxnService.completeMission).toHaveBeenCalled();
+    expect(res.missionPopUp).toHaveLength(1);
+    expect(res.missionPopUp[0].missionId).toBe(202);
+  });
+
+  it('skips unknown modes', async () => {
+    const res = await service.applyForSettledMatch({
+      userId: 'u1',
+      gameModeIdentity: 'UnknownMode',
       roomType: 0,
       position: 1,
       dnfReason: 0,
