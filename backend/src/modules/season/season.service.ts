@@ -50,6 +50,11 @@ export class SeasonService {
   }
 
   /** Used by MissionService to validate numeric seasonId FK. */
+  async findActiveSeasonId(): Promise<number | null> {
+    const season = await this.seasonRepo.findActive();
+    return season?.seasonId ?? null;
+  }
+
   async findBySeasonId(
     seasonId: number,
   ): Promise<{ data: MongoEntity<Season> }> {

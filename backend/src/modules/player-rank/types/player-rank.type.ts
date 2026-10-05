@@ -5,7 +5,6 @@ import { PlayerRankStatus } from '../schemas/player-rank.schema';
 export interface PlayerRankFullDoc {
   id: string;
   rank: number;
-  xpToRank: number;
   displayName: LocalizedTextType;
   rewardId: Types.ObjectId | string;
   rewardName?: LocalizedTextType;
@@ -18,7 +17,6 @@ export interface PlayerRankFullDoc {
 export interface PlayerRankResDoc {
   id: string;
   rank: number;
-  xpToRank: number;
   displayName: string;
   rewardId: Types.ObjectId | string;
   rewardName?: string;
@@ -37,7 +35,6 @@ export interface PlayerRankFindAllResType {
 
 export interface PlayerRankPayload {
   rank: number;
-  xpToRank: number;
   displayName: LocalizedTextType;
   rewardId: string;
   status: PlayerRankStatus;

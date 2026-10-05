@@ -19,11 +19,6 @@ export class CreatePlayerRankDocDto {
   rank: number;
 
   @IsNotEmpty()
-  @IsNumber()
-  @IsPositive()
-  xpToRank: number;
-
-  @IsNotEmpty()
   @ValidateNested()
   @Type(() => CreateLocalizedTextDto)
   displayName: CreateLocalizedTextDto;

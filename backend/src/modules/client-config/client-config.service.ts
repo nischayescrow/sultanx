@@ -234,8 +234,8 @@ export class ClientConfigService {
         upcomingStatus: config.underMaintenance.upcomingStatus,
         message: config.underMaintenance.message as LocalizedTextType,
       },
-      createdAt: config.createdAt,
-      updatedAt: config.updatedAt,
+      createdAt: config.createdAt!,
+      updatedAt: config.updatedAt!,
     };
   }
 

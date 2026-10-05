@@ -5,7 +5,6 @@ export interface PlayerRankDoc {
   id: string;
   rank: number;
   displayName: string;
-  xpToRank: number;
   rewardId: string;
   rewardName?: string;
   quantity?: number;
@@ -19,7 +18,6 @@ export interface PlayerRankFullDoc {
   id: string;
   rank: number;
   displayName: LocalizedTextType;
-  xpToRank: number;
   rewardId: string;
   rewardName?: LocalizedTextType;
   quantity?: number;

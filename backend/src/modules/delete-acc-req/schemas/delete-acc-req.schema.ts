@@ -53,8 +53,23 @@ export class DeleteAccReq {
     default: null,
   })
   cancelledAt?: Date;
+
+  /** Purge step ids already finished (idempotent resume on cron retry). */
+  @Prop({ type: [String], default: [] })
+  completedSteps: string[];
+
+  @Prop({ type: Number, default: 0 })
+  attempts: number;
+
+  @Prop({ type: String, default: null })
+  lastError?: string | null;
+
+  @Prop({ type: Date, default: null })
+  lastAttemptAt?: Date | null;
 }
 
 export type DeleteAccReqDocument = HydratedDocument<DeleteAccReq>;
 
 export const DeleteAccReqSchema = SchemaFactory.createForClass(DeleteAccReq);
+
+DeleteAccReqSchema.index({ status: 1, deleteAt: 1 });

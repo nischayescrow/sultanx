@@ -16,6 +16,7 @@ export enum SpeedUnit {
 export enum AccelerationPaddle {
   STATIC = 0,
   PROGRRESSIVE = 1,
+  DRAG_DOWN = 2,
 }
 
 export enum Transmission {
@@ -75,7 +76,7 @@ export class GamePlay {
   _id: false,
 })
 export class DriftTunning {
-  @Prop({ type: Number, min: 0, max: 1, default: 0.75 })
+  @Prop({ type: Number, min: 0, max: 1, default: 1 })
   forwardGrip: number;
 
   @Prop({ type: Number, min: 0, max: 1, default: 0.75 })
@@ -157,7 +158,7 @@ export class Controls {
   @Prop({
     type: Number,
     enum: GameControlType,
-    default: GameControlType.BUTTONS,
+    default: GameControlType.STEERING,
   })
   gameControlType: number;
 
@@ -169,16 +170,16 @@ export class Controls {
   _id: false,
 })
 export class Sound {
-  @Prop({ type: Number, min: 0, max: 100, default: 75 })
+  @Prop({ type: Number, min: 0, max: 100, default: 50 })
   master: number;
 
-  @Prop({ type: Number, min: 0, max: 100, default: 75 })
+  @Prop({ type: Number, min: 0, max: 100, default: 50 })
   music: number;
 
-  @Prop({ type: Number, min: 0, max: 100, default: 75 })
+  @Prop({ type: Number, min: 0, max: 100, default: 50 })
   sfx: number;
 
-  @Prop({ type: Number, min: 0, max: 100, default: 75 })
+  @Prop({ type: Number, min: 0, max: 100, default: 50 })
   engine: number;
 }
 
@@ -190,8 +191,7 @@ export class GameSetting extends Document {
   @Prop({
     type: SchemaTypes.ObjectId,
     ref: 'User',
-    require: true,
-    unique: true,
+    required: true,
   })
   userId: Types.ObjectId;
 
@@ -215,6 +215,11 @@ export type GameSettingDocument = HydratedDocument<GameSetting>;
 
 export const GameSettingSchema = SchemaFactory.createForClass(GameSetting);
 
+GameSettingSchema.index(
+  { userId: 1 },
+  { unique: true, name: 'userId_1_unique' },
+);
+
 export const DefaultGameSetting: CreateGameSettingDto = {
   gameplay: {
     speedUnit: 0,
@@ -222,7 +227,7 @@ export const DefaultGameSetting: CreateGameSettingDto = {
     language: Language.ENGLISH,
   },
   controls: {
-    accelerationPaddle: 1,
+    accelerationPaddle: 0,
     transmission: 0,
     sensitivity: 75,
     charLookSensitivity: 75,

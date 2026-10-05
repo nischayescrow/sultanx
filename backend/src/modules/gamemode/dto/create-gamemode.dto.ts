@@ -32,6 +32,13 @@ export class CreateGameModeDto {
   @Min(1)
   players: number;
 
+  /** Session length in minutes. Defaults to 2 when omitted. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  sessionTime?: number;
+
   @IsOptional()
   @Type(() => Number)
   @IsEnum(GameModeStatus)

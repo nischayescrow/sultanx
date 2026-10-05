@@ -33,7 +33,7 @@ export class LeaderboardController {
     @Req() req: Request,
     @Query('limit') limit: number,
     @Query('page') page: number,
-    @Query('filter') filter: LeaderboardPeriod = LeaderboardPeriod.ALL_TIME,
+    @Query('filter') filter: LeaderboardPeriod = LeaderboardPeriod.SEASON,
     @Query('mode') mode?: string,
   ) {
     if (!req.user) {
@@ -73,12 +73,7 @@ export class AdminLeaderboardController {
   @Get('search')
   @HttpCode(HttpStatus.OK)
   search(@Query() query: LeaderboardSearchQueryDto) {
-    if (
-      !query.text &&
-      query.gameMode === undefined &&
-      query.period === undefined &&
-      query.globalOnly === undefined
-    ) {
+    if (!query.text && query.gameMode === undefined) {
       return this.leaderboardService.findAll(query.limit, query.page, false);
     }
 

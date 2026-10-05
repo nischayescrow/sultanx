@@ -93,12 +93,6 @@ const Users = () => {
       { field: "firstName", headerName: "First name", width: 130 },
       { field: "lastName", headerName: "Last name", width: 130 },
       {
-        field: "avatarId",
-        headerName: "Avatar Id",
-        type: "number",
-        width: 100,
-      },
-      {
         field: "totalCoins",
         headerName: "Coins",
         type: "number",
@@ -115,12 +109,6 @@ const Users = () => {
         headerName: "XP",
         type: "number",
         width: 100,
-      },
-      {
-        field: "battlePassXp",
-        headerName: "Battle Pass XP",
-        type: "number",
-        width: 130,
       },
       {
         field: "totalDriftScore",
@@ -177,6 +165,12 @@ const Users = () => {
               <p className="text-orange-600 font-semibold flex justify-center items-center gap-1.5">
                 <FaCircle className="w-3 h-3 text-sm text-orange-600" />
                 <span>In Private Room</span>
+              </p>
+            )}
+            {value === 4 && (
+              <p className="text-purple-600 font-semibold flex justify-center items-center gap-1.5">
+                <FaCircle className="w-3 h-3 text-sm text-purple-600" />
+                <span>In Room</span>
               </p>
             )}
           </>

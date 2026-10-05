@@ -10,7 +10,7 @@ import {
   UpdateGameOpenDto,
 } from './dto/create-game-open.dto';
 import { GameOpenLogRepository } from './repositories/game-open.repository';
-import { GameOpenLog } from './schemas/game-open.schema';
+import { GameOpenLog, toUtcOpenDay } from './schemas/game-open.schema';
 import {
   GameOpenLogDoc,
   GameOpenLogFindAllResType,
@@ -89,6 +89,7 @@ export class GameOpenService {
 
     const payload: GameOpenLogPayload = {
       userId: new Types.ObjectId(dto.userId.trim()),
+      openDay: toUtcOpenDay(dto.lastOpenedAt),
       lastOpenedAt: dto.lastOpenedAt,
     };
 
@@ -109,6 +110,7 @@ export class GameOpenService {
 
     if (dto.lastOpenedAt !== undefined) {
       payload.lastOpenedAt = dto.lastOpenedAt;
+      payload.openDay = toUtcOpenDay(dto.lastOpenedAt);
     }
 
     await this.gameOpenLogRepo.update(logId, payload);
@@ -143,6 +145,7 @@ export class GameOpenService {
     return {
       id: String(log._id),
       userId: String(log.userId),
+      openDay: log.openDay,
       lastOpenedAt: log.lastOpenedAt,
       createdAt: log.createdAt,
       updatedAt: log.updatedAt,

@@ -7,10 +7,6 @@ export enum GameDataSource {
   REWARD_SYSTEM = 2,
 }
 
-/** Empty placeholder — catalog relations live on AssetData.metaData. */
-@Schema({ _id: false })
-export class GameMetaData {}
-
 @Schema({ _id: false })
 export class GameDataComboItem {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'AssetData', required: true })
@@ -20,20 +16,18 @@ export class GameDataComboItem {
   quantity: number;
 }
 
-@Schema({ collection: 'gameData', timestamps: true })
+@Schema({
+  collection: 'gameData',
+  timestamps: true,
+})
 export class GameData {
-  @Prop({ type: Number, enum: GameDataSource, required: true, index: true })
+  @Prop({ type: Number, enum: GameDataSource, required: true })
   source: GameDataSource;
 
-  @Prop({
-    type: SchemaTypes.ObjectId,
-    ref: 'AssetData',
-    required: true,
-    index: true,
-  })
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'AssetData', required: true })
   assetRefId: Types.ObjectId;
 
-  @Prop({ type: Number, required: true })
+  @Prop({ type: Number, required: true, min: 1 })
   quantity: number;
 
   @Prop({ type: Boolean, default: false })
@@ -43,10 +37,10 @@ export class GameData {
   isTradable: boolean;
 
   @Prop({ type: Date, default: null })
-  expiresAt: Date | null;
+  expiresAt: Date;
 
-  @Prop({ type: GameMetaData, default: {} })
-  metaData: GameMetaData;
+  @Prop({ type: SchemaTypes.Mixed, required: false, default: undefined })
+  metaData?: Record<string, any>;
 
   @Prop({ type: [GameDataComboItem], default: undefined })
   comboItems?: GameDataComboItem[];
@@ -60,3 +54,12 @@ export class GameData {
 
 export type GameDataDocument = HydratedDocument<GameData>;
 export const GameDataSchema = SchemaFactory.createForClass(GameData);
+
+/** Lookups by AssetData ref (findByAssetRefIds). */
+GameDataSchema.index({ assetRefId: 1 }, { name: 'assetRefId_1' });
+
+/** Default starter catalog: source + isActive filter. */
+GameDataSchema.index(
+  { source: 1, isActive: 1 },
+  { name: 'source_isActive' },
+);

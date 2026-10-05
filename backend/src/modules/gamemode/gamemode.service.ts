@@ -133,6 +133,7 @@ export class GamemodeService {
       },
       map: createGameModeDto.map?.trim(),
       players: createGameModeDto.players,
+      sessionTime: createGameModeDto.sessionTime ?? 2,
       status: createGameModeDto.status ?? GameModeStatus.NOTACTIVE,
     };
 
@@ -199,6 +200,10 @@ export class GamemodeService {
       payload.players = updateGameModeDto.players;
     }
 
+    if (updateGameModeDto.sessionTime !== undefined) {
+      payload.sessionTime = updateGameModeDto.sessionTime;
+    }
+
     if (updateGameModeDto.status !== undefined) {
       payload.status = updateGameModeDto.status;
     }
@@ -229,6 +234,7 @@ export class GamemodeService {
       purpose: gameMode.purpose,
       map: gameMode.map,
       players: gameMode.players,
+      sessionTime: gameMode.sessionTime,
       status: gameMode.status,
       createdAt: gameMode.createdAt,
       updatedAt: gameMode.updatedAt,
@@ -243,6 +249,7 @@ export class GamemodeService {
       purpose: gameMode.purpose.en,
       map: gameMode.map,
       players: gameMode.players,
+      sessionTime: gameMode.sessionTime,
       status: gameMode.status,
       createdAt: gameMode.createdAt,
       updatedAt: gameMode.updatedAt,

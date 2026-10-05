@@ -5,6 +5,7 @@ import {
 } from '@/modules/asset-data/schemas/assetData.schema';
 import { GameDataSource } from '@/modules/game-data/schemas/gameData.schema';
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
+
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
@@ -22,11 +23,10 @@ export class GameDataTrxn {
     type: SchemaTypes.ObjectId,
     ref: 'User',
     required: true,
-    index: true,
   })
   userId: Types.ObjectId;
 
-  @Prop({ type: Number, enum: GameDataSource, required: true, index: true })
+  @Prop({ type: Number, enum: GameDataSource, required: true })
   source: GameDataSource;
 
   @Prop({ type: LocalizedText, required: true })
@@ -47,12 +47,12 @@ export class GameDataTrxn {
   assetId: number;
 
   @Prop({ type: LocalizedText, default: null })
-  assetDescription: LocalizedText | null;
+  assetDescription: LocalizedText;
 
   @Prop({ type: String, enum: AssetRarity, required: false })
   rarity?: AssetRarity;
 
-  @Prop({ type: Number, required: true })
+  @Prop({ type: Number, required: true, min: 1 })
   quantity: number;
 
   @Prop({ type: Number, enum: GameDataTrxnType, required: true })
@@ -65,11 +65,17 @@ export class GameDataTrxn {
   isTradable: boolean;
 
   @Prop({ type: Date, default: null })
-  expiresAt: Date | null;
+  expiresAt: Date;
 
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export type GameDataTrxnDocument = HydratedDocument<GameDataTrxn>;
 export const GameDataTrxnSchema = SchemaFactory.createForClass(GameDataTrxn);
+
+/** Account purge + history by user; prefix for source filters. */
+GameDataTrxnSchema.index(
+  { userId: 1, source: 1 },
+  { name: 'userId_source' },
+);

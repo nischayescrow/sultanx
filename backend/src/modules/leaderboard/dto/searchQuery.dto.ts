@@ -1,13 +1,5 @@
 import { Transform } from 'class-transformer';
-import {
-  IsBoolean,
-  IsEnum,
-  IsMongoId,
-  IsOptional,
-  IsString,
-  MinLength,
-} from 'class-validator';
-import { LeaderboardPeriod } from '../schemas/leaderboard.schema';
+import { IsMongoId, IsOptional, IsString, MinLength } from 'class-validator';
 
 export class LeaderboardSearchQueryDto {
   @IsOptional()
@@ -20,18 +12,6 @@ export class LeaderboardSearchQueryDto {
   @IsOptional()
   @IsMongoId()
   gameMode?: string;
-
-  @IsOptional()
-  @Transform(({ value }) =>
-    value === undefined || value === '' ? undefined : Number(value),
-  )
-  @IsEnum(LeaderboardPeriod)
-  period?: LeaderboardPeriod;
-
-  @IsOptional()
-  @IsBoolean()
-  @Transform(({ value }) => value === 'true')
-  globalOnly?: boolean;
 
   @IsOptional()
   @Transform(({ value }) => Number(value))

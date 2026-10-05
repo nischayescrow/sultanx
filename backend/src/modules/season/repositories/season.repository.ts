@@ -25,6 +25,10 @@ export class SeasonRepository {
     return findDoc;
   }
 
+  async findActive(): Promise<MongoEntity<Season> | null> {
+    return this.seasonModel.findOne({ isActive: true }).lean();
+  }
+
   async findBySeasonId(seasonId: number): Promise<MongoEntity<Season> | null> {
     return this.seasonModel.findOne({ seasonId }).lean();
   }

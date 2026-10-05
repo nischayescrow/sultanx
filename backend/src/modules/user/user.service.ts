@@ -106,6 +106,14 @@ export class UserService {
     return { data: await this.toFullDocument(user) };
   }
 
+  async findByPlayerId(playerId: string): Promise<MongoEntity<User>> {
+    const user = await this.userRepo.findByPlayerId(playerId.trim());
+    if (!user) {
+      throwNotFoundException('User not found.', playerId);
+    }
+    return user;
+  }
+
   async findAll(
     limit = 10,
     page = 0,
@@ -300,7 +308,6 @@ export class UserService {
       firstName: user.firstName ?? null,
       lastName: user.lastName ?? null,
       picture: user.picture ?? null,
-      avatarId: user.avatarId ?? 0,
       liveStatus: user.liveStatus,
       accStatus: user.accStatus,
       role: user.role,
@@ -314,9 +321,8 @@ export class UserService {
       level: user.level ?? 1,
       levelTarget: user.levelTarget ?? 0,
       tutorialProgress: user.tutorialProgress ?? 0,
-      battlePassXp: user.battlePassXp ?? 0,
-      createdAt: user.createdAt,
-      updatedAt: user.updatedAt,
+      createdAt: user.createdAt!,
+      updatedAt: user.updatedAt!,
     };
   }
 
@@ -329,7 +335,6 @@ export class UserService {
       firstName: user.firstName ?? null,
       lastName: user.lastName ?? null,
       picture: user.picture ?? null,
-      avatarId: user.avatarId ?? 0,
       liveStatus: user.liveStatus,
       accStatus: user.accStatus,
       role: user.role,
@@ -342,8 +347,7 @@ export class UserService {
       rankText,
       level: user.level ?? 1,
       tutorialProgress: user.tutorialProgress ?? 0,
-      battlePassXp: user.battlePassXp ?? 0,
-      createdAt: user.createdAt,
+      createdAt: user.createdAt!,
     };
   }
 

@@ -1,4 +1,4 @@
-import { LocalizedText } from '../../localization/schema/localizedText.schema';
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Document, HydratedDocument } from 'mongoose';
 
@@ -19,19 +19,25 @@ export class UnderMaintenance {
   timestamps: true,
 })
 export class ClientConfig extends Document {
-  @Prop({ type: Number, required: true, unique: true, trim: true })
+  @Prop({ type: Number, required: true })
   clientBuildVersion: number;
 
   @Prop({ type: Boolean, default: false })
   updateRequired: boolean;
 
-  @Prop({ type: UnderMaintenance })
+  @Prop({ type: UnderMaintenance, required: true })
   underMaintenance: UnderMaintenance;
 
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export type ClientConfigDocument = HydratedDocument<ClientConfig>;
 
 export const ClientConfigSchema = SchemaFactory.createForClass(ClientConfig);
+
+/** One master config row per client build version. */
+ClientConfigSchema.index(
+  { clientBuildVersion: 1 },
+  { unique: true, name: 'clientBuildVersion_1_unique' },
+);

@@ -22,12 +22,6 @@ export class AssetMetaDataDto {
   @IsInt()
   @Min(0)
   parentAssetId?: number;
-
-  @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(0)
-  defaultSkinAssetId?: number;
 }
 
 export class CreateAssetDataDto {

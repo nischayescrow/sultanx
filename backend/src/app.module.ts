@@ -47,6 +47,7 @@ import { PlayerInventoryModule } from './modules/player-inventory/player-invento
 import { CarConfigModule } from './modules/car-config/car-config.module';
 import { SeasonModule } from './modules/season/season.module';
 import { MissionModule } from './modules/mission/mission.module';
+import { CrewModule } from './modules/crew/crew.module';
 
 @Module({
   imports: [
@@ -101,6 +102,7 @@ import { MissionModule } from './modules/mission/mission.module';
     CarConfigModule,
     SeasonModule,
     MissionModule,
+    CrewModule,
     PlayerRankModule,
     MatchHistoryModule,
     MatchPlayerDataModule,

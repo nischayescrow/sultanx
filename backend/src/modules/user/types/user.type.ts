@@ -14,7 +14,6 @@ export interface UserFullDoc {
   firstName: string | null;
   lastName: string | null;
   picture: string | null;
-  avatarId: number;
   liveStatus: UserLiveStatus;
   accStatus: UserAccStatus;
   role?: UserRole;
@@ -28,7 +27,6 @@ export interface UserFullDoc {
   level: number;
   levelTarget: number;
   tutorialProgress: number;
-  battlePassXp: number;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -39,7 +37,6 @@ export interface UserDoc {
   firstName: string | null;
   lastName: string | null;
   picture: string | null;
-  avatarId: number;
   liveStatus: UserLiveStatus;
   accStatus: UserAccStatus;
   role?: UserRole;
@@ -52,7 +49,6 @@ export interface UserDoc {
   rankText: string;
   level: number;
   tutorialProgress: number;
-  battlePassXp: number;
   createdAt: Date;
 }
 
@@ -71,7 +67,6 @@ export type UserPayload = Partial<
     | 'firstName'
     | 'lastName'
     | 'picture'
-    | 'avatarId'
     | 'liveStatus'
     | 'accStatus'
     | 'role'
@@ -84,6 +79,5 @@ export type UserPayload = Partial<
     | 'level'
     | 'levelTarget'
     | 'tutorialProgress'
-    | 'battlePassXp'
   >
 >;

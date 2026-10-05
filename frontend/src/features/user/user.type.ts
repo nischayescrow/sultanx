@@ -4,7 +4,6 @@ export interface UserDoc {
   firstName: string | null;
   lastName: string | null;
   picture: string | null;
-  avatarId: number;
   liveStatus: number;
   accStatus: number;
   /** Present only for admin accounts (role = 1). */
@@ -18,7 +17,6 @@ export interface UserDoc {
   rankText: string;
   level: number;
   tutorialProgress?: number;
-  battlePassXp?: number;
   createdAt?: Date;
   updatedAt?: Date;
 }

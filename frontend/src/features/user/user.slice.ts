@@ -6,7 +6,6 @@ export interface AuthSessionUser {
   firstName: string | null;
   lastName: string | null;
   picture: string | null;
-  avatarId: number;
   liveStatus: number;
   accStatus: number;
   role?: number;
@@ -32,7 +31,6 @@ export const mapAuthSessionUser = (data: AuthSessionUser): AuthSessionUser => ({
   firstName: data.firstName ?? null,
   lastName: data.lastName ?? null,
   picture: data.picture ?? null,
-  avatarId: data.avatarId ?? 0,
   liveStatus: data.liveStatus,
   accStatus: data.accStatus,
   role: data.role,

@@ -8,7 +8,7 @@ import Avatar from "@mui/material/Avatar";
 import { IoIosArrowDown } from "react-icons/io";
 import { NavLink, useNavigate } from "react-router-dom";
 import { LuLayoutDashboard } from "react-icons/lu";
-import { HiDocumentText, HiUsers } from "react-icons/hi";
+import { HiDocumentText, HiUserGroup, HiUsers } from "react-icons/hi";
 import { IoGameController } from "react-icons/io5";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "../../store/store";
@@ -26,6 +26,7 @@ import {
   MdLeaderboard,
   MdOutlineAssignment,
   MdOutlineMeetingRoom,
+  MdTune,
 } from "react-icons/md";
 import { GiAchievement, GiPodiumWinner, GiTrophy } from "react-icons/gi";
 
@@ -504,6 +505,44 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 </Tooltip>
 
                 {openSideBar && <span>Users</span>}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/crews"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Crews" placement="right" arrow>
+                  <HiUserGroup
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Crews</span>}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/crew-config"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Crew Config" placement="right" arrow>
+                  <MdTune
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Crew Config</span>}
               </NavLink>
             </li>
           </ul>

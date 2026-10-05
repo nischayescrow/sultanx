@@ -155,7 +155,6 @@ export class PlayerRankService {
 
     const payload: CreatePlayerRankDocDto = {
       rank: createPlayerRankDto.rank,
-      xpToRank: createPlayerRankDto.xpToRank,
       displayName: {
         en: displayName,
         ar: arabicDisplayName,
@@ -202,10 +201,6 @@ export class PlayerRankService {
       payload.rewardId = updatePlayerRankDto.rewardId;
     }
 
-    if (updatePlayerRankDto.xpToRank !== undefined) {
-      payload.xpToRank = updatePlayerRankDto.xpToRank;
-    }
-
     if (updatePlayerRankDto.status !== undefined) {
       payload.status = updatePlayerRankDto.status;
     }
@@ -248,7 +243,6 @@ export class PlayerRankService {
       id: String(playerRank._id),
       rank: playerRank.rank,
       displayName: playerRank.displayName,
-      xpToRank: playerRank.xpToRank,
       rewardId: playerRank.rewardId,
       rewardName: reward.data.assetData.assetName,
       quantity: reward.data.quantity,
@@ -269,7 +263,6 @@ export class PlayerRankService {
       id: String(playerRank._id),
       rank: playerRank.rank,
       displayName: playerRank.displayName.en,
-      xpToRank: playerRank.xpToRank,
       rewardId: playerRank.rewardId,
       rewardName: reward.data.assetData.assetName.en,
       quantity: reward.data.quantity,

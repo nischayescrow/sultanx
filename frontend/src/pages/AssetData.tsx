@@ -249,7 +249,6 @@ const AssetData = () => {
       description: "",
       metaData: {
         parentAssetId: undefined,
-        defaultSkinAssetId: undefined,
       },
     },
   });
@@ -306,7 +305,6 @@ const AssetData = () => {
       description: "",
       metaData: {
         parentAssetId: undefined,
-        defaultSkinAssetId: undefined,
       },
     },
   });
@@ -342,7 +340,6 @@ const AssetData = () => {
         editAssetSetVal("description", doc.description?.en ?? "");
         editAssetSetVal("metaData", {
           parentAssetId: doc.metaData?.parentAssetId,
-          defaultSkinAssetId: doc.metaData?.defaultSkinAssetId,
         });
         editAssetSetVal("isActive", doc.isActive);
       }
@@ -821,35 +818,6 @@ const AssetData = () => {
             />
           </div>
 
-          <div className="mb-3">
-            <Controller
-              name="metaData.defaultSkinAssetId"
-              control={addAssetControl}
-              render={({ field: { onChange, value, name } }) => (
-                <>
-                  <TextField
-                    type="number"
-                    fullWidth
-                    size="small"
-                    label="Meta: Default Skin Asset Id (optional)"
-                    variant="outlined"
-                    name={name}
-                    value={value ?? ""}
-                    onChange={onChange}
-                    disabled={adding}
-                  />
-                  <p className="min-h-5 text-sm text-red-600">
-                    {addAssetError.metaData?.defaultSkinAssetId
-                      ? String(
-                          addAssetError.metaData.defaultSkinAssetId.message,
-                        )
-                      : ""}
-                  </p>
-                </>
-              )}
-            />
-          </div>
-
           <div className="mb-7 flex gap-7">
             <Button
               fullWidth
@@ -1139,35 +1107,6 @@ const AssetData = () => {
                     <p className="min-h-5 text-sm text-red-600">
                       {editAssetError.metaData?.parentAssetId
                         ? String(editAssetError.metaData.parentAssetId.message)
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
-            <div className="mb-3">
-              <Controller
-                name="metaData.defaultSkinAssetId"
-                control={editAssetControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="Meta: Default Skin Asset Id (optional)"
-                      variant="outlined"
-                      name={name}
-                      value={value ?? ""}
-                      onChange={onChange}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {editAssetError.metaData?.defaultSkinAssetId
-                        ? String(
-                            editAssetError.metaData.defaultSkinAssetId.message,
-                          )
                         : ""}
                     </p>
                   </>

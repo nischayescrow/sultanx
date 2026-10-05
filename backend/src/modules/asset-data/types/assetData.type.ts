@@ -7,12 +7,10 @@ import {
 
 export interface AssetMetaDataPayload {
   parentAssetId?: number;
-  defaultSkinAssetId?: number;
 }
 
 export interface AssetMetaDataDoc {
   parentAssetId?: number;
-  defaultSkinAssetId?: number;
 }
 
 export interface AssetDataPayload {

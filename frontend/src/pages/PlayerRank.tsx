@@ -80,14 +80,6 @@ const PlayerRank = () => {
       width: 100,
     },
     {
-      field: "xpToRank",
-      headerName: "XP to Rank",
-      type: "number",
-      headerAlign: "left",
-      align: "left",
-      width: 130,
-    },
-    {
       field: "displayName",
       headerName: "Display Name",
       type: "string",
@@ -229,7 +221,6 @@ const PlayerRank = () => {
     resolver: zodResolver(AddRankSchema),
     defaultValues: {
       rank: 0,
-      xpToRank: 0,
       displayName: "",
       rewardId: "",
     },
@@ -310,7 +301,6 @@ const PlayerRank = () => {
     resolver: zodResolver(EditRankSchema),
     defaultValues: {
       rank: 0,
-      xpToRank: 0,
       displayName: "",
       rewardId: "",
       status: 0,
@@ -329,7 +319,6 @@ const PlayerRank = () => {
           const doc: PlayerRankFullDoc = fetchRank.data.data;
           setFetchedDoc(doc);
           editRankSetVal("rank", doc.rank);
-          editRankSetVal("xpToRank", doc.xpToRank);
           editRankSetVal(
             "displayName",
             typeof doc.displayName === "string"
@@ -558,34 +547,6 @@ const PlayerRank = () => {
               />
             </div>
 
-            {/* XP to Rank */}
-            <div className="mb-3">
-              <Controller
-                name="xpToRank"
-                control={addRankControl}
-                render={({ field: { onChange, value, name } }) => (
-                  <>
-                    <TextField
-                      type="number"
-                      fullWidth
-                      size="small"
-                      label="XP to Rank"
-                      variant="outlined"
-                      name={name}
-                      value={value}
-                      onChange={(ele) => onChange(Number(ele.target.value))}
-                      disabled={adding}
-                    />
-                    <p className="min-h-5 text-sm text-red-600">
-                      {addRankError.xpToRank
-                        ? addRankError.xpToRank.message
-                        : ""}
-                    </p>
-                  </>
-                )}
-              />
-            </div>
-
             {/* Display Name */}
             <div className="mb-3">
               <Controller
@@ -712,34 +673,6 @@ const PlayerRank = () => {
                       />
                       <p className="min-h-5 text-sm text-red-600">
                         {editRankError.rank ? editRankError.rank.message : ""}
-                      </p>
-                    </>
-                  )}
-                />
-              </div>
-
-              {/* XP to Rank */}
-              <div className="mb-3">
-                <Controller
-                  name="xpToRank"
-                  control={editRankControl}
-                  render={({ field: { onChange, value, name } }) => (
-                    <>
-                      <TextField
-                        type="number"
-                        fullWidth
-                        size="small"
-                        label="XP to Rank"
-                        variant="outlined"
-                        name={name}
-                        value={value}
-                        onChange={(ele) => onChange(Number(ele.target.value))}
-                        disabled={adding}
-                      />
-                      <p className="min-h-5 text-sm text-red-600">
-                        {editRankError.xpToRank
-                          ? editRankError.xpToRank.message
-                          : ""}
                       </p>
                     </>
                   )}

@@ -281,16 +281,6 @@ export class AssetDataService {
         'Parent asset id must be a non-negative integer!',
       );
     }
-
-    if (
-      metaData.defaultSkinAssetId !== undefined &&
-      (!Number.isInteger(metaData.defaultSkinAssetId) ||
-        metaData.defaultSkinAssetId < 0)
-    ) {
-      throw new BadRequestException(
-        'Default skin asset id must be a non-negative integer!',
-      );
-    }
   }
 
   private toMetaDataPayload(
@@ -301,9 +291,6 @@ export class AssetDataService {
     const payload: AssetMetaDataPayload = {};
     if (metaData.parentAssetId !== undefined) {
       payload.parentAssetId = metaData.parentAssetId;
-    }
-    if (metaData.defaultSkinAssetId !== undefined) {
-      payload.defaultSkinAssetId = metaData.defaultSkinAssetId;
     }
 
     return Object.keys(payload).length > 0 ? payload : undefined;
@@ -317,9 +304,6 @@ export class AssetDataService {
     const doc: AssetMetaDataDoc = {};
     if (metaData.parentAssetId !== undefined) {
       doc.parentAssetId = metaData.parentAssetId;
-    }
-    if (metaData.defaultSkinAssetId !== undefined) {
-      doc.defaultSkinAssetId = metaData.defaultSkinAssetId;
     }
 
     return Object.keys(doc).length > 0 ? doc : undefined;

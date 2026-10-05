@@ -8,7 +8,6 @@ export const PlayerRankStatusOptions = [
 
 export const AddRankSchema = z.object({
   rank: z.coerce.number().min(1, "Rank must be greater than 0!"),
-  xpToRank: z.coerce.number().min(0, "XP to Rank is required!"),
   displayName: z
     .string()
     .trim()
@@ -21,7 +20,6 @@ export type AddRankSchemaType = z.infer<typeof AddRankSchema>;
 
 export const EditRankSchema = z.object({
   rank: z.coerce.number().min(1, "Rank no. is required!").optional(),
-  xpToRank: z.coerce.number().min(0, "XP to Rank is required!").optional(),
   displayName: z
     .string()
     .trim()

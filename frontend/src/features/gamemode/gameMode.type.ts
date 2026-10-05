@@ -7,6 +7,7 @@ export interface GameModeDoc {
   purpose: string;
   map?: string;
   players: number;
+  sessionTime: number;
   status: number;
   createdAt: string;
   updatedAt: string;
@@ -19,6 +20,7 @@ export interface GameModeFullDoc {
   purpose: LocalizedTextType;
   map?: string;
   players: number;
+  sessionTime: number;
   status: number;
   createdAt: string;
   updatedAt: string;

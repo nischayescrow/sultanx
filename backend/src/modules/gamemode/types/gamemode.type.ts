@@ -8,6 +8,7 @@ export interface GameModeDoc {
   purpose: LocalizedTextType;
   map?: string;
   players: number;
+  sessionTime: number;
   status: GameModeStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -20,6 +21,7 @@ export interface GameModeResDoc {
   purpose: string;
   map?: string;
   players: number;
+  sessionTime: number;
   status: GameModeStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -38,5 +40,6 @@ export interface GameModePayload {
   purpose: LocalizedTextType;
   map?: string;
   players: number;
+  sessionTime?: number;
   status?: GameModeStatus;
 }

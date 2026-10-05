@@ -1,4 +1,4 @@
-import { LocalizedText } from '../../localization/schema/localizedText.schema';
+import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { DecalLocation } from '@/modules/car-config/schemas/car-config.schema';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
@@ -28,7 +28,7 @@ export class Car {
   @Prop({ type: LocalizedText, required: true })
   name: LocalizedText;
 
-  @Prop({ required: true, unique: true })
+  @Prop({ type: Number, required: true })
   assetId: number;
 
   @Prop({
@@ -41,9 +41,12 @@ export class Car {
   @Prop({ type: [DecalGeometry], required: false, default: [] })
   defaultDecalGeometry: DecalGeometry[];
 
-  createdAt: Date;
-  updatedAt: Date;
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 export type CarDocument = HydratedDocument<Car>;
 export const CarSchema = SchemaFactory.createForClass(Car);
+
+/** One catalog car row per game-facing assetId. */
+CarSchema.index({ assetId: 1 }, { unique: true, name: 'assetId_1_unique' });

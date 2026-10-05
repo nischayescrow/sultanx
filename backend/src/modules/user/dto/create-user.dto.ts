@@ -40,10 +40,6 @@ export class CreateUserDto {
   picture?: string;
 
   @IsOptional()
-  @IsNumber()
-  avatarId?: number;
-
-  @IsOptional()
   @IsEnum(UserLiveStatus)
   liveStatus?: UserLiveStatus;
 
@@ -87,10 +83,6 @@ export class CreateUserDto {
   @IsOptional()
   @IsNumber()
   tutorialProgress?: number;
-
-  @IsOptional()
-  @IsNumber()
-  battlePassXp?: number;
 }
 
 /** Role and playerId cannot be changed via user update APIs. */

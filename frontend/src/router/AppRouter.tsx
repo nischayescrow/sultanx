@@ -23,6 +23,8 @@ import RankConfig from "../pages/RankConfig";
 import Challenge from "../pages/Challenge";
 import CarGrabConfig from "../pages/CarGrabConfig";
 import Mission from "../pages/Mission";
+import Crew from "../pages/Crew";
+import CrewConfig from "../pages/CrewConfig";
 
 const AppRouter = createBrowserRouter([
   {
@@ -42,6 +44,22 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <Dashboard />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/crews",
+        element: (
+          <DashboardLayout>
+            <Crew />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/crew-config",
+        element: (
+          <DashboardLayout>
+            <CrewConfig />
           </DashboardLayout>
         ),
       },

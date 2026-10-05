@@ -8,24 +8,19 @@ export type GlobalLeaderboardDoc = {
   firstName: string;
   lastName: string;
   picture?: string;
-  avatarId?: number;
-  totalDriftScore: number;
-  totalXp: number;
-  matchesPlayed: number;
-  wins: number;
-  leaderboardScore: number;
+  dailyRankXp: number;
+  weeklyRankXp: number;
+  seasonRankXp: number;
+  rankXp: number;
 };
 
 export interface LeaderboardFullDoc {
   id: string;
   userId: string;
-  gameMode: string | null;
-  period: number;
-  totalDriftScore: number;
-  totalXp: number;
-  matchesPlayed: number;
-  wins: number;
-  leaderboardScore: number;
+  gameMode: string;
+  dailyRankXp: number;
+  weeklyRankXp: number;
+  seasonRankXp: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -34,14 +29,11 @@ export interface LeaderboardListDoc {
   id: string;
   userId: string;
   userName: string;
-  gameMode: string | null;
+  gameMode: string;
   gameModeName: string | null;
-  period: number;
-  totalDriftScore: number;
-  totalXp: number;
-  matchesPlayed: number;
-  wins: number;
-  leaderboardScore: number;
+  dailyRankXp: number;
+  weeklyRankXp: number;
+  seasonRankXp: number;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -63,14 +55,7 @@ export type LeaderBaordResDoc = LeaderboardFullDoc;
 
 export type LeaderboardPayload = Pick<
   Leaderboard,
-  | 'userId'
-  | 'gameMode'
-  | 'period'
-  | 'totalDriftScore'
-  | 'totalXp'
-  | 'matchesPlayed'
-  | 'wins'
-  | 'leaderboardScore'
+  'userId' | 'gameMode' | 'dailyRankXp' | 'weeklyRankXp' | 'seasonRankXp'
 >;
 
 export type LeaderboardMongoEntity = MongoEntity<Leaderboard>;

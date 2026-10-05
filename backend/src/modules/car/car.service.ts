@@ -147,8 +147,8 @@ export class CarService {
       assetId: car.assetId,
       status: car.status as CarStatus,
       defaultDecalGeometry: car.defaultDecalGeometry ?? [],
-      createdAt: car.createdAt,
-      updatedAt: car.updatedAt,
+      createdAt: car.createdAt!,
+      updatedAt: car.updatedAt!,
     };
   }
 

@@ -2,7 +2,6 @@ import type { LocalizedTextType } from "../../types/common.type";
 
 export interface AssetMetaData {
   parentAssetId?: number;
-  defaultSkinAssetId?: number;
 }
 
 export interface AssetDataDoc {

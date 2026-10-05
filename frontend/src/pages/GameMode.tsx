@@ -113,6 +113,14 @@ const GameMode = () => {
       width: 80,
     },
     {
+      field: "sessionTime",
+      headerName: "Session (min)",
+      type: "number",
+      headerAlign: "left",
+      align: "center",
+      width: 120,
+    },
+    {
       field: "status",
       headerName: "Mode status",
       type: "number",
@@ -128,6 +136,9 @@ const GameMode = () => {
 
           {value === 1 && (
             <p className="text-green-600 font-semibold">Active</p>
+          )}
+          {value === 2 && (
+            <p className="text-red-600 font-semibold">Deleted</p>
           )}
         </>
       ),
@@ -203,6 +214,7 @@ const GameMode = () => {
       purpose: `Training Mode Purpose ${random}`,
       map: `Training map ${random}`,
       players: 1,
+      sessionTime: 2,
     },
   });
 
@@ -254,6 +266,7 @@ const GameMode = () => {
       purpose: "",
       map: "",
       players: 0,
+      sessionTime: 2,
       status: 0,
     },
   });
@@ -272,6 +285,10 @@ const GameMode = () => {
           editModeSetVal("purpose", fetchMode.data.data.purpose.en);
           editModeSetVal("map", fetchMode.data.data.map ?? "");
           editModeSetVal("players", fetchMode.data.data.players);
+          editModeSetVal(
+            "sessionTime",
+            fetchMode.data.data.sessionTime ?? 2,
+          );
           editModeSetVal("status", fetchMode.data.data.status);
         }
       }
@@ -570,6 +587,34 @@ const GameMode = () => {
               />
             </div>
 
+            {/* Session time */}
+            <div className="mb-3">
+              <Controller
+                name="sessionTime"
+                control={addModeControl}
+                render={({ field: { onChange, value, name } }) => (
+                  <>
+                    <TextField
+                      type="number"
+                      fullWidth
+                      size="small"
+                      label="Session time (minutes)"
+                      variant="outlined"
+                      name={name}
+                      value={value}
+                      onChange={(ele) => onChange(Number(ele.target.value))}
+                      disabled={adding}
+                    />
+                    <p className="min-h-5 text-sm text-red-600">
+                      {addModeError.sessionTime
+                        ? addModeError.sessionTime.message
+                        : ""}
+                    </p>
+                  </>
+                )}
+              />
+            </div>
+
             {/* Players */}
             <div className="mb-3">
               <Controller
@@ -766,6 +811,34 @@ const GameMode = () => {
                 />
               </div>
 
+              {/* Session time */}
+              <div className="mb-3">
+                <Controller
+                  name="sessionTime"
+                  control={editModeControl}
+                  render={({ field: { onChange, value, name } }) => (
+                    <>
+                      <TextField
+                        type="number"
+                        fullWidth
+                        size="small"
+                        label="Session time (minutes)"
+                        variant="outlined"
+                        name={name}
+                        value={value}
+                        onChange={(ele) => onChange(Number(ele.target.value))}
+                        disabled={adding}
+                      />
+                      <p className="min-h-5 text-sm text-red-600">
+                        {editModeError.sessionTime
+                          ? editModeError.sessionTime.message
+                          : ""}
+                      </p>
+                    </>
+                  )}
+                />
+              </div>
+
               {/* Players */}
               <div className="mb-3">
                 <Controller
@@ -820,6 +893,9 @@ const GameMode = () => {
                         </MenuItem>
                         <MenuItem value={1}>
                           <p className="text-green-600 font-semibold">Active</p>
+                        </MenuItem>
+                        <MenuItem value={2}>
+                          <p className="text-red-600 font-semibold">Deleted</p>
                         </MenuItem>
                       </Select>
                       <p className="min-h-5 text-sm text-red-600">

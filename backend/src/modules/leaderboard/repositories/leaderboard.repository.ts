@@ -16,13 +16,13 @@ import {
   Leaderboard,
   LeaderboardDocument,
   LeaderboardPeriod,
+  LEADERBOARD_PERIOD_SORT_FIELD,
 } from '../schemas/leaderboard.schema';
 import { LeaderboardListDoc } from '../types/leaderboard.type';
 
 export interface LeaderboardSeed {
   userId: string | Types.ObjectId;
-  gameMode?: string | Types.ObjectId | null;
-  period: LeaderboardPeriod;
+  gameMode: string | Types.ObjectId;
 }
 
 interface LeaderboardListResult {
@@ -40,61 +40,27 @@ export class LeaderboardRepository {
   async create(data: CreateLeaderboardDto): Promise<LeaderboardDocument> {
     const leaderboard = new this.leaderboardModel({
       userId: data.userId,
-      gameMode: data.gameMode ?? null,
-      period: data.period,
-      totalDriftScore: data.totalDriftScore ?? 0,
-      totalXp: data.totalXp ?? 0,
-      matchesPlayed: data.matchesPlayed ?? 0,
-      wins: data.wins ?? 0,
+      gameMode: data.gameMode,
+      dailyRankXp: data.dailyRankXp ?? 0,
+      weeklyRankXp: data.weeklyRankXp ?? 0,
+      seasonRankXp: data.seasonRankXp ?? 0,
     });
-
-    leaderboard.leaderboardScore = leaderboard.totalDriftScore;
 
     return leaderboard.save();
   }
 
-  async createMany(data: CreateLeaderboardDto[]): Promise<void> {
-    if (data.length === 0) {
-      return;
-    }
-
-    await this.leaderboardModel.insertMany(
-      data.map((dto) => ({
-        userId: dto.userId,
-        gameMode: dto.gameMode ?? null,
-        period: dto.period,
-        totalDriftScore: dto.totalDriftScore ?? 0,
-        totalXp: dto.totalXp ?? 0,
-        matchesPlayed: dto.matchesPlayed ?? 0,
-        wins: dto.wins ?? 0,
-        leaderboardScore: dto.totalDriftScore ?? 0,
-      })),
-    );
-  }
-
-  async findByUserId(
+  async findByUserAndMode(
     userId: string,
-    period: LeaderboardPeriod,
-    gameMode: string | null = null,
+    gameMode: string,
     projection?: MongoProjection,
-  ): Promise<MongoEntity<Leaderboard>> {
-    const query = this.leaderboardModel.findOne({
-      userId,
-      gameMode,
-      period,
-    });
+  ): Promise<MongoEntity<Leaderboard> | null> {
+    const query = this.leaderboardModel.findOne({ userId, gameMode });
 
     if (projection) {
       query.select(projection);
     }
 
-    const document = await query.lean();
-
-    if (!document) {
-      throwNotFoundException('Leaderboard document not found.', userId);
-    }
-
-    return document;
+    return query.lean();
   }
 
   async findByUserIdAll(
@@ -141,7 +107,7 @@ export class LeaderboardRepository {
   ): Promise<LeaderboardListResult> {
     const query = this.leaderboardModel
       .find({})
-      .sort({ totalDriftScore: -1, createdAt: -1 });
+      .sort({ seasonRankXp: -1, createdAt: -1 });
 
     if (!all) {
       query.limit(limit).skip(page * limit);
@@ -164,19 +130,14 @@ export class LeaderboardRepository {
     page = 0,
     text?: string,
     gameMode?: string,
-    period?: LeaderboardPeriod,
-    globalOnly?: boolean,
   ): Promise<{ data: LeaderboardListDoc[]; total: number }> {
     const skip = page * limit;
 
     const results = await this.leaderboardModel.aggregate([
       {
         $match: {
-          ...(period !== undefined && { period }),
-          ...(globalOnly === true && { gameMode: null }),
           ...(gameMode !== undefined &&
-            isValidObjectId(gameMode) &&
-            globalOnly !== true && {
+            isValidObjectId(gameMode) && {
               gameMode: new Types.ObjectId(gameMode),
             }),
           ...(text !== undefined &&
@@ -184,9 +145,7 @@ export class LeaderboardRepository {
               $or: [
                 { _id: new Types.ObjectId(text) },
                 { userId: new Types.ObjectId(text) },
-                ...(isValidObjectId(text) && !globalOnly
-                  ? [{ gameMode: new Types.ObjectId(text) }]
-                  : []),
+                { gameMode: new Types.ObjectId(text) },
               ],
             }),
         },
@@ -199,9 +158,7 @@ export class LeaderboardRepository {
           as: 'user',
         },
       },
-      {
-        $unwind: '$user',
-      },
+      { $unwind: '$user' },
       {
         $match: {
           ...(text !== undefined &&
@@ -227,12 +184,7 @@ export class LeaderboardRepository {
           preserveNullAndEmptyArrays: true,
         },
       },
-      {
-        $sort: {
-          totalDriftScore: -1,
-          createdAt: -1,
-        },
-      },
+      { $sort: { seasonRankXp: -1, createdAt: -1 } },
       {
         $facet: {
           data: [
@@ -254,12 +206,9 @@ export class LeaderboardRepository {
                 },
                 gameMode: 1,
                 gameModeName: '$gameModeDoc.name.en',
-                period: 1,
-                totalDriftScore: 1,
-                totalXp: 1,
-                matchesPlayed: 1,
-                wins: 1,
-                leaderboardScore: 1,
+                dailyRankXp: 1,
+                weeklyRankXp: 1,
+                seasonRankXp: 1,
                 createdAt: 1,
                 updatedAt: 1,
               },
@@ -278,7 +227,7 @@ export class LeaderboardRepository {
         ...row,
         id: String(row.id),
         userId: String(row.userId),
-        gameMode: row.gameMode ? String(row.gameMode) : null,
+        gameMode: String(row.gameMode),
       })),
     };
   }
@@ -287,13 +236,7 @@ export class LeaderboardRepository {
     id: string,
     data: UpdateLeaderboardDto,
   ): Promise<LeaderboardDocument | null> {
-    const payload = removeUndefined({
-      ...data,
-      ...(data.gameMode !== undefined && {
-        gameMode: data.gameMode ?? null,
-      }),
-    });
-
+    const payload = removeUndefined({ ...data });
     const current = await this.leaderboardModel.findById(id);
 
     if (!current) {
@@ -301,27 +244,7 @@ export class LeaderboardRepository {
     }
 
     Object.assign(current, payload);
-    current.leaderboardScore = current.totalDriftScore;
-
     return current.save();
-  }
-
-  async updateUserAllDocScore(
-    userId: string,
-    data: Pick<UpdateLeaderboardDto, 'gameMode' | 'totalDriftScore' | 'totalXp'>,
-  ): Promise<void> {
-    await this.leaderboardModel.updateMany(
-      {
-        userId,
-        $or: [{ gameMode: null }, { gameMode: data.gameMode }],
-      },
-      {
-        $inc: {
-          totalDriftScore: data.totalDriftScore ?? 0,
-          totalXp: data.totalXp ?? 0,
-        },
-      },
-    );
   }
 
   async deleteById(id: string): Promise<MongoEntity<Leaderboard>> {
@@ -348,23 +271,16 @@ export class LeaderboardRepository {
     period: LeaderboardPeriod,
     limit = 5,
     page = 1,
-    projection?: MongoProjection,
   ): Promise<{ data: MongoEntity<Leaderboard>[]; total: number }> {
     const skip = (page - 1) * limit;
-    const findQuery = {
-      period,
-      gameMode: mode ?? null,
-    };
+    const sortField = LEADERBOARD_PERIOD_SORT_FIELD[period];
+    const findQuery = mode ? { gameMode: mode } : {};
 
     const query = this.leaderboardModel
       .find(findQuery)
-      .sort({ leaderboardScore: -1 })
+      .sort({ [sortField]: -1 })
       .limit(limit)
       .skip(skip);
-
-    if (projection) {
-      query.select(projection);
-    }
 
     const [total, data] = await Promise.all([
       this.leaderboardModel.countDocuments(findQuery),
@@ -375,46 +291,24 @@ export class LeaderboardRepository {
   }
 
   async resetBoardsByPeriod(period: LeaderboardPeriod): Promise<void> {
-    if (period === LeaderboardPeriod.ALL_TIME) {
-      throw new BadRequestException('Invalid period!');
-    }
-
-    await this.leaderboardModel.updateMany(
-      { period },
-      {
-        $set: {
-          totalDriftScore: 0,
-          totalXp: 0,
-          matchesPlayed: 0,
-          wins: 0,
-          leaderboardScore: 0,
-        },
-      },
-    );
+    const sortField = LEADERBOARD_PERIOD_SORT_FIELD[period];
+    await this.leaderboardModel.updateMany({}, { $set: { [sortField]: 0 } });
   }
 
   async getUserRank(
     userId: string,
-    gameMode: string | null = null,
+    gameMode: string | null,
     period: LeaderboardPeriod,
   ) {
-    const boardQuery = {
-      gameMode: gameMode !== null ? new Types.ObjectId(gameMode) : null,
-      period,
-    };
+    const sortField = LEADERBOARD_PERIOD_SORT_FIELD[period];
+    const boardQuery = gameMode
+      ? { gameMode: new Types.ObjectId(gameMode) }
+      : {};
 
     const userDoc = await this.leaderboardModel
       .findOne({
         ...boardQuery,
         userId: new Types.ObjectId(userId),
-      })
-      .select({
-        userId: 1,
-        totalDriftScore: 1,
-        totalXp: 1,
-        matchesPlayed: 1,
-        wins: 1,
-        leaderboardScore: 1,
       })
       .lean();
 
@@ -422,19 +316,19 @@ export class LeaderboardRepository {
       throwNotFoundException('Leaderboard document not found.', userId);
     }
 
+    const score = userDoc[sortField] ?? 0;
     const higherCount = await this.leaderboardModel.countDocuments({
       ...boardQuery,
-      totalDriftScore: { $gt: userDoc.totalDriftScore ?? 0 },
+      [sortField]: { $gt: score },
     });
 
     return {
       rank: higherCount + 1,
       userId: userDoc.userId,
-      totalDriftScore: userDoc.totalDriftScore,
-      totalXp: userDoc.totalXp,
-      matchesPlayed: userDoc.matchesPlayed,
-      wins: userDoc.wins,
-      leaderboardScore: userDoc.leaderboardScore,
+      dailyRankXp: userDoc.dailyRankXp,
+      weeklyRankXp: userDoc.weeklyRankXp,
+      seasonRankXp: userDoc.seasonRankXp,
+      rankXp: score,
     };
   }
 
@@ -453,30 +347,23 @@ export class LeaderboardRepository {
     for (let offset = 0; offset < records.length; offset += batchSize) {
       const batch = records.slice(offset, offset + batchSize);
       const result = await this.leaderboardModel.bulkWrite(
-        batch.map(({ userId, gameMode, period }) => {
+        batch.map(({ userId, gameMode }) => {
           const normalizedUserId = new Types.ObjectId(userId);
-          const normalizedGameMode =
-            gameMode === undefined || gameMode === null
-              ? null
-              : new Types.ObjectId(gameMode);
+          const normalizedGameMode = new Types.ObjectId(gameMode);
 
           return {
             updateOne: {
               filter: {
                 userId: normalizedUserId,
                 gameMode: normalizedGameMode,
-                period,
               },
               update: {
                 $setOnInsert: {
                   userId: normalizedUserId,
                   gameMode: normalizedGameMode,
-                  period,
-                  totalDriftScore: 0,
-                  totalXp: 0,
-                  matchesPlayed: 0,
-                  wins: 0,
-                  leaderboardScore: 0,
+                  dailyRankXp: 0,
+                  weeklyRankXp: 0,
+                  seasonRankXp: 0,
                 },
               },
               upsert: true,

@@ -1,10 +1,11 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument } from 'mongoose';
 import { LocalizedText } from '../../localization/schema/localizedText.schema';
 
 export enum GameModeStatus {
   NOTACTIVE = 0,
   ACTIVE = 1,
+  DELETED = 2,
 }
 
 @Schema({
@@ -12,7 +13,7 @@ export enum GameModeStatus {
   timestamps: true,
 })
 export class GameMode {
-  @Prop({ type: LocalizedText, required: true, unique: true })
+  @Prop({ type: LocalizedText, required: true })
   name: LocalizedText;
 
   @Prop({ type: String, required: true, trim: true })
@@ -24,8 +25,12 @@ export class GameMode {
   @Prop({ type: String, required: false, trim: true })
   map: string;
 
-  @Prop({ type: Number, required: true })
+  @Prop({ type: Number, required: true, min: 1 })
   players: number;
+
+  /** Session length in minutes. Stored as 2 when an admin leaves it unset. */
+  @Prop({ type: Number, required: true, default: 2 })
+  sessionTime: number;
 
   @Prop({
     type: Number,
@@ -40,3 +45,9 @@ export class GameMode {
 
 export type GameModeDocument = HydratedDocument<GameMode>;
 export const GameModeSchema = SchemaFactory.createForClass(GameMode);
+
+/** Stable game-facing mode key (e.g. ranked, FreeToPlay). */
+GameModeSchema.index(
+  { identity: 1 },
+  { unique: true, name: 'identity_1_unique' },
+);

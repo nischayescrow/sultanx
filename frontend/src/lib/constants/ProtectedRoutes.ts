@@ -20,6 +20,8 @@ export const ProtectedRoutes = [
   "/store",
   "/user-feedback",
   "/users",
+  "/crews",
+  "/crew-config",
 ] as const;
 
 /** Public auth pages (no session required). */

@@ -4,6 +4,7 @@ import { GameOpenLog } from '../schemas/game-open.schema';
 export interface GameOpenLogDoc {
   id: string;
   userId: string;
+  openDay: string;
   lastOpenedAt: Date;
   createdAt?: Date;
   updatedAt?: Date;
@@ -24,5 +25,6 @@ export interface GameOpenLogFindByUserIdResType {
 
 export type GameOpenLogPayload = {
   userId: Types.ObjectId;
+  openDay: string;
   lastOpenedAt: Date;
 };

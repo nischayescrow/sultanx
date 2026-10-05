@@ -17,11 +17,6 @@ export class CreatePlayerRankDto {
   rank: number;
 
   @IsNotEmpty()
-  @IsNumber()
-  @IsPositive()
-  xpToRank: number;
-
-  @IsNotEmpty()
   @IsString()
   displayName: string;
 

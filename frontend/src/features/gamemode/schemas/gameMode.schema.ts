@@ -22,6 +22,10 @@ export const AddModeSchema = z.object({
     .number()
     .min(1, "Players is required!")
     .max(5, "Maximum 5 Players allowed"),
+  sessionTime: z.coerce
+    .number()
+    .min(1, "Session time is required!")
+    .max(240, "Session time cannot exceed 240 minutes"),
 });
 
 export type AddModeSchemaType = z.infer<typeof AddModeSchema>;
@@ -52,9 +56,14 @@ export const EditModeSchema = z.object({
     .min(1, "Players is required!")
     .max(5, "Maximum 5 Players allowed")
     .optional(),
+  sessionTime: z.coerce
+    .number()
+    .min(1, "Session time is required!")
+    .max(240, "Session time cannot exceed 240 minutes")
+    .optional(),
   status: z.coerce
     .number()
-    .refine((val) => [0, 1].includes(val), "Invalid status")
+    .refine((val) => [0, 1, 2].includes(val), "Invalid status")
     .optional(),
 });
 

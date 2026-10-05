@@ -45,6 +45,10 @@ export class UserRepository {
     return query.lean();
   }
 
+  async findByPlayerId(playerId: string): Promise<MongoEntity<User> | null> {
+    return this.userModel.findOne({ playerId: playerId.trim() }).lean();
+  }
+
   private excludeSelfFilter(excludeUserId?: string): Record<string, unknown> {
     if (!excludeUserId || !isValidObjectId(excludeUserId)) {
       return {};

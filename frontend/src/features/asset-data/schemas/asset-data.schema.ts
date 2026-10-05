@@ -82,7 +82,6 @@ const optionalNonNegIntSchema = (label: string) =>
 const metaDataSchema = z
   .object({
     parentAssetId: optionalNonNegIntSchema("Parent asset ID"),
-    defaultSkinAssetId: optionalNonNegIntSchema("Default skin asset ID"),
   })
   .optional();
 
@@ -158,21 +157,13 @@ export const toAssetDataPayload = (
   const payload: Record<string, unknown> = { ...data };
 
   if (data.metaData) {
-    const metaData: { parentAssetId?: number; defaultSkinAssetId?: number } =
-      {};
+    const metaData: { parentAssetId?: number } = {};
     if (
       data.metaData.parentAssetId !== undefined &&
       data.metaData.parentAssetId !== null &&
       !Number.isNaN(Number(data.metaData.parentAssetId))
     ) {
       metaData.parentAssetId = Number(data.metaData.parentAssetId);
-    }
-    if (
-      data.metaData.defaultSkinAssetId !== undefined &&
-      data.metaData.defaultSkinAssetId !== null &&
-      !Number.isNaN(Number(data.metaData.defaultSkinAssetId))
-    ) {
-      metaData.defaultSkinAssetId = Number(data.metaData.defaultSkinAssetId);
     }
     payload.metaData =
       Object.keys(metaData).length > 0 ? metaData : {};

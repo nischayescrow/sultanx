@@ -3,7 +3,6 @@ import {
   forwardRef,
   Inject,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { isValidObjectId } from 'mongoose';
@@ -19,7 +18,11 @@ import {
   LeaderboardRepository,
   LeaderboardSeed,
 } from './repositories/leaderboard.repository';
-import { Leaderboard, LeaderboardPeriod } from './schemas/leaderboard.schema';
+import {
+  Leaderboard,
+  LeaderboardPeriod,
+  LEADERBOARD_PERIOD_SORT_FIELD,
+} from './schemas/leaderboard.schema';
 import {
   GlobalLeaderboardDoc,
   LeaderboardFindAllResType,
@@ -27,13 +30,6 @@ import {
   LeaderboardListDoc,
   LeaderboardSeedResult,
 } from './types/leaderboard.type';
-
-const ALL_PERIODS = [
-  LeaderboardPeriod.ALL_TIME,
-  LeaderboardPeriod.DAILY,
-  LeaderboardPeriod.WEEKLY,
-  LeaderboardPeriod.MONTHLY,
-];
 
 @Injectable()
 export class LeaderboardService {
@@ -47,20 +43,6 @@ export class LeaderboardService {
 
   async findById(id: string): Promise<{ data: LeaderboardFullDoc }> {
     const document = await this.leaderboardRepo.findById(id.trim());
-    return { data: this.toFullDocument(document) };
-  }
-
-  async findByUserId(
-    userId: string,
-    period: LeaderboardPeriod,
-    gameMode: string | null = null,
-  ): Promise<{ data: LeaderboardFullDoc }> {
-    const document = await this.leaderboardRepo.findByUserId(
-      userId.trim(),
-      period,
-      gameMode,
-    );
-
     return { data: this.toFullDocument(document) };
   }
 
@@ -88,8 +70,6 @@ export class LeaderboardService {
       query.page,
       query.text,
       query.gameMode,
-      query.period,
-      query.globalOnly,
     );
 
     return {
@@ -102,24 +82,17 @@ export class LeaderboardService {
 
   async create(createLeaderboardDto: CreateLeaderboardDto) {
     await this.assertUserExists(createLeaderboardDto.userId);
+    await this.gameModeService.findById(createLeaderboardDto.gameMode);
 
-    if (createLeaderboardDto.gameMode) {
-      await this.gameModeService.findById(createLeaderboardDto.gameMode);
-    }
+    const existing = await this.leaderboardRepo.findByUserAndMode(
+      createLeaderboardDto.userId,
+      createLeaderboardDto.gameMode,
+    );
 
-    try {
-      await this.leaderboardRepo.findByUserId(
-        createLeaderboardDto.userId,
-        createLeaderboardDto.period,
-        createLeaderboardDto.gameMode ?? null,
-      );
+    if (existing) {
       throw new BadRequestException(
-        'Leaderboard progress already exists for this user.',
+        'Leaderboard progress already exists for this user and game mode.',
       );
-    } catch (error) {
-      if (!(error instanceof NotFoundException)) {
-        throw error;
-      }
     }
 
     await this.leaderboardRepo.create(createLeaderboardDto);
@@ -134,28 +107,18 @@ export class LeaderboardService {
     await this.assertUserExists(normalizedUserId);
 
     const gameModeIds = await this.gameModeService.findActiveIds();
-    const totalModes = ['global', ...gameModeIds];
     const existing = await this.leaderboardRepo.findByUserIdAll(
       normalizedUserId,
-      { gameMode: 1, period: 1 },
+      { gameMode: 1 },
     );
 
-    const existingKeys = new Set(
-      existing.map((doc) => `${doc.gameMode ?? 'global'}-${doc.period}`),
-    );
-
-    const records: LeaderboardSeed[] = totalModes
-      .flatMap((mode) =>
-        ALL_PERIODS.map((period) => ({
-          userId: normalizedUserId,
-          gameMode: mode === 'global' ? null : mode,
-          period,
-        })),
-      )
-      .filter(
-        (record) =>
-          !existingKeys.has(`${record.gameMode ?? 'global'}-${record.period}`),
-      );
+    const existingModes = new Set(existing.map((doc) => String(doc.gameMode)));
+    const records: LeaderboardSeed[] = gameModeIds
+      .filter((modeId) => !existingModes.has(modeId))
+      .map((gameMode) => ({
+        userId: normalizedUserId,
+        gameMode,
+      }));
 
     const upserted = await this.leaderboardRepo.seedBatch(records);
     return { upserted };
@@ -169,13 +132,10 @@ export class LeaderboardService {
     await this.gameModeService.findById(normalizedGameModeId);
 
     const userIds = await this.userService.findAllIds();
-    const records: LeaderboardSeed[] = userIds.flatMap((userId) =>
-      ALL_PERIODS.map((period) => ({
-        userId,
-        gameMode: normalizedGameModeId,
-        period,
-      })),
-    );
+    const records: LeaderboardSeed[] = userIds.map((userId) => ({
+      userId,
+      gameMode: normalizedGameModeId,
+    }));
 
     const upserted = await this.leaderboardRepo.seedBatch(records, batchSize);
     return { upserted };
@@ -186,16 +146,12 @@ export class LeaderboardService {
   ): Promise<LeaderboardSeedResult & { ok: true }> {
     const userIds = await this.userService.findAllIds();
     const gameModeIds = await this.gameModeService.findActiveIds();
-    const totalModes = ['global', ...gameModeIds];
 
     const records: LeaderboardSeed[] = userIds.flatMap((userId) =>
-      totalModes.flatMap((mode) =>
-        ALL_PERIODS.map((period) => ({
-          userId,
-          gameMode: mode === 'global' ? null : mode,
-          period,
-        })),
-      ),
+      gameModeIds.map((gameMode) => ({
+        userId,
+        gameMode,
+      })),
     );
 
     const upserted = await this.leaderboardRepo.seedBatch(records, batchSize);
@@ -209,7 +165,7 @@ export class LeaderboardService {
   }
 
   async updateById(id: string, updateLeaderboardDto: UpdateLeaderboardDto) {
-    const current = await this.leaderboardRepo.findById(id.trim());
+    await this.leaderboardRepo.findById(id.trim());
 
     if (updateLeaderboardDto.userId) {
       await this.assertUserExists(updateLeaderboardDto.userId);
@@ -225,19 +181,6 @@ export class LeaderboardService {
       status: true,
       message: 'Leaderboard record updated successfully',
     };
-  }
-
-  async updateUserLeaderBoards(
-    userId: string,
-    data: Omit<UpdateLeaderboardDto, 'userId'>,
-  ) {
-    await this.assertUserExists(userId.trim());
-
-    if (data.gameMode) {
-      await this.gameModeService.findById(data.gameMode);
-    }
-
-    await this.leaderboardRepo.updateUserAllDocScore(userId.trim(), data);
   }
 
   async deleteById(id: string) {
@@ -278,6 +221,7 @@ export class LeaderboardService {
       };
     }
 
+    const sortField = LEADERBOARD_PERIOD_SORT_FIELD[period];
     const data = (
       await Promise.all(
         leaderBoard.data.map(async (doc, index) => {
@@ -294,12 +238,10 @@ export class LeaderboardService {
             firstName: findUser.data.firstName,
             lastName: findUser.data.lastName,
             picture: findUser.data.picture,
-            avatarId: findUser.data.avatarId,
-            totalDriftScore: doc.totalDriftScore,
-            totalXp: doc.totalXp,
-            matchesPlayed: doc.matchesPlayed,
-            wins: doc.wins,
-            leaderboardScore: doc.leaderboardScore,
+            dailyRankXp: doc.dailyRankXp,
+            weeklyRankXp: doc.weeklyRankXp,
+            seasonRankXp: doc.seasonRankXp,
+            rankXp: doc[sortField] ?? 0,
           };
         }),
       )
@@ -315,9 +257,10 @@ export class LeaderboardService {
       total: leaderBoard.total,
       user: {
         rank: user.rank,
-        totalDriftScore: user.totalDriftScore,
-        totalXp: user.totalXp,
-        leaderboardScore: user.leaderboardScore,
+        dailyRankXp: user.dailyRankXp,
+        weeklyRankXp: user.weeklyRankXp,
+        seasonRankXp: user.seasonRankXp,
+        rankXp: user.rankXp,
       },
       data,
       limit,
@@ -336,13 +279,10 @@ export class LeaderboardService {
     return {
       id: String(document._id),
       userId: String(document.userId),
-      gameMode: document.gameMode ? String(document.gameMode) : null,
-      period: document.period,
-      totalDriftScore: document.totalDriftScore,
-      totalXp: document.totalXp,
-      matchesPlayed: document.matchesPlayed,
-      wins: document.wins,
-      leaderboardScore: document.leaderboardScore,
+      gameMode: String(document.gameMode),
+      dailyRankXp: document.dailyRankXp,
+      weeklyRankXp: document.weeklyRankXp,
+      seasonRankXp: document.seasonRankXp,
       createdAt: document.createdAt,
       updatedAt: document.updatedAt,
     };
@@ -352,22 +292,19 @@ export class LeaderboardService {
     document: MongoEntity<Leaderboard>,
   ): Promise<LeaderboardListDoc> {
     const user = await this.userService.findById(String(document.userId));
-    const gameMode = document.gameMode
-      ? await this.gameModeService.findById(String(document.gameMode))
-      : null;
+    const gameMode = await this.gameModeService.findById(
+      String(document.gameMode),
+    );
 
     return {
       id: String(document._id),
       userId: String(document.userId),
       userName: this.formatUserName(user.data?.firstName, user.data?.lastName),
-      gameMode: document.gameMode ? String(document.gameMode) : null,
+      gameMode: String(document.gameMode),
       gameModeName: gameMode?.data.name.en ?? null,
-      period: document.period,
-      totalDriftScore: document.totalDriftScore,
-      totalXp: document.totalXp,
-      matchesPlayed: document.matchesPlayed,
-      wins: document.wins,
-      leaderboardScore: document.leaderboardScore,
+      dailyRankXp: document.dailyRankXp,
+      weeklyRankXp: document.weeklyRankXp,
+      seasonRankXp: document.seasonRankXp,
       createdAt: document.createdAt,
       updatedAt: document.updatedAt,
     };
