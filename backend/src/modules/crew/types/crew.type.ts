@@ -29,6 +29,10 @@ export type CrewDetail = {
   officerCount: number;
   maxOfficers: number;
   seasonRank: number | null;
+  score: number;
+  gapToAbove: number;
+  above: CrewSeasonAbove | null;
+  contributors: CrewSeasonContributor[];
   myRole: CrewRole | null;
   members: CrewDetailMember[];
 };
@@ -38,7 +42,10 @@ export type CachedCrewMember = Omit<CrewDetailMember, 'isMe'> & {
   userId: string;
 };
 
-export type CachedCrewDetail = Omit<CrewDetail, 'myRole' | 'members'> & {
+export type CachedCrewDetail = Omit<
+  CrewDetail,
+  'myRole' | 'members' | 'score' | 'gapToAbove' | 'above' | 'contributors'
+> & {
   members: CachedCrewMember[];
 };
 
@@ -64,6 +71,57 @@ export type CrewSearchRow = {
 export type CrewSearchResult = {
   maxMembers: number;
   rows: CrewSearchRow[];
+};
+
+export type CrewLeaderboardRow = {
+  id: string;
+  name: string;
+  isMine: boolean;
+  rank: number;
+  score: number;
+  tag: string;
+  emblemId: number;
+  memberCount: number;
+};
+
+export type CrewLeaderboardSeason = {
+  seasonId: number;
+  name: string;
+  endDate: string;
+};
+
+export type CrewLeaderboard = {
+  season: CrewLeaderboardSeason;
+  maxMembers: number;
+  rows: CrewLeaderboardRow[];
+};
+
+export type CrewSeasonAbove = {
+  rank: number;
+  name: string;
+  tag: string;
+  score: number;
+};
+
+export type CrewSeasonContributor = {
+  rank: number;
+  score: number;
+  isMe: boolean;
+  id: string;
+  first_name: string;
+  avatar_id: number;
+  equipped_avatarFrame: number;
+  equipped_nameFrame: number;
+  equipped_title: number;
+  role: string;
+};
+
+export type CrewSeasonSummary = {
+  rank: number | null;
+  score: number;
+  gapToAbove: number;
+  above: CrewSeasonAbove | null;
+  contributors: CrewSeasonContributor[];
 };
 
 export type CrewCard = {

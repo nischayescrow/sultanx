@@ -52,6 +52,7 @@ export class CrewSeasonScoreRepository {
     score: number;
     rank: number;
     aboveScore: number | null;
+    aboveCrewId: string | null;
   } | null> {
     const mine = await this.scoreModel
       .findOne({ seasonId, crewId: new Types.ObjectId(crewId) })
@@ -79,13 +80,14 @@ export class CrewSeasonScoreRepository {
         ],
       })
       .sort({ score: 1, createdAt: -1 })
-      .select({ score: 1 })
+      .select({ score: 1, crewId: 1 })
       .lean();
 
     return {
       score: mine.score,
       rank: ahead + 1,
       aboveScore: above ? above.score : null,
+      aboveCrewId: above ? String(above.crewId) : null,
     };
   }
 

@@ -11,6 +11,8 @@ import { CrewMemberModule } from '../crew-member/crew-member.module';
 import { CrewModule } from '../crew/crew.module';
 import { UserModule } from '../user/user.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
+import { CrewConfigModule } from '../crew-config/crew-config.module';
+import { LocalizationModule } from '../localization/localization.module';
 
 @Module({
   imports: [
@@ -22,6 +24,8 @@ import { GameSettingModule } from '../game-setting/game-setting.module';
     forwardRef(() => CrewModule),
     forwardRef(() => UserModule),
     forwardRef(() => GameSettingModule),
+    CrewConfigModule,
+    LocalizationModule,
   ],
   providers: [CrewSeasonScoreService, CrewSeasonScoreRepository],
   exports: [CrewSeasonScoreService],

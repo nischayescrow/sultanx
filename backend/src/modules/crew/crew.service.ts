@@ -211,6 +211,8 @@ export class CrewService {
       full = this.toViewerDetail(cached, viewerUserId);
     }
 
+    full = await this.withSeasonSummary(full, viewerUserId);
+
     return {
       data: requested ? pickCrewFields(full, requested) : full,
     };
@@ -599,7 +601,29 @@ export class CrewService {
     rules: CrewConfigView | null,
   ): Promise<CrewDetail> {
     const cached = await this.toCachedDetail(crew, viewerUserId, rules);
-    return this.toViewerDetail(cached, viewerUserId);
+    return this.withSeasonSummary(
+      this.toViewerDetail(cached, viewerUserId),
+      viewerUserId,
+    );
+  }
+
+  /** Season panel is viewer-specific, so it is applied after the Redis snapshot. */
+  private async withSeasonSummary(
+    detail: CrewDetail,
+    viewerUserId: string,
+  ): Promise<CrewDetail> {
+    const summary = await this.crewSeasonScoreService.getCrewSeasonSummary(
+      viewerUserId,
+      detail.id,
+    );
+    return {
+      ...detail,
+      seasonRank: summary.rank,
+      score: summary.score,
+      gapToAbove: summary.gapToAbove,
+      above: summary.above,
+      contributors: summary.contributors,
+    };
   }
 
   private async toCachedDetail(
@@ -653,7 +677,11 @@ export class CrewService {
       maxMembers: cached.maxMembers,
       officerCount: cached.officerCount,
       maxOfficers: cached.maxOfficers,
-      seasonRank: cached.seasonRank,
+      seasonRank: cached.seasonRank ?? 0,
+      score: 0,
+      gapToAbove: 0,
+      above: null,
+      contributors: [],
       myRole,
       members,
     };

@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { CrewJoinRequestService } from './crew-join-request.service';
 import { CrewJoinKind, CrewJoinStatus } from './schemas/crew-join-request.schema';
 import { CrewRole } from '../crew-member/schemas/crew-member.schema';
@@ -86,6 +87,74 @@ describe('CrewJoinRequestService', () => {
     gameSettingService.getUserLang.mockResolvedValue(Language.ENGLISH);
     requestRepo.cancelOtherPending.mockResolvedValue([]);
     requestRepo.findPendingBetween.mockResolvedValue(null);
+  });
+
+  it('returns a flat join-request row with the crew size bar', async () => {
+    crewMemberService.findByUserId.mockResolvedValue({
+      crewId: 'crew-1',
+      role: CrewRole.LEADER,
+    });
+    requestRepo.findPendingByCrew.mockResolvedValue([
+      {
+        _id: 'req-1',
+        userId: 'user-8',
+        createdAt: new Date('2026-10-05T04:20:00.000Z'),
+      },
+    ]);
+    crewService.findRecord.mockResolvedValue({ memberCount: 18 });
+    userService.findIdentityByIds.mockResolvedValue([
+      { userId: 'user-8', playerId: '1000000008' },
+    ]);
+    userService.getUsersWithEqpInventory.mockResolvedValue([
+      {
+        id: '1000000008',
+        first_name: 'Yousef Haddad',
+        last_name: 'Haddad',
+        avatar_id: 3,
+        equipped_avatarFrame: 2,
+        equipped_nameFrame: 1,
+        rank_text: 'SALIK',
+        rank_id: 6,
+        level: 12,
+        live_status: UserLiveStatus.ONLINE,
+      },
+    ]);
+
+    const result = await service.listJoinRequests('user-1');
+
+    expect(result.data).toEqual({
+      memberCount: 18,
+      maxMembers: 30,
+      spotsLeft: 12,
+      requests: [
+        {
+          id: 'req-1',
+          status: CrewJoinStatus.PENDING,
+          createdAt: new Date('2026-10-05T04:20:00.000Z'),
+          playerId: '1000000008',
+          first_name: 'Yousef Haddad',
+          avatar_id: 3,
+          equipped_avatarFrame: 2,
+          equipped_nameFrame: 1,
+          rank_text: 'SALIK',
+          rank_id: 6,
+          level: 12,
+        },
+      ],
+    });
+    expect(result.data.requests[0]).not.toHaveProperty('player');
+  });
+
+  it('rejects a member who lists join requests', async () => {
+    crewMemberService.findByUserId.mockResolvedValue({
+      crewId: 'crew-1',
+      role: CrewRole.MEMBER,
+    });
+
+    await expect(service.listJoinRequests('user-1')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    expect(requestRepo.findPendingByCrew).not.toHaveBeenCalled();
   });
 
   it('sends a join request and notifies online staff', async () => {
@@ -399,7 +468,6 @@ describe('CrewJoinRequestService', () => {
     expect(result.data).toEqual([
       {
         id: 'invite-1',
-        status: CrewJoinStatus.PENDING,
         inviteCreatedAt: new Date('2026-09-30T09:10:00.000Z'),
         crewId: 'crew-1',
         crewCode: 'CR-10482',
@@ -413,5 +481,6 @@ describe('CrewJoinRequestService', () => {
       },
     ]);
     expect(result.data[0]).not.toHaveProperty('leaderId');
+    expect(result.data[0]).not.toHaveProperty('status');
   });
 });

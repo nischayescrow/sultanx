@@ -59,6 +59,18 @@ describe('CrewService', () => {
     deleteByCrewId: jest.fn(),
     getSeasonRank: jest.fn().mockResolvedValue(7),
     getSeasonRanks: jest.fn().mockResolvedValue(new Map()),
+    getCrewSeasonSummary: jest.fn().mockResolvedValue({
+      rank: 7,
+      score: 48210,
+      gapToAbove: 1340,
+      above: {
+        rank: 6,
+        name: 'Oasis Riders',
+        tag: 'OASR',
+        score: 49550,
+      },
+      contributors: [],
+    }),
   };
   const seasonService = { findActive: jest.fn() };
   const localService = {

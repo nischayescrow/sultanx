@@ -13,6 +13,10 @@ export const CREW_CLIENT_RES_KEYS = [
   'officerCount',
   'maxOfficers',
   'seasonRank',
+  'score',
+  'gapToAbove',
+  'above',
+  'contributors',
   'myRole',
   'members',
 ] as const;

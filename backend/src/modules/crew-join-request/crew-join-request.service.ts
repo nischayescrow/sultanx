@@ -1,4 +1,9 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Inject,
+  Injectable,
+  forwardRef,
+} from '@nestjs/common';
 import { Socket } from 'socket.io';
 import { CrewJoinRequestRepository } from './repositories/crew-join-request.repository';
 import {
@@ -63,11 +68,10 @@ export class CrewJoinRequestService {
 
   /** Pending join requests for the caller's crew. Leader and Officer only. */
   async listJoinRequests(userId: string) {
-    const empty = {
-      data: { memberCount: 0, maxMembers: 0, spotsLeft: 0, requests: [] },
-    };
     const membership = await this.crewMemberService.findByUserId(userId);
-    if (!membership || !this.isStaff(membership.role)) return empty;
+    if (!membership || !this.isStaff(membership.role)) {
+      throw await this.staffOnly(userId);
+    }
 
     const crewId = String(membership.crewId);
     const [requests, crew, rules] = await Promise.all([
@@ -106,7 +110,14 @@ export class CrewJoinRequestService {
               id: String(request._id),
               status: CrewJoinStatus.PENDING,
               createdAt: request.createdAt,
-              player,
+              playerId: player.id,
+              first_name: player.first_name,
+              avatar_id: player.avatar_id,
+              equipped_avatarFrame: player.equipped_avatarFrame,
+              equipped_nameFrame: player.equipped_nameFrame,
+              rank_text: player.rank_text,
+              rank_id: player.rank_id,
+              level: player.level,
             },
           ];
         }),
@@ -138,15 +149,16 @@ export class CrewJoinRequestService {
       data: invites.flatMap((invite) => {
         const crew = cardById.get(String(invite.crewId));
         if (!crew) return [];
+        const { status: _status, ...fields } = this.receivedInviteFields(
+          crew,
+          leaderNames.get(crew.leaderId) ?? '',
+          maxMembers,
+          invite.createdAt,
+        );
         return [
           {
             id: String(invite._id),
-            ...this.receivedInviteFields(
-              crew,
-              leaderNames.get(crew.leaderId) ?? '',
-              maxMembers,
-              invite.createdAt,
-            ),
+            ...fields,
           },
         ];
       }),
@@ -666,6 +678,13 @@ export class CrewJoinRequestService {
     const rules = await this.crewConfigService.getActive();
     const maxMembers = rules?.maxMembers ?? 0;
     return maxMembers > 0 && memberCount >= maxMembers;
+  }
+
+  private async staffOnly(userId: string) {
+    const lang = await this.gameSettingService.getUserLang(userId);
+    return new ForbiddenException(
+      this.localService.translateByI18('common.OnlyCrewStaff', lang),
+    );
   }
 
   private isStaff(role: CrewRole | undefined) {

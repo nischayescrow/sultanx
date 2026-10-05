@@ -60,7 +60,7 @@ export class CrewController {
     return this.crewService.search(req.user, query.q);
   }
 
-  /** Seasonal crew leaderboard for the active season, with the caller's crew pinned. */
+  /** Seasonal crew leaderboard list for the active season. */
   @Get('leaderboard')
   @HttpCode(HttpStatus.OK)
   leaderboard(

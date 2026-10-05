@@ -21,6 +21,15 @@ const sampleCrew = (): CrewDetail => ({
   officerCount: 0,
   maxOfficers: 3,
   seasonRank: 7,
+  score: 48210,
+  gapToAbove: 1340,
+  above: {
+    rank: 6,
+    name: 'Oasis Riders',
+    tag: 'OASR',
+    score: 49550,
+  },
+  contributors: [],
   myRole: CrewRole.LEADER,
   members: [
     {
@@ -44,7 +53,7 @@ describe('crew field query helpers', () => {
   it('lists every client crew response key', () => {
     expect(CREW_CLIENT_RES_KEYS).toContain('crewCode');
     expect(CREW_CLIENT_RES_KEYS).toContain('members');
-    expect(CREW_CLIENT_RES_KEYS).toHaveLength(13);
+    expect(CREW_CLIENT_RES_KEYS).toHaveLength(17);
   });
 
   it('parseCrewFieldQuery returns null when fields omitted or blank', () => {

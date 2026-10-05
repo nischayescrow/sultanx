@@ -1,10 +1,32 @@
-import { Inject, Injectable, forwardRef } from '@nestjs/common';
+import {
+  Inject,
+  Injectable,
+  NotFoundException,
+  forwardRef,
+} from '@nestjs/common';
 import { CrewSeasonScoreRepository } from './repositories/crew-season-score.repository';
 import { SeasonService } from '../season/season.service';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { CrewService } from '../crew/crew.service';
 import { UserService } from '../user/user.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { CrewConfigService } from '../crew-config/crew-config.service';
+import { LocalizationService } from '../localization/localization.service';
+import { CrewRole } from '../crew-member/schemas/crew-member.schema';
+import {
+  CrewLeaderboard,
+  CrewSeasonAbove,
+  CrewSeasonContributor,
+  CrewSeasonSummary,
+} from '../crew/types/crew.type';
+import { Language } from '../game-setting/schemas/game-setting.schema';
+import { LocalizedText } from '../localization/schema/localizedText.schema';
+
+const CREW_ROLE_NAME: Record<CrewRole, string> = {
+  [CrewRole.LEADER]: 'Leader',
+  [CrewRole.OFFICER]: 'Officer',
+  [CrewRole.MEMBER]: 'Member',
+};
 
 @Injectable()
 export class CrewSeasonScoreService {
@@ -19,6 +41,8 @@ export class CrewSeasonScoreService {
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly gameSettingService: GameSettingService,
+    private readonly crewConfigService: CrewConfigService,
+    private readonly localizationService: LocalizationService,
   ) {}
 
   async ensure(crewId: string, seasonId: number): Promise<void> {
@@ -60,12 +84,22 @@ export class CrewSeasonScoreService {
     return ranks;
   }
 
-  /** Seasonal crew board. No all-time list. */
-  async getLeaderboard(userId: string, limit = 50, page = 0) {
-    const { data: seasons } = await this.seasonService.findActive();
-    const season = seasons[0];
-    if (!season) {
-      return { data: { seasonId: null, rows: [], me: null, contributors: [] } };
+  /** Seasonal crew board for the leaderboard list. No all-time list. */
+  async getLeaderboard(
+    userId: string,
+    limit = 50,
+    page = 0,
+  ): Promise<{ data: CrewLeaderboard }> {
+    const [season, lang, rules, myCrewId] = await Promise.all([
+      this.seasonService.requireActiveSeason(),
+      this.gameSettingService.getUserLang(userId),
+      this.crewConfigService.getActive(),
+      this.crewMemberService.findCrewIdByUserId(userId),
+    ]);
+    const maxMembers = rules?.maxMembers ?? 0;
+    const endDate = toIso(season.endDate);
+    if (!endDate) {
+      throw new NotFoundException('No active season found');
     }
 
     const scores = await this.scoreRepo.findPage(
@@ -83,50 +117,55 @@ export class CrewSeasonScoreService {
       if (!crew) return [];
       return [
         {
+          id: crew.id,
+          name: crew.name,
+          isMine: crew.id === myCrewId,
           rank: page * limit + index + 1,
           score: score.score,
-          crew,
+          tag: crew.tag,
+          emblemId: crew.emblemId,
+          memberCount: crew.memberCount,
         },
       ];
     });
 
-    const myCrewId = await this.crewMemberService.findCrewIdByUserId(userId);
-    const me = myCrewId
-      ? await this.myRow(season.seasonId, myCrewId, userId)
-      : null;
-
     return {
       data: {
-        seasonId: season.seasonId,
+        season: {
+          seasonId: season.seasonId,
+          name: this.seasonName(season.name, lang),
+          endDate,
+        },
+        maxMembers,
         rows,
-        me,
       },
     };
   }
 
-  private async myRow(seasonId: number, crewId: string, userId: string) {
-    const standing = await this.scoreRepo.rankOf(seasonId, crewId);
-    if (!standing) return null;
+  /** Season rank, score, gap, and top contributors for the crew home panel. */
+  async getCrewSeasonSummary(
+    userId: string,
+    crewId: string,
+  ): Promise<CrewSeasonSummary> {
+    const empty: CrewSeasonSummary = {
+      rank: null,
+      score: 0,
+      gapToAbove: 0,
+      above: null,
+      contributors: [],
+    };
 
-    const [cards, contributors, lang] = await Promise.all([
-      this.crewService.findCardsByIds([crewId]),
-      this.scoreRepo.topContributors(seasonId, crewId, 5),
-      this.gameSettingService.getUserLang(userId),
+    const { data: seasons } = await this.seasonService.findActive();
+    const season = seasons[0];
+    if (!season) return empty;
+
+    const standing = await this.scoreRepo.rankOf(season.seasonId, crewId);
+    if (!standing) return empty;
+
+    const [above, contributors] = await Promise.all([
+      this.crewAbove(standing.rank, standing.aboveCrewId, standing.aboveScore),
+      this.contributors(season.seasonId, crewId, userId),
     ]);
-
-    const profiles = await this.userService.getUsersWithEqpInventory(
-      contributors.map((row) => String(row.userId)),
-      lang,
-    );
-    const identities = await this.userService.findIdentityByIds(
-      contributors.map((row) => String(row.userId)),
-    );
-    const profileByPlayer = new Map(
-      profiles.map((profile) => [profile.id, profile]),
-    );
-    const playerByUser = new Map(
-      identities.map((identity) => [identity.userId, identity.playerId]),
-    );
 
     const gap =
       standing.aboveScore === null
@@ -137,13 +176,96 @@ export class CrewSeasonScoreService {
       rank: standing.rank,
       score: standing.score,
       gapToAbove: gap,
-      crew: cards[0] ?? null,
-      contributors: contributors.flatMap((row, index) => {
-        const playerId = playerByUser.get(String(row.userId));
-        const player = playerId ? profileByPlayer.get(playerId) : undefined;
-        if (!player) return [];
-        return [{ rank: index + 1, score: row.score, player }];
-      }),
+      above,
+      contributors,
     };
   }
+
+  private seasonName(name: LocalizedText | undefined, lang: Language): string {
+    if (!name) return '';
+    return this.localizationService.translate(name, lang) ?? '';
+  }
+
+  private async crewAbove(
+    rank: number,
+    aboveCrewId: string | null,
+    aboveScore: number | null,
+  ): Promise<CrewSeasonAbove | null> {
+    if (!aboveCrewId || aboveScore === null || rank <= 1) return null;
+
+    const cards = await this.crewService.findCardsByIds([aboveCrewId]);
+    const crew = cards[0];
+    if (!crew) return null;
+
+    return {
+      rank: rank - 1,
+      name: crew.name,
+      tag: crew.tag,
+      score: aboveScore,
+    };
+  }
+
+  private async contributors(
+    seasonId: number,
+    crewId: string,
+    viewerUserId: string,
+  ): Promise<CrewSeasonContributor[]> {
+    const [rows, lang] = await Promise.all([
+      this.scoreRepo.topContributors(seasonId, crewId, 5),
+      this.gameSettingService.getUserLang(viewerUserId),
+    ]);
+    const userIds = rows.map((row) => String(row.userId));
+    const [profiles, identities, memberships] = await Promise.all([
+      this.userService.getUsersWithEqpInventory(userIds, lang),
+      this.userService.findIdentityByIds(userIds),
+      this.crewMemberService.findByUserIds(userIds),
+    ]);
+
+    const profileByPlayer = new Map(
+      profiles.map((profile) => [profile.id, profile]),
+    );
+    const playerByUser = new Map(
+      identities.map((identity) => [identity.userId, identity.playerId]),
+    );
+    const roleByUser = new Map(
+      memberships.map((member) => [String(member.userId), member.role]),
+    );
+
+    return rows.flatMap((row, index) => {
+      const userId = String(row.userId);
+      const playerId = playerByUser.get(userId);
+      const player = playerId ? profileByPlayer.get(playerId) : undefined;
+      if (!player) return [];
+
+      const role = roleByUser.get(userId);
+      return [
+        {
+          rank: index + 1,
+          score: row.score,
+          isMe: userId === viewerUserId,
+          id: player.id,
+          first_name: player.first_name,
+          avatar_id: player.avatar_id,
+          equipped_avatarFrame: player.equipped_avatarFrame,
+          equipped_nameFrame: player.equipped_nameFrame,
+          equipped_title: titleAssetId(player.equipped_title),
+          role: role === undefined ? '' : CREW_ROLE_NAME[role],
+        },
+      ];
+    });
+  }
+}
+
+function toIso(value: Date | string | null | undefined): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
+function titleAssetId(title: Record<number, string> | undefined): number {
+  if (!title) return 0;
+  const key = Object.keys(title)[0];
+  if (key === undefined) return 0;
+  const id = Number(key);
+  return Number.isFinite(id) ? id : 0;
 }
