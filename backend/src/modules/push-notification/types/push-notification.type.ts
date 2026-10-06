@@ -1,0 +1,66 @@
+import { PushAudienceType, PushCampaignStatus } from '../schemas/notification-campaign.schema';
+import { UserBrief } from '@/modules/user/types/user.type';
+
+export type PushDataView = {
+  key: string;
+  value: string;
+};
+
+export type PushFailureView = {
+  userId: string;
+  playerId: string;
+  reason: string;
+};
+
+export type NotificationGroupDoc = {
+  id: string;
+  name: string;
+  note: string | null;
+  memberCount: number;
+  deliverable: number;
+  createdAt?: Date;
+  updatedAt?: Date;
+};
+
+export type NotificationGroupMemberDoc = {
+  userId: string;
+  playerId: string;
+  firstName: string | null;
+  lastName: string | null;
+  accStatus: number | null;
+  hasToken: boolean;
+};
+
+export type NotificationCampaignDoc = {
+  id: string;
+  titleEn: string;
+  bodyEn: string;
+  titleAr: string;
+  bodyAr: string;
+  deepLink: string | null;
+  data: PushDataView[];
+  audienceType: PushAudienceType;
+  playerIds: string[];
+  players?: UserBrief[];
+  groupId: string | null;
+  crewId: string | null;
+  audienceLabel: string;
+  status: PushCampaignStatus;
+  scheduledAt: Date | null;
+  sentAt: Date | null;
+  createdBy: string;
+  createdByName: string;
+  targetedCount: number;
+  successCount: number;
+  failureCount: number;
+  failures?: PushFailureView[];
+  isTest: boolean;
+  errorMessage: string | null;
+  createdAt?: Date;
+  updatedAt?: Date;
+};
+
+export type PushPreview = {
+  audienceSize: number;
+  deliverable: number;
+};

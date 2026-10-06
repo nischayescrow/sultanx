@@ -84,6 +84,11 @@ export class CrewService {
     };
   }
 
+  async getSummary(id: string): Promise<{ id: string; name: string }> {
+    const crew = await this.requireCrew(id);
+    return { id: String(crew._id), name: crew.name };
+  }
+
   async create(dto: CreateCrewDto) {
     const leader = await this.userService.findByPlayerId(dto.leaderPlayerId);
     const leaderId = String(leader._id);

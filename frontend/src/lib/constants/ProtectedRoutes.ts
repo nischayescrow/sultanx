@@ -20,6 +20,7 @@ export const ProtectedRoutes = [
   "/store",
   "/user-feedback",
   "/users",
+  "/push-notifications",
   "/crews",
   "/crew-config",
 ] as const;

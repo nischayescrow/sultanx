@@ -81,3 +81,26 @@ export type UserPayload = Partial<
     | 'tutorialProgress'
   >
 >;
+
+export type PushRecipient = {
+  id: string;
+  playerId: string;
+  fcmToken: string;
+};
+
+export type UserBrief = {
+  id: string;
+  playerId: string;
+  firstName: string | null;
+  lastName: string | null;
+  accStatus: UserAccStatus;
+  hasToken: boolean;
+};
+
+export type PushCountFilter = {
+  userIds?: string[];
+  activeOnly: boolean;
+  withToken: boolean;
+  excludeAdmins: boolean;
+  afterId?: string | null;
+};

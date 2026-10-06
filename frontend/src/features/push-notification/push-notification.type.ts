@@ -1,0 +1,100 @@
+export type PushDataPair = {
+  key: string;
+  value: string;
+};
+
+export type PushPreview = {
+  audienceSize: number;
+  deliverable: number;
+};
+
+export type NotificationGroup = {
+  id: string;
+  name: string;
+  note: string | null;
+  memberCount: number;
+  deliverable: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type GroupMember = {
+  userId: string;
+  playerId: string;
+  firstName: string | null;
+  lastName: string | null;
+  accStatus: number | null;
+  hasToken: boolean;
+};
+
+export type PushPlayer = {
+  id: string;
+  playerId: string;
+  firstName: string | null;
+  lastName: string | null;
+  hasToken: boolean;
+};
+
+export type PushFailure = {
+  userId: string;
+  playerId: string;
+  reason: string;
+};
+
+export type PushCampaign = {
+  id: string;
+  titleEn: string;
+  bodyEn: string;
+  titleAr: string;
+  bodyAr: string;
+  deepLink: string | null;
+  data: PushDataPair[];
+  audienceType: number;
+  playerIds: string[];
+  players?: PushPlayer[];
+  groupId: string | null;
+  crewId: string | null;
+  audienceLabel: string;
+  status: number;
+  scheduledAt: string | null;
+  sentAt: string | null;
+  createdByName: string;
+  targetedCount: number;
+  successCount: number;
+  failureCount: number;
+  failures?: PushFailure[];
+  isTest: boolean;
+  errorMessage: string | null;
+  createdAt?: string;
+};
+
+export const audienceLabel = (type: number) => {
+  if (type === 1) return "Group";
+  if (type === 2) return "Crew";
+  if (type === 3) return "All active users";
+  return "Players";
+};
+
+export const statusLabel = (status: number) => {
+  if (status === 1) return "Scheduled";
+  if (status === 2) return "Sending";
+  if (status === 3) return "Sent";
+  if (status === 4) return "Failed";
+  if (status === 5) return "Cancelled";
+  return "Draft";
+};
+
+export const playerLabel = (player: {
+  firstName?: string | null;
+  lastName?: string | null;
+  playerId?: string;
+}) => {
+  const name = `${player.firstName ?? ""} ${player.lastName ?? ""}`.trim();
+  return name || player.playerId || "Player";
+};
+
+export const apiError = (error: any) => {
+  const message = error?.response?.data?.message;
+  if (Array.isArray(message)) return message[0];
+  return message || error?.message || "Request failed";
+};

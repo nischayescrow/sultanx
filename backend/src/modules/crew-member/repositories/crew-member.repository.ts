@@ -61,4 +61,34 @@ export class CrewMemberRepository {
   async deleteByCrewId(crewId: string): Promise<void> {
     await this.memberModel.deleteMany({ crewId: new Types.ObjectId(crewId) });
   }
+
+  async findAllUserIds(crewId: string): Promise<string[]> {
+    const rows = await this.memberModel
+      .find({ crewId: new Types.ObjectId(crewId) }, { userId: 1 })
+      .lean();
+
+    return rows.map((row) => String(row.userId));
+  }
+
+  async findUserIdsAfter(
+    crewId: string,
+    afterUserId: string | null,
+    limit: number,
+  ): Promise<string[]> {
+    const filter: Record<string, unknown> = {
+      crewId: new Types.ObjectId(crewId),
+    };
+
+    if (afterUserId) {
+      filter.userId = { $gt: new Types.ObjectId(afterUserId) };
+    }
+
+    const rows = await this.memberModel
+      .find(filter, { userId: 1 })
+      .sort({ userId: 1 })
+      .limit(limit)
+      .lean();
+
+    return rows.map((row) => String(row.userId));
+  }
 }

@@ -1,0 +1,160 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  HttpStatus,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
+import type { Request } from 'express';
+import { isObjectIdOrHexString } from 'mongoose';
+import {
+  AddGroupMembersDto,
+  CreateNotificationGroupDto,
+  PreviewPushDto,
+  SavePushDraftDto,
+  SendPushDto,
+  TestPushDto,
+  UpdateNotificationGroupDto,
+} from './dto/push-notification.dto';
+import { PushNotificationService } from './push-notification.service';
+
+@Controller('admin/push-notification')
+export class PushNotificationController {
+  constructor(private readonly pushService: PushNotificationService) {}
+
+  @Get('group/search')
+  @HttpCode(HttpStatus.OK)
+  searchGroups(
+    @Query('text') text: string,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
+    return this.pushService.searchGroups(text, limit, page);
+  }
+
+  @Post('group/create')
+  @HttpCode(HttpStatus.CREATED)
+  createGroup(@Req() req: Request, @Body() dto: CreateNotificationGroupDto) {
+    return this.pushService.createGroup(dto, req.user);
+  }
+
+  @Patch('group/update/:id')
+  @HttpCode(HttpStatus.OK)
+  updateGroup(@Param('id') id: string, @Body() dto: UpdateNotificationGroupDto) {
+    this.assertId(id, 'group');
+    return this.pushService.updateGroup(id, dto);
+  }
+
+  @Delete('group/delete/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteGroup(@Param('id') id: string) {
+    this.assertId(id, 'group');
+    return this.pushService.deleteGroup(id);
+  }
+
+  @Get('group/:id/members')
+  @HttpCode(HttpStatus.OK)
+  listMembers(
+    @Param('id') id: string,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
+    this.assertId(id, 'group');
+    return this.pushService.listMembers(id, limit, page);
+  }
+
+  @Post('group/:id/members')
+  @HttpCode(HttpStatus.OK)
+  addMembers(@Param('id') id: string, @Body() dto: AddGroupMembersDto) {
+    this.assertId(id, 'group');
+    return this.pushService.addMembers(id, dto);
+  }
+
+  @Delete('group/:id/members/:userId')
+  @HttpCode(HttpStatus.OK)
+  removeMember(@Param('id') id: string, @Param('userId') userId: string) {
+    this.assertId(id, 'group');
+    this.assertId(userId, 'user');
+    return this.pushService.removeMember(id, userId);
+  }
+
+  @Get('campaign/search')
+  @HttpCode(HttpStatus.OK)
+  searchCampaigns(
+    @Query('text') text: string,
+    @Query('status') status: string,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
+    return this.pushService.searchCampaigns(text, status, limit, page);
+  }
+
+  @Get('campaign/find/:id')
+  @HttpCode(HttpStatus.OK)
+  findCampaign(@Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.findCampaign(id);
+  }
+
+  @Post('campaign/draft')
+  @HttpCode(HttpStatus.CREATED)
+  saveDraft(@Req() req: Request, @Body() dto: SavePushDraftDto) {
+    return this.pushService.saveDraft(dto, req.user);
+  }
+
+  @Patch('campaign/update/:id')
+  @HttpCode(HttpStatus.OK)
+  updateDraft(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() dto: SavePushDraftDto,
+  ) {
+    this.assertId(id, 'notification');
+    return this.pushService.saveDraft(dto, req.user, id);
+  }
+
+  @Post('campaign/send')
+  @HttpCode(HttpStatus.OK)
+  send(@Req() req: Request, @Body() dto: SendPushDto) {
+    return this.pushService.send(dto, req.user);
+  }
+
+  @Post('campaign/test')
+  @HttpCode(HttpStatus.OK)
+  sendTest(@Req() req: Request, @Body() dto: TestPushDto) {
+    return this.pushService.sendTest(dto, req.user);
+  }
+
+  @Post('campaign/copy/:id')
+  @HttpCode(HttpStatus.CREATED)
+  copy(@Req() req: Request, @Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.copyCampaign(id, req.user);
+  }
+
+  @Post('campaign/cancel/:id')
+  @HttpCode(HttpStatus.OK)
+  cancel(@Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.cancelCampaign(id);
+  }
+
+  @Post('campaign/preview')
+  @HttpCode(HttpStatus.OK)
+  preview(@Body() dto: PreviewPushDto) {
+    return this.pushService.preview(dto);
+  }
+
+  private assertId(id: string, label: string) {
+    if (!isObjectIdOrHexString(id)) {
+      throw new BadRequestException(`Invalid ${label} id!`);
+    }
+  }
+}

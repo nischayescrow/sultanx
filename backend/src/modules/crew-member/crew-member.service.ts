@@ -43,4 +43,16 @@ export class CrewMemberService {
   async deleteByCrewId(crewId: string): Promise<void> {
     await this.memberRepo.deleteByCrewId(crewId);
   }
+
+  async findAllUserIds(crewId: string): Promise<string[]> {
+    return this.memberRepo.findAllUserIds(crewId);
+  }
+
+  async findUserIdsAfter(
+    crewId: string,
+    afterUserId: string | null,
+    limit: number,
+  ): Promise<string[]> {
+    return this.memberRepo.findUserIdsAfter(crewId, afterUserId, limit);
+  }
 }
