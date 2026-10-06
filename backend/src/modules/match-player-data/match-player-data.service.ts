@@ -63,6 +63,7 @@ import { PlayerBoardDataDto } from './dto/save-player-baord-data.dto';
 import { ChallengeResultDto } from './dto/generate-scoreboard.dto';
 import { PlayerBoardDataRes } from './types/match-player-data.types';
 import { MissionEvaluatorService } from '../mission/mission-evaluator.service';
+import { CrewSeasonScoreService } from '../crew-season-score/crew-season-score.service';
 
 /** Modes that allow multiple rows per user under the same matchId (rejoin sessions). */
 const MULTI_ATTEMPT_IDENTITIES = new Set(['FreeToPlay']);
@@ -94,6 +95,8 @@ export class MatchPlayerDataService {
     @Inject(forwardRef(() => RankMatchSettleService))
     private readonly rankMatchSettleService: RankMatchSettleService,
     private readonly missionEvaluatorService: MissionEvaluatorService,
+    @Inject(forwardRef(() => CrewSeasonScoreService))
+    private readonly crewSeasonScoreService: CrewSeasonScoreService,
   ) {}
 
   /** True when the user has a match-player-data row for this match. */
@@ -362,7 +365,10 @@ export class MatchPlayerDataService {
       const created = await this.matchPlayerDataRepo.create(
         removeUndefined(this.buildJoinStubPayload(userId, stub, true)),
       );
-      await this.invalidateJoinCaches(matchId, String(created._id ?? created.id));
+      await this.invalidateJoinCaches(
+        matchId,
+        String(created._id ?? created.id),
+      );
       return {
         created: true,
         playerDataId: String(created._id ?? created.id),
@@ -483,10 +489,12 @@ export class MatchPlayerDataService {
         );
       }
 
+      console.log('dto.microChlWon', dto.microChlWon, 'config', config);
       const activeMicroChlWon = this.filterActiveMicroChallenges(
         dto.microChlWon,
         config,
       );
+      console.log('activeMicroChlWon', activeMicroChlWon);
 
       const scoreCalcInput = this.buildSettleScoreCalcInput(
         { ...dto, microChlWon: activeMicroChlWon },
@@ -615,9 +623,7 @@ export class MatchPlayerDataService {
       if (!hasRewards) {
         void this.userService
           .setLiveStatus(userId, UserLiveStatus.ONLINE)
-          .catch((err) =>
-            this.logger.error(err, 'setLiveStatus failed'),
-          );
+          .catch((err) => this.logger.error(err, 'setLiveStatus failed'));
       }
 
       // RankXP on match row + period boards — best-effort (not needed for response)
@@ -627,9 +633,7 @@ export class MatchPlayerDataService {
           matchId,
           userId,
           rankSettle.rankXpDelta,
-        ).catch((err) =>
-          this.logger.error(err, 'persistMatchRankXp failed'),
-        );
+        ).catch((err) => this.logger.error(err, 'persistMatchRankXp failed'));
 
         // Boards track XP that actually left/entered the ladder bar (floor/shield clamp).
         const boardDelta = effectiveBoardRankXpDelta({
@@ -641,9 +645,18 @@ export class MatchPlayerDataService {
         if (boardDelta !== 0) {
           void this.leaderboardService
             .applyRankXpDelta(userId, gameModeId, boardDelta)
-            .catch((err) =>
-              this.logger.error(err, 'applyRankXpDelta failed'),
+            .catch((err) => this.logger.error(err, 'applyRankXpDelta failed'));
+        }
+
+        if (rankSettle.rankXpDelta !== 0) {
+          try {
+            await this.crewSeasonScoreService.addMatchRankXp(
+              userId,
+              rankSettle.rankXpDelta,
             );
+          } catch (err) {
+            this.logger.error(err, 'addMatchRankXp failed');
+          }
         }
       }
 

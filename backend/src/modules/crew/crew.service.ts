@@ -383,6 +383,13 @@ export class CrewService {
         targetUserId,
         membership.role,
       );
+    } else if (dto.memberAction === CrewMemberAction.DEMOTE) {
+      await this.demoteToMember(
+        callerUserId,
+        callerRole,
+        targetUserId,
+        membership.role,
+      );
     } else {
       await this.removeFromCrew(
         callerUserId,
@@ -445,6 +452,35 @@ export class CrewService {
     }
 
     await this.crewMemberService.setRole(targetUserId, CrewRole.OFFICER);
+    await this.socketService.emitCrewMemberOnline(targetUserId);
+  }
+
+  private async demoteToMember(
+    callerUserId: string,
+    callerRole: CrewRole,
+    targetUserId: string,
+    role: CrewRole,
+  ) {
+    if (callerRole !== CrewRole.LEADER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewLeaderOnly',
+      );
+    }
+    if (role === CrewRole.LEADER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewCannotChangeLeader',
+      );
+    }
+    if (role !== CrewRole.OFFICER) {
+      throw await this.localizedBadRequest(
+        callerUserId,
+        'common.CrewDemoteOfficerOnly',
+      );
+    }
+
+    await this.crewMemberService.setRole(targetUserId, CrewRole.MEMBER);
     await this.socketService.emitCrewMemberOnline(targetUserId);
   }
 

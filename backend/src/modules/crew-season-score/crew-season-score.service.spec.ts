@@ -15,6 +15,7 @@ describe('CrewSeasonScoreService leaderboard', () => {
     findPage: jest.fn(),
     rankOf: jest.fn(),
     topContributors: jest.fn(),
+    addContributorRankXp: jest.fn(),
   };
   const seasonService = {
     findActive: jest.fn(),
@@ -242,5 +243,70 @@ describe('CrewSeasonScoreService leaderboard', () => {
       above: null,
       contributors: [],
     });
+  });
+
+  it('adds positive RankXP to the member crew using the config cap', async () => {
+    crewMemberService.findCrewIdByUserId.mockResolvedValue(CREW_A);
+    seasonService.findActive.mockResolvedValue({ data: [season] });
+    crewConfigService.getActive.mockResolvedValue({
+      memberSeasonRankXpCap: 500,
+    });
+
+    await service.addMatchRankXp(USER_ME, 40);
+
+    expect(scoreRepo.addContributorRankXp).toHaveBeenCalledWith(
+      CREW_A,
+      1,
+      USER_ME,
+      40,
+      500,
+    );
+  });
+
+  it('subtracts a loss from the member crew', async () => {
+    crewMemberService.findCrewIdByUserId.mockResolvedValue(CREW_A);
+    seasonService.findActive.mockResolvedValue({ data: [season] });
+    crewConfigService.getActive.mockResolvedValue({
+      memberSeasonRankXpCap: 500,
+    });
+
+    await service.addMatchRankXp(USER_ME, -15);
+
+    expect(scoreRepo.addContributorRankXp).toHaveBeenCalledWith(
+      CREW_A,
+      1,
+      USER_ME,
+      -15,
+      500,
+    );
+  });
+
+  it('does not write crew score for zero, a player with no crew, or no season', async () => {
+    await service.addMatchRankXp(USER_ME, 0);
+
+    crewMemberService.findCrewIdByUserId.mockResolvedValue(null);
+    await service.addMatchRankXp(USER_ME, 25);
+
+    crewMemberService.findCrewIdByUserId.mockResolvedValue(CREW_A);
+    seasonService.findActive.mockResolvedValue({ data: [] });
+    await service.addMatchRankXp(USER_ME, -15);
+
+    expect(scoreRepo.addContributorRankXp).not.toHaveBeenCalled();
+  });
+
+  it('treats a missing cap as uncapped', async () => {
+    crewMemberService.findCrewIdByUserId.mockResolvedValue(CREW_B);
+    seasonService.findActive.mockResolvedValue({ data: [season] });
+    crewConfigService.getActive.mockResolvedValue(null);
+
+    await service.addMatchRankXp(USER_OTHER, 12);
+
+    expect(scoreRepo.addContributorRankXp).toHaveBeenCalledWith(
+      CREW_B,
+      1,
+      USER_OTHER,
+      12,
+      0,
+    );
   });
 });

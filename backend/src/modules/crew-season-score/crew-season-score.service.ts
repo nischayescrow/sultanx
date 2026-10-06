@@ -53,6 +53,33 @@ export class CrewSeasonScoreService {
     await this.scoreRepo.deleteByCrewId(crewId);
   }
 
+  /**
+   * Add the match RankXP delta for a player who is in a crew right now.
+   * Joining or leaving does not change the crew score.
+   * Losses reduce it, and the total never goes below 0.
+   */
+  async addMatchRankXp(userId: string, rankXpDelta: number): Promise<void> {
+    if (!Number.isFinite(rankXpDelta) || rankXpDelta === 0) return;
+
+    const crewId = await this.crewMemberService.findCrewIdByUserId(userId);
+    if (!crewId) return;
+
+    const { data } = await this.seasonService.findActive();
+    const season = data[0];
+    if (!season) return;
+
+    const rules = await this.crewConfigService.getActive();
+    const cap = rules?.memberSeasonRankXpCap ?? 0;
+
+    await this.scoreRepo.addContributorRankXp(
+      crewId,
+      season.seasonId,
+      userId,
+      rankXpDelta,
+      cap,
+    );
+  }
+
   /** Current-season place for one crew. Null when there is no active season score. */
   async getSeasonRank(crewId: string): Promise<number | null> {
     const ranks = await this.getSeasonRanks([crewId]);

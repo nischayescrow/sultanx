@@ -22,6 +22,14 @@ export class CrewConfigService implements OnModuleInit {
       const existing = await this.configRepo.findOne();
       if (!existing) {
         await this.configRepo.create(DEFAULT_CREW_CONFIG);
+        return;
+      }
+
+      const filled = await this.configRepo.backfillMemberSeasonRankXpCap(
+        DEFAULT_CREW_CONFIG.memberSeasonRankXpCap,
+      );
+      if (filled > 0) {
+        await this.redisService.del(ACTIVE_CACHE_KEY);
       }
     } catch (error) {
       console.log('CrewConfig bootstrap failed:', error);
@@ -55,6 +63,8 @@ export class CrewConfigService implements OnModuleInit {
       id: String(row._id),
       status: row.status,
       maxMembers: row.maxMembers,
+      memberSeasonRankXpCap:
+        row.memberSeasonRankXpCap ?? DEFAULT_CREW_CONFIG.memberSeasonRankXpCap,
       maxOfficers: row.maxOfficers,
       nameMinLength: row.nameMinLength,
       nameMaxLength: row.nameMaxLength,

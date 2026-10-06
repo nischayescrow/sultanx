@@ -15,6 +15,7 @@ import { ScoreConfigService } from '../score-config/score-config.service';
 import { ScoreCalculatorService } from '../score-config/score-calculator.service';
 import { RankMatchSettleService } from '../player-rank-state/rank-match-settle.service';
 import { MissionEvaluatorService } from '../mission/mission-evaluator.service';
+import { CrewSeasonScoreService } from '../crew-season-score/crew-season-score.service';
 import { MatchOutcome } from '../score-config/types/score-config.types';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scoreboard-labels';
@@ -151,6 +152,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     applyForSettledMatch: jest.fn().mockResolvedValue({ missionPopUp: [] }),
   };
 
+  const crewSeasonScoreService = {
+    addMatchRankXp: jest.fn().mockResolvedValue(undefined),
+  };
+
   const scoreConfigService = {
     getActive: jest.fn().mockResolvedValue({
       gameMode: GAME_MODE_ID,
@@ -263,6 +268,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
           provide: MissionEvaluatorService,
           useValue: missionEvaluatorService,
         },
+        { provide: CrewSeasonScoreService, useValue: crewSeasonScoreService },
       ],
     }).compile();
 
@@ -583,6 +589,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     );
     // FreeToPlay settle is not ranked — RankXP leaderboard must not update.
     expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(crewSeasonScoreService.addMatchRankXp).not.toHaveBeenCalled();
     expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
     expect(res).toMatchObject({
       message: 'Match settled successfully',
@@ -805,6 +812,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       GAME_MODE_ID,
       40,
     );
+    expect(crewSeasonScoreService.addMatchRankXp).toHaveBeenCalledWith(
+      USER_ID,
+      40,
+    );
     expect(matchPlayerDataRepo.update).toHaveBeenCalledWith(PLAYER_ROW_ID, {
       rankXP: 40,
     });
@@ -851,6 +862,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       rankXP: -15,
     });
     expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(crewSeasonScoreService.addMatchRankXp).toHaveBeenCalledWith(
+      USER_ID,
+      -15,
+    );
   });
 
   it('clamps leaderboard RankXP loss to XP actually removed from the bar', async () => {
@@ -887,6 +902,10 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       GAME_MODE_ID,
       -8,
     );
+    expect(crewSeasonScoreService.addMatchRankXp).toHaveBeenCalledWith(
+      USER_ID,
+      -30,
+    );
   });
 
   it('private-room DriftDual settle skips RankXP persist and ladder', async () => {
@@ -920,6 +939,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     );
     expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
     expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(crewSeasonScoreService.addMatchRankXp).not.toHaveBeenCalled();
     expect(res.message).toBe('Match settled successfully');
     expect(res.rankPopUp).toBeUndefined();
   });
@@ -955,6 +975,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     );
     expect(matchPlayerDataRepo.update).not.toHaveBeenCalled();
     expect(leaderboardService.applyRankXpDelta).not.toHaveBeenCalled();
+    expect(crewSeasonScoreService.addMatchRankXp).not.toHaveBeenCalled();
     expect(res.message).toBe('Match settled successfully');
     expect(res.rankPopUp).toBeUndefined();
   });

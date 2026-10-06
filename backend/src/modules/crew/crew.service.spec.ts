@@ -501,6 +501,49 @@ describe('CrewService', () => {
     );
   });
 
+  it('demotes an officer to member', async () => {
+    asRoles({ 'user-1': CrewRole.LEADER, 'officer-2': CrewRole.OFFICER });
+    target('officer-2');
+
+    const result = await service.update('user-1', 'crew-1', {
+      playerId: '1000000002',
+      memberAction: CrewMemberAction.DEMOTE,
+    });
+
+    expect(crewMemberService.setRole).toHaveBeenCalledWith(
+      'officer-2',
+      CrewRole.MEMBER,
+    );
+    expect(socketService.emitCrewMemberOnline).toHaveBeenCalledWith('officer-2');
+    expect(result).toEqual({ message: 'Crew created successfully' });
+  });
+
+  it.each([
+    ['member', CrewRole.MEMBER, 'common.CrewDemoteOfficerOnly'],
+    ['leader', CrewRole.LEADER, 'common.CrewCannotChangeLeader'],
+  ])('rejects demoting a %s', async (_label, role, key) => {
+    asRoles({ 'user-1': CrewRole.LEADER, 'user-2': role });
+    target('user-2');
+    await expectRejected(
+      'user-1',
+      { playerId: '1000000002', memberAction: CrewMemberAction.DEMOTE },
+      key,
+    );
+  });
+
+  it.each([
+    ['officer', 'officer-1', CrewRole.OFFICER],
+    ['member', 'member-1', CrewRole.MEMBER],
+  ])('rejects a demotion from a %s', async (_label, callerId, role) => {
+    asRoles({ [callerId]: role, 'officer-2': CrewRole.OFFICER });
+    target('officer-2');
+    await expectRejected(
+      callerId,
+      { playerId: '1000000002', memberAction: CrewMemberAction.DEMOTE },
+      'common.CrewLeaderOnly',
+    );
+  });
+
   it('rejects a promotion when officer slots are full', async () => {
     asRoles({ 'user-1': CrewRole.LEADER, 'user-2': CrewRole.MEMBER });
     target('user-2');

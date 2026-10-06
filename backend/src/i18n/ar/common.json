@@ -96,6 +96,7 @@
   "CrewMemberNotInCrew": "هذا اللاعب ليس في طاقمك",
   "CrewOfficerLimitReached": "مقاعد الضباط ممتلئة",
   "CrewPromoteMemberOnly": "يمكن ترقية العضو فقط إلى ضابط",
+  "CrewDemoteOfficerOnly": "يمكن تخفيض رتبة الضابط فقط إلى عضو",
   "CrewCannotChangeLeader": "هذا الإجراء لا ينطبق على القائد",
   "CrewCannotRemoveLeader": "لا يمكن إزالة القائد",
   "CrewLeaderOnly": "قائد الطاقم فقط يمكنه فعل ذلك",

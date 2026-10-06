@@ -114,7 +114,7 @@ export class CrewController {
     return this.crewService.findById(req.user, id, query.fields);
   }
 
-  /** Leader updates the crew card, or promotes, transfers, or removes a member. Any member can remove themself; the leader must hand over leadership first. */
+  /** Leader updates the crew card, or promotes, demotes, transfers, or removes a member. Any member can remove themself; the leader must hand over leadership first. Only the leader can demote an officer to a member. */
   @Patch(':id')
   @HttpCode(HttpStatus.OK)
   update(

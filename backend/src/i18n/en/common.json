@@ -96,6 +96,7 @@
   "CrewMemberNotInCrew": "That player is not in your crew",
   "CrewOfficerLimitReached": "Officer slots are full",
   "CrewPromoteMemberOnly": "Only a member can be promoted to officer",
+  "CrewDemoteOfficerOnly": "Only an officer can be demoted to member",
   "CrewCannotChangeLeader": "That action does not apply to the leader",
   "CrewCannotRemoveLeader": "The leader cannot be removed",
   "CrewLeaderOnly": "Only the crew leader can do this",

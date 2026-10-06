@@ -19,6 +19,7 @@ import { RedisModule } from '../redis/redis.module';
 import { ScoreConfigModule } from '../score-config/score-config.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
 import { MissionModule } from '../mission/mission.module';
+import { CrewSeasonScoreModule } from '../crew-season-score/crew-season-score.module';
 
 @Module({
   imports: [
@@ -37,6 +38,7 @@ import { MissionModule } from '../mission/mission.module';
     LocalizationModule,
     RedisModule,
     MissionModule,
+    forwardRef(() => CrewSeasonScoreModule),
   ],
   controllers: [MatchPlayerDataController],
   providers: [MatchPlayerDataService, MatchPlayerDataRepository],

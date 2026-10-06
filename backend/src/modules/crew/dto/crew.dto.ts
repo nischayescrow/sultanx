@@ -18,6 +18,7 @@ export enum CrewMemberAction {
   PROMOTE = 0,
   MAKE_LEADER = 1,
   REMOVE = 2,
+  DEMOTE = 3,
 }
 
 export class CreateCrewDto {
@@ -72,7 +73,7 @@ export class UpdateCrewDto {
   @Matches(/^\d{10}$/, { message: 'playerId must be a 10-digit playerId' })
   playerId?: string;
 
-  /** 0 promote to officer, 1 make leader, 2 remove from crew. */
+  /** 0 promote to officer, 1 make leader, 2 remove from crew, 3 demote officer to member. */
   @IsOptional()
   @Type(() => Number)
   @IsInt()
@@ -80,6 +81,7 @@ export class UpdateCrewDto {
     CrewMemberAction.PROMOTE,
     CrewMemberAction.MAKE_LEADER,
     CrewMemberAction.REMOVE,
+    CrewMemberAction.DEMOTE,
   ])
   memberAction?: CrewMemberAction;
 }

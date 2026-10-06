@@ -11,6 +11,7 @@ import {
 export type CrewConfigWrite = {
   status: CrewConfigStatus;
   maxMembers: number;
+  memberSeasonRankXpCap: number;
   maxOfficers: number;
   nameMinLength: number;
   nameMaxLength: number;
@@ -39,5 +40,19 @@ export class CrewConfigRepository {
   async create(data: CrewConfigWrite): Promise<CrewConfigDocument> {
     const doc = new this.configModel(data);
     return await doc.save();
+  }
+
+  /** Fills the cap on documents created before the field existed. */
+  async backfillMemberSeasonRankXpCap(cap: number): Promise<number> {
+    const result = await this.configModel.updateMany(
+      {
+        $or: [
+          { memberSeasonRankXpCap: { $exists: false } },
+          { memberSeasonRankXpCap: null },
+        ],
+      },
+      { $set: { memberSeasonRankXpCap: cap } },
+    );
+    return result.modifiedCount ?? 0;
   }
 }

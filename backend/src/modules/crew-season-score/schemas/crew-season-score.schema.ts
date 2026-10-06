@@ -6,6 +6,7 @@ export class CrewScoreContributor {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   userId: Types.ObjectId;
 
+  /** Season contribution. Losses cannot take this below 0. */
   @Prop({ type: Number, required: true, default: 0, min: 0 })
   score: number;
 }
@@ -24,6 +25,7 @@ export class CrewSeasonScore {
   @Prop({ type: Number, required: true, index: true })
   seasonId: number;
 
+  /** Crew total for the season. Sum of contributions, never below 0. */
   @Prop({ type: Number, required: true, default: 0, min: 0 })
   score: number;
 

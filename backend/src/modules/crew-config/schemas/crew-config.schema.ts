@@ -24,6 +24,13 @@ export class CrewConfig {
   @Prop({ type: Number, required: true, min: 1 })
   maxMembers: number;
 
+  /**
+   * Most RankXP one member can add to one crew in a season.
+   * 0 means no cap.
+   */
+  @Prop({ type: Number, required: true, min: 0, default: 0 })
+  memberSeasonRankXpCap: number;
+
   /** Officers besides the Leader. */
   @Prop({ type: Number, required: true, min: 0 })
   maxOfficers: number;
