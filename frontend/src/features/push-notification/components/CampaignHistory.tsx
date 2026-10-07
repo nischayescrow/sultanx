@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import Button from "@mui/material/Button";
-import MenuItem from "@mui/material/MenuItem";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
-import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
+import { IoSearch } from "react-icons/io5";
 import { PaginationOption } from "../../../components/common/Constants";
 import MyDialog from "../../../components/ui/MyDialog";
 import {
@@ -159,22 +158,28 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap gap-3">
-        <TextField
-          label="Search title or audience"
-          value={searchText}
-          onChange={(event) => {
-            const value = event.target.value;
-            setSearchText(value);
-            setPaginationModel((current) => ({ ...current, page: 0 }));
-            void load(value, status);
-          }}
-        />
-        <TextField
-          select
-          label="Status"
+      <div className="flex items-center gap-3">
+        <div className="relative w-full min-w-[280px] max-w-[480px]">
+          <input
+            type="text"
+            value={searchText}
+            placeholder="Search title or audience"
+            className="border border-slate-200 rounded-sm h-10 px-10 w-full bg-white text-sm placeholder:font-semibold placeholder:text-sm"
+            onChange={(event) => {
+              const value = event.target.value;
+              setSearchText(value);
+              setPaginationModel((current) => ({ ...current, page: 0 }));
+              void load(value, status);
+            }}
+          />
+          <span className="h-10 px-2.5 absolute left-0 top-0 flex items-center">
+            <IoSearch className="text-lg" />
+          </span>
+        </div>
+        <select
           value={status}
-          sx={{ minWidth: 160 }}
+          aria-label="Status"
+          className="border border-slate-200 rounded-sm h-10 px-3 min-w-[160px] bg-white text-sm font-semibold"
           onChange={(event) => {
             const value = event.target.value;
             setStatus(value);
@@ -182,14 +187,14 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
             void load(searchText, value);
           }}
         >
-          <MenuItem value="">All</MenuItem>
-          <MenuItem value="0">Draft</MenuItem>
-          <MenuItem value="1">Scheduled</MenuItem>
-          <MenuItem value="2">Sending</MenuItem>
-          <MenuItem value="3">Sent</MenuItem>
-          <MenuItem value="4">Failed</MenuItem>
-          <MenuItem value="5">Cancelled</MenuItem>
-        </TextField>
+          <option value="">All statuses</option>
+          <option value="0">Draft</option>
+          <option value="1">Scheduled</option>
+          <option value="2">Sending</option>
+          <option value="3">Sent</option>
+          <option value="4">Failed</option>
+          <option value="5">Cancelled</option>
+        </select>
       </div>
 
       <Paper sx={{ width: "100%" }}>
