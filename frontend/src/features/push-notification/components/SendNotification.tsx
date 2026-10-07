@@ -13,7 +13,6 @@ import {
   saveDraft,
   searchGroups,
   sendCampaign,
-  sendTest,
   updateDraft,
   type PushContentPayload,
 } from "../services/push-notification.service";
@@ -42,7 +41,6 @@ const emptyPair = (): PushDataPair => ({ key: "", value: "" });
 
 const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const sendKey = useRef(crypto.randomUUID());
-  const testKey = useRef(crypto.randomUUID());
   const [draftId, setDraftId] = useState<string | null>(null);
   const [titleEn, setTitleEn] = useState("");
   const [bodyEn, setBodyEn] = useState("");
@@ -59,9 +57,6 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const [crew, setCrew] = useState<{ id: string; label: string } | null>(null);
   const [crewQuery, setCrewQuery] = useState("");
   const [crewHits, setCrewHits] = useState<CrewDoc[]>([]);
-  const [testPlayer, setTestPlayer] = useState<SelectedPlayer | null>(null);
-  const [testQuery, setTestQuery] = useState("");
-  const [testHits, setTestHits] = useState<UserDoc[]>([]);
   const [scheduledAt, setScheduledAt] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
   const [preview, setPreview] = useState<PushPreview | null>(null);
@@ -235,35 +230,6 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     }
   };
 
-  const onTest = async () => {
-    if (!validateContent()) return;
-    if (!testPlayer) {
-      toast.error("Choose a player for the test");
-      return;
-    }
-    setBusy(true);
-    try {
-      const body = payload();
-      const res = await sendTest({
-        titleEn: body.titleEn,
-        bodyEn: body.bodyEn,
-        titleAr: body.titleAr,
-        bodyAr: body.bodyAr,
-        deepLink: body.deepLink,
-        data: body.data,
-        userId: testPlayer.id,
-        idempotencyKey: testKey.current,
-      });
-      toast.success(res.data.message);
-      testKey.current = crypto.randomUUID();
-      onQueued();
-    } catch (error: any) {
-      if (error?.response?.status !== 401) toast.error(apiError(error));
-    } finally {
-      setBusy(false);
-    }
-  };
-
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -297,15 +263,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         />
       </div>
 
-      <TextField
-        label="Deep link"
-        placeholder="store, season, event"
-        value={deepLink}
-        onChange={(event) => setDeepLink(event.target.value)}
-        helperText="Sent to the game so the notification can open a screen."
-      />
-
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2 mb-[14px]">
         <div className="flex items-center justify-between">
           <p className="font-semibold">Extra data</p>
           <Button
@@ -532,47 +490,6 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         InputLabelProps={{ shrink: true }}
         helperText="Leave empty to send as soon as you press Send."
       />
-
-      <div className="border border-slate-200 rounded-md p-3 flex flex-col gap-2">
-        <p className="font-semibold">Test on one player</p>
-        <TextField
-          label="Search test player"
-          value={testQuery}
-          onChange={(event) => {
-            const value = event.target.value;
-            setTestQuery(value);
-            void searchPeople(value, setTestHits).catch(() => setTestHits([]));
-          }}
-        />
-        {testHits.map((user) => (
-          <button
-            key={user.id}
-            type="button"
-            className="text-left px-3 py-2 hover:bg-slate-50"
-            onClick={() => {
-              setTestPlayer({
-                id: user.id,
-                playerId: user.playerId,
-                label: playerLabel(user),
-              });
-              setTestQuery("");
-              setTestHits([]);
-            }}
-          >
-            {playerLabel(user)} · {user.playerId}
-          </button>
-        ))}
-        {testPlayer && (
-          <p className="text-sm">
-            Test player: {testPlayer.label} · {testPlayer.playerId}
-          </p>
-        )}
-        <div>
-          <Button variant="outlined" disabled={busy} onClick={() => void onTest()}>
-            Send test
-          </Button>
-        </div>
-      </div>
 
       <div className="flex gap-2">
         <Button variant="outlined" disabled={busy} onClick={() => void onSaveDraft()}>
