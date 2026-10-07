@@ -18,10 +18,7 @@ export const AddModeSchema = z.object({
     .min(1, "Purpose is required!")
     .min(3, "Purpose must have minimum 3 characters"),
   map: z.string().trim().optional(),
-  players: z.coerce
-    .number()
-    .min(1, "Players is required!")
-    .max(5, "Maximum 5 Players allowed"),
+  players: z.coerce.number().min(1, "Players is required!"),
   sessionTime: z.coerce
     .number()
     .min(1, "Session time is required!")
@@ -51,11 +48,7 @@ export const EditModeSchema = z.object({
     .min(3, "Purpose must have minimum 3 characters")
     .optional(),
   map: z.string().trim().optional(),
-  players: z.coerce
-    .number()
-    .min(1, "Players is required!")
-    .max(5, "Maximum 5 Players allowed")
-    .optional(),
+  players: z.coerce.number().min(1, "Players is required!").optional(),
   sessionTime: z.coerce
     .number()
     .min(1, "Session time is required!")
