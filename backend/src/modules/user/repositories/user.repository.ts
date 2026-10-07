@@ -8,8 +8,8 @@ import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
-import { User, UserDocument } from '../schemas/user.schema';
-import { UserPayload } from '../types/user.type';
+import { User, UserAccStatus, UserDocument, UserRole } from '../schemas/user.schema';
+import { PushCountFilter, PushRecipient, UserBrief, UserPayload } from '../types/user.type';
 
 interface UserListResult {
   data: MongoEntity<User>[];
@@ -167,5 +167,117 @@ export class UserRepository {
     }
 
     return deleted;
+  }
+
+  async findExistingIds(ids: string[]): Promise<string[]> {
+    const objectIds = this.toObjectIds(ids);
+    if (!objectIds.length) return [];
+
+    const rows = await this.userModel
+      .find({ _id: { $in: objectIds } }, { _id: 1 })
+      .lean();
+
+    return rows.map((row) => String(row._id));
+  }
+
+  async findBriefByIds(ids: string[]): Promise<UserBrief[]> {
+    const objectIds = this.toObjectIds(ids);
+    if (!objectIds.length) return [];
+
+    const rows = await this.userModel
+      .find(
+        { _id: { $in: objectIds } },
+        { playerId: 1, firstName: 1, lastName: 1, accStatus: 1, fcmToken: 1 },
+      )
+      .lean();
+
+    return rows.map((row) => ({
+      id: String(row._id),
+      playerId: row.playerId,
+      firstName: row.firstName ?? null,
+      lastName: row.lastName ?? null,
+      accStatus: row.accStatus,
+      hasToken: typeof row.fcmToken === 'string' && row.fcmToken.length > 0,
+    }));
+  }
+
+  async countForPush(filter: PushCountFilter): Promise<number> {
+    if (filter.userIds && filter.userIds.length === 0) return 0;
+    return this.userModel.countDocuments(this.pushFilter(filter));
+  }
+
+  async findPushRecipientBatch(
+    filter: PushCountFilter & { limit: number },
+  ): Promise<PushRecipient[]> {
+    if (filter.userIds && filter.userIds.length === 0) return [];
+
+    const rows = await this.userModel
+      .find(this.pushFilter(filter), { playerId: 1, fcmToken: 1 })
+      .sort({ _id: 1 })
+      .limit(filter.limit)
+      .lean();
+
+    return rows
+      .filter((row) => typeof row.fcmToken === 'string' && row.fcmToken.length > 0)
+      .map((row) => ({
+        id: String(row._id),
+        playerId: row.playerId,
+        fcmToken: row.fcmToken,
+      }));
+  }
+
+  async findPushRecipientsByIds(ids: string[]): Promise<PushRecipient[]> {
+    return this.findPushRecipientBatch({
+      userIds: ids,
+      activeOnly: true,
+      withToken: true,
+      excludeAdmins: false,
+      limit: ids.length || 1,
+    });
+  }
+
+  async clearFcmTokens(ids: string[]): Promise<void> {
+    const objectIds = this.toObjectIds(ids);
+    if (!objectIds.length) return;
+
+    await this.userModel.updateMany(
+      { _id: { $in: objectIds } },
+      { $set: { fcmToken: null } },
+    );
+  }
+
+  private toObjectIds(ids: string[]): Types.ObjectId[] {
+    return [...new Set(ids.filter((id) => isValidObjectId(id)))].map(
+      (id) => new Types.ObjectId(id),
+    );
+  }
+
+  private pushFilter(filter: PushCountFilter): Record<string, unknown> {
+    const query: Record<string, unknown> = {};
+
+    if (filter.activeOnly) {
+      query.accStatus = UserAccStatus.ACTIVE;
+    }
+
+    if (filter.withToken) {
+      query.fcmToken = { $type: 'string', $gt: '' };
+    }
+
+    if (filter.excludeAdmins) {
+      query.role = { $ne: UserRole.ADMIN };
+    }
+
+    const idClause: Record<string, unknown> = {};
+    if (filter.userIds) {
+      idClause.$in = this.toObjectIds(filter.userIds);
+    }
+    if (filter.afterId && isValidObjectId(filter.afterId)) {
+      idClause.$gt = new Types.ObjectId(filter.afterId);
+    }
+    if (Object.keys(idClause).length > 0) {
+      query._id = idClause;
+    }
+
+    return query;
   }
 }

@@ -35,3 +35,4 @@ export const CrewMemberSchema = SchemaFactory.createForClass(CrewMember);
 
 CrewMemberSchema.index({ userId: 1 }, { unique: true });
 CrewMemberSchema.index({ crewId: 1, role: 1 });
+CrewMemberSchema.index({ crewId: 1, userId: 1 });

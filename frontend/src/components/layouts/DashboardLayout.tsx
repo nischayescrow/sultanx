@@ -24,6 +24,7 @@ import {
   MdDirectionsCar,
   MdFeedback,
   MdLeaderboard,
+  MdNotifications,
   MdOutlineAssignment,
   MdOutlineMeetingRoom,
   MdTune,
@@ -505,6 +506,25 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 </Tooltip>
 
                 {openSideBar && <span>Users</span>}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/push-notifications"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Push notifications" placement="right" arrow>
+                  <MdNotifications
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Push notifications</span>}
               </NavLink>
             </li>
             <li>

@@ -48,6 +48,7 @@ import { CarConfigModule } from './modules/car-config/car-config.module';
 import { SeasonModule } from './modules/season/season.module';
 import { MissionModule } from './modules/mission/mission.module';
 import { CrewModule } from './modules/crew/crew.module';
+import { PushNotificationModule } from './modules/push-notification/push-notification.module';
 
 @Module({
   imports: [
@@ -104,6 +105,7 @@ import { CrewModule } from './modules/crew/crew.module';
     MissionModule,
     CrewModule,
     PlayerRankModule,
+    PushNotificationModule,
     MatchHistoryModule,
     MatchPlayerDataModule,
   ],

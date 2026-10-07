@@ -1,0 +1,142 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+
+export enum PushAudienceType {
+  PLAYERS = 0,
+  GROUP = 1,
+  CREW = 2,
+  ALL_ACTIVE = 3,
+}
+
+export enum PushCampaignStatus {
+  DRAFT = 0,
+  SCHEDULED = 1,
+  SENDING = 2,
+  SENT = 3,
+  FAILED = 4,
+  CANCELLED = 5,
+}
+
+@Schema({ _id: false })
+export class PushDataEntry {
+  @Prop({ type: String, required: true })
+  key: string;
+
+  @Prop({ type: String, required: true })
+  value: string;
+}
+
+export const PushDataEntrySchema = SchemaFactory.createForClass(PushDataEntry);
+
+@Schema({ _id: false })
+export class PushFailure {
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
+  userId: Types.ObjectId;
+
+  @Prop({ type: String, required: true })
+  playerId: string;
+
+  @Prop({ type: String, required: true })
+  reason: string;
+}
+
+export const PushFailureSchema = SchemaFactory.createForClass(PushFailure);
+
+@Schema({
+  collection: 'notification-campaigns',
+  timestamps: true,
+})
+export class NotificationCampaign {
+  @Prop({ type: String, required: true, maxlength: 120 })
+  titleEn: string;
+
+  @Prop({ type: String, required: true, maxlength: 500 })
+  bodyEn: string;
+
+  @Prop({ type: String, required: true, maxlength: 120 })
+  titleAr: string;
+
+  @Prop({ type: String, required: true, maxlength: 500 })
+  bodyAr: string;
+
+  @Prop({ type: String, default: null, maxlength: 300 })
+  deepLink: string | null;
+
+  @Prop({ type: [PushDataEntrySchema], default: [] })
+  data: PushDataEntry[];
+
+  @Prop({ type: Number, enum: PushAudienceType, required: true })
+  audienceType: PushAudienceType;
+
+  @Prop({ type: [SchemaTypes.ObjectId], ref: 'User', default: [] })
+  playerIds: Types.ObjectId[];
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'NotificationGroup', default: null })
+  groupId: Types.ObjectId | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'Crew', default: null })
+  crewId: Types.ObjectId | null;
+
+  @Prop({ type: String, required: true })
+  audienceLabel: string;
+
+  @Prop({
+    type: Number,
+    enum: PushCampaignStatus,
+    default: PushCampaignStatus.DRAFT,
+    index: true,
+  })
+  status: PushCampaignStatus;
+
+  @Prop({ type: Date, default: null })
+  scheduledAt: Date | null;
+
+  @Prop({ type: Date, default: null })
+  sentAt: Date | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
+  createdBy: Types.ObjectId;
+
+  @Prop({ type: Number, default: 0 })
+  targetedCount: number;
+
+  @Prop({ type: Number, default: 0 })
+  successCount: number;
+
+  @Prop({ type: Number, default: 0 })
+  failureCount: number;
+
+  @Prop({ type: [PushFailureSchema], default: [] })
+  failures: PushFailure[];
+
+  @Prop({ type: Boolean, default: false })
+  isTest: boolean;
+
+  @Prop({ type: String, required: true })
+  idempotencyKey: string;
+
+  @Prop({ type: SchemaTypes.ObjectId, default: null })
+  lastUserId: Types.ObjectId | null;
+
+  @Prop({ type: Boolean, default: false })
+  cancelRequested: boolean;
+
+  @Prop({ type: String, default: null })
+  errorMessage: string | null;
+
+  @Prop({ type: Date, default: null })
+  lockedAt: Date | null;
+
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export type NotificationCampaignDocument =
+  HydratedDocument<NotificationCampaign>;
+export const NotificationCampaignSchema = SchemaFactory.createForClass(
+  NotificationCampaign,
+);
+
+NotificationCampaignSchema.index({ idempotencyKey: 1 }, { unique: true });
+NotificationCampaignSchema.index({ status: 1, scheduledAt: 1, lockedAt: 1 });
+NotificationCampaignSchema.index({ createdAt: -1 });

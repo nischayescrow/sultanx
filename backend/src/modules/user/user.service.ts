@@ -34,7 +34,14 @@ import {
   UserLiveStatus,
   UserRole,
 } from './schemas/user.schema';
-import { UserDoc, UserFindAllResType, UserFullDoc } from './types/user.type';
+import {
+  PushCountFilter,
+  PushRecipient,
+  UserBrief,
+  UserDoc,
+  UserFindAllResType,
+  UserFullDoc,
+} from './types/user.type';
 import { randomInt } from 'node:crypto';
 
 @Injectable()
@@ -279,6 +286,42 @@ export class UserService {
     await this.redisService.del(`sessions:${userId}`);
 
     return { message: 'User deleted successfully' };
+  }
+
+  async findExistingIds(ids: string[]): Promise<string[]> {
+    return this.userRepo.findExistingIds(ids);
+  }
+
+  async findBriefByIds(ids: string[]): Promise<UserBrief[]> {
+    return this.userRepo.findBriefByIds(ids);
+  }
+
+  async countForPush(filter: PushCountFilter): Promise<number> {
+    return this.userRepo.countForPush(filter);
+  }
+
+  async findPushRecipientBatch(
+    filter: PushCountFilter & { limit: number },
+  ): Promise<PushRecipient[]> {
+    return this.userRepo.findPushRecipientBatch(filter);
+  }
+
+  async findPushRecipientsByIds(ids: string[]): Promise<PushRecipient[]> {
+    return this.userRepo.findPushRecipientsByIds(ids);
+  }
+
+  /** Drops dead device tokens and clears the user caches the game server reads. */
+  async clearInvalidFcmTokens(userIds: string[]): Promise<void> {
+    const unique = [...new Set(userIds)];
+    if (!unique.length) return;
+
+    await this.userRepo.clearFcmTokens(unique);
+
+    for (let index = 0; index < unique.length; index += 20) {
+      await Promise.all(
+        unique.slice(index, index + 20).map((userId) => this.invalidateCaches(userId)),
+      );
+    }
   }
 
   async getUserFcmToken(id: string): Promise<string | null> {

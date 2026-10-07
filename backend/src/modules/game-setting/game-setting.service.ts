@@ -4,6 +4,7 @@ import {
   Injectable,
   BadRequestException,
 } from '@nestjs/common';
+import { Language } from '@/types/common.type';
 import { CreateGameSettingDto } from './dto/create-game-setting.dto';
 import { DefaultGameSetting } from './schemas/game-setting.schema';
 import { UserService } from '../user/user.service';
@@ -74,6 +75,11 @@ export class GameSettingService {
       message: 'Game setting deleted successfully',
       status: true,
     };
+  }
+
+  async findLanguagesByUserIds(userIds: string[]): Promise<Map<string, Language>> {
+    const rows = await this.gameSettingRepo.findLanguagesByUserIds(userIds);
+    return new Map(rows.map((row) => [row.userId, row.language]));
   }
 
   private async invalidateCaches(
