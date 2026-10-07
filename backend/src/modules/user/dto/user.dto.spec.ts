@@ -13,7 +13,7 @@ describe('User DTOs (unit)', () => {
         firstName: 'Drift',
         lastName: 'Racer',
         tutorialProgress: 2,
-        fcmToken: 'token',
+        fid: 'token',
         picture: 'https://example.com/p.png',
       });
       expect(errors).toHaveLength(0);

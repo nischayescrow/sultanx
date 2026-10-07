@@ -32,8 +32,6 @@ import { CarModule } from './modules/car/car.module';
 import { PlayerInventoryModule } from './modules/player-inventory/player-inventory.module';
 import { TasksModule } from './modules/tasks/tasks.module';
 import { DailyRewardModule } from './modules/daily-reward/daily-reward.module';
-import { FirebaseModule } from './modules/firebase/firebase.module';
-import { PushNotificationModule } from './modules/push-notification/push-notification.module';
 import { FeedbackQuestionModule } from './modules/feedback-question/feedback-question.module';
 import { RankProgressModule } from './modules/rank-progress/rank-progress.module';
 import { LevelProgressModule } from './modules/level-progress/level-progress.module';
@@ -143,8 +141,6 @@ import { CrewConfigModule } from './modules/crew-config/crew-config.module';
     CarConfigModule,
     TasksModule,
     DailyRewardModule,
-    FirebaseModule,
-    PushNotificationModule,
     RankProgressModule,
     LevelProgressModule,
     AchievementProgressModule,

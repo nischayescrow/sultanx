@@ -986,22 +986,6 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
     });
   });
 
-  // ─── Push (user only — no broadcast / no seed) ─────────
-  describe('Push notification', () => {
-    it('POST /push-notification/send/user/:id', async () => {
-      const r = await client.request(
-        'POST /push-notification/send/user/:id',
-        'POST',
-        `/push-notification/send/user/${primary.mongoId}`,
-        {
-          token: primary.accessToken,
-          accept: [200, 201, 400, 404, 500],
-        },
-      );
-      expect([200, 201, 400, 404, 500]).toContain(r.status);
-    });
-  });
-
   // ─── Auth guard ────────────────────────────────────────
   describe('Auth guard', () => {
     it('protected without token → 401', async () => {

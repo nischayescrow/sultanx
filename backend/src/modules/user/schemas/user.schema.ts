@@ -38,7 +38,7 @@ export enum UserRole {
 })
 export class User {
   @Prop({ type: String, trim: true, default: null })
-  fcmToken: string;
+  fid: string | null;
 
   @Prop({ type: String, trim: true, required: true, unique: true, index: true })
   playerId: string;

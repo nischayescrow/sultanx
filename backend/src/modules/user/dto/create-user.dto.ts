@@ -18,7 +18,7 @@ import { OmitType, PartialType } from '@nestjs/mapped-types';
 export class CreateUserDto {
   @IsOptional()
   @IsString()
-  fcmToken?: string;
+  fid?: string;
 
   @IsOptional()
   @IsString()

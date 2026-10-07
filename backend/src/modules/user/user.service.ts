@@ -27,7 +27,7 @@ import {
   pickUserFields,
   UnknownUserFieldError,
 } from './user.fields';
-import { isObjectIdOrHexString, isValidObjectId, Types } from 'mongoose';
+import { Types } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import {
@@ -1278,38 +1278,5 @@ export class UserService {
 
     this.logger.log(`User all data deleted successfully: ${user_id}`);
     return { completedSteps: newlyCompleted, done: true };
-  }
-
-  /** Loads push notification token for a valid user _id. */
-  async getUserFcmToken(id: string): Promise<string | null> {
-    try {
-      if (!isObjectIdOrHexString(id)) {
-        throw new BadRequestException('Invalid user id!');
-      }
-
-      const findUser = await this.userRepo.findById(id);
-
-      if (!findUser) {
-        console.log('User do not found!', id);
-        throw new NotFoundException('User do not found!');
-      }
-
-      return findUser.fcmToken ?? null;
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
-  }
-
-  /** Collects all stored FCM tokens (broadcast / admin tooling). */
-  async findAllFcmToken(): Promise<{ data: string[] }> {
-    try {
-      const findUserTockens = await this.findAll({ fcmToken: 1 });
-
-      return { data: findUserTockens.map((usr) => usr.fcmToken) };
-    } catch (error) {
-      console.log(error);
-      throw error;
-    }
   }
 }

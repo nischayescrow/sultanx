@@ -4,7 +4,7 @@ import { IsNumber, IsOptional, IsString } from 'class-validator';
 export class UpdateUserByClientDto {
   @IsOptional()
   @IsString()
-  fcmToken?: string;
+  fid?: string;
 
   @IsOptional()
   @IsString()

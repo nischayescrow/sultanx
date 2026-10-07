@@ -838,26 +838,6 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     });
   });
 
-  // ───────────────────────────── Push notification ─────────────────────────────
-  describe('PushNotification', () => {
-    const m = trackModule('push-notification');
-
-    it('POST /push-notification/send/user/:id', async () => {
-      const res = await request(h.server)
-        .post(`/push-notification/send/user/${primary.userId}`)
-        .set(h.authHeader(primary.accessToken));
-      // FCM may fail without token — accept soft failures
-      if (okStatus(res.status, [200, 201, 400, 404, 500])) m.passed++;
-      else m.failed++;
-      expect(okStatus(res.status, [200, 201, 400, 404, 500])).toBe(true);
-    });
-
-    it('skips send/all (broadcast to production users)', () => {
-      m.skipped++;
-      m.notes.push('broadcast not called');
-    });
-  });
-
   // ───────────────────────────── Rank progress ─────────────────────────────
   describe('RankProgress', () => {
     const m = trackModule('rank-progress');
