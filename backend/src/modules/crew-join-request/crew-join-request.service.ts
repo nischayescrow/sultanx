@@ -204,7 +204,7 @@ export class CrewJoinRequestService {
         const player = playerId ? profileByPlayer.get(playerId) : undefined;
         if (!player) return [];
         const theirCrew = crewByUser.get(targetId);
-        const inCrew = Boolean(theirCrew);
+        const inThisCrew = theirCrew === crewId;
         return [
           {
             playerId: player.id,
@@ -219,7 +219,7 @@ export class CrewJoinRequestService {
             avatar_id: player.avatar_id,
             live_status: player.live_status,
             crewTag: theirCrew ? (tagByCrew.get(theirCrew) ?? '') : '',
-            inviteState: inCrew
+            inviteState: inThisCrew
               ? CrewInviteTargetState.IN_CREW
               : invited.has(targetId)
                 ? CrewInviteTargetState.INVITED
@@ -365,7 +365,9 @@ export class CrewJoinRequestService {
 
     const targetCrew =
       await this.crewMemberService.findCrewIdByUserId(targetId);
-    if (targetCrew) return this.fail(client, 400, 'common.PlayerAlreadyInCrew');
+    if (targetCrew === crewId) {
+      return this.fail(client, 400, 'common.PlayerAlreadyInCrew');
+    }
 
     const crew = await this.crewService.findRecord(crewId);
     if (!crew) return this.fail(client, 404, 'common.CrewNotFound');
@@ -443,8 +445,7 @@ export class CrewJoinRequestService {
     const joined = await this.acceptIntoCrew(crewId, userId, requestId);
     if (joined === 'full') return this.fail(client, 400, 'common.CrewIsFull');
     if (joined === 'in-crew') {
-      await this.requestRepo.setStatus(requestId, CrewJoinStatus.CANCELLED);
-      return this.fail(client, 400, 'common.AlreadyInCrew');
+      return this.fail(client, 400, 'common.LeaveCrewBeforeAcceptingInvite');
     }
 
     if (invitedBy) {

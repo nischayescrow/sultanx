@@ -383,7 +383,79 @@ describe('CrewJoinRequestService', () => {
     );
   });
 
-  it('marks invite targets as invite, invited, or already in a crew', async () => {
+  it('sends an invite when the target is already in another crew', async () => {
+    crewMemberService.findByUserId.mockResolvedValue({
+      crewId: 'crew-1',
+      role: CrewRole.OFFICER,
+    });
+    userService.findUserByPlayerId.mockResolvedValue({ _id: 'user-9' });
+    friendReqService.getAllFriendIds.mockResolvedValue(['user-9']);
+    crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-2');
+    crewService.findRecord.mockResolvedValue({
+      name: 'Oasis Riders',
+      memberCount: 12,
+    });
+    requestRepo.create.mockResolvedValue({
+      _id: 'invite-2',
+      createdAt: new Date('2026-10-07T04:00:00.000Z'),
+    });
+    crewService.findCardsByIds.mockResolvedValue([
+      {
+        id: 'crew-1',
+        name: 'Oasis Riders',
+        tag: 'OASR',
+        emblemId: 3,
+        visibility: CrewVisibility.PUBLIC,
+        crewCode: 'CR-10482',
+        leaderId: 'leader-1',
+        memberCount: 12,
+      },
+    ]);
+
+    const result = await service.sendInvite(client(), '1000000009');
+
+    expect(result).toEqual({ ok: true, status: 200 });
+    expect(requestRepo.create).toHaveBeenCalled();
+  });
+
+  it('rejects an invite when the target is already in this crew', async () => {
+    crewMemberService.findByUserId.mockResolvedValue({
+      crewId: 'crew-1',
+      role: CrewRole.LEADER,
+    });
+    userService.findUserByPlayerId.mockResolvedValue({ _id: 'user-9' });
+    friendReqService.getAllFriendIds.mockResolvedValue(['user-9']);
+    crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-1');
+
+    const result = await service.sendInvite(client(), '1000000009');
+
+    expect(result).toEqual({ ok: false, status: 400 });
+    expect(requestRepo.create).not.toHaveBeenCalled();
+  });
+
+  it('keeps an invite pending when the player is still in another crew', async () => {
+    requestRepo.findById.mockResolvedValue({
+      _id: 'invite-1',
+      crewId: 'crew-1',
+      userId: 'user-1',
+      kind: CrewJoinKind.INVITE,
+      status: CrewJoinStatus.PENDING,
+      invitedBy: 'officer-1',
+    });
+    crewMemberService.findCrewIdByUserId.mockResolvedValue('crew-2');
+
+    const result = await service.respondInvite(client(), 'invite-1', true);
+
+    expect(result).toEqual({ ok: false, status: 400 });
+    expect(requestRepo.setStatus).not.toHaveBeenCalled();
+    expect(crewMemberService.addMember).not.toHaveBeenCalled();
+    expect(localService.translateByI18).toHaveBeenCalledWith(
+      'common.LeaveCrewBeforeAcceptingInvite',
+      Language.ENGLISH,
+    );
+  });
+
+  it('marks invite targets as invite, invited, or already in this crew', async () => {
     crewMemberService.findByUserId.mockResolvedValue({
       crewId: 'crew-1',
       role: CrewRole.LEADER,
@@ -430,7 +502,7 @@ describe('CrewJoinRequestService', () => {
       }),
       expect.objectContaining({
         playerId: '1000000003',
-        inviteState: 2,
+        inviteState: 0,
         crewTag: 'FLCN',
       }),
     ]);

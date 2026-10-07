@@ -75,6 +75,7 @@
   "CrewDeletedSuccessfully": "Crew deleted successfully",
   "NotInCrew": "You are not in a crew",
   "AlreadyInCrew": "You are already in a crew",
+  "LeaveCrewBeforeAcceptingInvite": "Leave your current crew before accepting this invitation",
   "CrewNotFound": "Crew not found",
   "CrewIsPrivate": "This crew is private",
   "CrewIsFull": "This crew is full",
