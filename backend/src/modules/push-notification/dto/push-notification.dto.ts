@@ -3,18 +3,25 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsEnum,
+  IsIn,
+  IsInt,
   IsISO8601,
   IsMongoId,
   IsOptional,
   IsString,
   IsUUID,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   ValidateIf,
   ValidateNested,
 } from 'class-validator';
+import { Language } from '@/types/common.type';
+import { DevicePlatform, PlayerRankNo } from '@/modules/user/schemas/user.schema';
 import {
   MAX_DATA_PAIRS,
   MAX_DIRECT_PLAYERS,
@@ -69,6 +76,51 @@ export class PushContentDto {
   data?: PushDataPairDto[];
 }
 
+export class PushPlayerFilterDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(6)
+  @IsEnum(PlayerRankNo, { each: true })
+  @Type(() => Number)
+  ranks?: PlayerRankNo[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  @Type(() => Number)
+  levelMin?: number;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  @Type(() => Number)
+  levelMax?: number;
+
+  @IsOptional()
+  @IsIn([3, 7, 14, 30])
+  @Type(() => Number)
+  inactiveDays?: number;
+
+  @IsOptional()
+  @IsEnum(DevicePlatform)
+  @Type(() => Number)
+  platform?: DevicePlatform;
+
+  @IsOptional()
+  @IsEnum(Language)
+  language?: Language;
+
+  @IsOptional()
+  @IsBoolean()
+  tutorialIncomplete?: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  notInCrew?: boolean;
+}
+
 export class SavePushDraftDto extends PushContentDto {
   @IsOptional()
   @IsEnum(PushAudienceType)
@@ -88,6 +140,11 @@ export class SavePushDraftDto extends PushContentDto {
   @IsOptional()
   @IsMongoId()
   crewId?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PushPlayerFilterDto)
+  playerFilter?: PushPlayerFilterDto;
 
   @IsOptional()
   @IsISO8601()
@@ -122,6 +179,11 @@ export class SendPushDto extends PushContentDto {
   @IsMongoId()
   crewId?: string;
 
+  @ValidateIf((dto: SendPushDto) => dto.audienceType === PushAudienceType.FILTER)
+  @ValidateNested()
+  @Type(() => PushPlayerFilterDto)
+  playerFilter?: PushPlayerFilterDto;
+
   @IsOptional()
   @IsISO8601()
   scheduledAt?: string;
@@ -153,6 +215,11 @@ export class PreviewPushDto {
   @IsOptional()
   @IsMongoId()
   crewId?: string;
+
+  @ValidateIf((dto: PreviewPushDto) => dto.audienceType === PushAudienceType.FILTER)
+  @ValidateNested()
+  @Type(() => PushPlayerFilterDto)
+  playerFilter?: PushPlayerFilterDto;
 }
 
 export class CreateNotificationGroupDto {

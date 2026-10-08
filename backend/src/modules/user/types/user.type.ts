@@ -103,4 +103,12 @@ export type PushCountFilter = {
   withToken: boolean;
   excludeAdmins: boolean;
   afterId?: string | null;
+  ranks?: number[];
+  levelMin?: number | null;
+  levelMax?: number | null;
+  inactiveBefore?: Date | null;
+  platform?: number | null;
+  language?: string | null;
+  tutorialIncomplete?: boolean;
+  notInCrew?: boolean;
 };

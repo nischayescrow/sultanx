@@ -300,6 +300,12 @@ export class UserService {
     return this.userRepo.countForPush(filter);
   }
 
+  async listForPush(
+    filter: PushCountFilter & { limit: number },
+  ): Promise<UserBrief[]> {
+    return this.userRepo.listForPush(filter);
+  }
+
   async findPushRecipientBatch(
     filter: PushCountFilter & { limit: number },
   ): Promise<PushRecipient[]> {

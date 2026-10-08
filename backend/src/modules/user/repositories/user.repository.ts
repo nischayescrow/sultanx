@@ -4,8 +4,8 @@ import {
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
-import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { isValidObjectId, Model, PipelineStage, Types } from 'mongoose';
+import { Language, MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import { User, UserAccStatus, UserDocument, UserRole } from '../schemas/user.schema';
@@ -203,7 +203,48 @@ export class UserRepository {
 
   async countForPush(filter: PushCountFilter): Promise<number> {
     if (filter.userIds && filter.userIds.length === 0) return 0;
+    if (this.needsRelationLookup(filter)) {
+      const rows = await this.userModel.aggregate<{ total: number }>([
+        ...this.pushPipeline(filter),
+        { $count: 'total' },
+      ]);
+      return rows[0]?.total ?? 0;
+    }
     return this.userModel.countDocuments(this.pushFilter(filter));
+  }
+
+  async listForPush(filter: PushCountFilter & { limit: number }): Promise<UserBrief[]> {
+    if (filter.userIds && filter.userIds.length === 0) return [];
+
+    const projection = { playerId: 1, firstName: 1, lastName: 1, accStatus: 1, fid: 1 };
+    const rows = this.needsRelationLookup(filter)
+      ? await this.userModel.aggregate<{
+          _id: Types.ObjectId;
+          playerId: string;
+          firstName: string | null;
+          lastName: string | null;
+          accStatus: UserAccStatus;
+          fid: string | null;
+        }>([
+          ...this.pushPipeline(filter),
+          { $sort: { playerId: 1, _id: 1 } },
+          { $limit: filter.limit },
+          { $project: projection },
+        ])
+      : await this.userModel
+          .find(this.pushFilter(filter), projection)
+          .sort({ playerId: 1, _id: 1 })
+          .limit(filter.limit)
+          .lean();
+
+    return rows.map((row) => ({
+      id: String(row._id),
+      playerId: row.playerId,
+      firstName: row.firstName ?? null,
+      lastName: row.lastName ?? null,
+      accStatus: row.accStatus,
+      hasToken: typeof row.fid === 'string' && row.fid.length > 0,
+    }));
   }
 
   async findPushRecipientBatch(
@@ -211,7 +252,18 @@ export class UserRepository {
   ): Promise<PushRecipient[]> {
     if (filter.userIds && filter.userIds.length === 0) return [];
 
-    const rows = await this.userModel
+    const rows = this.needsRelationLookup(filter)
+      ? await this.userModel.aggregate<{
+          _id: Types.ObjectId;
+          playerId: string;
+          fid: string | null;
+        }>([
+          ...this.pushPipeline(filter),
+          { $sort: { _id: 1 } },
+          { $limit: filter.limit },
+          { $project: { playerId: 1, fid: 1 } },
+        ])
+      : await this.userModel
       .find(this.pushFilter(filter), { playerId: 1, fid: 1 })
       .sort({ _id: 1 })
       .limit(filter.limit)
@@ -270,6 +322,29 @@ export class UserRepository {
       query.role = { $ne: UserRole.ADMIN };
     }
 
+    if (filter.ranks?.length) {
+      query.rank = { $in: filter.ranks };
+    }
+
+    if (filter.levelMin != null || filter.levelMax != null) {
+      const level: Record<string, number> = {};
+      if (filter.levelMin != null) level.$gte = filter.levelMin;
+      if (filter.levelMax != null) level.$lte = filter.levelMax;
+      query.level = level;
+    }
+
+    if (filter.inactiveBefore) {
+      query.updatedAt = { $lte: filter.inactiveBefore };
+    }
+
+    if (filter.platform != null) {
+      query.primaryPlatform = filter.platform;
+    }
+
+    if (filter.tutorialIncomplete) {
+      query.tutorialProgress = 0;
+    }
+
     const idClause: Record<string, unknown> = {};
     if (filter.userIds) {
       idClause.$in = this.toObjectIds(filter.userIds);
@@ -282,5 +357,55 @@ export class UserRepository {
     }
 
     return query;
+  }
+
+  private needsRelationLookup(filter: PushCountFilter): boolean {
+    return filter.notInCrew === true || filter.language === Language.ENGLISH || filter.language === Language.ARABIC;
+  }
+
+  private pushPipeline(filter: PushCountFilter): PipelineStage[] {
+    const stages: PipelineStage[] = [{ $match: this.pushFilter(filter) }];
+
+    if (filter.notInCrew) {
+      stages.push(
+        {
+          $lookup: {
+            from: 'crew-members',
+            localField: '_id',
+            foreignField: 'userId',
+            pipeline: [{ $limit: 1 }, { $project: { _id: 1 } }],
+            as: 'crewHit',
+          },
+        },
+        { $match: { crewHit: { $size: 0 } } },
+      );
+    }
+
+    if (filter.language === Language.ENGLISH || filter.language === Language.ARABIC) {
+      stages.push({
+        $lookup: {
+          from: 'gameSetting',
+          localField: '_id',
+          foreignField: 'userId',
+          pipeline: [{ $project: { language: '$gameplay.language' } }, { $limit: 1 }],
+          as: 'setting',
+        },
+      });
+
+      if (filter.language === Language.ARABIC) {
+        stages.push({ $match: { 'setting.language': Language.ARABIC } });
+      } else {
+        stages.push({
+          $match: {
+            $or: [
+              { setting: { $size: 0 } },
+              { 'setting.language': { $ne: Language.ARABIC } },
+            ],
+          },
+        });
+      }
+    }
+
+    return stages;
   }
 }

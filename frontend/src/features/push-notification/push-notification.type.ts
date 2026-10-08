@@ -3,9 +3,17 @@ export type PushDataPair = {
   value: string;
 };
 
+export type PushPreviewPlayer = {
+  playerId: string;
+  firstName: string | null;
+  lastName: string | null;
+  hasToken: boolean;
+};
+
 export type PushPreview = {
   audienceSize: number;
   deliverable: number;
+  players?: PushPreviewPlayer[];
 };
 
 export type NotificationGroup = {
@@ -55,6 +63,7 @@ export type PushCampaign = {
   groupId: string | null;
   crewId: string | null;
   audienceLabel: string;
+  playerFilter?: PushPlayerFilter | null;
   status: number;
   scheduledAt: string | null;
   sentAt: string | null;
@@ -68,10 +77,22 @@ export type PushCampaign = {
   createdAt?: string;
 };
 
+export type PushPlayerFilter = {
+  ranks?: number[];
+  levelMin?: number | null;
+  levelMax?: number | null;
+  inactiveDays?: number | null;
+  platform?: number | null;
+  language?: string | null;
+  tutorialIncomplete?: boolean;
+  notInCrew?: boolean;
+};
+
 export const audienceLabel = (type: number) => {
   if (type === 1) return "Group";
   if (type === 2) return "Crew";
   if (type === 3) return "All active users";
+  if (type === 4) return "Filtered players";
   return "Players";
 };
 

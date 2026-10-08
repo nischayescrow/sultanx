@@ -180,6 +180,14 @@ export class NotificationCampaignRepository {
     );
   }
 
+  async deleteById(id: string): Promise<boolean> {
+    const result = await this.campaignModel.deleteOne({
+      _id: id,
+      status: { $ne: PushCampaignStatus.SENDING },
+    });
+    return result.deletedCount === 1;
+  }
+
   async requestCancel(id: string, closeNow: boolean): Promise<CampaignRecord | null> {
     const update: Record<string, unknown> = { cancelRequested: true };
     if (closeNow) {

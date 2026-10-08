@@ -10,10 +10,8 @@ import { searchUsers } from "../../user/services/user.service";
 import type { UserDoc } from "../../user/user.type";
 import {
   previewAudience,
-  saveDraft,
   searchGroups,
   sendCampaign,
-  updateDraft,
   type PushContentPayload,
 } from "../services/push-notification.service";
 import {
@@ -22,6 +20,7 @@ import {
   type NotificationGroup,
   type PushCampaign,
   type PushDataPair,
+  type PushPlayerFilter,
   type PushPreview,
 } from "../push-notification.type";
 
@@ -38,6 +37,53 @@ type Props = {
 };
 
 const emptyPair = (): PushDataPair => ({ key: "", value: "" });
+
+const RANKS = [
+  { value: 6, label: "Salik" },
+  { value: 5, label: "Saqr" },
+  { value: 4, label: "Fursan" },
+  { value: 3, label: "Ameer" },
+  { value: 2, label: "Malik" },
+  { value: 1, label: "Sultan X" },
+];
+
+const emptyPlayerFilter = () => ({
+  ranks: [] as number[],
+  levelMin: "",
+  levelMax: "",
+  inactiveDays: "",
+  platform: "",
+  language: "",
+  tutorialIncomplete: false,
+  notInCrew: false,
+});
+
+const toFilterPayload = (
+  filter: ReturnType<typeof emptyPlayerFilter>,
+): PushPlayerFilter | undefined => {
+  const levelMin = filter.levelMin === "" ? undefined : Number(filter.levelMin);
+  const levelMax = filter.levelMax === "" ? undefined : Number(filter.levelMax);
+  const payload: PushPlayerFilter = {
+    ranks: filter.ranks,
+    levelMin,
+    levelMax,
+    inactiveDays: filter.inactiveDays === "" ? undefined : Number(filter.inactiveDays),
+    platform: filter.platform === "" ? undefined : Number(filter.platform),
+    language: filter.language || undefined,
+    tutorialIncomplete: filter.tutorialIncomplete || undefined,
+    notInCrew: filter.notInCrew || undefined,
+  };
+  const active =
+    (payload.ranks?.length ?? 0) > 0 ||
+    payload.levelMin != null ||
+    payload.levelMax != null ||
+    payload.inactiveDays != null ||
+    payload.platform != null ||
+    !!payload.language ||
+    payload.tutorialIncomplete ||
+    payload.notInCrew;
+  return active ? payload : undefined;
+};
 
 const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const sendKey = useRef(crypto.randomUUID());
@@ -59,6 +105,8 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const [crewHits, setCrewHits] = useState<CrewDoc[]>([]);
   const [scheduledAt, setScheduledAt] = useState("");
   const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmFilter, setConfirmFilter] = useState(false);
+  const [playerFilter, setPlayerFilter] = useState(emptyPlayerFilter);
   const [preview, setPreview] = useState<PushPreview | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -94,6 +142,18 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     );
     setScheduledAt("");
     setConfirmAll(false);
+    setConfirmFilter(false);
+    const saved = draft.playerFilter;
+    setPlayerFilter({
+      ranks: saved?.ranks ?? [],
+      levelMin: saved?.levelMin != null ? String(saved.levelMin) : "",
+      levelMax: saved?.levelMax != null ? String(saved.levelMax) : "",
+      inactiveDays: saved?.inactiveDays != null ? String(saved.inactiveDays) : "",
+      platform: saved?.platform != null ? String(saved.platform) : "",
+      language: saved?.language ?? "",
+      tutorialIncomplete: saved?.tutorialIncomplete === true,
+      notInCrew: saved?.notInCrew === true,
+    });
   }, [draft]);
 
   useEffect(() => {
@@ -110,12 +170,18 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         setPreview(null);
         return;
       }
+      const filterPayload = audienceType === 4 ? toFilterPayload(playerFilter) : undefined;
+      if (audienceType === 4 && !filterPayload) {
+        setPreview(null);
+        return;
+      }
       try {
         const res = await previewAudience({
           audienceType,
           playerIds: audienceType === 0 ? players.map((player) => player.id) : undefined,
           groupId: audienceType === 1 ? groupId || undefined : undefined,
           crewId: audienceType === 2 ? crew?.id : undefined,
+          playerFilter: filterPayload,
         });
         setPreview(res.data);
       } catch {
@@ -123,7 +189,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [audienceType, players, groupId, crew]);
+  }, [audienceType, players, groupId, crew, playerFilter]);
 
   const searchPeople = async (
     text: string,
@@ -153,6 +219,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         audienceType === 0 ? players.map((player) => player.id) : undefined,
       groupId: audienceType === 1 ? groupId : undefined,
       crewId: audienceType === 2 ? crew?.id : undefined,
+      playerFilter: audienceType === 4 ? toFilterPayload(playerFilter) : undefined,
     };
     if (scheduledAt) {
       body.scheduledAt = new Date(scheduledAt).toISOString();
@@ -185,28 +252,31 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       toast.error("Confirm the send to all active users");
       return false;
     }
-    return true;
-  };
-
-  const remember = (campaign: PushCampaign) => {
-    setDraftId(campaign.status === 0 ? campaign.id : null);
-  };
-
-  const onSaveDraft = async () => {
-    if (!validateContent()) return;
-    setBusy(true);
-    try {
-      const body = payload();
-      const res = draftId
-        ? await updateDraft(draftId, body)
-        : await saveDraft(body);
-      toast.success(res.data.message);
-      remember(res.data.data);
-    } catch (error: any) {
-      if (error?.response?.status !== 401) toast.error(apiError(error));
-    } finally {
-      setBusy(false);
+    if (audienceType === 4) {
+      const filter = toFilterPayload(playerFilter);
+      if (!filter) {
+        toast.error("Choose at least one player filter");
+        return false;
+      }
+      const levelMin = filter.levelMin;
+      const levelMax = filter.levelMax;
+      if (
+        (levelMin != null && (!Number.isInteger(levelMin) || levelMin < 1 || levelMin > 50)) ||
+        (levelMax != null && (!Number.isInteger(levelMax) || levelMax < 1 || levelMax > 50))
+      ) {
+        toast.error("Level must be a whole number from 1 to 50");
+        return false;
+      }
+      if (levelMin != null && levelMax != null && levelMin > levelMax) {
+        toast.error("Level from cannot be higher than level to");
+        return false;
+      }
+      if (!confirmFilter) {
+        toast.error("Confirm the send to players who match these filters");
+        return false;
+      }
     }
+    return true;
   };
 
   const onSend = async () => {
@@ -222,6 +292,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       sendKey.current = crypto.randomUUID();
       setDraftId(null);
       setConfirmAll(false);
+      setConfirmFilter(false);
       onQueued();
     } catch (error: any) {
       if (error?.response?.status !== 401) toast.error(apiError(error));
@@ -323,6 +394,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
           ["Group", 1],
           ["Crew", 2],
           ["All active users", 3],
+          ["Filtered", 4],
         ].map(([label, value]) => (
           <button
             key={label}
@@ -464,11 +536,186 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         </div>
       )}
 
+      {audienceType === 4 && (
+        <div className="border border-slate-200 rounded-md p-4 flex flex-col gap-4">
+          <div>
+            <p className="text-sm font-semibold mb-2">Rank</p>
+            <div className="flex flex-wrap gap-2">
+              {RANKS.map((rank) => {
+                const selected = playerFilter.ranks.includes(rank.value);
+                return (
+                  <button
+                    key={rank.value}
+                    type="button"
+                    className={`px-3 py-1.5 rounded-full text-sm font-semibold ${
+                      selected ? "bg-primary text-white" : "bg-slate-100"
+                    }`}
+                    onClick={() =>
+                      setPlayerFilter((current) => ({
+                        ...current,
+                        ranks: selected
+                          ? current.ranks.filter((value) => value !== rank.value)
+                          : [...current.ranks, rank.value],
+                      }))
+                    }
+                  >
+                    {rank.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-3">
+            <TextField
+              label="Level from"
+              type="number"
+              value={playerFilter.levelMin}
+              onChange={(event) =>
+                setPlayerFilter((current) => ({
+                  ...current,
+                  levelMin: event.target.value,
+                }))
+              }
+              className="self-start"
+              sx={{ width: 140 }}
+              slotProps={{ htmlInput: { min: 1, max: 50 } }}
+            />
+            <TextField
+              label="Level to"
+              type="number"
+              value={playerFilter.levelMax}
+              onChange={(event) =>
+                setPlayerFilter((current) => ({
+                  ...current,
+                  levelMax: event.target.value,
+                }))
+              }
+              className="self-start"
+              sx={{ width: 140 }}
+              slotProps={{ htmlInput: { min: 1, max: 50 } }}
+            />
+            <TextField
+              select
+              label="Last active"
+              value={playerFilter.inactiveDays}
+              onChange={(event) =>
+                setPlayerFilter((current) => ({
+                  ...current,
+                  inactiveDays: event.target.value,
+                }))
+              }
+              className="self-start"
+              sx={{ width: 240 }}
+              helperText="Account not updated for this long"
+            >
+              <MenuItem value="">Any time</MenuItem>
+              <MenuItem value="3">Inactive 3 days</MenuItem>
+              <MenuItem value="7">Inactive 7 days</MenuItem>
+              <MenuItem value="14">Inactive 14 days</MenuItem>
+              <MenuItem value="30">Inactive 30 days</MenuItem>
+            </TextField>
+            <TextField
+              select
+              label="Platform"
+              value={playerFilter.platform}
+              onChange={(event) =>
+                setPlayerFilter((current) => ({
+                  ...current,
+                  platform: event.target.value,
+                }))
+              }
+              className="self-start"
+              sx={{ width: 180 }}
+            >
+              <MenuItem value="">Any platform</MenuItem>
+              <MenuItem value="0">Android</MenuItem>
+              <MenuItem value="1">iOS</MenuItem>
+            </TextField>
+            <TextField
+              select
+              label="Language"
+              value={playerFilter.language}
+              onChange={(event) =>
+                setPlayerFilter((current) => ({
+                  ...current,
+                  language: event.target.value,
+                }))
+              }
+              className="self-start"
+              sx={{ width: 180 }}
+            >
+              <MenuItem value="">Any language</MenuItem>
+              <MenuItem value="en">English</MenuItem>
+              <MenuItem value="ar">Arabic</MenuItem>
+            </TextField>
+          </div>
+
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={playerFilter.tutorialIncomplete}
+              onChange={(event) =>
+                setPlayerFilter((current) => ({
+                  ...current,
+                  tutorialIncomplete: event.target.checked,
+                }))
+              }
+            />
+            Tutorial not finished
+          </label>
+          <label className="flex items-center gap-2 text-sm font-semibold">
+            <input
+              type="checkbox"
+              checked={playerFilter.notInCrew}
+              onChange={(event) =>
+                setPlayerFilter((current) => ({
+                  ...current,
+                  notInCrew: event.target.checked,
+                }))
+              }
+            />
+            Not in a crew
+          </label>
+          <p className="text-sm text-slate-600">
+            Filters combine. A player must match every filter you set. Last
+            active uses the account update time. Tutorial not finished means
+            the player is still on the starting step.
+          </p>
+        </div>
+      )}
+
       {preview && (
-        <p className="text-sm text-slate-600">
-          Audience size {preview.audienceSize}. Deliverable now{" "}
-          {preview.deliverable} (active account with a device registration).
-        </p>
+        <div className="flex flex-col gap-2">
+          <p className="text-sm text-slate-600">
+            Audience size {preview.audienceSize}. Deliverable now{" "}
+            {preview.deliverable} (active account with a device registration).
+          </p>
+          {audienceType === 4 && (
+            <div className="border border-slate-200 rounded-md max-h-60 overflow-y-auto">
+              {(preview.players ?? []).map((player) => (
+                <p
+                  key={player.playerId}
+                  className="px-3 py-2 text-sm border-b border-slate-100 last:border-b-0"
+                >
+                  {playerLabel(player)} · {player.playerId}
+                  {!player.hasToken ? " · No device" : ""}
+                </p>
+              ))}
+              {(preview.players ?? []).length === 0 && (
+                <p className="px-3 py-2 text-sm text-slate-500">
+                  No players match these filters.
+                </p>
+              )}
+            </div>
+          )}
+          {audienceType === 4 &&
+            preview.audienceSize > (preview.players?.length ?? 0) && (
+              <p className="text-sm text-slate-500">
+                Showing {preview.players?.length ?? 0} of {preview.audienceSize}
+              </p>
+            )}
+        </div>
       )}
 
       {audienceType === 3 && (
@@ -482,6 +729,17 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         </label>
       )}
 
+      {audienceType === 4 && (
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input
+            type="checkbox"
+            checked={confirmFilter}
+            onChange={(event) => setConfirmFilter(event.target.checked)}
+          />
+          I confirm sending to every active player who matches these filters
+        </label>
+      )}
+
       <TextField
         label="Schedule"
         type="datetime-local"
@@ -489,12 +747,11 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         onChange={(event) => setScheduledAt(event.target.value)}
         InputLabelProps={{ shrink: true }}
         helperText="Leave empty to send as soon as you press Send."
+        className="self-start"
+        sx={{ width: 360, maxWidth: "100%" }}
       />
 
-      <div className="flex gap-2">
-        <Button variant="outlined" disabled={busy} onClick={() => void onSaveDraft()}>
-          Save draft
-        </Button>
+      <div>
         <Button variant="contained" disabled={busy} onClick={() => void onSend()}>
           {busy ? <CircularProgress size={18} color="inherit" /> : scheduledAt ? "Schedule" : "Send"}
         </Button>

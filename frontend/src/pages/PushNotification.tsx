@@ -35,7 +35,10 @@ const PushNotification = () => {
       >
         <div>
           <p className="text-xl font-bold">Push notifications</p>
-          <p>Send a message to players, a group, a crew, or all active users</p>
+          <p>
+            Send a message to players, a group, a crew, all active users, or
+            players who match a filter
+          </p>
         </div>
         <button
           type="button"

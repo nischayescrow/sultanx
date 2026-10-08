@@ -1,5 +1,5 @@
 import api from "../../../lib/api";
-import type { PushDataPair } from "../push-notification.type";
+import type { PushDataPair, PushPlayerFilter } from "../push-notification.type";
 
 export type PushContentPayload = {
   titleEn: string;
@@ -12,6 +12,7 @@ export type PushContentPayload = {
   playerIds?: string[];
   groupId?: string;
   crewId?: string;
+  playerFilter?: PushPlayerFilter;
   scheduledAt?: string;
 };
 
@@ -75,9 +76,13 @@ export const copyCampaign = (id: string) =>
 export const cancelCampaign = (id: string) =>
   api.post(`/admin/push-notification/campaign/cancel/${id}`);
 
+export const deleteCampaign = (id: string) =>
+  api.delete(`/admin/push-notification/campaign/delete/${id}`);
+
 export const previewAudience = (data: {
   audienceType: number;
   playerIds?: string[];
   groupId?: string;
   crewId?: string;
+  playerFilter?: PushPlayerFilter;
 }) => api.post(`/admin/push-notification/campaign/preview`, data);

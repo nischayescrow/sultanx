@@ -146,6 +146,13 @@ export class PushNotificationController {
     return this.pushService.cancelCampaign(id);
   }
 
+  @Delete('campaign/delete/:id')
+  @HttpCode(HttpStatus.OK)
+  deleteCampaign(@Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.deleteCampaign(id);
+  }
+
   @Post('campaign/preview')
   @HttpCode(HttpStatus.OK)
   preview(@Body() dto: PreviewPushDto) {

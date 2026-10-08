@@ -10,10 +10,12 @@ import { Types } from 'mongoose';
 import { CrewMemberService } from '@/modules/crew-member/crew-member.service';
 import { CrewService } from '@/modules/crew/crew.service';
 import { UserService } from '@/modules/user/user.service';
-import { UserBrief } from '@/modules/user/types/user.type';
-import { UserAccStatus } from '@/modules/user/schemas/user.schema';
+import { PushCountFilter, UserBrief } from '@/modules/user/types/user.type';
+import { DevicePlatform, PlayerRankNo, UserAccStatus } from '@/modules/user/schemas/user.schema';
+import { Language } from '@/types/common.type';
 import {
   MAX_GROUP_MEMBERS,
+  PREVIEW_PLAYER_LIMIT,
 } from './push-notification.constants';
 import { PushNotificationWorker } from './push-notification.worker';
 import {
@@ -21,6 +23,7 @@ import {
   CreateNotificationGroupDto,
   PreviewPushDto,
   PushContentDto,
+  PushPlayerFilterDto,
   SavePushDraftDto,
   SendPushDto,
   TestPushDto,
@@ -35,6 +38,7 @@ import {
   PushAudienceType,
   PushCampaignStatus,
   PushDataEntry,
+  PushPlayerFilter,
 } from './schemas/notification-campaign.schema';
 import { NotificationGroup } from './schemas/notification-group.schema';
 import { MongoEntity } from '@/types/common.type';
@@ -51,6 +55,7 @@ type AudienceSnapshot = {
   groupId: Types.ObjectId | null;
   crewId: Types.ObjectId | null;
   audienceLabel: string;
+  playerFilter: PushPlayerFilter | null;
 };
 
 @Injectable()
@@ -339,6 +344,7 @@ export class PushNotificationService {
         groupId: null,
         crewId: null,
         audienceLabel: `Test: ${this.personName(player)}`,
+        playerFilter: null,
         status: PushCampaignStatus.SENDING,
         scheduledAt: null,
         createdBy: new Types.ObjectId(this.adminId(adminId)),
@@ -382,6 +388,7 @@ export class PushNotificationService {
       groupId: source.groupId,
       crewId: source.crewId,
       audienceLabel: source.audienceLabel,
+      playerFilter: source.playerFilter ?? null,
       status: PushCampaignStatus.DRAFT,
       scheduledAt: null,
       createdBy: new Types.ObjectId(this.adminId(adminId)),
@@ -421,6 +428,22 @@ export class PushNotificationService {
         ? 'Notification cancelled'
         : 'Cancellation requested. Sends already handed to Firebase will still arrive.',
     };
+  }
+
+  async deleteCampaign(id: string) {
+    const current = await this.requireCampaign(id);
+    if (current.status === PushCampaignStatus.SENDING) {
+      throw new BadRequestException(
+        'This notification is still sending. Cancel it, then delete the history record.',
+      );
+    }
+
+    const deleted = await this.campaignRepo.deleteById(id);
+    if (!deleted) {
+      throw new ConflictException('This notification can no longer be deleted');
+    }
+
+    return { message: 'Notification deleted' };
   }
 
   async preview(dto: PreviewPushDto): Promise<PushPreview> {
@@ -464,6 +487,30 @@ export class PushNotificationService {
       return { audienceSize: userIds.length, deliverable };
     }
 
+    if (dto.audienceType === PushAudienceType.FILTER) {
+      const playerFilter = this.normalizeFilter(dto.playerFilter);
+      const base = this.filterCountQuery(playerFilter);
+      const [audienceSize, deliverable, players] = await Promise.all([
+        this.userService.countForPush({ ...base, withToken: false }),
+        this.userService.countForPush({ ...base, withToken: true }),
+        this.userService.listForPush({
+          ...base,
+          withToken: false,
+          limit: PREVIEW_PLAYER_LIMIT,
+        }),
+      ]);
+      return {
+        audienceSize,
+        deliverable,
+        players: players.map((player) => ({
+          playerId: player.playerId,
+          firstName: player.firstName,
+          lastName: player.lastName,
+          hasToken: player.hasToken,
+        })),
+      };
+    }
+
     if (!dto.crewId) throw new BadRequestException('Crew is required');
     await this.crewService.getSummary(dto.crewId);
     const userIds = await this.crewMemberService.findAllUserIds(dto.crewId);
@@ -484,6 +531,18 @@ export class PushNotificationService {
         groupId: null,
         crewId: null,
         audienceLabel: 'Draft',
+        playerFilter: null,
+      };
+    }
+
+    if (dto.audienceType === PushAudienceType.FILTER && !this.hasFilter(dto.playerFilter)) {
+      return {
+        audienceType: PushAudienceType.FILTER,
+        playerIds: [],
+        groupId: null,
+        crewId: null,
+        audienceLabel: 'Filtered players',
+        playerFilter: null,
       };
     }
 
@@ -497,6 +556,7 @@ export class PushNotificationService {
         groupId: null,
         crewId: null,
         audienceLabel: 'Selected players',
+        playerFilter: null,
       };
     }
 
@@ -507,6 +567,7 @@ export class PushNotificationService {
         groupId: null,
         crewId: null,
         audienceLabel: 'Group',
+        playerFilter: null,
       };
     }
 
@@ -517,6 +578,7 @@ export class PushNotificationService {
         groupId: null,
         crewId: null,
         audienceLabel: 'Crew',
+        playerFilter: null,
       };
     }
 
@@ -525,6 +587,7 @@ export class PushNotificationService {
       playerIds: dto.playerIds,
       groupId: dto.groupId,
       crewId: dto.crewId,
+      playerFilter: dto.playerFilter,
     });
   }
 
@@ -533,6 +596,7 @@ export class PushNotificationService {
     playerIds?: string[];
     groupId?: string;
     crewId?: string;
+    playerFilter?: PushPlayerFilterDto;
   }): Promise<AudienceSnapshot> {
     if (dto.audienceType === PushAudienceType.PLAYERS) {
       const unique = [...new Set(dto.playerIds ?? [])];
@@ -551,6 +615,7 @@ export class PushNotificationService {
         groupId: null,
         crewId: null,
         audienceLabel: label,
+        playerFilter: null,
       };
     }
 
@@ -566,6 +631,7 @@ export class PushNotificationService {
         groupId: group._id,
         crewId: null,
         audienceLabel: group.name,
+        playerFilter: null,
       };
     }
 
@@ -581,6 +647,26 @@ export class PushNotificationService {
         groupId: null,
         crewId: new Types.ObjectId(crew.id),
         audienceLabel: crew.name,
+        playerFilter: null,
+      };
+    }
+
+    if (dto.audienceType === PushAudienceType.FILTER) {
+      const playerFilter = this.normalizeFilter(dto.playerFilter);
+      const audienceSize = await this.userService.countForPush({
+        ...this.filterCountQuery(playerFilter),
+        withToken: false,
+      });
+      if (audienceSize === 0) {
+        throw new BadRequestException('No active players match these filters');
+      }
+      return {
+        audienceType: PushAudienceType.FILTER,
+        playerIds: [],
+        groupId: null,
+        crewId: null,
+        audienceLabel: this.filterLabel(playerFilter),
+        playerFilter,
       };
     }
 
@@ -590,7 +676,97 @@ export class PushNotificationService {
       groupId: null,
       crewId: null,
       audienceLabel: 'All active users',
+      playerFilter: null,
     };
+  }
+
+  private hasFilter(dto?: PushPlayerFilterDto): boolean {
+    if (!dto) return false;
+    return (
+      (dto.ranks?.length ?? 0) > 0 ||
+      dto.levelMin != null ||
+      dto.levelMax != null ||
+      dto.inactiveDays != null ||
+      dto.platform != null ||
+      !!dto.language ||
+      dto.tutorialIncomplete === true ||
+      dto.notInCrew === true
+    );
+  }
+
+  private normalizeFilter(dto?: PushPlayerFilterDto): PushPlayerFilter {
+    if (!this.hasFilter(dto) || !dto) {
+      throw new BadRequestException('Choose at least one player filter');
+    }
+    if (
+      dto.levelMin != null &&
+      dto.levelMax != null &&
+      dto.levelMin > dto.levelMax
+    ) {
+      throw new BadRequestException('Level from cannot be higher than level to');
+    }
+
+    return {
+      ranks: [...new Set(dto.ranks ?? [])],
+      levelMin: dto.levelMin ?? null,
+      levelMax: dto.levelMax ?? null,
+      inactiveDays: dto.inactiveDays ?? null,
+      platform: dto.platform ?? null,
+      language: dto.language ?? null,
+      tutorialIncomplete: dto.tutorialIncomplete === true,
+      notInCrew: dto.notInCrew === true,
+    };
+  }
+
+  private filterCountQuery(filter: PushPlayerFilter): PushCountFilter {
+    return {
+      activeOnly: true,
+      withToken: false,
+      excludeAdmins: true,
+      ranks: filter.ranks,
+      levelMin: filter.levelMin,
+      levelMax: filter.levelMax,
+      inactiveBefore: filter.inactiveDays
+        ? new Date(Date.now() - filter.inactiveDays * 24 * 60 * 60 * 1000)
+        : null,
+      platform: filter.platform,
+      language: filter.language,
+      tutorialIncomplete: filter.tutorialIncomplete,
+      notInCrew: filter.notInCrew,
+    };
+  }
+
+  private filterLabel(filter: PushPlayerFilter): string {
+    const ranks: Record<number, string> = {
+      [PlayerRankNo.SALIK]: 'Salik',
+      [PlayerRankNo.SAQR]: 'Saqr',
+      [PlayerRankNo.FURSAN]: 'Fursan',
+      [PlayerRankNo.AMEER]: 'Ameer',
+      [PlayerRankNo.MALIK]: 'Malik',
+      [PlayerRankNo.SULTAN_X]: 'Sultan X',
+    };
+    const parts: string[] = [];
+
+    if (filter.ranks.length) {
+      parts.push(`Rank ${filter.ranks.map((rank) => ranks[rank] ?? String(rank)).join(', ')}`);
+    }
+    if (filter.levelMin != null && filter.levelMax != null) {
+      parts.push(`Level ${filter.levelMin}–${filter.levelMax}`);
+    } else if (filter.levelMin != null) {
+      parts.push(`Level ${filter.levelMin}+`);
+    } else if (filter.levelMax != null) {
+      parts.push(`Level 1–${filter.levelMax}`);
+    }
+    if (filter.inactiveDays) parts.push(`Inactive ${filter.inactiveDays} days`);
+    if (filter.platform === DevicePlatform.ANDROID) parts.push('Android');
+    if (filter.platform === DevicePlatform.IOS) parts.push('iOS');
+    if (filter.language === Language.ENGLISH) parts.push('English');
+    if (filter.language === Language.ARABIC) parts.push('Arabic');
+    if (filter.tutorialIncomplete) parts.push('Tutorial not finished');
+    if (filter.notInCrew) parts.push('Not in a crew');
+
+    const label = parts.join(' · ');
+    return label.length > 180 ? `${label.slice(0, 177)}...` : label;
   }
 
   private normalizeContent(dto: PushContentDto) {
@@ -675,6 +851,18 @@ export class PushNotificationService {
       groupId: campaign.groupId ? String(campaign.groupId) : null,
       crewId: campaign.crewId ? String(campaign.crewId) : null,
       audienceLabel: campaign.audienceLabel,
+      playerFilter: campaign.playerFilter
+        ? {
+            ranks: campaign.playerFilter.ranks ?? [],
+            levelMin: campaign.playerFilter.levelMin ?? null,
+            levelMax: campaign.playerFilter.levelMax ?? null,
+            inactiveDays: campaign.playerFilter.inactiveDays ?? null,
+            platform: campaign.playerFilter.platform ?? null,
+            language: campaign.playerFilter.language ?? null,
+            tutorialIncomplete: campaign.playerFilter.tutorialIncomplete === true,
+            notInCrew: campaign.playerFilter.notInCrew === true,
+          }
+        : null,
       status: campaign.status,
       scheduledAt: campaign.scheduledAt ?? null,
       sentAt: campaign.sentAt ?? null,

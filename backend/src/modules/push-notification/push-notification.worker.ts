@@ -25,6 +25,7 @@ import {
   PushAudienceType,
   PushCampaignStatus,
   PushFailure,
+  PushPlayerFilter,
 } from './schemas/notification-campaign.schema';
 
 const INVALID_FID_CODES = new Set([
@@ -171,6 +172,18 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       };
     }
 
+    if (
+      campaign.audienceType === PushAudienceType.FILTER &&
+      !campaign.playerFilter
+    ) {
+      throw new Error('This filtered notification has no filters');
+    }
+
+    const filtered =
+      campaign.audienceType === PushAudienceType.FILTER
+        ? this.filterQuery(campaign.playerFilter)
+        : null;
+
     const recipients = await this.userService.findPushRecipientBatch({
       userIds:
         campaign.audienceType === PushAudienceType.PLAYERS
@@ -180,7 +193,10 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       limit: PUSH_BATCH_SIZE,
       activeOnly: true,
       withToken: true,
-      excludeAdmins: campaign.audienceType === PushAudienceType.ALL_ACTIVE,
+      excludeAdmins:
+        campaign.audienceType === PushAudienceType.ALL_ACTIVE ||
+        campaign.audienceType === PushAudienceType.FILTER,
+      ...(filtered ?? {}),
     });
 
     if (!recipients.length) {
@@ -295,5 +311,21 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     }
 
     await this.campaignRepo.finish(id, status, message);
+  }
+
+  private filterQuery(filter: PushPlayerFilter | null | undefined) {
+    if (!filter) return {};
+    return {
+      ranks: filter.ranks ?? [],
+      levelMin: filter.levelMin ?? null,
+      levelMax: filter.levelMax ?? null,
+      inactiveBefore: filter.inactiveDays
+        ? new Date(Date.now() - filter.inactiveDays * 24 * 60 * 60 * 1000)
+        : null,
+      platform: filter.platform ?? null,
+      language: filter.language ?? null,
+      tutorialIncomplete: filter.tutorialIncomplete === true,
+      notInCrew: filter.notInCrew === true,
+    };
   }
 }

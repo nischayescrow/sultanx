@@ -1,4 +1,8 @@
-import { PushAudienceType, PushCampaignStatus } from '../schemas/notification-campaign.schema';
+import {
+  PushAudienceType,
+  PushCampaignStatus,
+  PushPlayerFilter,
+} from '../schemas/notification-campaign.schema';
 import { UserBrief } from '@/modules/user/types/user.type';
 
 export type PushDataView = {
@@ -45,6 +49,7 @@ export type NotificationCampaignDoc = {
   groupId: string | null;
   crewId: string | null;
   audienceLabel: string;
+  playerFilter: PushPlayerFilter | null;
   status: PushCampaignStatus;
   scheduledAt: Date | null;
   sentAt: Date | null;
@@ -60,7 +65,15 @@ export type NotificationCampaignDoc = {
   updatedAt?: Date;
 };
 
+export type PushPreviewPlayer = {
+  playerId: string;
+  firstName: string | null;
+  lastName: string | null;
+  hasToken: boolean;
+};
+
 export type PushPreview = {
   audienceSize: number;
   deliverable: number;
+  players?: PushPreviewPlayer[];
 };

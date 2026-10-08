@@ -6,6 +6,7 @@ export enum PushAudienceType {
   GROUP = 1,
   CREW = 2,
   ALL_ACTIVE = 3,
+  FILTER = 4,
 }
 
 export enum PushCampaignStatus {
@@ -41,6 +42,35 @@ export class PushFailure {
 }
 
 export const PushFailureSchema = SchemaFactory.createForClass(PushFailure);
+
+@Schema({ _id: false })
+export class PushPlayerFilter {
+  @Prop({ type: [Number], default: [] })
+  ranks: number[];
+
+  @Prop({ type: Number, default: null })
+  levelMin: number | null;
+
+  @Prop({ type: Number, default: null })
+  levelMax: number | null;
+
+  @Prop({ type: Number, default: null })
+  inactiveDays: number | null;
+
+  @Prop({ type: Number, default: null })
+  platform: number | null;
+
+  @Prop({ type: String, default: null })
+  language: string | null;
+
+  @Prop({ type: Boolean, default: false })
+  tutorialIncomplete: boolean;
+
+  @Prop({ type: Boolean, default: false })
+  notInCrew: boolean;
+}
+
+export const PushPlayerFilterSchema = SchemaFactory.createForClass(PushPlayerFilter);
 
 @Schema({
   collection: 'notification-campaigns',
@@ -79,6 +109,9 @@ export class NotificationCampaign {
 
   @Prop({ type: String, required: true })
   audienceLabel: string;
+
+  @Prop({ type: PushPlayerFilterSchema, default: null })
+  playerFilter: PushPlayerFilter | null;
 
   @Prop({
     type: Number,
