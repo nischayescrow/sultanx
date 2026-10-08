@@ -42,6 +42,7 @@ export type NotificationCampaignDoc = {
   titleAr: string;
   bodyAr: string;
   deepLink: string | null;
+  imageUrl: string | null;
   data: PushDataView[];
   audienceType: PushAudienceType;
   playerIds: string[];

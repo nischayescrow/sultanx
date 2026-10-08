@@ -69,6 +69,15 @@ export class PushContentDto {
   deepLink?: string;
 
   @IsOptional()
+  @ValidateIf((_, value) => typeof value === 'string' && value.trim().length > 0)
+  @IsString()
+  @MaxLength(1000)
+  @Matches(/^https:\/\/\S+$/i, {
+    message: 'Image link must be a public https URL',
+  })
+  imageUrl?: string;
+
+  @IsOptional()
   @IsArray()
   @ArrayMaxSize(MAX_DATA_PAIRS)
   @ValidateNested({ each: true })

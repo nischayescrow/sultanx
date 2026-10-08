@@ -7,6 +7,7 @@ export type PushContentPayload = {
   titleAr?: string;
   bodyAr?: string;
   deepLink?: string;
+  imageUrl?: string;
   data?: PushDataPair[];
   audienceType?: number;
   playerIds?: string[];

@@ -245,6 +245,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
         body,
         data,
         String(campaign._id),
+        campaign.imageUrl,
       );
 
       result.responses.forEach((response, index) => {

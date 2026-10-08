@@ -382,6 +382,7 @@ export class PushNotificationService {
       titleAr: source.titleAr,
       bodyAr: source.bodyAr,
       deepLink: source.deepLink,
+      imageUrl: source.imageUrl ?? null,
       data: source.data,
       audienceType: source.audienceType,
       playerIds: source.playerIds,
@@ -769,6 +770,15 @@ export class PushNotificationService {
     return label.length > 180 ? `${label.slice(0, 177)}...` : label;
   }
 
+  private normalizeImageUrl(value?: string): string | null {
+    const image = value?.trim() ?? '';
+    if (!image) return null;
+    if (!/^https:\/\/\S+$/i.test(image)) {
+      throw new BadRequestException('Image link must be a public https URL');
+    }
+    return image;
+  }
+
   private normalizeContent(dto: PushContentDto) {
     const titleEn = dto.titleEn.trim();
     const bodyEn = dto.bodyEn.trim();
@@ -791,6 +801,7 @@ export class PushNotificationService {
       titleAr: dto.titleAr?.trim() || titleEn,
       bodyAr: dto.bodyAr?.trim() || bodyEn,
       deepLink: dto.deepLink?.trim() || null,
+      imageUrl: this.normalizeImageUrl(dto.imageUrl),
       data,
     };
   }
@@ -842,6 +853,7 @@ export class PushNotificationService {
       titleAr: campaign.titleAr,
       bodyAr: campaign.bodyAr,
       deepLink: campaign.deepLink ?? null,
+      imageUrl: campaign.imageUrl ?? null,
       data: (campaign.data ?? []).map((entry) => ({
         key: entry.key,
         value: entry.value,

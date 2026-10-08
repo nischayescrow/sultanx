@@ -92,6 +92,9 @@ export class NotificationCampaign {
   @Prop({ type: String, default: null, maxlength: 300 })
   deepLink: string | null;
 
+  @Prop({ type: String, default: null, maxlength: 1000 })
+  imageUrl: string | null;
+
   @Prop({ type: [PushDataEntrySchema], default: [] })
   data: PushDataEntry[];
 

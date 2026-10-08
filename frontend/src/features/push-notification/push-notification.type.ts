@@ -56,6 +56,7 @@ export type PushCampaign = {
   titleAr: string;
   bodyAr: string;
   deepLink: string | null;
+  imageUrl: string | null;
   data: PushDataPair[];
   audienceType: number;
   playerIds: string[];

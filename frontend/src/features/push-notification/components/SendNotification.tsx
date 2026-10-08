@@ -93,6 +93,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const [titleAr, setTitleAr] = useState("");
   const [bodyAr, setBodyAr] = useState("");
   const [deepLink, setDeepLink] = useState("");
+  const [imageUrl, setImageUrl] = useState("");
   const [pairs, setPairs] = useState<PushDataPair[]>([]);
   const [audienceType, setAudienceType] = useState(0);
   const [players, setPlayers] = useState<SelectedPlayer[]>([]);
@@ -125,6 +126,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     setTitleAr(draft.titleAr === draft.titleEn ? "" : (draft.titleAr ?? ""));
     setBodyAr(draft.bodyAr === draft.bodyEn ? "" : (draft.bodyAr ?? ""));
     setDeepLink(draft.deepLink ?? "");
+    setImageUrl(draft.imageUrl ?? "");
     setPairs(draft.data ?? []);
     setAudienceType(draft.audienceType ?? 0);
     setGroupId(draft.groupId ?? "");
@@ -213,6 +215,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       titleAr: titleAr.trim() || undefined,
       bodyAr: bodyAr.trim() || undefined,
       deepLink: deepLink.trim() || undefined,
+      imageUrl: imageUrl.trim() || undefined,
       data: data.length ? data : undefined,
       audienceType,
       playerIds:
@@ -230,6 +233,11 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const validateContent = () => {
     if (!titleEn.trim() || !bodyEn.trim()) {
       toast.error("English title and body are required");
+      return false;
+    }
+    const image = imageUrl.trim();
+    if (image && !/^https:\/\/\S+$/i.test(image)) {
+      toast.error("Image link must be a public https URL");
       return false;
     }
     return true;
@@ -333,6 +341,15 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
           inputProps={{ maxLength: 500 }}
         />
       </div>
+
+      <TextField
+        label="Image link (optional)"
+        value={imageUrl}
+        onChange={(event) => setImageUrl(event.target.value)}
+        placeholder="https://"
+        helperText="Public https image. The phone shows it when the notification is expanded."
+        inputProps={{ maxLength: 1000 }}
+      />
 
       <div className="flex flex-col gap-2 mb-[14px]">
         <div className="flex items-center justify-between">

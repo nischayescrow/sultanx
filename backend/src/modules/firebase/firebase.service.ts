@@ -50,14 +50,22 @@ export class FirebaseService implements OnModuleInit {
     body: string,
     data: Record<string, string>,
     collapseKey: string,
+    imageUrl?: string | null,
   ): Promise<BatchResponse> {
+    const image = imageUrl?.trim() || undefined;
     return getMessaging().sendEachForMulticast({
       fids,
-      notification: { title, body },
+      notification: { title, body, imageUrl: image },
       data,
       apns: {
         headers: { 'apns-collapse-id': collapseKey },
-        payload: { aps: { sound: 'default' } },
+        payload: {
+          aps: {
+            sound: 'default',
+            mutableContent: image ? true : undefined,
+          },
+        },
+        fcmOptions: image ? { imageUrl: image } : undefined,
       },
       android: {
         priority: 'high',
@@ -65,6 +73,7 @@ export class FirebaseService implements OnModuleInit {
         notification: {
           sound: 'default',
           channelId: 'high_importance_channel',
+          imageUrl: image,
         },
       },
     });

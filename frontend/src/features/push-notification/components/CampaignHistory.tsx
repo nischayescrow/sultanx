@@ -358,6 +358,19 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
                   </p>
                   <p className="mt-1 font-semibold">{detail.audienceLabel}</p>
                 </div>
+                {detail.imageUrl && (
+                  <div className="rounded-md border border-slate-200 px-4 py-3 sm:col-span-2">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                      Image
+                    </p>
+                    <img
+                      src={detail.imageUrl}
+                      alt=""
+                      className="mt-2 max-h-40 rounded-md object-contain"
+                    />
+                    <p className="mt-2 text-sm break-all">{detail.imageUrl}</p>
+                  </div>
+                )}
                 <div className="rounded-md border border-slate-200 px-4 py-3">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                     Deep link
