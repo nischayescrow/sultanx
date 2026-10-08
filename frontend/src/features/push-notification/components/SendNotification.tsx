@@ -419,7 +419,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
           {groups.map((group) => (
             <MenuItem key={group.id} value={group.id}>
               {group.name} · {group.memberCount} players · {group.deliverable}{" "}
-              with token
+              with a device
             </MenuItem>
           ))}
         </TextField>
@@ -467,7 +467,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       {preview && (
         <p className="text-sm text-slate-600">
           Audience size {preview.audienceSize}. Deliverable now{" "}
-          {preview.deliverable} (active account with a device token).
+          {preview.deliverable} (active account with a device registration).
         </p>
       )}
 

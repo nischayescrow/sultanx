@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
-import * as admin from 'firebase-admin';
+import { cert, getApps, initializeApp } from 'firebase-admin/app';
+import { getMessaging, type BatchResponse } from 'firebase-admin/messaging';
 
 @Injectable()
 export class FirebaseService implements OnModuleInit {
@@ -23,22 +24,19 @@ export class FirebaseService implements OnModuleInit {
     }
 
     try {
-      admin.app();
-      this.ready = true;
-    } catch {
-      try {
-        admin.initializeApp({
-          credential: admin.credential.cert({
+      if (getApps().length === 0) {
+        initializeApp({
+          credential: cert({
             projectId,
             clientEmail,
             privateKey,
           }),
         });
-        this.ready = true;
-      } catch (error) {
-        const message = error instanceof Error ? error.message : 'Firebase init failed';
-        this.logger.error(message);
       }
+      this.ready = true;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Firebase init failed';
+      this.logger.error(message);
     }
   }
 
@@ -47,14 +45,14 @@ export class FirebaseService implements OnModuleInit {
   }
 
   async sendMulticast(
-    tokens: string[],
+    fids: string[],
     title: string,
     body: string,
     data: Record<string, string>,
     collapseKey: string,
-  ): Promise<admin.messaging.BatchResponse> {
-    return admin.messaging().sendEachForMulticast({
-      tokens,
+  ): Promise<BatchResponse> {
+    return getMessaging().sendEachForMulticast({
+      fids,
       notification: { title, body },
       data,
       apns: {

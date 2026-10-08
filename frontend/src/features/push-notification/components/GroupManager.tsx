@@ -165,7 +165,7 @@ const GroupManager = () => {
     { field: "name", headerName: "Name", flex: 1, minWidth: 160 },
     { field: "note", headerName: "Note", flex: 1, minWidth: 160 },
     { field: "memberCount", headerName: "Players", width: 110 },
-    { field: "deliverable", headerName: "With token", width: 120 },
+    { field: "deliverable", headerName: "With device", width: 120 },
     {
       field: "actions",
       headerName: "Actions",

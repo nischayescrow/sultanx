@@ -9,7 +9,7 @@ import {
 
 export interface UserFullDoc {
   id: string;
-  fcmToken: string | null;
+  fid: string | null;
   playerId: string;
   firstName: string | null;
   lastName: string | null;
@@ -62,7 +62,7 @@ export interface UserFindAllResType {
 export type UserPayload = Partial<
   Pick<
     User,
-    | 'fcmToken'
+    | 'fid'
     | 'playerId'
     | 'firstName'
     | 'lastName'
@@ -85,7 +85,7 @@ export type UserPayload = Partial<
 export type PushRecipient = {
   id: string;
   playerId: string;
-  fcmToken: string;
+  fid: string;
 };
 
 export type UserBrief = {

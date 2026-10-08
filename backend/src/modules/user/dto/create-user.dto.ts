@@ -17,7 +17,7 @@ import {
 export class CreateUserDto {
   @IsOptional()
   @IsString()
-  fcmToken?: string;
+  fid?: string;
 
   @IsOptional()
   @IsString()

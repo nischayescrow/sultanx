@@ -27,9 +27,8 @@ import {
   PushFailure,
 } from './schemas/notification-campaign.schema';
 
-const INVALID_TOKEN_CODES = new Set([
-  'messaging/registration-token-not-registered',
-  'messaging/invalid-registration-token',
+const INVALID_FID_CODES = new Set([
+  'messaging/installation-id-not-registered',
 ]);
 
 type Batch = {
@@ -225,7 +224,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       if (!group.length) return;
 
       const result = await this.firebaseService.sendMulticast(
-        group.map((recipient) => recipient.fcmToken),
+        group.map((recipient) => recipient.fid),
         title,
         body,
         data,
@@ -241,7 +240,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
 
         failure += 1;
         const code = response.error?.code ?? 'unknown';
-        if (INVALID_TOKEN_CODES.has(code)) invalidIds.push(recipient.id);
+        if (INVALID_FID_CODES.has(code)) invalidIds.push(recipient.id);
         failures.push({
           userId: new Types.ObjectId(recipient.id),
           playerId: recipient.playerId,
@@ -264,7 +263,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       targeted: recipients.length,
       failures,
     });
-    await this.userService.clearInvalidFcmTokens(invalidIds);
+    await this.userService.clearInvalidFids(invalidIds);
   }
 
   private buildData(campaign: CampaignRecord): Record<string, string> {
@@ -289,7 +288,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     let message: string | null = null;
 
     if ((current.targetedCount ?? 0) === 0) {
-      message = 'No active players with a device token';
+      message = 'No active players with a device registration';
     } else if ((current.successCount ?? 0) === 0) {
       status = PushCampaignStatus.FAILED;
       message = 'No notifications were delivered';

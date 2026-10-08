@@ -310,12 +310,12 @@ export class UserService {
     return this.userRepo.findPushRecipientsByIds(ids);
   }
 
-  /** Drops dead device tokens and clears the user caches the game server reads. */
-  async clearInvalidFcmTokens(userIds: string[]): Promise<void> {
+  /** Drops dead installation ids and clears the user caches the game server reads. */
+  async clearInvalidFids(userIds: string[]): Promise<void> {
     const unique = [...new Set(userIds)];
     if (!unique.length) return;
 
-    await this.userRepo.clearFcmTokens(unique);
+    await this.userRepo.clearFids(unique);
 
     for (let index = 0; index < unique.length; index += 20) {
       await Promise.all(
@@ -324,18 +324,18 @@ export class UserService {
     }
   }
 
-  async getUserFcmToken(id: string): Promise<string | null> {
+  async getUserFid(id: string): Promise<string | null> {
     if (!isObjectIdOrHexString(id)) {
       throw new BadRequestException('Invalid user id!');
     }
 
-    const user = await this.userRepo.findById(id, { fcmToken: 1 });
+    const user = await this.userRepo.findById(id, { fid: 1 });
 
     if (!user) {
       throwNotFoundException('User do not found!', id);
     }
 
-    return user.fcmToken ?? null;
+    return user.fid ?? null;
   }
 
   private async toFullDocument(
@@ -346,7 +346,7 @@ export class UserService {
 
     return {
       id: String(user._id),
-      fcmToken: user.fcmToken ?? null,
+      fid: user.fid ?? null,
       playerId: user.playerId,
       firstName: user.firstName ?? null,
       lastName: user.lastName ?? null,

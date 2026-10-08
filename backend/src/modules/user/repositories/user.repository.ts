@@ -187,7 +187,7 @@ export class UserRepository {
     const rows = await this.userModel
       .find(
         { _id: { $in: objectIds } },
-        { playerId: 1, firstName: 1, lastName: 1, accStatus: 1, fcmToken: 1 },
+        { playerId: 1, firstName: 1, lastName: 1, accStatus: 1, fid: 1 },
       )
       .lean();
 
@@ -197,7 +197,7 @@ export class UserRepository {
       firstName: row.firstName ?? null,
       lastName: row.lastName ?? null,
       accStatus: row.accStatus,
-      hasToken: typeof row.fcmToken === 'string' && row.fcmToken.length > 0,
+      hasToken: typeof row.fid === 'string' && row.fid.length > 0,
     }));
   }
 
@@ -212,18 +212,21 @@ export class UserRepository {
     if (filter.userIds && filter.userIds.length === 0) return [];
 
     const rows = await this.userModel
-      .find(this.pushFilter(filter), { playerId: 1, fcmToken: 1 })
+      .find(this.pushFilter(filter), { playerId: 1, fid: 1 })
       .sort({ _id: 1 })
       .limit(filter.limit)
       .lean();
 
-    return rows
-      .filter((row) => typeof row.fcmToken === 'string' && row.fcmToken.length > 0)
-      .map((row) => ({
+    const recipients: PushRecipient[] = [];
+    for (const row of rows) {
+      if (typeof row.fid !== 'string' || row.fid.length === 0) continue;
+      recipients.push({
         id: String(row._id),
         playerId: row.playerId,
-        fcmToken: row.fcmToken,
-      }));
+        fid: row.fid,
+      });
+    }
+    return recipients;
   }
 
   async findPushRecipientsByIds(ids: string[]): Promise<PushRecipient[]> {
@@ -236,13 +239,13 @@ export class UserRepository {
     });
   }
 
-  async clearFcmTokens(ids: string[]): Promise<void> {
+  async clearFids(ids: string[]): Promise<void> {
     const objectIds = this.toObjectIds(ids);
     if (!objectIds.length) return;
 
     await this.userModel.updateMany(
       { _id: { $in: objectIds } },
-      { $set: { fcmToken: null } },
+      { $set: { fid: null } },
     );
   }
 
@@ -260,7 +263,7 @@ export class UserRepository {
     }
 
     if (filter.withToken) {
-      query.fcmToken = { $type: 'string', $gt: '' };
+      query.fid = { $type: 'string', $gt: '' };
     }
 
     if (filter.excludeAdmins) {

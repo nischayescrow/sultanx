@@ -327,7 +327,7 @@ export class PushNotificationService {
       throw new BadRequestException('Player account is not active');
     }
     if (!player.hasToken) {
-      throw new BadRequestException('This player has no device token');
+      throw new BadRequestException('This player has no device registration');
     }
 
     const content = this.normalizeContent(dto);

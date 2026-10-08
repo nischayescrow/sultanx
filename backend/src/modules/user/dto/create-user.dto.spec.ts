@@ -26,7 +26,7 @@ async function transformDto<T>(
 }
 
 const validCreatePayload = {
-  fcmToken: 'fcm-token-abc',
+  fid: 'installation-id-abc',
   firstName: 'Ada',
   lastName: 'Lovelace',
   picture: 'https://example.com/avatar.png',
@@ -70,7 +70,7 @@ describe('CreateUserDto', () => {
   });
 
   describe('wrong types', () => {
-    it.each(['fcmToken', 'firstName', 'lastName', 'picture'] as const)(
+    it.each(['fid', 'firstName', 'lastName', 'picture'] as const)(
       'rejects non-string %s',
       async (field) => {
         await expect(
