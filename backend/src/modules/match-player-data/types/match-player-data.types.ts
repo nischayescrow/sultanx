@@ -13,13 +13,12 @@ export interface UserMatchHistoryDocs {
   rankXP: number;
   longest_drift_time: number;
   peak_drift_speed: number;
-  total_players: number;
   createdAt: Date;
 }
 
 export type FindByUserMatchPlyDataResDoc = Omit<
   UserMatchHistoryDocs,
-  'total_players' | 'position' | 'rankXP' | 'dnf_reason'
+  'position' | 'rankXP' | 'dnf_reason'
 > & {
   position: string;
 };

@@ -22,6 +22,7 @@ import { DEFAULT_SCOREBOARD_LABELS } from '../score-config/defaults/default-scor
 import {
   FindByUserGameMode,
   FindByUserRoomType,
+  UserStateGameMode,
 } from './schemas/match-players-data.schema';
 
 const USER_ID = '507f1f77bcf86cd799439011';
@@ -102,6 +103,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
     findByUserId: jest.fn().mockResolvedValue([]),
     getWinStreakForGameMode: jest.fn().mockResolvedValue(0),
     isFirstMatchOfDayForGameMode: jest.fn().mockResolvedValue(true),
+    findUserMatchStats: jest.fn().mockResolvedValue([]),
   };
 
   const matchHistoryService = {
@@ -1552,6 +1554,29 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
         reused: false,
         playerDataId: PLAYER_ROW_ID,
       });
+    });
+  });
+
+  describe('getUserMatchStats', () => {
+    it('counts a win only when position is 1 and the match was completed', async () => {
+      matchPlayerDataRepo.findUserMatchStats.mockResolvedValueOnce([
+        { position: 1, dnfReason: 0 },
+        { position: 1, dnfReason: 2 },
+        { position: 2, dnfReason: 0 },
+      ]);
+
+      const res = await service.getUserMatchStats(
+        USER_ID,
+        UserStateGameMode.DRIFT_DUAL,
+      );
+
+      expect(matchPlayerDataRepo.findUserMatchStats).toHaveBeenCalledWith(
+        USER_ID,
+        GAME_MODE_ID,
+      );
+      expect(res.totalMatches).toBe(3);
+      expect(res.totalWins).toBe(1);
+      expect(res.winRate).toBe(33.33);
     });
   });
 });

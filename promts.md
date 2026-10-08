@@ -1714,3 +1714,39 @@ API:
 GET /crew/join-requests
 GET /crew/invite-targets?tab=friends
 GET /crew/invites/received
+
+---
+
+after each match settlement:
+
+Wallet - inc xp or coins
+Level - player level might go up - rewrd granted
+Achievements - player may unlock achv. - reward granted
+Rank ladder - player rank may go up - reward granted
+Leaderboard - no reward here just baord update
+Crew - if player is member of crew then we have to update crew score if match played in drifuDuel/elimination mode
+Missions - player may complete mission - reward granted.
+
+in one match settlement player might get multiple rewards or progression we have to update.
+
+if for any reason what if in middle it broke and user do not get some rewards even match is settled successfully.
+
+Level - we have level-progress - we have added acked field so we know weather player ackwonlede it or not
+rank - rank-progress - also have acked field
+achievement - achievement-progress-trxn - we also have acked field here too
+mission - mission-progress-transactions - we have acked too here.
+
+if match settle ment broke or some error occurs in middle what we can do in production??
+we can not let user reward what they earned??
+
+---
+
+GET /leaderboard/seed, GET /leaderboard/reset?period= - will remove it in production - add comment above it to reomve in production
+
+The table query cannot use the score indexes. - we have to show top 100 player based on selected filters or scope(friends/global). what is issue here for production?? what we can do here?? NO CODE!
+
+Tied scores get two different ranks - what we can do here for same rankXp?? NO CODE!
+
+position_change : send player position change compare to position change. it can be position or negative number.
+
+A match can update the board twice or not at all: what we can do here, NO CODE!!

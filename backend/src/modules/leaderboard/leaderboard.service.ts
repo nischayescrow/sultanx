@@ -15,6 +15,7 @@ import {
   LEADERBOARD_PERIOD_SORT_FIELD,
   Leaderboard,
   LeaderboardPeriod,
+  LeaderboardScope,
   LeaderboardSortField,
 } from './schemas/leaderboard.schema';
 import { GamemodeService } from '../gamemode/gamemode.service';
@@ -252,6 +253,7 @@ export class LeaderboardService {
         throw new BadRequestException('Invalid leaderboard period');
       }
 
+      const scope: LeaderboardScope = isGlobal ? 'global' : 'friends';
       let scopedUserIds: string[] | undefined;
 
       if (!isGlobal) {
@@ -259,7 +261,7 @@ export class LeaderboardService {
         scopedUserIds = Array.from(new Set([user_id, ...friendIds]));
       }
 
-      const limit = scopedUserIds ? Math.max(scopedUserIds.length, 1) : 100;
+      const limit = 100;
 
       const [activeSeason, leaderBoard, userLang] = await Promise.all([
         this.seasonService.requireActiveSeason(),
@@ -293,6 +295,7 @@ export class LeaderboardService {
           user_id,
           mode,
           sortField,
+          scope,
           scopedUserIds,
         );
 
@@ -307,6 +310,7 @@ export class LeaderboardService {
         user_id,
         mode,
         sortField,
+        scope,
         scopedUserIds,
       );
 
@@ -330,11 +334,17 @@ export class LeaderboardService {
     }
   }
 
-  /** Viewer self-rank; empty object when the user has no board for this mode. */
+  /**
+   * Viewer rank for this scope and period.
+   * position_change is previous period baseline minus current rank
+   * (positive = moved up). The first read of a period stores that rank and
+   * sends 0. Period reset clears the baseline.
+   */
   private async resolveViewerRank(
     userId: string,
     mode: string,
     sortField: LeaderboardSortField,
+    scope: LeaderboardScope,
     scopedUserIds?: string[],
   ): Promise<LeaderboardTableResDoc['user']> {
     try {
@@ -343,15 +353,37 @@ export class LeaderboardService {
         mode,
         sortField,
         scopedUserIds,
+        scope,
       );
+      const current = self.rank;
+      const previous = self.previousPosition ?? 0;
+      let positionChange = 0;
+
+      if (previous > 0) {
+        positionChange = previous - current;
+      } else if (current > 0) {
+        await this.leaderboardRepo.setPreviousPositionIfUnset(
+          userId,
+          mode,
+          sortField,
+          scope,
+          current,
+        );
+      }
+
       return {
-        position: self.rank,
+        position: current,
         rating: self.rating ?? 0,
-        position_change: '0',
+        position_change: String(positionChange),
       };
     } catch {
       return {};
     }
+  }
+
+  /** Active non-admin players stay on the board. Blocked and admin accounts drop off. */
+  async setEligibleForUser(userId: string, eligible: boolean): Promise<void> {
+    await this.leaderboardRepo.setEligibleByUserId(userId, eligible);
   }
 
   /** Zero the RankXP field matching the requested period across all boards. */

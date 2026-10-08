@@ -6,7 +6,10 @@ import { UserService } from '../user/user.service';
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { SeasonService } from '../season/season.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
-import { LeaderboardPeriod } from './schemas/leaderboard.schema';
+import {
+  assignCompetitionRanks,
+  LeaderboardPeriod,
+} from './schemas/leaderboard.schema';
 import { RankedMode } from '../rank-config/types/rank-xp.types';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LocalizationService } from '../localization/localization.service';
@@ -35,6 +38,8 @@ describe('LeaderboardService', () => {
     resetWeeklyBoards: jest.fn(),
     resetSeasonBoards: jest.fn(),
     applySimulatedRankXp: jest.fn(),
+    setPreviousPositionIfUnset: jest.fn(),
+    setEligibleByUserId: jest.fn(),
     update: jest.fn(),
     delete: jest.fn(),
   };
@@ -205,7 +210,25 @@ describe('LeaderboardService', () => {
         expect(res.data).toHaveLength(3);
         expect(res.data.map((r) => r.playerId)).toEqual(['P_A', 'P_B', 'P_C']);
         expect(res.data.map((r) => r.rating)).toEqual([200, 50, -10]);
-        expect(res.user).toMatchObject({ position: 2, rating: 50 });
+        expect(res.user).toMatchObject({
+          position: 2,
+          rating: 50,
+          position_change: '0',
+        });
+        expect(mockRepo.getUserRank).toHaveBeenCalledWith(
+          USER_B,
+          MODE_DD,
+          sortField,
+          undefined,
+          'global',
+        );
+        expect(mockRepo.setPreviousPositionIfUnset).toHaveBeenCalledWith(
+          USER_B,
+          MODE_DD,
+          sortField,
+          'global',
+          2,
+        );
         expect(res.season).toMatchObject({
           name: 'Season 1',
           endsAt: expect.any(String),
@@ -227,7 +250,7 @@ describe('LeaderboardService', () => {
       expect(mockRepo.getLeaderboardWithUsers).toHaveBeenCalledWith(
         MODE_EL,
         expect.any(String),
-        3, // scoped size
+        100,
         1,
         expect.arrayContaining([USER_B, USER_A, USER_C]),
       );
@@ -236,6 +259,7 @@ describe('LeaderboardService', () => {
         MODE_EL,
         expect.any(String),
         expect.arrayContaining([USER_B, USER_A, USER_C]),
+        'friends',
       );
     });
 
@@ -361,10 +385,73 @@ describe('LeaderboardService', () => {
       expect(mockRepo.getLeaderboardWithUsers).toHaveBeenCalledWith(
         MODE_DD,
         'dailyRankXp',
-        1,
+        100,
         1,
         [USER_B],
       );
+    });
+
+    it('sends a positive position_change when the player moved up', async () => {
+      mockRepo.getLeaderboardWithUsers.mockResolvedValueOnce({
+        data: [],
+        total: 0,
+      });
+      mockRepo.getUserRank.mockResolvedValueOnce({
+        rank: 5,
+        rating: 80,
+        previousPosition: 8,
+      });
+
+      const res = await service.getLeaderboard(
+        MODE_DD,
+        LeaderboardPeriod.WEEKLY,
+        USER_A,
+        false,
+      );
+
+      expect(res.user).toEqual({
+        position: 5,
+        rating: 80,
+        position_change: '3',
+      });
+      expect(mockRepo.setPreviousPositionIfUnset).not.toHaveBeenCalled();
+    });
+
+    it('sends a negative position_change when the player moved down', async () => {
+      mockRepo.getLeaderboardWithUsers.mockResolvedValueOnce({
+        data: [],
+        total: 0,
+      });
+      mockRepo.getUserRank.mockResolvedValueOnce({
+        rank: 7,
+        rating: 10,
+        previousPosition: 4,
+      });
+
+      const res = await service.getLeaderboard(
+        MODE_DD,
+        LeaderboardPeriod.SEASON,
+        USER_A,
+        true,
+      );
+
+      expect(res.user).toEqual({
+        position: 7,
+        rating: 10,
+        position_change: '-3',
+      });
+    });
+  });
+
+  describe('assignCompetitionRanks', () => {
+    it('gives the same position to equal Rank XP and skips the next rank', () => {
+      const ranked = assignCompetitionRanks([
+        { rating: 100 },
+        { rating: 100 },
+        { rating: 90 },
+      ]);
+
+      expect(ranked.map((row) => row.rank)).toEqual([1, 1, 3]);
     });
   });
 

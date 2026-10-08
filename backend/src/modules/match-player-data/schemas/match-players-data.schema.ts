@@ -184,8 +184,14 @@ MatchPlayerDataSchema.index(
   { name: 'match_player_user_match_createdAt' },
 );
 
-/** History / filter by room type. */
-MatchPlayerDataSchema.index({ userId: 1, roomType: 1 });
+/**
+ * User history: equality on user + room + settled, then newest first.
+ * Replaces the older `{ userId, roomType }` index.
+ */
+MatchPlayerDataSchema.index(
+  { userId: 1, roomType: 1, settled: 1, createdAt: -1 },
+  { name: 'match_player_user_room_settled_createdAt' },
+);
 
 /** Win-streak and first-of-day queries sort/filter on settledAt. */
 MatchPlayerDataSchema.index(

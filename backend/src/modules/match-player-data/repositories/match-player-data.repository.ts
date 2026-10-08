@@ -108,7 +108,10 @@ export class MatchPlayerDataRepository {
     }
   }
 
-  /** Recent matches for user filtered by online/custom room and game mode (max 50). */
+  /**
+   * Latest 50 settled matches for one user, room bucket, and game mode.
+   * Filters the player row first so the match-history join is not a collection scan.
+   */
   async findByUserId(
     user_id: string,
     room_type: FindByUserRoomType = FindByUserRoomType.ONLINE,
@@ -122,40 +125,29 @@ export class MatchPlayerDataRepository {
 
     return await this.matchPlayerDataModel.aggregate([
       {
+        $match: {
+          userId: userOid,
+          settled: true,
+          ...(room_type === FindByUserRoomType.ONLINE
+            ? { roomType: RoomType.ONLINE_ROOM }
+            : { roomType: { $ne: RoomType.ONLINE_ROOM } }),
+        },
+      },
+      { $sort: { createdAt: -1 } },
+      {
         $lookup: {
           from: 'match-history',
           localField: 'matchId',
           foreignField: '_id',
+          pipeline: [
+            { $match: { gameMode: modeOid } },
+            { $project: { _id: 1 } },
+          ],
           as: 'mt',
         },
       },
-      { $unwind: '$mt' },
-      {
-        $match: {
-          userId: userOid,
-          ...(room_type === FindByUserRoomType.ONLINE
-            ? { roomType: RoomType.ONLINE_ROOM }
-            : { roomType: { $ne: RoomType.ONLINE_ROOM } }),
-          'mt.gameMode': modeOid,
-        },
-      },
-      { $sort: { createdAt: -1 } },
+      { $match: { 'mt.0': { $exists: true } } },
       { $limit: 50 },
-      {
-        $lookup: {
-          from: 'match-player-data',
-          let: { matchId: '$matchId' },
-          pipeline: [
-            {
-              $match: {
-                $expr: { $eq: ['$matchId', '$$matchId'] },
-              },
-            },
-            { $count: 'count' },
-          ],
-          as: 'playersInMatch',
-        },
-      },
       {
         $project: {
           _id: 0,
@@ -168,9 +160,6 @@ export class MatchPlayerDataRepository {
           rankXP: { $ifNull: ['$rankXP', 0] },
           longest_drift_time: '$longestDriftTime',
           peak_drift_speed: '$topSpeed',
-          total_players: {
-            $ifNull: [{ $arrayElemAt: ['$playersInMatch.count', 0] }, 0],
-          },
           createdAt: '$createdAt',
         },
       },
@@ -297,7 +286,11 @@ export class MatchPlayerDataRepository {
     return this.matchPlayerDataModel.deleteMany({ userId: userOid });
   }
 
-  /** Settled rows for stats: position per match in one game mode. */
+  /**
+   * Settled rows for profile stats in one game mode.
+   * Unsettled join stubs are excluded. dnfReason is returned so a win
+   * requires both position 1 and a completed match.
+   */
   async findUserMatchStats(
     userId: string,
     gameMode: string,
@@ -309,7 +302,7 @@ export class MatchPlayerDataRepository {
     }
 
     return this.matchPlayerDataModel.aggregate([
-      { $match: { userId: userOid } },
+      { $match: { userId: userOid, settled: true } },
       {
         $lookup: {
           from: 'match-history',
@@ -325,6 +318,7 @@ export class MatchPlayerDataRepository {
           _id: 1,
           matchId: '$mt._id',
           position: 1,
+          dnfReason: 1,
         },
       },
     ]);

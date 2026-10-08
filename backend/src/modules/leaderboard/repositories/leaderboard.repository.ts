@@ -7,8 +7,12 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { isMongoId } from 'class-validator';
 import {
+  assignCompetitionRanks,
+  LEADERBOARD_PREV_POSITION_FIELD,
   Leaderboard,
   LeaderboardDocument,
+  LeaderboardPeriod,
+  LeaderboardScope,
   LeaderboardSortField,
 } from '../schemas/leaderboard.schema';
 import {
@@ -16,9 +20,30 @@ import {
   UpdateLeaderboardDto,
 } from '../dto/create-leaderboard.dto';
 import { LeaderBaordResDoc } from '../types/leaderboard.type';
-import { UserAccStatus, UserRole } from '@/modules/user/schemas/user.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
+
+const UNSET_PREVIOUS_POSITIONS = {
+  prevGlobalDailyPosition: 0,
+  prevFriendsDailyPosition: 0,
+  prevGlobalWeeklyPosition: 0,
+  prevFriendsWeeklyPosition: 0,
+  prevGlobalSeasonPosition: 0,
+  prevFriendsSeasonPosition: 0,
+};
+
+function previousPositionField(
+  sortField: LeaderboardSortField,
+  scope: LeaderboardScope,
+): string {
+  const period =
+    sortField === 'dailyRankXp'
+      ? LeaderboardPeriod.TODAY
+      : sortField === 'weeklyRankXp'
+        ? LeaderboardPeriod.WEEKLY
+        : LeaderboardPeriod.SEASON;
+  return LEADERBOARD_PREV_POSITION_FIELD[period][scope];
+}
 
 @Injectable()
 export class LeaderboardRepository {
@@ -35,6 +60,8 @@ export class LeaderboardRepository {
       dailyRankXp: data.dailyRankXp ?? 0,
       weeklyRankXp: data.weeklyRankXp ?? 0,
       seasonRankXp: data.seasonRankXp ?? 0,
+      eligible: true,
+      ...UNSET_PREVIOUS_POSITIONS,
     });
 
     return await leaderboard.save();
@@ -53,6 +80,8 @@ export class LeaderboardRepository {
         dailyRankXp: dto.dailyRankXp ?? 0,
         weeklyRankXp: dto.weeklyRankXp ?? 0,
         seasonRankXp: dto.seasonRankXp ?? 0,
+        eligible: true,
+        ...UNSET_PREVIOUS_POSITIONS,
       })),
       { ordered: false },
     );
@@ -142,6 +171,10 @@ export class LeaderboardRepository {
           weeklyRankXp: rankXpDelta,
           seasonRankXp: rankXpDelta,
         },
+        $setOnInsert: {
+          eligible: true,
+          ...UNSET_PREVIOUS_POSITIONS,
+        },
       },
       { upsert: true },
     );
@@ -164,7 +197,11 @@ export class LeaderboardRepository {
     await this.leaderboardModel.deleteMany({});
   }
 
-  /** Ranked table with user profile, inventory cosmetics, and period score field. */
+  /**
+   * Top rows for one mode. Sort and limit use the eligible score index,
+   * then user and inventory are loaded only for that page.
+   * Same Rank XP shares one competition rank.
+   */
   async getLeaderboardWithUsers(
     mode: string,
     sortField: LeaderboardSortField,
@@ -175,9 +212,10 @@ export class LeaderboardRepository {
     data: Partial<LeaderBaordResDoc>[];
     total: number;
   }> {
-    const skip = (page - 1) * limit;
+    const skip = Math.max(page - 1, 0) * limit;
     const findQuery: Record<string, unknown> = {
       gameMode: this.toObjectIdOrThrow(mode, 'gameMode'),
+      eligible: true,
     };
 
     if (userIds && userIds.length > 0) {
@@ -188,8 +226,13 @@ export class LeaderboardRepository {
       };
     }
 
-    const result = await this.leaderboardModel.aggregate([
+    const rows = await this.leaderboardModel.aggregate<
+      Partial<LeaderBaordResDoc>
+    >([
       { $match: findQuery },
+      { $sort: { [sortField]: -1, _id: 1 } },
+      { $skip: skip },
+      { $limit: limit },
       {
         $lookup: {
           from: 'users',
@@ -200,141 +243,149 @@ export class LeaderboardRepository {
       },
       { $unwind: '$user' },
       {
-        $match: {
-          'user.accStatus': UserAccStatus.ACTIVE,
-          'user.role': { $ne: UserRole.ADMIN },
+        $lookup: {
+          from: 'player-inventory',
+          localField: 'userId',
+          foreignField: 'userId',
+          as: 'inventory',
         },
       },
       {
-        $sort: {
-          [sortField]: -1,
-          _id: 1,
+        $unwind: {
+          path: '$inventory',
+          preserveNullAndEmptyArrays: true,
         },
       },
       {
-        $facet: {
-          data: [
-            { $skip: skip },
-            { $limit: limit },
-            {
-              $group: {
-                _id: null,
-                rows: { $push: '$$ROOT' },
-              },
-            },
-            {
-              $unwind: {
-                path: '$rows',
-                includeArrayIndex: 'pageIndex',
-              },
-            },
-            {
-              $replaceRoot: {
-                newRoot: {
-                  $mergeObjects: [
-                    '$rows',
-                    {
-                      rank: {
-                        $add: [skip, '$pageIndex', 1],
-                      },
-                      rating: `$rows.${sortField}`,
-                    },
-                  ],
-                },
-              },
-            },
-            {
-              $lookup: {
-                from: 'player-inventory',
-                localField: 'userId',
-                foreignField: 'userId',
-                as: 'inventory',
-              },
-            },
-            {
-              $unwind: {
-                path: '$inventory',
-                preserveNullAndEmptyArrays: true,
-              },
-            },
-            {
-              $project: {
-                _id: 0,
-                id: { $toString: '$_id' },
-                rank: 1,
-                rating: 1,
-                user_id: '$user.playerId',
-                first_name: '$user.firstName',
-                last_name: '$user.lastName',
-                picture: '$user.picture',
-                avatar_id: { $ifNull: ['$inventory.eqpAvatar', 0] },
-                equipped_avatarFrame: {
-                  $ifNull: ['$inventory.eqpAvatarFrame', 0],
-                },
-                equipped_nameFrame: {
-                  $ifNull: ['$inventory.eqpNameFrame', 0],
-                },
-                status: { $ifNull: ['$user.liveStatus', 0] },
-                dailyRankXp: 1,
-                weeklyRankXp: 1,
-                seasonRankXp: 1,
-              },
-            },
-          ],
-          totalCount: [{ $count: 'count' }],
+        $project: {
+          _id: 0,
+          id: { $toString: '$_id' },
+          rating: `$${sortField}`,
+          user_id: '$user.playerId',
+          first_name: '$user.firstName',
+          last_name: '$user.lastName',
+          picture: '$user.picture',
+          avatar_id: { $ifNull: ['$inventory.eqpAvatar', 0] },
+          equipped_avatarFrame: {
+            $ifNull: ['$inventory.eqpAvatarFrame', 0],
+          },
+          equipped_nameFrame: {
+            $ifNull: ['$inventory.eqpNameFrame', 0],
+          },
+          status: { $ifNull: ['$user.liveStatus', 0] },
         },
       },
     ]);
 
-    return {
-      data: result[0]?.data ?? [],
-      total: result[0]?.totalCount?.[0]?.count ?? 0,
-    };
+    const data = assignCompetitionRanks(
+      rows.map((row) => ({ ...row, rating: Number(row.rating ?? 0) })),
+    );
+
+    return { data, total: data.length };
   }
 
-  /** Cron: zero dailyRankXp on all boards. */
+  /** Cron: zero daily Rank XP and both daily previous positions. */
   async resetDailyBoards(): Promise<void> {
     await this.leaderboardModel.updateMany(
       {},
-      { $set: { dailyRankXp: 0 } },
+      {
+        $set: {
+          dailyRankXp: 0,
+          prevGlobalDailyPosition: 0,
+          prevFriendsDailyPosition: 0,
+        },
+      },
     );
   }
 
-  /** Cron: zero weeklyRankXp on all boards. */
+  /** Cron: zero weekly Rank XP and both weekly previous positions. */
   async resetWeeklyBoards(): Promise<void> {
     await this.leaderboardModel.updateMany(
       {},
-      { $set: { weeklyRankXp: 0 } },
+      {
+        $set: {
+          weeklyRankXp: 0,
+          prevGlobalWeeklyPosition: 0,
+          prevFriendsWeeklyPosition: 0,
+        },
+      },
     );
   }
 
-  /** Cron: zero seasonRankXp on all boards. */
+  /** Zero season Rank XP and both season previous positions. */
   async resetSeasonBoards(): Promise<void> {
     await this.leaderboardModel.updateMany(
       {},
-      { $set: { seasonRankXp: 0 } },
+      {
+        $set: {
+          seasonRankXp: 0,
+          prevGlobalSeasonPosition: 0,
+          prevFriendsSeasonPosition: 0,
+        },
+      },
     );
   }
 
-  /** 1-based rank for viewer within optional friend scope and active-user filter. */
+  /** Hide or show every board row for a user (blocked account or admin). */
+  async setEligibleByUserId(userId: string, eligible: boolean): Promise<void> {
+    await this.leaderboardModel.updateMany(
+      { userId: this.toObjectIdOrThrow(userId, 'userId') },
+      { $set: { eligible } },
+    );
+  }
+
+  /**
+   * Store the first rank of this period+scope. Later reads keep that baseline
+   * until the period reset clears it.
+   */
+  async setPreviousPositionIfUnset(
+    userId: string,
+    gameMode: string,
+    sortField: LeaderboardSortField,
+    scope: LeaderboardScope,
+    position: number,
+  ): Promise<void> {
+    if (position < 1) return;
+
+    const field = previousPositionField(sortField, scope);
+    await this.leaderboardModel.updateOne(
+      {
+        userId: this.toObjectIdOrThrow(userId, 'userId'),
+        gameMode: this.toObjectIdOrThrow(gameMode, 'gameMode'),
+        $or: [
+          { [field]: 0 },
+          { [field]: { $exists: false } },
+          { [field]: null },
+        ],
+      },
+      { $set: { [field]: position } },
+    );
+  }
+
+  /**
+   * Competition rank: 1 + eligible players in scope with a strictly higher score.
+   * Ties share that rank. previousPosition 0 means this period has no baseline yet.
+   */
   async getUserRank(
     userId: string,
     gameMode: string,
     sortField: LeaderboardSortField,
     scopedUserIds?: string[],
+    scope: LeaderboardScope = 'global',
   ) {
-    const boardQuery: Record<string, unknown> = {
-      gameMode: this.toObjectIdOrThrow(gameMode, 'gameMode'),
-      userId: this.toObjectIdOrThrow(userId, 'userId'),
-    };
-
+    const prevField = previousPositionField(sortField, scope);
     const userDoc = await this.leaderboardModel
-      .findOne(boardQuery)
+      .findOne({
+        gameMode: this.toObjectIdOrThrow(gameMode, 'gameMode'),
+        userId: this.toObjectIdOrThrow(userId, 'userId'),
+        eligible: true,
+      })
       .select({
         userId: 1,
         dailyRankXp: 1,
         weeklyRankXp: 1,
         seasonRankXp: 1,
+        [prevField]: 1,
       })
       .lean();
 
@@ -344,9 +395,9 @@ export class LeaderboardRepository {
     }
 
     const userScore = Number(userDoc[sortField] ?? 0);
-
     const higherMatch: Record<string, unknown> = {
       gameMode: this.toObjectIdOrThrow(gameMode, 'gameMode'),
+      eligible: true,
       [sortField]: { $gt: userScore },
     };
 
@@ -358,31 +409,16 @@ export class LeaderboardRepository {
       };
     }
 
-    // Count only active non-admin players (same eligibility as table rows).
-    const higher = await this.leaderboardModel.aggregate<{ count: number }>([
-      { $match: higherMatch },
-      {
-        $lookup: {
-          from: 'users',
-          localField: 'userId',
-          foreignField: '_id',
-          as: 'user',
-        },
-      },
-      { $unwind: '$user' },
-      {
-        $match: {
-          'user.accStatus': UserAccStatus.ACTIVE,
-          'user.role': { $ne: UserRole.ADMIN },
-        },
-      },
-      { $count: 'count' },
-    ]);
+    const higher = await this.leaderboardModel.countDocuments(higherMatch);
+    const storedPrevious = Number(
+      (userDoc as unknown as Record<string, unknown>)[prevField] ?? 0,
+    );
 
     return {
-      rank: (higher[0]?.count ?? 0) + 1,
+      rank: higher + 1,
       userId: userDoc.userId,
       rating: userScore,
+      previousPosition: storedPrevious > 0 ? storedPrevious : 0,
     };
   }
 
@@ -404,6 +440,10 @@ export class LeaderboardRepository {
           dailyRankXp: params.dailyRankXp,
           weeklyRankXp: params.weeklyRankXp,
           seasonRankXp: params.seasonRankXp,
+        },
+        $setOnInsert: {
+          eligible: true,
+          ...UNSET_PREVIOUS_POSITIONS,
         },
       },
       { upsert: true },

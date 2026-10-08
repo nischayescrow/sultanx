@@ -9,6 +9,7 @@ import {
 import { GamemodeService } from '../gamemode/gamemode.service';
 import { UserService } from '../user/user.service';
 import {
+  DoNotFinishReason,
   FindByUserGameMode,
   FindByUserRoomType,
   MatchDataHistoryGameMode,
@@ -1138,7 +1139,8 @@ export class MatchPlayerDataService {
 
       response.totalMatches = findMatchStats.length;
       response.totalWins = findMatchStats.filter(
-        (stat) => stat.position === 1,
+        (stat) =>
+          stat.position === 1 && stat.dnfReason === DoNotFinishReason.NONE,
       ).length;
 
       response.winRate =

@@ -794,6 +794,16 @@ export class UserService {
       // Write-through canonical user doc; invalidate derived localized responses
       await this.writeThroughCanonicalUser(id, updated);
 
+      if (
+        updateUserDto.accStatus !== undefined ||
+        updateUserDto.role !== undefined
+      ) {
+        const eligible =
+          updated.role !== UserRole.ADMIN &&
+          updated.accStatus === UserAccStatus.ACTIVE;
+        await this.leaderBoardService.setEligibleForUser(id, eligible);
+      }
+
       this.emitFriendSnapshotFields(
         id,
         this.friendFieldsFromUserUpdate(updateUserDto),
