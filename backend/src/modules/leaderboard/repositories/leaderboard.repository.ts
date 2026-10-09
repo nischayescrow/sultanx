@@ -7,7 +7,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { isMongoId } from 'class-validator';
 import {
-  assignCompetitionRanks,
+  assignSequenceRanks,
   LEADERBOARD_PREV_POSITION_FIELD,
   Leaderboard,
   LeaderboardDocument,
@@ -200,7 +200,7 @@ export class LeaderboardRepository {
   /**
    * Top rows for one mode. Sort and limit use the eligible score index,
    * then user and inventory are loaded only for that page.
-   * Same Rank XP shares one competition rank.
+   * Equal Rank XP still gets the next position, ordered by board _id.
    */
   async getLeaderboardWithUsers(
     mode: string,
@@ -277,8 +277,9 @@ export class LeaderboardRepository {
       },
     ]);
 
-    const data = assignCompetitionRanks(
+    const data = assignSequenceRanks(
       rows.map((row) => ({ ...row, rating: Number(row.rating ?? 0) })),
+      skip + 1,
     );
 
     return { data, total: data.length };
@@ -363,8 +364,8 @@ export class LeaderboardRepository {
   }
 
   /**
-   * Competition rank: 1 + eligible players in scope with a strictly higher score.
-   * Ties share that rank. previousPosition 0 means this period has no baseline yet.
+   * Sequence rank in sort order: higher score first, then lower board _id.
+   * Equal scores get consecutive positions. previousPosition 0 means no baseline yet.
    */
   async getUserRank(
     userId: string,
@@ -395,27 +396,30 @@ export class LeaderboardRepository {
     }
 
     const userScore = Number(userDoc[sortField] ?? 0);
-    const higherMatch: Record<string, unknown> = {
+    const aheadMatch: Record<string, unknown> = {
       gameMode: this.toObjectIdOrThrow(gameMode, 'gameMode'),
       eligible: true,
-      [sortField]: { $gt: userScore },
+      $or: [
+        { [sortField]: { $gt: userScore } },
+        { [sortField]: userScore, _id: { $lt: userDoc._id } },
+      ],
     };
 
     if (scopedUserIds && scopedUserIds.length > 0) {
-      higherMatch.userId = {
+      aheadMatch.userId = {
         $in: scopedUserIds
           .filter((id) => isMongoId(id))
           .map((id) => new Types.ObjectId(id)),
       };
     }
 
-    const higher = await this.leaderboardModel.countDocuments(higherMatch);
+    const ahead = await this.leaderboardModel.countDocuments(aheadMatch);
     const storedPrevious = Number(
       (userDoc as unknown as Record<string, unknown>)[prevField] ?? 0,
     );
 
     return {
-      rank: higher + 1,
+      rank: ahead + 1,
       userId: userDoc.userId,
       rating: userScore,
       previousPosition: storedPrevious > 0 ? storedPrevious : 0,

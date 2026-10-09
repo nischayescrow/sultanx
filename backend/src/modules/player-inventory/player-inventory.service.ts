@@ -1369,12 +1369,13 @@ export class PlayerInventoryService implements OnModuleInit {
       const key = `${carAssetId}:${skinAssetId}`;
       if (byTheme.has(key)) return;
 
+      const themeLoadout = { ...loadout, eqpUnderglow: 0 };
       byTheme.set(key, {
         carAssetId,
         skinAssetId,
-        ...loadout,
+        ...themeLoadout,
         defaultConfig: {
-          ...loadout,
+          ...themeLoadout,
           eqpDecals: [...loadout.eqpDecals],
         },
       });

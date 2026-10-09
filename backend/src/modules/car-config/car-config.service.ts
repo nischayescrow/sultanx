@@ -177,13 +177,18 @@ export class CarConfigService {
 
       const { eqpCarSkins: _selector, ...createDto } = createCarConfigDto;
       const current = this.currentLoadout(createCarConfigDto);
+      const defaultConfig = this.normalizeLoadout(
+        createCarConfigDto.defaultConfig ?? current,
+      );
+      // Combo packs may include an underglow the player owns. A new theme
+      // still starts unequipped, including the reset snapshot.
+      current.eqpUnderglow = 0;
+      defaultConfig.eqpUnderglow = 0;
       const payload: CreateCarConfigDto = {
         ...createDto,
         ...current,
         skinAssetId,
-        defaultConfig: this.normalizeLoadout(
-          createCarConfigDto.defaultConfig ?? current,
-        ),
+        defaultConfig,
       };
 
       try {

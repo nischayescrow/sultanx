@@ -7,7 +7,7 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 import { SeasonService } from '../season/season.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import {
-  assignCompetitionRanks,
+  assignSequenceRanks,
   LeaderboardPeriod,
 } from './schemas/leaderboard.schema';
 import { RankedMode } from '../rank-config/types/rank-xp.types';
@@ -443,15 +443,15 @@ describe('LeaderboardService', () => {
     });
   });
 
-  describe('assignCompetitionRanks', () => {
-    it('gives the same position to equal Rank XP and skips the next rank', () => {
-      const ranked = assignCompetitionRanks([
+  describe('assignSequenceRanks', () => {
+    it('gives the next position to equal Rank XP in sort order', () => {
+      const ranked = assignSequenceRanks([
         { rating: 100 },
         { rating: 100 },
         { rating: 90 },
       ]);
 
-      expect(ranked.map((row) => row.rank)).toEqual([1, 1, 3]);
+      expect(ranked.map((row) => row.rank)).toEqual([1, 2, 3]);
     });
   });
 

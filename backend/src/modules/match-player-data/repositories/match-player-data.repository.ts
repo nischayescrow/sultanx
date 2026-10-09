@@ -2,6 +2,7 @@ import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import {
+  DoNotFinishReason,
   FindByUserRoomType,
   MatchPlayerData,
   MatchPlayerDataDocument,
@@ -325,8 +326,9 @@ export class MatchPlayerDataRepository {
   }
 
   /**
-   * Consecutive wins (position === 1) from most recent already-settled rows
-   * in a game mode (excludes the match currently being settled).
+   * Consecutive finished wins from the newest settled rows in a game mode.
+   * A win is position 1 with dnfReason 0. Any other settled match ends the streak.
+   * Excludes the match currently being settled.
    */
   async getWinStreakForGameMode(
     userId: string,
@@ -342,6 +344,7 @@ export class MatchPlayerDataRepository {
 
     const rows = await this.matchPlayerDataModel.aggregate<{
       position: number;
+      dnfReason: number;
     }>([
       {
         $match: {
@@ -362,13 +365,19 @@ export class MatchPlayerDataRepository {
       { $match: { 'mt.gameMode': modeOid } },
       { $sort: { settledAt: -1, createdAt: -1 } },
       { $limit: 20 },
-      { $project: { _id: 0, position: 1 } },
+      { $project: { _id: 0, position: 1, dnfReason: 1 } },
     ]);
 
     let streak = 0;
     for (const row of rows) {
-      if (row.position === 1) streak += 1;
-      else break;
+      if (
+        row.position === 1 &&
+        row.dnfReason === DoNotFinishReason.NONE
+      ) {
+        streak += 1;
+        continue;
+      }
+      break;
     }
     return streak;
   }

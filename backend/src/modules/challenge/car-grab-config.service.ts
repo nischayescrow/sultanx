@@ -131,6 +131,14 @@ export class CarGrabConfigService {
         lang,
       );
 
+      // TEMPORARY (development only, remove before production):
+      // Car grab still sends the combo underglow on the theme stack.
+      // Force eqpUnderglow to 0 on every stack item until Unity is ready
+      // to show the real combo underglow.
+      if (item) {
+        item.eqpUnderglow = 0;
+      }
+
       if (item) resolved.push(item);
     }
 

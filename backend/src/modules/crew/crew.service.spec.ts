@@ -28,27 +28,9 @@ describe('CrewService', () => {
     setRole: jest.fn(),
     removeMember: jest.fn(),
     countOfficers: jest.fn(),
-    listDetailMembers: jest.fn().mockResolvedValue({
-      officerCount: 0,
-      myRole: 0,
-      members: [
-        {
-          id: '1000000001',
-          first_name: 'Habeeb01',
-          avatar_id: 4,
-          equipped_avatarFrame: 2,
-          equipped_nameFrame: 1,
-          equipped_title: { 12: 'Al-Amir' },
-          rank_text: 'SALIK',
-          rank_id: 6,
-          level: 18,
-          role: 0,
-          isMe: true,
-          live_status: 1,
-          userId: 'user-1',
-        },
-      ],
-    }),
+    listRoleSlots: jest.fn().mockResolvedValue([
+      { userId: 'user-1', role: 0 },
+    ]),
   };
   const crewJoinRequestService = {
     deleteByCrewId: jest.fn(),
@@ -94,12 +76,32 @@ describe('CrewService', () => {
   const redisService = {
     get: jest.fn().mockResolvedValue(null),
     set: jest.fn(),
+    del: jest.fn(),
     delLangKeys: jest.fn(),
   };
   const userService = {
     findFirstNamesByIds: jest.fn().mockResolvedValue(new Map()),
     findFullNamesByIds: jest.fn().mockResolvedValue(new Map()),
     findUserByPlayerId: jest.fn(),
+    getProfilesByMongoUserId: jest.fn().mockResolvedValue(
+      new Map([
+        [
+          'user-1',
+          {
+            id: '1000000001',
+            first_name: 'Habeeb01',
+            avatar_id: 4,
+            equipped_avatarFrame: 2,
+            equipped_nameFrame: 1,
+            equipped_title: { 12: 'Al-Amir' },
+            rank_text: 'SALIK',
+            rank_id: 6,
+            level: 18,
+            live_status: 1,
+          },
+        ],
+      ]),
+    ),
   };
   const socketService = {
     emitCrewMemberOnline: jest.fn(),
@@ -388,13 +390,62 @@ describe('CrewService', () => {
     const result = await service.findById('user-2', 'crew-1', 'tag,myRole');
 
     expect(redisService.set).toHaveBeenCalledWith(
-      'crewData:crew-1:lang:en',
+      'crewData:crew-1',
       expect.objectContaining({
         crewCode: 'CR-48213',
-        members: [expect.objectContaining({ userId: 'user-1' })],
+        members: [{ userId: 'user-1', role: 0 }],
       }),
     );
     expect(result.data).toEqual({ tag: 'DKNG', myRole: null });
+  });
+
+  it('fills member live status from the user profile on a cache hit', async () => {
+    redisService.get.mockResolvedValueOnce(
+      JSON.stringify({
+        id: 'crew-1',
+        name: 'Desert Kings',
+        tag: 'DKNG',
+        emblemId: 1,
+        visibility: CrewVisibility.PUBLIC,
+        crewCode: 'CR-48213',
+        memberCount: 1,
+        maxMembers: 30,
+        officerCount: 0,
+        maxOfficers: 3,
+        members: [{ userId: 'user-1', role: 0 }],
+      }),
+    );
+    userService.getProfilesByMongoUserId.mockResolvedValueOnce(
+      new Map([
+        [
+          'user-1',
+          {
+            id: '1000000001',
+            first_name: 'Habeeb01',
+            avatar_id: 4,
+            equipped_avatarFrame: 2,
+            equipped_nameFrame: 1,
+            equipped_title: { 12: 'Al-Amir' },
+            rank_text: 'SALIK',
+            rank_id: 6,
+            level: 18,
+            live_status: 2,
+          },
+        ],
+      ]),
+    );
+
+    const result = await service.findById('user-1', 'crew-1', 'members');
+
+    expect(crewRepo.findById).not.toHaveBeenCalled();
+    expect(result.data.members?.[0]).toEqual(
+      expect.objectContaining({
+        id: '1000000001',
+        live_status: 2,
+        isMe: true,
+        role: 0,
+      }),
+    );
   });
 
   const crewCard = {

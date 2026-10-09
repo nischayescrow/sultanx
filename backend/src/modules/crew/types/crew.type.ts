@@ -37,15 +37,24 @@ export type CrewDetail = {
   members: CrewDetailMember[];
 };
 
-/** Redis snapshot. `userId` is stripped before the client response. */
-export type CachedCrewMember = Omit<CrewDetailMember, 'isMe'> & {
+/** Redis roster slot. Profile fields are read from the user cache per request. */
+export type CachedCrewMember = {
   userId: string;
+  role: CrewRole;
 };
 
-export type CachedCrewDetail = Omit<
-  CrewDetail,
-  'myRole' | 'members' | 'score' | 'gapToAbove' | 'above' | 'contributors'
-> & {
+/** Stable crew card plus membership. Season and member profiles are not stored. */
+export type CachedCrewDetail = {
+  id: string;
+  name: string;
+  tag: string;
+  emblemId: number;
+  visibility: CrewVisibility;
+  crewCode: string;
+  memberCount: number;
+  maxMembers: number;
+  officerCount: number;
+  maxOfficers: number;
   members: CachedCrewMember[];
 };
 

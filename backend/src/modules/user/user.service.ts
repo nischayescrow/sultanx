@@ -557,56 +557,170 @@ export class UserService {
     userIds: string[],
     lang: Language = Language.ENGLISH,
   ): Promise<UserWithEqpInvDocType[]> {
-    if (userIds.length === 0) return [];
+    const byUser = await this.getProfilesByMongoUserId(userIds, lang);
+    return userIds.flatMap((userId) => {
+      const profile = byUser.get(userId);
+      return profile ? [profile] : [];
+    });
+  }
 
-    const users = await this.userRepo.findByIds(userIds, true);
-    const uniqueRanks = [...new Set(users.map((user) => user.rank))];
+  /**
+   * Profile cards keyed by Mongo user id.
+   * Reads each player's canonical user cache and inventory cache, then Mongo
+   * only for ids those caches do not have.
+   */
+  async getProfilesByMongoUserId(
+    userIds: string[],
+    lang: Language = Language.ENGLISH,
+  ): Promise<Map<string, UserWithEqpInvDocType>> {
+    if (userIds.length === 0) return new Map();
 
-    const [inventories, rankEntries] = await Promise.all([
-      this.playerInvService.findEquippedByUserIds(userIds, lang),
+    const [userRaw, inventoryRaw] = await Promise.all([
+      this.redisService.mget(userIds.map((id) => `userData:${id}:canonical`)),
+      this.redisService.mget(
+        userIds.map((id) => `playerInventoryData:user:mongo:${id}`),
+      ),
+    ]);
+
+    const users = new Map<string, MongoEntity<User>>();
+    const inventories = new Map<
+      string,
+      {
+        eqpAvatar?: number | null;
+        eqpAvatarFrame?: number | null;
+        eqpNameFrame?: number | null;
+        eqpTitle?: number | null;
+      }
+    >();
+    const userMisses: string[] = [];
+    const inventoryMisses: string[] = [];
+
+    userIds.forEach((userId, index) => {
+      const user = this.parseCachedUser(userRaw[index]);
+      if (user?.playerId) users.set(userId, user);
+      else userMisses.push(userId);
+
+      const inventory = this.parseCachedInventory(inventoryRaw[index]);
+      if (inventory) inventories.set(userId, inventory);
+      else inventoryMisses.push(userId);
+    });
+
+    if (userMisses.length) {
+      const loaded = await this.userRepo.findByIds(userMisses, true);
+      await Promise.all(
+        loaded.map(async (user) => {
+          const userId = String(user._id);
+          users.set(userId, user);
+          await this.redisService.set(`userData:${userId}:canonical`, user);
+        }),
+      );
+    }
+
+    if (inventoryMisses.length) {
+      const loaded = await Promise.all(
+        inventoryMisses.map(async (userId) => {
+          try {
+            return await this.playerInvService.findByUserIdMongoDoc(userId);
+          } catch {
+            return null;
+          }
+        }),
+      );
+      for (const inventory of loaded) {
+        if (!inventory?.userId) continue;
+        inventories.set(String(inventory.userId), inventory);
+      }
+    }
+
+    const titleIds = [
+      ...new Set(
+        [...inventories.values()]
+          .map((inventory) => inventory.eqpTitle)
+          .filter((assetId): assetId is number => !!assetId),
+      ),
+    ];
+    const ranks = [...new Set([...users.values()].map((user) => user.rank))];
+
+    const [catalog, rankEntries] = await Promise.all([
+      titleIds.length
+        ? this.assetDataService.fetchFullDocs(
+            titleIds.map((assetId) => ({
+              assetType: AssetType.PLAYER_TITLE,
+              assetId,
+            })),
+          )
+        : Promise.resolve(new Map()),
       Promise.all(
-        uniqueRanks.map(
+        ranks.map(
           async (rank) =>
-            [
-              rank,
-              await this.playerRankService.findByRank(rank, lang),
-            ] as const,
+            [rank, await this.playerRankService.findByRank(rank, lang)] as const,
         ),
       ),
     ]);
 
-    const userById = new Map(users.map((user) => [String(user._id), user]));
     const rankById = new Map(rankEntries);
     const noTitle = {
       20: this.localService.translateByI18('common.NO_TITLE', lang),
     };
+    const profiles = new Map<string, UserWithEqpInvDocType>();
 
-    return userIds.flatMap((userId) => {
-      const user = userById.get(userId);
-      if (!user) return [];
+    for (const userId of userIds) {
+      const user = users.get(userId);
+      if (!user?.playerId) continue;
 
       const inventory = inventories.get(userId);
-      const equippedTitle = inventory?.eqpTitle;
+      const titleId = inventory?.eqpTitle;
+      const titleDoc = titleId
+        ? catalog.get(assetRefKey(AssetType.PLAYER_TITLE, titleId))
+        : undefined;
+      const titleName = titleDoc?.assetName
+        ? ((titleDoc.assetName as unknown as Record<string, string>)[lang] ??
+          (titleDoc.assetName as unknown as Record<string, string>).en ??
+          '')
+        : '';
 
-      return [
-        {
-          id: user.playerId,
-          first_name: user.firstName,
-          last_name: user.lastName,
-          equipped_avatarFrame: inventory?.eqpAvatarFrame ?? 0,
-          equipped_nameFrame: inventory?.eqpNameFrame ?? 0,
-          equipped_title: equippedTitle
-            ? { [equippedTitle.assetId]: equippedTitle.assetName as string }
-            : noTitle,
-          rank_text: rankById.get(user.rank)?.displayName ?? '',
-          rank_id: user.rank,
-          level: user.level,
-          picture: user.picture,
-          avatar_id: inventory?.eqpAvatar ?? 0,
-          live_status: user.liveStatus,
-        },
-      ];
-    });
+      profiles.set(userId, {
+        id: user.playerId,
+        first_name: user.firstName,
+        last_name: user.lastName,
+        equipped_avatarFrame: inventory?.eqpAvatarFrame ?? 0,
+        equipped_nameFrame: inventory?.eqpNameFrame ?? 0,
+        equipped_title:
+          titleId && titleName ? { [titleId]: titleName } : noTitle,
+        rank_text: rankById.get(user.rank)?.displayName ?? '',
+        rank_id: user.rank,
+        level: user.level,
+        picture: user.picture,
+        avatar_id: inventory?.eqpAvatar ?? 0,
+        live_status: user.liveStatus,
+      });
+    }
+
+    return profiles;
+  }
+
+  private parseCachedUser(raw: string | null): MongoEntity<User> | null {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw) as MongoEntity<User>;
+    } catch {
+      return null;
+    }
+  }
+
+  private parseCachedInventory(raw: string | null): {
+    eqpAvatar?: number | null;
+    eqpAvatarFrame?: number | null;
+    eqpNameFrame?: number | null;
+    eqpTitle?: number | null;
+    userId?: unknown;
+  } | null {
+    if (!raw) return null;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return null;
+    }
   }
 
   /** Pass-through list of all non-admin users from the repository. */

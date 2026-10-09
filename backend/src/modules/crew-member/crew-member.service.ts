@@ -169,6 +169,17 @@ export class CrewMemberService {
     return members.map((member) => String(member.userId));
   }
 
+  /** Membership only. Profile and live status stay on the user cache. */
+  async listRoleSlots(
+    crewId: string,
+  ): Promise<{ userId: string; role: CrewRole }[]> {
+    const members = await this.memberRepo.findByCrewId(crewId);
+    return members.map((member) => ({
+      userId: String(member.userId),
+      role: member.role,
+    }));
+  }
+
   /**
    * Online crew members only, in the viewer's language.
    * A connected player whose stored status is offline is listed as online.

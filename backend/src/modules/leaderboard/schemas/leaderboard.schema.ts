@@ -52,20 +52,12 @@ export const LEADERBOARD_PREV_POSITION_FIELD: Record<
   },
 };
 
-/** Same Rank XP shares one position. The next distinct score skips ahead. */
-export function assignCompetitionRanks<T extends { rating: number }>(
+/** One position per row in the already-sorted list, including equal Rank XP. */
+export function assignSequenceRanks<T>(
   rows: T[],
+  startRank = 1,
 ): Array<T & { rank: number }> {
-  let rank = 0;
-  let previousRating: number | undefined;
-
-  return rows.map((row, index) => {
-    if (previousRating === undefined || row.rating !== previousRating) {
-      rank = index + 1;
-      previousRating = row.rating;
-    }
-    return { ...row, rank };
-  });
+  return rows.map((row, index) => ({ ...row, rank: startRank + index }));
 }
 
 @Schema({

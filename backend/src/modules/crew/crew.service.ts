@@ -37,6 +37,7 @@ import { CrewSeasonScoreService } from '../crew-season-score/crew-season-score.s
 import { CrewConfigService } from '../crew-config/crew-config.service';
 import { CrewConfigView } from '../crew-config/types/crew-config.type';
 import { UserService } from '../user/user.service';
+import { UserWithEqpInvDocType } from '../user/types/user.type';
 import { SocketService } from '../socket/socket.service';
 
 const SEARCH_LIMIT = 100;
@@ -177,7 +178,7 @@ export class CrewService {
     };
   }
 
-  /** Client crew snapshot. Redis holds the full payload; `fields` picks a subset. */
+  /** Client crew snapshot. Redis holds the card and roles; profiles are filled per request. */
   async findById(viewerUserId: string, id: string, fields?: string) {
     let requested: Set<string> | null;
     try {
@@ -189,29 +190,15 @@ export class CrewService {
       throw error;
     }
 
-    const lang = await this.gameSettingService.getUserLang(viewerUserId);
-    const cacheKey = `crewData:${id}:lang:${lang}`;
-    const cachedRaw = await this.redisService.get(cacheKey);
-
-    let full: CrewDetail;
-    if (cachedRaw) {
-      full = this.toViewerDetail(
-        JSON.parse(cachedRaw) as CachedCrewDetail,
-        viewerUserId,
-      );
-    } else {
-      const crew = await this.crewRepo.findById(id);
-      if (!crew) {
-        throw new NotFoundException('Crew not found');
-      }
-
-      const rules = await this.crewConfigService.getActive();
-      const cached = await this.toCachedDetail(crew, viewerUserId, rules);
-      await this.redisService.set(cacheKey, cached);
-      full = this.toViewerDetail(cached, viewerUserId);
-    }
-
-    full = await this.withSeasonSummary(full, viewerUserId);
+    const cached = await this.loadStableCrew(id);
+    const profiles =
+      !requested || requested.has('members')
+        ? await this.memberProfiles(cached.members, viewerUserId)
+        : new Map<string, UserWithEqpInvDocType>();
+    const full = await this.withSeasonSummary(
+      this.toViewerDetail(cached, viewerUserId, profiles),
+      viewerUserId,
+    );
 
     return {
       data: requested ? pickCrewFields(full, requested) : full,
@@ -631,7 +618,29 @@ export class CrewService {
   }
 
   private async deleteCrewCache(crewId: string) {
-    await this.redisService.delLangKeys(`crewData:${crewId}`);
+    await Promise.all([
+      this.redisService.del(`crewData:${crewId}`),
+      this.redisService.delLangKeys(`crewData:${crewId}`),
+    ]);
+  }
+
+  /** Card and roles. Language-specific member fields are not part of this key. */
+  private async loadStableCrew(crewId: string): Promise<CachedCrewDetail> {
+    const cacheKey = `crewData:${crewId}`;
+    const cachedRaw = await this.redisService.get(cacheKey);
+    if (cachedRaw) {
+      return JSON.parse(cachedRaw) as CachedCrewDetail;
+    }
+
+    const crew = await this.crewRepo.findById(crewId);
+    if (!crew) {
+      throw new NotFoundException('Crew not found');
+    }
+
+    const rules = await this.crewConfigService.getActive();
+    const cached = await this.toCachedDetail(crew, rules);
+    await this.redisService.set(cacheKey, cached);
+    return cached;
   }
 
   private async toDetail(
@@ -639,9 +648,10 @@ export class CrewService {
     viewerUserId: string,
     rules: CrewConfigView | null,
   ): Promise<CrewDetail> {
-    const cached = await this.toCachedDetail(crew, viewerUserId, rules);
+    const cached = await this.toCachedDetail(crew, rules);
+    const profiles = await this.memberProfiles(cached.members, viewerUserId);
     return this.withSeasonSummary(
-      this.toViewerDetail(cached, viewerUserId),
+      this.toViewerDetail(cached, viewerUserId, profiles),
       viewerUserId,
     );
   }
@@ -667,15 +677,11 @@ export class CrewService {
 
   private async toCachedDetail(
     crew: MongoEntity<Crew> | Crew,
-    viewerUserId: string,
     rules: CrewConfigView | null,
   ): Promise<CachedCrewDetail> {
     const doc = crew as MongoEntity<Crew>;
     const crewId = String(doc._id);
-    const [roster, seasonRank] = await Promise.all([
-      this.crewMemberService.listDetailMembers(crewId, viewerUserId),
-      this.crewSeasonScoreService.getSeasonRank(crewId),
-    ]);
+    const slots = await this.crewMemberService.listRoleSlots(crewId);
 
     return {
       id: crewId,
@@ -686,24 +692,56 @@ export class CrewService {
       crewCode: doc.crewCode,
       memberCount: doc.memberCount,
       maxMembers: rules?.maxMembers ?? doc.memberCount,
-      officerCount: roster.officerCount,
+      officerCount: slots.filter((slot) => slot.role === CrewRole.OFFICER)
+        .length,
       maxOfficers: rules?.maxOfficers ?? 0,
-      seasonRank,
-      members: roster.members.map(({ isMe: _isMe, ...member }) => member),
+      members: slots,
     };
+  }
+
+  /** Names, cosmetics, rank, level, and live status from each player's own cache. */
+  private async memberProfiles(
+    slots: CachedCrewMember[],
+    viewerUserId: string,
+  ): Promise<Map<string, UserWithEqpInvDocType>> {
+    const lang = await this.gameSettingService.getUserLang(viewerUserId);
+    return this.userService.getProfilesByMongoUserId(
+      slots.map((slot) => slot.userId),
+      lang,
+    );
   }
 
   /** `myRole` and `isMe` depend on the caller, so they are applied after the cache read. */
   private toViewerDetail(
     cached: CachedCrewDetail,
     viewerUserId: string,
+    profiles: Map<string, UserWithEqpInvDocType>,
   ): CrewDetail {
     let myRole: CrewRole | null = null;
-    const members: CrewDetailMember[] = cached.members.map((member) => {
-      const isMe = member.userId === viewerUserId;
-      if (isMe) myRole = member.role;
-      return this.toPublicMember(member, isMe);
-    });
+    const members: CrewDetailMember[] = [];
+
+    for (const slot of cached.members) {
+      const isMe = slot.userId === viewerUserId;
+      if (isMe) myRole = slot.role;
+
+      const profile = profiles.get(slot.userId);
+      if (!profile) continue;
+
+      members.push({
+        id: profile.id,
+        first_name: profile.first_name,
+        avatar_id: profile.avatar_id,
+        equipped_avatarFrame: profile.equipped_avatarFrame,
+        equipped_nameFrame: profile.equipped_nameFrame,
+        equipped_title: profile.equipped_title,
+        rank_text: profile.rank_text,
+        rank_id: profile.rank_id,
+        level: profile.level,
+        role: slot.role,
+        isMe,
+        live_status: profile.live_status,
+      });
+    }
 
     return {
       id: cached.id,
@@ -716,33 +754,13 @@ export class CrewService {
       maxMembers: cached.maxMembers,
       officerCount: cached.officerCount,
       maxOfficers: cached.maxOfficers,
-      seasonRank: cached.seasonRank ?? 0,
+      seasonRank: 0,
       score: 0,
       gapToAbove: 0,
       above: null,
       contributors: [],
       myRole,
       members,
-    };
-  }
-
-  private toPublicMember(
-    member: CachedCrewMember,
-    isMe: boolean,
-  ): CrewDetailMember {
-    return {
-      id: member.id,
-      first_name: member.first_name,
-      avatar_id: member.avatar_id,
-      equipped_avatarFrame: member.equipped_avatarFrame,
-      equipped_nameFrame: member.equipped_nameFrame,
-      equipped_title: member.equipped_title,
-      rank_text: member.rank_text,
-      rank_id: member.rank_id,
-      level: member.level,
-      role: member.role,
-      isMe,
-      live_status: member.live_status,
     };
   }
 

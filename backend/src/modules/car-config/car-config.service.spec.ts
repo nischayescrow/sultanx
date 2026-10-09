@@ -102,6 +102,31 @@ describe('CarConfigService theme configs', () => {
     });
   });
 
+  it('stores eqpUnderglow as 0 even when the combo supplies an underglow id', async () => {
+    await service.create({
+      userId,
+      carAssetId: 5,
+      skinAssetId: 9,
+      eqpRims: 3,
+      eqpUnderglow: 1401,
+      defaultConfig: {
+        eqpRims: 3,
+        eqpUnderglow: 1401,
+      },
+    });
+
+    expect(repo.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eqpUnderglow: 0,
+        eqpRims: 3,
+        defaultConfig: expect.objectContaining({
+          eqpUnderglow: 0,
+          eqpRims: 3,
+        }),
+      }),
+    );
+  });
+
   it('uses eqpCarSkins as selector and updates only that theme loadout', async () => {
     const config = {
       _id: 'config-id',
