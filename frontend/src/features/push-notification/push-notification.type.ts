@@ -57,6 +57,15 @@ export type PushCampaign = {
   bodyAr: string;
   deepLink: string | null;
   imageUrl: string | null;
+  ctaEn?: string | null;
+  ctaAr?: string | null;
+  ntId?: string | null;
+  templateVariant?: string | null;
+  scheduleMode?: number;
+  localTime?: boolean;
+  holdoutPercent?: number | null;
+  reviewComment?: string | null;
+  approvedAt?: string | null;
   data: PushDataPair[];
   audienceType: number;
   playerIds: string[];
@@ -103,6 +112,7 @@ export const statusLabel = (status: number) => {
   if (status === 3) return "Sent";
   if (status === 4) return "Failed";
   if (status === 5) return "Cancelled";
+  if (status === 6) return "In review";
   return "Draft";
 };
 

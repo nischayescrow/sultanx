@@ -17,9 +17,15 @@ import {
   MAX_GROUP_MEMBERS,
   PREVIEW_PLAYER_LIMIT,
 } from './push-notification.constants';
+import { NotificationTemplateService } from './notification-template.service';
+import {
+  applyTemplateVariables,
+  lintCampaignCopy,
+} from './notification-linter';
 import { PushNotificationWorker } from './push-notification.worker';
 import {
   AddGroupMembersDto,
+  CampaignBuilderDto,
   CreateNotificationGroupDto,
   PreviewPushDto,
   PushContentDto,
@@ -28,7 +34,10 @@ import {
   SendPushDto,
   TestPushDto,
   UpdateNotificationGroupDto,
+  ApproveCampaignDto,
+  ReturnCampaignDto,
 } from './dto/push-notification.dto';
+import { NotificationAuditRepository } from './repositories/notification-audit.repository';
 import { NotificationCampaignRepository } from './repositories/notification-campaign.repository';
 import { CampaignRecord } from './repositories/notification-campaign.repository';
 import { NotificationGroupMemberRepository } from './repositories/notification-group-member.repository';
@@ -39,6 +48,7 @@ import {
   PushCampaignStatus,
   PushDataEntry,
   PushPlayerFilter,
+  PushScheduleMode,
 } from './schemas/notification-campaign.schema';
 import { NotificationGroup } from './schemas/notification-group.schema';
 import { MongoEntity } from '@/types/common.type';
@@ -64,6 +74,8 @@ export class PushNotificationService {
     private readonly groupRepo: NotificationGroupRepository,
     private readonly memberRepo: NotificationGroupMemberRepository,
     private readonly campaignRepo: NotificationCampaignRepository,
+    private readonly templateService: NotificationTemplateService,
+    private readonly auditRepo: NotificationAuditRepository,
     private readonly userService: UserService,
     private readonly crewService: CrewService,
     private readonly crewMemberService: CrewMemberService,
@@ -209,7 +221,8 @@ export class PushNotificationService {
   }
 
   async saveDraft(dto: SavePushDraftDto, adminId?: string, draftId?: string) {
-    const content = this.normalizeContent(dto);
+    const actor = this.adminId(adminId);
+    const content = await this.bindTemplate(dto);
     const audience = await this.optionalAudience(dto);
     const payload = {
       ...content,
@@ -224,6 +237,7 @@ export class PushNotificationService {
       }
       const updated = await this.campaignRepo.updateById(draftId, payload);
       if (!updated) throw new NotFoundException('Notification not found');
+      await this.auditCampaign(actor, 'campaign.draft', updated);
       const names = await this.adminNames([String(updated.createdBy)]);
       return { message: 'Draft saved', data: this.toCampaignDoc(updated, names) };
     }
@@ -231,7 +245,7 @@ export class PushNotificationService {
     const created = await this.campaignRepo.create({
       ...payload,
       status: PushCampaignStatus.DRAFT,
-      createdBy: new Types.ObjectId(this.adminId(adminId)),
+      createdBy: new Types.ObjectId(actor),
       idempotencyKey: randomUUID(),
       isTest: false,
       targetedCount: 0,
@@ -240,22 +254,20 @@ export class PushNotificationService {
       failures: [],
       cancelRequested: false,
     });
+    await this.auditCampaign(actor, 'campaign.draft', created);
     const names = await this.adminNames([String(created.createdBy)]);
     return { message: 'Draft saved', data: this.toCampaignDoc(created, names) };
   }
 
-  async send(dto: SendPushDto, adminId?: string) {
-    const content = this.normalizeContent(dto);
+  async submitReview(dto: SendPushDto, adminId?: string) {
+    const actor = this.adminId(adminId);
+    const content = await this.bindTemplate(dto);
     const audience = await this.requireAudience(dto);
-    const scheduledAt = this.parseSchedule(dto.scheduledAt, true);
-    const status = scheduledAt
-      ? PushCampaignStatus.SCHEDULED
-      : PushCampaignStatus.SENDING;
     const payload: Partial<NotificationCampaign> = {
       ...content,
       ...audience,
-      scheduledAt,
-      status,
+      scheduledAt: this.parseSchedule(dto.scheduledAt, false),
+      status: PushCampaignStatus.IN_REVIEW,
       isTest: false,
       cancelRequested: false,
       errorMessage: null,
@@ -263,57 +275,161 @@ export class PushNotificationService {
     };
 
     if (dto.id) {
-      const updated = await this.campaignRepo.markDraftReady(dto.id, payload);
-      if (!updated) {
-        throw new ConflictException('This draft was already sent');
+      const existing = await this.requireCampaign(dto.id);
+      if (existing.status !== PushCampaignStatus.DRAFT) {
+        throw new BadRequestException('Only a draft can be submitted for review');
       }
-      if (status === PushCampaignStatus.SENDING) this.worker.wake();
+      const updated = await this.campaignRepo.updateById(dto.id, payload);
+      if (!updated) throw new NotFoundException('Notification not found');
+      await this.auditCampaign(actor, 'campaign.submit', updated);
       const names = await this.adminNames([String(updated.createdBy)]);
       return {
-        message: scheduledAt ? 'Notification scheduled' : 'Notification queued',
+        message: 'Submitted for review',
         data: this.toCampaignDoc(updated, names),
       };
     }
 
-    const key = dto.idempotencyKey!;
-    const existing = await this.campaignRepo.findByIdempotencyKey(key);
-    if (existing) {
-      const names = await this.adminNames([String(existing.createdBy)]);
-      return {
-        message: 'Notification already accepted',
-        data: this.toCampaignDoc(existing, names),
-      };
+    const created = await this.campaignRepo.create({
+      ...payload,
+      createdBy: new Types.ObjectId(actor),
+      idempotencyKey: randomUUID(),
+      targetedCount: 0,
+      successCount: 0,
+      failureCount: 0,
+      failures: [],
+    });
+    await this.auditCampaign(actor, 'campaign.submit', created);
+    const names = await this.adminNames([String(created.createdBy)]);
+    return {
+      message: 'Submitted for review',
+      data: this.toCampaignDoc(created, names),
+    };
+  }
+
+  async send(_dto: SendPushDto, _adminId?: string) {
+    throw new BadRequestException(
+      'Submit the campaign for review. Approval is what queues the send.',
+    );
+  }
+
+  async reviewDetail(id: string) {
+    const campaign = await this.requireCampaign(id);
+    if (campaign.status !== PushCampaignStatus.IN_REVIEW) {
+      throw new BadRequestException('Only a campaign in review can be opened here');
     }
 
-    try {
-      const created = await this.campaignRepo.create({
-        ...payload,
-        createdBy: new Types.ObjectId(this.adminId(adminId)),
-        idempotencyKey: key,
-        targetedCount: 0,
-        successCount: 0,
-        failureCount: 0,
-        failures: [],
-      });
-      if (status === PushCampaignStatus.SENDING) this.worker.wake();
-      const names = await this.adminNames([String(created.createdBy)]);
-      return {
-        message: scheduledAt ? 'Notification scheduled' : 'Notification queued',
-        data: this.toCampaignDoc(created, names),
-      };
-    } catch (error: any) {
-      if (error?.code === 11000) {
-        const raced = await this.campaignRepo.findByIdempotencyKey(key);
-        if (raced) {
-          const names = await this.adminNames([String(raced.createdBy)]);
-          return {
-            message: 'Notification already accepted',
-            data: this.toCampaignDoc(raced, names),
-          };
-        }
-      }
-      throw error;
+    const names = await this.adminNames([String(campaign.createdBy)]);
+    const doc = this.toCampaignDoc(campaign, names, true);
+    if (campaign.audienceType === PushAudienceType.PLAYERS) {
+      doc.players = await this.userService.findBriefByIds(
+        campaign.playerIds.map((playerId) => String(playerId)),
+      );
     }
+
+    return {
+      data: doc,
+      lint: lintCampaignCopy(this.lintCopy(campaign)),
+      audience: await this.preview(this.previewFromCampaign(campaign)),
+    };
+  }
+
+  async approve(id: string, dto: ApproveCampaignDto, adminId?: string) {
+    const actor = this.adminId(adminId);
+    const campaign = await this.requireCampaign(id);
+    if (campaign.status !== PushCampaignStatus.IN_REVIEW) {
+      throw new BadRequestException('Only a campaign in review can be approved');
+    }
+
+    const values: Record<string, string> = {};
+    for (const entry of dto.variables ?? []) {
+      values[entry.key] = entry.value.trim();
+    }
+
+    const rendered = {
+      titleEn: applyTemplateVariables(campaign.titleEn, values).trim(),
+      bodyEn: applyTemplateVariables(campaign.bodyEn, values).trim(),
+      ctaEn: applyTemplateVariables(campaign.ctaEn ?? '', values).trim() || null,
+      titleAr: applyTemplateVariables(campaign.titleAr, values).trim(),
+      bodyAr: applyTemplateVariables(campaign.bodyAr, values).trim(),
+      ctaAr: applyTemplateVariables(campaign.ctaAr ?? '', values).trim() || null,
+    };
+
+    if (rendered.titleEn.length > 120 || rendered.titleAr.length > 120) {
+      throw new BadRequestException('A title is longer than 120 characters after filling variables');
+    }
+    if (rendered.bodyEn.length > 500 || rendered.bodyAr.length > 500) {
+      throw new BadRequestException('A body is longer than 500 characters after filling variables');
+    }
+
+    const issues = lintCampaignCopy({
+      ntId: campaign.ntId ?? null,
+      ...rendered,
+    });
+    if (issues.length) {
+      throw new BadRequestException(issues[0].message);
+    }
+
+    const scheduledAt =
+      campaign.scheduledAt && campaign.scheduledAt.getTime() > Date.now() + 5000
+        ? campaign.scheduledAt
+        : null;
+    const status = scheduledAt
+      ? PushCampaignStatus.SCHEDULED
+      : PushCampaignStatus.SENDING;
+
+    const updated = await this.campaignRepo.updateIfStatus(
+      id,
+      PushCampaignStatus.IN_REVIEW,
+      {
+        ...rendered,
+        scheduledAt,
+        status,
+        approvedBy: new Types.ObjectId(actor),
+        approvedAt: new Date(),
+        reviewComment: null,
+        cancelRequested: false,
+        errorMessage: null,
+        lockedAt: null,
+      },
+    );
+    if (!updated) {
+      throw new ConflictException('This campaign is no longer in review');
+    }
+
+    if (status === PushCampaignStatus.SENDING) this.worker.wake();
+    await this.auditCampaign(actor, 'campaign.approve', updated);
+    const names = await this.adminNames([String(updated.createdBy)]);
+    return {
+      message: scheduledAt ? 'Approved and scheduled' : 'Approved and queued',
+      data: this.toCampaignDoc(updated, names),
+    };
+  }
+
+  async returnToDraft(id: string, dto: ReturnCampaignDto, adminId?: string) {
+    const actor = this.adminId(adminId);
+    const comment = dto.comment.trim();
+    if (!comment) throw new BadRequestException('A comment is required');
+
+    const updated = await this.campaignRepo.updateIfStatus(
+      id,
+      PushCampaignStatus.IN_REVIEW,
+      {
+        status: PushCampaignStatus.DRAFT,
+        reviewComment: comment,
+        approvedBy: null,
+        approvedAt: null,
+      },
+    );
+    if (!updated) {
+      throw new BadRequestException('Only a campaign in review can be sent back');
+    }
+
+    await this.auditCampaign(actor, 'campaign.return', updated);
+    const names = await this.adminNames([String(updated.createdBy)]);
+    return {
+      message: 'Sent back to draft',
+      data: this.toCampaignDoc(updated, names),
+    };
   }
 
   async sendTest(dto: TestPushDto, adminId?: string) {
@@ -383,6 +499,15 @@ export class PushNotificationService {
       bodyAr: source.bodyAr,
       deepLink: source.deepLink,
       imageUrl: source.imageUrl ?? null,
+      ctaEn: source.ctaEn ?? null,
+      ctaAr: source.ctaAr ?? null,
+      ntId: source.ntId ?? null,
+      templateVariant: source.templateVariant ?? null,
+      templateEnId: source.templateEnId ?? null,
+      templateArId: source.templateArId ?? null,
+      scheduleMode: source.scheduleMode ?? PushScheduleMode.ONCE,
+      localTime: source.localTime === true,
+      holdoutPercent: source.holdoutPercent ?? null,
       data: source.data,
       audienceType: source.audienceType,
       playerIds: source.playerIds,
@@ -412,6 +537,7 @@ export class PushNotificationService {
     const current = await this.requireCampaign(id);
     if (
       current.status !== PushCampaignStatus.DRAFT &&
+      current.status !== PushCampaignStatus.IN_REVIEW &&
       current.status !== PushCampaignStatus.SCHEDULED &&
       current.status !== PushCampaignStatus.SENDING
     ) {
@@ -779,6 +905,98 @@ export class PushNotificationService {
     return image;
   }
 
+  private lintCopy(campaign: CampaignRecord) {
+    return {
+      ntId: campaign.ntId ?? null,
+      titleEn: campaign.titleEn,
+      bodyEn: campaign.bodyEn,
+      ctaEn: campaign.ctaEn ?? null,
+      titleAr: campaign.titleAr,
+      bodyAr: campaign.bodyAr,
+      ctaAr: campaign.ctaAr ?? null,
+    };
+  }
+
+  private previewFromCampaign(campaign: CampaignRecord): PreviewPushDto {
+    return {
+      audienceType: campaign.audienceType,
+      playerIds: (campaign.playerIds ?? []).map((id) => String(id)),
+      groupId: campaign.groupId ? String(campaign.groupId) : undefined,
+      crewId: campaign.crewId ? String(campaign.crewId) : undefined,
+      playerFilter: campaign.playerFilter
+        ? {
+            ranks: campaign.playerFilter.ranks ?? [],
+            levelMin: campaign.playerFilter.levelMin ?? undefined,
+            levelMax: campaign.playerFilter.levelMax ?? undefined,
+            inactiveDays: campaign.playerFilter.inactiveDays ?? undefined,
+            platform: campaign.playerFilter.platform ?? undefined,
+            language: (campaign.playerFilter.language as Language) ?? undefined,
+            tutorialIncomplete: campaign.playerFilter.tutorialIncomplete === true,
+            notInCrew: campaign.playerFilter.notInCrew === true,
+          }
+        : undefined,
+    };
+  }
+
+  private async bindTemplate(dto: CampaignBuilderDto) {
+    const pair = await this.templateService.resolveReadyPair(dto.ntId, dto.variant);
+    const data = this.normalizeContent({
+      ...dto,
+      titleEn: pair.english.title,
+      bodyEn: pair.english.body,
+      titleAr: pair.arabic.title,
+      bodyAr: pair.arabic.body,
+      deepLink: pair.english.deepLink || pair.arabic.deepLink || undefined,
+      imageUrl: pair.english.imageUrl || pair.arabic.imageUrl || undefined,
+    }).data;
+
+    return {
+      titleEn: pair.english.title,
+      bodyEn: pair.english.body,
+      titleAr: pair.arabic.title,
+      bodyAr: pair.arabic.body,
+      ctaEn: pair.english.cta,
+      ctaAr: pair.arabic.cta,
+      deepLink: pair.english.deepLink || pair.arabic.deepLink || null,
+      imageUrl: pair.english.imageUrl || pair.arabic.imageUrl || null,
+      ntId: pair.english.ntId,
+      templateVariant: pair.english.variant,
+      templateEnId: pair.english._id,
+      templateArId: pair.arabic._id,
+      scheduleMode: dto.scheduleMode ?? PushScheduleMode.ONCE,
+      localTime: dto.localTime === true,
+      holdoutPercent:
+        dto.holdoutPercent === undefined || dto.holdoutPercent === null
+          ? null
+          : dto.holdoutPercent,
+      data,
+    };
+  }
+
+  private async auditCampaign(
+    actor: string,
+    action: string,
+    campaign: CampaignRecord,
+  ) {
+    await this.auditRepo.create({
+      actor,
+      action,
+      objectType: 'campaign',
+      objectId: String(campaign._id),
+      before: null,
+      after: {
+        id: String(campaign._id),
+        ntId: campaign.ntId ?? null,
+        templateVariant: campaign.templateVariant ?? null,
+        status: campaign.status,
+        audienceLabel: campaign.audienceLabel,
+        scheduleMode: campaign.scheduleMode ?? PushScheduleMode.ONCE,
+        localTime: campaign.localTime === true,
+        holdoutPercent: campaign.holdoutPercent ?? null,
+      },
+    });
+  }
+
   private normalizeContent(dto: PushContentDto) {
     const titleEn = dto.titleEn.trim();
     const bodyEn = dto.bodyEn.trim();
@@ -854,6 +1072,13 @@ export class PushNotificationService {
       bodyAr: campaign.bodyAr,
       deepLink: campaign.deepLink ?? null,
       imageUrl: campaign.imageUrl ?? null,
+      ctaEn: campaign.ctaEn ?? null,
+      ctaAr: campaign.ctaAr ?? null,
+      ntId: campaign.ntId ?? null,
+      templateVariant: campaign.templateVariant ?? null,
+      scheduleMode: campaign.scheduleMode ?? PushScheduleMode.ONCE,
+      localTime: campaign.localTime === true,
+      holdoutPercent: campaign.holdoutPercent ?? null,
       data: (campaign.data ?? []).map((entry) => ({
         key: entry.key,
         value: entry.value,
@@ -878,6 +1103,8 @@ export class PushNotificationService {
       status: campaign.status,
       scheduledAt: campaign.scheduledAt ?? null,
       sentAt: campaign.sentAt ?? null,
+      reviewComment: campaign.reviewComment ?? null,
+      approvedAt: campaign.approvedAt ?? null,
       createdBy: String(campaign.createdBy),
       createdByName: names.get(String(campaign.createdBy)) ?? '',
       targetedCount: campaign.targetedCount ?? 0,

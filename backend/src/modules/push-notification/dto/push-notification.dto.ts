@@ -26,9 +26,14 @@ import {
   MAX_DATA_PAIRS,
   MAX_DIRECT_PLAYERS,
 } from '../push-notification.constants';
-import { PushAudienceType } from '../schemas/notification-campaign.schema';
+import {
+  PushAudienceType,
+  PushScheduleMode,
+} from '../schemas/notification-campaign.schema';
 
 const DATA_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+const NT_ID = /^NT-\d{3}$/;
+const VARIANT = /^[A-Z]$/;
 
 export class PushDataPairDto {
   @IsString()
@@ -130,7 +135,31 @@ export class PushPlayerFilterDto {
   notInCrew?: boolean;
 }
 
-export class SavePushDraftDto extends PushContentDto {
+export class CampaignBuilderDto extends PushContentDto {
+  @Matches(NT_ID, { message: 'Choose a notification type' })
+  ntId: string;
+
+  @Matches(VARIANT, { message: 'Choose a template variant' })
+  variant: string;
+
+  @IsOptional()
+  @IsEnum(PushScheduleMode)
+  @Type(() => Number)
+  scheduleMode?: PushScheduleMode;
+
+  @IsOptional()
+  @IsBoolean()
+  localTime?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  @Type(() => Number)
+  holdoutPercent?: number;
+}
+
+export class SavePushDraftDto extends CampaignBuilderDto {
   @IsOptional()
   @IsEnum(PushAudienceType)
   @Type(() => Number)
@@ -160,7 +189,35 @@ export class SavePushDraftDto extends PushContentDto {
   scheduledAt?: string;
 }
 
-export class SendPushDto extends PushContentDto {
+export class ReturnCampaignDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  comment: string;
+}
+
+export class CampaignVariableDto {
+  @Matches(/^[a-zA-Z_][a-zA-Z0-9_]*$/, {
+    message: 'Variable name is invalid',
+  })
+  key: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  value: string;
+}
+
+export class ApproveCampaignDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CampaignVariableDto)
+  variables?: CampaignVariableDto[];
+}
+
+export class SendPushDto extends CampaignBuilderDto {
   @IsOptional()
   @IsMongoId()
   id?: string;

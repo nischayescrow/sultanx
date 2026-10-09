@@ -25,6 +25,8 @@ import CarGrabConfig from "../pages/CarGrabConfig";
 import Mission from "../pages/Mission";
 import Crew from "../pages/Crew";
 import CrewConfig from "../pages/CrewConfig";
+import NotificationReview from "../pages/NotificationReview";
+import NotificationTemplates from "../pages/NotificationTemplates";
 import PushNotification from "../pages/PushNotification";
 
 const AppRouter = createBrowserRouter([
@@ -77,6 +79,22 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <PushNotification />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/push-notifications/templates",
+        element: (
+          <DashboardLayout>
+            <NotificationTemplates />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/push-notifications/review",
+        element: (
+          <DashboardLayout>
+            <NotificationReview />
           </DashboardLayout>
         ),
       },

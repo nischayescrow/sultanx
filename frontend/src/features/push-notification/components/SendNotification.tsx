@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import MenuItem from "@mui/material/MenuItem";
@@ -10,10 +10,14 @@ import { searchUsers } from "../../user/services/user.service";
 import type { UserDoc } from "../../user/user.type";
 import {
   previewAudience,
+  saveDraft,
   searchGroups,
-  sendCampaign,
+  submitCampaignReview,
+  updateDraft,
   type PushContentPayload,
 } from "../services/push-notification.service";
+import { fetchReadyTemplates } from "../services/template.service";
+import type { ReadyTemplate } from "../template.type";
 import {
   apiError,
   playerLabel,
@@ -85,15 +89,18 @@ const toFilterPayload = (
   return active ? payload : undefined;
 };
 
+const toLocalInput = (value?: string | null) => {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (part: number) => String(part).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+};
+
 const SendNotification = ({ draft, visible, onQueued }: Props) => {
-  const sendKey = useRef(crypto.randomUUID());
   const [draftId, setDraftId] = useState<string | null>(null);
   const [titleEn, setTitleEn] = useState("");
   const [bodyEn, setBodyEn] = useState("");
-  const [titleAr, setTitleAr] = useState("");
-  const [bodyAr, setBodyAr] = useState("");
-  const [deepLink, setDeepLink] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
   const [pairs, setPairs] = useState<PushDataPair[]>([]);
   const [audienceType, setAudienceType] = useState(0);
   const [players, setPlayers] = useState<SelectedPlayer[]>([]);
@@ -110,12 +117,22 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const [playerFilter, setPlayerFilter] = useState(emptyPlayerFilter);
   const [preview, setPreview] = useState<PushPreview | null>(null);
   const [busy, setBusy] = useState(false);
+  const [ready, setReady] = useState<ReadyTemplate[]>([]);
+  const [ntId, setNtId] = useState("");
+  const [variant, setVariant] = useState("");
+  const [scheduleMode, setScheduleMode] = useState(0);
+  const [localTime, setLocalTime] = useState(false);
+  const [holdout, setHoldout] = useState("");
+  const [reviewNote, setReviewNote] = useState("");
 
   useEffect(() => {
     if (!visible) return;
     searchGroups("", 100, 0)
       .then((res) => setGroups(res.data.data ?? []))
       .catch(() => setGroups([]));
+    fetchReadyTemplates()
+      .then((res) => setReady(res.data.data ?? []))
+      .catch(() => setReady([]));
   }, [visible]);
 
   useEffect(() => {
@@ -123,10 +140,14 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     setDraftId(draft.id);
     setTitleEn(draft.titleEn ?? "");
     setBodyEn(draft.bodyEn ?? "");
-    setTitleAr(draft.titleAr === draft.titleEn ? "" : (draft.titleAr ?? ""));
-    setBodyAr(draft.bodyAr === draft.bodyEn ? "" : (draft.bodyAr ?? ""));
-    setDeepLink(draft.deepLink ?? "");
-    setImageUrl(draft.imageUrl ?? "");
+    setNtId(draft.ntId ?? "");
+    setVariant(draft.templateVariant ?? "");
+    setScheduleMode(draft.scheduleMode === 1 ? 1 : 0);
+    setLocalTime(draft.localTime === true);
+    setHoldout(
+      draft.holdoutPercent != null ? String(draft.holdoutPercent) : "",
+    );
+    setReviewNote(draft.reviewComment ?? "");
     setPairs(draft.data ?? []);
     setAudienceType(draft.audienceType ?? 0);
     setGroupId(draft.groupId ?? "");
@@ -142,7 +163,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         label: playerLabel(player),
       })),
     );
-    setScheduledAt("");
+    setScheduledAt(toLocalInput(draft.scheduledAt));
     setConfirmAll(false);
     setConfirmFilter(false);
     const saved = draft.playerFilter;
@@ -205,17 +226,30 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     setHits(res.data.data ?? []);
   };
 
+  const typeOptions = [
+    ...new Map(ready.map((item) => [item.ntId, item])).values(),
+  ];
+  const variantOptions = ready.filter((item) => item.ntId === ntId);
+  const selected =
+    ready.find((item) => item.ntId === ntId && item.variant === variant) ??
+    null;
+
   const payload = (): PushContentPayload => {
     const data = pairs
       .map((pair) => ({ key: pair.key.trim(), value: pair.value }))
       .filter((pair) => pair.key.length > 0);
     const body: PushContentPayload = {
-      titleEn: titleEn.trim(),
-      bodyEn: bodyEn.trim(),
-      titleAr: titleAr.trim() || undefined,
-      bodyAr: bodyAr.trim() || undefined,
-      deepLink: deepLink.trim() || undefined,
-      imageUrl: imageUrl.trim() || undefined,
+      titleEn: selected?.english.title ?? titleEn.trim(),
+      bodyEn: selected?.english.body ?? bodyEn.trim(),
+      titleAr: selected?.arabic.title || undefined,
+      bodyAr: selected?.arabic.body || undefined,
+      deepLink: selected?.english.deepLink || selected?.arabic.deepLink || undefined,
+      imageUrl: selected?.english.imageUrl || selected?.arabic.imageUrl || undefined,
+      ntId: selected?.ntId,
+      variant: selected?.variant,
+      scheduleMode,
+      localTime,
+      holdoutPercent: holdout === "" ? undefined : Number(holdout),
       data: data.length ? data : undefined,
       audienceType,
       playerIds:
@@ -231,14 +265,16 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   };
 
   const validateContent = () => {
-    if (!titleEn.trim() || !bodyEn.trim()) {
-      toast.error("English title and body are required");
+    if (!selected) {
+      toast.error("Choose a submitted English and Arabic template");
       return false;
     }
-    const image = imageUrl.trim();
-    if (image && !/^https:\/\/\S+$/i.test(image)) {
-      toast.error("Image link must be a public https URL");
-      return false;
+    if (holdout !== "") {
+      const percent = Number(holdout);
+      if (!Number.isInteger(percent) || percent < 0 || percent > 100) {
+        toast.error("Holdout must be a whole number from 0 to 100");
+        return false;
+      }
     }
     return true;
   };
@@ -287,17 +323,32 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     return true;
   };
 
-  const onSend = async () => {
+  const onSaveDraft = async () => {
+    if (!validateContent()) return;
+    setBusy(true);
+    try {
+      const body = payload();
+      const res = draftId
+        ? await updateDraft(draftId, body)
+        : await saveDraft(body);
+      setDraftId(res.data.data.id);
+      toast.success(res.data.message);
+    } catch (error: any) {
+      if (error?.response?.status !== 401) toast.error(apiError(error));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const onSubmitReview = async () => {
     if (!validateContent() || !validateAudience()) return;
     setBusy(true);
     try {
-      const res = await sendCampaign({
+      const res = await submitCampaignReview({
         ...payload(),
         id: draftId ?? undefined,
-        idempotencyKey: draftId ? undefined : sendKey.current,
       });
       toast.success(res.data.message);
-      sendKey.current = crypto.randomUUID();
       setDraftId(null);
       setConfirmAll(false);
       setConfirmFilter(false);
@@ -311,45 +362,98 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <TextField
-          label="Title (English)"
-          value={titleEn}
-          onChange={(event) => setTitleEn(event.target.value)}
-          inputProps={{ maxLength: 120 }}
-        />
-        <TextField
-          label="Title (Arabic, optional)"
-          value={titleAr}
-          onChange={(event) => setTitleAr(event.target.value)}
-          inputProps={{ maxLength: 120 }}
-        />
-        <TextField
-          label="Body (English)"
-          value={bodyEn}
-          onChange={(event) => setBodyEn(event.target.value)}
-          multiline
-          minRows={3}
-          inputProps={{ maxLength: 500 }}
-        />
-        <TextField
-          label="Body (Arabic, optional)"
-          value={bodyAr}
-          onChange={(event) => setBodyAr(event.target.value)}
-          multiline
-          minRows={3}
-          inputProps={{ maxLength: 500 }}
-        />
+      {reviewNote && (
+        <p className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          Returned from review: {reviewNote}
+        </p>
+      )}
+      <div className="flex flex-col gap-3">
+        {ready.length === 0 && (
+          <p className="text-sm text-slate-600">
+            No templates are ready. On the Templates page, save English and
+            Arabic for the same type and variant, then submit them for review.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-3">
+          <TextField
+            select
+            label="Notification type"
+            value={ntId}
+            onChange={(event) => {
+              const nextId = event.target.value;
+              const nextVariants = ready.filter((item) => item.ntId === nextId);
+              setNtId(nextId);
+              setVariant((current) =>
+                nextVariants.some((item) => item.variant === current)
+                  ? current
+                  : (nextVariants[0]?.variant ?? ""),
+              );
+            }}
+            sx={{ minWidth: 280, flex: 1 }}
+          >
+            <MenuItem value="">Select a type</MenuItem>
+            {typeOptions.map((item) => (
+              <MenuItem key={item.ntId} value={item.ntId}>
+                {item.ntId} · {item.ntName}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            label="Variant"
+            value={variant}
+            onChange={(event) => setVariant(event.target.value)}
+            sx={{ width: 140 }}
+            disabled={!ntId}
+          >
+            <MenuItem value="">Select</MenuItem>
+            {variantOptions.map((item) => (
+              <MenuItem key={item.variant} value={item.variant}>
+                {item.variant}
+              </MenuItem>
+            ))}
+          </TextField>
+        </div>
+        {selected && (
+          <p className="text-sm text-slate-600">
+            {selected.category} · {selected.channel} · {selected.priority}
+          </p>
+        )}
+        {selected && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="border border-slate-200 rounded-md p-4">
+              <p className="text-xs font-semibold text-slate-500">English</p>
+              <p className="font-semibold mt-1">{selected.english.title}</p>
+              <p className="text-sm whitespace-pre-wrap mt-1">{selected.english.body}</p>
+              <p className="text-sm font-semibold text-primary mt-2">
+                {selected.english.cta}
+              </p>
+            </div>
+            <div
+              dir="rtl"
+              lang="ar"
+              className="border border-slate-200 rounded-md p-4"
+            >
+              <p className="text-xs font-semibold text-slate-500">Arabic</p>
+              <p className="font-semibold mt-1">{selected.arabic.title}</p>
+              <p className="text-sm whitespace-pre-wrap mt-1">{selected.arabic.body}</p>
+              <p className="text-sm font-semibold text-primary mt-2">
+                {selected.arabic.cta}
+              </p>
+            </div>
+          </div>
+        )}
+        {selected && (selected.english.imageUrl || selected.arabic.imageUrl) && (
+          <p className="text-sm break-all text-slate-600">
+            Image: {selected.english.imageUrl || selected.arabic.imageUrl}
+          </p>
+        )}
+        {selected?.english.deepLink && (
+          <p className="text-sm text-slate-600">
+            Deep link: {selected.english.deepLink}
+          </p>
+        )}
       </div>
-
-      <TextField
-        label="Image link (optional)"
-        value={imageUrl}
-        onChange={(event) => setImageUrl(event.target.value)}
-        placeholder="https://"
-        helperText="Public https image. The phone shows it when the notification is expanded."
-        inputProps={{ maxLength: 1000 }}
-      />
 
       <div className="flex flex-col gap-2 mb-[14px]">
         <div className="flex items-center justify-between">
@@ -757,20 +861,62 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         </label>
       )}
 
+      <div className="flex flex-wrap gap-3 items-start">
+        <TextField
+          select
+          label="Schedule type"
+          value={String(scheduleMode)}
+          onChange={(event) => setScheduleMode(Number(event.target.value))}
+          sx={{ width: 200 }}
+          helperText={
+            scheduleMode === 1
+              ? "Saved for later. This send still goes out once."
+              : "One send."
+          }
+        >
+          <MenuItem value="0">One time</MenuItem>
+          <MenuItem value="1">Recurring</MenuItem>
+        </TextField>
+        <TextField
+          label="Holdout %"
+          type="number"
+          value={holdout}
+          onChange={(event) => setHoldout(event.target.value)}
+          sx={{ width: 140 }}
+          helperText="Saved for later. No players are held out yet."
+          slotProps={{ htmlInput: { min: 0, max: 100 } }}
+        />
+      </div>
+      <label className="flex items-center gap-2 text-sm font-semibold">
+        <input
+          type="checkbox"
+          checked={localTime}
+          onChange={(event) => setLocalTime(event.target.checked)}
+        />
+        Player local time
+      </label>
+      <p className="text-sm text-slate-600 -mt-2">
+        Saved for later. The schedule below is still one clock time for the
+        whole audience.
+      </p>
+
       <TextField
         label="Schedule"
         type="datetime-local"
         value={scheduledAt}
         onChange={(event) => setScheduledAt(event.target.value)}
-        InputLabelProps={{ shrink: true }}
-        helperText="Leave empty to send as soon as you press Send."
+        slotProps={{ inputLabel: { shrink: true } }}
+        helperText="Leave empty to send as soon as the campaign is approved."
         className="self-start"
         sx={{ width: 360, maxWidth: "100%" }}
       />
 
-      <div>
-        <Button variant="contained" disabled={busy} onClick={() => void onSend()}>
-          {busy ? <CircularProgress size={18} color="inherit" /> : scheduledAt ? "Schedule" : "Send"}
+      <div className="flex flex-wrap gap-3">
+        <Button variant="outlined" disabled={busy} onClick={() => void onSaveDraft()}>
+          Save draft
+        </Button>
+        <Button variant="outlined" disabled={busy} onClick={() => void onSubmitReview()}>
+          {busy ? <CircularProgress size={18} color="inherit" /> : "Submit for review"}
         </Button>
       </div>
     </div>

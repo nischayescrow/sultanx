@@ -79,6 +79,20 @@ export class NotificationCampaignRepository {
       .lean<CampaignRecord>();
   }
 
+  async updateIfStatus(
+    id: string,
+    status: PushCampaignStatus,
+    data: Partial<NotificationCampaign>,
+  ): Promise<CampaignRecord | null> {
+    return this.campaignModel
+      .findOneAndUpdate(
+        { _id: id, status },
+        { $set: data },
+        { returnDocument: 'after' },
+      )
+      .lean<CampaignRecord>();
+  }
+
   async markDraftReady(
     id: string,
     data: Partial<NotificationCampaign>,
@@ -202,6 +216,7 @@ export class NotificationCampaignRepository {
           status: {
             $in: [
               PushCampaignStatus.DRAFT,
+              PushCampaignStatus.IN_REVIEW,
               PushCampaignStatus.SCHEDULED,
               PushCampaignStatus.SENDING,
             ],

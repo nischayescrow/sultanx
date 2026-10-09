@@ -9,6 +9,11 @@ export type PushContentPayload = {
   deepLink?: string;
   imageUrl?: string;
   data?: PushDataPair[];
+  ntId?: string;
+  variant?: string;
+  scheduleMode?: number;
+  localTime?: boolean;
+  holdoutPercent?: number;
   audienceType?: number;
   playerIds?: string[];
   groupId?: string;
@@ -66,6 +71,21 @@ export const updateDraft = (id: string, data: PushContentPayload) =>
 export const sendCampaign = (
   data: PushContentPayload & { id?: string; idempotencyKey?: string },
 ) => api.post(`/admin/push-notification/campaign/send`, data);
+
+export const submitCampaignReview = (
+  data: PushContentPayload & { id?: string },
+) => api.post(`/admin/push-notification/campaign/review`, data);
+
+export const fetchCampaignReview = (id: string) =>
+  api.get(`/admin/push-notification/campaign/review/${id}`);
+
+export const approveCampaign = (
+  id: string,
+  data: { variables?: { key: string; value: string }[] },
+) => api.post(`/admin/push-notification/campaign/approve/${id}`, data);
+
+export const returnCampaign = (id: string, comment: string) =>
+  api.post(`/admin/push-notification/campaign/return/${id}`, { comment });
 
 export const sendTest = (
   data: PushContentPayload & { userId: string; idempotencyKey: string },

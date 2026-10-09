@@ -37,10 +37,12 @@ const statusTone = (status: number) => {
   if (status === 3) return "bg-emerald-100 text-emerald-800";
   if (status === 4) return "bg-red-100 text-red-800";
   if (status === 5) return "bg-slate-200 text-slate-600";
+  if (status === 6) return "bg-amber-100 text-amber-800";
   return "bg-slate-100 text-slate-700";
 };
 
-const canCancel = (status: number) => status === 0 || status === 1 || status === 2;
+const canCancel = (status: number) =>
+  status === 0 || status === 1 || status === 2 || status === 6;
 
 const HistoryActions = ({
   row,
@@ -285,6 +287,7 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
           <option value="3">Sent</option>
           <option value="4">Failed</option>
           <option value="5">Cancelled</option>
+          <option value="6">In review</option>
         </select>
       </div>
 
@@ -357,6 +360,16 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
                     Audience
                   </p>
                   <p className="mt-1 font-semibold">{detail.audienceLabel}</p>
+                  {detail.ntId && (
+                    <p className="mt-1 text-sm text-slate-600">
+                      {detail.ntId} variant {detail.templateVariant || "A"}
+                      {detail.scheduleMode === 1 ? " · Recurring" : " · One time"}
+                      {detail.localTime ? " · Local time" : ""}
+                      {detail.holdoutPercent != null
+                        ? ` · Holdout ${detail.holdoutPercent}%`
+                        : ""}
+                    </p>
+                  )}
                 </div>
                 {detail.imageUrl && (
                   <div className="rounded-md border border-slate-200 px-4 py-3 sm:col-span-2">
@@ -408,6 +421,9 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
                   <p className="mt-1 text-sm text-slate-700 whitespace-pre-wrap">
                     {detail.bodyEn}
                   </p>
+                  {detail.ctaEn && (
+                    <p className="mt-2 text-sm font-semibold text-primary">{detail.ctaEn}</p>
+                  )}
                 </div>
                 <div className="rounded-md border border-slate-200 p-4" dir="rtl">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -417,6 +433,9 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
                   <p className="mt-1 text-sm text-slate-700 whitespace-pre-wrap font-noto-naskh">
                     {detail.bodyAr}
                   </p>
+                  {detail.ctaAr && (
+                    <p className="mt-2 text-sm font-semibold text-primary">{detail.ctaAr}</p>
+                  )}
                 </div>
               </div>
 

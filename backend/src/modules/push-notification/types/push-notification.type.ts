@@ -43,6 +43,13 @@ export type NotificationCampaignDoc = {
   bodyAr: string;
   deepLink: string | null;
   imageUrl: string | null;
+  ctaEn: string | null;
+  ctaAr: string | null;
+  ntId: string | null;
+  templateVariant: string | null;
+  scheduleMode: number;
+  localTime: boolean;
+  holdoutPercent: number | null;
   data: PushDataView[];
   audienceType: PushAudienceType;
   playerIds: string[];
@@ -54,6 +61,8 @@ export type NotificationCampaignDoc = {
   status: PushCampaignStatus;
   scheduledAt: Date | null;
   sentAt: Date | null;
+  reviewComment: string | null;
+  approvedAt: Date | null;
   createdBy: string;
   createdByName: string;
   targetedCount: number;

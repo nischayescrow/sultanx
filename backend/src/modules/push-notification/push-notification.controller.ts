@@ -18,10 +18,12 @@ import {
   AddGroupMembersDto,
   CreateNotificationGroupDto,
   PreviewPushDto,
+  ReturnCampaignDto,
   SavePushDraftDto,
   SendPushDto,
   TestPushDto,
   UpdateNotificationGroupDto,
+  ApproveCampaignDto,
 } from './dto/push-notification.dto';
 import { PushNotificationService } from './push-notification.service';
 
@@ -124,6 +126,41 @@ export class PushNotificationController {
   @HttpCode(HttpStatus.OK)
   send(@Req() req: Request, @Body() dto: SendPushDto) {
     return this.pushService.send(dto, req.user);
+  }
+
+  @Post('campaign/review')
+  @HttpCode(HttpStatus.OK)
+  submitReview(@Req() req: Request, @Body() dto: SendPushDto) {
+    return this.pushService.submitReview(dto, req.user);
+  }
+
+  @Get('campaign/review/:id')
+  @HttpCode(HttpStatus.OK)
+  reviewDetail(@Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.reviewDetail(id);
+  }
+
+  @Post('campaign/approve/:id')
+  @HttpCode(HttpStatus.OK)
+  approve(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() dto: ApproveCampaignDto,
+  ) {
+    this.assertId(id, 'notification');
+    return this.pushService.approve(id, dto, req.user);
+  }
+
+  @Post('campaign/return/:id')
+  @HttpCode(HttpStatus.OK)
+  returnToDraft(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() dto: ReturnCampaignDto,
+  ) {
+    this.assertId(id, 'notification');
+    return this.pushService.returnToDraft(id, dto, req.user);
   }
 
   @Post('campaign/test')

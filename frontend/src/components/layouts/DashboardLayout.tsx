@@ -26,6 +26,7 @@ import {
   MdLeaderboard,
   MdNotifications,
   MdOutlineAssignment,
+  MdOutlineFactCheck,
   MdOutlineMeetingRoom,
   MdTune,
 } from "react-icons/md";
@@ -511,6 +512,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
             <li>
               <NavLink
                 to="/push-notifications"
+                end
                 className={({ isActive }) =>
                   `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
                 }
@@ -525,6 +527,44 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Push notifications</span>}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/push-notifications/templates"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Notification templates" placement="right" arrow>
+                  <MdOutlineAssignment
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Templates</span>}
+              </NavLink>
+            </li>
+            <li>
+              <NavLink
+                to="/push-notifications/review"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Review notifications" placement="right" arrow>
+                  <MdOutlineFactCheck
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Review</span>}
               </NavLink>
             </li>
             <li>
