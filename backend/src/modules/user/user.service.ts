@@ -300,6 +300,13 @@ export class UserService {
     return this.userRepo.countForPush(filter);
   }
 
+  async previewPlayers(
+    filter: Record<string, unknown>,
+    limit: number,
+  ) {
+    return this.userRepo.previewPlayers(filter, limit);
+  }
+
   async listForPush(
     filter: PushCountFilter & { limit: number },
   ): Promise<UserBrief[]> {

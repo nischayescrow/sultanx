@@ -19,6 +19,7 @@ import {
 } from "../services/push-notification.service";
 import {
   apiError,
+  formatPushDate,
   statusLabel,
   type PushCampaign,
 } from "../push-notification.type";
@@ -28,8 +29,7 @@ type Props = {
   onEditDraft: (campaign: PushCampaign) => void;
 };
 
-const formatWhen = (value?: string | null) =>
-  value ? new Date(value).toLocaleString() : "—";
+const formatWhen = (value?: string | null) => formatPushDate(value);
 
 const statusTone = (status: number) => {
   if (status === 1) return "bg-amber-100 text-amber-800";
@@ -37,10 +37,12 @@ const statusTone = (status: number) => {
   if (status === 3) return "bg-emerald-100 text-emerald-800";
   if (status === 4) return "bg-red-100 text-red-800";
   if (status === 5) return "bg-slate-200 text-slate-600";
+  if (status === 6) return "bg-amber-100 text-amber-800";
   return "bg-slate-100 text-slate-700";
 };
 
-const canCancel = (status: number) => status === 0 || status === 1 || status === 2;
+const canCancel = (status: number) =>
+  status === 0 || status === 1 || status === 2 || status === 6;
 
 const HistoryActions = ({
   row,
@@ -203,9 +205,8 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
     {
       field: "createdAt",
       headerName: "When",
-      width: 170,
-      valueGetter: (value) =>
-        value ? new Date(value as string).toLocaleString() : "",
+      width: 230,
+      valueFormatter: (value) => formatPushDate(value as string | null, ""),
     },
     { field: "createdByName", headerName: "Admin", width: 140 },
     { field: "audienceLabel", headerName: "Audience", flex: 1, minWidth: 140 },
@@ -285,6 +286,7 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
           <option value="3">Sent</option>
           <option value="4">Failed</option>
           <option value="5">Cancelled</option>
+          <option value="6">In review</option>
         </select>
       </div>
 
@@ -318,6 +320,11 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
               {detail.isTest && (
                 <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700">
                   Test
+                </span>
+              )}
+              {detail.paused && (
+                <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">
+                  Paused
                 </span>
               )}
               <span className="text-sm text-slate-500 sm:ml-auto">
@@ -357,6 +364,16 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
                     Audience
                   </p>
                   <p className="mt-1 font-semibold">{detail.audienceLabel}</p>
+                  {detail.ntId && (
+                    <p className="mt-1 text-sm text-slate-600">
+                      {detail.ntId} variant {detail.templateVariant || "A"}
+                      {detail.scheduleMode === 1 ? " · Recurring" : " · One time"}
+                      {detail.localTime ? " · Local time" : ""}
+                      {detail.holdoutPercent != null
+                        ? ` · Holdout ${detail.holdoutPercent}%`
+                        : ""}
+                    </p>
+                  )}
                 </div>
                 {detail.imageUrl && (
                   <div className="rounded-md border border-slate-200 px-4 py-3 sm:col-span-2">
@@ -408,6 +425,9 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
                   <p className="mt-1 text-sm text-slate-700 whitespace-pre-wrap">
                     {detail.bodyEn}
                   </p>
+                  {detail.ctaEn && (
+                    <p className="mt-2 text-sm font-semibold text-primary">{detail.ctaEn}</p>
+                  )}
                 </div>
                 <div className="rounded-md border border-slate-200 p-4" dir="rtl">
                   <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -417,6 +437,9 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
                   <p className="mt-1 text-sm text-slate-700 whitespace-pre-wrap font-noto-naskh">
                     {detail.bodyAr}
                   </p>
+                  {detail.ctaAr && (
+                    <p className="mt-2 text-sm font-semibold text-primary">{detail.ctaAr}</p>
+                  )}
                 </div>
               </div>
 
@@ -441,6 +464,11 @@ const CampaignHistory = ({ refreshKey, onEditDraft }: Props) => {
                 <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
                   {detail.errorMessage}
                 </div>
+              )}
+              {detail.usedFallbackZone && (
+                <p className="text-sm text-slate-600">
+                  Quiet hours used the fallback timezone. Players do not have a timezone stored.
+                </p>
               )}
 
               {!!detail.failures?.length && (

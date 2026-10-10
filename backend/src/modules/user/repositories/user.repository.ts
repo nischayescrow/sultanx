@@ -213,6 +213,42 @@ export class UserRepository {
     return this.userModel.countDocuments(this.pushFilter(filter));
   }
 
+  async previewPlayers(
+    filter: Record<string, unknown>,
+    limit: number,
+  ): Promise<{
+    count: number;
+    players: {
+      id: string;
+      playerId: string;
+      firstName: string | null;
+      lastName: string | null;
+    }[];
+  }> {
+    const query = {
+      accStatus: UserAccStatus.ACTIVE,
+      role: { $ne: UserRole.ADMIN },
+      ...filter,
+    };
+    const [count, rows] = await Promise.all([
+      this.userModel.countDocuments(query),
+      this.userModel
+        .find(query, { playerId: 1, firstName: 1, lastName: 1 })
+        .sort({ createdAt: -1 })
+        .limit(limit)
+        .lean<{ _id: Types.ObjectId; playerId: string; firstName: string | null; lastName: string | null }[]>(),
+    ]);
+    return {
+      count,
+      players: rows.map((row) => ({
+        id: String(row._id),
+        playerId: row.playerId,
+        firstName: row.firstName ?? null,
+        lastName: row.lastName ?? null,
+      })),
+    };
+  }
+
   async listForPush(filter: PushCountFilter & { limit: number }): Promise<UserBrief[]> {
     if (filter.userIds && filter.userIds.length === 0) return [];
 

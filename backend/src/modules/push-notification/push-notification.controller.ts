@@ -17,11 +17,17 @@ import { isObjectIdOrHexString } from 'mongoose';
 import {
   AddGroupMembersDto,
   CreateNotificationGroupDto,
+  CreateTestPhoneDto,
+  KillSwitchDto,
   PreviewPushDto,
+  ReturnCampaignDto,
   SavePushDraftDto,
   SendPushDto,
   TestPushDto,
+  UpdateGuardrailsDto,
   UpdateNotificationGroupDto,
+  ApproveCampaignDto,
+  RescheduleCampaignDto,
 } from './dto/push-notification.dto';
 import { PushNotificationService } from './push-notification.service';
 
@@ -126,10 +132,167 @@ export class PushNotificationController {
     return this.pushService.send(dto, req.user);
   }
 
+  @Post('campaign/review')
+  @HttpCode(HttpStatus.OK)
+  submitReview(@Req() req: Request, @Body() dto: SendPushDto) {
+    return this.pushService.submitReview(dto, req.user);
+  }
+
+  @Get('campaign/review/:id')
+  @HttpCode(HttpStatus.OK)
+  reviewDetail(@Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.reviewDetail(id);
+  }
+
+  @Post('campaign/approve/:id')
+  @HttpCode(HttpStatus.OK)
+  approve(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() dto: ApproveCampaignDto,
+  ) {
+    this.assertId(id, 'notification');
+    return this.pushService.approve(id, dto, req.user);
+  }
+
+  @Post('campaign/return/:id')
+  @HttpCode(HttpStatus.OK)
+  returnToDraft(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() dto: ReturnCampaignDto,
+  ) {
+    this.assertId(id, 'notification');
+    return this.pushService.returnToDraft(id, dto, req.user);
+  }
+
   @Post('campaign/test')
   @HttpCode(HttpStatus.OK)
   sendTest(@Req() req: Request, @Body() dto: TestPushDto) {
     return this.pushService.sendTest(dto, req.user);
+  }
+
+  @Get('test-phone')
+  @HttpCode(HttpStatus.OK)
+  listTestPhones(@Req() req: Request) {
+    return this.pushService.listTestPhones(req.user);
+  }
+
+  @Post('test-phone')
+  @HttpCode(HttpStatus.CREATED)
+  addTestPhone(@Req() req: Request, @Body() dto: CreateTestPhoneDto) {
+    return this.pushService.addTestPhone(dto, req.user);
+  }
+
+  @Delete('test-phone/:id')
+  @HttpCode(HttpStatus.OK)
+  removeTestPhone(@Req() req: Request, @Param('id') id: string) {
+    this.assertId(id, 'team phone');
+    return this.pushService.removeTestPhone(id, req.user);
+  }
+
+  @Get('guardrails')
+  @HttpCode(HttpStatus.OK)
+  guardrails() {
+    return this.pushService.getGuardrails();
+  }
+
+  @Post('killswitch')
+  @HttpCode(HttpStatus.OK)
+  killSwitch(@Req() req: Request, @Body() dto: KillSwitchDto) {
+    return this.pushService.setKillSwitch(dto, req.user);
+  }
+
+  @Patch('guardrails')
+  @HttpCode(HttpStatus.OK)
+  updateGuardrails(@Req() req: Request, @Body() dto: UpdateGuardrailsDto) {
+    return this.pushService.updateGuardrails(dto, req.user);
+  }
+
+  @Get('audit/search')
+  @HttpCode(HttpStatus.OK)
+  searchAudit(
+    @Query('actor') actor: string,
+    @Query('action') action: string,
+    @Query('limit') limit: number,
+    @Query('page') page: number,
+  ) {
+    return this.pushService.searchAudit(actor, action, limit, page);
+  }
+
+  @Get('audit/export')
+  @HttpCode(HttpStatus.OK)
+  exportAudit(@Query('actor') actor: string, @Query('action') action: string) {
+    return this.pushService.exportAudit(actor, action);
+  }
+
+  @Get('segments')
+  @HttpCode(HttpStatus.OK)
+  segments() {
+    return this.pushService.listSegments();
+  }
+
+  @Get('segments/:id/preview')
+  @HttpCode(HttpStatus.OK)
+  previewSegment(@Param('id') id: string) {
+    return this.pushService.previewSegment(id);
+  }
+
+  @Get('campaign/calendar')
+  @HttpCode(HttpStatus.OK)
+  calendar(@Query('from') from: string, @Query('to') to: string) {
+    return this.pushService.listCalendar(from, to);
+  }
+
+  @Post('campaign/reschedule/:id')
+  @HttpCode(HttpStatus.OK)
+  reschedule(
+    @Req() req: Request,
+    @Param('id') id: string,
+    @Body() dto: RescheduleCampaignDto,
+  ) {
+    this.assertId(id, 'notification');
+    return this.pushService.rescheduleCampaign(id, dto, req.user);
+  }
+
+  @Get('campaign/running')
+  @HttpCode(HttpStatus.OK)
+  running() {
+    return this.pushService.listRunning();
+  }
+
+  @Post('campaign/pause/:id')
+  @HttpCode(HttpStatus.OK)
+  pause(@Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.pauseCampaign(id);
+  }
+
+  @Post('campaign/resume/:id')
+  @HttpCode(HttpStatus.OK)
+  resume(@Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.resumeCampaign(id);
+  }
+
+  @Get('analytics/campaigns')
+  @HttpCode(HttpStatus.OK)
+  measuredCampaigns() {
+    return this.pushService.listMeasured();
+  }
+
+  @Get('analytics/campaign/:id')
+  @HttpCode(HttpStatus.OK)
+  scorecard(@Param('id') id: string) {
+    this.assertId(id, 'notification');
+    return this.pushService.scorecard(id);
+  }
+
+  @Get('analytics/categories')
+  @HttpCode(HttpStatus.OK)
+  categoryHealth() {
+    return this.pushService.categoryHealth();
   }
 
   @Post('campaign/copy/:id')

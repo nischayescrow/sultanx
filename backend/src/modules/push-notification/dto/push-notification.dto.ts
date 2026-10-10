@@ -26,9 +26,14 @@ import {
   MAX_DATA_PAIRS,
   MAX_DIRECT_PLAYERS,
 } from '../push-notification.constants';
-import { PushAudienceType } from '../schemas/notification-campaign.schema';
+import {
+  PushAudienceType,
+  PushScheduleMode,
+} from '../schemas/notification-campaign.schema';
 
 const DATA_KEY = /^[A-Za-z][A-Za-z0-9_-]{0,31}$/;
+const NT_ID = /^NT-\d{3}$/;
+const VARIANT = /^[A-Z]$/;
 
 export class PushDataPairDto {
   @IsString()
@@ -130,7 +135,31 @@ export class PushPlayerFilterDto {
   notInCrew?: boolean;
 }
 
-export class SavePushDraftDto extends PushContentDto {
+export class CampaignBuilderDto extends PushContentDto {
+  @Matches(NT_ID, { message: 'Choose a notification type' })
+  ntId: string;
+
+  @Matches(VARIANT, { message: 'Choose a template variant' })
+  variant: string;
+
+  @IsOptional()
+  @IsEnum(PushScheduleMode)
+  @Type(() => Number)
+  scheduleMode?: PushScheduleMode;
+
+  @IsOptional()
+  @IsBoolean()
+  localTime?: boolean;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  @Type(() => Number)
+  holdoutPercent?: number;
+}
+
+export class SavePushDraftDto extends CampaignBuilderDto {
   @IsOptional()
   @IsEnum(PushAudienceType)
   @Type(() => Number)
@@ -160,12 +189,40 @@ export class SavePushDraftDto extends PushContentDto {
   scheduledAt?: string;
 }
 
-export class SendPushDto extends PushContentDto {
+export class ReturnCampaignDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(500)
+  comment: string;
+}
+
+export class CampaignVariableDto {
+  @Matches(/^[a-zA-Z_][a-zA-Z0-9_]*$/, {
+    message: 'Variable name is invalid',
+  })
+  key: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(80)
+  value: string;
+}
+
+export class ApproveCampaignDto {
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CampaignVariableDto)
+  variables?: CampaignVariableDto[];
+}
+
+export class SendPushDto extends CampaignBuilderDto {
   @IsOptional()
   @IsMongoId()
   id?: string;
 
-  @ValidateIf((dto: SendPushDto) => !dto.id)
+  @IsOptional()
   @IsUUID('4')
   idempotencyKey?: string;
 
@@ -198,12 +255,129 @@ export class SendPushDto extends PushContentDto {
   scheduledAt?: string;
 }
 
-export class TestPushDto extends PushContentDto {
+const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export class TestPushDto {
+  @Matches(NT_ID, { message: 'Choose a notification type' })
+  ntId: string;
+
+  @Matches(VARIANT, { message: 'Choose a template variant' })
+  variant: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => CampaignVariableDto)
+  variables?: CampaignVariableDto[];
+
   @IsUUID('4')
   idempotencyKey: string;
 
   @IsMongoId()
   userId: string;
+}
+
+export class CreateTestPhoneDto {
+  @IsMongoId()
+  userId: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  label: string;
+}
+
+export class KillSwitchDto {
+  @IsBoolean()
+  enabled: boolean;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(280)
+  reason: string;
+}
+
+export class GuardrailCategoriesDto {
+  @IsBoolean()
+  Economy: boolean;
+
+  @IsBoolean()
+  Progression: boolean;
+
+  @IsBoolean()
+  LiveOps: boolean;
+
+  @IsBoolean()
+  Social: boolean;
+
+  @IsBoolean()
+  Monetization: boolean;
+}
+
+export class UpdateGuardrailsDto {
+  @ValidateNested()
+  @Type(() => GuardrailCategoriesDto)
+  categories: GuardrailCategoriesDto;
+
+  @IsInt()
+  @Min(0)
+  @Max(20)
+  @Type(() => Number)
+  dailyCap: number;
+
+  @IsInt()
+  @Min(0)
+  @Max(50)
+  @Type(() => Number)
+  weeklyCap: number;
+
+  @Matches(CLOCK, { message: 'Quiet hours use 24-hour HH:mm' })
+  quietStart: string;
+
+  @Matches(CLOCK, { message: 'Quiet hours use 24-hour HH:mm' })
+  quietEnd: string;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== '')
+  @IsISO8601()
+  ramadanStart?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== '')
+  @IsISO8601()
+  ramadanEnd?: string | null;
+
+  @Matches(CLOCK, { message: 'The Ramadan window uses 24-hour HH:mm' })
+  ramadanWindowStart: string;
+
+  @Matches(CLOCK, { message: 'The Ramadan window uses 24-hour HH:mm' })
+  ramadanWindowEnd: string;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
+  fallbackTimezone: string;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== '')
+  @IsISO8601()
+  dropNight?: string | null;
+
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== '')
+  @IsISO8601()
+  seasonEnd?: string | null;
+
+  @IsString()
+  @MinLength(1)
+  @MaxLength(280)
+  reason: string;
+}
+
+export class RescheduleCampaignDto {
+  @IsISO8601()
+  scheduledAt: string;
 }
 
 export class PreviewPushDto {

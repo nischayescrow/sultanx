@@ -16,6 +16,12 @@ export enum PushCampaignStatus {
   SENT = 3,
   FAILED = 4,
   CANCELLED = 5,
+  IN_REVIEW = 6,
+}
+
+export enum PushScheduleMode {
+  ONCE = 0,
+  RECURRING = 1,
 }
 
 @Schema({ _id: false })
@@ -95,6 +101,33 @@ export class NotificationCampaign {
   @Prop({ type: String, default: null, maxlength: 1000 })
   imageUrl: string | null;
 
+  @Prop({ type: String, default: null, maxlength: 40 })
+  ctaEn: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 40 })
+  ctaAr: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 8 })
+  ntId: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 1 })
+  templateVariant: string | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'NotificationTemplate', default: null })
+  templateEnId: Types.ObjectId | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'NotificationTemplate', default: null })
+  templateArId: Types.ObjectId | null;
+
+  @Prop({ type: Number, enum: PushScheduleMode, default: PushScheduleMode.ONCE })
+  scheduleMode: PushScheduleMode;
+
+  @Prop({ type: Boolean, default: false })
+  localTime: boolean;
+
+  @Prop({ type: Number, default: null, min: 0, max: 100 })
+  holdoutPercent: number | null;
+
   @Prop({ type: [PushDataEntrySchema], default: [] })
   data: PushDataEntry[];
 
@@ -133,6 +166,15 @@ export class NotificationCampaign {
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', required: true })
   createdBy: Types.ObjectId;
 
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  approvedBy: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  approvedAt: Date | null;
+
+  @Prop({ type: String, default: null, maxlength: 500 })
+  reviewComment: string | null;
+
   @Prop({ type: Number, default: 0 })
   targetedCount: number;
 
@@ -147,6 +189,12 @@ export class NotificationCampaign {
 
   @Prop({ type: Boolean, default: false })
   isTest: boolean;
+
+  @Prop({ type: Boolean, default: false })
+  paused: boolean;
+
+  @Prop({ type: Boolean, default: false })
+  usedFallbackZone: boolean;
 
   @Prop({ type: String, required: true })
   idempotencyKey: string;
@@ -176,3 +224,4 @@ export const NotificationCampaignSchema = SchemaFactory.createForClass(
 NotificationCampaignSchema.index({ idempotencyKey: 1 }, { unique: true });
 NotificationCampaignSchema.index({ status: 1, scheduledAt: 1, lockedAt: 1 });
 NotificationCampaignSchema.index({ createdAt: -1 });
+NotificationCampaignSchema.index({ createdBy: 1, isTest: 1, createdAt: -1 });
