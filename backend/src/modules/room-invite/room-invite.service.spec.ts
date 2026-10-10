@@ -1,5 +1,4 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { NotFoundException } from '@nestjs/common';
 import { RoomInviteService } from './room-invite.service';
 import { RedisService } from '../redis/redis.service';
 import { UserService } from '../user/user.service';
@@ -10,6 +9,7 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { UserAccStatus } from '../user/schemas/user.schema';
 import { Socket } from 'socket.io';
 
 describe('RoomInviteService', () => {
@@ -18,11 +18,13 @@ describe('RoomInviteService', () => {
   const mockRedis = {
     set: jest.fn(),
     get: jest.fn(),
+    getdel: jest.fn(),
     del: jest.fn(),
   };
 
   const mockUserService = {
-    findUserByPlayerId: jest.fn(),
+    findAccStatusById: jest.fn(),
+    findStatusByPlayerId: jest.fn(),
     findByIdFullDoc: jest.fn(),
   };
 
@@ -57,6 +59,11 @@ describe('RoomInviteService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+    mockUserService.findAccStatusById.mockResolvedValue(UserAccStatus.ACTIVE);
+    mockUserService.findStatusByPlayerId.mockResolvedValue({
+      id: 'receiverMongo',
+      accStatus: UserAccStatus.ACTIVE,
+    });
     mockFriendReq.getAllFriendIds.mockResolvedValue(['receiverMongo']);
     mockRecentPlayer.findByRecentPlayerId.mockResolvedValue(undefined);
     mockLocal.translateByI18.mockImplementation((key: string) => {
@@ -89,6 +96,7 @@ describe('RoomInviteService', () => {
       if (key === 'common.CannotRespondMatchInvite') {
         return 'You cannot respond to this match invitation.';
       }
+      if (key === 'common.AccountBlocked') return 'This account is blocked.';
       if (key === 'common.SomethingWentWrong') return 'Something went wrong!';
       return key;
     });
@@ -116,9 +124,6 @@ describe('RoomInviteService', () => {
       emit: jest.fn(),
     } as unknown as Socket;
 
-    mockUserService.findUserByPlayerId.mockResolvedValue({
-      _id: 'receiverMongo',
-    });
     mockSocketService.inspectReceiverDeliveryState.mockResolvedValue({
       socketsInRoom: 0,
       deliveryStatus: 'disconnected',
@@ -152,9 +157,6 @@ describe('RoomInviteService', () => {
     const roomEmit = jest.fn();
     server.to.mockReturnValue({ emit: roomEmit });
 
-    mockUserService.findUserByPlayerId.mockResolvedValue({
-      _id: 'receiverMongo',
-    });
     mockSocketService.inspectReceiverDeliveryState.mockResolvedValue({
       socketsInRoom: 1,
       deliveryStatus: 'connected',
@@ -220,18 +222,18 @@ describe('RoomInviteService', () => {
     const roomEmit = jest.fn();
     server.to.mockReturnValue({ emit: roomEmit });
 
-    mockRedis.get.mockResolvedValue(
-      JSON.stringify({
-        id: 'inv1',
-        room_id: '4821',
-        mode_type: 1,
-        max_players: 5,
-        has_password: false,
-        senderId: 'senderMongo',
-        receiverId: 'receiverMongo',
-        createdAt: new Date().toISOString(),
-      }),
-    );
+    const storedInvite = JSON.stringify({
+      id: 'inv1',
+      room_id: '4821',
+      mode_type: 1,
+      max_players: 5,
+      has_password: false,
+      senderId: 'senderMongo',
+      receiverId: 'receiverMongo',
+      createdAt: new Date().toISOString(),
+    });
+    mockRedis.get.mockResolvedValue(storedInvite);
+    mockRedis.getdel.mockResolvedValue(storedInvite);
     mockUserService.findByIdFullDoc.mockResolvedValue({
       _id: 'receiverMongo',
       firstName: 'Bob',
@@ -244,7 +246,8 @@ describe('RoomInviteService', () => {
     });
 
     expect(result).toEqual({ ok: true, status: 200 });
-    expect(mockRedis.del).toHaveBeenCalledWith('roomInvite:inv1');
+    expect(mockRedis.getdel).toHaveBeenCalledWith('roomInvite:inv1');
+    expect(mockRedis.del).not.toHaveBeenCalled();
     expect(server.to).toHaveBeenCalledWith('user:senderMongo');
     expect(roomEmit).toHaveBeenCalledWith(
       'message',
@@ -268,6 +271,7 @@ describe('RoomInviteService', () => {
     });
 
     expect(result).toEqual({ ok: false, status: 400 });
+    expect(mockRedis.getdel).not.toHaveBeenCalled();
     expect(mockRedis.del).not.toHaveBeenCalled();
   });
 
@@ -277,8 +281,9 @@ describe('RoomInviteService', () => {
       emit: jest.fn(),
     } as unknown as Socket;
 
-    mockUserService.findUserByPlayerId.mockResolvedValue({
-      _id: 'strangerMongo',
+    mockUserService.findStatusByPlayerId.mockResolvedValue({
+      id: 'strangerMongo',
+      accStatus: UserAccStatus.ACTIVE,
     });
     mockFriendReq.getAllFriendIds.mockResolvedValue([]);
     mockRecentPlayer.findByRecentPlayerId.mockResolvedValue(undefined);
@@ -312,9 +317,6 @@ describe('RoomInviteService', () => {
     const roomEmit = jest.fn();
     server.to.mockReturnValue({ emit: roomEmit });
 
-    mockUserService.findUserByPlayerId.mockResolvedValue({
-      _id: 'receiverMongo',
-    });
     mockFriendReq.getAllFriendIds.mockResolvedValue([]);
     mockRecentPlayer.findByRecentPlayerId.mockResolvedValue({
       _id: 'recent1',
@@ -356,9 +358,7 @@ describe('RoomInviteService', () => {
       data: { user: 'senderMongo' },
       emit: jest.fn(),
     } as unknown as Socket;
-    mockUserService.findUserByPlayerId.mockRejectedValue(
-      new NotFoundException(),
-    );
+    mockUserService.findStatusByPlayerId.mockResolvedValue(null);
 
     const result = await service.sendRoomInvite(client, server, {
       receiver_id: '1234567890',
@@ -369,5 +369,152 @@ describe('RoomInviteService', () => {
     });
 
     expect(result).toEqual({ ok: false, status: 400 });
+    expect(mockRedis.set).not.toHaveBeenCalled();
+  });
+
+  it('rejects send when the sender is blocked and does not store an invite', async () => {
+    const client = {
+      data: { user: 'senderMongo' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    mockUserService.findAccStatusById.mockResolvedValue(UserAccStatus.BLOCKED);
+
+    const result = await service.sendRoomInvite(client, server, {
+      receiver_id: '1234567890',
+      room_id: '4821',
+      mode_type: 1,
+      max_players: 5,
+      has_password: false,
+    });
+
+    expect(result).toEqual({ ok: false, status: 403 });
+    expect(client.emit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({
+        status: 403,
+        code: 'ACCOUNT_BLOCKED',
+        message: 'This account is blocked.',
+      }),
+    );
+    expect(mockUserService.findStatusByPlayerId).not.toHaveBeenCalled();
+    expect(mockRedis.set).not.toHaveBeenCalled();
+  });
+
+  it('rejects send when the receiver is blocked and does not store an invite', async () => {
+    const client = {
+      data: { user: 'senderMongo' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    mockUserService.findStatusByPlayerId.mockResolvedValue({
+      id: 'receiverMongo',
+      accStatus: UserAccStatus.BLOCKED,
+    });
+
+    const result = await service.sendRoomInvite(client, server, {
+      receiver_id: '1234567890',
+      room_id: '4821',
+      mode_type: 1,
+      max_players: 5,
+      has_password: false,
+    });
+
+    expect(result).toEqual({ ok: false, status: 403 });
+    expect(mockRedis.set).not.toHaveBeenCalled();
+    expect(mockSocketService.inspectReceiverDeliveryState).not.toHaveBeenCalled();
+  });
+
+  it('rejects respond from a blocked player and leaves the invite', async () => {
+    const client = {
+      data: { user: 'receiverMongo' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    mockUserService.findAccStatusById.mockResolvedValue(UserAccStatus.BLOCKED);
+
+    const result = await service.respondRoomInvite(client, server, {
+      invite_id: 'inv1',
+      accepted: true,
+    });
+
+    expect(result).toEqual({ ok: false, status: 403 });
+    expect(mockRedis.get).not.toHaveBeenCalled();
+    expect(mockRedis.getdel).not.toHaveBeenCalled();
+  });
+
+  it('does not delete the invite when a different user responds', async () => {
+    const client = {
+      data: { user: 'otherMongo' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    mockRedis.get.mockResolvedValue(
+      JSON.stringify({
+        id: 'inv1',
+        room_id: '4821',
+        senderId: 'senderMongo',
+        receiverId: 'receiverMongo',
+      }),
+    );
+
+    const result = await service.respondRoomInvite(client, server, {
+      invite_id: 'inv1',
+      accepted: true,
+    });
+
+    expect(result).toEqual({ ok: false, status: 403 });
+    expect(mockRedis.getdel).not.toHaveBeenCalled();
+  });
+
+  it('does not notify the sender when another response already claimed the invite', async () => {
+    const client = {
+      data: { user: 'receiverMongo' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    const roomEmit = jest.fn();
+    server.to.mockReturnValue({ emit: roomEmit });
+    mockRedis.get.mockResolvedValue(
+      JSON.stringify({
+        id: 'inv1',
+        room_id: '4821',
+        senderId: 'senderMongo',
+        receiverId: 'receiverMongo',
+      }),
+    );
+    mockRedis.getdel.mockResolvedValue(null);
+    mockUserService.findByIdFullDoc.mockResolvedValue({
+      _id: 'receiverMongo',
+      firstName: 'Bob',
+      lastName: 'T',
+    });
+
+    const result = await service.respondRoomInvite(client, server, {
+      invite_id: 'inv1',
+      accepted: true,
+    });
+
+    expect(result).toEqual({ ok: false, status: 400 });
+    expect(mockRedis.getdel).toHaveBeenCalledWith('roomInvite:inv1');
+    expect(roomEmit).not.toHaveBeenCalled();
+  });
+
+  it('leaves the invite in place when the receiver profile cannot be loaded', async () => {
+    const client = {
+      data: { user: 'receiverMongo' },
+      emit: jest.fn(),
+    } as unknown as Socket;
+    mockRedis.get.mockResolvedValue(
+      JSON.stringify({
+        id: 'inv1',
+        senderId: 'senderMongo',
+        receiverId: 'receiverMongo',
+      }),
+    );
+    mockUserService.findByIdFullDoc.mockRejectedValue(new Error('db down'));
+
+    const result = await service.respondRoomInvite(client, server, {
+      invite_id: 'inv1',
+      accepted: false,
+    });
+
+    expect(result).toEqual({ ok: false, status: 500 });
+    expect(mockRedis.getdel).not.toHaveBeenCalled();
   });
 });

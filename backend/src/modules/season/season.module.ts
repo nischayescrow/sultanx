@@ -6,7 +6,8 @@ import { SeasonService } from './season.service';
 import { RedisModule } from '../redis/redis.module';
 
 /**
- * Season foundation for RankXP + missions (seasonId=1).
+ * Read-only season catalog. Admin creates and updates seasons.
+ * Startup requires one active season.
  */
 @Module({
   imports: [

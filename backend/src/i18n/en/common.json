@@ -32,6 +32,7 @@
   "CannotInviteSelf": "User can not send invitation himself!",
   "CanOnlyInviteFriendOrRecent": "You can only invite friends or recent players.",
   "CannotRespondMatchInvite": "You cannot respond to this match invitation.",
+  "AccountBlocked": "This account is blocked.",
   "Unauthorized": "Unauthorized request!",
   "NoActiveSession": "No active session, please login again!",
   "RateLimited": "Too many requests. Please try again later.",

@@ -1,5 +1,4 @@
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
-import { RankConfigConstants } from './rank-config.types';
 
 export enum RankedMode {
   DRIFT_DUEL = 'DriftDual',
@@ -90,8 +89,3 @@ export type EliminationRankXpBreakdown = {
 
 export type RankXpCalcResult =
   DriftDuelRankXpBreakdown | EliminationRankXpBreakdown;
-
-export type RankXpPreviewPayload = {
-  input: RankXpCalcInput;
-  config?: RankConfigConstants;
-};

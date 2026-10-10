@@ -1,4 +1,7 @@
-import { NotFoundException } from '@nestjs/common';
+import {
+  InternalServerErrorException,
+  NotFoundException,
+} from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { RankConfigService } from './rank-config.service';
 import { RankConfigRepository } from './repository/rank-config.repository';
@@ -11,17 +14,11 @@ describe('RankConfigService', () => {
 
   const mockRepo = {
     findActive: jest.fn(),
-    findAllActive: jest.fn(),
-    create: jest.fn(),
-    findById: jest.fn(),
-    findAll: jest.fn(),
   };
 
   const mockRedis = {
     get: jest.fn().mockResolvedValue(null),
     set: jest.fn().mockResolvedValue(undefined),
-    del: jest.fn().mockResolvedValue(undefined),
-    delPattern: jest.fn().mockResolvedValue(undefined),
   };
 
   beforeEach(async () => {
@@ -37,30 +34,29 @@ describe('RankConfigService', () => {
     service = module.get(RankConfigService);
   });
 
-  it('ensureActiveConfig creates default when missing', async () => {
-    mockRepo.findActive.mockResolvedValueOnce(null);
-    mockRepo.create.mockResolvedValueOnce({
-      toObject: () => ({
-        version: 1,
-        status: RankConfigStatus.ACTIVE,
-        ladder: [{ rank: PlayerRankNo.SALIK, xpPerSubTier: 300 }],
-      }),
-    });
+  it('onModuleInit caches the active config', async () => {
+    const active = { version: 1, status: RankConfigStatus.ACTIVE };
+    mockRepo.findActive.mockResolvedValueOnce(active);
 
-    const result = await service.ensureActiveConfig();
-    expect(mockRepo.create).toHaveBeenCalled();
-    expect(result.status).toBe(RankConfigStatus.ACTIVE);
-    expect(mockRedis.set).toHaveBeenCalledWith(
-      'rankConfig:active',
-      expect.objectContaining({ status: RankConfigStatus.ACTIVE }),
-    );
+    await service.onModuleInit();
+
+    expect(mockRedis.set).toHaveBeenCalledWith('rankConfig:active', active);
   });
 
-  it('invalidateCaches drops active and list keys', async () => {
-    await service.invalidateCaches('cfg1');
-    expect(mockRedis.del).toHaveBeenCalledWith('rankConfig:active');
-    expect(mockRedis.delPattern).toHaveBeenCalledWith('rankConfig:all:*');
-    expect(mockRedis.del).toHaveBeenCalledWith('rankConfig:cfg1');
+  it('onModuleInit exits when no active rank config exists', async () => {
+    mockRepo.findActive.mockResolvedValueOnce(null);
+    const exit = jest.spyOn(process, 'exit').mockImplementation(((code: number) => {
+      throw new Error(`exit:${code}`);
+    }) as never);
+    jest.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    await expect(service.onModuleInit()).rejects.toThrow('exit:1');
+    expect(console.log).toHaveBeenCalledWith('No active rank config');
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(mockRedis.set).not.toHaveBeenCalled();
+
+    exit.mockRestore();
+    jest.spyOn(console, 'log').mockRestore();
   });
 
   it('getActive returns Redis cache', async () => {
@@ -70,6 +66,26 @@ describe('RankConfigService', () => {
     const result = await service.getActive();
     expect(result).toEqual(cached);
     expect(mockRepo.findActive).not.toHaveBeenCalled();
+  });
+
+  it('getActive reads Mongo and caches when Redis is empty', async () => {
+    const active = { version: 2, status: RankConfigStatus.ACTIVE, ladder: [] };
+    mockRepo.findActive.mockResolvedValueOnce(active);
+
+    const result = await service.getActive();
+
+    expect(result).toEqual(active);
+    expect(mockRedis.set).toHaveBeenCalledWith('rankConfig:active', active);
+  });
+
+  it('getActive throws when no active rank config exists', async () => {
+    mockRepo.findActive.mockResolvedValue(null);
+
+    await expect(service.getActive()).rejects.toBeInstanceOf(
+      InternalServerErrorException,
+    );
+    await expect(service.getActive()).rejects.toThrow('No active rank config');
+    expect(mockRedis.set).not.toHaveBeenCalled();
   });
 
   it('getXpPerSubTier reads ladder from active config', async () => {

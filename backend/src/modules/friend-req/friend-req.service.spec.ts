@@ -44,6 +44,7 @@ describe('FriendReqService.sentFriendReq', () => {
     checkUsersRelation: jest.fn(),
     create: jest.fn(),
     getUserReceivedReqs: jest.fn(),
+    getAllFriend: jest.fn(),
     countAcceptedFriends: jest.fn(),
     findById: jest.fn(),
     updateIfPending: jest.fn(),
@@ -68,6 +69,8 @@ describe('FriendReqService.sentFriendReq', () => {
     del: jest.fn(),
     get: jest.fn(),
     set: jest.fn(),
+    bumpVersionAndDelete: jest.fn(),
+    setJsonIfVersion: jest.fn(),
   };
 
   const mockSocketService = {
@@ -157,8 +160,12 @@ describe('FriendReqService.sentFriendReq', () => {
     });
     mockRedisService.getConnectedUserIds.mockResolvedValue([]);
     mockRedisService.del.mockResolvedValue(undefined);
+    mockRedisService.get.mockReset();
     mockRedisService.get.mockResolvedValue(null);
     mockRedisService.set.mockResolvedValue(undefined);
+    mockRedisService.bumpVersionAndDelete.mockResolvedValue(undefined);
+    mockRedisService.setJsonIfVersion.mockResolvedValue(true);
+    mockFriendReqRepo.getAllFriend.mockResolvedValue([]);
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -637,6 +644,93 @@ describe('FriendReqService.sentFriendReq', () => {
       status: 200,
       message: 'Friend request sent successfully',
     });
+  });
+
+  it('bumps the friend-list version for both players when a request is sent', async () => {
+    await service.sentFriendReq(mockClient(), mockServer(), {
+      receiver_id: RECEIVER_PLAYER_ID,
+    });
+
+    expect(mockRedisService.bumpVersionAndDelete).toHaveBeenCalledWith(
+      `friendReqData:user:friends:ver:${SENDER_ID}`,
+      `friendReqData:user:friends:${SENDER_ID}`,
+    );
+    expect(mockRedisService.bumpVersionAndDelete).toHaveBeenCalledWith(
+      `friendReqData:user:friends:ver:${RECEIVER_ID}`,
+      `friendReqData:user:friends:${RECEIVER_ID}`,
+    );
+  });
+
+  it('returns a cached friend list when the version is unchanged', async () => {
+    let reads = 0;
+    mockRedisService.get.mockImplementation(async () => {
+      reads += 1;
+      if (reads === 1) return '4';
+      if (reads === 2) return JSON.stringify([RECEIVER_ID]);
+      return '4';
+    });
+
+    const friends = await service.getAllFriendIds(SENDER_ID);
+
+    expect(friends).toEqual([RECEIVER_ID]);
+    expect(mockFriendReqRepo.getAllFriend).not.toHaveBeenCalled();
+    expect(mockRedisService.setJsonIfVersion).not.toHaveBeenCalled();
+  });
+
+  it('ignores a cached empty friend list and does not write it back', async () => {
+    mockRedisService.get.mockImplementation(async (key: string) => {
+      if (String(key).includes(':ver:')) return '2';
+      return JSON.stringify([]);
+    });
+    mockFriendReqRepo.getAllFriend.mockResolvedValue([]);
+
+    const friends = await service.getAllFriendIds(SENDER_ID);
+
+    expect(friends).toEqual([]);
+    expect(mockFriendReqRepo.getAllFriend).toHaveBeenCalledWith(SENDER_ID);
+    expect(mockRedisService.setJsonIfVersion).not.toHaveBeenCalled();
+  });
+
+  it('saves a database friend list only for the version captured before the read', async () => {
+    mockRedisService.get.mockImplementation(async (key: string) => {
+      if (String(key).includes(':ver:')) return '2';
+      return null;
+    });
+    mockFriendReqRepo.getAllFriend.mockResolvedValue([RECEIVER_ID]);
+
+    const friends = await service.getAllFriendIds(SENDER_ID);
+
+    expect(friends).toEqual([RECEIVER_ID]);
+    expect(mockRedisService.setJsonIfVersion).toHaveBeenCalledWith(
+      `friendReqData:user:friends:ver:${SENDER_ID}`,
+      '2',
+      `friendReqData:user:friends:${SENDER_ID}`,
+      [RECEIVER_ID],
+    );
+  });
+
+  it('reloads friends when the cached list version changes during the read', async () => {
+    let reads = 0;
+    mockRedisService.get.mockImplementation(async () => {
+      reads += 1;
+      if (reads === 1) return '1';
+      if (reads === 2) return JSON.stringify([RECEIVER_ID]);
+      return '2';
+    });
+    mockFriendReqRepo.getAllFriend.mockResolvedValue([
+      RECEIVER_ID,
+      SENDER_ID,
+    ]);
+
+    const friends = await service.getAllFriendIds(SENDER_ID);
+
+    expect(friends).toEqual([RECEIVER_ID, SENDER_ID]);
+    expect(mockRedisService.setJsonIfVersion).toHaveBeenCalledWith(
+      `friendReqData:user:friends:ver:${SENDER_ID}`,
+      '2',
+      `friendReqData:user:friends:${SENDER_ID}`,
+      [RECEIVER_ID, SENDER_ID],
+    );
   });
 });
 

@@ -1750,3 +1750,47 @@ Tied scores get two different ranks - what we can do here for same rankXp?? NO C
 position_change : send player position change compare to position change. it can be position or negative number.
 
 A match can update the board twice or not at all: what we can do here, NO CODE!!
+
+---
+
+The lobby is whatever the client says: for now we will not validate this data we just pass on.
+
+Two answers can both succeed: how we can stop that and what we can do here??
+
+The invite is deleted before the sender is told : what we can do here to fix this??
+
+The sender only gets a sentence : for now we do not have to send anythings except message that we are currently sending, no change needed.
+
+Failures are logged with console.log and returned as a generic 500 : what we can do here?? blocked account we must not allow this players.
+
+---
+
+Every server start forces Season 1: remove this force insertion of season.
+if there is not active season then throw 500 => no active season found!!
+Season is going to be manage from admin side so they will do all CRUD operation on season. User backend only read the season module data only remove other admin related api or functions that might create/modify season.
+
+The end date does not end the season: on moduleInIt check if any one active season is required to start server if not there then throw process.exit(1).
+
+Missions use an 8-week window: mission and season will be managed by admin only. admin will take care that, admin will decice weather to give mission on season or not for how many days.
+
+A failed season bootstrap calls process.exit(1) : if redis/database is not working then server must not start, that is intentional.
+
+---
+
+What blocks production
+Boot still inserts rules. onModuleInit calls ensureActiveConfig(): here rank config is managed by admin only so all CRUD ops. admin can perform, user backend only read the rank-config only.
+so remove other create/edit api or function from user backend.
+in startup if no active rank-config do not found then throw error "No active rank config" and do process.exit
+
+Admin edits wait on the cache: yes admin will change config if need and clear the cache keys at admin panel not at user backend.
+
+disconnectGraceSeconds is unused: keep it for now in future if not need then we will remove it.
+
+Seed and schema disagree on one number: we will never seed from user backend for rank-config admin will do that, we only read at user backend only.
+
+Left in the module, unused
+findById, findAll, and warmActiveCache have no callers: remove it, if not used/needed
+RankXpPreviewDto is not wired to a route: remove it, if not used/needed
+Drift Duel DRAW is implemented in the calculator: yes it is intentional for now,in future if want to go ahead with draw then we will do that so do not remove it keep as it is for now.
+
+Startup failures still go through console.log, then process.exit(1), same as season - intentional

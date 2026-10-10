@@ -101,6 +101,20 @@ export class UserRepository {
     return findDoc;
   }
 
+  /** Player id lookup that still returns blocked accounts (admins stay hidden). */
+  async findStatusByPlayerId(
+    playerId: string,
+  ): Promise<Pick<MongoEntity<User>, '_id' | 'accStatus'> | null> {
+    if (!playerId) return null;
+
+    const findDoc = await this.userModel
+      .findOne({ playerId, ...NOT_ADMIN_FILTER })
+      .select({ accStatus: 1 })
+      .lean();
+
+    return findDoc;
+  }
+
   /** Batch load by _id with optional active-only and projection. */
   async findByIds(
     ids: string[],

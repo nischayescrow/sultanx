@@ -32,6 +32,7 @@
   "CannotInviteSelf": "لا يمكن للمستخدم إرسال دعوة لنفسه!",
   "CanOnlyInviteFriendOrRecent": "يمكنك دعوة الأصدقاء أو اللاعبين الأخيرين فقط.",
   "CannotRespondMatchInvite": "لا يمكنك الرد على دعوة المباراة هذه.",
+  "AccountBlocked": "هذا الحساب محظور.",
   "Unauthorized": "طلب غير مصرح به!",
   "NoActiveSession": "لا توجد جلسة نشطة، يرجى تسجيل الدخول مرة أخرى!",
   "RateLimited": "طلبات كثيرة جداً. يرجى المحاولة مرة أخرى لاحقاً.",

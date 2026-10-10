@@ -2,6 +2,7 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -15,9 +16,8 @@ import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
-import { MongoEntity } from '@/types/common.type';
 import { FindByIdFullUserType } from '../user/types/user.type';
-import { User } from '../user/schemas/user.schema';
+import { UserAccStatus } from '../user/schemas/user.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import {
   RoomInviteRedisRecord,
@@ -29,6 +29,8 @@ const ROOM_INVITE_KEY_PREFIX = 'roomInvite:';
 
 @Injectable()
 export class RoomInviteService {
+  private readonly logger = new Logger(RoomInviteService.name);
+
   constructor(
     @Inject(forwardRef(() => RedisService))
     private readonly redisService: RedisService,
@@ -118,37 +120,38 @@ export class RoomInviteService {
         throw new UnauthorizedException('User not found!');
       }
 
-      let receiver: MongoEntity<User> | null = null;
-      const receivedPlayerId = payload.receiver_id;
-
-      try {
-        receiver = await this.userService.findUserByPlayerId(receivedPlayerId, {
-          _id: 1,
-        });
-      } catch (error) {
-        if (error instanceof NotFoundException) {
-          await this.emitSocketMessage(
-            client,
-            400,
-            'common.InvalidReceiverId',
-          );
-          return { ok: false, status: 400 };
-        }
-        throw error;
+      const senderId = String(client.data.user);
+      const senderBlocked = await this.rejectIfBlocked(client, senderId);
+      if (senderBlocked === 'blocked') {
+        return { ok: false, status: 403 };
       }
+      if (senderBlocked === 'missing') {
+        await this.emitSocketMessage(client, 400, 'common.InvalidSenderId');
+        return { ok: false, status: 400 };
+      }
+
+      const receiver = await this.userService.findStatusByPlayerId(
+        payload.receiver_id,
+      );
 
       if (!receiver) {
         await this.emitSocketMessage(client, 400, 'common.ReceiverNotFound');
         return { ok: false, status: 400 };
       }
 
-      if (String(receiver._id) === String(client.data.user)) {
+      if (receiver.accStatus === UserAccStatus.BLOCKED) {
+        await this.emitSocketMessage(client, 403, 'common.AccountBlocked', {
+          code: 'ACCOUNT_BLOCKED',
+        });
+        return { ok: false, status: 403 };
+      }
+
+      if (receiver.id === senderId) {
         await this.emitSocketMessage(client, 400, 'common.CannotInviteSelf');
         return { ok: false, status: 400 };
       }
 
-      const receiverId = String(receiver._id);
-      const senderId = String(client.data.user);
+      const receiverId = receiver.id;
 
       const allowed = await this.canInviteReceiver(senderId, receiverId);
       if (!allowed) {
@@ -244,14 +247,18 @@ export class RoomInviteService {
       await this.emitSocketMessage(client, 200, 'common.MatchInviteSent');
 
       return { ok: true, status: 200 };
-    } catch (error: any) {
-      console.log(error);
+    } catch (error: unknown) {
+      this.logger.error(
+        `sendRoomInvite failed userId=${client.data?.user}: ${
+          error instanceof Error ? error.stack : error
+        }`,
+      );
       await this.emitSocketMessage(client, 500, 'common.SomethingWentWrong');
       return { ok: false, status: 500 };
     }
   }
 
-  /** Accept/reject invite: verify receiver, delete Redis record, notify sender. */
+  /** Accept/reject invite: verify receiver, claim Redis record, notify sender. */
   async respondRoomInvite(
     client: Socket,
     server: Server,
@@ -262,24 +269,30 @@ export class RoomInviteService {
         throw new UnauthorizedException('User not found!');
       }
 
-      const raw = await this.redisService.get(this.inviteKey(payload.invite_id));
+      const actorId = String(client.data.user);
+      const actorBlocked = await this.rejectIfBlocked(client, actorId);
+      if (actorBlocked === 'blocked') {
+        return { ok: false, status: 403 };
+      }
+      if (actorBlocked === 'missing') {
+        await this.emitSocketMessage(client, 400, 'common.InvalidReceiverId');
+        return { ok: false, status: 400 };
+      }
+
+      const inviteKey = this.inviteKey(payload.invite_id);
+      const raw = await this.redisService.get(inviteKey);
       if (!raw) {
         await this.emitSocketMessage(client, 400, 'common.MatchInviteNotFound');
         return { ok: false, status: 400 };
       }
 
-      let invite: RoomInviteRedisRecord;
-      try {
-        invite =
-          typeof raw === 'string'
-            ? (JSON.parse(raw) as RoomInviteRedisRecord)
-            : (raw as RoomInviteRedisRecord);
-      } catch {
+      const invite = this.parseInvite(raw);
+      if (!invite) {
         await this.emitSocketMessage(client, 400, 'common.MatchInviteNotFound');
         return { ok: false, status: 400 };
       }
 
-      if (String(invite.receiverId) !== String(client.data.user)) {
+      if (String(invite.receiverId) !== actorId) {
         await this.emitSocketMessage(
           client,
           403,
@@ -289,14 +302,9 @@ export class RoomInviteService {
         return { ok: false, status: 403 };
       }
 
-      await this.redisService.del(this.inviteKey(payload.invite_id));
-
       let receiver: FindByIdFullUserType;
       try {
-        receiver = await this.userService.findByIdFullDoc(
-          String(client.data.user),
-          false,
-        );
+        receiver = await this.userService.findByIdFullDoc(actorId, false);
       } catch (error) {
         if (error instanceof NotFoundException) {
           await this.emitSocketMessage(client, 400, 'common.InvalidReceiverId');
@@ -325,20 +333,59 @@ export class RoomInviteService {
         ? 'common.YourMatchInviteAccepted'
         : 'common.YourMatchInviteRejected';
       const status = payload.accepted ? 200 : 201;
+      const senderMessage = {
+        status,
+        message: `${playerLabel} ${this.localService.translateByI18(i18nKey, senderLang)}`,
+      };
 
-      server.to(this.socketService.getUserRoom(String(invite.senderId))).emit(
-        'message',
-        {
-          status,
-          message: `${playerLabel} ${this.localService.translateByI18(i18nKey, senderLang)}`,
-        },
-      );
+      const claimedRaw = await this.redisService.getdel(inviteKey);
+      const claimed = claimedRaw ? this.parseInvite(claimedRaw) : null;
+      if (!claimed || String(claimed.receiverId) !== actorId) {
+        await this.emitSocketMessage(client, 400, 'common.MatchInviteNotFound');
+        return { ok: false, status: 400 };
+      }
+
+      server
+        .to(this.socketService.getUserRoom(String(claimed.senderId)))
+        .emit('message', senderMessage);
 
       return { ok: true, status };
-    } catch (error: any) {
-      console.log(error);
+    } catch (error: unknown) {
+      this.logger.error(
+        `respondRoomInvite failed userId=${client.data?.user} inviteId=${payload.invite_id}: ${
+          error instanceof Error ? error.stack : error
+        }`,
+      );
       await this.emitSocketMessage(client, 500, 'common.SomethingWentWrong');
       return { ok: false, status: 500 };
+    }
+  }
+
+  /** Blocked players cannot send or answer. The invite key is left untouched. */
+  private async rejectIfBlocked(
+    client: Socket,
+    userId: string,
+  ): Promise<'ok' | 'blocked' | 'missing'> {
+    const status = await this.userService.findAccStatusById(userId);
+    if (status === null) return 'missing';
+    if (status !== UserAccStatus.BLOCKED) return 'ok';
+
+    await this.emitSocketMessage(client, 403, 'common.AccountBlocked', {
+      code: 'ACCOUNT_BLOCKED',
+    });
+    return 'blocked';
+  }
+
+  private parseInvite(raw: unknown): RoomInviteRedisRecord | null {
+    try {
+      const invite =
+        typeof raw === 'string'
+          ? (JSON.parse(raw) as RoomInviteRedisRecord)
+          : (raw as RoomInviteRedisRecord);
+      if (!invite?.receiverId || !invite?.senderId) return null;
+      return invite;
+    } catch {
+      return null;
     }
   }
 

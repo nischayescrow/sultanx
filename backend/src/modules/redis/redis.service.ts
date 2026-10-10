@@ -165,6 +165,16 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Returns the string value and deletes the key in one command.
+   * Null when the key is already gone, so only one caller can claim it.
+   */
+  async getdel(key: string): Promise<string | null> {
+    if (!key) return null;
+
+    return await this.redis.getdel(key);
+  }
+
+  /**
    * Acquire a short-lived mutex (`SET key token PX ttl NX`).
    * Returns true when this caller owns the lock.
    */
@@ -282,6 +292,61 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   /** Atomic INCR for counters and rate-limit buckets. */
   async incr(key: string): Promise<number> {
     return await this.redis.incr(key);
+  }
+
+  /**
+   * Bumps a version counter and deletes the cached value in one script.
+   * A filler that read the old version can no longer write that value back.
+   */
+  async bumpVersionAndDelete(
+    versionKey: string,
+    dataKey: string,
+  ): Promise<void> {
+    if (!versionKey || !dataKey) return;
+
+    await this.redis.eval(
+      `redis.call("incr", KEYS[1])
+       redis.call("del", KEYS[2])
+       return 1`,
+      2,
+      versionKey,
+      dataKey,
+    );
+  }
+
+  /**
+   * JSON-sets `dataKey` only when `versionKey` is still `expectedVersion`.
+   * A missing version matches an empty expected value. Empty arrays are not stored.
+   */
+  async setJsonIfVersion(
+    versionKey: string,
+    expectedVersion: string,
+    dataKey: string,
+    data: unknown,
+    ttl?: number,
+  ): Promise<boolean> {
+    if (!versionKey || !dataKey || data == null) return false;
+    if (Array.isArray(data) && data.length === 0) return false;
+
+    const ttlSeconds = ttl ?? this.defaultCacheTtlSeconds;
+    const wrote = await this.redis.eval(
+      `local current = redis.call("get", KEYS[1])
+       local expected = ARGV[1]
+       local matches = (current == expected) or (not current and expected == "")
+       if matches then
+         redis.call("set", KEYS[2], ARGV[2], "EX", tonumber(ARGV[3]))
+         return 1
+       end
+       return 0`,
+      2,
+      versionKey,
+      dataKey,
+      expectedVersion ?? '',
+      JSON.stringify(data),
+      String(ttlSeconds),
+    );
+
+    return Number(wrote) === 1;
   }
 
   /** True when the key exists in Redis. */

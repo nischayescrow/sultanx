@@ -20,7 +20,6 @@ import {
   PlayerRankStatePatch,
 } from './types/player-rank-state.type';
 import { RankConfigService } from '../rank-config/rank-config.service';
-import { TEMP_SEASON_ID } from '../season/season.constants';
 import { getLadderTier } from './rank-progression.engine';
 import {
   playerRankStateCacheKey,
@@ -113,17 +112,14 @@ export class PlayerRankStateService {
     await this.redisService.delPattern(playerRankStateUserPattern(userId));
   }
 
-  /** Resolves target season: explicit id, active season, or temp season 1 fallback. */
+  /** Resolves target season: explicit id, otherwise the active season. */
   async resolveSeasonId(seasonId?: number): Promise<number> {
     if (seasonId !== undefined) {
       return seasonId;
     }
-    try {
-      const active = await this.seasonService.requireActiveSeason();
-      return active.seasonId;
-    } catch {
-      return TEMP_SEASON_ID;
-    }
+
+    const active = await this.seasonService.requireActiveSeason();
+    return active.seasonId;
   }
 
   /** Reads seasonal state with Redis cache when no projection is requested. */

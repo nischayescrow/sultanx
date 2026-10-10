@@ -1,12 +1,7 @@
-import {
-  Injectable,
-  InternalServerErrorException,
-  NotFoundException,
-} from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Season, SeasonDocument } from '../schemas/season.schema';
-import { CreateSeasonDto, UpdateSeasonDto } from '../dto/season.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
 @Injectable()
@@ -15,12 +10,6 @@ export class SeasonRepository {
     @InjectModel(Season.name)
     private readonly seasonModel: Model<SeasonDocument>,
   ) {}
-
-  /** Persists a new document from the DTO payload. */
-  async create(data: CreateSeasonDto): Promise<SeasonDocument> {
-    const doc = new this.seasonModel(data);
-    return await doc.save();
-  }
 
   /** Loads a document by Mongo _id (throws or returns per repo). */
   async findById(
@@ -73,29 +62,6 @@ export class SeasonRepository {
     return await query.lean();
   }
 
-  /** Deactivate every season except the given numeric seasonId. */
-  async deactivateAllExcept(seasonId: number): Promise<number> {
-    const result = await this.seasonModel.updateMany(
-      { isActive: true, seasonId: { $ne: seasonId } },
-      { $set: { isActive: false } },
-    );
-    return result.modifiedCount;
-  }
-
-  /** Set Active By Season Id. */
-  async setActiveBySeasonId(
-    seasonId: number,
-    isActive: boolean,
-  ): Promise<MongoEntity<Season> | null> {
-    return this.seasonModel
-      .findOneAndUpdate(
-        { seasonId },
-        { $set: { isActive } },
-        { returnDocument: 'after' },
-      )
-      .lean();
-  }
-
   /** Paginated or full list with optional Redis cache. */
   async findAll(
     limit = 10,
@@ -118,33 +84,5 @@ export class SeasonRepository {
     const data = await query.lean();
 
     return { data, total };
-  }
-
-  /** Applies a partial update and returns the saved document. */
-  async update(id: string, data: UpdateSeasonDto): Promise<SeasonDocument> {
-    const updated = await this.seasonModel.findByIdAndUpdate(id, data, {
-      returnDocument: 'after',
-    });
-
-    if (!updated) {
-      throw new InternalServerErrorException(
-        'Error occured while updating season!',
-      );
-    }
-
-    return updated;
-  }
-
-  /** Removes document(s) and related cache entries. */
-  async delete(id: string): Promise<SeasonDocument> {
-    const deleted = await this.seasonModel.findByIdAndDelete(id);
-
-    if (!deleted) {
-      throw new InternalServerErrorException(
-        'Error occured while deleting season!',
-      );
-    }
-
-    return deleted;
   }
 }

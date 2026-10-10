@@ -89,8 +89,8 @@ export class FriendReqService {
     const dels: Promise<unknown>[] = [
       this.redisService.del(`friendReqData:user:${receiverId}`),
       this.redisService.del(`friendReqData:user:${senderId}`),
-      this.redisService.del(`friendReqData:user:friends:${receiverId}`),
-      this.redisService.del(`friendReqData:user:friends:${senderId}`),
+      this.invalidateFriendIdsCache(receiverId),
+      this.invalidateFriendIdsCache(senderId),
     ];
 
     if (requestId) {
@@ -195,12 +195,8 @@ export class FriendReqService {
         this.redisService.del(
           `friendReqData:user:${String(findReq.data.senderId)}`,
         ),
-        this.redisService.del(
-          `friendReqData:user:friends:${String(findReq.data.receiverId)}`,
-        ),
-        this.redisService.del(
-          `friendReqData:user:friends:${String(findReq.data.senderId)}`,
-        ),
+        this.invalidateFriendIdsCache(String(findReq.data.receiverId)),
+        this.invalidateFriendIdsCache(String(findReq.data.senderId)),
       ]);
 
       const userLang = await this.gameSettingService.getUserLang(
@@ -235,12 +231,8 @@ export class FriendReqService {
         this.redisService.del(
           `friendReqData:user:${String(findReq.data.senderId)}`,
         ),
-        this.redisService.del(
-          `friendReqData:user:friends:${String(findReq.data.receiverId)}`,
-        ),
-        this.redisService.del(
-          `friendReqData:user:friends:${String(findReq.data.senderId)}`,
-        ),
+        this.invalidateFriendIdsCache(String(findReq.data.receiverId)),
+        this.invalidateFriendIdsCache(String(findReq.data.senderId)),
       ]);
 
       const userLang = await this.gameSettingService.getUserLang(
@@ -280,24 +272,7 @@ export class FriendReqService {
     let friends: string[] = [];
 
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `friendReqData:user:friends:${user_id}`,
-      );
-
-      if (getDataFromRedis) {
-        const data: string[] = JSON.parse(getDataFromRedis);
-
-        friends = data;
-      } else {
-        friends = await this.friendReqRepo.getAllFriend(user_id);
-
-        //Store data in redis for 4 hr
-        await this.redisService.set(
-          `friendReqData:user:friends:${user_id}`,
-          friends,
-        );
-      }
+      friends = await this.loadFriendIds(user_id);
 
       const userLang = await this.gameSettingService.getUserLang(user_id);
       const data = await this.userService.getUsersWithEqpInventory(
@@ -321,28 +296,76 @@ export class FriendReqService {
   /** Returns Mongo user ids for accepted friends only (Redis-backed when available). */
   async getAllFriendIds(user_id: string): Promise<string[]> {
     try {
-      //Get data from redis if exist
-      const getDataFromRedis = await this.redisService.get(
-        `friendReqData:user:friends:${user_id}`,
-      );
-
-      if (getDataFromRedis) {
-        const data: string[] = JSON.parse(getDataFromRedis);
-
-        return data;
-      }
-
-      const friends = await this.friendReqRepo.getAllFriend(user_id);
-
-      await this.redisService.set(
-        `friendReqData:user:friends:${user_id}`,
-        friends,
-      );
-
-      return friends;
+      return await this.loadFriendIds(user_id);
     } catch (error) {
       console.log(error);
       throw error;
+    }
+  }
+
+  /** Redis key for the cached accepted-friend id list. */
+  private friendIdsCacheKey(userId: string): string {
+    return `friendReqData:user:friends:${userId}`;
+  }
+
+  /** Redis key bumped on every accept, remove, or other friend-list change. */
+  private friendIdsVersionKey(userId: string): string {
+    return `friendReqData:user:friends:ver:${userId}`;
+  }
+
+  /** Drops the cached id list and bumps its version so an in-flight read cannot write it back. */
+  private invalidateFriendIdsCache(userId: string): Promise<void> {
+    return this.redisService.bumpVersionAndDelete(
+      this.friendIdsVersionKey(userId),
+      this.friendIdsCacheKey(userId),
+    );
+  }
+
+  /**
+   * Accepted friend ids. A cached `[]` is ignored. A non-empty list is saved
+   * only when the version captured before the database read is still current.
+   */
+  private async loadFriendIds(userId: string): Promise<string[]> {
+    const versionKey = this.friendIdsVersionKey(userId);
+    const listKey = this.friendIdsCacheKey(userId);
+    const versionAtStart = (await this.redisService.get(versionKey)) ?? '';
+    const cachedIds = this.parseNonEmptyFriendIds(
+      await this.redisService.get(listKey),
+    );
+
+    let versionForFill = versionAtStart;
+    if (cachedIds) {
+      const versionNow = (await this.redisService.get(versionKey)) ?? '';
+      if (versionNow === versionAtStart) {
+        return cachedIds;
+      }
+      versionForFill = versionNow;
+    }
+
+    const friends = await this.friendReqRepo.getAllFriend(userId);
+    if (friends.length === 0) {
+      return friends;
+    }
+
+    await this.redisService.setJsonIfVersion(
+      versionKey,
+      versionForFill,
+      listKey,
+      friends,
+    );
+    return friends;
+  }
+
+  /** Cached friend ids are usable only when the list contains someone. */
+  private parseNonEmptyFriendIds(raw: string | null): string[] | null {
+    if (!raw) return null;
+
+    try {
+      const data: unknown = JSON.parse(raw);
+      if (!Array.isArray(data) || data.length === 0) return null;
+      return data.map((id) => String(id));
+    } catch {
+      return null;
     }
   }
 
@@ -496,12 +519,8 @@ export class FriendReqService {
         this.redisService.del(
           `friendReqData:user:${String(finRelationdDoc.senderId)}`,
         ),
-        this.redisService.del(
-          `friendReqData:user:friends:${String(finRelationdDoc.receiverId)}`,
-        ),
-        this.redisService.del(
-          `friendReqData:user:friends:${String(finRelationdDoc.senderId)}`,
-        ),
+        this.invalidateFriendIdsCache(String(finRelationdDoc.receiverId)),
+        this.invalidateFriendIdsCache(String(finRelationdDoc.senderId)),
       ]);
 
       // Emitted after invalidation so a client refetch cannot read stale friends
@@ -1100,12 +1119,8 @@ export class FriendReqService {
         this.redisService.del(
           `friendReqData:user:${String(findReqest.data.senderId)}`,
         ),
-        this.redisService.del(
-          `friendReqData:user:friends:${String(findReqest.data.receiverId)}`,
-        ),
-        this.redisService.del(
-          `friendReqData:user:friends:${String(findReqest.data.senderId)}`,
-        ),
+        this.invalidateFriendIdsCache(String(findReqest.data.receiverId)),
+        this.invalidateFriendIdsCache(String(findReqest.data.senderId)),
       ]);
 
       const receiverName =

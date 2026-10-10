@@ -423,6 +423,32 @@ export class UserService {
     }
   }
 
+  /** Account status including blocked users. Null when the id is missing. */
+  async findAccStatusById(id: string): Promise<UserAccStatus | null> {
+    if (!id || !Types.ObjectId.isValid(id)) return null;
+
+    const user = await this.userRepo.findById(id, true, { accStatus: 1 });
+    if (!user) return null;
+
+    return user.accStatus ?? UserAccStatus.ACTIVE;
+  }
+
+  /**
+   * Public playerId lookup that includes blocked accounts.
+   * Null when no player uses that id.
+   */
+  async findStatusByPlayerId(
+    playerId: string,
+  ): Promise<{ id: string; accStatus: UserAccStatus } | null> {
+    const user = await this.userRepo.findStatusByPlayerId(playerId);
+    if (!user?._id) return null;
+
+    return {
+      id: String(user._id),
+      accStatus: user.accStatus ?? UserAccStatus.ACTIVE,
+    };
+  }
+
   /** Returns the 10-digit playerId for a Mongo user _id. */
   async getPlayerIdByUserId(userId: string): Promise<string | null> {
     try {
@@ -636,7 +662,7 @@ export class UserService {
       ...new Set(
         [...inventories.values()]
           .map((inventory) => inventory.eqpTitle)
-          .filter((assetId): assetId is number => !!assetId),
+          .filter((assetId): assetId is number => assetId != null),
       ),
     ];
     const ranks = [...new Set([...users.values()].map((user) => user.rank))];
@@ -670,9 +696,10 @@ export class UserService {
 
       const inventory = inventories.get(userId);
       const titleId = inventory?.eqpTitle;
-      const titleDoc = titleId
-        ? catalog.get(assetRefKey(AssetType.PLAYER_TITLE, titleId))
-        : undefined;
+      const titleDoc =
+        titleId != null
+          ? catalog.get(assetRefKey(AssetType.PLAYER_TITLE, titleId))
+          : undefined;
       const titleName = titleDoc?.assetName
         ? ((titleDoc.assetName as unknown as Record<string, string>)[lang] ??
           (titleDoc.assetName as unknown as Record<string, string>).en ??
@@ -686,7 +713,7 @@ export class UserService {
         equipped_avatarFrame: inventory?.eqpAvatarFrame ?? 0,
         equipped_nameFrame: inventory?.eqpNameFrame ?? 0,
         equipped_title:
-          titleId && titleName ? { [titleId]: titleName } : noTitle,
+          titleId != null ? { [titleId]: titleName } : noTitle,
         rank_text: rankById.get(user.rank)?.displayName ?? '',
         rank_id: user.rank,
         level: user.level,
