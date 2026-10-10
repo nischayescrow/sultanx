@@ -83,6 +83,8 @@ export type PushCampaign = {
   failureCount: number;
   failures?: PushFailure[];
   isTest: boolean;
+  paused?: boolean;
+  usedFallbackZone?: boolean;
   errorMessage: string | null;
   createdAt?: string;
 };
@@ -123,6 +125,21 @@ export const playerLabel = (player: {
 }) => {
   const name = `${player.firstName ?? ""} ${player.lastName ?? ""}`.trim();
   return name || player.playerId || "Player";
+};
+
+/** DD/MM/YYYY, HH:MM:SS AM/PM in the admin's local time. */
+export const formatPushDate = (
+  value?: string | Date | null,
+  empty = "—",
+) => {
+  if (value == null || value === "") return empty;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return empty;
+  const pad = (part: number) => String(part).padStart(2, "0");
+  const hours24 = date.getHours();
+  const hours12 = hours24 % 12 || 12;
+  const meridiem = hours24 < 12 ? "AM" : "PM";
+  return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}, ${pad(hours12)}:${pad(date.getMinutes())}:${pad(date.getSeconds())} ${meridiem}`;
 };
 
 export const apiError = (error: any) => {

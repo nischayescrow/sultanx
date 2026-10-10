@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import MenuItem from "@mui/material/MenuItem";
@@ -9,6 +9,7 @@ import type { CrewDoc } from "../../crew/types/crew.type";
 import { searchUsers } from "../../user/services/user.service";
 import type { UserDoc } from "../../user/user.type";
 import {
+  fetchGuardrails,
   previewAudience,
   saveDraft,
   searchGroups,
@@ -124,6 +125,8 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const [localTime, setLocalTime] = useState(false);
   const [holdout, setHoldout] = useState("");
   const [reviewNote, setReviewNote] = useState("");
+  const [capsLine, setCapsLine] = useState("");
+  const submitKey = useRef(crypto.randomUUID());
 
   useEffect(() => {
     if (!visible) return;
@@ -133,6 +136,15 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     fetchReadyTemplates()
       .then((res) => setReady(res.data.data ?? []))
       .catch(() => setReady([]));
+    fetchGuardrails()
+      .then((res) => {
+        const data = res.data.data;
+        if (!data) return;
+        setCapsLine(
+          `Saved caps: ${data.dailyCap} per player per day, ${data.weeklyCap} per player per week. Quiet hours ${data.quietStart}–${data.quietEnd}. The worker applies these caps. Quiet hours use ${data.fallbackTimezone || "Asia/Riyadh"} when a player has no timezone.`,
+        );
+      })
+      .catch(() => setCapsLine(""));
   }, [visible]);
 
   useEffect(() => {
@@ -347,7 +359,9 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       const res = await submitCampaignReview({
         ...payload(),
         id: draftId ?? undefined,
+        idempotencyKey: draftId ? undefined : submitKey.current,
       });
+      submitKey.current = crypto.randomUUID();
       toast.success(res.data.message);
       setDraftId(null);
       setConfirmAll(false);
@@ -370,7 +384,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       <div className="flex flex-col gap-3">
         {ready.length === 0 && (
           <p className="text-sm text-slate-600">
-            No templates are ready. On the Templates page, save English and
+            No templates are ready. In Template library, save English and
             Arabic for the same type and variant, then submit them for review.
           </p>
         )}
@@ -812,6 +826,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
             Audience size {preview.audienceSize}. Deliverable now{" "}
             {preview.deliverable} (active account with a device registration).
           </p>
+          {capsLine && <p className="text-sm text-slate-600">{capsLine}</p>}
           {audienceType === 4 && (
             <div className="border border-slate-200 rounded-md max-h-60 overflow-y-auto">
               {(preview.players ?? []).map((player) => (

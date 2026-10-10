@@ -11,11 +11,16 @@ import { GameSettingService } from '@/modules/game-setting/game-setting.service'
 import { UserService } from '@/modules/user/user.service';
 import { PushRecipient } from '@/modules/user/types/user.type';
 import { FirebaseService } from '@/modules/firebase/firebase.service';
+import { decideSend, PolicySettings } from './notification-policy';
+import { findCatalogItem } from './notification-catalog';
+import { guardrailCategory } from './notification-guardrails';
 import {
   PUSH_BATCH_SIZE,
   PUSH_LOCK_MS,
   PUSH_POLL_MS,
 } from './push-notification.constants';
+import { NotificationSendLogRepository } from './repositories/notification-send-log.repository';
+import { NotificationSettingsRepository } from './repositories/notification-settings.repository';
 import {
   CampaignRecord,
   NotificationCampaignRepository,
@@ -52,6 +57,8 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     private readonly gameSettingService: GameSettingService,
     private readonly crewMemberService: CrewMemberService,
     private readonly firebaseService: FirebaseService,
+    private readonly settingsRepo: NotificationSettingsRepository,
+    private readonly sendLogRepo: NotificationSendLogRepository,
   ) {}
 
   onModuleInit() {
@@ -78,6 +85,9 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     try {
       do {
         this.pending = false;
+        const settings = await this.settingsRepo.get();
+        if (!settings.enabled) break;
+
         const campaign = await this.campaignRepo.claimNext(
           new Date(Date.now() - PUSH_LOCK_MS),
         );
@@ -113,8 +123,27 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
         const fresh = await this.campaignRepo.findById(id);
         if (!fresh) return;
 
+        if (fresh.paused) {
+          await this.campaignRepo.unlock(id);
+          return;
+        }
+
         if (fresh.cancelRequested) {
           await this.campaignRepo.finish(id, PushCampaignStatus.CANCELLED, null);
+          return;
+        }
+
+        const block = await this.blockedReason(fresh);
+        if (block === 'kill') {
+          await this.campaignRepo.unlock(id);
+          return;
+        }
+        if (block) {
+          await this.campaignRepo.finish(
+            id,
+            PushCampaignStatus.CANCELLED,
+            `Stopped because ${block} notifications are off`,
+          );
           return;
         }
 
@@ -138,6 +167,16 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       this.logger.error(`Campaign ${id} failed: ${message}`);
       await this.campaignRepo.finish(id, PushCampaignStatus.FAILED, message);
     }
+  }
+
+  private async blockedReason(campaign: CampaignRecord): Promise<string | null> {
+    const settings = await this.settingsRepo.get();
+    if (!settings.enabled) return 'kill';
+
+    const catalog = campaign.ntId ? findCatalogItem(campaign.ntId) : null;
+    const category = guardrailCategory(catalog?.category);
+    if (category && settings.categories?.[category] === false) return category;
+    return null;
   }
 
   private async nextBatch(campaign: CampaignRecord): Promise<Batch> {
@@ -215,13 +254,18 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     recipients: PushRecipient[],
     advanceTo: string,
   ) {
+    const gate = await this.gateRecipients(campaign, recipients);
+    if (gate.usedFallbackZone) {
+      await this.campaignRepo.markFallbackZone(String(campaign._id));
+    }
+
     const languages = await this.gameSettingService.findLanguagesByUserIds(
-      recipients.map((recipient) => recipient.id),
+      gate.allowed.map((recipient) => recipient.id),
     );
     const english: PushRecipient[] = [];
     const arabic: PushRecipient[] = [];
 
-    for (const recipient of recipients) {
+    for (const recipient of gate.allowed) {
       if (languages.get(recipient.id) === Language.ARABIC) arabic.push(recipient);
       else english.push(recipient);
     }
@@ -231,6 +275,12 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     let failure = 0;
     const failures: PushFailure[] = [];
     const invalidIds: string[] = [];
+    const catalog = campaign.ntId ? findCatalogItem(campaign.ntId) : null;
+    const sentLogs: {
+      recipient: PushRecipient;
+      outcome: 'sent' | 'failed';
+      firebaseCode: string | null;
+    }[] = [];
 
     const sendGroup = async (
       group: PushRecipient[],
@@ -252,6 +302,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
         const recipient = group[index];
         if (response.success) {
           success += 1;
+          sentLogs.push({ recipient, outcome: 'sent', firebaseCode: null });
           return;
         }
 
@@ -263,6 +314,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
           playerId: recipient.playerId,
           reason: response.error?.message ?? code,
         });
+        sentLogs.push({ recipient, outcome: 'failed', firebaseCode: code });
       });
     };
 
@@ -273,6 +325,38 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       campaign.bodyAr || campaign.bodyEn,
     );
 
+    const now = new Date();
+    await this.sendLogRepo.insertMany([
+      ...gate.skips.map((skip) => ({
+        userId: skip.recipient.id,
+        playerId: skip.recipient.playerId,
+        ntId: campaign.ntId ?? null,
+        category: catalog?.category ?? null,
+        channel: catalog?.channel ?? 'Push',
+        campaignId: String(campaign._id),
+        outcome: 'skipped' as const,
+        skipReason: skip.reason,
+        firebaseCode: null,
+        capExempt: catalog?.capExempt === true,
+        isTest: campaign.isTest === true,
+        at: now,
+      })),
+      ...sentLogs.map((row) => ({
+        userId: row.recipient.id,
+        playerId: row.recipient.playerId,
+        ntId: campaign.ntId ?? null,
+        category: catalog?.category ?? null,
+        channel: catalog?.channel ?? 'Push',
+        campaignId: String(campaign._id),
+        outcome: row.outcome,
+        skipReason: null,
+        firebaseCode: row.firebaseCode,
+        capExempt: catalog?.capExempt === true,
+        isTest: campaign.isTest === true,
+        at: now,
+      })),
+    ]);
+
     await this.campaignRepo.applyBatch(String(campaign._id), {
       lastUserId: advanceTo,
       success,
@@ -281,6 +365,57 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       failures,
     });
     await this.userService.clearInvalidFids(invalidIds);
+  }
+
+  private async gateRecipients(campaign: CampaignRecord, recipients: PushRecipient[]) {
+    if (campaign.isTest) {
+      return { allowed: recipients, skips: [], usedFallbackZone: false };
+    }
+
+    const settings = await this.settingsRepo.get();
+    const policy: PolicySettings = {
+      dailyCap: settings.dailyCap ?? 2,
+      weeklyCap: settings.weeklyCap ?? 6,
+      quietStart: settings.quietStart || '23:00',
+      quietEnd: settings.quietEnd || '09:00',
+      ramadanStart: settings.ramadanStart ?? null,
+      ramadanEnd: settings.ramadanEnd ?? null,
+      ramadanWindowStart: settings.ramadanWindowStart || '19:30',
+      ramadanWindowEnd: settings.ramadanWindowEnd || '23:30',
+      fallbackTimezone: settings.fallbackTimezone || 'Asia/Riyadh',
+    };
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const history = await this.sendLogRepo.recentSent(
+      recipients.map((recipient) => recipient.id),
+      since,
+    );
+    const byUser = new Map<string, typeof history>();
+    for (const row of history) {
+      const bucket = byUser.get(row.userId) ?? [];
+      bucket.push(row);
+      byUser.set(row.userId, bucket);
+    }
+
+    const allowed: PushRecipient[] = [];
+    const skips: { recipient: PushRecipient; reason: NonNullable<ReturnType<typeof decideSend>['skipReason']> }[] = [];
+    let usedFallbackZone = false;
+    const now = new Date();
+
+    for (const recipient of recipients) {
+      // No player timezone is stored yet, so quiet hours use the fallback zone.
+      // Category opt-out arrives with the game preferences and is not on this record.
+      const decision = decideSend(
+        now,
+        campaign.ntId ?? null,
+        byUser.get(recipient.id) ?? [],
+        policy,
+      );
+      if (decision.usedFallbackZone) usedFallbackZone = true;
+      if (decision.skipReason) skips.push({ recipient, reason: decision.skipReason });
+      else allowed.push(recipient);
+    }
+
+    return { allowed, skips, usedFallbackZone };
   }
 
   private buildData(campaign: CampaignRecord): Record<string, string> {
@@ -307,8 +442,13 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     if ((current.targetedCount ?? 0) === 0) {
       message = 'No active players with a device registration';
     } else if ((current.successCount ?? 0) === 0) {
-      status = PushCampaignStatus.FAILED;
-      message = 'No notifications were delivered';
+      const skipped = await this.sendLogRepo.hasSkips(id);
+      if (skipped && (current.failureCount ?? 0) === 0) {
+        message = 'Players were skipped by the send policy. None were handed to Firebase.';
+      } else {
+        status = PushCampaignStatus.FAILED;
+        message = 'No notifications were delivered';
+      }
     }
 
     await this.campaignRepo.finish(id, status, message);

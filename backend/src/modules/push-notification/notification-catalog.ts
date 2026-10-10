@@ -15,6 +15,10 @@ export type NotificationCatalogItem = {
   variables: string[];
   /** Real expiry. Urgency wording is allowed only on these types. */
   expiring?: boolean;
+  /** Same type can repeat after 20 hours. Other types wait 72 hours. */
+  daily?: boolean;
+  /** Transactional types do not count toward the daily or weekly cap. */
+  capExempt?: boolean;
   references?: Partial<Record<string, CatalogCopy>>;
 };
 
@@ -28,6 +32,7 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
     priority: 'P0',
     deepLink: 'home/daily_bonus',
     variables: ['day_index', 'rc_amount', 'streak_days'],
+    daily: true,
     references: {
       A: {
         title: 'Your Daily Bonus is waiting',
@@ -51,6 +56,7 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
     priority: 'P1',
     deepLink: 'missions/daily',
     variables: [],
+    daily: true,
   },
   {
     id: 'NT-003',
@@ -77,6 +83,7 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
     priority: 'P0',
     deepLink: 'house/vault',
     variables: ['rg_daily', 'sku_name', 'bank_days'],
+    daily: true,
     references: {
       A: {
         title: 'Your vault is open',
@@ -100,6 +107,7 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
     priority: 'P0',
     deepLink: 'house/subscriptions',
     variables: [],
+    capExempt: true,
   },
   {
     id: 'NT-006',
@@ -271,6 +279,7 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
   {
     id: 'NT-018',
     name: 'Auction ending / won / refund',
+    capExempt: true,
     category: 'Social/Status',
     channel: 'Push + Inbox',
     priority: 'P0',
@@ -422,10 +431,12 @@ export const NOTIFICATION_CATALOG: NotificationCatalogItem[] = [
     priority: 'P0',
     deepLink: 'support/ticket/{id}',
     variables: [],
+    capExempt: true,
   },
   {
     id: 'NT-030',
     name: 'Purchase receipt / delivery',
+    capExempt: true,
     category: 'System',
     channel: 'Inbox',
     priority: 'P0',

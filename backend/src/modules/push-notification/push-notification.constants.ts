@@ -6,3 +6,6 @@ export const MAX_GROUP_MEMBERS = 5000;
 export const MAX_STORED_FAILURES = 200;
 export const MAX_DATA_PAIRS = 10;
 export const PREVIEW_PLAYER_LIMIT = 500;
+export const TEST_SENDS_PER_HOUR = 20;
+export const MAX_TEST_PHONES = 50;
+export const AUDIT_EXPORT_LIMIT = 5000;

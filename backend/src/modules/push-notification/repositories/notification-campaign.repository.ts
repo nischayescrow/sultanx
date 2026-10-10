@@ -30,6 +30,125 @@ export class NotificationCampaignRepository {
     return this.campaignModel.findById(id).lean<CampaignRecord>();
   }
 
+  async countTestsSince(adminId: string, since: Date): Promise<number> {
+    return this.campaignModel.countDocuments({
+      isTest: true,
+      createdBy: new Types.ObjectId(adminId),
+      createdAt: { $gte: since },
+    });
+  }
+
+  async listInScheduleRange(from: Date, to: Date): Promise<CampaignRecord[]> {
+    return this.campaignModel
+      .find({
+        scheduledAt: { $gte: from, $lt: to },
+        status: {
+          $in: [
+            PushCampaignStatus.SCHEDULED,
+            PushCampaignStatus.IN_REVIEW,
+            PushCampaignStatus.SENDING,
+          ],
+        },
+      })
+      .sort({ scheduledAt: 1 })
+      .lean<CampaignRecord[]>();
+  }
+
+  async countScheduledInRange(from: Date, to: Date, exceptId?: string): Promise<number> {
+    const filter: Record<string, unknown> = {
+      scheduledAt: { $gte: from, $lt: to },
+      status: {
+        $in: [PushCampaignStatus.SCHEDULED, PushCampaignStatus.IN_REVIEW],
+      },
+      isTest: { $ne: true },
+    };
+    if (exceptId) filter._id = { $ne: exceptId };
+    return this.campaignModel.countDocuments(filter);
+  }
+
+  async recentMeasured(limit: number): Promise<CampaignRecord[]> {
+    return this.campaignModel
+      .find({
+        isTest: { $ne: true },
+        status: {
+          $in: [
+            PushCampaignStatus.SENDING,
+            PushCampaignStatus.SENT,
+            PushCampaignStatus.FAILED,
+          ],
+        },
+      })
+      .sort({ createdAt: -1 })
+      .limit(limit)
+      .lean<CampaignRecord[]>();
+  }
+
+  async markFallbackZone(id: string): Promise<void> {
+    await this.campaignModel.updateOne(
+      { _id: id },
+      { $set: { usedFallbackZone: true } },
+    );
+  }
+
+  async listRunning(): Promise<CampaignRecord[]> {
+    return this.campaignModel
+      .find({
+        isTest: { $ne: true },
+        status: {
+          $in: [PushCampaignStatus.SCHEDULED, PushCampaignStatus.SENDING],
+        },
+      })
+      .sort({ scheduledAt: 1, createdAt: -1 })
+      .limit(100)
+      .lean<CampaignRecord[]>();
+  }
+
+  async setPaused(id: string, paused: boolean): Promise<CampaignRecord | null> {
+    return this.campaignModel
+      .findOneAndUpdate(
+        {
+          _id: id,
+          status: {
+            $in: [PushCampaignStatus.SCHEDULED, PushCampaignStatus.SENDING],
+          },
+          paused: paused ? { $ne: true } : true,
+        },
+        {
+          $set: paused
+            ? { paused: true, cancelRequested: true, lockedAt: null }
+            : { paused: false, cancelRequested: false },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean<CampaignRecord>();
+  }
+
+  async reschedule(id: string, scheduledAt: Date): Promise<CampaignRecord | null> {
+    return this.campaignModel
+      .findOneAndUpdate(
+        {
+          _id: id,
+          scheduledAt: { $ne: null },
+          status: {
+            $in: [PushCampaignStatus.SCHEDULED, PushCampaignStatus.IN_REVIEW],
+          },
+        },
+        {
+          $set: {
+            status: PushCampaignStatus.IN_REVIEW,
+            scheduledAt,
+            approvedBy: null,
+            approvedAt: null,
+            reviewComment: null,
+            paused: false,
+            cancelRequested: false,
+          },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean<CampaignRecord>();
+  }
+
   async findByIdempotencyKey(key: string): Promise<CampaignRecord | null> {
     return this.campaignModel
       .findOne({ idempotencyKey: key })
@@ -189,6 +308,7 @@ export class NotificationCampaignRepository {
           errorMessage,
           sentAt: new Date(),
           lockedAt: null,
+          paused: false,
         },
       },
     );
@@ -207,6 +327,7 @@ export class NotificationCampaignRepository {
     if (closeNow) {
       update.status = PushCampaignStatus.CANCELLED;
       update.lockedAt = null;
+      update.paused = false;
     }
 
     return this.campaignModel

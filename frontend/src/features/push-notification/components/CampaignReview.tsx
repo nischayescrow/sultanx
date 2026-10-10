@@ -15,6 +15,7 @@ import {
 } from "../services/push-notification.service";
 import {
   apiError,
+  formatPushDate,
   type PushCampaign,
   type PushPreview,
 } from "../push-notification.type";
@@ -84,7 +85,7 @@ const liveIssues = (campaign: PushCampaign, values: Record<string, string>) => {
 };
 
 const formatWhen = (value?: string | null) =>
-  value ? new Date(value).toLocaleString() : "As soon as it is approved";
+  formatPushDate(value, "As soon as it is approved");
 
 const CampaignReview = () => {
   const [rows, setRows] = useState<PushCampaign[]>([]);
@@ -191,7 +192,7 @@ const CampaignReview = () => {
     {
       field: "scheduledAt",
       headerName: "Schedule",
-      width: 210,
+      width: 230,
       valueFormatter: (value) => formatWhen(value as string | null),
     },
     { field: "createdByName", headerName: "Submitted by", width: 160 },

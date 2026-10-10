@@ -190,6 +190,12 @@ export class NotificationCampaign {
   @Prop({ type: Boolean, default: false })
   isTest: boolean;
 
+  @Prop({ type: Boolean, default: false })
+  paused: boolean;
+
+  @Prop({ type: Boolean, default: false })
+  usedFallbackZone: boolean;
+
   @Prop({ type: String, required: true })
   idempotencyKey: string;
 
@@ -218,3 +224,4 @@ export const NotificationCampaignSchema = SchemaFactory.createForClass(
 NotificationCampaignSchema.index({ idempotencyKey: 1 }, { unique: true });
 NotificationCampaignSchema.index({ status: 1, scheduledAt: 1, lockedAt: 1 });
 NotificationCampaignSchema.index({ createdAt: -1 });
+NotificationCampaignSchema.index({ createdBy: 1, isTest: 1, createdAt: -1 });

@@ -1,0 +1,23 @@
+import AuditLog from "../features/push-notification/components/AuditLog";
+
+const NotificationAudit = () => {
+  return (
+    <div className="flex-1 flex flex-col">
+      <div
+        className="m-6 p-4 mb-5 rounded-sm"
+        style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}
+      >
+        <p className="text-xl font-bold">Audit log</p>
+        <p>
+          Every template, campaign, test phone, kill switch, and guardrail
+          change. Rows are kept.
+        </p>
+      </div>
+      <div className="px-6 pb-6">
+        <AuditLog />
+      </div>
+    </div>
+  );
+};
+
+export default NotificationAudit;

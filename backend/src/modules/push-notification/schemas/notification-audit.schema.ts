@@ -33,3 +33,4 @@ export const NotificationAuditSchema =
 
 NotificationAuditSchema.index({ createdAt: -1 });
 NotificationAuditSchema.index({ actor: 1, createdAt: -1 });
+NotificationAuditSchema.index({ action: 1, createdAt: -1 });

@@ -8,7 +8,7 @@ const NotificationTemplates = () => {
         style={{ boxShadow: "1px 1px 1px 2px rgba(0,0,0,0.1)" }}
       >
         <div>
-          <p className="text-xl font-bold">Notification templates</p>
+          <p className="text-xl font-bold">Template library</p>
           <p>
             Versioned English and Arabic copy for each notification type.
             Submit for review once both languages are drafts.

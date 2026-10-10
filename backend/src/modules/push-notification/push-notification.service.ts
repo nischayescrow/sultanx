@@ -6,7 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { Types } from 'mongoose';
+import { isObjectIdOrHexString, Types } from 'mongoose';
 import { CrewMemberService } from '@/modules/crew-member/crew-member.service';
 import { CrewService } from '@/modules/crew/crew.service';
 import { UserService } from '@/modules/user/user.service';
@@ -14,10 +14,17 @@ import { PushCountFilter, UserBrief } from '@/modules/user/types/user.type';
 import { DevicePlatform, PlayerRankNo, UserAccStatus } from '@/modules/user/schemas/user.schema';
 import { Language } from '@/types/common.type';
 import {
+  AUDIT_EXPORT_LIMIT,
   MAX_GROUP_MEMBERS,
+  MAX_TEST_PHONES,
   PREVIEW_PLAYER_LIMIT,
+  TEST_SENDS_PER_HOUR,
 } from './push-notification.constants';
 import { NotificationTemplateService } from './notification-template.service';
+import { findCatalogItem, NOTIFICATION_CATALOG } from './notification-catalog';
+import { defaultCategoryFlags, guardrailCategory } from './notification-guardrails';
+import { isTimeZone, zoneClock } from './notification-policy';
+import { findSegment, NOTIFICATION_SEGMENTS } from './notification-segments';
 import {
   applyTemplateVariables,
   lintCampaignCopy,
@@ -27,20 +34,30 @@ import {
   AddGroupMembersDto,
   CampaignBuilderDto,
   CreateNotificationGroupDto,
+  CreateTestPhoneDto,
+  KillSwitchDto,
   PreviewPushDto,
   PushContentDto,
   PushPlayerFilterDto,
   SavePushDraftDto,
   SendPushDto,
   TestPushDto,
+  UpdateGuardrailsDto,
   UpdateNotificationGroupDto,
   ApproveCampaignDto,
+  RescheduleCampaignDto,
   ReturnCampaignDto,
 } from './dto/push-notification.dto';
 import { NotificationAuditRepository } from './repositories/notification-audit.repository';
+import { AuditRecord } from './repositories/notification-audit.repository';
 import { NotificationCampaignRepository } from './repositories/notification-campaign.repository';
 import { CampaignRecord } from './repositories/notification-campaign.repository';
 import { NotificationGroupMemberRepository } from './repositories/notification-group-member.repository';
+import { NotificationSendLogRepository } from './repositories/notification-send-log.repository';
+import { SEND_SKIP_REASONS } from './schemas/notification-send-log.schema';
+import { NotificationSettingsRepository } from './repositories/notification-settings.repository';
+import { SettingsRecord } from './repositories/notification-settings.repository';
+import { NotificationTestPhoneRepository } from './repositories/notification-test-phone.repository';
 import { NotificationGroupRepository } from './repositories/notification-group.repository';
 import {
   NotificationCampaign,
@@ -76,6 +93,9 @@ export class PushNotificationService {
     private readonly campaignRepo: NotificationCampaignRepository,
     private readonly templateService: NotificationTemplateService,
     private readonly auditRepo: NotificationAuditRepository,
+    private readonly testPhoneRepo: NotificationTestPhoneRepository,
+    private readonly settingsRepo: NotificationSettingsRepository,
+    private readonly sendLogRepo: NotificationSendLogRepository,
     private readonly userService: UserService,
     private readonly crewService: CrewService,
     private readonly crewMemberService: CrewMemberService,
@@ -289,15 +309,42 @@ export class PushNotificationService {
       };
     }
 
-    const created = await this.campaignRepo.create({
-      ...payload,
-      createdBy: new Types.ObjectId(actor),
-      idempotencyKey: randomUUID(),
-      targetedCount: 0,
-      successCount: 0,
-      failureCount: 0,
-      failures: [],
-    });
+    const idempotencyKey = dto.idempotencyKey || randomUUID();
+    if (dto.idempotencyKey) {
+      const existing = await this.campaignRepo.findByIdempotencyKey(dto.idempotencyKey);
+      if (existing) {
+        const names = await this.adminNames([String(existing.createdBy)]);
+        return {
+          message: 'Already submitted for review',
+          data: this.toCampaignDoc(existing, names),
+        };
+      }
+    }
+
+    let created;
+    try {
+      created = await this.campaignRepo.create({
+        ...payload,
+        createdBy: new Types.ObjectId(actor),
+        idempotencyKey,
+        targetedCount: 0,
+        successCount: 0,
+        failureCount: 0,
+        failures: [],
+      });
+    } catch (error: any) {
+      if (error?.code === 11000 && dto.idempotencyKey) {
+        const raced = await this.campaignRepo.findByIdempotencyKey(dto.idempotencyKey);
+        if (raced) {
+          const names = await this.adminNames([String(raced.createdBy)]);
+          return {
+            message: 'Already submitted for review',
+            data: this.toCampaignDoc(raced, names),
+          };
+        }
+      }
+      throw error;
+    }
     await this.auditCampaign(actor, 'campaign.submit', created);
     const names = await this.adminNames([String(created.createdBy)]);
     return {
@@ -433,6 +480,7 @@ export class PushNotificationService {
   }
 
   async sendTest(dto: TestPushDto, adminId?: string) {
+    const actor = this.adminId(adminId);
     const existing = await this.campaignRepo.findByIdempotencyKey(dto.idempotencyKey);
     if (existing) {
       const names = await this.adminNames([String(existing.createdBy)]);
@@ -440,6 +488,23 @@ export class PushNotificationService {
         message: 'Test already accepted',
         data: this.toCampaignDoc(existing, names),
       };
+    }
+
+    const phone = await this.testPhoneRepo.findByUserId(dto.userId);
+    if (!phone) {
+      throw new BadRequestException(
+        'Add this player to the team phone list before sending a test',
+      );
+    }
+
+    const used = await this.campaignRepo.countTestsSince(
+      actor,
+      new Date(Date.now() - 60 * 60 * 1000),
+    );
+    if (used >= TEST_SENDS_PER_HOUR) {
+      throw new BadRequestException(
+        `Test sends are limited to ${TEST_SENDS_PER_HOUR} per hour`,
+      );
     }
 
     const [player] = await this.userService.findBriefByIds([dto.userId]);
@@ -451,19 +516,24 @@ export class PushNotificationService {
       throw new BadRequestException('This player has no device registration');
     }
 
-    const content = this.normalizeContent(dto);
+    const rendered = await this.renderReviewedCopy(
+      dto.ntId,
+      dto.variant,
+      dto.variables ?? [],
+    );
+
     try {
       const created = await this.campaignRepo.create({
-        ...content,
+        ...rendered,
         audienceType: PushAudienceType.PLAYERS,
         playerIds: [new Types.ObjectId(dto.userId)],
         groupId: null,
         crewId: null,
-        audienceLabel: `Test: ${this.personName(player)}`,
+        audienceLabel: `Test: ${phone.label}`,
         playerFilter: null,
         status: PushCampaignStatus.SENDING,
         scheduledAt: null,
-        createdBy: new Types.ObjectId(this.adminId(adminId)),
+        createdBy: new Types.ObjectId(actor),
         isTest: true,
         idempotencyKey: dto.idempotencyKey,
         targetedCount: 0,
@@ -473,6 +543,7 @@ export class PushNotificationService {
         cancelRequested: false,
       });
       this.worker.wake();
+      await this.auditCampaign(actor, 'campaign.test', created);
       const names = await this.adminNames([String(created.createdBy)]);
       return { message: 'Test queued', data: this.toCampaignDoc(created, names) };
     } catch (error: any) {
@@ -488,6 +559,449 @@ export class PushNotificationService {
       }
       throw error;
     }
+  }
+
+  async listTestPhones(adminId?: string) {
+    const actor = this.adminId(adminId);
+    const phones = await this.testPhoneRepo.list();
+    const briefs = await this.userService.findBriefByIds(
+      phones.map((phone) => String(phone.userId)),
+    );
+    const byId = new Map(briefs.map((brief) => [brief.id, brief]));
+    const used = await this.campaignRepo.countTestsSince(
+      actor,
+      new Date(Date.now() - 60 * 60 * 1000),
+    );
+
+    return {
+      data: phones.map((phone) => {
+        const player = byId.get(String(phone.userId));
+        return {
+          id: String(phone._id),
+          userId: String(phone.userId),
+          label: phone.label,
+          playerId: player?.playerId ?? '',
+          name: player ? this.personName(player) : 'Unknown player',
+          hasToken: player?.hasToken === true,
+          active: player?.accStatus === UserAccStatus.ACTIVE,
+        };
+      }),
+      quota: { used, limit: TEST_SENDS_PER_HOUR },
+    };
+  }
+
+  async addTestPhone(dto: CreateTestPhoneDto, adminId?: string) {
+    const actor = this.adminId(adminId);
+    const count = await this.testPhoneRepo.count();
+    if (count >= MAX_TEST_PHONES) {
+      throw new BadRequestException(
+        `The team phone list holds at most ${MAX_TEST_PHONES} players`,
+      );
+    }
+
+    const [player] = await this.userService.findBriefByIds([dto.userId]);
+    if (!player) throw new NotFoundException('Player not found');
+    if (player.accStatus !== UserAccStatus.ACTIVE) {
+      throw new BadRequestException('Player account is not active');
+    }
+
+    const existing = await this.testPhoneRepo.findByUserId(dto.userId);
+    if (existing) {
+      throw new BadRequestException('This player is already on the team phone list');
+    }
+
+    try {
+      const created = await this.testPhoneRepo.create({
+        userId: dto.userId,
+        label: dto.label.trim(),
+        createdBy: actor,
+      });
+      await this.auditRepo.create({
+        actor,
+        action: 'testphone.add',
+        objectType: 'test-phone',
+        objectId: String(created._id),
+        before: null,
+        after: {
+          userId: dto.userId,
+          playerId: player.playerId,
+          label: created.label,
+        },
+      });
+      return { message: 'Team phone added' };
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        throw new BadRequestException('This player is already on the team phone list');
+      }
+      throw error;
+    }
+  }
+
+  async removeTestPhone(id: string, adminId?: string) {
+    const actor = this.adminId(adminId);
+    const removed = await this.testPhoneRepo.deleteById(id);
+    if (!removed) throw new NotFoundException('Team phone not found');
+    await this.auditRepo.create({
+      actor,
+      action: 'testphone.remove',
+      objectType: 'test-phone',
+      objectId: String(removed._id),
+      before: { userId: String(removed.userId), label: removed.label },
+      after: null,
+    });
+    return { message: 'Team phone removed' };
+  }
+
+  async getGuardrails() {
+    const settings = await this.settingsRepo.get();
+    return { data: this.toSettingsDoc(settings) };
+  }
+
+  async setKillSwitch(dto: KillSwitchDto, adminId?: string) {
+    const actor = this.adminId(adminId);
+    const before = await this.settingsRepo.get();
+    const updated = await this.settingsRepo.update({
+      enabled: dto.enabled,
+      updatedBy: new Types.ObjectId(actor),
+    });
+    await this.auditRepo.create({
+      actor,
+      action: 'killswitch',
+      objectType: 'guardrails',
+      objectId: String(updated._id),
+      before: this.settingsSnapshot(before),
+      after: { ...this.settingsSnapshot(updated), reason: dto.reason.trim() },
+    });
+    return {
+      message: dto.enabled ? 'Sends are allowed' : 'All sends are stopped',
+      data: this.toSettingsDoc(updated),
+    };
+  }
+
+  async updateGuardrails(dto: UpdateGuardrailsDto, adminId?: string) {
+    const actor = this.adminId(adminId);
+    if (dto.weeklyCap < dto.dailyCap) {
+      throw new BadRequestException('The weekly cap cannot be lower than the daily cap');
+    }
+
+    const ramadanStart = dto.ramadanStart ? new Date(dto.ramadanStart) : null;
+    const ramadanEnd = dto.ramadanEnd ? new Date(dto.ramadanEnd) : null;
+    if ((ramadanStart && !ramadanEnd) || (!ramadanStart && ramadanEnd)) {
+      throw new BadRequestException('Enter both a Ramadan start and an end');
+    }
+    if (
+      ramadanStart &&
+      ramadanEnd &&
+      (Number.isNaN(ramadanStart.getTime()) ||
+        Number.isNaN(ramadanEnd.getTime()) ||
+        ramadanEnd.getTime() < ramadanStart.getTime())
+    ) {
+      throw new BadRequestException('Ramadan end must be on or after the start');
+    }
+
+    const zone = dto.fallbackTimezone.trim();
+    if (!isTimeZone(zone)) {
+      throw new BadRequestException('Fallback timezone is not a known timezone');
+    }
+    const dropNight = this.optionalDate(dto.dropNight, 'Drop night');
+    const seasonEnd = this.optionalDate(dto.seasonEnd, 'Season end');
+
+    const before = await this.settingsRepo.get();
+    const updated = await this.settingsRepo.update({
+      categories: {
+        Economy: dto.categories.Economy,
+        Progression: dto.categories.Progression,
+        LiveOps: dto.categories.LiveOps,
+        Social: dto.categories.Social,
+        Monetization: dto.categories.Monetization,
+      },
+      dailyCap: dto.dailyCap,
+      weeklyCap: dto.weeklyCap,
+      quietStart: dto.quietStart,
+      quietEnd: dto.quietEnd,
+      ramadanStart,
+      ramadanEnd,
+      ramadanWindowStart: dto.ramadanWindowStart,
+      ramadanWindowEnd: dto.ramadanWindowEnd,
+      fallbackTimezone: zone,
+      dropNight,
+      seasonEnd,
+      updatedBy: new Types.ObjectId(actor),
+    });
+    await this.auditRepo.create({
+      actor,
+      action: 'guardrails.update',
+      objectType: 'guardrails',
+      objectId: String(updated._id),
+      before: this.settingsSnapshot(before),
+      after: { ...this.settingsSnapshot(updated), reason: dto.reason.trim() },
+    });
+    return {
+      message: 'Guardrails saved',
+      data: this.toSettingsDoc(updated),
+    };
+  }
+
+  async searchAudit(
+    actor: string | undefined,
+    action: string | undefined,
+    limit = 10,
+    page = 0,
+  ) {
+    const safe = this.page(limit, page);
+    const actorIds = await this.actorFilter(actor);
+    if (actorIds && actorIds.length === 0) {
+      return { data: [], total: 0, page: safe.page, limit: safe.limit };
+    }
+    const result = await this.auditRepo.search({
+      actorIds,
+      action: action?.trim() || undefined,
+      limit: safe.limit,
+      page: safe.page,
+    });
+    return {
+      data: await this.toAuditDocs(result.data),
+      total: result.total,
+      page: safe.page,
+      limit: safe.limit,
+    };
+  }
+
+  async exportAudit(actor: string | undefined, action: string | undefined) {
+    const actorIds = await this.actorFilter(actor);
+    if (actorIds && actorIds.length === 0) {
+      return { data: [], total: 0, truncated: false };
+    }
+    const rows = await this.auditRepo.export({
+      actorIds,
+      action: action?.trim() || undefined,
+      limit: AUDIT_EXPORT_LIMIT,
+    });
+    const total = rows.length;
+    return {
+      data: await this.toAuditDocs(rows),
+      total,
+      truncated: total >= AUDIT_EXPORT_LIMIT,
+    };
+  }
+
+  async listSegments() {
+    return { data: NOTIFICATION_SEGMENTS };
+  }
+
+  async previewSegment(id: string) {
+    const segment = findSegment(id.trim().toUpperCase());
+    if (!segment) throw new NotFoundException('Segment not found');
+    if (!segment.available) {
+      return {
+        data: {
+          ...segment,
+          count: null,
+          players: [],
+          note: 'Count unavailable. This rule needs data this admin database does not store.',
+        },
+      };
+    }
+
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const filter =
+      segment.id === 'SG-01'
+        ? { createdAt: { $gte: new Date(now - 3 * day) } }
+        : {
+            $or: [7, 14, 30].map((days) => ({
+              updatedAt: {
+                $gte: new Date(now - (days + 1) * day),
+                $lt: new Date(now - days * day),
+              },
+            })),
+          };
+    const result = await this.userService.previewPlayers(filter, 20);
+    return {
+      data: {
+        ...segment,
+        count: result.count,
+        players: result.players,
+        note:
+          segment.id === 'SG-05'
+            ? 'Count uses the account update time, the same last-active signal as the campaign filter.'
+            : null,
+      },
+    };
+  }
+
+  async listCalendar(from: string, to: string) {
+    const range = this.dateRange(from, to);
+    const rows = await this.campaignRepo.listInScheduleRange(range.from, range.to);
+    const visible = rows.filter((row) => row.isTest !== true);
+    const names = await this.adminNames(visible.map((row) => String(row.createdBy)));
+    return { data: visible.map((row) => this.toCampaignDoc(row, names)) };
+  }
+
+  async rescheduleCampaign(id: string, dto: RescheduleCampaignDto, adminId?: string) {
+    const actor = this.adminId(adminId);
+    const current = await this.requireCampaign(id);
+    if (
+      current.status !== PushCampaignStatus.SCHEDULED &&
+      current.status !== PushCampaignStatus.IN_REVIEW
+    ) {
+      throw new BadRequestException('Only a scheduled or in-review campaign can move');
+    }
+    if (!current.scheduledAt) {
+      throw new BadRequestException('This campaign has no schedule to move');
+    }
+
+    const scheduledAt = this.parseSchedule(dto.scheduledAt, true);
+    if (!scheduledAt) {
+      throw new BadRequestException('Schedule time must be in the future');
+    }
+
+    const updated = await this.campaignRepo.reschedule(id, scheduledAt);
+    if (!updated) {
+      throw new ConflictException('This campaign can no longer be moved');
+    }
+
+    await this.auditRepo.create({
+      actor,
+      action: 'campaign.reschedule',
+      objectType: 'campaign',
+      objectId: id,
+      before: { scheduledAt: current.scheduledAt, status: current.status },
+      after: { scheduledAt, status: updated.status },
+    });
+
+    const names = await this.adminNames([String(updated.createdBy)]);
+    const warning = await this.weeklyCapWarning(updated, scheduledAt);
+    return {
+      message: 'Moved back to review. Approval is required again.',
+      warning,
+      data: this.toCampaignDoc(updated, names),
+    };
+  }
+
+  async listRunning() {
+    const rows = await this.campaignRepo.listRunning();
+    const names = await this.adminNames(rows.map((row) => String(row.createdBy)));
+    return { data: rows.map((row) => this.toCampaignDoc(row, names, true)) };
+  }
+
+  async pauseCampaign(id: string) {
+    const current = await this.requireCampaign(id);
+    if (current.isTest) {
+      throw new BadRequestException('A test send cannot be paused');
+    }
+    if (
+      current.status !== PushCampaignStatus.SCHEDULED &&
+      current.status !== PushCampaignStatus.SENDING
+    ) {
+      throw new BadRequestException('Only a scheduled or sending campaign can be paused');
+    }
+    const updated = await this.campaignRepo.setPaused(id, true);
+    if (!updated) {
+      throw new ConflictException('This campaign is already paused or has finished');
+    }
+    const names = await this.adminNames([String(updated.createdBy)]);
+    return {
+      message: 'Paused. The next batch will wait until you resume.',
+      data: this.toCampaignDoc(updated, names, true),
+    };
+  }
+
+  async resumeCampaign(id: string) {
+    const settings = await this.settingsRepo.get();
+    if (settings.enabled === false) {
+      throw new BadRequestException(
+        'Sends are stopped. Turn the kill switch back on before resuming.',
+      );
+    }
+    const current = await this.requireCampaign(id);
+    if (current.paused !== true) {
+      throw new BadRequestException('This campaign is not paused');
+    }
+    if (
+      current.status !== PushCampaignStatus.SCHEDULED &&
+      current.status !== PushCampaignStatus.SENDING
+    ) {
+      throw new BadRequestException('A finished campaign cannot be resumed');
+    }
+    const updated = await this.campaignRepo.setPaused(id, false);
+    if (!updated) {
+      throw new ConflictException('This campaign can no longer be resumed');
+    }
+    this.worker.wake();
+    const names = await this.adminNames([String(updated.createdBy)]);
+    return {
+      message: 'Resumed',
+      data: this.toCampaignDoc(updated, names, true),
+    };
+  }
+
+  async listMeasured() {
+    const rows = await this.campaignRepo.recentMeasured(50);
+    const names = await this.adminNames(rows.map((row) => String(row.createdBy)));
+    return { data: rows.map((row) => this.toCampaignDoc(row, names)) };
+  }
+
+  async scorecard(id: string) {
+    const campaign = await this.requireCampaign(id);
+    if (campaign.isTest) {
+      throw new BadRequestException('Test sends are left out of scorecards');
+    }
+    const skips = await this.sendLogRepo.skippedForCampaign(id);
+    const skipped = Object.fromEntries(
+      SEND_SKIP_REASONS.map((reason) => [reason, skips[reason] ?? 0]),
+    );
+    return {
+      data: {
+        id: String(campaign._id),
+        titleEn: campaign.titleEn,
+        ntId: campaign.ntId ?? null,
+        status: campaign.status,
+        audienceLabel: campaign.audienceLabel,
+        targeted: campaign.targetedCount ?? 0,
+        accepted: campaign.successCount ?? 0,
+        failed: campaign.failureCount ?? 0,
+        skipped,
+        usedFallbackZone: campaign.usedFallbackZone === true,
+        opened: null,
+        deepLinkLanded: null,
+        conversion: null,
+        holdoutUplift: null,
+      },
+    };
+  }
+
+  async categoryHealth() {
+    const [settings, sends, quietHourSkips] = await Promise.all([
+      this.settingsRepo.get(),
+      this.sendLogRepo.categorySends(),
+      this.sendLogRepo.quietHourSkips(),
+    ]);
+    const sentByCategory = new Map(sends.map((row) => [row.category, row.sent]));
+    const categories: string[] = [];
+    for (const item of NOTIFICATION_CATALOG) {
+      if (!categories.includes(item.category)) categories.push(item.category);
+    }
+    const flags = { ...defaultCategoryFlags(), ...settings.categories };
+    const sendsAllowed = settings.enabled !== false;
+
+    return {
+      data: {
+        sendsAllowed,
+        quietHourSkips,
+        optInRate: null,
+        optOutRate: null,
+        categories: categories.map((category) => {
+          const guard = guardrailCategory(category);
+          const categoryOn = guard ? flags[guard] !== false : true;
+          return {
+            category,
+            sent: sentByCategory.get(category) ?? 0,
+            killSwitch: !sendsAllowed || !categoryOn ? 'off' : guard ? 'on' : 'none',
+          };
+        }),
+      },
+    };
   }
 
   async copyCampaign(id: string, adminId?: string) {
@@ -544,7 +1058,8 @@ export class PushNotificationService {
       throw new BadRequestException('This notification can no longer be cancelled');
     }
 
-    const closeNow = current.status !== PushCampaignStatus.SENDING;
+    const closeNow =
+      current.status !== PushCampaignStatus.SENDING || current.paused === true;
     const updated = await this.campaignRepo.requestCancel(id, closeNow);
     if (!updated) {
       throw new ConflictException('This notification can no longer be cancelled');
@@ -938,6 +1453,115 @@ export class PushNotificationService {
     };
   }
 
+  private async renderReviewedCopy(
+    ntId: string,
+    variant: string,
+    variables: { key: string; value: string }[],
+  ) {
+    const bound = await this.bindTemplate({
+      ntId,
+      variant,
+      titleEn: 'x',
+      bodyEn: 'x',
+      titleAr: 'x',
+      bodyAr: 'x',
+    });
+    const values: Record<string, string> = {};
+    for (const entry of variables) values[entry.key] = entry.value.trim();
+
+    const rendered = {
+      titleEn: applyTemplateVariables(bound.titleEn, values).trim(),
+      bodyEn: applyTemplateVariables(bound.bodyEn, values).trim(),
+      ctaEn: applyTemplateVariables(bound.ctaEn ?? '', values).trim() || null,
+      titleAr: applyTemplateVariables(bound.titleAr, values).trim(),
+      bodyAr: applyTemplateVariables(bound.bodyAr, values).trim(),
+      ctaAr: applyTemplateVariables(bound.ctaAr ?? '', values).trim() || null,
+    };
+
+    if (rendered.titleEn.length > 120 || rendered.titleAr.length > 120) {
+      throw new BadRequestException(
+        'A title is longer than 120 characters after filling variables',
+      );
+    }
+    if (rendered.bodyEn.length > 500 || rendered.bodyAr.length > 500) {
+      throw new BadRequestException(
+        'A body is longer than 500 characters after filling variables',
+      );
+    }
+    if ((rendered.ctaEn?.length ?? 0) > 40 || (rendered.ctaAr?.length ?? 0) > 40) {
+      throw new BadRequestException(
+        'A button label is longer than 40 characters after filling variables',
+      );
+    }
+
+    const issues = lintCampaignCopy({ ntId: bound.ntId, ...rendered });
+    if (issues.length) throw new BadRequestException(issues[0].message);
+    return { ...bound, ...rendered };
+  }
+
+  private toSettingsDoc(settings: SettingsRecord) {
+    return {
+      enabled: settings.enabled !== false,
+      categories: { ...defaultCategoryFlags(), ...settings.categories },
+      dailyCap: settings.dailyCap ?? 2,
+      weeklyCap: settings.weeklyCap ?? 6,
+      quietStart: settings.quietStart || '23:00',
+      quietEnd: settings.quietEnd || '09:00',
+      ramadanStart: settings.ramadanStart ?? null,
+      ramadanEnd: settings.ramadanEnd ?? null,
+      ramadanWindowStart: settings.ramadanWindowStart || '19:30',
+      ramadanWindowEnd: settings.ramadanWindowEnd || '23:30',
+      fallbackTimezone: settings.fallbackTimezone || 'Asia/Riyadh',
+      dropNight: settings.dropNight ?? null,
+      seasonEnd: settings.seasonEnd ?? null,
+      capsEnforced: true,
+      quietHoursEnforced: true,
+      ramadanEnforced: true,
+    };
+  }
+
+  private settingsSnapshot(settings: SettingsRecord) {
+    const doc = this.toSettingsDoc(settings);
+    return {
+      enabled: doc.enabled,
+      categories: doc.categories,
+      dailyCap: doc.dailyCap,
+      weeklyCap: doc.weeklyCap,
+      quietStart: doc.quietStart,
+      quietEnd: doc.quietEnd,
+      ramadanStart: doc.ramadanStart,
+      ramadanEnd: doc.ramadanEnd,
+      ramadanWindowStart: doc.ramadanWindowStart,
+      ramadanWindowEnd: doc.ramadanWindowEnd,
+      fallbackTimezone: doc.fallbackTimezone,
+      dropNight: doc.dropNight,
+      seasonEnd: doc.seasonEnd,
+    };
+  }
+
+  private async actorFilter(actor: string | undefined): Promise<string[] | undefined> {
+    const text = actor?.trim();
+    if (!text) return undefined;
+    if (isObjectIdOrHexString(text)) return [text];
+    const found = await this.userService.search(text, 50, 0);
+    return found.data.map((user) => user.id);
+  }
+
+  private async toAuditDocs(rows: AuditRecord[]) {
+    const names = await this.adminNames(rows.map((row) => String(row.actor)));
+    return rows.map((row) => ({
+      id: String(row._id),
+      actorId: String(row.actor),
+      actorName: names.get(String(row.actor)) ?? 'Unknown',
+      action: row.action,
+      objectType: row.objectType,
+      objectId: row.objectId,
+      before: row.before ?? null,
+      after: row.after ?? null,
+      createdAt: row.createdAt ?? null,
+    }));
+  }
+
   private async bindTemplate(dto: CampaignBuilderDto) {
     const pair = await this.templateService.resolveReadyPair(dto.ntId, dto.variant);
     const data = this.normalizeContent({
@@ -1022,6 +1646,57 @@ export class PushNotificationService {
       imageUrl: this.normalizeImageUrl(dto.imageUrl),
       data,
     };
+  }
+
+  private optionalDate(value: string | null | undefined, label: string): Date | null {
+    if (!value) return null;
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) {
+      throw new BadRequestException(`${label} is invalid`);
+    }
+    return date;
+  }
+
+  private dateRange(from: string, to: string) {
+    const start = new Date(from);
+    const end = new Date(to);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime()) || end <= start) {
+      throw new BadRequestException('Calendar range is invalid');
+    }
+    return { from: start, to: end };
+  }
+
+  private async weeklyCapWarning(campaign: CampaignRecord, scheduledAt: Date) {
+    const settings = await this.settingsRepo.get();
+    const zone = isTimeZone(settings.fallbackTimezone || '')
+      ? settings.fallbackTimezone
+      : 'Asia/Riyadh';
+    const clock = zoneClock(scheduledAt, zone);
+    const weekEnd = new Date(clock.weekStart.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const others = await this.campaignRepo.countScheduledInRange(
+      clock.weekStart,
+      weekEnd,
+      String(campaign._id),
+    );
+    const cap = settings.weeklyCap ?? 6;
+    if (!(await this.audienceIsLarge(campaign)) || others + 1 <= cap) return null;
+    return `This send plus ${others} other sends already on the calendar that week would pass the weekly cap of ${cap}. The worker still skips a player who is over the cap.`;
+  }
+
+  private async audienceIsLarge(campaign: CampaignRecord) {
+    if (campaign.audienceType === PushAudienceType.ALL_ACTIVE) return true;
+    try {
+      const result = await this.preview({
+        audienceType: campaign.audienceType,
+        playerIds: (campaign.playerIds ?? []).map((id) => String(id)),
+        groupId: campaign.groupId ? String(campaign.groupId) : undefined,
+        crewId: campaign.crewId ? String(campaign.crewId) : undefined,
+        playerFilter: (campaign.playerFilter ?? undefined) as PreviewPushDto['playerFilter'],
+      });
+      return result.audienceSize >= 1000;
+    } catch {
+      return false;
+    }
   }
 
   private parseSchedule(value: string | undefined, rejectPast: boolean): Date | null {
@@ -1111,6 +1786,8 @@ export class PushNotificationService {
       successCount: campaign.successCount ?? 0,
       failureCount: campaign.failureCount ?? 0,
       isTest: campaign.isTest ?? false,
+      paused: campaign.paused === true,
+      usedFallbackZone: campaign.usedFallbackZone === true,
       errorMessage: campaign.errorMessage ?? null,
       createdAt: campaign.createdAt,
       updatedAt: campaign.updatedAt,

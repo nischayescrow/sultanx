@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { RxHamburgerMenu } from "react-icons/rx";
 import { IoCarSport, IoSearch } from "react-icons/io5";
 import { GoArrowRight } from "react-icons/go";
@@ -6,7 +6,7 @@ import MenuItem from "@mui/material/MenuItem";
 import Menu from "@mui/material/Menu";
 import Avatar from "@mui/material/Avatar";
 import { IoIosArrowDown } from "react-icons/io";
-import { NavLink, useNavigate } from "react-router-dom";
+import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { LuLayoutDashboard } from "react-icons/lu";
 import { HiDocumentText, HiUserGroup, HiUsers } from "react-icons/hi";
 import { IoGameController } from "react-icons/io5";
@@ -21,16 +21,46 @@ import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
 import { FaGift, FaStore } from "react-icons/fa";
 import {
+  MdOutlineAssessment,
+  MdOutlineCalendarMonth,
+  MdOutlineGroups,
+  MdOutlineHealthAndSafety,
+  MdOutlineSpeed,
   MdDirectionsCar,
   MdFeedback,
   MdLeaderboard,
   MdNotifications,
+  MdOutlinePeople,
+  MdOutlineSend,
+  MdOutlineViewList,
   MdOutlineAssignment,
   MdOutlineFactCheck,
+  MdOutlineHistory,
+  MdOutlinePhoneAndroid,
+  MdOutlinePolicy,
+  MdOutlineWarningAmber,
   MdOutlineMeetingRoom,
   MdTune,
 } from "react-icons/md";
 import { GiAchievement, GiPodiumWinner, GiTrophy } from "react-icons/gi";
+import type { IconType } from "react-icons";
+
+const pushPages: { to: string; label: string; end?: boolean; icon: IconType }[] = [
+  { to: "/push-notifications", label: "Campaign builder", end: true, icon: MdOutlineSend },
+  { to: "/push-notifications/groups", label: "Player groups", icon: MdOutlinePeople },
+  { to: "/push-notifications/history", label: "Campaign history", icon: MdOutlineViewList },
+  { to: "/push-notifications/templates", label: "Template library", icon: MdOutlineAssignment },
+  { to: "/push-notifications/review", label: "Review", icon: MdOutlineFactCheck },
+  { to: "/push-notifications/test", label: "Test send", icon: MdOutlinePhoneAndroid },
+  { to: "/push-notifications/emergency", label: "Emergency stop", icon: MdOutlineWarningAmber },
+  { to: "/push-notifications/guardrails", label: "Guardrails", icon: MdOutlinePolicy },
+  { to: "/push-notifications/audit", label: "Audit log", icon: MdOutlineHistory },
+  { to: "/push-notifications/segments", label: "Segments", icon: MdOutlineGroups },
+  { to: "/push-notifications/calendar", label: "Calendar", icon: MdOutlineCalendarMonth },
+  { to: "/push-notifications/monitor", label: "Monitor", icon: MdOutlineSpeed },
+  { to: "/push-notifications/scorecards", label: "Scorecards", icon: MdOutlineAssessment },
+  { to: "/push-notifications/category-health", label: "Category health", icon: MdOutlineHealthAndSafety },
+];
 
 const DashboardLayout = ({ children }: { children: ReactNode }) => {
   // Redux user state
@@ -38,9 +68,16 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
 
   //component state
   const navigate = useNavigate();
+  const location = useLocation();
   const dispatch = useDispatch<AppDispatch>();
   const [openSideBar, setOpenSideBar] = useState(true);
   const [userMenu, setUserMenu] = useState<null | HTMLElement>(null);
+  const onPushPage = location.pathname.startsWith("/push-notifications");
+  const [pushOpen, setPushOpen] = useState(onPushPage);
+
+  useEffect(() => {
+    if (onPushPage) setPushOpen(true);
+  }, [onPushPage]);
 
   const openUserMenu = (event: React.MouseEvent<HTMLButtonElement>) => {
     setUserMenu(event.currentTarget);
@@ -510,14 +547,26 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
               </NavLink>
             </li>
             <li>
-              <NavLink
-                to="/push-notifications"
-                end
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Push notifications" placement="right" arrow>
+              <Tooltip title="Push notifications" placement="right" arrow>
+                <button
+                  type="button"
+                  aria-expanded={openSideBar && pushOpen}
+                  onClick={() => {
+                    if (!openSideBar) {
+                      setOpenSideBar(true);
+                      setPushOpen(true);
+                      return;
+                    }
+                    setPushOpen((open) => !open);
+                  }}
+                  className={`w-full p-2 flex gap-2 items-center rounded-md text-sm font-semibold ${
+                    onPushPage && !openSideBar
+                      ? "bg-primary text-white"
+                      : onPushPage
+                        ? "text-primary"
+                        : "text-black"
+                  }`}
+                >
                   <MdNotifications
                     className="text-xl min-w-5 min-h-5"
                     style={{
@@ -525,47 +574,39 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                       height: openSideBar ? "20px" : "24px",
                     }}
                   />
-                </Tooltip>
-                {openSideBar && <span>Push notifications</span>}
-              </NavLink>
-            </li>
-            <li>
-              <NavLink
-                to="/push-notifications/templates"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Notification templates" placement="right" arrow>
-                  <MdOutlineAssignment
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Templates</span>}
-              </NavLink>
-            </li>
-            <li>
-              <NavLink
-                to="/push-notifications/review"
-                className={({ isActive }) =>
-                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
-                }
-              >
-                <Tooltip title="Review notifications" placement="right" arrow>
-                  <MdOutlineFactCheck
-                    className="text-xl min-w-5 min-h-5"
-                    style={{
-                      width: openSideBar ? "20px" : "24px",
-                      height: openSideBar ? "20px" : "24px",
-                    }}
-                  />
-                </Tooltip>
-                {openSideBar && <span>Review</span>}
-              </NavLink>
+                  {openSideBar && (
+                    <>
+                      <span className="flex-1 text-left">Push notifications</span>
+                      <IoIosArrowDown
+                        className={`transition-transform ${pushOpen ? "rotate-180" : ""}`}
+                      />
+                    </>
+                  )}
+                </button>
+              </Tooltip>
+              {openSideBar && pushOpen && (
+                <ul className="mt-1 flex flex-col gap-1 border-l border-slate-200 ml-4 pl-2">
+                  {pushPages.map((page) => {
+                    const Icon = page.icon;
+                    return (
+                      <li key={page.to}>
+                        <NavLink
+                          to={page.to}
+                          end={page.end}
+                          className={({ isActive }) =>
+                            `w-full p-2 flex gap-2 items-center rounded-md text-sm font-semibold ${
+                              isActive ? "bg-primary text-white" : "text-black"
+                            }`
+                          }
+                        >
+                          <Icon className="text-lg min-w-4 min-h-4" />
+                          <span>{page.label}</span>
+                        </NavLink>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </li>
             <li>
               <NavLink

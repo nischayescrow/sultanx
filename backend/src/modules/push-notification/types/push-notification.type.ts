@@ -70,6 +70,8 @@ export type NotificationCampaignDoc = {
   failureCount: number;
   failures?: PushFailureView[];
   isTest: boolean;
+  paused: boolean;
+  usedFallbackZone: boolean;
   errorMessage: string | null;
   createdAt?: Date;
   updatedAt?: Date;
