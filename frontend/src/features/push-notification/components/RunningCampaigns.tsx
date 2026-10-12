@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
 import Button from "@mui/material/Button";
 import toast from "react-hot-toast";
 import {
@@ -7,10 +9,13 @@ import {
   resumeCampaign,
 } from "../services/push-notification.service";
 import { apiError, statusLabel, type PushCampaign } from "../push-notification.type";
+import { canPush } from "../push-access";
 
 const RunningCampaigns = () => {
   const [rows, setRows] = useState<PushCampaign[]>([]);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const canPause = canPush(role, "pause");
 
   const load = () =>
     fetchRunning()
@@ -95,7 +100,7 @@ const RunningCampaigns = () => {
             {row.paused ? (
               <Button
                 variant="contained"
-                disabled={busyId === row.id}
+                disabled={busyId === row.id || !canPause}
                 onClick={() => act(row.id, false)}
               >
                 Resume
@@ -103,7 +108,7 @@ const RunningCampaigns = () => {
             ) : (
               <Button
                 variant="outlined"
-                disabled={busyId === row.id}
+                disabled={busyId === row.id || !canPause}
                 onClick={() => act(row.id, true)}
               >
                 Pause

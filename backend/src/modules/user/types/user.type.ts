@@ -111,4 +111,6 @@ export type PushCountFilter = {
   language?: string | null;
   tutorialIncomplete?: boolean;
   notInCrew?: boolean;
+  createdSince?: Date | null;
+  activityWindows?: { start: Date; end: Date }[];
 };

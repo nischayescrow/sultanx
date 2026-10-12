@@ -47,7 +47,10 @@ export type NotificationCampaignDoc = {
   ctaAr: string | null;
   ntId: string | null;
   templateVariant: string | null;
+  templateVariantB: string | null;
+  splitPercent: number | null;
   scheduleMode: number;
+  repeatEvery: number | null;
   localTime: boolean;
   holdoutPercent: number | null;
   data: PushDataView[];
@@ -56,6 +59,7 @@ export type NotificationCampaignDoc = {
   players?: UserBrief[];
   groupId: string | null;
   crewId: string | null;
+  segmentId: string | null;
   audienceLabel: string;
   playerFilter: PushPlayerFilter | null;
   status: PushCampaignStatus;
@@ -63,6 +67,7 @@ export type NotificationCampaignDoc = {
   sentAt: Date | null;
   reviewComment: string | null;
   approvedAt: Date | null;
+  firstApprovedBy: string | null;
   createdBy: string;
   createdByName: string;
   targetedCount: number;
@@ -88,4 +93,6 @@ export type PushPreview = {
   audienceSize: number;
   deliverable: number;
   players?: PushPreviewPlayer[];
+  avgPushesToday: number | null;
+  avgPushesWeek: number | null;
 };

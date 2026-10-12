@@ -158,3 +158,27 @@ export const NOTIFICATION_SEGMENTS: SegmentDefinition[] = [
 
 export const findSegment = (id: string) =>
   NOTIFICATION_SEGMENTS.find((segment) => segment.id === id) ?? null;
+
+export type SegmentMatch = {
+  createdSince?: Date;
+  activityWindows?: { start: Date; end: Date }[];
+};
+
+/** Player query for a segment the admin database can count. */
+export const segmentMatch = (id: string, now = Date.now()): SegmentMatch | null => {
+  const segment = findSegment(id.trim().toUpperCase());
+  if (!segment?.available) return null;
+  const day = 24 * 60 * 60 * 1000;
+  if (segment.id === 'SG-01') {
+    return { createdSince: new Date(now - 3 * day) };
+  }
+  if (segment.id === 'SG-05') {
+    return {
+      activityWindows: [7, 14, 30].map((days) => ({
+        start: new Date(now - (days + 1) * day),
+        end: new Date(now - days * day),
+      })),
+    };
+  }
+  return null;
+};

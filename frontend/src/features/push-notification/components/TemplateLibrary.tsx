@@ -21,7 +21,9 @@ import {
   fetchTemplateCatalog,
   searchTemplates,
   submitTemplate,
+  uploadTemplateImage,
 } from "../services/template.service";
+import ArabicPhonePreview from "./ArabicPhonePreview";
 import {
   localeLabel,
   templateStatusLabel,
@@ -169,6 +171,7 @@ const TemplateLibrary = () => {
   const [status, setStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [arabicChecked, setArabicChecked] = useState(false);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [detail, setDetail] = useState<NotificationTemplate | null>(null);
   const [ntId, setNtId] = useState("");
@@ -466,7 +469,10 @@ const TemplateLibrary = () => {
           row={params.row}
           onView={() => void openView(params.row)}
           onVersion={() => openVersion(params.row)}
-          onSubmit={() => setDialog({ type: "submit", row: params.row })}
+          onSubmit={() => {
+            setArabicChecked(false);
+            setDialog({ type: "submit", row: params.row });
+          }}
           onArchive={() => setDialog({ type: "archive", row: params.row })}
         />
       ),
@@ -538,6 +544,26 @@ const TemplateLibrary = () => {
           disabled={saving}
           placeholder="https://"
         />
+        <label className="text-sm font-semibold">
+          Or upload an image
+          <input
+            className="mt-1 block text-sm"
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={saving}
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = "";
+              if (!file) return;
+              void uploadTemplateImage(file)
+                .then((res) => {
+                  const imageUrl = res.data?.data?.imageUrl as string | undefined;
+                  if (imageUrl) onChange({ ...draft, imageUrl });
+                })
+                .catch((error: unknown) => toast.error(apiError(error)));
+            }}
+          />
+        </label>
         <TextField
           size="small"
           fullWidth
@@ -840,8 +866,42 @@ const TemplateLibrary = () => {
             <p className="text-sm">
               This sends the latest English and Arabic drafts of {dialog.row.ntId}{" "}
               variant {dialog.row.variant} to review. Both languages must already
-              be drafts.
+              be drafts. Open the Arabic preview before submitting.
             </p>
+            <ArabicPhonePreview
+              title={
+                rows.find(
+                  (row) =>
+                    row.ntId === dialog.row.ntId &&
+                    row.variant === dialog.row.variant &&
+                    row.locale === "ar",
+                )?.title ?? dialog.row.title
+              }
+              body={
+                rows.find(
+                  (row) =>
+                    row.ntId === dialog.row.ntId &&
+                    row.variant === dialog.row.variant &&
+                    row.locale === "ar",
+                )?.body ?? dialog.row.body
+              }
+              cta={
+                rows.find(
+                  (row) =>
+                    row.ntId === dialog.row.ntId &&
+                    row.variant === dialog.row.variant &&
+                    row.locale === "ar",
+                )?.cta
+              }
+            />
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input
+                type="checkbox"
+                checked={arabicChecked}
+                onChange={(event) => setArabicChecked(event.target.checked)}
+              />
+              I checked the Arabic preview
+            </label>
             <div className="flex gap-4">
               <Button fullWidth variant="outlined" onClick={closeDialog} disabled={saving}>
                 Cancel
@@ -850,7 +910,7 @@ const TemplateLibrary = () => {
                 fullWidth
                 variant="contained"
                 onClick={() => void onSubmit()}
-                disabled={saving}
+                disabled={saving || !arabicChecked}
               >
                 {saving ? <CircularProgress size={18} color="inherit" /> : "Submit"}
               </Button>

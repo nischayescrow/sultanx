@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import MenuItem from "@mui/material/MenuItem";
@@ -10,6 +12,7 @@ import { searchUsers } from "../../user/services/user.service";
 import type { UserDoc } from "../../user/user.type";
 import {
   fetchGuardrails,
+  fetchSegments,
   previewAudience,
   saveDraft,
   searchGroups,
@@ -17,6 +20,7 @@ import {
   updateDraft,
   type PushContentPayload,
 } from "../services/push-notification.service";
+import { canPush } from "../push-access";
 import { fetchReadyTemplates } from "../services/template.service";
 import type { ReadyTemplate } from "../template.type";
 import {
@@ -124,6 +128,13 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const [scheduleMode, setScheduleMode] = useState(0);
   const [localTime, setLocalTime] = useState(false);
   const [holdout, setHoldout] = useState("");
+  const [repeatEvery, setRepeatEvery] = useState(1);
+  const [variantB, setVariantB] = useState("");
+  const [splitPercent, setSplitPercent] = useState("50");
+  const [segmentId, setSegmentId] = useState("");
+  const [segments, setSegments] = useState<{ id: string; name: string; available: boolean }[]>([]);
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const canWrite = canPush(role, "writeCampaign");
   const [reviewNote, setReviewNote] = useState("");
   const [capsLine, setCapsLine] = useState("");
   const submitKey = useRef(crypto.randomUUID());
@@ -136,6 +147,9 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     fetchReadyTemplates()
       .then((res) => setReady(res.data.data ?? []))
       .catch(() => setReady([]));
+    fetchSegments()
+      .then((res) => setSegments(res.data.data ?? []))
+      .catch(() => setSegments([]));
     fetchGuardrails()
       .then((res) => {
         const data = res.data.data;
@@ -159,6 +173,10 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     setHoldout(
       draft.holdoutPercent != null ? String(draft.holdoutPercent) : "",
     );
+    setRepeatEvery(draft.repeatEvery === 2 ? 2 : 1);
+    setVariantB(draft.templateVariantB ?? "");
+    setSplitPercent(draft.splitPercent != null ? String(draft.splitPercent) : "50");
+    setSegmentId(draft.segmentId ?? "");
     setReviewNote(draft.reviewComment ?? "");
     setPairs(draft.data ?? []);
     setAudienceType(draft.audienceType ?? 0);
@@ -210,12 +228,17 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
         setPreview(null);
         return;
       }
+      if (audienceType === 5 && !segmentId) {
+        setPreview(null);
+        return;
+      }
       try {
         const res = await previewAudience({
           audienceType,
           playerIds: audienceType === 0 ? players.map((player) => player.id) : undefined,
           groupId: audienceType === 1 ? groupId || undefined : undefined,
           crewId: audienceType === 2 ? crew?.id : undefined,
+          segmentId: audienceType === 5 ? segmentId : undefined,
           playerFilter: filterPayload,
         });
         setPreview(res.data);
@@ -224,7 +247,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       }
     }, 300);
     return () => window.clearTimeout(timer);
-  }, [audienceType, players, groupId, crew, playerFilter]);
+  }, [audienceType, players, groupId, crew, playerFilter, segmentId]);
 
   const searchPeople = async (
     text: string,
@@ -262,6 +285,10 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       scheduleMode,
       localTime,
       holdoutPercent: holdout === "" ? undefined : Number(holdout),
+      variantB: variantB || undefined,
+      splitPercent: variantB ? Number(splitPercent) : undefined,
+      repeatEvery: scheduleMode === 1 ? repeatEvery : undefined,
+      segmentId: audienceType === 5 ? segmentId : undefined,
       data: data.length ? data : undefined,
       audienceType,
       playerIds:
@@ -279,6 +306,14 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
   const validateContent = () => {
     if (!selected) {
       toast.error("Choose a submitted English and Arabic template");
+      return false;
+    }
+    if (variantB && variantB === variant) {
+      toast.error("The second variant must be different from the first");
+      return false;
+    }
+    if (scheduleMode === 1 && repeatEvery !== 1 && repeatEvery !== 2) {
+      toast.error("Choose a daily or weekly repeat");
       return false;
     }
     if (holdout !== "") {
@@ -306,6 +341,14 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
     }
     if (audienceType === 3 && !confirmAll) {
       toast.error("Confirm the send to all active users");
+      return false;
+    }
+    if (audienceType === 5 && !segmentId) {
+      toast.error("Select a segment");
+      return false;
+    }
+    if (audienceType === 5 && (preview?.audienceSize ?? 0) === 0) {
+      toast.error("This segment has no players to send to");
       return false;
     }
     if (audienceType === 4) {
@@ -530,6 +573,7 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
           ["Crew", 2],
           ["All active users", 3],
           ["Filtered", 4],
+          ["Segment", 5],
         ].map(([label, value]) => (
           <button
             key={label}
@@ -669,6 +713,23 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
             </p>
           )}
         </div>
+      )}
+
+      {audienceType === 5 && (
+        <TextField
+          select
+          label="Segment"
+          value={segmentId}
+          onChange={(event) => setSegmentId(event.target.value)}
+          helperText="Only segments with a live count can be sent."
+        >
+          {segments.map((segment) => (
+            <MenuItem key={segment.id} value={segment.id}>
+              {segment.id} {segment.name}
+              {segment.available ? "" : " (count unavailable)"}
+            </MenuItem>
+          ))}
+        </TextField>
       )}
 
       {audienceType === 4 && (
@@ -826,6 +887,12 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
             Audience size {preview.audienceSize}. Deliverable now{" "}
             {preview.deliverable} (active account with a device registration).
           </p>
+          {preview.avgPushesToday != null && preview.avgPushesWeek != null && (
+            <p className="text-sm text-slate-600">
+              This audience already averages {preview.avgPushesToday} marketing
+              pushes today and {preview.avgPushesWeek} this week.
+            </p>
+          )}
           {capsLine && <p className="text-sm text-slate-600">{capsLine}</p>}
           {audienceType === 4 && (
             <div className="border border-slate-200 rounded-md max-h-60 overflow-y-auto">
@@ -883,24 +950,59 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
           value={String(scheduleMode)}
           onChange={(event) => setScheduleMode(Number(event.target.value))}
           sx={{ width: 200 }}
-          helperText={
-            scheduleMode === 1
-              ? "Saved for later. This send still goes out once."
-              : "One send."
-          }
+          helperText={scheduleMode === 1 ? "Repeats after a successful send." : "One send."}
         >
           <MenuItem value="0">One time</MenuItem>
           <MenuItem value="1">Recurring</MenuItem>
         </TextField>
+        {scheduleMode === 1 && (
+          <TextField
+            select
+            label="Repeat"
+            value={String(repeatEvery)}
+            onChange={(event) => setRepeatEvery(Number(event.target.value))}
+            sx={{ width: 160 }}
+          >
+            <MenuItem value="1">Daily</MenuItem>
+            <MenuItem value="2">Weekly</MenuItem>
+          </TextField>
+        )}
         <TextField
           label="Holdout %"
           type="number"
           value={holdout}
           onChange={(event) => setHoldout(event.target.value)}
           sx={{ width: 140 }}
-          helperText="Saved for later. No players are held out yet."
+          helperText="Leave empty to hold nobody out. A saved percent is kept out of the send."
           slotProps={{ htmlInput: { min: 0, max: 100 } }}
         />
+        <TextField
+          select
+          label="Second variant"
+          value={variantB}
+          onChange={(event) => setVariantB(event.target.value)}
+          sx={{ width: 180 }}
+          helperText="Optional A/B split."
+        >
+          <MenuItem value="">None</MenuItem>
+          {variantOptions
+            .filter((item) => item.variant !== variant)
+            .map((item) => (
+              <MenuItem key={item.variant} value={item.variant}>
+                {item.variant}
+              </MenuItem>
+            ))}
+        </TextField>
+        {variantB && (
+          <TextField
+            label="Split % to B"
+            type="number"
+            value={splitPercent}
+            onChange={(event) => setSplitPercent(event.target.value)}
+            sx={{ width: 140 }}
+            slotProps={{ htmlInput: { min: 1, max: 99 } }}
+          />
+        )}
       </div>
       <label className="flex items-center gap-2 text-sm font-semibold">
         <input
@@ -927,10 +1029,10 @@ const SendNotification = ({ draft, visible, onQueued }: Props) => {
       />
 
       <div className="flex flex-wrap gap-3">
-        <Button variant="outlined" disabled={busy} onClick={() => void onSaveDraft()}>
+        <Button variant="outlined" disabled={busy || !canWrite} onClick={() => void onSaveDraft()}>
           Save draft
         </Button>
-        <Button variant="outlined" disabled={busy} onClick={() => void onSubmitReview()}>
+        <Button variant="outlined" disabled={busy || !canWrite} onClick={() => void onSubmitReview()}>
           {busy ? <CircularProgress size={18} color="inherit" /> : "Submit for review"}
         </Button>
       </div>

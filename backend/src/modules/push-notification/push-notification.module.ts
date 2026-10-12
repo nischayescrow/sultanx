@@ -9,6 +9,7 @@ import { NotificationTemplateController } from './notification-template.controll
 import { NotificationTemplateService } from './notification-template.service';
 import { PushNotificationController } from './push-notification.controller';
 import { PushNotificationService } from './push-notification.service';
+import { PushAccessGuard } from './push-access.guard';
 import { PushNotificationWorker } from './push-notification.worker';
 import { NotificationAuditRepository } from './repositories/notification-audit.repository';
 import { NotificationCampaignRepository } from './repositories/notification-campaign.repository';
@@ -76,6 +77,7 @@ import {
   providers: [
     PushNotificationService,
     PushNotificationWorker,
+    PushAccessGuard,
     NotificationTemplateService,
     NotificationGroupRepository,
     NotificationGroupMemberRepository,

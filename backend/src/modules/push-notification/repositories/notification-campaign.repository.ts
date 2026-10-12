@@ -295,6 +295,28 @@ export class NotificationCampaignRepository {
     await this.campaignModel.updateOne({ _id: id }, { $set: { lockedAt: null } });
   }
 
+  async scheduleNext(id: string, scheduledAt: Date): Promise<void> {
+    await this.campaignModel.updateOne(
+      { _id: id },
+      {
+        $set: {
+          status: PushCampaignStatus.SCHEDULED,
+          scheduledAt,
+          sentAt: new Date(),
+          lockedAt: null,
+          paused: false,
+          cancelRequested: false,
+          lastUserId: null,
+          targetedCount: 0,
+          successCount: 0,
+          failureCount: 0,
+          failures: [],
+          errorMessage: null,
+        },
+      },
+    );
+  }
+
   async finish(
     id: string,
     status: PushCampaignStatus,

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import TextField from "@mui/material/TextField";
@@ -19,6 +21,8 @@ import {
   type PushCampaign,
   type PushPreview,
 } from "../push-notification.type";
+import { canPush } from "../push-access";
+import ArabicPhonePreview from "./ArabicPhonePreview";
 
 const EXPIRING = new Set([
   "NT-008",
@@ -100,6 +104,14 @@ const CampaignReview = () => {
   const [values, setValues] = useState<Record<string, string>>({});
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
+  const [templateCopy, setTemplateCopy] = useState<{
+    titleEn: string;
+    bodyEn: string;
+    titleAr: string;
+    bodyAr: string;
+  } | null>(null);
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const canApprove = canPush(role, "approve");
 
   const load = async () => {
     setLoading(true);
@@ -128,6 +140,7 @@ const CampaignReview = () => {
       const res = await fetchCampaignReview(id);
       setSelected(res.data.data);
       setAudience(res.data.audience ?? null);
+      setTemplateCopy(res.data.template ?? null);
       setValues({});
       setComment("");
     } catch (error: any) {
@@ -261,7 +274,15 @@ const CampaignReview = () => {
                 <p className="mt-1 font-semibold">{formatWhen(selected.scheduledAt)}</p>
                 {selected.holdoutPercent != null && (
                   <p className="mt-1 text-sm text-slate-600">
-                    Holdout {selected.holdoutPercent}% saved for later
+                    Holdout {selected.holdoutPercent}% is kept out of the send
+                  </p>
+                )}
+                <p className="mt-1 text-sm text-slate-600">
+                  This will attempt {audience?.deliverable ?? "—"} sends
+                </p>
+                {selected.firstApprovedBy && (
+                  <p className="mt-1 text-sm text-slate-600">
+                    Waiting for a second approval from a different Admin or Lead
                   </p>
                 )}
               </div>
@@ -293,9 +314,20 @@ const CampaignReview = () => {
                   English
                 </p>
                 <p className="mt-2 font-semibold">{rendered(selected.titleEn)}</p>
+                <p className="text-xs text-slate-500">
+                  {rendered(selected.titleEn).length}/120 characters
+                </p>
                 <p className="mt-1 text-sm whitespace-pre-wrap">
                   {rendered(selected.bodyEn)}
                 </p>
+                <p className="text-xs text-slate-500">
+                  {rendered(selected.bodyEn).length}/500 characters
+                </p>
+                {templateCopy && (
+                  <p className="mt-2 text-xs text-slate-500">
+                    Template: {templateCopy.titleEn} — {templateCopy.bodyEn}
+                  </p>
+                )}
                 {selected.ctaEn && (
                   <p className="mt-2 text-sm font-semibold text-slate-700">
                     {rendered(selected.ctaEn)}
@@ -310,9 +342,20 @@ const CampaignReview = () => {
                   Arabic
                 </p>
                 <p className="mt-2 font-semibold">{rendered(selected.titleAr)}</p>
+                <p className="text-xs text-slate-500">
+                  {rendered(selected.titleAr).length}/120 characters
+                </p>
                 <p className="mt-1 text-sm whitespace-pre-wrap">
                   {rendered(selected.bodyAr)}
                 </p>
+                <p className="text-xs text-slate-500">
+                  {rendered(selected.bodyAr).length}/500 characters
+                </p>
+                {templateCopy && (
+                  <p className="mt-2 text-xs text-slate-500">
+                    Template: {templateCopy.titleAr} — {templateCopy.bodyAr}
+                  </p>
+                )}
                 {selected.ctaAr && (
                   <p className="mt-2 text-sm font-semibold text-slate-700">
                     {rendered(selected.ctaAr)}
@@ -320,6 +363,12 @@ const CampaignReview = () => {
                 )}
               </div>
             </div>
+
+            <ArabicPhonePreview
+              title={rendered(selected.titleAr)}
+              body={rendered(selected.bodyAr)}
+              cta={rendered(selected.ctaAr ?? "")}
+            />
 
             {issues.length > 0 && (
               <ul className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800 list-disc pl-8">
@@ -332,7 +381,7 @@ const CampaignReview = () => {
             <div className="flex flex-wrap gap-3">
               <Button
                 variant="contained"
-                disabled={busy || issues.length > 0}
+                disabled={busy || issues.length > 0 || !canApprove}
                 onClick={() => void onApprove()}
               >
                 {busy ? <CircularProgress size={18} color="inherit" /> : "Approve"}

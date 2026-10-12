@@ -106,7 +106,23 @@ export type PolicySettings = {
   ramadanWindowStart: string;
   ramadanWindowEnd: string;
   fallbackTimezone: string;
+  dropNight: Date | null;
+  seasonEnd: Date | null;
 };
+
+/** Lower number is a higher band. Transactional is 0 and is cap-exempt. */
+const priorityBand = (ntId: string | null) => {
+  const catalog = ntId ? findCatalogItem(ntId) : null;
+  if (!catalog) return 2;
+  if (catalog.capExempt) return 0;
+  if (catalog.priority === 'P0') return 1;
+  if (catalog.priority === 'P1') return 2;
+  return 3;
+};
+
+const sameWeek = (left: Date, right: Date, timeZone: string) =>
+  zoneClock(left, timeZone).weekStart.getTime() ===
+  zoneClock(right, timeZone).weekStart.getTime();
 
 export type PolicyDecision = {
   skipReason: SendSkipReason | null;
@@ -119,10 +135,20 @@ export const decideSend = (
   history: RecentSend[],
   settings: PolicySettings,
 ): PolicyDecision => {
-  const zone = settings.fallbackTimezone || 'Asia/Riyadh';
-  const clock = zoneClock(now, isTimeZone(zone) ? zone : 'Asia/Riyadh');
+  const zone = isTimeZone(settings.fallbackTimezone)
+    ? settings.fallbackTimezone
+    : 'Asia/Riyadh';
+  const clock = zoneClock(now, zone);
   const catalog = ntId ? findCatalogItem(ntId) : null;
   const exempt = catalog?.capExempt === true;
+  const overlapWeek =
+    settings.dropNight != null &&
+    settings.seasonEnd != null &&
+    sameWeek(settings.dropNight, now, zone) &&
+    sameWeek(settings.seasonEnd, now, zone);
+  const weeklyCap = overlapWeek
+    ? Math.max(settings.weeklyCap, 8)
+    : settings.weeklyCap;
 
   if (
     inClockWindow(
@@ -161,13 +187,25 @@ export const decideSend = (
   }
 
   if (!exempt) {
+    const fourHours = now.getTime() - 4 * 60 * 60 * 1000;
+    const band = priorityBand(ntId);
+    const blocked = history.some(
+      (row) =>
+        !row.capExempt &&
+        row.at.getTime() >= fourHours &&
+        priorityBand(row.ntId) <= band,
+    );
+    if (blocked) {
+      return { skipReason: 'collision', usedFallbackZone: true };
+    }
+
     const dayCount = history.filter(
       (row) => !row.capExempt && row.at.getTime() >= clock.dayStart.getTime(),
     ).length;
     const weekCount = history.filter(
       (row) => !row.capExempt && row.at.getTime() >= clock.weekStart.getTime(),
     ).length;
-    if (dayCount >= settings.dailyCap || weekCount >= settings.weeklyCap) {
+    if (dayCount >= settings.dailyCap || weekCount >= weeklyCap) {
       return { skipReason: 'cap', usedFallbackZone: true };
     }
   }

@@ -4,6 +4,11 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
+import {
+  v2 as cloudinary,
+  UploadApiErrorResponse,
+  UploadApiResponse,
+} from 'cloudinary';
 import { UserService } from '@/modules/user/user.service';
 import { UserBrief } from '@/modules/user/types/user.type';
 import { Language, MongoEntity } from '@/types/common.type';
@@ -74,7 +79,8 @@ export class NotificationTemplateService {
       const english = rows.find((row) => row.locale === Language.ENGLISH);
       const arabic = rows.find((row) => row.locale === Language.ARABIC);
       if (!english || !arabic) continue;
-      if (!this.isReady(english.status) || !this.isReady(arabic.status)) continue;
+      if (!this.isReady(english.status) || !this.isReady(arabic.status))
+        continue;
 
       const catalog = findCatalogItem(english.ntId);
       data.push({
@@ -347,7 +353,9 @@ export class NotificationTemplateService {
   }
 
   private isReady(status: TemplateStatus) {
-    return status === TemplateStatus.REVIEW || status === TemplateStatus.APPROVED;
+    return (
+      status === TemplateStatus.REVIEW || status === TemplateStatus.APPROVED
+    );
   }
 
   private readyLocale(template: MongoEntity<NotificationTemplate>) {
@@ -463,7 +471,9 @@ export class NotificationTemplateService {
     return item;
   }
 
-  private async require(id: string): Promise<MongoEntity<NotificationTemplate>> {
+  private async require(
+    id: string,
+  ): Promise<MongoEntity<NotificationTemplate>> {
     const template = await this.templateRepo.findById(id);
     if (!template) throw new NotFoundException('Template not found');
     return template;
@@ -497,6 +507,55 @@ export class NotificationTemplateService {
       createdAt: template.createdAt,
       updatedAt: template.updatedAt,
     };
+  }
+
+  async uploadImage(buffer: Buffer, mime: string) {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(mime)) {
+      throw new BadRequestException('Image must be a PNG, JPEG, or WebP file');
+    }
+    const cloud = process.env.CLOUDINARY_CLOUD_NAME?.trim();
+    const key = process.env.CLOUDINARY_API_KEY?.trim();
+    const secret = process.env.CLOUDINARY_API_SECRET?.trim();
+    if (!cloud || !key || !secret) {
+      throw new BadRequestException(
+        'Add Cloudinary credentials to the server environment',
+      );
+    }
+
+    cloudinary.config({
+      cloud_name: cloud,
+      api_key: key,
+      api_secret: secret,
+      secure: true,
+    });
+
+    try {
+      const uploaded = await new Promise<UploadApiResponse>(
+        (resolve, reject) => {
+          const stream = cloudinary.uploader.upload_stream(
+            { folder: 'sultanx/notifications', resource_type: 'image' },
+            (
+              error: UploadApiErrorResponse | undefined,
+              result: UploadApiResponse | undefined,
+            ) => {
+              if (error || !result?.secure_url) {
+                reject(error ?? new Error('Image upload failed'));
+                return;
+              }
+              resolve(result);
+            },
+          );
+          stream.end(buffer);
+        },
+      );
+      return { data: { imageUrl: uploaded.secure_url } };
+    } catch (error) {
+      const message =
+        error instanceof Error
+          ? error.message
+          : (error as UploadApiErrorResponse | undefined)?.message;
+      throw new BadRequestException(message || 'Image upload failed');
+    }
   }
 
   private snapshot(

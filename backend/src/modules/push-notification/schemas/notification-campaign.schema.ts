@@ -7,6 +7,12 @@ export enum PushAudienceType {
   CREW = 2,
   ALL_ACTIVE = 3,
   FILTER = 4,
+  SEGMENT = 5,
+}
+
+export enum PushRepeat {
+  DAY = 1,
+  WEEK = 2,
 }
 
 export enum PushCampaignStatus {
@@ -113,6 +119,33 @@ export class NotificationCampaign {
   @Prop({ type: String, default: null, maxlength: 1 })
   templateVariant: string | null;
 
+  @Prop({ type: String, default: null, maxlength: 1 })
+  templateVariantB: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 120 })
+  titleEnB: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 500 })
+  bodyEnB: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 120 })
+  titleArB: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 500 })
+  bodyArB: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 40 })
+  ctaEnB: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 40 })
+  ctaArB: string | null;
+
+  @Prop({ type: String, default: null, maxlength: 1000 })
+  imageUrlB: string | null;
+
+  @Prop({ type: Number, default: null, min: 1, max: 99 })
+  splitPercent: number | null;
+
   @Prop({ type: SchemaTypes.ObjectId, ref: 'NotificationTemplate', default: null })
   templateEnId: Types.ObjectId | null;
 
@@ -121,6 +154,9 @@ export class NotificationCampaign {
 
   @Prop({ type: Number, enum: PushScheduleMode, default: PushScheduleMode.ONCE })
   scheduleMode: PushScheduleMode;
+
+  @Prop({ type: Number, enum: PushRepeat, default: null })
+  repeatEvery: PushRepeat | null;
 
   @Prop({ type: Boolean, default: false })
   localTime: boolean;
@@ -142,6 +178,9 @@ export class NotificationCampaign {
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'Crew', default: null })
   crewId: Types.ObjectId | null;
+
+  @Prop({ type: String, default: null, maxlength: 8 })
+  segmentId: string | null;
 
   @Prop({ type: String, required: true })
   audienceLabel: string;
@@ -168,6 +207,9 @@ export class NotificationCampaign {
 
   @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
   approvedBy: Types.ObjectId | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  firstApprovedBy: Types.ObjectId | null;
 
   @Prop({ type: Date, default: null })
   approvedAt: Date | null;

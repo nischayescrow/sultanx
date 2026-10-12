@@ -1,4 +1,5 @@
 import {
+  ForbiddenException,
   Injectable,
   NestMiddleware,
   UnauthorizedException,
@@ -6,12 +7,15 @@ import {
 import type { Request, Response } from 'express';
 import { AuthService } from '@/modules/auth/auth.service';
 import { TokenService } from '@/modules/auth/token.service';
+import { isStaffRole, UserRole } from '@/modules/user/schemas/user.schema';
+import { UserService } from '@/modules/user/user.service';
 
 @Injectable()
 export class AuthMiddleware implements NestMiddleware {
   constructor(
     private readonly tokenService: TokenService,
     private readonly authService: AuthService,
+    private readonly userService: UserService,
   ) {}
 
   async use(req: Request, res: Response, next: () => void) {
@@ -49,6 +53,20 @@ export class AuthMiddleware implements NestMiddleware {
 
       req.user = tokenDecoded.user_id;
       req.session = tokenDecoded.session_id;
+
+      const account = await this.userService.findById(tokenDecoded.user_id);
+      const role = account.data.role;
+      if (!isStaffRole(role)) {
+        throw new UnauthorizedException();
+      }
+      const path = req.originalUrl.split('?')[0];
+      const pushOnly =
+        path.includes('/admin/push-notification') || path.includes('/auth/');
+      if (role !== UserRole.ADMIN && !pushOnly) {
+        throw new ForbiddenException(
+          'This account can only open push notifications',
+        );
+      }
 
       next();
     } catch (error) {

@@ -28,10 +28,25 @@ export enum DevicePlatform {
   IOS = 1,
 }
 
-/** Sparse: set only for admin accounts. Players omit this field. */
+/** Sparse: set only for staff accounts. Players omit this field. */
 export enum UserRole {
   ADMIN = 1,
+  LIVEOPS = 2,
+  MARKETING = 3,
+  VIEWER = 4,
+  LEAD = 5,
 }
+
+export const STAFF_ROLES = [
+  UserRole.ADMIN,
+  UserRole.LIVEOPS,
+  UserRole.MARKETING,
+  UserRole.VIEWER,
+  UserRole.LEAD,
+] as const;
+
+export const isStaffRole = (role?: UserRole | null) =>
+  role != null && (STAFF_ROLES as readonly number[]).includes(role);
 
 @Schema({
   timestamps: true,
