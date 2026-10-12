@@ -1,5 +1,5 @@
-import { Injectable } from '@nestjs/common';
 import { Season } from '../season/schemas/season.schema';
+import { MissionProgressStatus } from './types/mission.type';
 
 export interface SeasonMissionWindow {
   currentDay: number;
@@ -32,6 +32,66 @@ export function computeSeasonMissionWindow(
   if (currentWeek > totalWeeks) currentWeek = totalWeeks;
 
   return { currentDay, currentWeek };
+}
+
+/**
+ * Status to store for one mission after a day/week sync.
+ * Null means this row must be left untouched.
+ * COMPLETED and CLAIMED stay as they are while the mission is in the window.
+ * An expired or locked row that re-enters the window becomes COMPLETED when
+ * its count is already at the target, otherwise ACTIVE.
+ */
+export function nextMissionWindowStatus(args: {
+  status: MissionProgressStatus;
+  count: number;
+  target: number;
+  inWindow: boolean;
+}): MissionProgressStatus | null {
+  const { status, count, target, inWindow } = args;
+  if (status === MissionProgressStatus.CLAIMED) {
+    return null;
+  }
+
+  if (inWindow) {
+    if (status === MissionProgressStatus.COMPLETED) {
+      return null;
+    }
+    if (
+      status === MissionProgressStatus.LOCKED ||
+      status === MissionProgressStatus.EXPIRED
+    ) {
+      if (count >= target) {
+        return MissionProgressStatus.COMPLETED;
+      }
+      return MissionProgressStatus.ACTIVE;
+    }
+    return null;
+  }
+
+  if (
+    status === MissionProgressStatus.ACTIVE ||
+    status === MissionProgressStatus.COMPLETED
+  ) {
+    return MissionProgressStatus.EXPIRED;
+  }
+  return null;
+}
+
+/** Statuses a window write may replace. CLAIMED is never included. */
+export function windowStatusGuard(
+  next: MissionProgressStatus,
+): MissionProgressStatus[] {
+  if (next === MissionProgressStatus.COMPLETED) {
+    return [
+      MissionProgressStatus.ACTIVE,
+      MissionProgressStatus.LOCKED,
+      MissionProgressStatus.EXPIRED,
+    ];
+  }
+  if (next === MissionProgressStatus.ACTIVE) {
+    return [MissionProgressStatus.LOCKED, MissionProgressStatus.EXPIRED];
+  }
+  return [MissionProgressStatus.ACTIVE, MissionProgressStatus.COMPLETED];
 }
 
 /** UTC noon anchor for a calendar day in `timeZone` (DST-safe day diffs). */

@@ -116,10 +116,11 @@ export class MissionEvaluatorService {
           highestSingleDriftScore: input.highestSingleDriftScore ?? 0,
         });
 
-        if (
-          next.count === item.count &&
-          next.stateCount === (item.stateCount ?? 0)
-        ) {
+        const reached = next.count >= mission.target;
+        const unchanged =
+          next.count === (item.count ?? 0) &&
+          next.stateCount === (item.stateCount ?? 0);
+        if (unchanged && !reached) {
           continue;
         }
 
@@ -127,13 +128,15 @@ export class MissionEvaluatorService {
           progressId,
           mission.missionId,
           {
-            status: MissionProgressStatus.ACTIVE,
+            status: reached
+              ? MissionProgressStatus.COMPLETED
+              : MissionProgressStatus.ACTIVE,
             count: next.count,
             stateCount: next.stateCount,
           },
         );
 
-        if (next.count < mission.target) {
+        if (!reached) {
           continue;
         }
 

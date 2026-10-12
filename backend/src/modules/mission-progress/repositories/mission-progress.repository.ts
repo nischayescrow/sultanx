@@ -254,6 +254,7 @@ export class MissionProgressRepository {
     },
     options?: {
       expectedStatus?: MissionProgressStatus;
+      expectedStatuses?: MissionProgressStatus[];
       throwIfMissing?: boolean;
     },
   ): Promise<MissionProgressDocument | null> {
@@ -279,13 +280,19 @@ export class MissionProgressRepository {
       $set['progress.$.stateCount'] = fields.stateCount;
     }
 
-    const filter: Record<string, unknown> = options?.expectedStatus
+    const expectedStatuses = options?.expectedStatuses?.length
+      ? options.expectedStatuses
+      : options?.expectedStatus
+        ? [options.expectedStatus]
+        : undefined;
+
+    const filter: Record<string, unknown> = expectedStatuses
       ? {
           _id: id,
           progress: {
             $elemMatch: {
               missionId,
-              status: options.expectedStatus,
+              status: { $in: expectedStatuses },
             },
           },
         }

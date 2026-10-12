@@ -110,7 +110,11 @@ describe('MissionProgressTransactionService', () => {
       ).rejects.toBeInstanceOf(NotFoundException);
     });
 
-    it('throws when mission already completed', async () => {
+    it('returns the existing ledger when the mission is already completed', async () => {
+      const ledger = {
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+      };
       mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
         data: {
           _id: progressId,
@@ -123,10 +127,186 @@ describe('MissionProgressTransactionService', () => {
           ],
         },
       });
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce(ledger);
 
-      await expect(
-        service.completeMission({ userId, seasonId: 1, missionId: 101 }),
-      ).rejects.toBeInstanceOf(BadRequestException);
+      const result = await service.completeMission({
+        userId,
+        seasonId: 1,
+        missionId: 101,
+      });
+
+      expect(result.transaction).toBe(ledger);
+      expect(mockTrxnRepo.create).not.toHaveBeenCalled();
+      expect(mockProgressService.updateProgressItemStatus).not.toHaveBeenCalled();
+    });
+
+    it('sets COMPLETED when the ledger exists but status is still ACTIVE', async () => {
+      const ledger = {
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+      };
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
+        data: {
+          _id: progressId,
+          progress: [
+            {
+              missionId: 101,
+              type: MissionType.DAILY,
+              status: MissionProgressStatus.ACTIVE,
+              count: 5,
+            },
+          ],
+        },
+      });
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce(ledger);
+      mockProgressService.updateProgressItemStatus.mockResolvedValueOnce({
+        _id: progressId,
+      });
+
+      await service.completeMission({
+        userId,
+        seasonId: 1,
+        missionId: 101,
+      });
+
+      expect(mockTrxnRepo.create).not.toHaveBeenCalled();
+      expect(mockProgressService.updateProgressItemStatus).toHaveBeenCalledWith(
+        progressId,
+        101,
+        { status: MissionProgressStatus.COMPLETED },
+      );
+    });
+
+    it('marks CLAIMED without a new grant when the reward id already exists', async () => {
+      const grantId = '507f1f77bcf86cd799439099';
+      mockProgressService.findByUserAndSeason.mockResolvedValueOnce({
+        data: {
+          _id: progressId,
+          progress: [
+            {
+              missionId: 101,
+              type: MissionType.DAILY,
+              status: MissionProgressStatus.ACTIVE,
+              count: 5,
+            },
+          ],
+        },
+      });
+      mockTrxnRepo.findByUserSeasonMission.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.COMPLETED,
+        gameDataTrnxId: grantId,
+      });
+      mockProgressService.updateProgressItemStatus
+        .mockResolvedValueOnce({ _id: progressId })
+        .mockResolvedValueOnce({ _id: progressId });
+
+      const status = await service.repairReachedMission({
+        userId,
+        seasonId: 1,
+        missionId: 101,
+      });
+
+      expect(status).toBe(MissionProgressStatus.CLAIMED);
+      expect(mockGameDataTrxnService.create).not.toHaveBeenCalled();
+      expect(mockTrxnRepo.tryReserveClaim).not.toHaveBeenCalled();
+      expect(mockProgressService.updateProgressItemStatus).toHaveBeenCalledWith(
+        progressId,
+        101,
+        expect.objectContaining({
+          status: MissionProgressStatus.CLAIMED,
+          gameDataTrnxId: grantId,
+        }),
+        { throwIfMissing: false },
+      );
+    });
+
+    it('grants once when the ledger has no reward id', async () => {
+      mockProgressService.findByUserAndSeason
+        .mockResolvedValueOnce({
+          data: {
+            _id: progressId,
+            progress: [
+              {
+                missionId: 101,
+                type: MissionType.DAILY,
+                status: MissionProgressStatus.COMPLETED,
+                count: 5,
+              },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          data: {
+            _id: progressId,
+            progress: [
+              {
+                missionId: 101,
+                type: MissionType.DAILY,
+                status: MissionProgressStatus.COMPLETED,
+                count: 5,
+              },
+            ],
+          },
+        });
+      mockTrxnRepo.findByUserSeasonMission
+        .mockResolvedValueOnce({
+          _id: 't1',
+          status: MissionProgressStatus.COMPLETED,
+          gameDataTrnxId: null,
+        })
+        .mockResolvedValueOnce({
+          _id: 't1',
+          status: MissionProgressStatus.COMPLETED,
+          gameDataTrnxId: null,
+        });
+      mockMissionService.findBySeasonAndMissionId.mockResolvedValueOnce({
+        data: { missionId: 101, rewardId, isActive: true },
+      });
+      mockGameDataService.getGameAndAssetFullDoc.mockResolvedValueOnce({
+        assetData: {
+          assetName: { en: 'Coins' },
+          assetType: AssetType.CURRENCY,
+          assetId: 1,
+          description: null,
+        },
+        gameData: {
+          quantity: 100,
+          isConsumable: true,
+          isTradable: false,
+          expiresAt: undefined,
+        },
+      });
+      mockTrxnRepo.tryReserveClaim.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.CLAIMED,
+      });
+      mockGameDataTrxnService.create.mockResolvedValueOnce({
+        id: 'gdt1',
+        _id: 'gdt1',
+      });
+      mockTrxnRepo.attachGameDataTrnxId.mockResolvedValueOnce({
+        _id: 't1',
+        status: MissionProgressStatus.CLAIMED,
+        gameDataTrnxId: 'gdt1',
+      });
+      mockProgressService.updateProgressItemStatus.mockResolvedValueOnce({
+        _id: progressId,
+      });
+
+      const status = await service.repairReachedMission({
+        userId,
+        seasonId: 1,
+        missionId: 101,
+      });
+
+      expect(status).toBe(MissionProgressStatus.CLAIMED);
+      expect(mockTrxnRepo.create).not.toHaveBeenCalled();
+      expect(mockTrxnRepo.tryReserveClaim).toHaveBeenCalledWith(
+        't1',
+        expect.any(Date),
+      );
+      expect(mockGameDataTrxnService.create).toHaveBeenCalledTimes(1);
     });
 
     it('creates ledger and marks progress COMPLETED', async () => {

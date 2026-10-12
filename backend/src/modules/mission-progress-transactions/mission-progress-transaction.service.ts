@@ -169,13 +169,15 @@ export class MissionProgressTransactionService {
         throw new BadRequestException('Mission has expired');
       }
 
+      if (item.status === MissionProgressStatus.CLAIMED) {
+        throw new BadRequestException('Mission is already claimed');
+      }
+
       if (
-        item.status === MissionProgressStatus.COMPLETED ||
-        item.status === MissionProgressStatus.CLAIMED
+        item.status !== MissionProgressStatus.ACTIVE &&
+        item.status !== MissionProgressStatus.COMPLETED
       ) {
-        throw new BadRequestException(
-          `Mission is already ${item.status.toLowerCase()}`,
-        );
+        throw new BadRequestException('Mission is not active');
       }
 
       const existingTrxn = await this.trxnRepo.findByUserSeasonMission(
@@ -183,10 +185,28 @@ export class MissionProgressTransactionService {
         dto.seasonId,
         dto.missionId,
       );
+      const userLang = await this.gameSettingService.getUserLang(dto.userId);
+      const message = this.localService.translateByI18(
+        'common.MissionCompletedSuccessfully',
+        userLang,
+      );
+
       if (existingTrxn) {
-        throw new BadRequestException(
-          'Completion transaction already exists for this mission',
-        );
+        if (item.status === MissionProgressStatus.COMPLETED) {
+          return { message, transaction: existingTrxn, progress };
+        }
+
+        const updatedProgress =
+          await this.missionProgressService.updateProgressItemStatus(
+            String(progress._id),
+            dto.missionId,
+            { status: MissionProgressStatus.COMPLETED },
+          );
+        return {
+          message,
+          transaction: existingTrxn,
+          progress: updatedProgress ?? progress,
+        };
       }
 
       let mission: { rewardId: unknown; isActive?: boolean };
@@ -227,13 +247,8 @@ export class MissionProgressTransactionService {
           { status: MissionProgressStatus.COMPLETED },
         );
 
-      const userLang = await this.gameSettingService.getUserLang(dto.userId);
-
       return {
-        message: this.localService.translateByI18(
-          'common.MissionCompletedSuccessfully',
-          userLang,
-        ),
+        message,
         transaction,
         progress: updatedProgress,
       };
@@ -241,6 +256,99 @@ export class MissionProgressTransactionService {
       console.log(error);
       throw error;
     }
+  }
+
+  /**
+   * Board repair for a current mission whose count already reached the target.
+   * Grants the reward once when gameDataTrnxId is missing.
+   * When the reward id is already stored, only the progress status becomes CLAIMED.
+   */
+  async repairReachedMission(dto: CompleteMissionDto): Promise<MissionProgressStatus> {
+    try {
+      const completed = await this.completeMission(dto);
+      const progressDoc = completed.progress;
+      if (!progressDoc?._id) {
+        throw new NotFoundException(
+          'Mission progress not found for this user and season',
+        );
+      }
+      const grantId = this.rewardGrantId(completed.transaction);
+      if (grantId) {
+        await this.markProgressClaimed(
+          progressDoc,
+          dto.missionId,
+          grantId,
+          completed.transaction?.claimedAt,
+        );
+        return MissionProgressStatus.CLAIMED;
+      }
+
+      if (completed.transaction?.status === MissionProgressStatus.CLAIMED) {
+        await this.trxnRepo.releaseClaim(String(completed.transaction._id));
+      }
+
+      try {
+        await this.claimReward(dto);
+      } catch (error) {
+        if (!this.isAlreadyClaimed(error)) {
+          throw error;
+        }
+        const ledger = await this.trxnRepo.findByUserSeasonMission(
+          dto.userId,
+          dto.seasonId,
+          dto.missionId,
+        );
+        const existingGrantId = this.rewardGrantId(ledger);
+        if (!existingGrantId) {
+          return MissionProgressStatus.COMPLETED;
+        }
+        await this.markProgressClaimed(
+          progressDoc,
+          dto.missionId,
+          existingGrantId,
+          ledger?.claimedAt,
+        );
+      }
+
+      return MissionProgressStatus.CLAIMED;
+    } catch (error) {
+      console.log(error);
+      throw error;
+    }
+  }
+
+  /** Reward GameDataTrxn id already stored on a completion ledger. */
+  private rewardGrantId(
+    transaction: { gameDataTrnxId?: unknown } | null | undefined,
+  ): string | null {
+    if (!transaction?.gameDataTrnxId) return null;
+    return String(transaction.gameDataTrnxId);
+  }
+
+  /** Writes CLAIMED without creating another reward. */
+  private async markProgressClaimed(
+    progress: { _id?: unknown },
+    missionId: number,
+    gameDataTrnxId: string,
+    claimedAt?: Date | null,
+  ) {
+    await this.missionProgressService.updateProgressItemStatus(
+      String(progress._id),
+      missionId,
+      {
+        status: MissionProgressStatus.CLAIMED,
+        gameDataTrnxId,
+        claimedAt: claimedAt ?? new Date(),
+      },
+      { throwIfMissing: false },
+    );
+  }
+
+  /** True when another request already reserved or finished the claim. */
+  private isAlreadyClaimed(error: unknown): boolean {
+    return String((error as Error)?.message ?? error)
+      .toLowerCase()
+      .includes('already claimed');
   }
 
   /**

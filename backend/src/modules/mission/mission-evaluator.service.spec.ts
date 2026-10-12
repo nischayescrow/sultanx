@@ -189,10 +189,72 @@ describe('MissionEvaluatorService', () => {
       highestSingleDriftScore: 50,
     });
 
+    expect(progressService.updateProgressItemStatus).toHaveBeenCalledWith(
+      'p1',
+      101,
+      expect.objectContaining({
+        status: 'COMPLETED',
+        count: 1,
+      }),
+    );
     expect(trxnService.completeMission).toHaveBeenCalled();
     expect(trxnService.claimReward).toHaveBeenCalled();
     expect(res.missionPopUp).toHaveLength(1);
     expect(res.missionPopUp[0].missionId).toBe(101);
+  });
+
+  it('repairs an ACTIVE row already at the target without new progress', async () => {
+    boardService.syncActiveWindow.mockResolvedValueOnce({
+      progress: {
+        _id: 'p1',
+        progress: [
+          {
+            missionId: 101,
+            type: MissionType.DAILY,
+            count: 1,
+            stateCount: 0,
+            status: 'ACTIVE',
+          },
+        ],
+      },
+      catalog: [
+        {
+          missionId: 101,
+          type: MissionType.DAILY,
+          taskType: MissionTaskType.SR5,
+          mode: MissionMode.DRIFT_DUEL,
+          matchType: MissionMatchType.CUMULATIVE,
+          target: 1,
+          missionText: { en: 'Win 1' },
+          rewardId: 'r1',
+          day: 1,
+          week: null,
+        },
+      ],
+    });
+
+    await service.applyForSettledMatch({
+      userId: 'u1',
+      gameModeIdentity: 'DriftDual',
+      roomType: 0,
+      position: 2,
+      dnfReason: 0,
+      finishTimeSec: 60,
+      driftScore: 0,
+      topSpeed: 0,
+      highestSingleDriftScore: 0,
+    });
+
+    expect(progressService.updateProgressItemStatus).toHaveBeenCalledWith(
+      'p1',
+      101,
+      expect.objectContaining({
+        status: 'COMPLETED',
+        count: 1,
+      }),
+    );
+    expect(trxnService.completeMission).toHaveBeenCalled();
+    expect(trxnService.claimReward).toHaveBeenCalled();
   });
 
   it('FreeToPlay identity saves Drift Club mission progress', async () => {

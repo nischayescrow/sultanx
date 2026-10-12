@@ -20,11 +20,24 @@ import {
   MissionBoardResponse,
   MissionBoardReward,
 } from './types/mission-board.type';
-import { computeSeasonMissionWindow } from './mission-window.util';
+import {
+  computeSeasonMissionWindow,
+  nextMissionWindowStatus,
+  windowStatusGuard,
+} from './mission-window.util';
 import { MissionProgressItemDto } from '../mission-progress/dto/mission-progress.dto';
 import { Types } from 'mongoose';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { LocalizedText } from '../localization/schema/localizedText.schema';
+
+type WindowProgressChange =
+  | { kind: 'insert'; item: MissionProgressItemDto }
+  | {
+      kind: 'status';
+      missionId: number;
+      status: MissionProgressStatus;
+      expectedStatuses: MissionProgressStatus[];
+    };
 
 function normalizeMongoId(id: unknown): string {
   if (id == null) return '';
@@ -76,6 +89,13 @@ export class MissionBoardService {
 
     const windowMissions = catalog.filter((m) =>
       this.isInCurrentWindow(m, currentDay, currentWeek),
+    );
+
+    await this.repairFinishedMissions(
+      userId,
+      season.seasonId,
+      windowMissions,
+      progressByMissionId,
     );
 
     const rewardCache = new Map<string, MissionBoardReward>();
@@ -278,8 +298,60 @@ export class MissionBoardService {
   }
 
   /**
+   * Repairs current day/week rows whose count already reached the target.
+   * Skips CLAIMED rows that already have a reward id.
+   * Grants once when gameDataTrnxId is missing; otherwise only sets CLAIMED.
+   */
+  private async repairFinishedMissions(
+    userId: string,
+    seasonId: number,
+    windowMissions: MongoEntity<Mission>[],
+    progressByMissionId: Map<
+      number,
+      {
+        status: MissionProgressStatus;
+        count?: number;
+        gameDataTrnxId?: unknown;
+      }
+    >,
+  ) {
+    for (const mission of windowMissions) {
+      const item = progressByMissionId.get(mission.missionId);
+      if (!item) continue;
+      if ((item.count ?? 0) < mission.target) continue;
+      if (
+        item.status === MissionProgressStatus.CLAIMED &&
+        item.gameDataTrnxId
+      ) {
+        continue;
+      }
+      if (
+        item.status === MissionProgressStatus.LOCKED ||
+        item.status === MissionProgressStatus.EXPIRED
+      ) {
+        continue;
+      }
+
+      try {
+        item.status = await this.trxnService.repairReachedMission({
+          userId,
+          seasonId,
+          missionId: mission.missionId,
+        });
+      } catch (error) {
+        console.error(
+          'Mission completion repair failed',
+          mission.missionId,
+          error,
+        );
+      }
+    }
+  }
+
+  /**
    * Ensures progress exists and activates current day/week missions.
    * Expires ACTIVE/COMPLETED items outside the current window.
+   * Writes only the rows whose window status changed.
    */
   async syncActiveWindow(
     userId: string,
@@ -322,175 +394,140 @@ export class MissionBoardService {
         : (created as any);
     }
 
-    const progressSnapshot = progressDoc!;
-
-    const catalogById = new Map(catalog.map((m) => [m.missionId, m]));
-    const existingById = new Map(
-      (progressSnapshot.progress ?? []).map((p) => [p.missionId, p]),
+    let progressSnapshot = progressDoc!;
+    const changes = this.collectWindowChanges(
+      catalog,
+      progressSnapshot.progress ?? [],
+      currentDay,
+      currentWeek,
     );
 
-    const nextItems: MissionProgressItemDto[] = [];
-    const touched = new Set<number>();
-
-    for (const mission of catalog) {
-      const inWindow = this.isInCurrentWindow(mission, currentDay, currentWeek);
-      const existing = existingById.get(mission.missionId);
-
-      if (inWindow) {
-        touched.add(mission.missionId);
-        if (!existing) {
-          nextItems.push({
-            missionId: mission.missionId,
-            type: mission.type,
-            count: 0,
-            stateCount: 0,
-            status: MissionProgressStatus.ACTIVE,
-          });
-          continue;
-        }
-
-        let status = existing.status;
-        if (
-          status === MissionProgressStatus.LOCKED ||
-          status === MissionProgressStatus.EXPIRED
-        ) {
-          status = MissionProgressStatus.ACTIVE;
-        }
-
-        nextItems.push({
-          missionId: existing.missionId,
-          type: mission.type,
-          count: existing.count ?? 0,
-          stateCount: existing.stateCount ?? 0,
-          status,
-          claimedAt: existing.claimedAt ?? null,
-          gameDataTrnxId: existing.gameDataTrnxId
-            ? String(existing.gameDataTrnxId)
-            : null,
-        });
-        continue;
-      }
-
-      if (existing) {
-        touched.add(mission.missionId);
-        let status = existing.status;
-        if (
-          status === MissionProgressStatus.ACTIVE ||
-          status === MissionProgressStatus.COMPLETED
-        ) {
-          status = MissionProgressStatus.EXPIRED;
-        }
-        nextItems.push({
-          missionId: existing.missionId,
-          type: existing.type,
-          count: existing.count ?? 0,
-          stateCount: existing.stateCount ?? 0,
-          status,
-          claimedAt: existing.claimedAt ?? null,
-          gameDataTrnxId: existing.gameDataTrnxId
-            ? String(existing.gameDataTrnxId)
-            : null,
-        });
-      }
-    }
-
-    // Keep orphan progress rows (mission deleted or inactive) as-is in Mongo.
-    // They are omitted from board / progress API until the mission is active again.
-    for (const existing of progressSnapshot.progress ?? []) {
-      if (touched.has(existing.missionId)) continue;
-      if (!catalogById.has(existing.missionId)) {
-        nextItems.push({
-          missionId: existing.missionId,
-          type: existing.type,
-          count: existing.count ?? 0,
-          stateCount: existing.stateCount ?? 0,
-          status: existing.status,
-          claimedAt: existing.claimedAt ?? null,
-          gameDataTrnxId: existing.gameDataTrnxId
-            ? String(existing.gameDataTrnxId)
-            : null,
-        });
-      }
-    }
-
-    if (!this.hasProgressChanged(progressSnapshot.progress ?? [], nextItems)) {
+    if (!changes.length) {
       return { progress: progressSnapshot as any, catalog };
     }
 
-    const progressId = normalizeMongoId(progressSnapshot._id);
+    let progressId = normalizeMongoId(progressSnapshot._id);
     if (!progressId || !Types.ObjectId.isValid(progressId)) {
       await this.progressService.invalidateUserSeasonCache(userId, seasonId);
       const fresh = await this.progressService.findByUserAndSeasonOrNull(
         userId,
         seasonId,
       );
-      const freshId = normalizeMongoId(fresh?._id);
-      if (!freshId || !Types.ObjectId.isValid(freshId)) {
+      progressId = normalizeMongoId(fresh?._id);
+      if (!progressId || !Types.ObjectId.isValid(progressId) || !fresh) {
         throw new NotFoundException(
           'Mission progress document id missing after seed; re-fetch failed',
         );
       }
-      const updated = await this.progressService.replaceProgress(
-        freshId,
-        nextItems,
-      );
-      const progress = updated.toObject
-        ? updated.toObject({ depopulate: true })
-        : (updated as any);
-      return { progress, catalog };
+      progressSnapshot = fresh;
     }
 
     try {
-      const updated = await this.progressService.replaceProgress(
+      const progress = await this.applyWindowChanges(
         progressId,
-        nextItems,
+        changes,
+        progressSnapshot,
       );
-      const progress = updated.toObject
-        ? updated.toObject({ depopulate: true })
-        : (updated as any);
       return { progress, catalog };
     } catch (error) {
-      // Stale Redis _id after seed — drop cache and retry from Mongo.
       await this.progressService.invalidateUserSeasonCache(userId, seasonId);
       const fresh = await this.progressService.findByUserAndSeasonOrNull(
         userId,
         seasonId,
       );
       const freshId = normalizeMongoId(fresh?._id);
-      if (!freshId || !Types.ObjectId.isValid(freshId)) {
+      if (!freshId || !Types.ObjectId.isValid(freshId) || !fresh) {
         throw error;
       }
-      const updated = await this.progressService.replaceProgress(
-        freshId,
-        nextItems,
-      );
-      const progress = updated.toObject
-        ? updated.toObject({ depopulate: true })
-        : (updated as any);
+      const progress = await this.applyWindowChanges(freshId, changes, fresh);
       return { progress, catalog };
     }
   }
 
-  /** Returns whether has progress changed. */
-  private hasProgressChanged(
-    current: Array<{
+  /**
+   * Rows to insert or retarget. Unchanged rows, including a just-completed
+   * mission, are omitted so a stale read cannot write them back.
+   */
+  private collectWindowChanges(
+    catalog: MongoEntity<Mission>[],
+    progress: Array<{
       missionId: number;
+      status: MissionProgressStatus;
       count?: number;
-      stateCount?: number;
-      status?: MissionProgressStatus;
     }>,
-    next: MissionProgressItemDto[],
-  ): boolean {
-    if (current.length !== next.length) return true;
-    const byId = new Map(current.map((p) => [p.missionId, p]));
-    for (const item of next) {
-      const prev = byId.get(item.missionId);
-      if (!prev) return true;
-      if ((prev.count ?? 0) !== (item.count ?? 0)) return true;
-      if ((prev.stateCount ?? 0) !== (item.stateCount ?? 0)) return true;
-      if (prev.status !== item.status) return true;
+    currentDay: number,
+    currentWeek: number,
+  ): WindowProgressChange[] {
+    const existingById = new Map(progress.map((p) => [p.missionId, p]));
+    const changes: WindowProgressChange[] = [];
+
+    for (const mission of catalog) {
+      const inWindow = this.isInCurrentWindow(mission, currentDay, currentWeek);
+      const existing = existingById.get(mission.missionId);
+
+      if (!existing) {
+        if (!inWindow) continue;
+        changes.push({
+          kind: 'insert',
+          item: {
+            missionId: mission.missionId,
+            type: mission.type,
+            count: 0,
+            stateCount: 0,
+            status: MissionProgressStatus.ACTIVE,
+          },
+        });
+        continue;
+      }
+
+      const next = nextMissionWindowStatus({
+        status: existing.status,
+        count: existing.count ?? 0,
+        target: mission.target,
+        inWindow,
+      });
+      if (!next || next === existing.status) continue;
+
+      changes.push({
+        kind: 'status',
+        missionId: mission.missionId,
+        status: next,
+        expectedStatuses: windowStatusGuard(next),
+      });
     }
-    return false;
+
+    return changes;
+  }
+
+  /** Applies one-row inserts and status updates. Later rows see the saved doc. */
+  private async applyWindowChanges(
+    progressId: string,
+    changes: WindowProgressChange[],
+    snapshot: { progress?: unknown },
+  ) {
+    let latest: any = snapshot;
+
+    for (const change of changes) {
+      const updated =
+        change.kind === 'insert'
+          ? await this.progressService.upsertProgressItem(progressId, change.item)
+          : await this.progressService.updateProgressItemStatus(
+              progressId,
+              change.missionId,
+              { status: change.status },
+              {
+                expectedStatuses: change.expectedStatuses,
+                throwIfMissing: false,
+              },
+            );
+
+      if (!updated) continue;
+      latest = updated.toObject
+        ? updated.toObject({ depopulate: true })
+        : updated;
+    }
+
+    return latest;
   }
 
   /** Returns whether is in current window. */

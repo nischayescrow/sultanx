@@ -383,6 +383,7 @@ export class MissionProgressService {
     },
     options?: {
       expectedStatus?: MissionProgressStatus;
+      expectedStatuses?: MissionProgressStatus[];
       throwIfMissing?: boolean;
     },
   ) {
