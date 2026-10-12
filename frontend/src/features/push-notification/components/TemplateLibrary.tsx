@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import Menu from "@mui/material/Menu";
@@ -7,7 +7,7 @@ import { DataGrid, type GridColDef } from "@mui/x-data-grid";
 import Paper from "@mui/material/Paper";
 import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
-import { FiPlus } from "react-icons/fi";
+import { FiImage, FiPlus, FiUpload, FiX } from "react-icons/fi";
 import { HiDotsVertical } from "react-icons/hi";
 import { IoSearch } from "react-icons/io5";
 import { PaginationOption } from "../../../components/common/Constants";
@@ -70,6 +70,148 @@ const filled = (draft: LocaleDraft) =>
 
 const complete = (draft: LocaleDraft) =>
   Boolean(draft.title.trim() && draft.body.trim() && draft.cta.trim());
+
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp"];
+const IMAGE_MAX_BYTES = 2_000_000;
+
+const fileError = (file: File) => {
+  if (!IMAGE_TYPES.includes(file.type)) {
+    return "Use a PNG, JPEG, or WebP file";
+  }
+  if (file.size > IMAGE_MAX_BYTES) {
+    return "Image must be 2 MB or smaller";
+  }
+  return "";
+};
+
+const TemplateImageField = ({
+  value,
+  disabled,
+  onChange,
+}: {
+  value: string;
+  disabled?: boolean;
+  onChange: (imageUrl: string) => void;
+}) => {
+  const inputId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [uploading, setUploading] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const preview = value.trim().startsWith("https://") ? value.trim() : "";
+
+  const pickFile = async (file?: File) => {
+    if (!file || disabled || uploading) return;
+    const problem = fileError(file);
+    if (problem) {
+      toast.error(problem);
+      return;
+    }
+    setUploading(true);
+    try {
+      const res = await uploadTemplateImage(file);
+      const imageUrl = res.data?.data?.imageUrl as string | undefined;
+      if (imageUrl) onChange(imageUrl);
+    } catch (error: unknown) {
+      toast.error(apiError(error));
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div className="flex flex-col gap-2">
+      <p className="text-sm font-semibold text-slate-700">Notification image</p>
+      {preview ? (
+        <div className="relative overflow-hidden rounded-lg border border-slate-200 bg-slate-50">
+          <img
+            src={preview}
+            alt="Notification image"
+            className="h-36 w-full object-cover"
+          />
+          <div className="absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-black/55 px-3 py-2">
+            <p className="truncate text-xs text-white" title={preview}>
+              {preview}
+            </p>
+            <button
+              type="button"
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white text-slate-700"
+              aria-label="Remove image"
+              disabled={disabled || uploading}
+              onClick={() => onChange("")}
+            >
+              <FiX />
+            </button>
+          </div>
+        </div>
+      ) : (
+        <label
+          htmlFor={inputId}
+          className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-lg border-2 border-dashed px-4 py-6 text-center ${
+            dragging
+              ? "border-primary bg-blue-50"
+              : "border-slate-300 bg-slate-50 hover:border-slate-400"
+          } ${disabled || uploading ? "pointer-events-none opacity-60" : ""}`}
+          onDragOver={(event) => {
+            event.preventDefault();
+            if (!disabled && !uploading) setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(event) => {
+            event.preventDefault();
+            setDragging(false);
+            void pickFile(event.dataTransfer.files?.[0]);
+          }}
+        >
+          {uploading ? (
+            <CircularProgress size={22} />
+          ) : (
+            <FiUpload className="text-2xl text-slate-500" />
+          )}
+          <p className="text-sm font-semibold text-slate-700">
+            {uploading ? "Uploading…" : "Drop an image here, or browse"}
+          </p>
+          <p className="text-xs text-slate-500">PNG, JPEG, or WebP · up to 2 MB</p>
+        </label>
+      )}
+      <input
+        id={inputId}
+        ref={inputRef}
+        className="absolute h-0 w-0 overflow-hidden opacity-0"
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        disabled={disabled || uploading}
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          void pickFile(file);
+        }}
+      />
+      {preview && (
+        <div className="flex gap-2">
+          <Button
+            size="small"
+            variant="outlined"
+            startIcon={<FiImage />}
+            disabled={disabled || uploading}
+            onClick={() => inputRef.current?.click()}
+          >
+            Replace
+          </Button>
+        </div>
+      )}
+      <TextField
+        size="small"
+        fullWidth
+        label="Or paste an image URL"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        disabled={disabled || uploading}
+        placeholder="https://"
+        helperText="Public https link. Uploads fill this field automatically."
+      />
+    </div>
+  );
+};
 
 const TemplatePreview = ({
   locale,
@@ -533,37 +675,11 @@ const TemplateLibrary = () => {
           }
           disabled={saving}
         />
-        <TextField
-          size="small"
-          fullWidth
-          label="Image link"
+        <TemplateImageField
           value={draft.imageUrl}
-          onChange={(event) =>
-            onChange({ ...draft, imageUrl: event.target.value })
-          }
           disabled={saving}
-          placeholder="https://"
+          onChange={(imageUrl) => onChange({ ...draft, imageUrl })}
         />
-        <label className="text-sm font-semibold">
-          Or upload an image
-          <input
-            className="mt-1 block text-sm"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            disabled={saving}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = "";
-              if (!file) return;
-              void uploadTemplateImage(file)
-                .then((res) => {
-                  const imageUrl = res.data?.data?.imageUrl as string | undefined;
-                  if (imageUrl) onChange({ ...draft, imageUrl });
-                })
-                .catch((error: unknown) => toast.error(apiError(error)));
-            }}
-          />
-        </label>
         <TextField
           size="small"
           fullWidth
