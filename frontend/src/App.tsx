@@ -22,10 +22,12 @@ import {
   removeUser,
   setUser,
 } from "./features/user/user.slice";
+import { isPushOnlyRole } from "./features/push-notification/push-access";
 
 function App() {
   const isLoading = useSelector((state: RootState) => state.loader.isLoading);
   const accessToken = useSelector((state: RootState) => state.user.access_token);
+  const role = useSelector((state: RootState) => state.user.data?.role);
   const [isPageLoading, setPageLoading] = useState(true);
   const [isAuthReady, setAuthReady] = useState(false);
   const location = useLocation();
@@ -95,11 +97,21 @@ function App() {
     }
 
     if (accessToken && onAuthPage) {
-      navigate("/dashboard", { replace: true });
+      navigate(isPushOnlyRole(role) ? "/push-notifications" : "/dashboard", { replace: true });
+      return;
+    }
+
+    if (
+      accessToken &&
+      isPushOnlyRole(role) &&
+      !location.pathname.startsWith("/push-notifications")
+    ) {
+      navigate("/push-notifications", { replace: true });
     }
   }, [
     isAuthReady,
     accessToken,
+    role,
     onProtectedPage,
     onAuthPage,
     location.pathname,

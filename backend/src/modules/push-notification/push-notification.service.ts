@@ -24,7 +24,7 @@ import { NotificationTemplateService } from './notification-template.service';
 import { findCatalogItem, NOTIFICATION_CATALOG } from './notification-catalog';
 import { defaultCategoryFlags, guardrailCategory } from './notification-guardrails';
 import { isTimeZone, zoneClock } from './notification-policy';
-import { findSegment, NOTIFICATION_SEGMENTS } from './notification-segments';
+import { findSegment, NOTIFICATION_SEGMENTS, segmentMatch } from './notification-segments';
 import {
   applyTemplateVariables,
   lintCampaignCopy,
@@ -65,6 +65,7 @@ import {
   PushCampaignStatus,
   PushDataEntry,
   PushPlayerFilter,
+  PushRepeat,
   PushScheduleMode,
 } from './schemas/notification-campaign.schema';
 import { NotificationGroup } from './schemas/notification-group.schema';
@@ -81,9 +82,23 @@ type AudienceSnapshot = {
   playerIds: Types.ObjectId[];
   groupId: Types.ObjectId | null;
   crewId: Types.ObjectId | null;
+  segmentId: string | null;
   audienceLabel: string;
   playerFilter: PushPlayerFilter | null;
 };
+
+const emptyAudience = (
+  audienceType: PushAudienceType,
+  audienceLabel: string,
+): AudienceSnapshot => ({
+  audienceType,
+  playerIds: [],
+  groupId: null,
+  crewId: null,
+  segmentId: null,
+  audienceLabel,
+  playerFilter: null,
+});
 
 @Injectable()
 export class PushNotificationService {
@@ -373,10 +388,23 @@ export class PushNotificationService {
       );
     }
 
+    const templateEn = campaign.templateEnId
+      ? await this.templateService.find(String(campaign.templateEnId)).catch(() => null)
+      : null;
+    const templateAr = campaign.templateArId
+      ? await this.templateService.find(String(campaign.templateArId)).catch(() => null)
+      : null;
+
     return {
       data: doc,
       lint: lintCampaignCopy(this.lintCopy(campaign)),
       audience: await this.preview(this.previewFromCampaign(campaign)),
+      template: {
+        titleEn: templateEn?.data?.title ?? campaign.titleEn,
+        bodyEn: templateEn?.data?.body ?? campaign.bodyEn,
+        titleAr: templateAr?.data?.title ?? campaign.titleAr,
+        bodyAr: templateAr?.data?.body ?? campaign.bodyAr,
+      },
     };
   }
 
@@ -416,6 +444,37 @@ export class PushNotificationService {
       throw new BadRequestException(issues[0].message);
     }
 
+    const audience = await this.preview(this.previewFromCampaign(campaign));
+    const needsSecond = audience.audienceSize >= 100_000;
+    const firstApprover = campaign.firstApprovedBy
+      ? String(campaign.firstApprovedBy)
+      : null;
+    if (needsSecond && firstApprover === actor) {
+      throw new BadRequestException(
+        'A different Admin or Lead must give the second approval',
+      );
+    }
+    if (needsSecond && !firstApprover) {
+      const waiting = await this.campaignRepo.updateIfStatus(
+        id,
+        PushCampaignStatus.IN_REVIEW,
+        {
+          ...rendered,
+          firstApprovedBy: new Types.ObjectId(actor),
+        },
+      );
+      if (!waiting) {
+        throw new ConflictException('This campaign is no longer in review');
+      }
+      await this.auditCampaign(actor, 'campaign.approve', waiting);
+      const names = await this.adminNames([String(waiting.createdBy), actor]);
+      return {
+        message:
+          'First approval recorded. A different Admin or Lead must approve this audience.',
+        data: this.toCampaignDoc(waiting, names),
+      };
+    }
+
     const scheduledAt =
       campaign.scheduledAt && campaign.scheduledAt.getTime() > Date.now() + 5000
         ? campaign.scheduledAt
@@ -432,6 +491,7 @@ export class PushNotificationService {
         scheduledAt,
         status,
         approvedBy: new Types.ObjectId(actor),
+        firstApprovedBy: needsSecond ? new Types.ObjectId(firstApprover!) : null,
         approvedAt: new Date(),
         reviewComment: null,
         cancelRequested: false,
@@ -464,6 +524,7 @@ export class PushNotificationService {
         status: PushCampaignStatus.DRAFT,
         reviewComment: comment,
         approvedBy: null,
+        firstApprovedBy: null,
         approvedAt: null,
       },
     );
@@ -1017,9 +1078,19 @@ export class PushNotificationService {
       ctaAr: source.ctaAr ?? null,
       ntId: source.ntId ?? null,
       templateVariant: source.templateVariant ?? null,
+      templateVariantB: source.templateVariantB ?? null,
+      titleEnB: source.titleEnB ?? null,
+      bodyEnB: source.bodyEnB ?? null,
+      titleArB: source.titleArB ?? null,
+      bodyArB: source.bodyArB ?? null,
+      ctaEnB: source.ctaEnB ?? null,
+      ctaArB: source.ctaArB ?? null,
+      imageUrlB: source.imageUrlB ?? null,
+      splitPercent: source.splitPercent ?? null,
       templateEnId: source.templateEnId ?? null,
       templateArId: source.templateArId ?? null,
       scheduleMode: source.scheduleMode ?? PushScheduleMode.ONCE,
+      repeatEvery: source.repeatEvery ?? null,
       localTime: source.localTime === true,
       holdoutPercent: source.holdoutPercent ?? null,
       data: source.data,
@@ -1027,6 +1098,7 @@ export class PushNotificationService {
       playerIds: source.playerIds,
       groupId: source.groupId,
       crewId: source.crewId,
+      segmentId: source.segmentId ?? null,
       audienceLabel: source.audienceLabel,
       playerFilter: source.playerFilter ?? null,
       status: PushCampaignStatus.DRAFT,
@@ -1089,20 +1161,43 @@ export class PushNotificationService {
   }
 
   async preview(dto: PreviewPushDto): Promise<PushPreview> {
-    if (dto.audienceType === PushAudienceType.ALL_ACTIVE) {
+    if (dto.audienceType === PushAudienceType.SEGMENT) {
+      const segment = findSegment((dto.segmentId ?? '').toUpperCase());
+      if (!segment) throw new BadRequestException('Choose a segment');
+      const match = segmentMatch(segment.id);
+      if (!match) {
+        return {
+          audienceSize: 0,
+          deliverable: 0,
+          avgPushesToday: null,
+          avgPushesWeek: null,
+        };
+      }
+      const base: PushCountFilter = {
+        activeOnly: true,
+        withToken: false,
+        excludeAdmins: true,
+        createdSince: match.createdSince ?? null,
+        activityWindows: match.activityWindows,
+      };
       const [audienceSize, deliverable] = await Promise.all([
-        this.userService.countForPush({
-          activeOnly: true,
-          withToken: false,
-          excludeAdmins: true,
-        }),
-        this.userService.countForPush({
-          activeOnly: true,
-          withToken: true,
-          excludeAdmins: true,
-        }),
+        this.userService.countForPush(base),
+        this.userService.countForPush({ ...base, withToken: true }),
       ]);
-      return { audienceSize, deliverable };
+      return this.withAverages({ audienceSize, deliverable }, base);
+    }
+
+    if (dto.audienceType === PushAudienceType.ALL_ACTIVE) {
+      const base: PushCountFilter = {
+        activeOnly: true,
+        withToken: false,
+        excludeAdmins: true,
+      };
+      const [audienceSize, deliverable] = await Promise.all([
+        this.userService.countForPush(base),
+        this.userService.countForPush({ ...base, withToken: true }),
+      ]);
+      return this.withAverages({ audienceSize, deliverable }, base);
     }
 
     if (dto.audienceType === PushAudienceType.PLAYERS) {
@@ -1113,7 +1208,10 @@ export class PushNotificationService {
         withToken: true,
         excludeAdmins: false,
       });
-      return { audienceSize: ids.length, deliverable };
+      return this.withAverages(
+        { audienceSize: ids.length, deliverable },
+        { userIds: ids, activeOnly: true, withToken: false, excludeAdmins: false },
+      );
     }
 
     if (dto.audienceType === PushAudienceType.GROUP) {
@@ -1126,7 +1224,10 @@ export class PushNotificationService {
         withToken: true,
         excludeAdmins: false,
       });
-      return { audienceSize: userIds.length, deliverable };
+      return this.withAverages(
+        { audienceSize: userIds.length, deliverable },
+        { userIds, activeOnly: true, withToken: false, excludeAdmins: false },
+      );
     }
 
     if (dto.audienceType === PushAudienceType.FILTER) {
@@ -1141,16 +1242,19 @@ export class PushNotificationService {
           limit: PREVIEW_PLAYER_LIMIT,
         }),
       ]);
-      return {
-        audienceSize,
-        deliverable,
-        players: players.map((player) => ({
-          playerId: player.playerId,
-          firstName: player.firstName,
-          lastName: player.lastName,
-          hasToken: player.hasToken,
-        })),
-      };
+      return this.withAverages(
+        {
+          audienceSize,
+          deliverable,
+          players: players.map((player) => ({
+            playerId: player.playerId,
+            firstName: player.firstName,
+            lastName: player.lastName,
+            hasToken: player.hasToken,
+          })),
+        },
+        { ...base, withToken: false },
+      );
     }
 
     if (!dto.crewId) throw new BadRequestException('Crew is required');
@@ -1162,66 +1266,66 @@ export class PushNotificationService {
       withToken: true,
       excludeAdmins: false,
     });
-    return { audienceSize: userIds.length, deliverable };
+    return this.withAverages(
+      { audienceSize: userIds.length, deliverable },
+      { userIds, activeOnly: true, withToken: false, excludeAdmins: false },
+    );
+  }
+
+  private async withAverages(
+    preview: Omit<PushPreview, 'avgPushesToday' | 'avgPushesWeek'>,
+    filter: PushCountFilter,
+  ): Promise<PushPreview> {
+    if (preview.audienceSize === 0 || preview.audienceSize > 5000) {
+      return { ...preview, avgPushesToday: null, avgPushesWeek: null };
+    }
+    const ids = filter.userIds ?? (await this.userService.listPushIds(filter, 5000));
+    if (ids.length === 0 || ids.length > 5000) {
+      return { ...preview, avgPushesToday: null, avgPushesWeek: null };
+    }
+    const settings = await this.settingsRepo.get();
+    const zone = isTimeZone(settings.fallbackTimezone || '')
+      ? settings.fallbackTimezone
+      : 'Asia/Riyadh';
+    const clock = zoneClock(new Date(), zone);
+    const [today, week] = await Promise.all([
+      this.sendLogRepo.countNonExempt(ids, clock.dayStart),
+      this.sendLogRepo.countNonExempt(ids, clock.weekStart),
+    ]);
+    const round = (count: number) => Math.round((count / preview.audienceSize) * 10) / 10;
+    return {
+      ...preview,
+      avgPushesToday: round(today),
+      avgPushesWeek: round(week),
+    };
   }
 
   private async optionalAudience(dto: SavePushDraftDto): Promise<AudienceSnapshot> {
     if (dto.audienceType === undefined || dto.audienceType === null) {
-      return {
-        audienceType: PushAudienceType.PLAYERS,
-        playerIds: [],
-        groupId: null,
-        crewId: null,
-        audienceLabel: 'Draft',
-        playerFilter: null,
-      };
+      return emptyAudience(PushAudienceType.PLAYERS, 'Draft');
     }
 
     if (dto.audienceType === PushAudienceType.FILTER && !this.hasFilter(dto.playerFilter)) {
-      return {
-        audienceType: PushAudienceType.FILTER,
-        playerIds: [],
-        groupId: null,
-        crewId: null,
-        audienceLabel: 'Filtered players',
-        playerFilter: null,
-      };
+      return emptyAudience(PushAudienceType.FILTER, 'Filtered players');
     }
 
     if (
       dto.audienceType === PushAudienceType.PLAYERS &&
       !(dto.playerIds && dto.playerIds.length)
     ) {
-      return {
-        audienceType: PushAudienceType.PLAYERS,
-        playerIds: [],
-        groupId: null,
-        crewId: null,
-        audienceLabel: 'Selected players',
-        playerFilter: null,
-      };
+      return emptyAudience(PushAudienceType.PLAYERS, 'Selected players');
     }
 
     if (dto.audienceType === PushAudienceType.GROUP && !dto.groupId) {
-      return {
-        audienceType: PushAudienceType.GROUP,
-        playerIds: [],
-        groupId: null,
-        crewId: null,
-        audienceLabel: 'Group',
-        playerFilter: null,
-      };
+      return emptyAudience(PushAudienceType.GROUP, 'Group');
     }
 
     if (dto.audienceType === PushAudienceType.CREW && !dto.crewId) {
-      return {
-        audienceType: PushAudienceType.CREW,
-        playerIds: [],
-        groupId: null,
-        crewId: null,
-        audienceLabel: 'Crew',
-        playerFilter: null,
-      };
+      return emptyAudience(PushAudienceType.CREW, 'Crew');
+    }
+
+    if (dto.audienceType === PushAudienceType.SEGMENT && !dto.segmentId) {
+      return emptyAudience(PushAudienceType.SEGMENT, 'Segment');
     }
 
     return this.requireAudience({
@@ -1230,6 +1334,7 @@ export class PushNotificationService {
       groupId: dto.groupId,
       crewId: dto.crewId,
       playerFilter: dto.playerFilter,
+      segmentId: dto.segmentId,
     });
   }
 
@@ -1239,6 +1344,7 @@ export class PushNotificationService {
     groupId?: string;
     crewId?: string;
     playerFilter?: PushPlayerFilterDto;
+    segmentId?: string;
   }): Promise<AudienceSnapshot> {
     if (dto.audienceType === PushAudienceType.PLAYERS) {
       const unique = [...new Set(dto.playerIds ?? [])];
@@ -1252,12 +1358,8 @@ export class PushNotificationService {
           ? this.personName(briefs[0])
           : `${unique.length} players`;
       return {
-        audienceType: PushAudienceType.PLAYERS,
+        ...emptyAudience(PushAudienceType.PLAYERS, label),
         playerIds: unique.map((id) => new Types.ObjectId(id)),
-        groupId: null,
-        crewId: null,
-        audienceLabel: label,
-        playerFilter: null,
       };
     }
 
@@ -1268,12 +1370,8 @@ export class PushNotificationService {
         throw new BadRequestException('This group has no players');
       }
       return {
-        audienceType: PushAudienceType.GROUP,
-        playerIds: [],
+        ...emptyAudience(PushAudienceType.GROUP, group.name),
         groupId: group._id,
-        crewId: null,
-        audienceLabel: group.name,
-        playerFilter: null,
       };
     }
 
@@ -1284,12 +1382,29 @@ export class PushNotificationService {
         throw new BadRequestException('This crew has no players');
       }
       return {
-        audienceType: PushAudienceType.CREW,
-        playerIds: [],
-        groupId: null,
+        ...emptyAudience(PushAudienceType.CREW, crew.name),
         crewId: new Types.ObjectId(crew.id),
-        audienceLabel: crew.name,
-        playerFilter: null,
+      };
+    }
+
+    if (dto.audienceType === PushAudienceType.SEGMENT) {
+      const segment = findSegment((dto.segmentId ?? '').toUpperCase());
+      if (!segment) throw new BadRequestException('Choose a segment');
+      if (!segment.available) {
+        throw new BadRequestException(
+          'This segment has no count yet, so it cannot be sent',
+        );
+      }
+      const counted = await this.preview({
+        audienceType: PushAudienceType.SEGMENT,
+        segmentId: segment.id,
+      });
+      if (counted.audienceSize === 0) {
+        throw new BadRequestException('No active players are in this segment');
+      }
+      return {
+        ...emptyAudience(PushAudienceType.SEGMENT, `${segment.id} ${segment.name}`),
+        segmentId: segment.id,
       };
     }
 
@@ -1303,23 +1418,12 @@ export class PushNotificationService {
         throw new BadRequestException('No active players match these filters');
       }
       return {
-        audienceType: PushAudienceType.FILTER,
-        playerIds: [],
-        groupId: null,
-        crewId: null,
-        audienceLabel: this.filterLabel(playerFilter),
+        ...emptyAudience(PushAudienceType.FILTER, this.filterLabel(playerFilter)),
         playerFilter,
       };
     }
 
-    return {
-      audienceType: PushAudienceType.ALL_ACTIVE,
-      playerIds: [],
-      groupId: null,
-      crewId: null,
-      audienceLabel: 'All active users',
-      playerFilter: null,
-    };
+    return emptyAudience(PushAudienceType.ALL_ACTIVE, 'All active users');
   }
 
   private hasFilter(dto?: PushPlayerFilterDto): boolean {
@@ -1438,6 +1542,7 @@ export class PushNotificationService {
       playerIds: (campaign.playerIds ?? []).map((id) => String(id)),
       groupId: campaign.groupId ? String(campaign.groupId) : undefined,
       crewId: campaign.crewId ? String(campaign.crewId) : undefined,
+      segmentId: campaign.segmentId ?? undefined,
       playerFilter: campaign.playerFilter
         ? {
             ranks: campaign.playerFilter.ranks ?? [],
@@ -1564,6 +1669,14 @@ export class PushNotificationService {
 
   private async bindTemplate(dto: CampaignBuilderDto) {
     const pair = await this.templateService.resolveReadyPair(dto.ntId, dto.variant);
+    const variantB = dto.variantB?.trim().toUpperCase();
+    const pairB =
+      variantB && variantB !== dto.variant.toUpperCase()
+        ? await this.templateService.resolveReadyPair(dto.ntId, variantB)
+        : null;
+    if (dto.scheduleMode === PushScheduleMode.RECURRING && !dto.repeatEvery) {
+      throw new BadRequestException('Choose a daily or weekly repeat');
+    }
     const data = this.normalizeContent({
       ...dto,
       titleEn: pair.english.title,
@@ -1585,9 +1698,22 @@ export class PushNotificationService {
       imageUrl: pair.english.imageUrl || pair.arabic.imageUrl || null,
       ntId: pair.english.ntId,
       templateVariant: pair.english.variant,
+      templateVariantB: pairB?.english.variant ?? null,
+      titleEnB: pairB?.english.title ?? null,
+      bodyEnB: pairB?.english.body ?? null,
+      titleArB: pairB?.arabic.title ?? null,
+      bodyArB: pairB?.arabic.body ?? null,
+      ctaEnB: pairB?.english.cta ?? null,
+      ctaArB: pairB?.arabic.cta ?? null,
+      imageUrlB: pairB?.english.imageUrl || pairB?.arabic.imageUrl || null,
+      splitPercent: pairB ? (dto.splitPercent ?? 50) : null,
       templateEnId: pair.english._id,
       templateArId: pair.arabic._id,
       scheduleMode: dto.scheduleMode ?? PushScheduleMode.ONCE,
+      repeatEvery:
+        dto.scheduleMode === PushScheduleMode.RECURRING
+          ? (dto.repeatEvery ?? null)
+          : null,
       localTime: dto.localTime === true,
       holdoutPercent:
         dto.holdoutPercent === undefined || dto.holdoutPercent === null
@@ -1751,7 +1877,10 @@ export class PushNotificationService {
       ctaAr: campaign.ctaAr ?? null,
       ntId: campaign.ntId ?? null,
       templateVariant: campaign.templateVariant ?? null,
+      templateVariantB: campaign.templateVariantB ?? null,
+      splitPercent: campaign.splitPercent ?? null,
       scheduleMode: campaign.scheduleMode ?? PushScheduleMode.ONCE,
+      repeatEvery: campaign.repeatEvery ?? null,
       localTime: campaign.localTime === true,
       holdoutPercent: campaign.holdoutPercent ?? null,
       data: (campaign.data ?? []).map((entry) => ({
@@ -1762,6 +1891,7 @@ export class PushNotificationService {
       playerIds: (campaign.playerIds ?? []).map((id) => String(id)),
       groupId: campaign.groupId ? String(campaign.groupId) : null,
       crewId: campaign.crewId ? String(campaign.crewId) : null,
+      segmentId: campaign.segmentId ?? null,
       audienceLabel: campaign.audienceLabel,
       playerFilter: campaign.playerFilter
         ? {
@@ -1780,6 +1910,9 @@ export class PushNotificationService {
       sentAt: campaign.sentAt ?? null,
       reviewComment: campaign.reviewComment ?? null,
       approvedAt: campaign.approvedAt ?? null,
+      firstApprovedBy: campaign.firstApprovedBy
+        ? String(campaign.firstApprovedBy)
+        : null,
       createdBy: String(campaign.createdBy),
       createdByName: names.get(String(campaign.createdBy)) ?? '',
       targetedCount: campaign.targetedCount ?? 0,

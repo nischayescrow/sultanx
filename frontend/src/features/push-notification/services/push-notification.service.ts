@@ -14,10 +14,14 @@ export type PushContentPayload = {
   scheduleMode?: number;
   localTime?: boolean;
   holdoutPercent?: number;
+  variantB?: string;
+  splitPercent?: number;
+  repeatEvery?: number;
   audienceType?: number;
   playerIds?: string[];
   groupId?: string;
   crewId?: string;
+  segmentId?: string;
   playerFilter?: PushPlayerFilter;
   scheduledAt?: string;
 };
@@ -155,6 +159,7 @@ export const previewAudience = (data: {
   playerIds?: string[];
   groupId?: string;
   crewId?: string;
+  segmentId?: string;
   playerFilter?: PushPlayerFilter;
 }) => api.post(`/admin/push-notification/campaign/preview`, data);
 

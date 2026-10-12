@@ -8,7 +8,12 @@ import { isValidObjectId, Model, PipelineStage, Types } from 'mongoose';
 import { Language, MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
-import { User, UserAccStatus, UserDocument, UserRole } from '../schemas/user.schema';
+import {
+  STAFF_ROLES,
+  User,
+  UserAccStatus,
+  UserDocument,
+} from '../schemas/user.schema';
 import { PushCountFilter, PushRecipient, UserBrief, UserPayload } from '../types/user.type';
 
 interface UserListResult {
@@ -227,7 +232,7 @@ export class UserRepository {
   }> {
     const query = {
       accStatus: UserAccStatus.ACTIVE,
-      role: { $ne: UserRole.ADMIN },
+      role: { $nin: STAFF_ROLES },
       ...filter,
     };
     const [count, rows] = await Promise.all([
@@ -355,7 +360,17 @@ export class UserRepository {
     }
 
     if (filter.excludeAdmins) {
-      query.role = { $ne: UserRole.ADMIN };
+      query.role = { $nin: STAFF_ROLES };
+    }
+
+    if (filter.createdSince) {
+      query.createdAt = { $gte: filter.createdSince };
+    }
+
+    if (filter.activityWindows?.length) {
+      query.$or = filter.activityWindows.map((window) => ({
+        updatedAt: { $gte: window.start, $lt: window.end },
+      }));
     }
 
     if (filter.ranks?.length) {

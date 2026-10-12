@@ -13,6 +13,7 @@ import { IoGameController } from "react-icons/io5";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "../../store/store";
 import { removeUser } from "../../features/user/user.slice";
+import { isPushOnlyRole } from "../../features/push-notification/push-access";
 import { logout } from "../../features/auth/services/auth.service";
 import { startLoading, stopLoading } from "../common/loader/loader.slice";
 import { IoMdSettings } from "react-icons/io";
@@ -73,6 +74,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
   const [openSideBar, setOpenSideBar] = useState(true);
   const [userMenu, setUserMenu] = useState<null | HTMLElement>(null);
   const onPushPage = location.pathname.startsWith("/push-notifications");
+  const pushOnly = isPushOnlyRole(userData?.role);
   const [pushOpen, setPushOpen] = useState(onPushPage);
 
   useEffect(() => {
@@ -140,6 +142,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
           }}
         >
           <ul className="flex flex-col gap-1">
+            {!pushOnly && (
+            <>
             {/* Dashboard */}
             <li>
               <NavLink
@@ -546,6 +550,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Users</span>}
               </NavLink>
             </li>
+            </>
+            )}
             <li>
               <Tooltip title="Push notifications" placement="right" arrow>
                 <button
@@ -608,6 +614,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 </ul>
               )}
             </li>
+            {!pushOnly && (
+            <>
             <li>
               <NavLink
                 to="/crews"
@@ -646,6 +654,8 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 {openSideBar && <span>Crew Config</span>}
               </NavLink>
             </li>
+            </>
+            )}
           </ul>
         </div>
       </div>

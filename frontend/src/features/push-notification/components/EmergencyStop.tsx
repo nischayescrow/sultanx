@@ -1,16 +1,21 @@
 import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
 import { fetchGuardrails, setKillSwitch } from "../services/push-notification.service";
 import { apiError } from "../push-notification.type";
+import { canPush } from "../push-access";
 
 const EmergencyStop = () => {
   const [enabled, setEnabled] = useState(true);
   const [reason, setReason] = useState("");
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const allowed = canPush(role, "emergency");
 
   const load = async () => {
     const res = await fetchGuardrails();
@@ -66,14 +71,14 @@ const EmergencyStop = () => {
         <Button
           variant="contained"
           color="error"
-          disabled={busy || !reason.trim() || !enabled}
+          disabled={busy || !reason.trim() || !enabled || !allowed}
           onClick={() => void onSet(false)}
         >
           {busy ? <CircularProgress size={18} color="inherit" /> : "Stop all sends"}
         </Button>
         <Button
           variant="outlined"
-          disabled={busy || !reason.trim() || enabled}
+          disabled={busy || !reason.trim() || enabled || !allowed}
           onClick={() => void onSet(true)}
         >
           Allow sends

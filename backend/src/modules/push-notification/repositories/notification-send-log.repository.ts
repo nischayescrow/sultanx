@@ -47,6 +47,17 @@ export class NotificationSendLogRepository {
     );
   }
 
+  async countNonExempt(userIds: string[], since: Date): Promise<number> {
+    if (!userIds.length) return 0;
+    return this.logModel.countDocuments({
+      userId: { $in: userIds.map((id) => new Types.ObjectId(id)) },
+      outcome: 'sent',
+      isTest: { $ne: true },
+      capExempt: { $ne: true },
+      at: { $gte: since },
+    });
+  }
+
   async recentSent(userIds: string[], since: Date): Promise<RecentSend[]> {
     const rows = await this.logModel
       .find({

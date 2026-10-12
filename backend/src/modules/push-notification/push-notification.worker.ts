@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   Injectable,
   Logger,
@@ -13,6 +14,7 @@ import { PushRecipient } from '@/modules/user/types/user.type';
 import { FirebaseService } from '@/modules/firebase/firebase.service';
 import { decideSend, PolicySettings } from './notification-policy';
 import { findCatalogItem } from './notification-catalog';
+import { segmentMatch } from './notification-segments';
 import { guardrailCategory } from './notification-guardrails';
 import {
   PUSH_BATCH_SIZE,
@@ -31,7 +33,16 @@ import {
   PushCampaignStatus,
   PushFailure,
   PushPlayerFilter,
+  PushRepeat,
+  PushScheduleMode,
 } from './schemas/notification-campaign.schema';
+
+const stableBucket = (userId: string, campaignId: string, salt: string) => {
+  const hash = createHash('sha256')
+    .update(`${salt}:${campaignId}:${userId}`)
+    .digest();
+  return hash.readUInt32BE(0) % 100;
+};
 
 const INVALID_FID_CODES = new Set([
   'messaging/installation-id-not-registered',
@@ -211,6 +222,28 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       };
     }
 
+    if (campaign.audienceType === PushAudienceType.SEGMENT) {
+      const match = segmentMatch(campaign.segmentId ?? '');
+      if (!match) throw new Error('This segment cannot be sent');
+      const recipients = await this.userService.findPushRecipientBatch({
+        afterId,
+        limit: PUSH_BATCH_SIZE,
+        activeOnly: true,
+        withToken: true,
+        excludeAdmins: true,
+        createdSince: match.createdSince ?? null,
+        activityWindows: match.activityWindows,
+      });
+      if (!recipients.length) {
+        return { done: true, recipients: [], advanceTo: null };
+      }
+      return {
+        done: false,
+        recipients,
+        advanceTo: recipients[recipients.length - 1].id,
+      };
+    }
+
     if (
       campaign.audienceType === PushAudienceType.FILTER &&
       !campaign.playerFilter
@@ -262,13 +295,6 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     const languages = await this.gameSettingService.findLanguagesByUserIds(
       gate.allowed.map((recipient) => recipient.id),
     );
-    const english: PushRecipient[] = [];
-    const arabic: PushRecipient[] = [];
-
-    for (const recipient of gate.allowed) {
-      if (languages.get(recipient.id) === Language.ARABIC) arabic.push(recipient);
-      else english.push(recipient);
-    }
 
     const data = this.buildData(campaign);
     let success = 0;
@@ -286,6 +312,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       group: PushRecipient[],
       title: string,
       body: string,
+      imageUrl: string | null,
     ) => {
       if (!group.length) return;
 
@@ -295,7 +322,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
         body,
         data,
         String(campaign._id),
-        campaign.imageUrl,
+        imageUrl,
       );
 
       result.responses.forEach((response, index) => {
@@ -318,12 +345,44 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       });
     };
 
-    await sendGroup(english, campaign.titleEn, campaign.bodyEn);
+    const campaignId = String(campaign._id);
+    const split = campaign.splitPercent ?? 50;
+    const hasVariantB = Boolean(campaign.titleEnB && campaign.templateVariantB);
+    const enA: PushRecipient[] = [];
+    const enB: PushRecipient[] = [];
+    const arA: PushRecipient[] = [];
+    const arB: PushRecipient[] = [];
+    for (const recipient of gate.allowed) {
+      const arabic = languages.get(recipient.id) === Language.ARABIC;
+      const useB =
+        hasVariantB && stableBucket(recipient.id, campaignId, 'variant') < split;
+      if (arabic && useB) arB.push(recipient);
+      else if (arabic) arA.push(recipient);
+      else if (useB) enB.push(recipient);
+      else enA.push(recipient);
+    }
+
+    await sendGroup(enA, campaign.titleEn, campaign.bodyEn, campaign.imageUrl ?? null);
     await sendGroup(
-      arabic,
+      arA,
       campaign.titleAr || campaign.titleEn,
       campaign.bodyAr || campaign.bodyEn,
+      campaign.imageUrl ?? null,
     );
+    if (hasVariantB) {
+      await sendGroup(
+        enB,
+        campaign.titleEnB || campaign.titleEn,
+        campaign.bodyEnB || campaign.bodyEn,
+        campaign.imageUrlB || campaign.imageUrl || null,
+      );
+      await sendGroup(
+        arB,
+        campaign.titleArB || campaign.titleEnB || campaign.titleAr,
+        campaign.bodyArB || campaign.bodyEnB || campaign.bodyAr,
+        campaign.imageUrlB || campaign.imageUrl || null,
+      );
+    }
 
     const now = new Date();
     await this.sendLogRepo.insertMany([
@@ -383,6 +442,8 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
       ramadanWindowStart: settings.ramadanWindowStart || '19:30',
       ramadanWindowEnd: settings.ramadanWindowEnd || '23:30',
       fallbackTimezone: settings.fallbackTimezone || 'Asia/Riyadh',
+      dropNight: settings.dropNight ?? null,
+      seasonEnd: settings.seasonEnd ?? null,
     };
     const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
     const history = await this.sendLogRepo.recentSent(
@@ -402,6 +463,14 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
 
     for (const recipient of recipients) {
+      const holdout = campaign.holdoutPercent ?? 0;
+      if (
+        holdout > 0 &&
+        stableBucket(recipient.id, String(campaign._id), 'holdout') < holdout
+      ) {
+        skips.push({ recipient, reason: 'holdout' });
+        continue;
+      }
       // No player timezone is stored yet, so quiet hours use the fallback zone.
       // Category opt-out arrives with the game preferences and is not on this record.
       const decision = decideSend(
@@ -449,6 +518,23 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
         status = PushCampaignStatus.FAILED;
         message = 'No notifications were delivered';
       }
+    }
+
+    if (
+      status === PushCampaignStatus.SENT &&
+      (current.successCount ?? 0) > 0 &&
+      current.scheduleMode === PushScheduleMode.RECURRING &&
+      (current.repeatEvery === PushRepeat.DAY ||
+        current.repeatEvery === PushRepeat.WEEK)
+    ) {
+      const days = current.repeatEvery === PushRepeat.WEEK ? 7 : 1;
+      const next = new Date(current.scheduledAt ?? Date.now());
+      next.setTime(next.getTime() + days * 24 * 60 * 60 * 1000);
+      while (next.getTime() <= Date.now()) {
+        next.setTime(next.getTime() + days * 24 * 60 * 60 * 1000);
+      }
+      await this.campaignRepo.scheduleNext(id, next);
+      return;
     }
 
     await this.campaignRepo.finish(id, status, message);

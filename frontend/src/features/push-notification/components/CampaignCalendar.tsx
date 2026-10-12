@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
 import Button from "@mui/material/Button";
 import toast from "react-hot-toast";
 import {
@@ -7,6 +9,7 @@ import {
   rescheduleCampaign,
 } from "../services/push-notification.service";
 import { apiError, statusLabel, type PushCampaign } from "../push-notification.type";
+import { canPush } from "../push-access";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -62,6 +65,8 @@ const atZone = (
 };
 
 const CampaignCalendar = () => {
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const canMove = canPush(role, "reschedule");
   const today = new Date();
   const [cursor, setCursor] = useState({ year: today.getFullYear(), month: today.getMonth() });
   const [zone, setZone] = useState("Asia/Riyadh");
@@ -142,6 +147,7 @@ const CampaignCalendar = () => {
   };
 
   const move = async (id: string, day: number) => {
+    if (!canMove) return;
     const campaign = campaigns.find((row) => row.id === id);
     if (!campaign?.scheduledAt) return;
     if (campaign.status !== 1 && campaign.status !== 6) return;

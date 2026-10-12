@@ -29,10 +29,10 @@ import { UserAuthProviderService } from '../user-auth-provider/user-auth-provide
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
 import { UserRepository } from './repositories/user.repository';
 import {
+  isStaffRole,
   User,
   UserAccStatus,
   UserLiveStatus,
-  UserRole,
 } from './schemas/user.schema';
 import {
   PushCountFilter,
@@ -202,13 +202,13 @@ export class UserService {
     }
 
     const userId = String(created._id);
-    const isAdmin = dto.role === UserRole.ADMIN;
+    const isStaff = isStaffRole(dto.role);
 
     const sideEffects: Promise<unknown>[] = [
       this.gameSettingService.createDefaultForUser(userId),
     ];
 
-    if (!isAdmin) {
+    if (!isStaff) {
       sideEffects.push(
         this.leaderBoardService.createUserLeaderBoards(userId),
         this.rewardProgressService.create({ userId }),
@@ -317,6 +317,11 @@ export class UserService {
     filter: PushCountFilter & { limit: number },
   ): Promise<PushRecipient[]> {
     return this.userRepo.findPushRecipientBatch(filter);
+  }
+
+  async listPushIds(filter: PushCountFilter, limit: number): Promise<string[]> {
+    const rows = await this.userRepo.listForPush({ ...filter, limit });
+    return rows.map((row) => row.id);
   }
 
   async findPushRecipientsByIds(ids: string[]): Promise<PushRecipient[]> {

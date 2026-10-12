@@ -1,10 +1,13 @@
 import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import TextField from "@mui/material/TextField";
 import toast from "react-hot-toast";
 import { fetchGuardrails, updateGuardrails } from "../services/push-notification.service";
 import { apiError } from "../push-notification.type";
+import { canPush } from "../push-access";
 
 const CATEGORIES = [
   "Economy",
@@ -27,6 +30,8 @@ const defaultFlags = (): Flags => ({
 const dateInput = (value?: string | null) => (value ? String(value).slice(0, 10) : "");
 
 const GuardrailConfig = () => {
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const canEdit = canPush(role, "guardrailWrite");
   const [categories, setCategories] = useState<Flags>(defaultFlags);
   const [dailyCap, setDailyCap] = useState("2");
   const [weeklyCap, setWeeklyCap] = useState("6");
@@ -219,7 +224,7 @@ const GuardrailConfig = () => {
       <Button
         variant="contained"
         className="self-start"
-        disabled={busy || !reason.trim()}
+        disabled={busy || !reason.trim() || !canEdit}
         onClick={() => void onSave()}
       >
         {busy ? <CircularProgress size={18} color="inherit" /> : "Save guardrails"}

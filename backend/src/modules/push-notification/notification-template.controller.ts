@@ -9,7 +9,11 @@ import {
   Post,
   Query,
   Req,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import type { Request } from 'express';
 import { isObjectIdOrHexString } from 'mongoose';
 import {
@@ -18,7 +22,9 @@ import {
   SubmitTemplateDto,
 } from './dto/notification-template.dto';
 import { NotificationTemplateService } from './notification-template.service';
+import { PushAccessGuard } from './push-access.guard';
 
+@UseGuards(PushAccessGuard)
 @Controller('admin/push-notification')
 export class NotificationTemplateController {
   constructor(private readonly templateService: NotificationTemplateService) {}
@@ -63,6 +69,19 @@ export class NotificationTemplateController {
   @HttpCode(HttpStatus.CREATED)
   createVersion(@Req() req: Request, @Body() dto: CreateTemplateVersionDto) {
     return this.templateService.createVersion(dto, req.user);
+  }
+
+  @Post('template/image')
+  @HttpCode(HttpStatus.OK)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2_000_000 } }))
+  uploadImage(
+    @UploadedFile()
+    file: { buffer?: Buffer; mimetype?: string; size?: number } | undefined,
+  ) {
+    if (!file?.buffer?.length) {
+      throw new BadRequestException('Choose an image file');
+    }
+    return this.templateService.uploadImage(file.buffer, file.mimetype ?? '');
   }
 
   @Post('template/submit')

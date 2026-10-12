@@ -14,6 +14,8 @@ export type PushPreview = {
   audienceSize: number;
   deliverable: number;
   players?: PushPreviewPlayer[];
+  avgPushesToday?: number | null;
+  avgPushesWeek?: number | null;
 };
 
 export type NotificationGroup = {
@@ -61,7 +63,10 @@ export type PushCampaign = {
   ctaAr?: string | null;
   ntId?: string | null;
   templateVariant?: string | null;
+  templateVariantB?: string | null;
+  splitPercent?: number | null;
   scheduleMode?: number;
+  repeatEvery?: number | null;
   localTime?: boolean;
   holdoutPercent?: number | null;
   reviewComment?: string | null;
@@ -72,6 +77,8 @@ export type PushCampaign = {
   players?: PushPlayer[];
   groupId: string | null;
   crewId: string | null;
+  segmentId?: string | null;
+  firstApprovedBy?: string | null;
   audienceLabel: string;
   playerFilter?: PushPlayerFilter | null;
   status: number;
@@ -105,6 +112,7 @@ export const audienceLabel = (type: number) => {
   if (type === 2) return "Crew";
   if (type === 3) return "All active users";
   if (type === 4) return "Filtered players";
+  if (type === 5) return "Segment";
   return "Players";
 };
 

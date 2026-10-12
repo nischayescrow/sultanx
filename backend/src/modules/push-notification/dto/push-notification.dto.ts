@@ -28,6 +28,7 @@ import {
 } from '../push-notification.constants';
 import {
   PushAudienceType,
+  PushRepeat,
   PushScheduleMode,
 } from '../schemas/notification-campaign.schema';
 
@@ -143,9 +144,25 @@ export class CampaignBuilderDto extends PushContentDto {
   variant: string;
 
   @IsOptional()
+  @Matches(VARIANT, { message: 'Choose a second template variant' })
+  variantB?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  @Type(() => Number)
+  splitPercent?: number;
+
+  @IsOptional()
   @IsEnum(PushScheduleMode)
   @Type(() => Number)
   scheduleMode?: PushScheduleMode;
+
+  @IsOptional()
+  @IsEnum(PushRepeat)
+  @Type(() => Number)
+  repeatEvery?: PushRepeat;
 
   @IsOptional()
   @IsBoolean()
@@ -183,6 +200,10 @@ export class SavePushDraftDto extends CampaignBuilderDto {
   @ValidateNested()
   @Type(() => PushPlayerFilterDto)
   playerFilter?: PushPlayerFilterDto;
+
+  @IsOptional()
+  @Matches(/^SG-\d{2}$/, { message: 'Choose a segment' })
+  segmentId?: string;
 
   @IsOptional()
   @IsISO8601()
@@ -249,6 +270,10 @@ export class SendPushDto extends CampaignBuilderDto {
   @ValidateNested()
   @Type(() => PushPlayerFilterDto)
   playerFilter?: PushPlayerFilterDto;
+
+  @ValidateIf((dto: SendPushDto) => dto.audienceType === PushAudienceType.SEGMENT)
+  @Matches(/^SG-\d{2}$/, { message: 'Choose a segment' })
+  segmentId?: string;
 
   @IsOptional()
   @IsISO8601()
@@ -403,6 +428,10 @@ export class PreviewPushDto {
   @ValidateNested()
   @Type(() => PushPlayerFilterDto)
   playerFilter?: PushPlayerFilterDto;
+
+  @IsOptional()
+  @Matches(/^SG-\d{2}$/)
+  segmentId?: string;
 }
 
 export class CreateNotificationGroupDto {

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import MenuItem from "@mui/material/MenuItem";
@@ -15,6 +17,7 @@ import {
 import { fetchReadyTemplates } from "../services/template.service";
 import type { ReadyTemplate } from "../template.type";
 import { apiError, playerLabel } from "../push-notification.type";
+import { canPush } from "../push-access";
 
 const VARIABLE = /\{([a-zA-Z_][a-zA-Z0-9_]*)\}/g;
 const BANNED = /last chance|hurry|now or never/i;
@@ -87,6 +90,8 @@ const firebasePayload = (
 });
 
 const TestSend = () => {
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const canTest = canPush(role, "test");
   const [ready, setReady] = useState<ReadyTemplate[]>([]);
   const [phones, setPhones] = useState<Phone[]>([]);
   const [quota, setQuota] = useState({ used: 0, limit: 20 });
@@ -447,7 +452,7 @@ const TestSend = () => {
         <Button
           variant="contained"
           className="self-start"
-          disabled={busy || !selected || !phoneId || issues.length > 0 || quota.used >= quota.limit}
+          disabled={busy || !selected || !phoneId || issues.length > 0 || quota.used >= quota.limit || !canTest}
           onClick={() => void onSend()}
         >
           {busy ? <CircularProgress size={18} color="inherit" /> : "Send test"}

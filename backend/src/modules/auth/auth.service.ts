@@ -6,7 +6,12 @@ import {
 import * as bcrypt from 'bcrypt';
 import { randomUUID } from 'crypto';
 import { UserService } from '../user/user.service';
-import { UserAccStatus, UserLiveStatus, UserRole } from '../user/schemas/user.schema';
+import {
+  isStaffRole,
+  UserAccStatus,
+  UserLiveStatus,
+  UserRole,
+} from '../user/schemas/user.schema';
 import { UserDoc, UserFullDoc } from '../user/types/user.type';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
@@ -131,7 +136,7 @@ export class AuthService {
       throw new BadRequestException('User account is not active');
     }
 
-    if (findUser.data.role !== UserRole.ADMIN) {
+    if (!isStaffRole(findUser.data.role)) {
       throw new UnauthorizedException('Incorrect credentials!');
     }
 
@@ -202,7 +207,7 @@ export class AuthService {
       throw new UnauthorizedException('No active session, please login again!');
     }
 
-    if (findUser.data.role !== UserRole.ADMIN) {
+    if (!isStaffRole(findUser.data.role)) {
       throw new UnauthorizedException('No active session, please login again!');
     }
 

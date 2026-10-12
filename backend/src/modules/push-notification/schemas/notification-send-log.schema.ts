@@ -8,6 +8,8 @@ export const SEND_SKIP_REASONS = [
   'duplicate',
   'kill-switch',
   'ramadan',
+  'holdout',
+  'collision',
 ] as const;
 
 export type SendSkipReason = (typeof SEND_SKIP_REASONS)[number];

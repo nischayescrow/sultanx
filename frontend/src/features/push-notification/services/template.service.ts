@@ -20,6 +20,12 @@ export const fetchReadyTemplates = () =>
 export const fetchTemplate = (id: string) =>
   api.get(`/admin/push-notification/template/find/${id}`);
 
+export const uploadTemplateImage = (file: File) => {
+  const body = new FormData();
+  body.append("file", file);
+  return api.post(`/admin/push-notification/template/image`, body);
+};
+
 export const createTemplate = (data: {
   ntId: string;
   variant: string;

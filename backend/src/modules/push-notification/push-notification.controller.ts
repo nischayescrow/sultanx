@@ -11,6 +11,7 @@ import {
   Post,
   Query,
   Req,
+  UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
 import { isObjectIdOrHexString } from 'mongoose';
@@ -30,7 +31,9 @@ import {
   RescheduleCampaignDto,
 } from './dto/push-notification.dto';
 import { PushNotificationService } from './push-notification.service';
+import { PushAccessGuard } from './push-access.guard';
 
+@UseGuards(PushAccessGuard)
 @Controller('admin/push-notification')
 export class PushNotificationController {
   constructor(private readonly pushService: PushNotificationService) {}
