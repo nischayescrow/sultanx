@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   forwardRef,
   Inject,
   Injectable,
@@ -83,6 +84,7 @@ export class WalletService {
       );
 
       if (existing) {
+        this.assertReplayOwner(existing, params.userId);
         return this.toApplyResult(existing, true);
       }
     }
@@ -102,6 +104,7 @@ export class WalletService {
           `Insufficient ${params.currency} balance!`,
         );
       }
+
       throw new NotFoundException('User do not found!');
     }
 
@@ -134,6 +137,7 @@ export class WalletService {
         );
 
         if (existing) {
+          this.assertReplayOwner(existing, params.userId);
           return this.toApplyResult(existing, true);
         }
       }
@@ -142,6 +146,21 @@ export class WalletService {
       throw new InternalServerErrorException(
         'Wallet transaction could not be recorded!',
       );
+    }
+  }
+
+  /** Ledger row recorded under an idempotency key, if any (reconciliation). */
+  async findTransactionByIdempotencyKey(
+    idempotencyKey: string,
+  ): Promise<WalletApplyResult | null> {
+    const row = await this.walletTrxnRepo.findByIdempotencyKey(idempotencyKey);
+    return row ? this.toApplyResult(row, true) : null;
+  }
+
+  /** Keys are global; a replay must never hand back another user's row. */
+  private assertReplayOwner(row: { userId: unknown }, userId: string): void {
+    if (String(row.userId) !== userId) {
+      throw new ConflictException('Idempotency key already used!');
     }
   }
 

@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { WalletService } from './wallet.service';
 import { UserService } from '../user/user.service';
 import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
@@ -139,6 +139,7 @@ describe('WalletService', () => {
   it('returns existing transaction for duplicate idempotency key', async () => {
     mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue({
       _id: 'tx-existing',
+      userId: 'user-1',
       currency: WalletCurrency.RC,
       direction: WalletTrxnDirection.DEBIT,
       amount: 200,
@@ -157,6 +158,29 @@ describe('WalletService', () => {
     expect(mockUserService.adjustWalletCurrency).not.toHaveBeenCalled();
     expect(result.idempotentReplay).toBe(true);
     expect(result.transactionId).toBe('tx-existing');
+  });
+
+  it("rejects an idempotency key that belongs to another user's transaction", async () => {
+    mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue({
+      _id: 'tx-other',
+      userId: 'user-2',
+      currency: WalletCurrency.RC,
+      direction: WalletTrxnDirection.DEBIT,
+      amount: 200,
+      balanceBefore: 1000,
+      balanceAfter: 800,
+    });
+
+    await expect(
+      service.applyDebit({
+        userId: 'user-1',
+        currency: WalletCurrency.RC,
+        amount: 200,
+        source: WalletSource.STORE,
+        idempotencyKey: 'store:1',
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(mockUserService.adjustWalletCurrency).not.toHaveBeenCalled();
   });
 
   it('rejects non-positive amounts', async () => {

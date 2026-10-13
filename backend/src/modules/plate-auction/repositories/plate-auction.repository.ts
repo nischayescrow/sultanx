@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   PlateAuction,
   PlateAuctionDocument,
@@ -53,15 +53,6 @@ export class PlateAuctionRepository {
     return doc;
   }
 
-  async findActiveAndLive(): Promise<MongoEntity<PlateAuction>[]> {
-    return this.auctionModel
-      .find({
-        status: { $in: [PlateAuctionStatus.SCHEDULED, PlateAuctionStatus.LIVE] },
-      })
-      .sort({ startsAt: 1 })
-      .lean();
-  }
-
   async findLive(): Promise<MongoEntity<PlateAuction>[]> {
     return this.auctionModel
       .find({ status: PlateAuctionStatus.LIVE })
@@ -87,6 +78,10 @@ export class PlateAuctionRepository {
       .find({
         status: PlateAuctionStatus.LIVE,
         endsAt: { $lte: asOf },
+        // $not/$gte also matches docs created before closeAttempts existed.
+        closeAttempts: {
+          $not: { $gte: PLATE_AUCTION_DEFAULTS.maxCloseAttempts },
+        },
       })
       .lean();
   }
@@ -108,6 +103,8 @@ export class PlateAuctionRepository {
       bidderUserId: string;
       leadingBidId: string;
       endsAt?: Date;
+      /** Leader the caller validated against; null when there was none. */
+      expectedLeadingBidId: Types.ObjectId | string | null;
     },
   ): Promise<MongoEntity<PlateAuction> | null> {
     const update: Record<string, unknown> = {
@@ -126,10 +123,30 @@ export class PlateAuctionRepository {
           _id: id,
           status: PlateAuctionStatus.LIVE,
           endsAt: { $gt: new Date() },
+          // Compare-and-swap: only replace the leader the caller validated,
+          // and never let a lower bid overwrite a higher one.
+          currentLeadingBidId: params.expectedLeadingBidId,
+          currentHighestBid: { $lt: params.amount },
         },
         {
           $set: update,
           $inc: { bidCount: 1 },
+        },
+        { returnDocument: 'after' },
+      )
+      .lean();
+  }
+
+  async recordCloseFailure(
+    id: string,
+    message: string,
+  ): Promise<MongoEntity<PlateAuction> | null> {
+    return this.auctionModel
+      .findOneAndUpdate(
+        { _id: id, status: PlateAuctionStatus.LIVE },
+        {
+          $inc: { closeAttempts: 1 },
+          $set: { lastCloseError: message.slice(0, 500) },
         },
         { returnDocument: 'after' },
       )

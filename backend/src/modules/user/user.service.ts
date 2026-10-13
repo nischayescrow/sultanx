@@ -555,7 +555,9 @@ export class UserService {
     return new Map(
       users.map((user) => [
         String(user._id),
-        [user.firstName, user.lastName].filter((part) => part?.trim()).join(' '),
+        [user.firstName, user.lastName]
+          .filter((part) => part?.trim())
+          .join(' '),
       ]),
     );
   }
@@ -681,7 +683,10 @@ export class UserService {
       Promise.all(
         ranks.map(
           async (rank) =>
-            [rank, await this.playerRankService.findByRank(rank, lang)] as const,
+            [
+              rank,
+              await this.playerRankService.findByRank(rank, lang),
+            ] as const,
         ),
       ),
     ]);
@@ -714,8 +719,7 @@ export class UserService {
         last_name: user.lastName,
         equipped_avatarFrame: inventory?.eqpAvatarFrame ?? 0,
         equipped_nameFrame: inventory?.eqpNameFrame ?? 0,
-        equipped_title:
-          titleId != null ? { [titleId]: titleName } : noTitle,
+        equipped_title: titleId != null ? { [titleId]: titleName } : noTitle,
         rank_text: rankById.get(user.rank)?.displayName ?? '',
         rank_id: user.rank,
         level: user.level,
@@ -1346,73 +1350,72 @@ export class UserService {
       done.add(id);
     };
 
-    const childSteps: { id: UserPurgeStepId; run: () => Promise<unknown> }[] =
-      [
-        {
-          id: 'achievement-progress',
-          run: () => this.achmtProgressService.deleteByUserId(user_id),
-        },
-        {
-          id: 'feedback',
-          run: () => this.feedbackService.deleteByUserId(user_id),
-        },
-        {
-          id: 'friend-req',
-          run: () => this.friendReqService.deleteByUserId(user_id),
-        },
-        {
-          id: 'game-open',
-          run: () => this.gameOpenService.deleteByUserId(user_id),
-        },
-        {
-          id: 'leaderboard',
-          run: () => this.leaderBoardService.deleteByUserId(user_id),
-        },
-        {
-          id: 'level-progress',
-          run: () => this.levelProgressService.deleteByUserId(user_id),
-        },
-        {
-          id: 'match-player-data',
-          run: () => this.matchPlayerDataService.deleteByUserId(user_id),
-        },
-        {
-          id: 'rank-progress',
-          run: () => this.rankProgressService.deleteByUserId(user_id),
-        },
-        {
-          id: 'player-rank-state',
-          run: () => this.playerRankStateService.deleteByUserId(user_id),
-        },
-        {
-          id: 'recent-players',
-          run: () => this.recentPlayerService.deleteByUserId(user_id),
-        },
-        {
-          id: 'reward-progress',
-          run: () => this.rewardProgressService.deleteByUserId(user_id),
-        },
-        {
-          id: 'mission-progress',
-          run: () => this.missionProgressService.deleteByUserId(user_id),
-        },
-        {
-          id: 'game-data-trxn',
-          run: () => this.gameDataTrxnService.deleteByUserId(user_id),
-        },
-        {
-          id: 'player-inventory',
-          run: () => this.playerInvService.deleteByUserId(user_id),
-        },
-        {
-          id: 'car-config',
-          run: () => this.carConfigService.deleteByUserId(user_id),
-        },
-        {
-          id: 'game-setting',
-          run: () => this.gameSettingService.deleteByUserId(user_id),
-        },
-      ];
+    const childSteps: { id: UserPurgeStepId; run: () => Promise<unknown> }[] = [
+      {
+        id: 'achievement-progress',
+        run: () => this.achmtProgressService.deleteByUserId(user_id),
+      },
+      {
+        id: 'feedback',
+        run: () => this.feedbackService.deleteByUserId(user_id),
+      },
+      {
+        id: 'friend-req',
+        run: () => this.friendReqService.deleteByUserId(user_id),
+      },
+      {
+        id: 'game-open',
+        run: () => this.gameOpenService.deleteByUserId(user_id),
+      },
+      {
+        id: 'leaderboard',
+        run: () => this.leaderBoardService.deleteByUserId(user_id),
+      },
+      {
+        id: 'level-progress',
+        run: () => this.levelProgressService.deleteByUserId(user_id),
+      },
+      {
+        id: 'match-player-data',
+        run: () => this.matchPlayerDataService.deleteByUserId(user_id),
+      },
+      {
+        id: 'rank-progress',
+        run: () => this.rankProgressService.deleteByUserId(user_id),
+      },
+      {
+        id: 'player-rank-state',
+        run: () => this.playerRankStateService.deleteByUserId(user_id),
+      },
+      {
+        id: 'recent-players',
+        run: () => this.recentPlayerService.deleteByUserId(user_id),
+      },
+      {
+        id: 'reward-progress',
+        run: () => this.rewardProgressService.deleteByUserId(user_id),
+      },
+      {
+        id: 'mission-progress',
+        run: () => this.missionProgressService.deleteByUserId(user_id),
+      },
+      {
+        id: 'game-data-trxn',
+        run: () => this.gameDataTrxnService.deleteByUserId(user_id),
+      },
+      {
+        id: 'player-inventory',
+        run: () => this.playerInvService.deleteByUserId(user_id),
+      },
+      {
+        id: 'car-config',
+        run: () => this.carConfigService.deleteByUserId(user_id),
+      },
+      {
+        id: 'game-setting',
+        run: () => this.gameSettingService.deleteByUserId(user_id),
+      },
+    ];
 
     const remainingChildren = childSteps.filter((s) => !done.has(s.id));
     if (remainingChildren.length > 0) {
@@ -1449,23 +1452,22 @@ export class UserService {
       }
     }
 
-    const finalSteps: { id: UserPurgeStepId; run: () => Promise<unknown> }[] =
-      [
-        {
-          id: 'user-auth-provider',
-          run: () => this.userAuthProviderService.deleteByUserId(user_id),
+    const finalSteps: { id: UserPurgeStepId; run: () => Promise<unknown> }[] = [
+      {
+        id: 'user-auth-provider',
+        run: () => this.userAuthProviderService.deleteByUserId(user_id),
+      },
+      {
+        id: 'user',
+        run: async () => {
+          await this.userRepo.delete(user_id);
         },
-        {
-          id: 'user',
-          run: async () => {
-            await this.userRepo.delete(user_id);
-          },
-        },
-        {
-          id: 'redis-cache',
-          run: () => this.deleteUserCaches(user_id),
-        },
-      ];
+      },
+      {
+        id: 'redis-cache',
+        run: () => this.deleteUserCaches(user_id),
+      },
+    ];
 
     for (const step of finalSteps) {
       if (done.has(step.id)) {

@@ -12,6 +12,8 @@ export enum PlateAuctionCloseReason {
 }
 
 export enum PlateBidStatus {
+  /** Reserved before the RG debit; never returned by player-facing reads. */
+  PENDING = 'pending',
   ACTIVE = 'active',
   OUTBID = 'outbid',
   WON = 'won',
