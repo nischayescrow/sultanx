@@ -14,6 +14,8 @@ const sampleUser = (): UserDocType => ({
   picture: null,
   totalCoins: 100,
   totalTickets: 5,
+  totalRc: 0,
+  totalRg: 0,
   totalXp: 250,
   totalDriftScore: 1000,
   rank_text: 'Salik',
@@ -30,7 +32,7 @@ describe('user field query helpers', () => {
   it('lists every client user response key', () => {
     expect(USER_CLIENT_RES_KEYS).toContain('id');
     expect(USER_CLIENT_RES_KEYS).toContain('currentBase_XP');
-    expect(USER_CLIENT_RES_KEYS).toHaveLength(16);
+    expect(USER_CLIENT_RES_KEYS).toHaveLength(18);
   });
 
   it('parseUserFieldQuery returns null when fields omitted or blank', () => {

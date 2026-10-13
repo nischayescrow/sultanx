@@ -497,6 +497,8 @@ export class AuthService {
         picture: findUser ? findUser.picture : newUser.picture,
         totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
         totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
+        totalRc: findUser ? (findUser.totalRc ?? 0) : (newUser.totalRc ?? 0),
+        totalRg: findUser ? (findUser.totalRg ?? 0) : (newUser.totalRg ?? 0),
         totalXp: findUser ? findUser.totalXp : newUser.totalXp,
         totalDriftScore: findUser
           ? findUser.totalDriftScore
@@ -624,6 +626,8 @@ export class AuthService {
         picture: findUser ? findUser.picture : newUser.picture,
         totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
         totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
+        totalRc: findUser ? (findUser.totalRc ?? 0) : (newUser.totalRc ?? 0),
+        totalRg: findUser ? (findUser.totalRg ?? 0) : (newUser.totalRg ?? 0),
         totalXp: findUser ? findUser.totalXp : newUser.totalXp,
         totalDriftScore: findUser
           ? findUser.totalDriftScore
@@ -807,6 +811,8 @@ export class AuthService {
         picture: findUser ? findUser.picture : newUser.picture,
         totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
         totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
+        totalRc: findUser ? (findUser.totalRc ?? 0) : (newUser.totalRc ?? 0),
+        totalRg: findUser ? (findUser.totalRg ?? 0) : (newUser.totalRg ?? 0),
         totalXp: findUser ? findUser.totalXp : newUser.totalXp,
         totalDriftScore: findUser
           ? findUser.totalDriftScore
@@ -1133,6 +1139,8 @@ export class AuthService {
         picture: findUser ? findUser.picture : newUser.picture,
         totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
         totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
+        totalRc: findUser ? (findUser.totalRc ?? 0) : (newUser.totalRc ?? 0),
+        totalRg: findUser ? (findUser.totalRg ?? 0) : (newUser.totalRg ?? 0),
         totalXp: findUser ? findUser.totalXp : newUser.totalXp,
         totalDriftScore: findUser
           ? findUser.totalDriftScore

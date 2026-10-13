@@ -35,7 +35,7 @@ export class SeasonService implements OnModuleInit {
       }
 
       const season = active[0];
-      if (!this.isEndDateAfterToday(season.endDate, season.timezone)) {
+      if (!this.isEndDateAfterToday(season.endDate)) {
         console.log(SEASON_ENDED_MESSAGE);
         process.exit(1);
       }
@@ -82,6 +82,45 @@ export class SeasonService implements OnModuleInit {
   }
 
   /** Single active season for RankXP / missions. */
+  /**
+   * Ensures seasonId=1 exists, is the only active season, and warms Redis.
+   * Safe to call on every boot (idempotent).
+   */
+  // async ensureTempActiveSeason(): Promise<MongoEntity<Season>> {
+  //   let season = await this.seasonRepo.findBySeasonId(TEMP_SEASON_ID);
+
+  //   if (!season) {
+  //     const created = await this.seasonRepo.create({
+  //       seasonId: TEMP_SEASON_ID,
+  //       name: { ...TEMP_SEASON_NAME },
+  //       startDate: new Date(),
+  //       endDate: TEMP_SEASON_END_DATE,
+  //       totalWeeks: 8,
+  //       isActive: true,
+  //     });
+  //     season = created.toObject() as MongoEntity<Season>;
+  //   } else if (!season.isActive) {
+  //     await this.seasonRepo.setActiveBySeasonId(TEMP_SEASON_ID, true);
+  //     season = {
+  //       ...season,
+  //       isActive: true,
+  //     };
+  //   }
+
+  //   await this.seasonRepo.deactivateAllExcept(TEMP_SEASON_ID);
+  //   await this.invalidateListCaches();
+  //   await this.redisService.del(`season:seasonId:${TEMP_SEASON_ID}`);
+  //   if (season._id) {
+  //     await this.redisService.del(`season:${String(season._id)}`);
+  //   }
+
+  //   const active = await this.seasonRepo.requireBySeasonId(TEMP_SEASON_ID);
+  //   await this.redisService.set(`season:seasonId:${TEMP_SEASON_ID}`, active);
+  //   await this.redisService.set('season:list:active', [active]);
+  //   return active;
+  // }
+
+  /** Single active season for RankXP / future BP. Throws if none. */
   async requireActiveSeason(): Promise<MongoEntity<Season>> {
     const { data } = await this.findActive();
     if (!data.length) {

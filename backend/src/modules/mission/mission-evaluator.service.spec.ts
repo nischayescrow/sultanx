@@ -41,8 +41,6 @@ describe('MissionEvaluatorService', () => {
     requireActiveSeason: jest.fn().mockResolvedValue({
       seasonId: 1,
       startDate: new Date(),
-      timezone: 'UTC',
-      weekDurationDays: 7,
       totalWeeks: 8,
     }),
   };

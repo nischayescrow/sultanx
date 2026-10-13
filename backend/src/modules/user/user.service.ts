@@ -383,6 +383,8 @@ export class UserService {
         picture: findUser.picture,
         totalCoins: findUser.totalCoins,
         totalTickets: findUser.totalTickets,
+        totalRc: findUser.totalRc ?? 0,
+        totalRg: findUser.totalRg ?? 0,
         totalXp: findUser.totalXp,
         totalDriftScore: findUser.totalDriftScore,
         rank_text: findUser.rankText,
@@ -999,6 +1001,63 @@ export class UserService {
     return updated;
   }
 
+  /** Whether the user is an admin account (`role: ADMIN`). */
+  async isAdmin(userId: string): Promise<boolean> {
+    return this.userRepo.isAdmin(userId);
+  }
+
+  /** RC/RG balances for wallet UI and internal debit/credit flows. */
+  async getWalletBalances(userId: string): Promise<{
+    totalRc: number;
+    totalRg: number;
+    totalCoins: number;
+    totalTickets: number;
+  }> {
+    // const user = await this.findLeanById(userId, {
+    //   totalRc: 1,
+    //   totalRg: 1,
+    //   totalCoins: 1,
+    //   totalTickets: 1,
+    // });
+
+    const user = await this.findByIdFullDoc(userId, true);
+
+    if (!user) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    return {
+      totalRc: user.totalRc ?? 0,
+      totalRg: user.totalRg ?? 0,
+      totalCoins: user.totalCoins ?? 0,
+      totalTickets: user.totalTickets ?? 0,
+    };
+  }
+
+  /**
+   * Atomic RC/RG adjustment with user cache invalidation.
+   * Returns null when debit would overdraw or user is missing.
+   */
+  async adjustWalletCurrency(
+    userId: string,
+    currency: 'RC' | 'RG',
+    delta: number,
+  ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
+    const result = await this.userRepo.adjustWalletBalance(
+      userId,
+      currency,
+      delta,
+    );
+
+    if (!result) {
+      return null;
+    }
+
+    const updated = await this.userRepo.findById(userId);
+    await this.writeThroughCanonicalUser(userId, updated);
+    return result;
+  }
+
   /** Pre-match XP bar snapshot for scoreboard (before wallet / level-up). */
   async getScoreboardLevelSnapshot(
     userId: string,
@@ -1125,6 +1184,8 @@ export class UserService {
         picture: updated.picture,
         totalCoins: updated.totalCoins,
         totalTickets: updated.totalTickets,
+        totalRc: updated.totalRc ?? 0,
+        totalRg: updated.totalRg ?? 0,
         totalXp: updated.totalXp,
         totalDriftScore: updated.totalDriftScore,
         rank_text: playerRankData?.displayName as string,

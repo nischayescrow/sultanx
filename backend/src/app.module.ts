@@ -53,6 +53,13 @@ import { ChallengeModule } from './modules/challenge/challenge.module';
 import { RankConfigModule } from './modules/rank-config/rank-config.module';
 import { SeasonModule } from './modules/season/season.module';
 import { PlayerRankStateModule } from './modules/player-rank-state/player-rank-state.module';
+import { WalletModule } from './modules/wallet/wallet.module';
+import { PlateLeaseModule } from './modules/plate-lease/plate-lease.module';
+import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module';
+// FUTURE: re-enable mission stack when battle-pass work resumes
+// import { MissionModule } from './modules/mission/mission.module';
+// import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
+// import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
 import { MissionModule } from './modules/mission/mission.module';
 import { MissionProgressModule } from './modules/mission-progress/mission-progress.module';
 import { MissionProgressTransactionModule } from './modules/mission-progress-transactions/mission-progress-transaction.module';
@@ -85,8 +92,14 @@ import { CrewConfigModule } from './modules/crew-config/crew-config.module';
           throttlers: [
             {
               name: 'short',
-              ttl: parseInt(config.getOrThrow<string>('THROTTLE_SHORT_TTL_MS'), 10),
-              limit: parseInt(config.getOrThrow<string>('THROTTLE_SHORT_LIMIT'), 10),
+              ttl: parseInt(
+                config.getOrThrow<string>('THROTTLE_SHORT_TTL_MS'),
+                10,
+              ),
+              limit: parseInt(
+                config.getOrThrow<string>('THROTTLE_SHORT_LIMIT'),
+                10,
+              ),
             },
             {
               name: 'default',
@@ -157,6 +170,13 @@ import { CrewConfigModule } from './modules/crew-config/crew-config.module';
     UserAuthProviderModule,
     SeasonModule,
     PlayerRankStateModule,
+    WalletModule,
+    PlateLeaseModule,
+    PlateAuctionModule,
+    // FUTURE: mission / mission-progress / mission-progress-transactions
+    // MissionModule,
+    // MissionProgressModule,
+    // MissionProgressTransactionModule,
     MissionModule,
     MissionProgressModule,
     MissionProgressTransactionModule,

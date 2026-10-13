@@ -6,28 +6,34 @@ export interface SeasonMissionWindow {
   currentWeek: number;
 }
 
+/** Fixed calendar for mission day/week (not stored on Season). */
+const MISSION_SEASON_TIMEZONE = 'Asia/Riyadh';
+const WEEK_DURATION_DAYS = 7;
+
 /**
- * Season calendar day/week (1-based) in the season timezone.
- * Day 1 = calendar day of startDate; week 1 = days 1..weekDurationDays.
+ * Season calendar day/week (1-based) in Asia/Riyadh.
+ * Day 1 = calendar day of startDate; week 1 = days 1..7.
+ * Caps by season.totalWeeks (kept on Season).
  */
 export function computeSeasonMissionWindow(
-  season: Pick<Season, 'startDate' | 'timezone' | 'weekDurationDays' | 'totalWeeks'>,
+  season: Pick<Season, 'startDate' | 'totalWeeks'>,
   now: Date = new Date(),
 ): SeasonMissionWindow {
-  const weekDurationDays = Math.max(1, season.weekDurationDays ?? 7);
   const totalWeeks = Math.max(1, season.totalWeeks ?? 8);
-  const maxDay = totalWeeks * weekDurationDays;
+  const maxDay = totalWeeks * WEEK_DURATION_DAYS;
 
-  const tz = season.timezone || 'Asia/Riyadh';
-  const startMs = startOfDayInTimezone(season.startDate, tz);
-  const nowMs = startOfDayInTimezone(now, tz);
+  const startMs = startOfDayInTimezone(
+    season.startDate,
+    MISSION_SEASON_TIMEZONE,
+  );
+  const nowMs = startOfDayInTimezone(now, MISSION_SEASON_TIMEZONE);
 
   const dayDiff = Math.floor((nowMs - startMs) / 86_400_000);
   let currentDay = dayDiff + 1;
   if (currentDay < 1) currentDay = 1;
   if (currentDay > maxDay) currentDay = maxDay;
 
-  let currentWeek = Math.ceil(currentDay / weekDurationDays);
+  let currentWeek = Math.ceil(currentDay / WEEK_DURATION_DAYS);
   if (currentWeek < 1) currentWeek = 1;
   if (currentWeek > totalWeeks) currentWeek = totalWeeks;
 

@@ -113,7 +113,6 @@ give me suggest amy other way we can valiate data end my client to backend or an
 
 ---
 
-<<<<<<< HEAD
 i am sharing my car drift game the garage screen structure.
 we have 2 main part here screen
 left part: navigation (1-3 columns)
@@ -364,7 +363,6 @@ structure stay same but few field added as per schema, client side they mostly n
 Testing:
 after modification of inventory and car-config module make sure to perform test for these two & all dependent modules too.
 test flow: perform unit test(DTO) + E2E test.
-=======
 Friend socket based list feature:
 
 let implement our snap short + delta socket based flow for real time friends feature.
@@ -576,7 +574,6 @@ i thing we should generate seconds part of name a unique portion after \_ is we 
 
 ---
 
-<<<<<<< HEAD
 Project info. for reference:
 car drift game (AAA)
 front end: unity + photon
@@ -891,9 +888,7 @@ give me the array of all new default asset game data docs in single array.
 
 ---
 
-<<<<<<< HEAD
 
-> > > > > > > # main
 
 I want to change achievement & achievement-progress modules as per new achievement system explained in pdf and new achievement screen shown in image.
 
@@ -1054,7 +1049,6 @@ i have attached the all gameData docs, 46 assetData and achievement system pdf n
 
 I am making the store api, I have shared the few screen image here of our car drifting game store. Store has similar structure as inventory. here by navigation panel on left user click on particular assetType button and the we show the list of that assetType so user can see and equippe them if want then purchase from store.
 
-<<<<<<< HEAD
 now main issue is how we should make api here so that we can soomthly cater the assets to user.
 
 suggest the best industry standard or best approach here based no screen structrure i should make the api.
@@ -1071,9 +1065,7 @@ Achievement
 DailyReward
 PlayerLevel
 PlayerRank
-<<<<<<< HEAD
 
-> > > > > > > # main
 
 ---
 
@@ -1111,7 +1103,6 @@ test every this and give me final test report and detailed comparision report.
 
 during executing this task just execute the task do not ask uneccesary permission, jusr test and give report do not change in code or anything. you have all freedom and permission to test and build report.
 
-<<<<<<< HEAD
 after lunch i will review it.
 
 ---
@@ -1139,7 +1130,6 @@ let implement it.
 
 ---
 
-=======
 
 ## after lunch i will review it.
 
@@ -1165,7 +1155,6 @@ longestDriftTime: this field is number type store seconds we get from client set
 
 wire it properly in match player data module
 
-> > > > > > > main
 
 ---
 
@@ -1185,11 +1174,8 @@ every where we have used eqpDecals change there as per above structure.
 when we assign the car skin combos to user in creating the inventory at that time we must add the car-config docs as per skin user own in owned_carSkins fields not based on no. car models user own but theme.
 
 make appropriate cahnges and also perform testes on inventory module then give me final structure of findByUserId and updateByUserId input strucutre with field and types.
-<<<<<<< HEAD
 
-> > > > > > > # main
 
-> > > > > > > main
 
 ---
 
@@ -1215,10 +1201,8 @@ also change the location type number to enum as given below values:
 
 do not remove the decalAssetId from car-config!!
 
-<<<<<<< HEAD
 keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
 
-> > > > > > > # main
 
 ## keep this description in mind and do not change any code just tell how we can implement this?? what changes we required??
 
@@ -1371,19 +1355,48 @@ Edge cases & risks
 
 ---
 
-<<<<<<< HEAD
 
-> > > > > > > # main
 
+
+Phase 0 — Lock design decisions (1–2 days, before coding)
+Answers:
+
+RC currency mapping (current sheet i think we are are going to use RG instead of RG for auction, check in T6 it was updated??)
+we will do not change existing fields keep as it is, we can add totalRc and totalRg in user schema if need.
+
+Bid money model
+Simple v1: only winner pays at close (others never locked)
+Safer v2: hold/escrow highest bid per user (refund on outbid)
+
+i think we can go with: hold/escrow highest bid per user (refund on outbid) as per sheet
+
+Lease storage
+Extend PlayerAsset with expiresAt, seasonId, source => what fields we have to add in invetory?? only one field expiresAt is enough don't think if any asset given on lease to user the it have expiry of 2 month as per season at expiry date we get the asset again from user inventory???
+
+Scarce plate uniqueness
+One active lease owner per scarce assetId globally (DB unique index), if require we can do this.
+
+## NO CODE!!!
+
+What to do next (Phase 1, still no code until you switch mode)
+Confirm RC vs RG with product (1 message)
+Define escrow ledger shape (where locked RC lives)
+Define PlayerAsset lease fields (expiresAt, seasonId)
+Define plate_lease_registry for 1-of-1 enforcement
+Seed scarce plate catalog from Excel “Plate Inventory” sheet
+
+
+---
+
+let implement this demo plate auction simluation flow, implement so we can run this flow as described above.
+for seed the plate in mongo i will do this later but right now implement the auction flow.
 Identical rankings across periods — yes i have seed the data with same value so you might get same data, you can add som user match so we can get user data for different rank or drift score as per perdio wise.
 String period aliases fail silently — period=ALL_TIME|today|weekly|season → check and fix it.
 Identity gameMode crashes — gameMode=DriftDual / Dune → add validation need here for mongoId.
 global query is unused — right now not used any where so keep as it is we will use in future, do not add any validation in this fields keep it optional, even client send it we will ignore it for now.
 Old params mode / filter no longer map : remove all param as per new param i have added in controller:
 as per new url => New leader board api: leaderboard/table?gameMode="modeId"&period="number"&global="true/false"
-<<<<<<< HEAD
 
-> > > > > > > # main
 
 ---
 
@@ -1419,7 +1432,6 @@ Full game-data / score-config / asset docs readable by any player => how other p
 Socket handlers rely on connection-time auth only (no per-event WS guard; race window): explain me in brief!!
 Internal error.message leaked on some socket errors: stop this leakage
 
-> > > > > > > main
 
 ---
 

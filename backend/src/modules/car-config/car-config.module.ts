@@ -20,6 +20,6 @@ import { AssetDataModule } from '../assetData/assetData.module';
     forwardRef(() => AssetDataModule),
   ],
   providers: [CarConfigService, CarConfigRepository],
-  exports: [CarConfigService],
+  exports: [CarConfigService, CarConfigRepository],
 })
 export class CarConfigModule {}

@@ -27,6 +27,7 @@ import {
   CrewJoinRespondDto,
   FriendRequestRespondDto,
   FriendRequestSendDto,
+  PlateAuctionSubscribeDto,
   PlayerStatusSetDto,
   RoomInviteRespondDto,
   RoomInviteSendDto,
@@ -40,6 +41,7 @@ const SOCKET_RATE_LIMITS = {
   friendRequest: { limit: 20, windowSeconds: 60 },
   roomInvite: { limit: 20, windowSeconds: 60 },
   friendOnlineGet: { limit: 30, windowSeconds: 60 },
+  plateAuctionSubscribe: { limit: 60, windowSeconds: 60 },
   playerStatusSet: { limit: 60, windowSeconds: 60 },
   crewMembersGet: { limit: 30, windowSeconds: 60 },
   crewJoin: { limit: 20, windowSeconds: 60 },
@@ -594,5 +596,67 @@ export class SocketGateway
       ? await this.gameSettingService.getUserLang(userId)
       : Language.ENGLISH;
     return this.localService.translateByI18(key, lang);
+  }
+
+  @SubscribeMessage('plate-auction:subscribe-live')
+  async subscribePlateAuctionLive(client: Socket) {
+    const allowed = await this.enforceRateLimit(
+      client,
+      'plate-auction-subscribe-live',
+      SOCKET_RATE_LIMITS.plateAuctionSubscribe.limit,
+      SOCKET_RATE_LIMITS.plateAuctionSubscribe.windowSeconds,
+    );
+
+    if (!allowed) return { ok: false };
+
+    await this.socketService.joinPlateAuctionLiveRoom(client);
+
+    return {
+      ok: true,
+      room: this.socketService.getPlateAuctionLiveRoom(),
+    };
+  }
+
+  @SubscribeMessage('plate-auction:unsubscribe-live')
+  async unsubscribePlateAuctionLive(client: Socket) {
+    await this.socketService.leavePlateAuctionLiveRoom(client);
+    return { ok: true };
+  }
+
+  @SubscribeMessage('plate-auction:subscribe')
+  async subscribePlateAuction(client: Socket, payload: unknown) {
+    const validated = await validateSocketPayload(
+      client,
+      PlateAuctionSubscribeDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    const allowed = await this.enforceRateLimit(
+      client,
+      'plate-auction-subscribe',
+      SOCKET_RATE_LIMITS.plateAuctionSubscribe.limit,
+      SOCKET_RATE_LIMITS.plateAuctionSubscribe.windowSeconds,
+    );
+    if (!allowed) return { ok: false };
+
+    await this.socketService.joinPlateAuctionRoom(client, validated.auctionId);
+    return {
+      ok: true,
+      room: this.socketService.getPlateAuctionRoom(validated.auctionId),
+    };
+  }
+
+  @SubscribeMessage('plate-auction:unsubscribe')
+  async unsubscribePlateAuction(client: Socket, payload: unknown) {
+    const validated = await validateSocketPayload(
+      client,
+      PlateAuctionSubscribeDto,
+      payload,
+    );
+    if (!validated) return { ok: false };
+
+    await this.socketService.leavePlateAuctionRoom(client, validated.auctionId);
+    return { ok: true };
   }
 }

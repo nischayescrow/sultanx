@@ -29,6 +29,7 @@ import { AssetDataModule } from '../assetData/assetData.module';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { SocketModule } from '../socket/socket.module';
 import { AuthModule } from '../auth/auth.module';
+import { AdminGuard } from '@/common/guards/admin.guard';
 import { MissionModule } from '../mission/mission.module';
 import { MissionProgressModule } from '../mission-progress/mission-progress.module';
 
@@ -63,7 +64,7 @@ import { MissionProgressModule } from '../mission-progress/mission-progress.modu
     LocalizationModule,
   ],
   controllers: [UserController],
-  providers: [UserService, UserRepository],
-  exports: [UserService],
+  providers: [UserService, UserRepository, AdminGuard],
+  exports: [UserService, AdminGuard],
 })
 export class UserModule {}

@@ -233,6 +233,20 @@ export class AssetDataService {
   }
 
   /**
+   * Default skin for a car_model from catalog metaData.defaultSkinAssetId.
+   * Returns undefined when the car has no declared default skin.
+   */
+  // async getDefaultSkinAssetId(carAssetId: number): Promise<number | undefined> {
+  //   const docs = await this.fetchFullDocs([
+  //     { assetType: AssetType.CAR_MODEL, assetId: carAssetId },
+  //   ]);
+  //   const skinId = docs.get(assetRefKey(AssetType.CAR_MODEL, carAssetId))
+  //     ?.metaData?.defaultSkinAssetId;
+
+  //   return skinId === undefined || skinId === null ? undefined : skinId;
+  // }
+
+  /**
    * Parent car (or other parent asset) from catalog metaData.parentAssetId.
    * Returns undefined when the asset has no declared parent.
    */

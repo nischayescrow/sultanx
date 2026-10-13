@@ -27,6 +27,15 @@ import {
   presenceLeaseKey,
 } from '../redis/presence.constants';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import {
+  getPlateAuctionLiveRoom,
+  getPlateAuctionRoom,
+  PLATE_AUCTION_SOCKET_EVENTS,
+  PlateAuctionBidUpdatedPayload,
+  PlateAuctionEndedPayload,
+  PlateAuctionOpenedPayload,
+  PlateAuctionTimerExtendedPayload,
+} from './types/plate-auction-socket.type';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import {
@@ -197,9 +206,11 @@ export class SocketService {
     // Awaited and conditional: an in-flight ONLINE write used to finish after
     // Unity or match-start had already stored IN_ROOM / IN_GAME, so friends
     // sometimes read online for a player who was already in a room.
-    await this.userService.markOnlineIfOffline(userId).catch((error) =>
-      this.logger.warn(`Failed to persist user online status: ${error}`),
-    );
+    await this.userService
+      .markOnlineIfOffline(userId)
+      .catch((error) =>
+        this.logger.warn(`Failed to persist user online status: ${error}`),
+      );
 
     this.logger.debug(
       `Client connected userId=${userId} socketId=${client.id}`,
@@ -284,9 +295,7 @@ export class SocketService {
             liveStatus: UserLiveStatus.OFFLINE,
           })
           .catch((error) =>
-            this.logger.warn(
-              `Failed to persist user offline status: ${error}`,
-            ),
+            this.logger.warn(`Failed to persist user offline status: ${error}`),
           );
 
         await this.emitFriendPresenceChange(userId, false);
@@ -454,10 +463,17 @@ export class SocketService {
         const playerLabel =
           displayName ||
           this.localService.translateByI18('common.APlayer', language);
-        const onlineMessage = `${playerLabel} ${this.localService.translateByI18(
-          'common.FriendIsOnline',
-          language,
-        )}`.trim();
+        const onlineMessage =
+          `${playerLabel} ${this.localService.translateByI18(
+            'common.FriendIsOnline',
+            language,
+          )}`.trim();
+
+        // const onlineMessage =
+        //   `${displayName || 'A player'} ${this.localService.translateByI18(
+        //     'common.FriendIsOnline',
+        //     language,
+        //   )}`.trim();
 
         await Promise.all(
           recipientIds.map(async (recipientId) => {
@@ -1068,7 +1084,8 @@ export class SocketService {
       onlineCount: number;
       memberCount: number;
       online?: boolean;
-      member: CrewMemberSocketRow | { id: string; live_status?: UserLiveStatus };
+      member:
+        CrewMemberSocketRow | { id: string; live_status?: UserLiveStatus };
     },
   ): Promise<void> {
     if (!this.socketGateway.server || recipientIds.length === 0) return;
@@ -1133,25 +1150,18 @@ export class SocketService {
         });
       }
     } catch (error: any) {
-      const userId = client.data?.user
-        ? String(client.data.user)
-        : undefined;
+      const userId = client.data?.user ? String(client.data.user) : undefined;
 
       if (error instanceof NotFoundException) {
         client.emit('message', {
           status: 404,
           code: 'CLIENT_CONFIG_NOT_FOUND',
-          message: await this.msgForUser(
-            userId,
-            'common.ClientConfigNotFound',
-          ),
+          message: await this.msgForUser(userId, 'common.ClientConfigNotFound'),
         });
         return;
       }
 
-      this.logger.error(
-        `checkUnderMaintainanceStatus failed: ${error}`,
-      );
+      this.logger.error(`checkUnderMaintainanceStatus failed: ${error}`);
 
       client.emit('message', {
         status: 500,
@@ -1171,5 +1181,80 @@ export class SocketService {
     } catch (error) {
       this.logger.warn(`emitUnfriend failed userId=${user_id}: ${error}`);
     }
+  }
+
+  getPlateAuctionRoom(auctionId: string): string {
+    return getPlateAuctionRoom(auctionId);
+  }
+
+  getPlateAuctionLiveRoom(): string {
+    return getPlateAuctionLiveRoom();
+  }
+
+  async joinPlateAuctionRoom(client: Socket, auctionId: string): Promise<void> {
+    await client.join(this.getPlateAuctionRoom(auctionId));
+  }
+
+  async leavePlateAuctionRoom(
+    client: Socket,
+    auctionId: string,
+  ): Promise<void> {
+    await client.leave(this.getPlateAuctionRoom(auctionId));
+  }
+
+  async joinPlateAuctionLiveRoom(client: Socket): Promise<void> {
+    await client.join(this.getPlateAuctionLiveRoom());
+  }
+
+  async leavePlateAuctionLiveRoom(client: Socket): Promise<void> {
+    await client.leave(this.getPlateAuctionLiveRoom());
+  }
+
+  emitPlateAuctionBidUpdated(payload: PlateAuctionBidUpdatedPayload): void {
+    this.emitPlateAuctionEvent(
+      payload.auctionId,
+      PLATE_AUCTION_SOCKET_EVENTS.BID_UPDATED,
+      payload,
+    );
+  }
+
+  emitPlateAuctionTimerExtended(
+    payload: PlateAuctionTimerExtendedPayload,
+  ): void {
+    this.emitPlateAuctionEvent(
+      payload.auctionId,
+      PLATE_AUCTION_SOCKET_EVENTS.TIMER_EXTENDED,
+      payload,
+    );
+  }
+
+  emitPlateAuctionEnded(payload: PlateAuctionEndedPayload): void {
+    this.emitPlateAuctionEvent(
+      payload.auctionId,
+      PLATE_AUCTION_SOCKET_EVENTS.ENDED,
+      payload,
+    );
+  }
+
+  emitPlateAuctionOpened(payload: PlateAuctionOpenedPayload): void {
+    this.emitPlateAuctionEvent(
+      payload.auctionId,
+      PLATE_AUCTION_SOCKET_EVENTS.OPENED,
+      payload,
+    );
+  }
+
+  private emitPlateAuctionEvent(
+    auctionId: string,
+    event: string,
+    payload: unknown,
+  ): void {
+    if (!this.socketGateway.server) {
+      return;
+    }
+
+    const server = this.socketGateway.server;
+    server.to(this.getPlateAuctionRoom(auctionId)).emit(event, payload);
+    server.to(this.getPlateAuctionLiveRoom()).emit(event, payload);
   }
 }

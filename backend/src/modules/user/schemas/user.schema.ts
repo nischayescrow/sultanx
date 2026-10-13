@@ -86,6 +86,14 @@ export class User {
   @Prop({ type: Number, default: 0 })
   totalTickets: number;
 
+  /** Royal Coins — gameplay/store soft currency (plate store T1–T5). */
+  @Prop({ type: Number, default: 0, min: 0 })
+  totalRc: number;
+
+  /** Royal Gold — premium currency (plate auctions, IAP). */
+  @Prop({ type: Number, default: 0, min: 0 })
+  totalRg: number;
+
   @Prop({ type: Number, default: 0 })
   totalXp: number;
 

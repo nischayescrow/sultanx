@@ -139,8 +139,6 @@ describe('Mission system full simulation (seeded catalog)', () => {
       const { currentDay, currentWeek } = computeSeasonMissionWindow(
         {
           startDate: start,
-          timezone: 'UTC',
-          weekDurationDays: 7,
           totalWeeks: 8,
         },
         now,
@@ -168,8 +166,6 @@ describe('Mission system full simulation (seeded catalog)', () => {
       const { currentDay, currentWeek } = computeSeasonMissionWindow(
         {
           startDate: start,
-          timezone: 'UTC',
-          weekDurationDays: 7,
           totalWeeks: 8,
         },
         now,
@@ -188,8 +184,6 @@ describe('Mission system full simulation (seeded catalog)', () => {
       const { currentDay } = computeSeasonMissionWindow(
         {
           startDate: start,
-          timezone: 'UTC',
-          weekDurationDays: 7,
           totalWeeks: 8,
         },
         now,
@@ -314,8 +308,6 @@ describe('Mission system full simulation (seeded catalog)', () => {
               requireActiveSeason: jest.fn().mockResolvedValue({
                 seasonId: 1,
                 startDate: seasonStart,
-                timezone: 'UTC',
-                weekDurationDays: 7,
                 totalWeeks: 8,
               }),
             },

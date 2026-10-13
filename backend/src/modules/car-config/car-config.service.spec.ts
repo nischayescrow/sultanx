@@ -127,6 +127,18 @@ describe('CarConfigService theme configs', () => {
     );
   });
 
+  it('rejects theme create when skinAssetId is missing', async () => {
+    await expect(
+      service.create({
+        userId,
+        carAssetId: 5,
+        eqpRims: 3,
+      }),
+    ).rejects.toThrow(/requires a skinAssetId/);
+
+    expect(repo.create).not.toHaveBeenCalled();
+  });
+
   it('uses eqpCarSkins as selector and updates only that theme loadout', async () => {
     const config = {
       _id: 'config-id',

@@ -10,6 +10,7 @@ import { RankDecayTaskService } from './jobs/rank-decay-task.service';
 import { UserModule } from '../user/user.module';
 import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
+import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -18,6 +19,7 @@ import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.mo
     forwardRef(() => UserModule),
     forwardRef(() => DeleteAccReqModule),
     forwardRef(() => PlayerRankStateModule),
+    PlateLeaseModule,
   ],
   providers: [
     TasksService,

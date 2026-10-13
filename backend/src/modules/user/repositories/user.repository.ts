@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { isValidObjectId, Model, Types } from 'mongoose';
 import {
   User,
   UserAccStatus,
@@ -298,6 +298,19 @@ export class UserRepository {
     return findDoc;
   }
 
+  /** True when the account exists and has `role: ADMIN` (admin website users only). */
+  async isAdmin(userId: string): Promise<boolean> {
+    if (!isValidObjectId(userId)) {
+      return false;
+    }
+
+    const doc = await this.userModel
+      .exists({ _id: userId, role: UserRole.ADMIN })
+      .lean();
+
+    return doc !== null;
+  }
+
   /** Full-document update by _id; returns updated mongoose doc. */
   async update(id: string, data: UpdateUserDto): Promise<UserDocument | null> {
     return await this.userModel.findByIdAndUpdate(id, data, {
@@ -355,6 +368,41 @@ export class UserRepository {
     return this.userModel.findByIdAndUpdate(id, update, {
       returnDocument: 'after',
     });
+  }
+
+  /** Wallet currency field on the user document. */
+  static walletField(currency: 'RC' | 'RG'): 'totalRc' | 'totalRg' {
+    return currency === 'RC' ? 'totalRc' : 'totalRg';
+  }
+
+  /**
+   * Atomically adjust RC/RG. Debits require sufficient balance ($gte check).
+   * Returns null when user missing or debit would overdraw.
+   */
+  async adjustWalletBalance(
+    id: string,
+    currency: 'RC' | 'RG',
+    delta: number,
+  ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
+    const field = UserRepository.walletField(currency);
+    const filter: Record<string, unknown> = { _id: id };
+
+    if (delta < 0) {
+      filter[field] = { $gte: -delta };
+    }
+
+    const updated = await this.userModel.findOneAndUpdate(
+      filter,
+      { $inc: { [field]: delta } },
+      { returnDocument: 'after' },
+    );
+
+    if (!updated) {
+      return null;
+    }
+
+    const balanceAfter = updated[field] as number;
+    return { balanceBefore: balanceAfter - delta, balanceAfter };
   }
 
   /** Raises level/levelTarget only when the new level is strictly greater. */
