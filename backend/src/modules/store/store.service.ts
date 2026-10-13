@@ -129,48 +129,4 @@ export class StoreService {
       throw error;
     }
   }
-
-  // /** Creates a store entry after validating the linked GameData exists. */
-  // async create(createStoreDto: CreateStoreDto) {
-  //   try {
-  //     await this.gameDataService.findById(createStoreDto.gameDataId);
-
-  //     const created = await this.storeRepo.create(createStoreDto);
-  //     await this.invalidateListCaches();
-  //     return created;
-  //   } catch (error) {
-  //     console.log(error);
-  //     throw error;
-  //   }
-  // }
-
-  // /** Updates a store item and refreshes its Redis cache. */
-  // async updateById(id: string, updateStoreDto: UpdateStoreDto) {
-  //   try {
-  //     const payload = removeUndefined<UpdateStoreDto>(updateStoreDto);
-
-  //     if (payload.gameDataId) {
-  //       await this.gameDataService.findById(payload.gameDataId);
-  //     }
-
-  //     const updated = await this.storeRepo.update(id, payload);
-  //     await this.invalidateCache(id);
-  //     return updated;
-  //   } catch (error) {
-  //     console.log(error);
-  //     throw error;
-  //   }
-  // }
-
-  // /** Removes a store item and invalidates related caches. */
-  // async deleteById(id: string) {
-  //   try {
-  //     const deleted = await this.storeRepo.delete(id);
-  //     await this.invalidateCache(id);
-  //     return deleted;
-  //   } catch (error) {
-  //     console.log(error);
-  //     throw error;
-  //   }
-  // }
 }
