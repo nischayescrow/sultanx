@@ -6,7 +6,7 @@ import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { removeUndefined } from '@/utils/helperFunctions';
+import { escapeRegex, removeUndefined } from '@/utils/helperFunctions';
 import {
   GameDataTrxn,
   GameDataTrxnDocument,
@@ -105,8 +105,8 @@ export class GameDataTrxnRepository {
     projection?: MongoProjection,
   ): Promise<GameDataTrxnListResult> {
     const or: Record<string, unknown>[] = [
-      { 'assetName.en': { $regex: text, $options: 'i' } },
-      { assetType: { $regex: text, $options: 'i' } },
+      { 'assetName.en': { $regex: escapeRegex(text), $options: 'i' } },
+      { assetType: { $regex: escapeRegex(text), $options: 'i' } },
     ];
 
     if (isValidObjectId(text)) {

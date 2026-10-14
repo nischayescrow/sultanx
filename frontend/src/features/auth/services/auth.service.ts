@@ -37,7 +37,7 @@ export const verifyUser = async () => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
       throw error;
     }

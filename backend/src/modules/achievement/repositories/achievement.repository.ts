@@ -103,10 +103,11 @@ export class AchievementRepository {
         { 'tiers.rewardId': new Types.ObjectId(text) },
       );
     } else {
+      const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       findQuery.push(
-        { taskKey: { $regex: text, $options: 'i' } },
-        { 'name.en': { $regex: text, $options: 'i' } },
-        { 'requiredTask.en': { $regex: text, $options: 'i' } },
+        { taskKey: { $regex: escapedText, $options: 'i' } },
+        { 'name.en': { $regex: escapedText, $options: 'i' } },
+        { 'requiredTask.en': { $regex: escapedText, $options: 'i' } },
       );
     }
 
@@ -152,7 +153,7 @@ export class AchievementRepository {
 
   async deleteById(id: string): Promise<boolean> {
     const result = await this.achievementModel.deleteOne({ _id: id });
-    if (!result.acknowledged)
+    if (!result.acknowledged || result.deletedCount === 0)
       throwNotFoundException('Achievement not found', id);
     return result.deletedCount === 1;
   }
@@ -168,5 +169,11 @@ export class AchievementRepository {
     return achievements
       .map((achievement) => achievement.name?.en)
       .filter((name): name is string => Boolean(name));
+  }
+
+  async existsByGameMode(gameModeId: string): Promise<boolean> {
+    return !!(await this.achievementModel.exists({
+      gameMode: new Types.ObjectId(gameModeId),
+    }));
   }
 }

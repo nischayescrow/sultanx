@@ -18,7 +18,7 @@ import {
       { name: ScoreConfig.name, schema: ScoreConfigSchema },
     ]),
     forwardRef(() => ChallengeModule),
-    GamemodeModule,
+    forwardRef(() => GamemodeModule),
     LocalizationModule,
     RedisModule,
   ],

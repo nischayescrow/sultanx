@@ -328,4 +328,14 @@ export class LeaderboardService {
       throwNotFoundException('User not found.', userId);
     }
   }
+
+  /** Same rule as DriftGame: only active non-admin players are on the table. */
+  async setEligibleForUser(userId: string, eligible: boolean): Promise<void> {
+    await this.leaderboardRepo.setEligibleByUserId(userId, eligible);
+  }
+
+  /** Removes the per-user leaderboard rows seeded for a game mode. */
+  async deleteByGameMode(gameModeId: string): Promise<number> {
+    return this.leaderboardRepo.deleteByGameMode(gameModeId);
+  }
 }

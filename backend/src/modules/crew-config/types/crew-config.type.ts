@@ -4,6 +4,7 @@ export type CrewConfigView = {
   id: string;
   status: CrewConfigStatus;
   maxMembers: number;
+  memberSeasonRankXpCap: number;
   maxOfficers: number;
   nameMinLength: number;
   nameMaxLength: number;

@@ -1,6 +1,6 @@
 import { PartialType } from '@nestjs/mapped-types';
 import { Type } from 'class-transformer';
-import { IsInt, IsNumber, IsOptional, Min } from 'class-validator';
+import { IsDate, IsInt, IsNumber, IsOptional, Min } from 'class-validator';
 
 export class CreatePlateAuctionDto {
   @Type(() => Number)
@@ -16,6 +16,7 @@ export class CreatePlateAuctionDto {
 
   @IsOptional()
   @Type(() => Date)
+  @IsDate()
   startsAt?: Date;
 
   @IsOptional()

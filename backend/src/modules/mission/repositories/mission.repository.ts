@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { removeUndefined } from '@/utils/helperFunctions';
+import { escapeRegex, removeUndefined } from '@/utils/helperFunctions';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import {
   CreateMissionDocDto,
@@ -95,7 +95,7 @@ export class MissionRepository {
 
     if (text) {
       const or: Record<string, unknown>[] = [
-        { 'missionText.en': { $regex: text, $options: 'i' } },
+        { 'missionText.en': { $regex: escapeRegex(text), $options: 'i' } },
       ];
 
       if (Types.ObjectId.isValid(text)) {

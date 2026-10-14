@@ -208,4 +208,10 @@ export class ScoreConfigRepository {
     }
     return true;
   }
+
+  async existsByGameMode(gameModeId: string): Promise<boolean> {
+    return !!(await this.scoreConfigModel.exists({
+      gameMode: new Types.ObjectId(gameModeId),
+    }));
+  }
 }

@@ -24,11 +24,11 @@ import { Challenge, ChallengeSchema } from './schemas/challenge.schema';
       { name: Challenge.name, schema: ChallengeSchema },
       { name: CarGrabConfig.name, schema: CarGrabConfigSchema },
     ]),
-    GamemodeModule,
+    forwardRef(() => GamemodeModule),
     RedisModule,
     LocalizationModule,
-    GameDataModule,
-    StoreModule,
+    forwardRef(() => GameDataModule),
+    forwardRef(() => StoreModule),
     forwardRef(() => ScoreConfigModule),
   ],
   controllers: [ChallengeController, CarGrabConfigController],
@@ -38,6 +38,6 @@ import { Challenge, ChallengeSchema } from './schemas/challenge.schema';
     CarGrabConfigService,
     CarGrabConfigRepository,
   ],
-  exports: [ChallengeService],
+  exports: [ChallengeService, CarGrabConfigService],
 })
 export class ChallengeModule {}

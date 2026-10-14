@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import {
   PlateLeaseRegistry,
   PlateLeaseRegistryDocument,
@@ -31,6 +31,14 @@ export class PlateLeaseRegistryRepository {
     plateAssetId: number,
   ): Promise<MongoEntity<PlateLeaseRegistry> | null> {
     return this.leaseModel.findOne({ plateAssetId, isActive: true }).lean();
+  }
+
+  async findActiveByHolder(
+    userId: string,
+  ): Promise<MongoEntity<PlateLeaseRegistry>[]> {
+    return this.leaseModel
+      .find({ holderUserId: new Types.ObjectId(userId), isActive: true })
+      .lean();
   }
 
   async findExpiredActive(

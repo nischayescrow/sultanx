@@ -12,6 +12,8 @@ export enum PlateAuctionCloseReason {
 }
 
 export enum PlateBidStatus {
+  /** Reserved by DriftGame before the RG debit (bid in flight). */
+  PENDING = 'pending',
   ACTIVE = 'active',
   OUTBID = 'outbid',
   WON = 'won',
@@ -35,6 +37,8 @@ export type PlateAuctionDoc = {
   winnerUserId: string | null;
   finalPrice: number | null;
   closeReason?: PlateAuctionCloseReason | null;
+  closeAttempts: number;
+  lastCloseError: string | null;
   createdAt?: Date;
   updatedAt?: Date;
 };

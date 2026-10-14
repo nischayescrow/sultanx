@@ -44,6 +44,9 @@ export class UserController {
     @Query('limit') limit: number,
     @Query('page') page: number,
   ) {
+    if (!text?.trim()) {
+      return this.userService.findAll(limit, page, false, req.user);
+    }
     return this.userService.search(text, limit, page, req.user);
   }
 

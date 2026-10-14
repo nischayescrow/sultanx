@@ -16,7 +16,7 @@ export const fetchAllAssetData = async (limit: number, page: number) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -51,7 +51,7 @@ export const searchAssetData = async (data: {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -65,7 +65,7 @@ export const fetchAssetDataById = async (id: string) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -82,7 +82,7 @@ export const addAssetData = async (data: AddAssetDataSchemaType) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -102,7 +102,7 @@ export const editAssetData = async (
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -116,7 +116,7 @@ export const deleteAssetData = async (id: string) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }

@@ -249,4 +249,9 @@ export class MatchHistoryService {
       this.redisService.del(`matchHistoryData:room:${roomId}`),
     ]);
   }
+
+  /** True when any document still references this game mode. */
+  async isGameModeUsed(gameModeId: string): Promise<boolean> {
+    return this.matchHistoryRepo.existsByGameMode(gameModeId);
+  }
 }

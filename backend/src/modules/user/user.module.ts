@@ -1,5 +1,6 @@
 import { forwardRef, Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
 import { AchievementProgressModule } from '../achievement-progress/achievement-progress.module';
 import { CarConfigModule } from '../car-config/car-config.module';
 import { DailyRewardModule } from '../daily-reward/daily-reward.module';
@@ -36,6 +37,7 @@ import { UserService } from './user.service';
     forwardRef(() => GameDataTransactionModule),
     forwardRef(() => UserAuthProviderModule),
     forwardRef(() => DeleteAccReqModule),
+    forwardRef(() => PlateLeaseModule),
     FriendReqModule,
     LevelProgressModule,
     RankProgressModule,

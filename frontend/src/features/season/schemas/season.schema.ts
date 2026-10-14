@@ -26,7 +26,8 @@ export const seasonDefaultValues: SeasonFormType = {
     .toISOString()
     .slice(0, 10),
   totalWeeks: 2,
-  isActive: true,
+  // Activating a season deactivates the live one, so it must be opted into.
+  isActive: false,
 };
 
 export const toSeasonPayload = (data: SeasonFormType) => ({

@@ -13,6 +13,7 @@ import {
   User,
   UserAccStatus,
   UserDocument,
+  UserRole,
 } from '../schemas/user.schema';
 import { PushCountFilter, PushRecipient, UserBrief, UserPayload } from '../types/user.type';
 
@@ -172,6 +173,10 @@ export class UserRepository {
     }
 
     return deleted;
+  }
+
+  async hasAdmin(): Promise<boolean> {
+    return !!(await this.userModel.exists({ role: UserRole.ADMIN }));
   }
 
   async findExistingIds(ids: string[]): Promise<string[]> {

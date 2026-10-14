@@ -1,5 +1,7 @@
 import {
   BadRequestException,
+  forwardRef,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -32,8 +34,11 @@ import {
 export class CarGrabConfigService {
   constructor(
     private readonly carGrabConfigRepo: CarGrabConfigRepository,
+    @Inject(forwardRef(() => GamemodeService))
     private readonly gameModeService: GamemodeService,
+    @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
+    @Inject(forwardRef(() => StoreService))
     private readonly storeService: StoreService,
     private readonly localService: LocalizationService,
   ) {}
@@ -258,5 +263,10 @@ export class CarGrabConfigService {
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
     };
+  }
+
+  /** True when any document still references this game mode. */
+  async isGameModeUsed(gameModeId: string): Promise<boolean> {
+    return this.carGrabConfigRepo.existsByGameMode(gameModeId);
   }
 }

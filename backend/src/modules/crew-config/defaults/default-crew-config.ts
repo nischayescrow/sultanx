@@ -3,6 +3,8 @@ import { CrewConfigStatus } from '../schemas/crew-config.schema';
 export const DEFAULT_CREW_CONFIG = {
   status: CrewConfigStatus.ACTIVE,
   maxMembers: 30,
+  /** 0 = no per-member season cap. */
+  memberSeasonRankXpCap: 0,
   maxOfficers: 3,
   nameMinLength: 1,
   nameMaxLength: 20,

@@ -6,7 +6,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
-import { isObjectIdOrHexString } from 'mongoose';
+import { isObjectIdOrHexString, Error as MongooseError } from 'mongoose';
 import { Language, MongoEntity } from '@/types/common.type';
 import { AchievementProgressService } from '../achievement-progress/achievement-progress.service';
 import { CarConfigService } from '../car-config/car-config.service';
@@ -24,6 +24,7 @@ import { PlayerInventoryService } from '../player-inventory/player-inventory.ser
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { RankProgressService } from '../rank-progress/rank-progress.service';
 import { RecentPlayerService } from '../recent-player/recent-player.service';
+import { PlateLeaseService } from '../plate-lease/plate-lease.service';
 import { RedisService } from '../redis/redis.service';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
@@ -33,6 +34,7 @@ import {
   User,
   UserAccStatus,
   UserLiveStatus,
+  UserRole,
 } from './schemas/user.schema';
 import {
   PushCountFilter,
@@ -76,6 +78,8 @@ export class UserService {
     private readonly carConfigService: CarConfigService,
     private readonly playerRankService: PlayerRankService,
     private readonly redisService: RedisService,
+    @Inject(forwardRef(() => PlateLeaseService))
+    private readonly plateLeaseService: PlateLeaseService,
   ) {}
 
   private assertNotSelf(targetUserId: string, currentAdminId?: string) {
@@ -111,6 +115,11 @@ export class UserService {
     }
 
     return { data: await this.toFullDocument(user) };
+  }
+
+  /** True once any ADMIN account exists (gates admin self-signup). */
+  async hasAdmin(): Promise<boolean> {
+    return this.userRepo.hasAdmin();
   }
 
   async findByPlayerId(playerId: string): Promise<MongoEntity<User>> {
@@ -216,7 +225,23 @@ export class UserService {
       );
     }
 
-    await Promise.all(sideEffects);
+    // Wait for every seed, then purge the half-created user if any failed
+    // (same compensation as DriftGame's user create).
+    const results = await Promise.allSettled(sideEffects);
+    const failed = results.find(
+      (result): result is PromiseRejectedResult => result.status === 'rejected',
+    );
+    if (failed) {
+      await this.deleteById(userId).catch((purgeError: unknown) => {
+        console.log(`User create purge failed for ${userId}`, purgeError);
+      });
+      if (failed.reason instanceof MongooseError.ValidationError) {
+        throw new BadRequestException(
+          `User could not be created: ${failed.reason.message}`,
+        );
+      }
+      throw failed.reason;
+    }
 
     await this.invalidateCaches(userId);
 
@@ -246,6 +271,14 @@ export class UserService {
       await this.redisService.del(`sessions:${userId}`);
     }
 
+    if (dto.accStatus !== undefined) {
+      await this.leaderBoardService.setEligibleForUser(
+        userId,
+        updated.role !== UserRole.ADMIN &&
+          updated.accStatus === UserAccStatus.ACTIVE,
+      );
+    }
+
     return {
       message: 'User updated successfully',
       data: await this.toFullDocument(updated),
@@ -260,6 +293,9 @@ export class UserService {
     const userId = id.trim();
     this.assertNotSelf(userId, currentAdminId);
     await this.findById(userId);
+
+    // Free leased 1-of-1 plates first; revoke also needs the inventory row.
+    await this.plateLeaseService.releaseAllForUser(userId);
 
     // Related data first (some services assert user still exists).
     await Promise.all([

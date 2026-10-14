@@ -18,11 +18,7 @@ const api = axios.create({
 export default api;
 
 let isRefreshing: boolean = false;
-let UnprotectedPaths = [
-  "/admin/auth/login/email",
-  "/admin/auth/signup/email",
-  "/admin/auth/refresh",
-];
+let UnprotectedPaths = ["/admin/auth/login/email", "/admin/auth/refresh"];
 let failedQueue: {
   resolve: (value: any) => void;
   reject: (error: any) => void;

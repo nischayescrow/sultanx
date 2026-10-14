@@ -18,6 +18,31 @@ export class RedisService {
     return await this.redis.set(key, JSON.stringify(data), 'EX', 4 * 60 * 60);
   }
 
+  /** SET NX PX mutex, same semantics as DriftGame's RedisService.tryLock. */
+  async tryLock(key: string, token: string, ttlMs: number): Promise<boolean> {
+    if (!key || !token || ttlMs <= 0) return false;
+
+    const result = await this.redis.set(key, token, 'PX', ttlMs, 'NX');
+    return result === 'OK';
+  }
+
+  /** Releases the mutex only if `token` still owns it (compare-and-del). */
+  async unlock(key: string, token: string): Promise<boolean> {
+    if (!key || !token) return false;
+
+    const released = await this.redis.eval(
+      `if redis.call("get", KEYS[1]) == ARGV[1] then
+         return redis.call("del", KEYS[1])
+       else
+         return 0
+       end`,
+      1,
+      key,
+      token,
+    );
+    return Number(released) > 0;
+  }
+
   async del(key: string) {
     if (!key) return null;
 

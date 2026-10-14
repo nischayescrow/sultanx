@@ -89,6 +89,7 @@ export class CrewConfigService implements OnModuleInit {
     if (
       dto.status === undefined &&
       dto.maxMembers === undefined &&
+      dto.memberSeasonRankXpCap === undefined &&
       dto.maxOfficers === undefined &&
       dto.nameMinLength === undefined &&
       dto.nameMaxLength === undefined &&
@@ -102,6 +103,8 @@ export class CrewConfigService implements OnModuleInit {
     const payload = this.normalize({
       status: dto.status ?? current.status,
       maxMembers: dto.maxMembers ?? current.maxMembers,
+      memberSeasonRankXpCap:
+        dto.memberSeasonRankXpCap ?? current.memberSeasonRankXpCap ?? 0,
       maxOfficers: dto.maxOfficers ?? current.maxOfficers,
       nameMinLength: dto.nameMinLength ?? current.nameMinLength,
       nameMaxLength: dto.nameMaxLength ?? current.nameMaxLength,
@@ -133,7 +136,9 @@ export class CrewConfigService implements OnModuleInit {
     return doc;
   }
 
-  private normalize(dto: CreateCrewConfigDto): CreateCrewConfigDto {
+  private normalize(
+    dto: CreateCrewConfigDto,
+  ): CreateCrewConfigDto & { memberSeasonRankXpCap: number } {
     if (dto.nameMinLength > dto.nameMaxLength) {
       throw new BadRequestException(
         'Name min length cannot be greater than name max length',
@@ -151,7 +156,11 @@ export class CrewConfigService implements OnModuleInit {
     }
 
     const emblemIds = [...new Set(dto.emblemIds)];
-    return { ...dto, emblemIds };
+    return {
+      ...dto,
+      memberSeasonRankXpCap: dto.memberSeasonRankXpCap ?? 0,
+      emblemIds,
+    };
   }
 
   private toView(doc: MongoEntity<CrewConfig>): CrewConfigView {
@@ -159,6 +168,7 @@ export class CrewConfigService implements OnModuleInit {
       id: String(doc._id),
       status: doc.status,
       maxMembers: doc.maxMembers,
+      memberSeasonRankXpCap: doc.memberSeasonRankXpCap ?? 0,
       maxOfficers: doc.maxOfficers,
       nameMinLength: doc.nameMinLength,
       nameMaxLength: doc.nameMaxLength,

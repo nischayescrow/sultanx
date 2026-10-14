@@ -7,7 +7,7 @@ import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { removeUndefined } from '@/utils/helperFunctions';
+import { escapeRegex, removeUndefined } from '@/utils/helperFunctions';
 import {
   MatchHistory,
   MatchHistoryDocument,
@@ -115,7 +115,7 @@ export class MatchHistoryRepository {
             { gameMode: new Types.ObjectId(text) },
           ],
         }
-      : { roomId: { $regex: text, $options: 'i' } };
+      : { roomId: { $regex: escapeRegex(text), $options: 'i' } };
 
     const query = this.matchHistoryModel
       .find(searchQuery)
@@ -166,5 +166,11 @@ export class MatchHistoryRepository {
     }
 
     return deleted;
+  }
+
+  async existsByGameMode(gameModeId: string): Promise<boolean> {
+    return !!(await this.matchHistoryModel.exists({
+      gameMode: new Types.ObjectId(gameModeId),
+    }));
   }
 }

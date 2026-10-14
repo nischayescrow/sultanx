@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   UnauthorizedException,
 } from '@nestjs/common';
@@ -78,6 +79,33 @@ export class AuthService {
       access_token,
       refresh_token,
     };
+  }
+
+  /**
+   * Signup creates ADMIN accounts, so it is open only until the first admin
+   * exists. After that the caller must be a logged-in ADMIN.
+   */
+  async assertCanSignup(authorization?: string): Promise<void> {
+    if (!(await this.userService.hasAdmin())) return;
+
+    const [scheme, token] = authorization?.split(' ') ?? [];
+    if (scheme !== 'Bearer' || !token) {
+      throw new ForbiddenException('Only an admin can create admin accounts!');
+    }
+
+    const decoded = await this.tokenService.verifyAccessToken(token);
+    if (
+      !decoded?.session_id ||
+      !decoded.user_id ||
+      !(await this.verifySession(decoded.session_id, decoded.user_id))
+    ) {
+      throw new UnauthorizedException('No active session, please login again!');
+    }
+
+    const account = await this.userService.findById(decoded.user_id);
+    if (account.data.role !== UserRole.ADMIN) {
+      throw new ForbiddenException('Only an admin can create admin accounts!');
+    }
   }
 
   async signupWithEmail(createUserDto: EmailSignupDto) {

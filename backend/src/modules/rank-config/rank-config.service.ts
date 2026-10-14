@@ -56,6 +56,18 @@ export class RankConfigService {
     );
   }
 
+  private async assertVersionAvailable(
+    version: number,
+    excludeId?: string,
+  ): Promise<void> {
+    const existing = await this.rankConfigRepo.findByVersion(version);
+    if (existing && String(existing._id) !== excludeId) {
+      throw new BadRequestException(
+        `Rank config version ${version} already exists!`,
+      );
+    }
+  }
+
   private async assertCanCreate(status: RankConfigStatus): Promise<void> {
     const active = await this.rankConfigRepo.findActive();
     if (!active && status === RankConfigStatus.INACTIVE) {
@@ -109,10 +121,14 @@ export class RankConfigService {
       await this.ensureSingleActive();
     }
 
+    const version =
+      createDto.version ?? (await this.rankConfigRepo.findMaxVersion()) + 1;
+    await this.assertVersionAvailable(version);
+
     const created = await this.rankConfigRepo.create({
       ...createDto,
       status,
-      version: createDto.version ?? 1,
+      version,
     });
 
     await this.invalidateCaches();
@@ -128,6 +144,10 @@ export class RankConfigService {
     const payload = removeUndefined<UpdateRankConfigDto>(updateDto);
     const current = await this.rankConfigRepo.findById(configId);
     const nextStatus = payload.status ?? current.status;
+
+    if (payload.version !== undefined && payload.version !== current.version) {
+      await this.assertVersionAvailable(payload.version, configId);
+    }
 
     if (
       current.status === RankConfigStatus.ACTIVE &&

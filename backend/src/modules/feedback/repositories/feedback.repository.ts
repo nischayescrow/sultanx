@@ -83,7 +83,8 @@ export class FeedbackRepository {
         { userId: new Types.ObjectId(text) },
       );
     } else {
-      findQuery.push({ description: { $regex: text, $options: 'i' } });
+      const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      findQuery.push({ description: { $regex: escapedText, $options: 'i' } });
     }
 
     const query = this.feedbackModel

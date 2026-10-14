@@ -36,7 +36,8 @@ export class DeleteAccReqService {
   async findById(id: string): Promise<{ data: DeleteAccReqFullDoc }> {
     const request = await this.deleteAccReqRepo.findById(id.trim());
 
-    return { data: await this.toDocument(request, true) };
+    // The user is gone once a deletion request completes, so don't require it.
+    return { data: await this.toDocument(request, false) };
   }
 
   async findByUserId(userId: string): Promise<DeleteAccReqFindByUserIdResType> {

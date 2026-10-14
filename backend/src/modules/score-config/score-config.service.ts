@@ -38,6 +38,7 @@ export class ScoreConfigService {
     private readonly scoreConfigRepo: ScoreConfigRepository,
     @Inject(forwardRef(() => ChallengeService))
     private readonly challengeService: ChallengeService,
+    @Inject(forwardRef(() => GamemodeService))
     private readonly gameModeService: GamemodeService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
@@ -410,5 +411,10 @@ export class ScoreConfigService {
     await this.warmActiveCache();
 
     return { message: 'Score config deleted successfully' };
+  }
+
+  /** True when any document still references this game mode. */
+  async isGameModeUsed(gameModeId: string): Promise<boolean> {
+    return this.scoreConfigRepo.existsByGameMode(gameModeId);
   }
 }

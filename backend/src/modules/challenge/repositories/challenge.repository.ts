@@ -102,10 +102,11 @@ export class ChallengeRepository {
       );
     }
 
+    const escapedText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     findQuery.push(
-      { code: { $regex: text, $options: 'i' } },
-      { 'name.en': { $regex: text, $options: 'i' } },
-      { metric: { $regex: text, $options: 'i' } },
+      { code: { $regex: escapedText, $options: 'i' } },
+      { 'name.en': { $regex: escapedText, $options: 'i' } },
+      { metric: { $regex: escapedText, $options: 'i' } },
     );
 
     const statusMatch = Object.values(ChallengeStatus).find(
@@ -158,5 +159,11 @@ export class ChallengeRepository {
       throwNotFoundException('Challenge not found!', id);
     }
     return true;
+  }
+
+  async existsByGameMode(gameModeId: string): Promise<boolean> {
+    return !!(await this.challengeModel.exists({
+      gameMode: new Types.ObjectId(gameModeId),
+    }));
   }
 }

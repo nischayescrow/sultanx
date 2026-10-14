@@ -6,7 +6,7 @@ import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { removeUndefined } from '@/utils/helperFunctions';
+import { escapeRegex, removeUndefined } from '@/utils/helperFunctions';
 import {
   DeleteAccReq,
   DeleteAccReqDocument,
@@ -131,7 +131,7 @@ export class DeleteAccReqRepository {
             { userId: new Types.ObjectId(text) },
           ],
         }
-      : { status: { $regex: text, $options: 'i' } };
+      : { status: { $regex: escapeRegex(text), $options: 'i' } };
 
     const query = this.deleteAccReqModel
       .find(searchQuery)

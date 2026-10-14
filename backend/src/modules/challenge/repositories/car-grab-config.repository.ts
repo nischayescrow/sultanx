@@ -178,4 +178,10 @@ export class CarGrabConfigRepository {
       );
     }
   }
+
+  async existsByGameMode(gameModeId: string): Promise<boolean> {
+    return !!(await this.carGrabConfigModel.exists({
+      gameMode: new Types.ObjectId(gameModeId),
+    }));
+  }
 }

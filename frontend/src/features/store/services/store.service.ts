@@ -15,7 +15,7 @@ export const fetchAllStore = async (limit: number, page: number) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -35,7 +35,7 @@ export const searchStore = async (
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -49,7 +49,7 @@ export const fetchStoreById = async (id: string) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -63,7 +63,7 @@ export const addStore = async (data: AddStoreSchemaType) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -77,7 +77,7 @@ export const editStore = async (id: string, data: EditStoreSchemaType) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }
@@ -91,7 +91,7 @@ export const deleteStore = async (id: string) => {
   } catch (error: any) {
     console.log(error.status, error.response ? error.response.status : error);
 
-    if (error.status !== 401 || error.response.status !== 401) {
+    if (error?.status !== 401 && error?.response?.status !== 401) {
       toast.error(error.response ? error.response.data.message : error.message);
     }
   }

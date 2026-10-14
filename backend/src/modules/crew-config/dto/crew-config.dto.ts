@@ -17,6 +17,13 @@ export class CreateCrewConfigDto {
   @Min(1)
   maxMembers: number;
 
+  /** 0 = no per-member season cap. */
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  memberSeasonRankXpCap?: number;
+
   @Type(() => Number)
   @IsInt()
   @Min(0)
@@ -59,6 +66,12 @@ export class UpdateCrewConfigDto {
   @IsInt()
   @Min(1)
   maxMembers?: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  memberSeasonRankXpCap?: number;
 
   @IsOptional()
   @Type(() => Number)

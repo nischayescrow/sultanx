@@ -98,6 +98,8 @@ export class DailyRewardService {
       );
     }
 
+    this.assertValidSchedule(dto.startDate, dto.endDate, dto.rewards);
+
     const payload: DailyRewardPayload = {
       displayName,
       startDate: dto.startDate,
@@ -119,8 +121,15 @@ export class DailyRewardService {
 
   async updateById(id: string, dto: UpdateDailyRewardDto) {
     const dailyRewardId = id.trim();
-    await this.dailyRewardRepo.findById(dailyRewardId);
+    const current = await this.dailyRewardRepo.findById(dailyRewardId);
     const payload: Partial<DailyRewardPayload> = {};
+
+    // Validate the merged schedule before any write (incl. deactivating others).
+    this.assertValidSchedule(
+      dto.startDate ?? current.startDate,
+      dto.endDate ?? current.endDate,
+      dto.rewards ?? current.rewards,
+    );
 
     if (dto.isActive === true) {
       await this.dailyRewardRepo.deactiveOthers(dailyRewardId);
@@ -172,6 +181,35 @@ export class DailyRewardService {
 
   async getLinkedGameDataNames(gameDataId: string): Promise<string[]> {
     return this.dailyRewardRepo.findDisplayNamesByGameDataId(gameDataId.trim());
+  }
+
+  /** endDate must follow startDate, and every reward day must fall inside the range. */
+  private assertValidSchedule(
+    startDate: Date,
+    endDate: Date,
+    rewards: { date: Date }[],
+  ): void {
+    const dayOf = (date: Date) => {
+      const day = new Date(date);
+      day.setUTCHours(0, 0, 0, 0);
+      return day.getTime();
+    };
+    const start = dayOf(startDate);
+    const end = dayOf(endDate);
+
+    if (end < start) {
+      throw new BadRequestException('End date must be on or after start date!');
+    }
+
+    const outside = rewards.find((reward) => {
+      const day = dayOf(reward.date);
+      return day < start || day > end;
+    });
+    if (outside) {
+      throw new BadRequestException(
+        'Every reward day must fall between the start and end dates!',
+      );
+    }
   }
 
   private async buildRewardDays(

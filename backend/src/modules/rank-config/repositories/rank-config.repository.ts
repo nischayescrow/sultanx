@@ -39,6 +39,20 @@ export class RankConfigRepository {
     return findDoc;
   }
 
+  async findByVersion(
+    version: number,
+  ): Promise<MongoEntity<RankConfig> | null> {
+    return this.rankConfigModel.findOne({ version }).lean();
+  }
+
+  async findMaxVersion(): Promise<number> {
+    const latest = await this.rankConfigModel
+      .findOne({}, { version: 1 })
+      .sort({ version: -1 })
+      .lean();
+    return latest?.version ?? 0;
+  }
+
   async findActive(
     projection?: MongoProjection,
   ): Promise<MongoEntity<RankConfig> | null> {

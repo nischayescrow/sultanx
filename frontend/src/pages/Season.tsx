@@ -41,6 +41,15 @@ import {
   updateSeason,
 } from "../features/season/services/season.service";
 
+type SeasonAction = "activate" | "deactivate";
+
+const seasonConfirmText: Record<SeasonAction, string> = {
+  activate:
+    "Activate this season? The currently active season will be deactivated for all players.",
+  deactivate:
+    "Deactivate this season? Players will have no active season until another one is activated.",
+};
+
 const SeasonPage = () => {
   const debounceTimerRef = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
@@ -53,6 +62,10 @@ const SeasonPage = () => {
     pageSize: 5,
   });
   const [rows, setRows] = useState<SeasonDoc[]>([]);
+  const [pendingAction, setPendingAction] = useState<{
+    id: string;
+    action: SeasonAction;
+  } | null>(null);
   const [addDialog, setAddDialog] = useState(false);
   const [fetchedDoc, setFetchedDoc] = useState<SeasonFullDoc | null>(null);
   const [editDialog, setEditDialog] = useState<{
@@ -211,17 +224,18 @@ const SeasonPage = () => {
     }
   };
 
-  const handleSeasonAction = async (
-    id: string,
-    action: "activate" | "deactivate",
-  ) => {
+  const handleSeasonAction = async (id: string, action: SeasonAction) => {
+    setAdding(true);
     try {
       if (action === "activate") await activateSeason(id);
       else await deactivateSeason(id);
       toast.success(`Season ${action}d`);
+      setPendingAction(null);
       loadRows(searchText);
     } catch (error: any) {
       toast.error(error.response?.data?.message ?? error.message);
+    } finally {
+      setTimeout(() => setAdding(false), 300);
     }
   };
 
@@ -263,7 +277,9 @@ const SeasonPage = () => {
           <Button
             size="small"
             variant="outlined"
-            onClick={() => handleSeasonAction(String(params.id), "activate")}
+            onClick={() =>
+              setPendingAction({ id: String(params.id), action: "activate" })
+            }
           >
             Open
           </Button>
@@ -271,7 +287,9 @@ const SeasonPage = () => {
             size="small"
             variant="outlined"
             color="warning"
-            onClick={() => handleSeasonAction(String(params.id), "deactivate")}
+            onClick={() =>
+              setPendingAction({ id: String(params.id), action: "deactivate" })
+            }
           >
             Close
           </Button>
@@ -329,6 +347,30 @@ const SeasonPage = () => {
           />
           <p className="min-h-5 text-sm text-red-600">
             {errors.nameEn?.message ?? ""}
+          </p>
+        </div>
+
+        <div className="flex flex-col">
+          <Controller
+            name="nameAr"
+            control={control}
+            render={({ field: { onChange, value, name } }) => (
+              <TextField
+                type="text"
+                fullWidth
+                label="Name (AR)"
+                variant="outlined"
+                name={name}
+                value={value ?? ""}
+                onChange={onChange}
+                disabled={disabled}
+                helperText="Leave empty to auto-translate from English"
+                slotProps={{ htmlInput: { dir: "rtl" } }}
+              />
+            )}
+          />
+          <p className="min-h-5 text-sm text-red-600">
+            {errors.nameAr?.message ?? ""}
           </p>
         </div>
 
@@ -631,6 +673,50 @@ const SeasonPage = () => {
                 <CircularProgress size={22} color="inherit" />
               ) : (
                 "Delete"
+              )}
+            </Button>
+          </div>
+        </div>
+      </MyDialog>
+
+      <MyDialog
+        onClose={() => !adding && setPendingAction(null)}
+        open={pendingAction !== null}
+        headerText={
+          pendingAction?.action === "activate"
+            ? "Activate Season"
+            : "Deactivate Season"
+        }
+      >
+        <div className="w-md p-7 bg-white rounded-sm shadow-md">
+          <p className="mb-6">
+            {pendingAction ? seasonConfirmText[pendingAction.action] : ""}
+          </p>
+          <div className="flex gap-7">
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              color="error"
+              onClick={() => setPendingAction(null)}
+              disabled={adding}
+            >
+              Back
+            </Button>
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              disabled={adding}
+              onClick={() =>
+                pendingAction &&
+                handleSeasonAction(pendingAction.id, pendingAction.action)
+              }
+            >
+              {adding ? (
+                <CircularProgress size={22} color="inherit" />
+              ) : (
+                "Confirm"
               )}
             </Button>
           </div>

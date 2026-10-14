@@ -7,7 +7,7 @@ import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
-import { removeUndefined } from '@/utils/helperFunctions';
+import { escapeRegex, removeUndefined } from '@/utils/helperFunctions';
 import {
   CreateLeaderboardDto,
   UpdateLeaderboardDto,
@@ -164,8 +164,8 @@ export class LeaderboardRepository {
           ...(text !== undefined &&
             !isValidObjectId(text) && {
               $or: [
-                { 'user.firstName': { $regex: text, $options: 'i' } },
-                { 'user.lastName': { $regex: text, $options: 'i' } },
+                { 'user.firstName': { $regex: escapeRegex(text), $options: 'i' } },
+                { 'user.lastName': { $regex: escapeRegex(text), $options: 'i' } },
               ],
             }),
         },
@@ -364,6 +364,13 @@ export class LeaderboardRepository {
                   dailyRankXp: 0,
                   weeklyRankXp: 0,
                   seasonRankXp: 0,
+                  eligible: true,
+                  prevGlobalDailyPosition: 0,
+                  prevFriendsDailyPosition: 0,
+                  prevGlobalWeeklyPosition: 0,
+                  prevFriendsWeeklyPosition: 0,
+                  prevGlobalSeasonPosition: 0,
+                  prevFriendsSeasonPosition: 0,
                 },
               },
               upsert: true,
@@ -376,5 +383,19 @@ export class LeaderboardRepository {
     }
 
     return upserted;
+  }
+
+  async setEligibleByUserId(userId: string, eligible: boolean): Promise<void> {
+    await this.leaderboardModel.updateMany(
+      { userId: new Types.ObjectId(userId) },
+      { $set: { eligible } },
+    );
+  }
+
+  async deleteByGameMode(gameModeId: string): Promise<number> {
+    const result = await this.leaderboardModel.deleteMany({
+      gameMode: new Types.ObjectId(gameModeId),
+    });
+    return result.deletedCount;
   }
 }

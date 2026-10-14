@@ -143,6 +143,14 @@ export class WalletService {
     );
   }
 
+  /** Looks up a wallet row by its idempotency key (e.g. a plate bid debit). */
+  async findTransactionByIdempotencyKey(
+    idempotencyKey: string,
+  ): Promise<WalletApplyResult | null> {
+    const row = await this.walletTrxnRepo.findByIdempotencyKey(idempotencyKey);
+    return row ? this.toApplyResult(row, true) : null;
+  }
+
   private toApplyResult(
     row: MongoEntity<WalletTransaction> | { _id: unknown; currency: WalletCurrency; direction: WalletTrxnDirection; amount: number; balanceBefore: number; balanceAfter: number },
     idempotentReplay: boolean,

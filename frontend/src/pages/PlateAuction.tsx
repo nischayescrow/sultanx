@@ -16,7 +16,9 @@ import { PaginationOption } from "../components/common/Constants";
 import { FormateDate, CapitalizeIt } from "../utils/helperFunctions";
 import {
   AuctionFormSchema,
+  auctionDefaultValues,
   toAuctionPayload,
+  toLocalDateTimeInput,
   type AuctionFormType,
 } from "../features/plate-auction/schemas/plate-auction.schema";
 import type { PlateAuctionDoc } from "../features/plate-auction/services/plate-auction.service";
@@ -31,6 +33,16 @@ import {
   updateAuction,
 } from "../features/plate-auction/services/plate-auction.service";
 
+type AuctionAction = "open" | "close" | "cancel";
+
+const actionConfirmText: Record<AuctionAction, string> = {
+  open: "Open this auction now? Players can start bidding immediately.",
+  close:
+    "Close this auction now? If the reserve is met the leading bidder wins the plate lease; otherwise the leading bid is refunded.",
+  cancel:
+    "Cancel this auction? The leading bid is refunded and the auction cannot be reopened.",
+};
+
 const PlateAuction = () => {
   const [loading, setLoading] = useState(true);
   const [adding, setAdding] = useState(false);
@@ -41,6 +53,10 @@ const PlateAuction = () => {
     pageSize: 5,
   });
   const [rows, setRows] = useState<PlateAuctionDoc[]>([]);
+  const [pendingAction, setPendingAction] = useState<{
+    id: string;
+    action: AuctionAction;
+  } | null>(null);
   const [addDialog, setAddDialog] = useState(false);
   const [editDialog, setEditDialog] = useState<{
     status: boolean;
@@ -55,7 +71,7 @@ const PlateAuction = () => {
     formState: { errors: addError },
   } = useForm<AuctionFormType>({
     resolver: zodResolver(AuctionFormSchema),
-    // defaultValues: auctionDefaultValues,
+    defaultValues: auctionDefaultValues,
   });
 
   const {
@@ -65,7 +81,6 @@ const PlateAuction = () => {
     formState: { errors: editError },
   } = useForm<AuctionFormType>({
     resolver: zodResolver(AuctionFormSchema),
-    // defaultValues: auctionDefaultValues,
   });
 
   const loadRows = async () => {
@@ -104,7 +119,16 @@ const PlateAuction = () => {
         editReset({
           plateAssetId: doc.plateAssetId,
           seasonId: doc.seasonId,
-          durationHours: 48,
+          startsAt: toLocalDateTimeInput(doc.startsAt),
+          // Keep the auction's real length; the backend resets endsAt from it.
+          durationHours: Math.max(
+            1,
+            Math.round(
+              (new Date(doc.endsAt).getTime() -
+                new Date(doc.startsAt).getTime()) /
+                3_600_000,
+            ),
+          ),
           reservePrice: doc.reservePrice,
           minBid: doc.minBid,
           bidIncrement: doc.bidIncrement,
@@ -135,7 +159,8 @@ const PlateAuction = () => {
     }
   };
 
-  const runAction = async (id: string, action: "open" | "close" | "cancel") => {
+  const runAction = async (id: string, action: AuctionAction) => {
+    setAdding(true);
     try {
       if (action === "open") await openAuction(id);
       else if (action === "close") await closeAuction(id);
@@ -143,9 +168,12 @@ const PlateAuction = () => {
       toast.success(
         `Auction ${action}${action === "open" ? "ed" : action === "close" ? "d" : "led"}`,
       );
+      setPendingAction(null);
       loadRows();
     } catch (error: any) {
       toast.error(error.response?.data?.message ?? error.message);
+    } finally {
+      setTimeout(() => setAdding(false), 300);
     }
   };
 
@@ -280,7 +308,9 @@ const PlateAuction = () => {
                 size="small"
                 variant="outlined"
                 sx={{ textTransform: "none", minWidth: 0, px: 1 }}
-                onClick={() => runAction(String(params.id), "open")}
+                onClick={() =>
+                  setPendingAction({ id: String(params.id), action: "open" })
+                }
               >
                 Open
               </Button>
@@ -291,7 +321,9 @@ const PlateAuction = () => {
                 variant="outlined"
                 color="warning"
                 sx={{ textTransform: "none", minWidth: 0, px: 1 }}
-                onClick={() => runAction(String(params.id), "close")}
+                onClick={() =>
+                  setPendingAction({ id: String(params.id), action: "close" })
+                }
               >
                 Close
               </Button>
@@ -302,7 +334,9 @@ const PlateAuction = () => {
                 variant="outlined"
                 color="error"
                 sx={{ textTransform: "none", minWidth: 0, px: 1 }}
-                onClick={() => runAction(String(params.id), "cancel")}
+                onClick={() =>
+                  setPendingAction({ id: String(params.id), action: "cancel" })
+                }
               >
                 Cancel
               </Button>
@@ -369,6 +403,29 @@ const PlateAuction = () => {
           </p>
         </div>
       ))}
+      <div className="flex flex-col col-span-2">
+        <Controller
+          name="startsAt"
+          control={control}
+          render={({ field: { onChange, value, name: fieldName } }) => (
+            <TextField
+              type="datetime-local"
+              fullWidth
+              label="Starts At"
+              variant="outlined"
+              name={fieldName}
+              value={value ?? ""}
+              onChange={(e) => onChange(e.target.value || undefined)}
+              disabled={disabled}
+              helperText="Leave empty to start now"
+              slotProps={{ inputLabel: { shrink: true } }}
+            />
+          )}
+        />
+        <p className="min-h-5 text-sm text-red-600">
+          {errors.startsAt?.message ?? ""}
+        </p>
+      </div>
     </div>
   );
 
@@ -549,6 +606,50 @@ const PlateAuction = () => {
                 <CircularProgress size={22} color="inherit" />
               ) : (
                 "Delete"
+              )}
+            </Button>
+          </div>
+        </div>
+      </MyDialog>
+
+      <MyDialog
+        onClose={() => !adding && setPendingAction(null)}
+        open={pendingAction !== null}
+        headerText={
+          pendingAction
+            ? `${CapitalizeIt(pendingAction.action)} Auction`
+            : ""
+        }
+      >
+        <div className="w-md p-7 bg-white rounded-sm shadow-md">
+          <p className="mb-6">
+            {pendingAction ? actionConfirmText[pendingAction.action] : ""}
+          </p>
+          <div className="flex gap-7">
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              color="error"
+              onClick={() => setPendingAction(null)}
+              disabled={adding}
+            >
+              Back
+            </Button>
+            <Button
+              fullWidth
+              type="button"
+              variant="contained"
+              disabled={adding}
+              onClick={() =>
+                pendingAction &&
+                runAction(pendingAction.id, pendingAction.action)
+              }
+            >
+              {adding ? (
+                <CircularProgress size={22} color="inherit" />
+              ) : (
+                "Confirm"
               )}
             </Button>
           </div>

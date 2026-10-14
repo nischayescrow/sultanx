@@ -27,6 +27,25 @@ export class PlateBidRepository {
       .lean();
   }
 
+  /** Bids still holding (or possibly holding) escrowed RG. */
+  async findUnresolvedByAuctionId(
+    auctionId: string,
+  ): Promise<MongoEntity<PlateBid>[]> {
+    return this.bidModel
+      .find({
+        auctionId,
+        status: { $in: [PlateBidStatus.PENDING, PlateBidStatus.ACTIVE] },
+      })
+      .lean();
+  }
+
+  async deletePending(bidId: string): Promise<void> {
+    await this.bidModel.deleteOne({
+      _id: bidId,
+      status: PlateBidStatus.PENDING,
+    });
+  }
+
   async markWon(bidId: string): Promise<MongoEntity<PlateBid> | null> {
     return this.bidModel
       .findOneAndUpdate(
@@ -61,7 +80,10 @@ export class PlateBidRepository {
   ): Promise<MongoEntity<PlateBid> | null> {
     return this.bidModel
       .findOneAndUpdate(
-        { _id: bidId, status: PlateBidStatus.ACTIVE },
+        {
+          _id: bidId,
+          status: { $in: [PlateBidStatus.PENDING, PlateBidStatus.ACTIVE] },
+        },
         {
           $set: {
             status: PlateBidStatus.REFUNDED,

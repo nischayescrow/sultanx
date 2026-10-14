@@ -33,6 +33,7 @@ import {
 export class ChallengeService {
   constructor(
     private readonly challengeRepo: ChallengeRepository,
+    @Inject(forwardRef(() => GamemodeService))
     private readonly gameModeService: GamemodeService,
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
@@ -275,5 +276,10 @@ export class ChallengeService {
     await this.invalidateScoreConfigCaches();
 
     return { message: 'Challenge deleted successfully' };
+  }
+
+  /** True when any document still references this game mode. */
+  async isGameModeUsed(gameModeId: string): Promise<boolean> {
+    return this.challengeRepo.existsByGameMode(gameModeId);
   }
 }

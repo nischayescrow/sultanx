@@ -31,6 +31,7 @@ import { GamemodeService } from '../gamemode/gamemode.service';
 export class AchievementService {
   constructor(
     private readonly achievementRepo: AchievementRepository,
+    @Inject(forwardRef(() => GamemodeService))
     private readonly gameModeService: GamemodeService,
     @Inject(forwardRef(() => GameDataService))
     private readonly gameDataService: GameDataService,
@@ -290,5 +291,10 @@ export class AchievementService {
       this.redisService.delPattern('achievement:*'),
       this.redisService.delPattern('achievement-progress:*'),
     ]);
+  }
+
+  /** True when any document still references this game mode. */
+  async isGameModeUsed(gameModeId: string): Promise<boolean> {
+    return this.achievementRepo.existsByGameMode(gameModeId);
   }
 }

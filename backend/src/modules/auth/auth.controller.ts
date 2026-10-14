@@ -29,7 +29,11 @@ export class AuthController {
 
   @Post('signup/email')
   @HttpCode(HttpStatus.CREATED)
-  async signupWithEmail(@Body() emailSignupDto: EmailSignupDto) {
+  async signupWithEmail(
+    @Req() req: Request,
+    @Body() emailSignupDto: EmailSignupDto,
+  ) {
+    await this.authService.assertCanSignup(req.headers.authorization);
     return this.authService.signupWithEmail(emailSignupDto);
   }
 

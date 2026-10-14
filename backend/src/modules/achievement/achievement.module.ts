@@ -15,7 +15,7 @@ import { LocalizationModule } from '../localization/localization.module';
       { name: Achievement.name, schema: AchievementSchema },
     ]),
     forwardRef(() => GameDataModule),
-    GamemodeModule,
+    forwardRef(() => GamemodeModule),
     RedisModule,
     LocalizationModule,
   ],

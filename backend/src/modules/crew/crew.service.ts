@@ -338,7 +338,11 @@ export class CrewService {
     throw new ConflictException('Could not assign a crew code');
   }
 
+  /** Same keys DriftGame uses: the stable card/roles key plus en/ar views. */
   private async deleteCrewCache(crewId: string) {
-    await this.redisService.delLangKeys(`crewData:${crewId}`);
+    await Promise.all([
+      this.redisService.del(`crewData:${crewId}`),
+      this.redisService.delLangKeys(`crewData:${crewId}`),
+    ]);
   }
 }

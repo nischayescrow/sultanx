@@ -102,6 +102,13 @@ export class PlateAuction {
   })
   closeReason?: PlateAuctionCloseReason | null;
 
+  /** Failed close attempts; DriftGame's cron stops retrying at maxCloseAttempts. */
+  @Prop({ type: Number, default: 0, min: 0 })
+  closeAttempts: number;
+
+  @Prop({ type: String, required: false, default: null })
+  lastCloseError?: string | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Post,
@@ -15,6 +16,13 @@ import {
   CreateAchievementDto,
   UpdateAchievementDto,
 } from './dto/achievement.dto';
+import { isObjectIdOrHexString } from 'mongoose';
+
+const assertValidId = (id: string) => {
+  if (!isObjectIdOrHexString(id.trim())) {
+    throw new BadRequestException('Invalid achievement id!');
+  }
+};
 
 @Controller('admin/achievement')
 export class AchievementController {
@@ -23,6 +31,7 @@ export class AchievementController {
   @Get('find/:id')
   @HttpCode(HttpStatus.OK)
   findById(@Param('id') id: string) {
+    assertValidId(id);
     return this.achievementService.findById(id.trim());
   }
 
@@ -52,12 +61,14 @@ export class AchievementController {
     @Param('id') id: string,
     @Body() updateAchievementDto: UpdateAchievementDto,
   ) {
+    assertValidId(id);
     return this.achievementService.updateById(id.trim(), updateAchievementDto);
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
   disableById(@Param('id') id: string) {
+    assertValidId(id);
     return this.achievementService.deleteById(id.trim());
   }
 }

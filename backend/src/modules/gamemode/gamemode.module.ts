@@ -7,6 +7,10 @@ import { GameMode, GameModeSchema } from './schemas/gameMode.schema';
 import { GameModeRepository } from './repositories/gamemode.repository';
 import { LocalizationModule } from '../localization/localization.module';
 import { RedisModule } from '../redis/redis.module';
+import { AchievementModule } from '../achievement/achievement.module';
+import { ChallengeModule } from '../challenge/challenge.module';
+import { ScoreConfigModule } from '../score-config/score-config.module';
+import { MatchHistoryModule } from '../match-history/match-history.module';
 
 @Module({
   imports: [
@@ -16,6 +20,10 @@ import { RedisModule } from '../redis/redis.module';
     LocalizationModule,
     RedisModule,
     forwardRef(() => LeaderboardModule),
+    forwardRef(() => AchievementModule),
+    forwardRef(() => ChallengeModule),
+    forwardRef(() => ScoreConfigModule),
+    forwardRef(() => MatchHistoryModule),
   ],
   controllers: [GamemodeController],
   providers: [GamemodeService, GameModeRepository],

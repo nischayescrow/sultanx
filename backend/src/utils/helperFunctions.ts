@@ -65,6 +65,11 @@ export function removeUndefined<T extends Record<string, any>>(
   ) as Partial<T>;
 }
 
+/** Escapes user text for use inside a Mongo `$regex`. */
+export function escapeRegex(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
 export function ConvertSeconds(s: number) {
   if (!s || s < 0) return '00:00:00';
 

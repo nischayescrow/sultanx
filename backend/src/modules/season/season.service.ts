@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { removeUndefined } from '@/utils/helperFunctions';
-import { MongoEntity } from '@/types/common.type';
+import { Language, MongoEntity } from '@/types/common.type';
+import { CreateLocalizedTextDto } from '../localization/dto/createLocalizedText.dto';
+import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import { CreateSeasonDto, UpdateSeasonDto } from './dto/season.dto';
 import { SeasonRepository } from './repositories/season.repository';
@@ -16,7 +18,20 @@ export class SeasonService {
   constructor(
     private readonly seasonRepo: SeasonRepository,
     private readonly redisService: RedisService,
+    private readonly localService: LocalizationService,
   ) {}
+
+  /** Fills a missing Arabic name by translating the English one. */
+  private async localizeName(
+    name: CreateLocalizedTextDto,
+  ): Promise<CreateLocalizedTextDto> {
+    const en = name.en.trim();
+    const ar = name.ar?.trim();
+    return {
+      en,
+      ar: ar || (await this.localService.translateText(en, Language.ARABIC)),
+    };
+  }
 
   private toEnglishDocument(doc: MongoEntity<Season>): SeasonDoc {
     return {
@@ -113,7 +128,10 @@ export class SeasonService {
       await this.seasonRepo.deactivateAllExcept(dto.seasonId);
     }
 
-    await this.seasonRepo.create(dto);
+    await this.seasonRepo.create({
+      ...dto,
+      name: await this.localizeName(dto.name),
+    });
     await this.invalidateListCaches();
 
     return { message: 'Season created successfully' };
@@ -147,6 +165,10 @@ export class SeasonService {
     const nextSeasonId = payload.seasonId ?? current.seasonId;
     if (payload.isActive === true) {
       await this.seasonRepo.deactivateAllExcept(nextSeasonId);
+    }
+
+    if (payload.name) {
+      payload.name = await this.localizeName(payload.name);
     }
 
     await this.seasonRepo.update(id.trim(), payload);

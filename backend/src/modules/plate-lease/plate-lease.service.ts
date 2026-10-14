@@ -159,6 +159,15 @@ export class PlateLeaseService {
     return { message: 'Plate lease revoked successfully' };
   }
 
+  /** Frees every plate a user holds (called before the user is deleted). */
+  async releaseAllForUser(userId: string): Promise<number> {
+    const leases = await this.leaseRegistryRepo.findActiveByHolder(userId);
+    for (const lease of leases) {
+      await this.revokeLease(userId, lease.plateAssetId);
+    }
+    return leases.length;
+  }
+
   async reclaimExpiredLeases(asOf: Date = new Date()): Promise<{
     data: ReclaimExpiredResult;
   }> {

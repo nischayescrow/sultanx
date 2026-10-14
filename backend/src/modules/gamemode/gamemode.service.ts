@@ -5,7 +5,12 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
+import { AchievementService } from '../achievement/achievement.service';
+import { CarGrabConfigService } from '../challenge/car-grab-config.service';
+import { ChallengeService } from '../challenge/challenge.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
+import { MatchHistoryService } from '../match-history/match-history.service';
+import { ScoreConfigService } from '../score-config/score-config.service';
 import { LocalizationService } from '../localization/localization.service';
 import { RedisService } from '../redis/redis.service';
 import {
@@ -30,6 +35,16 @@ export class GamemodeService {
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => LeaderboardService))
     private readonly leaderboardService: LeaderboardService,
+    @Inject(forwardRef(() => ChallengeService))
+    private readonly challengeService: ChallengeService,
+    @Inject(forwardRef(() => CarGrabConfigService))
+    private readonly carGrabConfigService: CarGrabConfigService,
+    @Inject(forwardRef(() => AchievementService))
+    private readonly achievementService: AchievementService,
+    @Inject(forwardRef(() => ScoreConfigService))
+    private readonly scoreConfigService: ScoreConfigService,
+    @Inject(forwardRef(() => MatchHistoryService))
+    private readonly matchHistoryService: MatchHistoryService,
   ) {}
 
   async findById(id: string): Promise<{ data: GameModeDoc }> {
@@ -218,7 +233,31 @@ export class GamemodeService {
 
   async deleteById(id: string) {
     const gameModeId = id.trim();
+    await this.gameModeRepo.findById(gameModeId);
+
+    // Challenges, achievements, etc. resolve their game mode on every read,
+    // so deleting a referenced mode would break those lists.
+    const references = [
+      ['challenges', this.challengeService],
+      ['car grab configs', this.carGrabConfigService],
+      ['achievements', this.achievementService],
+      ['score configs', this.scoreConfigService],
+      ['match history', this.matchHistoryService],
+    ] as const;
+    const usage = await Promise.all(
+      references.map(([, service]) => service.isGameModeUsed(gameModeId)),
+    );
+    const usedBy = references
+      .filter((_, index) => usage[index])
+      .map(([label]) => label);
+    if (usedBy.length) {
+      throw new BadRequestException(
+        `Game mode is still used by ${usedBy.join(', ')}!`,
+      );
+    }
+
     await this.gameModeRepo.deleteById(gameModeId);
+    await this.leaderboardService.deleteByGameMode(gameModeId);
     await this.invalidateCaches(gameModeId);
 
     return {
