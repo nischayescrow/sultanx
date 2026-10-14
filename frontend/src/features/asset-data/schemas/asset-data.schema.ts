@@ -34,6 +34,24 @@ export const AssetRarity = [
   "royal",
 ] as const;
 
+export const PlateTier = [
+  "ultra_rare",
+  "rare",
+  "mid",
+  "mass",
+  "earned",
+] as const;
+
+export const PlateDistribution = [
+  "auction",
+  "drop",
+  "fixed",
+  "gameplay",
+  "auction_or_drop",
+] as const;
+
+export const PlateOwnershipModel = ["seasonal_lease", "permanent"] as const;
+
 export const CurrencyType = {
   COIN: 0,
   TICKET: 1,
@@ -79,9 +97,45 @@ const optionalNonNegIntSchema = (label: string) =>
       .optional(),
   );
 
+const optionalMinOneIntSchema = (label: string) =>
+  z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? undefined : val),
+    z.coerce
+      .number()
+      .int(`${label} must be a whole number!`)
+      .min(1, `${label} must be 1 or greater!`)
+      .optional(),
+  );
+
+const optionalEnumSchema = (values: readonly [string, ...string[]], label: string) =>
+  z.preprocess(
+    (val) => (val === "" || val === null || val === undefined ? undefined : val),
+    z.enum(values, { message: `Invalid ${label}!` }).optional(),
+  );
+
+const optionalTrimmedStringSchema = z.preprocess(
+  (val) => {
+    if (val === "" || val === null || val === undefined) return undefined;
+    if (typeof val === "string") {
+      const trimmed = val.trim();
+      return trimmed || undefined;
+    }
+    return val;
+  },
+  z.string().optional(),
+);
+
 const metaDataSchema = z
   .object({
     parentAssetId: optionalNonNegIntSchema("Parent asset ID"),
+    plateTier: optionalEnumSchema(PlateTier, "plate tier"),
+    plateDistribution: optionalEnumSchema(PlateDistribution, "plate distribution"),
+    plateOwnershipModel: optionalEnumSchema(
+      PlateOwnershipModel,
+      "plate ownership model",
+    ),
+    displayNumber: optionalTrimmedStringSchema,
+    globalSupply: optionalMinOneIntSchema("Global supply"),
   })
   .optional();
 
@@ -151,13 +205,22 @@ export const EditAssetDataSchema = z
 
 export type EditAssetDataSchemaType = z.infer<typeof EditAssetDataSchema>;
 
+export const emptyAssetMetaData = {
+  parentAssetId: undefined as number | undefined,
+  plateTier: "" as string,
+  plateDistribution: "" as string,
+  plateOwnershipModel: "" as string,
+  displayNumber: "",
+  globalSupply: undefined as number | undefined,
+};
+
 export const toAssetDataPayload = (
   data: AddAssetDataSchemaType | EditAssetDataSchemaType,
 ) => {
   const payload: Record<string, unknown> = { ...data };
 
   if (data.metaData) {
-    const metaData: { parentAssetId?: number } = {};
+    const metaData: Record<string, unknown> = {};
     if (
       data.metaData.parentAssetId !== undefined &&
       data.metaData.parentAssetId !== null &&
@@ -165,8 +228,31 @@ export const toAssetDataPayload = (
     ) {
       metaData.parentAssetId = Number(data.metaData.parentAssetId);
     }
-    payload.metaData =
-      Object.keys(metaData).length > 0 ? metaData : {};
+    if (data.metaData.plateTier) {
+      metaData.plateTier = data.metaData.plateTier;
+    }
+    if (data.metaData.plateDistribution) {
+      metaData.plateDistribution = data.metaData.plateDistribution;
+    }
+    if (data.metaData.plateOwnershipModel) {
+      metaData.plateOwnershipModel = data.metaData.plateOwnershipModel;
+    }
+    if (data.metaData.displayNumber) {
+      metaData.displayNumber = data.metaData.displayNumber;
+    }
+    if (
+      data.metaData.globalSupply !== undefined &&
+      data.metaData.globalSupply !== null &&
+      !Number.isNaN(Number(data.metaData.globalSupply))
+    ) {
+      metaData.globalSupply = Number(data.metaData.globalSupply);
+    }
+    // Never send metaData: {} — backend treated that as "clear metaData".
+    if (Object.keys(metaData).length > 0) {
+      payload.metaData = metaData;
+    } else {
+      delete payload.metaData;
+    }
   }
 
   return payload;

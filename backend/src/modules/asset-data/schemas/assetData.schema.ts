@@ -52,17 +52,62 @@ export enum AssetRarity {
   ROYAL = 'royal',
 }
 
+export enum PlateTier {
+  ULTRA_RARE = 'ultra_rare',
+  RARE = 'rare',
+  MID = 'mid',
+  MASS = 'mass',
+  EARNED = 'earned',
+}
+
+export enum PlateDistribution {
+  AUCTION = 'auction',
+  DROP = 'drop',
+  FIXED = 'fixed',
+  GAMEPLAY = 'gameplay',
+  AUCTION_OR_DROP = 'auction_or_drop',
+}
+
+export enum PlateOwnershipModel {
+  SEASONAL_LEASE = 'seasonal_lease',
+  PERMANENT = 'permanent',
+}
+
 @Schema({ _id: false })
 export class AssetMetaData {
   /** Parent car_model assetId for car-bound cosmetics; equip checks need no join. */
   @Prop({ type: Number, default: undefined })
   parentAssetId?: number;
+
+  @Prop({ type: String, enum: PlateTier, required: false, default: undefined })
+  plateTier?: PlateTier;
+
+  @Prop({
+    type: String,
+    enum: PlateDistribution,
+    required: false,
+    default: undefined,
+  })
+  plateDistribution?: PlateDistribution;
+
+  @Prop({
+    type: String,
+    enum: PlateOwnershipModel,
+    required: false,
+    default: undefined,
+  })
+  plateOwnershipModel?: PlateOwnershipModel;
+
+  @Prop({ type: String, required: false, default: undefined })
+  displayNumber?: string;
+
+  @Prop({ type: Number, required: false, default: undefined, min: 1 })
+  globalSupply?: number;
 }
 
-@Schema({
-  collection: 'assetData',
-  timestamps: true,
-})
+export const AssetMetaDataSchema = SchemaFactory.createForClass(AssetMetaData);
+
+@Schema({ collection: 'assetData', timestamps: true })
 export class AssetData {
   @Prop({ type: LocalizedText, required: true })
   assetName: LocalizedText;
@@ -92,7 +137,7 @@ export class AssetData {
   })
   rarity?: AssetRarity;
 
-  @Prop({ type: AssetMetaData, default: undefined, required: false })
+  @Prop({ type: AssetMetaDataSchema, default: undefined, required: false })
   metaData?: AssetMetaData;
 
   @Prop({ type: Boolean, default: false })

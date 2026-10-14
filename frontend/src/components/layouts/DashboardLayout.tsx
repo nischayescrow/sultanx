@@ -1,26 +1,24 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { RxHamburgerMenu } from "react-icons/rx";
-import { IoCarSport, IoSearch } from "react-icons/io5";
+import { IoCarSport, IoGameController, IoSearch } from "react-icons/io5";
 import { GoArrowRight } from "react-icons/go";
 import MenuItem from "@mui/material/MenuItem";
 import Menu from "@mui/material/Menu";
 import Avatar from "@mui/material/Avatar";
-import { IoIosArrowDown } from "react-icons/io";
+import { IoIosArrowDown, IoMdSettings } from "react-icons/io";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import { LuLayoutDashboard } from "react-icons/lu";
-import { HiDocumentText, HiUserGroup, HiUsers } from "react-icons/hi";
-import { IoGameController } from "react-icons/io5";
+import { HiUserGroup, HiUsers } from "react-icons/hi";
 import { useDispatch, useSelector } from "react-redux";
 import type { AppDispatch, RootState } from "../../store/store";
 import { removeUser } from "../../features/user/user.slice";
 import { isPushOnlyRole } from "../../features/push-notification/push-access";
 import { logout } from "../../features/auth/services/auth.service";
 import { startLoading, stopLoading } from "../common/loader/loader.slice";
-import { IoMdSettings } from "react-icons/io";
 import toast from "react-hot-toast";
 import Tooltip from "@mui/material/Tooltip";
 import { RiPoliceBadgeFill } from "react-icons/ri";
-import { FaGift, FaStore } from "react-icons/fa";
+import { FaCubes, FaGift, FaStore } from "react-icons/fa";
 import {
   MdOutlineAssessment,
   MdOutlineCalendarMonth,
@@ -29,6 +27,8 @@ import {
   MdOutlineSpeed,
   MdDirectionsCar,
   MdFeedback,
+  MdGavel,
+  MdInventory2,
   MdLeaderboard,
   MdNotifications,
   MdOutlinePeople,
@@ -42,8 +42,10 @@ import {
   MdOutlineWarningAmber,
   MdOutlineMeetingRoom,
   MdTune,
+  MdOutlineQuiz,
 } from "react-icons/md";
 import { GiAchievement, GiPodiumWinner, GiTrophy } from "react-icons/gi";
+import { TbCalendarEvent, TbLicense } from "react-icons/tb";
 import type { IconType } from "react-icons";
 
 const pushPages: { to: string; label: string; end?: boolean; icon: IconType }[] = [
@@ -135,7 +137,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
 
         {/* Links */}
         <div
-          className={`flex-1 overflow-y-auto hideScrollBar ${openSideBar ? "p-4" : "px-3 py-4"}`}
+          className={`flex-1 overflow-y-auto ${openSideBar ? "p-4" : "px-3 py-4"}`}
           style={{
             width: openSideBar ? "255px" : "64px",
             transition: "width 0.5s ease-in-out",
@@ -277,7 +279,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 }
               >
                 <Tooltip title="Feedback questions" placement="right" arrow>
-                  <HiDocumentText
+                  <MdOutlineQuiz
                     className="text-xl min-w-5 min-h-5"
                     style={{
                       width: openSideBar ? "20px" : "24px",
@@ -357,7 +359,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 }
               >
                 <Tooltip title="Game Data" placement="right" arrow>
-                  <FaGift
+                  <MdInventory2
                     className="text-xl min-w-5 min-h-5"
                     style={{
                       width: openSideBar ? "20px" : "24px",
@@ -377,7 +379,7 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                 }
               >
                 <Tooltip title="Asset Data" placement="right" arrow>
-                  <FaGift
+                  <FaCubes
                     className="text-xl min-w-5 min-h-5"
                     style={{
                       width: openSideBar ? "20px" : "24px",
@@ -506,6 +508,66 @@ const DashboardLayout = ({ children }: { children: ReactNode }) => {
                   />
                 </Tooltip>
                 {openSideBar && <span>Store</span>}
+              </NavLink>
+            </li>
+            {/* Seasons */}
+            <li>
+              <NavLink
+                to="/seasons"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Seasons" placement="right" arrow>
+                  <TbCalendarEvent
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Seasons</span>}
+              </NavLink>
+            </li>
+            {/* Plate Auction */}
+            <li>
+              <NavLink
+                to="/plate-auction"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Plate Auction" placement="right" arrow>
+                  <MdGavel
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Plate Auction</span>}
+              </NavLink>
+            </li>
+            {/* Plate Lease */}
+            <li>
+              <NavLink
+                to="/plate-lease"
+                className={({ isActive }) =>
+                  `w-full p-2 flex gap-2 items-center ${isActive ? "bg-primary text-white" : "text-black"} rounded-md text-sm font-semibold`
+                }
+              >
+                <Tooltip title="Plate Leases" placement="right" arrow>
+                  <TbLicense
+                    className="text-xl min-w-5 min-h-5"
+                    style={{
+                      width: openSideBar ? "20px" : "24px",
+                      height: openSideBar ? "20px" : "24px",
+                    }}
+                  />
+                </Tooltip>
+                {openSideBar && <span>Plate Leases</span>}
               </NavLink>
             </li>
             {/* User Feedback */}

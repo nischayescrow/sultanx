@@ -1,5 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { removeUndefined } from '@/utils/helperFunctions';
 import { MongoEntity } from '@/types/common.type';
+import { RedisService } from '../redis/redis.service';
+import { CreateSeasonDto, UpdateSeasonDto } from './dto/season.dto';
 import { SeasonRepository } from './repositories/season.repository';
 import { Season } from './schemas/season.schema';
 import {
@@ -10,7 +13,10 @@ import {
 
 @Injectable()
 export class SeasonService {
-  constructor(private readonly seasonRepo: SeasonRepository) {}
+  constructor(
+    private readonly seasonRepo: SeasonRepository,
+    private readonly redisService: RedisService,
+  ) {}
 
   private toEnglishDocument(doc: MongoEntity<Season>): SeasonDoc {
     return {
@@ -19,8 +25,6 @@ export class SeasonService {
       name: doc.name?.en ?? '',
       startDate: doc.startDate,
       endDate: doc.endDate,
-      timezone: doc.timezone,
-      weekDurationDays: doc.weekDurationDays,
       totalWeeks: doc.totalWeeks,
       isActive: doc.isActive,
       createdAt: doc.createdAt,
@@ -35,8 +39,6 @@ export class SeasonService {
       name: doc.name,
       startDate: doc.startDate,
       endDate: doc.endDate,
-      timezone: doc.timezone,
-      weekDurationDays: doc.weekDurationDays,
       totalWeeks: doc.totalWeeks,
       isActive: doc.isActive,
       createdAt: doc.createdAt,
@@ -49,17 +51,26 @@ export class SeasonService {
     return { data: this.toFullDocument(season) };
   }
 
-  /** Used by MissionService to validate numeric seasonId FK. */
+  /** Used by MissionService / CrewService to resolve the active numeric seasonId. */
   async findActiveSeasonId(): Promise<number | null> {
-    const season = await this.seasonRepo.findActive();
-    return season?.seasonId ?? null;
+    const active = await this.seasonRepo.findActive();
+    return active[0]?.seasonId ?? null;
   }
 
+  /** Throws 404 when the seasonId does not exist. */
   async findBySeasonId(
     seasonId: number,
   ): Promise<{ data: MongoEntity<Season> }> {
     const season = await this.seasonRepo.requireBySeasonId(seasonId);
     return { data: season };
+  }
+
+  async requireActiveSeason(): Promise<MongoEntity<Season>> {
+    const active = await this.seasonRepo.findActive();
+    if (!active.length) {
+      throw new BadRequestException('No active season found');
+    }
+    return active[0];
   }
 
   async findAll(limit = 10, page = 0): Promise<SeasonFindAllResType> {
@@ -84,5 +95,107 @@ export class SeasonService {
       page,
       limit,
     };
+  }
+
+  async create(dto: CreateSeasonDto) {
+    if (new Date(dto.endDate) <= new Date(dto.startDate)) {
+      throw new BadRequestException('endDate must be after startDate');
+    }
+
+    const existing = await this.seasonRepo.findBySeasonId(dto.seasonId);
+    if (existing) {
+      throw new BadRequestException(
+        `Season with seasonId "${dto.seasonId}" already exists`,
+      );
+    }
+
+    if (dto.isActive === true) {
+      await this.seasonRepo.deactivateAllExcept(dto.seasonId);
+    }
+
+    await this.seasonRepo.create(dto);
+    await this.invalidateListCaches();
+
+    return { message: 'Season created successfully' };
+  }
+
+  async updateById(id: string, dto: UpdateSeasonDto) {
+    const payload = removeUndefined(dto);
+    const current = await this.seasonRepo.findById(id.trim());
+
+    if (payload.startDate && payload.endDate) {
+      if (new Date(payload.endDate) <= new Date(payload.startDate)) {
+        throw new BadRequestException('endDate must be after startDate');
+      }
+    } else if (payload.startDate || payload.endDate) {
+      const start = payload.startDate ?? current.startDate;
+      const end = payload.endDate ?? current.endDate;
+      if (new Date(end) <= new Date(start)) {
+        throw new BadRequestException('endDate must be after startDate');
+      }
+    }
+
+    if (payload.seasonId !== undefined) {
+      const existing = await this.seasonRepo.findBySeasonId(payload.seasonId);
+      if (existing && String(existing._id) !== id) {
+        throw new BadRequestException(
+          `Season with seasonId "${payload.seasonId}" already exists`,
+        );
+      }
+    }
+
+    const nextSeasonId = payload.seasonId ?? current.seasonId;
+    if (payload.isActive === true) {
+      await this.seasonRepo.deactivateAllExcept(nextSeasonId);
+    }
+
+    await this.seasonRepo.update(id.trim(), payload);
+    await this.invalidateCache(id.trim(), current.seasonId);
+    if (nextSeasonId !== current.seasonId) {
+      await this.redisService.del(`season:seasonId:${nextSeasonId}`);
+    }
+
+    return { message: 'Season updated successfully' };
+  }
+
+  async deleteById(id: string) {
+    const deleted = await this.seasonRepo.delete(id.trim());
+    await this.invalidateCache(id.trim(), deleted.seasonId);
+    return { message: 'Season deleted successfully' };
+  }
+
+  async activate(id: string) {
+    const season = await this.seasonRepo.findById(id.trim());
+    await this.seasonRepo.deactivateAllExcept(season.seasonId);
+    await this.seasonRepo.update(id.trim(), { isActive: true });
+    await this.invalidateCache(id.trim(), season.seasonId);
+    return { message: 'Season activated successfully' };
+  }
+
+  async deactivate(id: string) {
+    const season = await this.seasonRepo.findById(id.trim());
+    await this.seasonRepo.update(id.trim(), { isActive: false });
+    await this.invalidateCache(id.trim(), season.seasonId);
+    return { message: 'Season deactivated successfully' };
+  }
+
+  /** DriftGame list keys: `season:list:active`, `season:list:all:{limit}:{page}`. */
+  private async invalidateListCaches() {
+    await Promise.all([
+      this.redisService.del('season:list:active'),
+      this.redisService.delPattern('season:list:all:*'),
+    ]);
+  }
+
+  /** DriftGame doc keys: `season:{id}`, `season:seasonId:{seasonId}`. */
+  private async invalidateCache(id: string, seasonId?: number) {
+    const ops: Promise<unknown>[] = [
+      this.redisService.del(`season:${id}`),
+      this.invalidateListCaches(),
+    ];
+    if (seasonId !== undefined) {
+      ops.push(this.redisService.del(`season:seasonId:${seasonId}`));
+    }
+    await Promise.all(ops);
   }
 }

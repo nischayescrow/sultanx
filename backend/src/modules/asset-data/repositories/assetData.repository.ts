@@ -1,7 +1,4 @@
-import {
-  BadRequestException,
-  Injectable,
-} from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -12,6 +9,7 @@ import {
   AssetDataDocument,
   AssetRarity,
   AssetType,
+  CurrencyType,
 } from '../schemas/assetData.schema';
 import { AssetDataPayload } from '../types/assetData.type';
 
@@ -23,6 +21,7 @@ interface AssetDataListResult {
 export interface AssetDataSearchFilters {
   text?: string;
   assetType?: AssetType;
+  currencyType?: CurrencyType;
   rarity?: AssetRarity;
   isActive?: boolean;
 }
@@ -111,6 +110,9 @@ export class AssetDataRepository {
     if (filters.assetType !== undefined) {
       and.push({ assetType: filters.assetType });
     }
+    if (filters.currencyType !== undefined) {
+      and.push({ currencyType: filters.currencyType });
+    }
     if (filters.rarity !== undefined) {
       and.push({ rarity: filters.rarity });
     }
@@ -157,10 +159,6 @@ export class AssetDataRepository {
         data.assetType !== AssetType.CURRENCY
       ) {
         unset.currencyType = 1;
-      }
-
-      if ('metaData' in data && data.metaData === undefined) {
-        unset.metaData = 1;
       }
 
       if (Object.keys(unset).length > 0) {

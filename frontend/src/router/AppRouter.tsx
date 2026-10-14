@@ -39,6 +39,9 @@ import NotificationSegments from "../pages/NotificationSegments";
 import NotificationTemplates from "../pages/NotificationTemplates";
 import NotificationTest from "../pages/NotificationTest";
 import PushNotification from "../pages/PushNotification";
+import Season from "../pages/Season";
+import PlateAuction from "../pages/PlateAuction";
+import PlateLease from "../pages/PlateLease";
 
 const AppRouter = createBrowserRouter([
   {
@@ -338,6 +341,30 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <CustomRoom />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/seasons",
+        element: (
+          <DashboardLayout>
+            <Season />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/plate-auction",
+        element: (
+          <DashboardLayout>
+            <PlateAuction />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/plate-lease",
+        element: (
+          <DashboardLayout>
+            <PlateLease />
           </DashboardLayout>
         ),
       },

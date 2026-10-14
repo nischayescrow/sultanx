@@ -6,7 +6,11 @@ import {
   MinLength,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
-import { AssetRarity, AssetType } from '../schemas/assetData.schema';
+import {
+  AssetRarity,
+  AssetType,
+  CurrencyType,
+} from '../schemas/assetData.schema';
 
 export class SearchAssetDataQueryDto {
   @IsOptional()
@@ -19,6 +23,13 @@ export class SearchAssetDataQueryDto {
   @IsOptional()
   @IsEnum(AssetType)
   assetType?: AssetType;
+
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === undefined || value === '' ? undefined : Number(value),
+  )
+  @IsEnum(CurrencyType)
+  currencyType?: CurrencyType;
 
   @IsOptional()
   @IsEnum(AssetRarity)

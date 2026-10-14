@@ -1,34 +1,24 @@
-export interface SeasonDoc {
+import { LocalizedTextType } from '@/modules/localization/types/localized.type';
+
+export type SeasonDoc = {
   id: string;
   seasonId: number;
   name: string;
-  startDate?: Date;
-  endDate?: Date;
-  timezone: string;
-  weekDurationDays: number;
+  startDate: Date;
+  endDate: Date;
   totalWeeks: number;
   isActive: boolean;
   createdAt?: Date;
   updatedAt?: Date;
-}
+};
 
-export interface SeasonFullDoc {
-  id: string;
-  seasonId: number;
-  name: { en: string; ar: string };
-  startDate?: Date;
-  endDate?: Date;
-  timezone: string;
-  weekDurationDays: number;
-  totalWeeks: number;
-  isActive: boolean;
-  createdAt?: Date;
-  updatedAt?: Date;
-}
+export type SeasonFullDoc = Omit<SeasonDoc, 'name'> & {
+  name: LocalizedTextType;
+};
 
-export interface SeasonFindAllResType {
+export type SeasonFindAllResType = {
   data: SeasonDoc[];
   total: number;
   page: number;
   limit: number;
-}
+};

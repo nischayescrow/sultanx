@@ -49,6 +49,7 @@ export class AssetDataController {
     return this.assetDataService.search({
       text: query.text,
       assetType: query.assetType,
+      currencyType: query.currencyType,
       rarity: query.rarity,
       isActive: query.isActive,
       limit: query.limit,

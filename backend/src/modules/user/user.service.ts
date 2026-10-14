@@ -375,6 +375,8 @@ export class UserService {
       primaryPlatform: user.primaryPlatform ?? null,
       totalCoins: user.totalCoins ?? 0,
       totalTickets: user.totalTickets ?? 0,
+      totalRc: user.totalRc ?? 0,
+      totalRg: user.totalRg ?? 0,
       totalXp: user.totalXp ?? 0,
       totalDriftScore: user.totalDriftScore ?? 0,
       rank: user.rank,
@@ -402,6 +404,8 @@ export class UserService {
       primaryPlatform: user.primaryPlatform ?? null,
       totalCoins: user.totalCoins ?? 0,
       totalTickets: user.totalTickets ?? 0,
+      totalRc: user.totalRc ?? 0,
+      totalRg: user.totalRg ?? 0,
       totalXp: user.totalXp ?? 0,
       totalDriftScore: user.totalDriftScore ?? 0,
       rank: user.rank,
@@ -428,5 +432,32 @@ export class UserService {
       this.redisService.delLangKeys(`userData:${userId}:full`),
       this.redisService.delLangKeys(`userData:${userId}:user`),
     ]);
+  }
+
+  async adjustWalletCurrency(
+    userId: string,
+    currency: 'RC' | 'RG',
+    delta: number,
+  ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
+    return this.userRepo.adjustWalletBalance(userId.trim(), currency, delta);
+  }
+
+  async getWalletBalances(userId: string): Promise<{
+    totalRc: number;
+    totalRg: number;
+    totalCoins: number;
+    totalTickets: number;
+  }> {
+    const user = await this.userRepo.findById(userId.trim());
+    if (!user) {
+      throwNotFoundException('User not found!', userId);
+    }
+
+    return {
+      totalRc: user.totalRc ?? 0,
+      totalRg: user.totalRg ?? 0,
+      totalCoins: user.totalCoins ?? 0,
+      totalTickets: user.totalTickets ?? 0,
+    };
   }
 }

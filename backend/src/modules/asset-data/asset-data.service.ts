@@ -21,7 +21,11 @@ import {
   AssetRarity,
   AssetType,
   CurrencyType,
+  PlateDistribution,
+  PlateOwnershipModel,
+  PlateTier,
 } from './schemas/assetData.schema';
+import { AssetDataSearchFilters } from './repositories/assetData.repository';
 import {
   AssetDataDoc,
   AssetDataFindAllResType,
@@ -51,6 +55,10 @@ export class AssetDataService {
     return Boolean(
       await this.assetDataRepo.findByTypeAndId(assetType, assetId),
     );
+  }
+
+  async findByTypeAndAssetId(assetType: AssetType, assetId: number) {
+    return this.assetDataRepo.findByTypeAndId(assetType, assetId);
   }
 
   async findIdsByFilters(filters: {
@@ -89,20 +97,16 @@ export class AssetDataService {
     };
   }
 
-  async search(params: {
-    text?: string;
-    assetType?: AssetType;
-    rarity?: AssetRarity;
-    isActive?: boolean;
-    limit?: number;
-    page?: number;
-  }): Promise<AssetDataFindAllResType> {
+  async search(
+    params: AssetDataSearchFilters & { limit?: number; page?: number },
+  ): Promise<AssetDataFindAllResType> {
     const limit = params.limit ?? 10;
     const page = params.page ?? 0;
     const assets = await this.assetDataRepo.search(
       {
-        text: params.text?.trim(),
+        text: params.text,
         assetType: params.assetType,
+        currencyType: params.currencyType,
         rarity: params.rarity,
         isActive: params.isActive,
       },
@@ -229,7 +233,15 @@ export class AssetDataService {
     }
 
     if (dto.metaData !== undefined) {
-      payload.metaData = this.toMetaDataPayload(dto.metaData);
+      const nextMeta = this.toMetaDataPayload(dto.metaData);
+      // Empty metaData {} must not wipe existing fields (ValidationPipe
+      // turns {} into a DTO instance with all keys undefined).
+      if (nextMeta) {
+        const currentMeta = this.toMetaDataPayload(
+          current.metaData as AssetMetaDataDto | undefined,
+        );
+        payload.metaData = { ...(currentMeta ?? {}), ...nextMeta };
+      }
     }
 
     await this.assetDataRepo.update(assetId, payload);
@@ -255,11 +267,7 @@ export class AssetDataService {
 
     const current = await this.assetDataRepo.findById(assetId);
     await this.assetDataRepo.deleteById(assetId);
-    await this.invalidateCaches(
-      assetId,
-      current.assetType,
-      current.assetId,
-    );
+    await this.invalidateCaches(assetId, current.assetType, current.assetId);
     return { message: 'Asset data deleted successfully' };
   }
 
@@ -284,13 +292,40 @@ export class AssetDataService {
   }
 
   private toMetaDataPayload(
-    metaData?: AssetMetaDataDto,
+    metaData?: AssetMetaDataDto | AssetMetaDataPayload | null,
   ): AssetMetaDataPayload | undefined {
     if (!metaData) return undefined;
 
     const payload: AssetMetaDataPayload = {};
-    if (metaData.parentAssetId !== undefined) {
-      payload.parentAssetId = metaData.parentAssetId;
+    if (
+      metaData.parentAssetId !== undefined &&
+      metaData.parentAssetId !== null &&
+      !Number.isNaN(Number(metaData.parentAssetId))
+    ) {
+      payload.parentAssetId = Number(metaData.parentAssetId);
+    }
+    if (metaData.plateTier) {
+      payload.plateTier = metaData.plateTier;
+    }
+    if (metaData.plateDistribution) {
+      payload.plateDistribution = metaData.plateDistribution;
+    }
+    if (metaData.plateOwnershipModel) {
+      payload.plateOwnershipModel = metaData.plateOwnershipModel;
+    }
+    if (
+      metaData.displayNumber !== undefined &&
+      metaData.displayNumber !== null
+    ) {
+      const displayNumber = String(metaData.displayNumber).trim();
+      if (displayNumber) payload.displayNumber = displayNumber;
+    }
+    if (
+      metaData.globalSupply !== undefined &&
+      metaData.globalSupply !== null &&
+      !Number.isNaN(Number(metaData.globalSupply))
+    ) {
+      payload.globalSupply = Number(metaData.globalSupply);
     }
 
     return Object.keys(payload).length > 0 ? payload : undefined;
@@ -304,6 +339,21 @@ export class AssetDataService {
     const doc: AssetMetaDataDoc = {};
     if (metaData.parentAssetId !== undefined) {
       doc.parentAssetId = metaData.parentAssetId;
+    }
+    if (metaData.plateTier !== undefined) {
+      doc.plateTier = metaData.plateTier;
+    }
+    if (metaData.plateDistribution !== undefined) {
+      doc.plateDistribution = metaData.plateDistribution;
+    }
+    if (metaData.plateOwnershipModel !== undefined) {
+      doc.plateOwnershipModel = metaData.plateOwnershipModel;
+    }
+    if (metaData.displayNumber !== undefined) {
+      doc.displayNumber = metaData.displayNumber;
+    }
+    if (metaData.globalSupply !== undefined) {
+      doc.globalSupply = metaData.globalSupply;
     }
 
     return Object.keys(doc).length > 0 ? doc : undefined;
@@ -385,5 +435,48 @@ export class AssetDataService {
       this.redisService.delPattern('playerLevelData:*'),
       this.redisService.delPattern('playerRank:*'),
     ]);
+  }
+
+  async seedDemoAuctionPlate(): Promise<{ assetId: number; mongoId: string }> {
+    const seed = {
+      assetId: 9001,
+      displayNumber: '1',
+      plateTier: PlateTier.ULTRA_RARE,
+      plateDistribution: PlateDistribution.AUCTION,
+      plateOwnershipModel: PlateOwnershipModel.SEASONAL_LEASE,
+      globalSupply: 1,
+    };
+
+    const existing = await this.assetDataRepo.findByTypeAndId(
+      AssetType.NUMBER_PLATE_NUMBER,
+      seed.assetId,
+    );
+
+    if (existing) {
+      return { assetId: seed.assetId, mongoId: String(existing._id) };
+    }
+
+    const created = await this.assetDataRepo.create({
+      assetName: await this.localize('Plate #1'),
+      assetType: AssetType.NUMBER_PLATE_NUMBER,
+      assetId: seed.assetId,
+      description: await this.localize('Demo ultra-rare auction plate'),
+      rarity: AssetRarity.LEGENDARY,
+      isActive: true,
+      metaData: {
+        plateTier: seed.plateTier,
+        plateDistribution: seed.plateDistribution,
+        plateOwnershipModel: seed.plateOwnershipModel,
+        displayNumber: seed.displayNumber,
+        globalSupply: seed.globalSupply,
+      },
+    });
+
+    await this.invalidateCaches(
+      String(created._id),
+      AssetType.NUMBER_PLATE_NUMBER,
+      seed.assetId,
+    );
+    return { assetId: seed.assetId, mongoId: String(created._id) };
   }
 }

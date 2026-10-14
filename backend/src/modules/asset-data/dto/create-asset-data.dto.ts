@@ -14,6 +14,9 @@ import {
   AssetRarity,
   AssetType,
   CurrencyType,
+  PlateDistribution,
+  PlateOwnershipModel,
+  PlateTier,
 } from '../schemas/assetData.schema';
 
 export class AssetMetaDataDto {
@@ -22,6 +25,28 @@ export class AssetMetaDataDto {
   @IsInt()
   @Min(0)
   parentAssetId?: number;
+
+  @IsOptional()
+  @IsEnum(PlateTier)
+  plateTier?: PlateTier;
+
+  @IsOptional()
+  @IsEnum(PlateDistribution)
+  plateDistribution?: PlateDistribution;
+
+  @IsOptional()
+  @IsEnum(PlateOwnershipModel)
+  plateOwnershipModel?: PlateOwnershipModel;
+
+  @IsOptional()
+  @IsString()
+  displayNumber?: string;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  globalSupply?: number;
 }
 
 export class CreateAssetDataDto {

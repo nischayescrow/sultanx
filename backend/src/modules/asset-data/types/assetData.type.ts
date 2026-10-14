@@ -3,14 +3,27 @@ import {
   AssetRarity,
   AssetType,
   CurrencyType,
+  PlateDistribution,
+  PlateOwnershipModel,
+  PlateTier,
 } from '../schemas/assetData.schema';
 
 export interface AssetMetaDataPayload {
   parentAssetId?: number;
+  plateTier?: PlateTier;
+  plateDistribution?: PlateDistribution;
+  plateOwnershipModel?: PlateOwnershipModel;
+  displayNumber?: string;
+  globalSupply?: number;
 }
 
 export interface AssetMetaDataDoc {
   parentAssetId?: number;
+  plateTier?: PlateTier;
+  plateDistribution?: PlateDistribution;
+  plateOwnershipModel?: PlateOwnershipModel;
+  displayNumber?: string;
+  globalSupply?: number;
 }
 
 export interface AssetDataPayload {
@@ -24,8 +37,10 @@ export interface AssetDataPayload {
   isActive: boolean;
 }
 
-export interface AssetDataFullDoc
-  extends Omit<AssetDataPayload, 'isActive' | 'metaData'> {
+export interface AssetDataFullDoc extends Omit<
+  AssetDataPayload,
+  'isActive' | 'metaData'
+> {
   id: string;
   metaData?: AssetMetaDataDoc;
   isActive: boolean;

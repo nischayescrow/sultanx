@@ -27,6 +27,7 @@ export const searchAssetData = async (data: {
   limit?: number;
   page?: number;
   assetType?: string;
+  currencyType?: number | string;
   rarity?: string;
   isActive?: boolean | string;
 }) => {

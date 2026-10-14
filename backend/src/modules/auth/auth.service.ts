@@ -302,6 +302,8 @@ export class AuthService {
       picture: user.picture,
       totalCoins: user.totalCoins,
       totalTickets: user.totalTickets,
+      totalRc: user.totalRc,
+      totalRg: user.totalRg,
       totalXp: user.totalXp,
       totalDriftScore: user.totalDriftScore,
       rank: user.rank,

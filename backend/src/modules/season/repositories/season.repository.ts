@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, InternalServerErrorException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { throwNotFoundException } from '@/utils/notFoundException';
 import { Season, SeasonDocument } from '../schemas/season.schema';
+import { CreateSeasonDto, UpdateSeasonDto } from '../dto/season.dto';
 
 @Injectable()
 export class SeasonRepository {
@@ -11,6 +12,11 @@ export class SeasonRepository {
     @InjectModel(Season.name)
     private readonly seasonModel: Model<SeasonDocument>,
   ) {}
+
+  async create(data: CreateSeasonDto): Promise<SeasonDocument> {
+    const doc = new this.seasonModel(data);
+    return doc.save();
+  }
 
   async findById(
     id: string,
@@ -23,10 +29,6 @@ export class SeasonRepository {
       throwNotFoundException('Season not found!', id);
     }
     return findDoc;
-  }
-
-  async findActive(): Promise<MongoEntity<Season> | null> {
-    return this.seasonModel.findOne({ isActive: true }).lean();
   }
 
   async findBySeasonId(seasonId: number): Promise<MongoEntity<Season> | null> {
@@ -42,6 +44,22 @@ export class SeasonRepository {
       );
     }
     return season;
+  }
+
+  /** Active seasons, newest first. Normally there is only one. */
+  async findActive(): Promise<MongoEntity<Season>[]> {
+    return this.seasonModel
+      .find({ isActive: true })
+      .sort({ startDate: -1 })
+      .lean();
+  }
+
+  async deactivateAllExcept(seasonId: number): Promise<number> {
+    const result = await this.seasonModel.updateMany(
+      { isActive: true, seasonId: { $ne: seasonId } },
+      { $set: { isActive: false } },
+    );
+    return result.modifiedCount;
   }
 
   async findAll(
@@ -72,9 +90,10 @@ export class SeasonRepository {
     projection?: MongoProjection,
   ): Promise<{ data: MongoEntity<Season>[]; total: number }> {
     const skip = page * limit;
+    const searchText = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const findQuery: Record<string, unknown>[] = [
-      { 'name.en': { $regex: text, $options: 'i' } },
-      { timezone: { $regex: text, $options: 'i' } },
+      { 'name.en': { $regex: searchText, $options: 'i' } },
+      { 'name.ar': { $regex: searchText, $options: 'i' } },
     ];
 
     const asNumber = Number(text);
@@ -106,5 +125,25 @@ export class SeasonRepository {
     ]);
 
     return { data, total };
+  }
+
+  async update(id: string, data: UpdateSeasonDto): Promise<SeasonDocument> {
+    const updated = await this.seasonModel.findByIdAndUpdate(id, data, {
+      returnDocument: 'after',
+    });
+
+    if (!updated) {
+      throw new InternalServerErrorException('Error updating season!');
+    }
+
+    return updated;
+  }
+
+  async delete(id: string): Promise<SeasonDocument> {
+    const deleted = await this.seasonModel.findByIdAndDelete(id);
+    if (!deleted) {
+      throw new InternalServerErrorException('Error deleting season!');
+    }
+    return deleted;
   }
 }
