@@ -2,6 +2,7 @@ import { MissionController } from './mission.controller';
 import { MissionService } from './mission.service';
 import { MissionBoardService } from './mission-board.service';
 import { Test, TestingModule } from '@nestjs/testing';
+import { UserService } from '../user/user.service';
 
 describe('MissionController', () => {
   let controller: MissionController;
@@ -28,6 +29,7 @@ describe('MissionController', () => {
       providers: [
         { provide: MissionService, useValue: mockService },
         { provide: MissionBoardService, useValue: mockBoard },
+        { provide: UserService, useValue: { isAdmin: jest.fn() } },
       ],
     }).compile();
 

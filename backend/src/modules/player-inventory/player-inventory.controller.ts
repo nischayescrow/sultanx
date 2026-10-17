@@ -14,7 +14,7 @@ import { PlayerInventoryService } from './player-inventory.service';
 import type { FastifyRequest } from 'fastify';
 import { UpdatePlayerInvByUserDto } from './dto/update-player-inv-by-user.dto';
 import { InventoryFieldsQueryDto } from './dto/inventory-fields.query.dto';
-import { Public } from '@/common/decorators/public.decorator';
+import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 
 @Controller('inventory')
 export class PlayerInventoryController {
@@ -64,7 +64,7 @@ export class PlayerInventoryController {
 
   // TODO: remove it on production
   /** Creates missing inventories for all users (dev/bootstrap). */
-  @Public()
+  @AdminOnly()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seed() {
@@ -73,6 +73,7 @@ export class PlayerInventoryController {
 
   // TODO: remove it on production
   /** Randomizes equipped slots for every user (dev/testing). */
+  @AdminOnly()
   @Get('seedEquipe')
   @HttpCode(HttpStatus.OK)
   seedEquipe() {

@@ -30,6 +30,18 @@ async function bootstrap() {
     credentials: true,
   });
 
+  // HTTPS-only behind a TLS-terminating proxy (X-Forwarded-Proto via trustProxy).
+  if (process.env.HTTPS_ONLY === 'true') {
+    app
+      .getHttpAdapter()
+      .getInstance()
+      .addHook('onRequest', async (req, reply) => {
+        if (req.protocol !== 'https' && !req.url.startsWith('/health')) {
+          return reply.code(426).send({ message: 'HTTPS required' });
+        }
+      });
+  }
+
   // Cookie parser (Fastify plugin)
   // Cast: @fastify/cookie typings disagree with Nest FastifyAdapter's register().
   await app.register(

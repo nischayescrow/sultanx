@@ -4,6 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import { PlayerRankStateController } from './player-rank-state.controller';
 import { PlayerRankStateService } from './player-rank-state.service';
 import { PlayerRankNo } from '../user/schemas/user.schema';
+import { UserService } from '../user/user.service';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 const VIEW = {
@@ -32,7 +33,7 @@ describe('PlayerRankStateController', () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PlayerRankStateController],
-      providers: [{ provide: PlayerRankStateService, useValue: service }],
+      providers: [{ provide: PlayerRankStateService, useValue: service }, { provide: UserService, useValue: { isAdmin: jest.fn() } }],
     }).compile();
 
     controller = module.get(PlayerRankStateController);

@@ -7,6 +7,7 @@ describe('AppController', () => {
 
   const mockAppService = {
     getHello: jest.fn().mockResolvedValue('Hello'),
+    readiness: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -23,6 +24,22 @@ describe('AppController', () => {
       const result = appController.serverHealthCheck();
       expect(result.status).toContain('Healthy');
       expect(result.timestamp).toBeDefined();
+    });
+  });
+
+  describe('readiness', () => {
+    it('returns ready when Mongo and Redis are up', async () => {
+      mockAppService.readiness.mockResolvedValue({ mongo: true, redis: true });
+      await expect(appController.readinessCheck()).resolves.toMatchObject({
+        status: 'ready',
+      });
+    });
+
+    it('throws 503 when a dependency is down', async () => {
+      mockAppService.readiness.mockResolvedValue({ mongo: true, redis: false });
+      await expect(appController.readinessCheck()).rejects.toMatchObject({
+        status: 503,
+      });
     });
   });
 

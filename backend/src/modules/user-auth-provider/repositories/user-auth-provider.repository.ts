@@ -198,4 +198,20 @@ export class UserAuthProviderRepository {
   async deleteByUserId(userId: string) {
     return await this.userAuthProviderModel.deleteMany({ userId });
   }
+
+  /** Atomically stores a guest secret hash only if none is set; false when another request won. */
+  async setSecretHashIfMissing(
+    id: string,
+    secretHash: string,
+  ): Promise<boolean> {
+    const res = await this.userAuthProviderModel.updateOne(
+      {
+        _id: id,
+        status: AuthProviderStatus.ACTIVE,
+        'metaData.secretHash': { $exists: false },
+      },
+      { $set: { 'metaData.secretHash': secretHash } },
+    );
+    return res.modifiedCount === 1;
+  }
 }

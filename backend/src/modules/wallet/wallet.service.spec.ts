@@ -15,12 +15,14 @@ describe('WalletService', () => {
   const mockUserService = {
     getWalletBalances: jest.fn(),
     adjustWalletCurrency: jest.fn(),
+    syncCanonicalUserCache: jest.fn(),
   };
 
   const mockWalletTrxnRepo = {
     findByIdempotencyKey: jest.fn(),
     create: jest.fn(),
     findByUserId: jest.fn(),
+    runInTransaction: jest.fn(),
   };
 
   beforeEach(async () => {
@@ -87,6 +89,93 @@ describe('WalletService', () => {
       amount: 500,
       balanceAfter: 500,
       idempotentReplay: false,
+    });
+  });
+
+  describe('with MONGO_TRANSACTIONS=true', () => {
+    const session = { id: 'session-1' };
+
+    beforeEach(() => {
+      process.env.MONGO_TRANSACTIONS = 'true';
+      mockWalletTrxnRepo.runInTransaction.mockImplementation(
+        (fn: (s: unknown) => Promise<unknown>) => fn(session),
+      );
+    });
+
+    afterEach(() => {
+      delete process.env.MONGO_TRANSACTIONS;
+    });
+
+    it('applies balance and ledger with the same session, then syncs cache', async () => {
+      mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue(null);
+      mockUserService.adjustWalletCurrency.mockResolvedValue({
+        balanceBefore: 10,
+        balanceAfter: 15,
+      });
+      mockWalletTrxnRepo.create.mockResolvedValue({
+        _id: 'tx-2',
+        currency: WalletCurrency.RC,
+        direction: WalletTrxnDirection.CREDIT,
+        amount: 5,
+        balanceBefore: 10,
+        balanceAfter: 15,
+      });
+
+      const result = await service.applyCredit({
+        userId: 'user-1',
+        currency: WalletCurrency.RC,
+        amount: 5,
+        source: WalletSource.ADMIN,
+      });
+
+      expect(mockUserService.adjustWalletCurrency).toHaveBeenCalledWith(
+        'user-1',
+        'RC',
+        5,
+        session,
+      );
+      expect(mockWalletTrxnRepo.create).toHaveBeenCalledWith(
+        expect.objectContaining({ amount: 5 }),
+        session,
+      );
+      expect(mockUserService.syncCanonicalUserCache).toHaveBeenCalledWith(
+        'user-1',
+      );
+      expect(result.transactionId).toBe('tx-2');
+    });
+
+    it('does not compensate manually when the ledger insert fails (transaction aborts)', async () => {
+      mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue(null);
+      mockUserService.adjustWalletCurrency.mockResolvedValue({
+        balanceBefore: 10,
+        balanceAfter: 15,
+      });
+      mockWalletTrxnRepo.create.mockRejectedValue(new Error('write failed'));
+
+      await expect(
+        service.applyCredit({
+          userId: 'user-1',
+          currency: WalletCurrency.RC,
+          amount: 5,
+          source: WalletSource.ADMIN,
+        }),
+      ).rejects.toThrow('Wallet transaction could not be recorded!');
+      expect(mockUserService.adjustWalletCurrency).toHaveBeenCalledTimes(1);
+      expect(mockUserService.syncCanonicalUserCache).not.toHaveBeenCalled();
+    });
+
+    it('rejects insufficient balance inside the transaction', async () => {
+      mockWalletTrxnRepo.findByIdempotencyKey.mockResolvedValue(null);
+      mockUserService.adjustWalletCurrency.mockResolvedValue(null);
+
+      await expect(
+        service.applyDebit({
+          userId: 'user-1',
+          currency: WalletCurrency.RC,
+          amount: 50,
+          source: WalletSource.ADMIN,
+        }),
+      ).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 

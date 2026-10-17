@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
 import { UserDailyRewardService } from './userDailyRewardService.service';
+import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 
 @Controller('reward')
 export class DailyRewardController {
@@ -53,6 +54,7 @@ export class DailyRewardController {
 
   // TODO: remove it on production
   /** Test helper: seed daily-reward cycle documents. */
+  @AdminOnly()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedReward() {
@@ -61,6 +63,7 @@ export class DailyRewardController {
 
   // TODO: remove it on production
   /** Test helper: reset all users' reward-progress rows. */
+  @AdminOnly()
   @Get('progress/reset')
   @HttpCode(HttpStatus.OK)
   resetReward() {

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { RecentPlayerService } from './recent-player.service';
 import type { FastifyRequest } from 'fastify';
+import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 
 @Controller('recent-player')
 export class RecentPlayerController {
@@ -25,6 +26,7 @@ export class RecentPlayerController {
 
   // TODO: remove it on production
   /** Dev helper: populate recent-player list from all other users. */
+  @AdminOnly()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedPlayers(@Req() req: FastifyRequest) {

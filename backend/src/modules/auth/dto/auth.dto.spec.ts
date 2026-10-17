@@ -1,10 +1,5 @@
 import { hasErrorOn, validateDto } from '@/test-utils/dto-validation';
-import {
-  AppleLoginDto,
-  FacebookLoginDto,
-  GoogleLoginDto,
-  GuestLoginDto,
-} from './guestLogin.dto';
+import { AppleLoginDto, GoogleLoginDto, GuestLoginDto } from './guestLogin.dto';
 import {
   LinkAuthProviderDto,
   UnlinkAuthProviderDto,
@@ -31,9 +26,30 @@ describe('Auth DTOs (unit)', () => {
       expect(errors).toHaveLength(0);
     });
 
-    it('rejects missing auth_id', async () => {
+    it('accepts empty payload (server-issued guest id)', async () => {
       const errors = await validateDto(GuestLoginDto, {});
+      expect(errors).toHaveLength(0);
+    });
+
+    it('accepts auth_id + guest_secret', async () => {
+      const errors = await validateDto(GuestLoginDto, {
+        auth_id: 'g_123',
+        guest_secret: 'secret',
+      });
+      expect(errors).toHaveLength(0);
+    });
+
+    it('rejects empty auth_id string', async () => {
+      const errors = await validateDto(GuestLoginDto, { auth_id: '' });
       expect(hasErrorOn(errors, 'auth_id')).toBe(true);
+    });
+
+    it('rejects non-boolean claim_secret', async () => {
+      const errors = await validateDto(GuestLoginDto, {
+        auth_id: 'g_123',
+        claim_secret: 'yes',
+      });
+      expect(hasErrorOn(errors, 'claim_secret')).toBe(true);
     });
 
     it('rejects invalid primaryPlatform', async () => {
@@ -56,20 +72,6 @@ describe('Auth DTOs (unit)', () => {
     it('rejects empty auth_code', async () => {
       const errors = await validateDto(GoogleLoginDto, { auth_code: '' });
       expect(hasErrorOn(errors, 'auth_code')).toBe(true);
-    });
-  });
-
-  describe('FacebookLoginDto', () => {
-    it('accepts valid payload', async () => {
-      const errors = await validateDto(FacebookLoginDto, {
-        access_token: 'token',
-      });
-      expect(errors).toHaveLength(0);
-    });
-
-    it('rejects missing access_token', async () => {
-      const errors = await validateDto(FacebookLoginDto, {});
-      expect(hasErrorOn(errors, 'access_token')).toBe(true);
     });
   });
 
@@ -97,11 +99,12 @@ describe('Auth DTOs (unit)', () => {
       expect(hasErrorOn(errors, 'auth_code')).toBe(true);
     });
 
-    it('requires access_token for Facebook', async () => {
+    it('rejects Facebook (removed)', async () => {
       const errors = await validateDto(LinkAuthProviderDto, {
         authType: AuthType.FACEBOOK,
+        access_token: 'token',
       });
-      expect(hasErrorOn(errors, 'access_token')).toBe(true);
+      expect(hasErrorOn(errors, 'authType')).toBe(true);
     });
 
     it('accepts Apple without tokens', async () => {
@@ -120,7 +123,7 @@ describe('Auth DTOs (unit)', () => {
   });
 
   describe('UnlinkAuthProviderDto', () => {
-    it('accepts google/facebook/apple', async () => {
+    it('accepts google/apple', async () => {
       const errors = await validateDto(UnlinkAuthProviderDto, {
         authType: AuthType.GOOGLE,
       });
@@ -141,9 +144,9 @@ describe('Auth DTOs (unit)', () => {
         email: 'bad',
         password: '',
       });
-      expect(hasErrorOn(errors, 'email') || hasErrorOn(errors, 'password')).toBe(
-        true,
-      );
+      expect(
+        hasErrorOn(errors, 'email') || hasErrorOn(errors, 'password'),
+      ).toBe(true);
     });
 
     it('EmailSignupDto accepts valid payload', async () => {

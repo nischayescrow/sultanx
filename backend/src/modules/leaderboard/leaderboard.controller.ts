@@ -11,7 +11,7 @@ import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardPeriod } from './schemas/leaderboard.schema';
 import { GetLeaderboardTableQueryDto } from './dto/get-leaderboard-table.query.dto';
 import type { FastifyRequest } from 'fastify';
-import { Public } from '@/common/decorators/public.decorator';
+import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 
 @Controller('leaderboard')
 export class LeaderboardController {
@@ -38,7 +38,7 @@ export class LeaderboardController {
 
   // TODO: remove it on production
   /** Dev-only: rebuild leaderboard docs and sample RankXP for all users. */
-  @Public()
+  @AdminOnly()
   @Get('seed')
   async seedLeaderBoard() {
     return await this.leaderboardService.seedLeaderboard();
@@ -46,6 +46,7 @@ export class LeaderboardController {
 
   // TODO: remove it on production (or lock behind AdminGuard if kept as cron hook)
   /** Cron/admin hook to zero daily, weekly, or season RankXP counters. */
+  @AdminOnly()
   @Get('reset')
   async resetLeaderBoard(@Query('period') period: LeaderboardPeriod) {
     return await this.leaderboardService.resetAllLeaderboards(Number(period));

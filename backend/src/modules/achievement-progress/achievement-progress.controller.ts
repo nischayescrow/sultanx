@@ -14,7 +14,7 @@ import {
 import { AchievementProgressService } from './achievement-progress.service';
 import type { FastifyRequest } from 'fastify';
 import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
-import { Public } from '@/common/decorators/public.decorator';
+import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 
 @Controller('achievement-progress')
 export class AchievementProgressController {
@@ -31,7 +31,7 @@ export class AchievementProgressController {
 
   /** Migration helper: reset and recreate empty achievement-progress per user. */
   // TODO: remove it on production
-  @Public()
+  @AdminOnly()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedAchievement() {

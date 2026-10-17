@@ -83,6 +83,13 @@ describe('Daily reward module (e2e)', () => {
   beforeAll(async () => {
     h = await createE2eHarness();
     session = await h.auth('daily-reward-week');
+    // /reward/progress/reset is @AdminOnly; promote this disposable user (UserRole.ADMIN = 1).
+    const link = await h.connection
+      .collection('userAuthProviders')
+      .findOne({ authType: 3, authId: session.authId });
+    await h.connection
+      .collection('users')
+      .updateOne({ _id: link?.userId }, { $set: { role: 1 } });
 
     const active = await h.connection
       .collection('daily-reward')

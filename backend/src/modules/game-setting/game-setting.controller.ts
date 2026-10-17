@@ -12,6 +12,7 @@ import { GameSettingService } from './game-setting.service';
 import { UpdateGameSettingDto } from './dto/update-game-setting.dto';
 import { ParseMongoIdPipe } from '@/common/pipes/parse-mongo-id.pipe';
 import type { FastifyRequest } from 'fastify';
+import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 
 @Controller('game-setting')
 export class GameSettingController {
@@ -41,6 +42,7 @@ export class GameSettingController {
 
   // TODO: remove it on production
   /** Dev/admin helper to seed settings for all users. */
+  @AdminOnly()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedSettings() {

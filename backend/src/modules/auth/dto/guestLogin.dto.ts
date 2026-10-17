@@ -1,10 +1,36 @@
 import { DevicePlatform } from '@/modules/user/schemas/user.schema';
-import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import {
+  IsBoolean,
+  IsEnum,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  MaxLength,
+} from 'class-validator';
 
+/**
+ * Guest sign-in.
+ * - No `auth_id`: server creates the guest and returns `guest_id` + `guest_secret` (store both securely).
+ * - `auth_id` + `guest_secret`: returning guest; secret is verified against its stored hash.
+ * - `auth_id` only: legacy client path, allowed while GUEST_LEGACY_LOGIN=true and the account has no secret yet;
+ *   `claim_secret: true` issues a secret on that login and closes the legacy path for the account.
+ */
 export class GuestLoginDto {
-  @IsNotEmpty()
+  @IsOptional()
   @IsString()
-  auth_id: string;
+  @IsNotEmpty()
+  @MaxLength(128)
+  auth_id?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(256)
+  guest_secret?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  claim_secret?: boolean;
 
   @IsOptional()
   @IsEnum(DevicePlatform)
@@ -15,16 +41,6 @@ export class GoogleLoginDto {
   @IsNotEmpty()
   @IsString()
   auth_code: string;
-
-  @IsOptional()
-  @IsEnum(DevicePlatform)
-  primaryPlatform?: DevicePlatform;
-}
-
-export class FacebookLoginDto {
-  @IsNotEmpty()
-  @IsString()
-  access_token: string;
 
   @IsOptional()
   @IsEnum(DevicePlatform)

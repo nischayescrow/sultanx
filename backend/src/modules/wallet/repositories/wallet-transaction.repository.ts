@@ -1,11 +1,12 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { ClientSession, Model } from 'mongoose';
 import {
   WalletTransaction,
   WalletTransactionDocument,
 } from '../schemas/wallet-transaction.schema';
 import { MongoEntity } from '@/types/common.type';
+import { runInMongoTransaction } from '@/common/mongo/transaction.util';
 import { WalletCurrency } from '../types/wallet.type';
 
 export type CreateWalletTransactionInput = {
@@ -31,9 +32,17 @@ export class WalletTransactionRepository {
 
   async create(
     data: CreateWalletTransactionInput,
+    session?: ClientSession,
   ): Promise<WalletTransactionDocument> {
     const doc = new this.walletTrxnModel(data);
-    return doc.save();
+    return doc.save({ session });
+  }
+
+  /** Transaction on this model's connection (balance + ledger commit together). */
+  async runInTransaction<T>(
+    fn: (session: ClientSession) => Promise<T>,
+  ): Promise<T> {
+    return runInMongoTransaction(this.walletTrxnModel.db, fn);
   }
 
   async findByIdempotencyKey(

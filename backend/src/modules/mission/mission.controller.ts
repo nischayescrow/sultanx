@@ -11,7 +11,7 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { MissionService } from './mission.service';
 import { MissionBoardService } from './mission-board.service';
-import { Public } from '@/common/decorators/public.decorator';
+import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 
 @Controller('missions')
 export class MissionController {
@@ -42,7 +42,7 @@ export class MissionController {
 
   // TODO: remove it on production
   /** Test seed: create zeroed mission-progress for all users missing a doc. */
-  @Public()
+  @AdminOnly()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seedProgress() {

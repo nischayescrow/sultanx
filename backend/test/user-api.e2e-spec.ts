@@ -169,17 +169,18 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       const google = await request(h.server)
         .post('/auth/login/google')
         .send({});
-      const facebook = await request(h.server)
-        .post('/auth/login/facebook')
-        .send({});
       const apple = await request(h.server).post('/auth/login/apple').send({});
-      const allBad =
-        google.status === 400 &&
-        facebook.status === 400 &&
-        apple.status === 400;
+      const allBad = google.status === 400 && apple.status === 400;
       if (allBad) m.passed++;
       else m.failed++;
       expect(allBad).toBe(true);
+    });
+
+    it('POST /auth/login/facebook is removed (404)', async () => {
+      const res = await request(h.server)
+        .post('/auth/login/facebook')
+        .send({ access_token: 'x' });
+      expect(res.status).toBe(404);
     });
 
     it('GET /auth/logout ends session then 401 on protected route', async () => {
@@ -233,7 +234,10 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       const res = await request(h.server)
         .patch(`/user/update/${primary.userId}`)
         .set(h.authHeader(primary.accessToken))
-        .send({ firstName: `E2E-${h.cleanup.runId.slice(-6)}`, tutorialProgress: 1 });
+        .send({
+          firstName: `E2E-${h.cleanup.runId.slice(-6)}`,
+          tutorialProgress: 1,
+        });
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
       expect(res.status).toBe(200);
@@ -379,7 +383,7 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     });
   });
 
-    // ───────────────────────────── Match history + player data ─────────────────────────────
+  // ───────────────────────────── Match history + player data ─────────────────────────────
   describe('MatchHistory + MatchPlayerData', () => {
     const mHist = trackModule('match-history');
     const mPlayer = trackModule('match-player-data');
@@ -393,7 +397,11 @@ describe('DriftGame User Backend APIs (e2e)', () => {
         .set(h.authHeader(primary.accessToken));
       const list = res.body?.data ?? res.body ?? [];
       const first = Array.isArray(list) ? list[0] : list?.[0];
-      gameModeId = first?._id ? String(first._id) : first?.id ? String(first.id) : undefined;
+      gameModeId = first?._id
+        ? String(first._id)
+        : first?.id
+          ? String(first.id)
+          : undefined;
       if (gameModeId) mHist.passed++;
       else {
         mHist.skipped++;
@@ -673,10 +681,9 @@ describe('DriftGame User Backend APIs (e2e)', () => {
         .get('/car/findall')
         .set(h.authHeader(primary.accessToken));
       // findall response intentionally omits _id — resolve id from Mongo for find/:id
-      const carDoc = await h.connection.collection('cars').findOne(
-        {},
-        { projection: { _id: 1 } },
-      );
+      const carDoc = await h.connection
+        .collection('cars')
+        .findOne({}, { projection: { _id: 1 } });
       carId = carDoc?._id ? String(carDoc._id) : undefined;
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
@@ -703,16 +710,17 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     const m = trackModule('inventory');
     let invId: string | undefined;
 
-    async function resolveInventoryId(userId: string): Promise<string | undefined> {
+    async function resolveInventoryId(
+      userId: string,
+    ): Promise<string | undefined> {
       const oid = Types.ObjectId.isValid(userId)
         ? new Types.ObjectId(userId)
         : null;
-      const doc = await h.connection.collection('player-inventory').findOne(
-        oid
-          ? { $or: [{ userId: oid }, { userId }] }
-          : { userId },
-        { projection: { _id: 1 } },
-      );
+      const doc = await h.connection
+        .collection('player-inventory')
+        .findOne(oid ? { $or: [{ userId: oid }, { userId }] } : { userId }, {
+          projection: { _id: 1 },
+        });
       return doc?._id ? String(doc._id) : undefined;
     }
 
@@ -936,13 +944,13 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       expect(okStatus(res.status, [200, 404])).toBe(true);
     });
 
-    it('GET /level-progress/test', async () => {
+    it('GET /level-progress/test is admin-only (403 for players)', async () => {
       const res = await request(h.server)
         .get('/level-progress/test')
         .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200, 400, 404])) m.passed++;
+      if (okStatus(res.status, [403])) m.passed++;
       else m.failed++;
-      expect(okStatus(res.status, [200, 400, 404])).toBe(true);
+      expect(okStatus(res.status, [403])).toBe(true);
     });
   });
 

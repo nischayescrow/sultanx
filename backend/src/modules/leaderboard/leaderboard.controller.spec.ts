@@ -4,6 +4,8 @@ import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardPeriod } from './schemas/leaderboard.schema';
 import { UnauthorizedException } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
+import { UserService } from '../user/user.service';
+import { AdminGuard } from '@/common/guards/admin.guard';
 
 describe('LeaderboardController', () => {
   let controller: LeaderboardController;
@@ -18,7 +20,7 @@ describe('LeaderboardController', () => {
     jest.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
       controllers: [LeaderboardController],
-      providers: [{ provide: LeaderboardService, useValue: mockService }],
+      providers: [{ provide: LeaderboardService, useValue: mockService }, { provide: UserService, useValue: { isAdmin: jest.fn() } }],
     }).compile();
 
     controller = module.get(LeaderboardController);
@@ -63,4 +65,14 @@ describe('LeaderboardController', () => {
       );
     },
   );
+
+  it('seed and reset routes are admin-only', () => {
+    for (const handler of [
+      LeaderboardController.prototype.seedLeaderBoard,
+      LeaderboardController.prototype.resetLeaderBoard,
+    ]) {
+      const guards = Reflect.getMetadata('__guards__', handler) as unknown[];
+      expect(guards).toContain(AdminGuard);
+    }
+  });
 });

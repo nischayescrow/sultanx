@@ -3,6 +3,7 @@ import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 
 export enum AuthType {
   GOOGLE = 0,
+  /** Retired (no Facebook login). Kept so existing rows still validate; never issue new ones. */
   FACEBOOK = 1,
   APPLE = 2,
   GUEST = 3,

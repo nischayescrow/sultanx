@@ -27,7 +27,7 @@ import {
   pickUserFields,
   UnknownUserFieldError,
 } from './user.fields';
-import { Types } from 'mongoose';
+import { ClientSession, Types } from 'mongoose';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import {
@@ -1046,20 +1046,30 @@ export class UserService {
     userId: string,
     currency: 'RC' | 'RG',
     delta: number,
+    session?: ClientSession,
   ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
     const result = await this.userRepo.adjustWalletBalance(
       userId,
       currency,
       delta,
+      session,
     );
 
     if (!result) {
       return null;
     }
 
+    // Inside a transaction the caller refreshes the cache after commit.
+    if (!session) {
+      await this.syncCanonicalUserCache(userId);
+    }
+    return result;
+  }
+
+  /** Re-reads the user and writes the canonical Redis copy (e.g. after a wallet transaction commits). */
+  async syncCanonicalUserCache(userId: string): Promise<void> {
     const updated = await this.userRepo.findById(userId);
     await this.writeThroughCanonicalUser(userId, updated);
-    return result;
   }
 
   /** Pre-match XP bar snapshot for scoreboard (before wallet / level-up). */

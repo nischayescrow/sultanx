@@ -11,7 +11,6 @@ import {
   NotFoundException,
   UnauthorizedException,
 } from '@nestjs/common';
-import axios from 'axios';
 import { OAuth2Client } from 'google-auth-library';
 import appleSignin from 'apple-signin-auth';
 import { UserService } from '../user/user.service';
@@ -31,13 +30,18 @@ import {
   UserLiveStatus,
 } from '../user/schemas/user.schema';
 import * as bcrypt from 'bcrypt';
-import { createHash, randomInt, randomUUID, timingSafeEqual } from 'crypto';
+import {
+  createHash,
+  randomBytes,
+  randomInt,
+  randomUUID,
+  timingSafeEqual,
+} from 'crypto';
 import { customAlphabet } from 'nanoid';
 import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import {
   AppleLoginDto,
-  FacebookLoginDto,
   GoogleLoginDto,
   GuestLoginDto,
 } from './dto/guestLogin.dto';
@@ -139,10 +143,9 @@ export class AuthService {
 
   /** Active linked sign-in methods for a user (guest, Google, etc.). */
   async getUserProviderTypes(userId: string): Promise<AuthType[]> {
-    const docs = await this.userAuthProviderService.findActiveByUserId(
-      userId,
-      { authType: 1 },
-    );
+    const docs = await this.userAuthProviderService.findActiveByUserId(userId, {
+      authType: 1,
+    });
     return docs.map((p) => p.authType);
   }
 
@@ -155,12 +158,14 @@ export class AuthService {
     newUserId: string,
     authType: AuthType,
     authId: string,
+    metaData?: Record<string, unknown>,
   ): Promise<{ userId: string; created: boolean }> {
     const { provider, created } =
       await this.userAuthProviderService.findOrCreate({
         userId: newUserId,
         authType,
         authId,
+        ...(metaData ? { metaData } : {}),
       });
 
     if (created || String(provider.userId) === newUserId) {
@@ -663,187 +668,6 @@ export class AuthService {
     }
   }
 
-  /** Ensures the Facebook user token is valid and issued for this app id. */
-  async verifyFacebookToken(token: string): Promise<void> {
-    try {
-      // App access token = "app_id|app_secret"
-      const appAccessToken = `${process.env.FACEBOOK_APP_ID!}|${process.env.FACEBOOK_APP_SECRET!}`;
-
-      const debugRes = await axios.get(
-        'https://graph.facebook.com/debug_token',
-        {
-          params: {
-            input_token: token,
-            access_token: appAccessToken,
-          },
-        },
-      );
-
-      const tokenData = debugRes.data?.data;
-
-      // console.log('facebook debug_token data: ', tokenData);
-
-      // Ensure token is valid and was issued for OUR app (not another fb app)
-      if (
-        !tokenData ||
-        !tokenData.is_valid ||
-        tokenData.app_id !== process.env.FACEBOOK_APP_ID!
-      ) {
-        throw new UnauthorizedException('Invalid facebook access token!');
-      }
-    } catch (error: any) {
-      if (error instanceof UnauthorizedException) {
-        throw error;
-      }
-
-      this.logger.warn(
-        `Facebook token verify failed: ${error?.message ?? error}`,
-      );
-
-      throw new UnauthorizedException('Invalid facebook access token!');
-    }
-  }
-
-  /** Fetches Facebook /me profile after debug_token validation. */
-  async getFacebookProfile(token: string) {
-    try {
-      // Verify the token belongs to our app before trusting it
-      await this.verifyFacebookToken(token);
-
-      const profileRes = await axios.get(
-        `https://graph.facebook.com/v20.0/me?access_token=${token}&fields=id,name,first_name,last_name,email,picture`,
-      );
-
-      return profileRes.data;
-    } catch (error: any) {
-      if (error instanceof UnauthorizedException) {
-        throw error;
-      }
-      this.logger.warn(
-        `Facebook profile fetch failed: ${error?.message ?? error}`,
-      );
-
-      throw new UnauthorizedException('Invalid facebook access token!');
-    }
-  }
-
-  /** Facebook login/signup flow: link provider, session, and client user payload. */
-  async loginWithFacebook(
-    facebookLoginDto: FacebookLoginDto,
-  ): Promise<LoginUserRes> {
-    try {
-      let findUser: FindByIdFullUserType | null = null,
-        newUser: UserDocument = {} as UserDocument,
-        newUserRankText: string = '';
-
-      const userFbProfile = await this.getFacebookProfile(
-        facebookLoginDto.access_token,
-      );
-
-      const findUserAuthProvider =
-        await this.userAuthProviderService.findByAuthTypeAndAuthId(
-          AuthType.FACEBOOK,
-          userFbProfile.id,
-        );
-
-      if (!findUserAuthProvider) {
-        newUser = await this.userService.create({
-          firstName: await this.generateUniqueUserName(AuthType.FACEBOOK),
-          primaryPlatform: facebookLoginDto.primaryPlatform,
-        });
-
-        const [bind, playerRankData] = await Promise.all([
-          this.bindProviderAfterSignup(
-            String(newUser._id),
-            AuthType.FACEBOOK,
-            userFbProfile.id,
-          ),
-          this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
-        ]);
-
-        if (!bind.created) {
-          findUser = await this.userService.findByIdFullDoc(bind.userId, true);
-          if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-            throw new BadRequestException('User account is not active');
-          }
-          await this.getUserAccDelReq(String(findUser._id));
-        } else {
-          newUserRankText = playerRankData.displayName as string;
-        }
-      } else {
-        findUser = await this.userService.findByIdFullDoc(
-          String(findUserAuthProvider.userId),
-          true,
-        );
-
-        if (findUser.accStatus !== UserAccStatus.ACTIVE) {
-          throw new BadRequestException('User account is not active');
-        }
-
-        await this.getUserAccDelReq(String(findUser._id));
-      }
-
-      if (!findUser && !newUser) {
-        throw new InternalServerErrorException(
-          'Something went wrong in signup!',
-        );
-      }
-
-      const userId = findUser ? String(findUser._id) : newUser.id;
-      const [{ access_token, refresh_token }, currLevel, providers, userLang] =
-        await Promise.all([
-          this.createSession(userId),
-          this.playerLevelService.getPlayerLevelInfo(
-            findUser?.level ?? newUser.level,
-          ),
-          this.getUserProviderTypes(userId),
-          this.gameSettingService.getUserLang(userId),
-        ]);
-
-      const xpFillImage_Percentage =
-        ((findUser?.totalXp ?? newUser.totalXp) - currLevel.requiredXp) /
-        ((findUser?.levelTarget ?? newUser.levelTarget) - currLevel.requiredXp);
-
-      let data: UserDocType = {
-        id: findUser ? String(findUser.playerId) : newUser.playerId,
-        first_name: findUser ? findUser.firstName : newUser.firstName,
-        last_name: findUser ? findUser.lastName : newUser.lastName,
-        picture: findUser ? findUser.picture : newUser.picture,
-        totalCoins: findUser ? findUser.totalCoins : newUser.totalCoins,
-        totalTickets: findUser ? findUser.totalTickets : newUser.totalTickets,
-        totalRc: findUser ? (findUser.totalRc ?? 0) : (newUser.totalRc ?? 0),
-        totalRg: findUser ? (findUser.totalRg ?? 0) : (newUser.totalRg ?? 0),
-        totalXp: findUser ? findUser.totalXp : newUser.totalXp,
-        totalDriftScore: findUser
-          ? findUser.totalDriftScore
-          : newUser.totalDriftScore,
-        rank_text: findUser ? findUser.rankText : newUserRankText,
-        rank_id: findUser ? findUser.rank : newUser.rank,
-        level: findUser ? findUser.level : newUser.level,
-        level_target: findUser ? findUser.levelTarget : newUser.levelTarget,
-        currentBase_XP: currLevel.requiredXp,
-        xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
-        tutorial_progress: findUser
-          ? findUser.tutorialProgress
-          : newUser.tutorialProgress,
-        live_status: UserLiveStatus.ONLINE,
-        providers,
-      };
-
-      return {
-        message: this.localService.translateByI18(
-          'common.LoggedInSuccessfully',
-          userLang,
-        ),
-        data,
-        access_token,
-        refresh_token,
-      };
-    } catch (error) {
-      this.rethrowLoginError('loginWithFacebook', error);
-    }
-  }
-
   /** Clears session key, marks user offline, and tears down socket presence. */
   async revokeSession(user_id: string): Promise<void> {
     await Promise.all([
@@ -1067,11 +891,9 @@ export class AuthService {
         newUser: UserDocument = {} as UserDocument,
         newUserRankText: string = '';
 
-      const findUserAuthProvider =
-        await this.userAuthProviderService.findByAuthTypeAndAuthId(
-          AuthType.GUEST,
-          guestLoginDto.auth_id,
-        );
+      const { authId, issuedSecret, findUserAuthProvider } =
+        await this.resolveGuestCredentials(guestLoginDto);
+      let guestSecret = issuedSecret;
 
       if (!findUserAuthProvider) {
         const uniqueName = await this.generateUniqueUserName(AuthType.GUEST);
@@ -1084,12 +906,17 @@ export class AuthService {
           this.bindProviderAfterSignup(
             String(newUser._id),
             AuthType.GUEST,
-            guestLoginDto.auth_id,
+            authId,
+            guestSecret
+              ? { secretHash: this.hashGuestSecret(guestSecret) }
+              : undefined,
           ),
           this.playerRankService.findByRank(newUser.rank, Language.ENGLISH),
         ]);
 
         if (!bind.created) {
+          // Lost a signup race on a legacy client id: the winning row does not carry our secret.
+          guestSecret = null;
           findUser = await this.userService.findByIdFullDoc(bind.userId, true);
           if (findUser.accStatus !== UserAccStatus.ACTIVE) {
             throw new BadRequestException('User account is not active');
@@ -1166,10 +993,93 @@ export class AuthService {
         data,
         access_token,
         refresh_token,
+        ...(guestSecret ? { guest_id: authId, guest_secret: guestSecret } : {}),
       };
     } catch (error) {
       this.rethrowLoginError('loginAsGuest', error);
     }
+  }
+
+  /**
+   * Guest credential check (P0). Server-issued id + secret for new guests; secret verified for returning
+   * guests; legacy auth_id-only login only while GUEST_LEGACY_LOGIN is on and the account has no secret.
+   */
+  private async resolveGuestCredentials(dto: GuestLoginDto): Promise<{
+    authId: string;
+    issuedSecret: string | null;
+    findUserAuthProvider: Awaited<
+      ReturnType<UserAuthProviderService['findByAuthTypeAndAuthId']>
+    >;
+  }> {
+    const clientId = dto.auth_id?.trim();
+
+    if (!clientId) {
+      return {
+        authId: `g_${randomUUID()}`,
+        issuedSecret: randomBytes(32).toString('base64url'),
+        findUserAuthProvider: null,
+      };
+    }
+
+    const provider = await this.userAuthProviderService.findByAuthTypeAndAuthId(
+      AuthType.GUEST,
+      clientId,
+    );
+    const storedHash = provider?.metaData?.secretHash as string | undefined;
+
+    if (dto.guest_secret) {
+      if (
+        !provider ||
+        !storedHash ||
+        !this.guestSecretMatches(dto.guest_secret, storedHash)
+      ) {
+        throw new UnauthorizedException('Invalid guest credentials');
+      }
+      return {
+        authId: clientId,
+        issuedSecret: null,
+        findUserAuthProvider: provider,
+      };
+    }
+
+    const legacyAllowed = process.env.GUEST_LEGACY_LOGIN !== 'false';
+    if (!legacyAllowed || storedHash) {
+      throw new UnauthorizedException('Guest secret required');
+    }
+
+    if (!dto.claim_secret) {
+      return {
+        authId: clientId,
+        issuedSecret: null,
+        findUserAuthProvider: provider,
+      };
+    }
+
+    const secret = randomBytes(32).toString('base64url');
+    if (provider) {
+      const claimed = await this.userAuthProviderService.setSecretHashIfMissing(
+        String(provider._id),
+        this.hashGuestSecret(secret),
+      );
+      if (!claimed) {
+        throw new UnauthorizedException('Guest secret required');
+      }
+    }
+    return {
+      authId: clientId,
+      issuedSecret: secret,
+      findUserAuthProvider: provider,
+    };
+  }
+
+  private hashGuestSecret(secret: string): string {
+    return createHash('sha256').update(secret).digest('hex');
+  }
+
+  private guestSecretMatches(secret: string, storedHash: string): boolean {
+    const a = Buffer.from(this.hashGuestSecret(secret), 'hex');
+    const b = Buffer.from(storedHash, 'hex');
+    return a.length === b.length && timingSafeEqual(a, b);
   }
 
   /** Links a social provider to an existing account and disables active guest link. */
@@ -1217,13 +1127,6 @@ export class AuthService {
 
         const userData = await this.getUserDataGoogle(auth_code);
         authId = userData.sub;
-      } else if (authType === AuthType.FACEBOOK) {
-        if (!access_token) {
-          throw new BadRequestException('Facebook token is required');
-        }
-
-        const userFbProfile = await this.getFacebookProfile(access_token);
-        authId = userFbProfile.id;
       } else if (authType === AuthType.APPLE) {
         if (!access_token) {
           throw new BadRequestException('Apple token is required');

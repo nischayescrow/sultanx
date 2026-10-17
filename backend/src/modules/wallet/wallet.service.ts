@@ -2,11 +2,14 @@ import {
   BadRequestException,
   ConflictException,
   forwardRef,
+  HttpException,
   Inject,
   Injectable,
   InternalServerErrorException,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
+import { isMongoTransactionsEnabled } from '@/common/mongo/transaction.util';
 import { UserService } from '../user/user.service';
 import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
 import {
@@ -22,6 +25,8 @@ import { WalletTransactionsQueryDto } from './dto/wallet.dto';
 
 @Injectable()
 export class WalletService {
+  private readonly logger = new Logger(WalletService.name);
+
   constructor(
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
@@ -92,6 +97,10 @@ export class WalletService {
     const delta =
       direction === WalletTrxnDirection.CREDIT ? params.amount : -params.amount;
 
+    if (isMongoTransactionsEnabled()) {
+      return this.applyInTransaction(params, direction, delta);
+    }
+
     const balanceChange = await this.userService.adjustWalletCurrency(
       params.userId,
       params.currency,
@@ -143,6 +152,75 @@ export class WalletService {
       }
 
       console.log(error);
+      throw new InternalServerErrorException(
+        'Wallet transaction could not be recorded!',
+      );
+    }
+  }
+
+  /** Balance change + ledger row in one Mongo transaction; a failed insert rolls the balance back. */
+  private async applyInTransaction(
+    params: WalletApplyParams,
+    direction: WalletTrxnDirection,
+    delta: number,
+  ): Promise<WalletApplyResult> {
+    try {
+      const created = await this.walletTrxnRepo.runInTransaction(
+        async (session) => {
+          const balanceChange = await this.userService.adjustWalletCurrency(
+            params.userId,
+            params.currency,
+            delta,
+            session,
+          );
+
+          if (!balanceChange) {
+            if (direction === WalletTrxnDirection.DEBIT) {
+              throw new BadRequestException(
+                `Insufficient ${params.currency} balance!`,
+              );
+            }
+            throw new NotFoundException('User do not found!');
+          }
+
+          return this.walletTrxnRepo.create(
+            {
+              userId: params.userId,
+              currency: params.currency,
+              direction,
+              amount: params.amount,
+              balanceBefore: balanceChange.balanceBefore,
+              balanceAfter: balanceChange.balanceAfter,
+              source: params.source,
+              referenceType: params.referenceType,
+              referenceId: params.referenceId,
+              idempotencyKey: params.idempotencyKey,
+              meta: params.meta,
+            },
+            session,
+          );
+        },
+      );
+
+      await this.userService.syncCanonicalUserCache(params.userId);
+      return this.toApplyResult(created, false);
+    } catch (error) {
+      if (error instanceof HttpException) {
+        throw error;
+      }
+
+      if (this.isDuplicateIdempotencyError(error) && params.idempotencyKey) {
+        const existing = await this.walletTrxnRepo.findByIdempotencyKey(
+          params.idempotencyKey,
+        );
+
+        if (existing) {
+          this.assertReplayOwner(existing, params.userId);
+          return this.toApplyResult(existing, true);
+        }
+      }
+
+      this.logger.error(`Wallet transaction failed: ${String(error)}`);
       throw new InternalServerErrorException(
         'Wallet transaction could not be recorded!',
       );

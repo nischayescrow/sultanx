@@ -37,8 +37,7 @@ import {
 import { MatchStatus } from '../src/modules/match-history/schemas/match-history.schema';
 
 const BASE =
-  process.env.API_BASE_URL?.replace(/\/$/, '') ||
-  'http://64.227.171.181:5000';
+  process.env.API_BASE_URL?.replace(/\/$/, '') || 'http://64.227.171.181:5000';
 
 const GUEST_AUTH_ID = process.env.GUEST_AUTH_ID || 'testClient1';
 const RUN_ID = `live-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
@@ -239,10 +238,15 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
       }
 
       for (const token of disposableTokens) {
-        await client.request('cleanup GET /auth/logout', 'GET', '/auth/logout', {
-          token,
-          accept: [200, 401],
-        });
+        await client.request(
+          'cleanup GET /auth/logout',
+          'GET',
+          '/auth/logout',
+          {
+            token,
+            accept: [200, 401],
+          },
+        );
       }
     } finally {
       client.printTimingReport();
@@ -292,10 +296,10 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
         { body: {}, accept: [400] },
       );
       const f = await client.request(
-        'POST /auth/login/facebook invalid',
+        'POST /auth/login/facebook removed',
         'POST',
         '/auth/login/facebook',
-        { body: {}, accept: [400] },
+        { body: {}, accept: [404] },
       );
       const a = await client.request(
         'POST /auth/login/apple invalid',
@@ -303,14 +307,20 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
         '/auth/login/apple',
         { body: {}, accept: [400] },
       );
-      expect([g.status, f.status, a.status].every((s) => s === 400)).toBe(true);
+      expect([g.status, a.status].every((s) => s === 400)).toBe(true);
+      expect(f.status).toBe(404);
     });
 
     it('GET /auth/refresh', async () => {
-      const r = await client.request('GET /auth/refresh', 'GET', '/auth/refresh', {
-        token: primary.refreshToken,
-        accept: [200],
-      });
+      const r = await client.request(
+        'GET /auth/refresh',
+        'GET',
+        '/auth/refresh',
+        {
+          token: primary.refreshToken,
+          accept: [200],
+        },
+      );
       if (r.body?.access_token) primary.accessToken = r.body.access_token;
       if (r.body?.refresh_token) primary.refreshToken = r.body.refresh_token;
       expect(r.status).toBe(200);
@@ -372,11 +382,16 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
     });
 
     it('GET /user/search', async () => {
-      const r = await client.request('GET /user/search', 'GET', '/user/search', {
-        token: primary.accessToken,
-        query: { text: 'a', limit: 5, page: 1 },
-        accept: [200, 400, 500],
-      });
+      const r = await client.request(
+        'GET /user/search',
+        'GET',
+        '/user/search',
+        {
+          token: primary.accessToken,
+          query: { text: 'a', limit: 5, page: 1 },
+          accept: [200, 400, 500],
+        },
+      );
       expect([200, 400, 500]).toContain(r.status);
     });
 
@@ -614,9 +629,10 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
         'GET /level-progress/test',
         'GET',
         '/level-progress/test',
-        { token: tmp.accessToken, accept: [200, 400, 404] },
+        { token: tmp.accessToken, accept: [403] },
       );
-      expect([200, 400, 404]).toContain(test.status);
+      // Admin-only since P0; a guest token must be refused.
+      expect(test.status).toBe(403);
     });
 
     it('GET /reward/daily-reward + reward-progress', async () => {
@@ -1013,19 +1029,22 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
       ['GET', '/rank-progress/user/x'],
     ] as const;
 
-    it.each(disabled)('%s %s is not an open route on main', async (method, pathName) => {
-      const r = await client.request(
-        `${method} ${pathName} (disabled)`,
-        method,
-        pathName,
-        {
-          token: primary.accessToken,
-          accept: [400, 404],
-          body: method === 'PATCH' ? {} : undefined,
-        },
-      );
-      expect([400, 404]).toContain(r.status);
-    });
+    it.each(disabled)(
+      '%s %s is not an open route on main',
+      async (method, pathName) => {
+        const r = await client.request(
+          `${method} ${pathName} (disabled)`,
+          method,
+          pathName,
+          {
+            token: primary.accessToken,
+            accept: [400, 404],
+            body: method === 'PATCH' ? {} : undefined,
+          },
+        );
+        expect([400, 404]).toContain(r.status);
+      },
+    );
   });
 
   // ─── Socket.IO ─────────────────────────────────────────
@@ -1130,10 +1149,14 @@ describe(`Live user API @ ${BASE} (guest=${GUEST_AUTH_ID})`, () => {
         const maintStart = performance.now();
         await new Promise<void>((resolve) => {
           const t = setTimeout(() => resolve(), 4000);
-          a.socket.emit('undermaintainance:get-status', { version: '1' }, () => {
-            clearTimeout(t);
-            resolve();
-          });
+          a.socket.emit(
+            'undermaintainance:get-status',
+            { version: '1' },
+            () => {
+              clearTimeout(t);
+              resolve();
+            },
+          );
         });
         client.timings.push({
           name: 'SOCKET undermaintainance:get-status',

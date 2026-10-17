@@ -71,5 +71,5 @@ Scripts in `backend/scripts/` (load tests, smoke tests, seeds, benchmarks) run w
 ## Game design (Sultan X GDD)
 
 Game rules (scoring, rewards, economy, store, ranks, seasons) come from the GDD on the team's shared drive:
-`G:\Shared drives\Bilkesh\Sultan X\GDD`. Start at `Sultan X GDD Master Index.xlsx`. Open work is in `Production & GTM/Sultan_X_Production_Plan.xlsx` › **GDD Open Items** (OI-###).
+`D:\Shared drives\Bilkesh\Sultan X\GDD`. Start at `Sultan X GDD Master Index.xlsx`. Open work is in `Production & GTM/Sultan_X_Production_Plan.xlsx` › **GDD Open Items** (OI-###).
 Item IDs use the permanent `PREFIX-###` scheme from Asset Catalog › Categories and are never reused or renumbered. If code and the GDD disagree, flag it instead of guessing.

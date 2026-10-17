@@ -134,6 +134,14 @@ export class UserAuthProviderService {
     return await this.userAuthProviderRepo.delete(id);
   }
 
+  /** Sets a guest secret hash once (legacy guest claiming a secret). */
+  async setSecretHashIfMissing(id: string, secretHash: string) {
+    return await this.userAuthProviderRepo.setSecretHashIfMissing(
+      id,
+      secretHash,
+    );
+  }
+
   /** Deletes every provider row when purging a user account. */
   async deleteByUserId(userId: string) {
     await this.userAuthProviderRepo.deleteByUserId(userId);

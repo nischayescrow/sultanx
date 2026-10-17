@@ -37,9 +37,9 @@ const EnvSchema = z.object({
     .string()
     .min(1, 'Firebase project private key is required!'),
 
-  // #Facebook App Credentials
-  FACEBOOK_APP_ID: z.string().min(1, 'Facebook app id is required!'),
-  FACEBOOK_APP_SECRET: z.string().min(1, 'Facebook app secret is required!'),
+  // #Guest login: 'true' lets pre-P0 clients sign in with auth_id only (no guest secret).
+  // Set 'false' once the minimum app version sends guest_secret.
+  GUEST_LEGACY_LOGIN: z.enum(['true', 'false']).optional().default('true'),
 
   // #Apple Sign In
   APPLE_CLIENT_ID: z.string().min(1, 'Apple client id is required!'),
@@ -58,6 +58,13 @@ const EnvSchema = z.object({
   PRESENCE_REAPER_INTERVAL_MS: z.string().optional().default('2000'),
   // Optional browser Origins for HTTP + Socket.IO; empty = Unity-only.
   SOCKET_ALLOWED_ORIGINS: z.string().optional().default(''),
+
+  // #Mongo multi-document transactions (wallet ledger). Needs a replica set.
+  MONGO_TRANSACTIONS: z.enum(['true', 'false']).optional().default('false'),
+
+  // #HTTPS: TLS terminates at the proxy/load balancer (trustProxy is on).
+  // 'true' rejects requests whose X-Forwarded-Proto is not https (health probes exempt).
+  HTTPS_ONLY: z.enum(['true', 'false']).optional().default('false'),
 
   // #HTTP API rate limiting (Nest Throttler)
   THROTTLE_SHORT_TTL_MS: z.string().min(1, 'Throttle short ttl is required!'),

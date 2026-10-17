@@ -7,8 +7,8 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { FastifyRequest } from 'fastify';
-import { Public } from '@/common/decorators/public.decorator';
 import { PlayerRankStateService } from './player-rank-state.service';
+import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 
 @Controller('player-rank-state')
 export class PlayerRankStateController {
@@ -26,7 +26,7 @@ export class PlayerRankStateController {
 
   // TODO: remove it on production
   /** Test API: seed rank state for all existing users (idempotent). */
-  @Public()
+  @AdminOnly()
   @Get('seed')
   @HttpCode(HttpStatus.OK)
   seed() {

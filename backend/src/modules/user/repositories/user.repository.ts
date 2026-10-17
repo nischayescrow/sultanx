@@ -1,6 +1,6 @@
 import { forwardRef, Inject, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, Model, Types } from 'mongoose';
+import { ClientSession, isValidObjectId, Model, Types } from 'mongoose';
 import {
   User,
   UserAccStatus,
@@ -383,6 +383,7 @@ export class UserRepository {
     id: string,
     currency: 'RC' | 'RG',
     delta: number,
+    session?: ClientSession,
   ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
     const field = UserRepository.walletField(currency);
     const filter: Record<string, unknown> = { _id: id };
@@ -394,7 +395,7 @@ export class UserRepository {
     const updated = await this.userModel.findOneAndUpdate(
       filter,
       { $inc: { [field]: delta } },
-      { returnDocument: 'after' },
+      { returnDocument: 'after', session },
     );
 
     if (!updated) {

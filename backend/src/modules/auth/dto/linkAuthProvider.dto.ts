@@ -1,13 +1,19 @@
 import { AuthType } from '@/modules/user-auth-provider/schemas/user-auth-provider.schema';
-import { IsIn, IsNotEmpty, IsString, ValidateIf } from 'class-validator';
+import {
+  IsIn,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  ValidateIf,
+} from 'class-validator';
 
 export class LinkAuthProviderDto {
   @IsNotEmpty()
-  @IsIn([AuthType.GOOGLE, AuthType.FACEBOOK, AuthType.APPLE])
+  @IsIn([AuthType.GOOGLE, AuthType.APPLE])
   authType: AuthType;
 
-  @ValidateIf((dto) => dto.authType === AuthType.FACEBOOK)
-  @IsNotEmpty()
+  /** Apple identity token (checked in AuthService.linkAuthProvider). */
+  @IsOptional()
   @IsString()
   access_token?: string;
 
@@ -19,6 +25,6 @@ export class LinkAuthProviderDto {
 
 export class UnlinkAuthProviderDto {
   @IsNotEmpty()
-  @IsIn([AuthType.GOOGLE, AuthType.FACEBOOK, AuthType.APPLE])
+  @IsIn([AuthType.GOOGLE, AuthType.APPLE])
   authType: AuthType;
 }

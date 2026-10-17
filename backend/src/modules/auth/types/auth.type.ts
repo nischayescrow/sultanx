@@ -10,6 +10,9 @@ export interface LoginUserRes {
   data: UserDocType;
   access_token: string;
   refresh_token: string;
+  /** Guest login only, returned once when a guest secret is issued. */
+  guest_id?: string;
+  guest_secret?: string;
 }
 
 export interface RefreshTokenRes {

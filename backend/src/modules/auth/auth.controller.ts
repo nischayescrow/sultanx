@@ -14,7 +14,6 @@ import { AuthService } from './auth.service';
 import type { FastifyRequest } from 'fastify';
 import {
   AppleLoginDto,
-  FacebookLoginDto,
   GoogleLoginDto,
   GuestLoginDto,
 } from './dto/guestLogin.dto';
@@ -56,21 +55,6 @@ export class AuthController {
 
   @Public()
   @Throttle(AUTH_THROTTLE)
-  @Post('login/facebook')
-  @HttpCode(HttpStatus.OK)
-  /** Signs in or registers via Facebook access token; returns tokens and profile. */
-  async loginWithFacebook(@Body() facebookLoginDto: FacebookLoginDto) {
-    const loginRes = await this.authService.loginWithFacebook(facebookLoginDto);
-
-    if (!loginRes || !loginRes.access_token || !loginRes.refresh_token) {
-      throw new InternalServerErrorException('Failed to login with facebook!');
-    }
-
-    return loginRes;
-  }
-
-  @Public()
-  @Throttle(AUTH_THROTTLE)
   @Post('login/apple')
   @HttpCode(HttpStatus.OK)
   /** Signs in or registers via Apple identity token; returns tokens and profile. */
@@ -88,7 +72,7 @@ export class AuthController {
   @Throttle(AUTH_THROTTLE)
   @Post('login/guest')
   @HttpCode(HttpStatus.OK)
-  /** Signs in or registers a device-scoped guest using client auth_id. */
+  /** Guest sign-in: server-issued id + secret (see GuestLoginDto); legacy auth_id-only path behind GUEST_LEGACY_LOGIN. */
   async loginAsGuest(@Body() guestLoginDto: GuestLoginDto) {
     const loginRes = await this.authService.loginAsGuest(guestLoginDto);
 
@@ -101,7 +85,7 @@ export class AuthController {
 
   @Post('link/provider')
   @HttpCode(HttpStatus.OK)
-  /** Attaches Google/Facebook/Apple to the logged-in user and disables guest link. */
+  /** Attaches Google/Apple to the logged-in user and disables guest link. */
   async linkAuthProvider(
     @Body() linkAuthProviderDto: LinkAuthProviderDto,
     @Req() req: FastifyRequest,

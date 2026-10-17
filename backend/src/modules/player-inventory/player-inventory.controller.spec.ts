@@ -2,6 +2,7 @@ import { Test, TestingModule } from '@nestjs/testing';
 import type { FastifyRequest } from 'fastify';
 import { PlayerInventoryController } from './player-inventory.controller';
 import { PlayerInventoryService } from './player-inventory.service';
+import { UserService } from '../user/user.service';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 
@@ -25,7 +26,7 @@ describe('PlayerInventoryController', () => {
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [PlayerInventoryController],
-      providers: [{ provide: PlayerInventoryService, useValue: service }],
+      providers: [{ provide: PlayerInventoryService, useValue: service }, { provide: UserService, useValue: { isAdmin: jest.fn() } }],
     }).compile();
 
     controller = module.get<PlayerInventoryController>(
