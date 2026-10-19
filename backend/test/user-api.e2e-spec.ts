@@ -116,10 +116,26 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     const m = trackModule('auth');
 
     it('POST /auth/login/guest rejects invalid body', async () => {
-      const res = await request(h.server).post('/auth/login/guest').send({});
+      const res = await request(h.server)
+        .post('/auth/login/guest')
+        .send({ auth_id: '', claim_secret: 'yes' });
       if (okStatus(res.status, [400])) m.passed++;
       else m.failed++;
       expect(res.status).toBe(400);
+    });
+
+    it('POST /auth/login/guest with empty body issues guest_id + guest_secret', async () => {
+      const res = await request(h.server).post('/auth/login/guest').send({});
+      const link = await h.connection
+        .collection('userAuthProviders')
+        .findOne({ authType: AuthType.GUEST, authId: res.body?.guest_id });
+      if (link?.userId) h.cleanup.trackUser(String(link.userId));
+      if (okStatus(res.status, [200])) m.passed++;
+      else m.failed++;
+      expect(res.status).toBe(200);
+      expect(typeof res.body.guest_id).toBe('string');
+      expect(typeof res.body.guest_secret).toBe('string');
+      expect(res.body.access_token).toBeDefined();
     });
 
     it('POST /auth/login/guest creates session tokens', async () => {

@@ -10,6 +10,7 @@ import { App } from 'supertest/types';
 import { MissionController } from '../src/modules/mission/mission.controller';
 import { MissionService } from '../src/modules/mission/mission.service';
 import { MissionBoardService } from '../src/modules/mission/mission-board.service';
+import { UserService } from '../src/modules/user/user.service';
 
 class AllowAllGuard implements CanActivate {
   canActivate(context: ExecutionContext): boolean {
@@ -43,12 +44,16 @@ describe('Mission modules (e2e)', () => {
     seedAllUsersProgress: jest.fn().mockResolvedValue({ ok: true }),
   };
 
+  /** AdminGuard dependency for the @AdminOnly seed route; the stub user is not an admin. */
+  const userService = { isAdmin: jest.fn().mockResolvedValue(false) };
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       controllers: [MissionController],
       providers: [
         { provide: MissionService, useValue: missionService },
         { provide: MissionBoardService, useValue: boardService },
+        { provide: UserService, useValue: userService },
         { provide: APP_GUARD, useClass: AllowAllGuard },
       ],
     }).compile();
@@ -86,6 +91,12 @@ describe('Mission modules (e2e)', () => {
         '507f1f77bcf86cd799439011',
         101,
       );
+    });
+
+    it('GET /missions/seed is 403 for a non-admin', async () => {
+      const res = await http().get('/missions/seed');
+      expect(res.status).toBe(403);
+      expect(boardService.seedAllUsersProgress).not.toHaveBeenCalled();
     });
   });
 });

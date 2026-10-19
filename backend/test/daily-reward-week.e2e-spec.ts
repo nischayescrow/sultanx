@@ -77,19 +77,24 @@ async function setSimulatedCycleDay(
 describe('Daily reward module (e2e)', () => {
   let h: E2eHarness;
   let session: GuestSession;
+  let admin: GuestSession;
   let cycleSnapshot: CycleSnapshot | null = null;
   let seedReady = false;
 
   beforeAll(async () => {
     h = await createE2eHarness();
     session = await h.auth('daily-reward-week');
-    // /reward/progress/reset is @AdminOnly; promote this disposable user (UserRole.ADMIN = 1).
-    const link = await h.connection
+    // /reward/progress/reset is @AdminOnly; promote a separate disposable user (UserRole.ADMIN = 1).
+    // The player session must stay a normal user: admin accounts are hidden from player lookups.
+    admin = await h.auth('daily-reward-admin');
+    const adminLink = await h.connection
       .collection('userAuthProviders')
-      .findOne({ authType: 3, authId: session.authId });
+      .findOne({ authType: 3, authId: admin.authId });
     await h.connection
       .collection('users')
-      .updateOne({ _id: link?.userId }, { $set: { role: 1 } });
+      .updateOne({ _id: adminLink?.userId }, { $set: { role: 1 } });
+    // session.userId is the public playerId; track the Mongo id so cleanup deletes this admin.
+    if (adminLink?.userId) h.cleanup.trackUser(String(adminLink.userId));
 
     const active = await h.connection
       .collection('daily-reward')
@@ -179,7 +184,7 @@ describe('Daily reward module (e2e)', () => {
     async function callReset() {
       return request(h.server)
         .get('/reward/progress/reset')
-        .set(h.authHeader(session.accessToken));
+        .set(h.authHeader(admin.accessToken));
     }
 
     async function getProgress() {

@@ -10,6 +10,7 @@ import { App } from 'supertest/types';
 import type { FastifyRequest } from 'fastify';
 import { PlayerInventoryController } from '../src/modules/player-inventory/player-inventory.controller';
 import { PlayerInventoryService } from '../src/modules/player-inventory/player-inventory.service';
+import { UserService } from '../src/modules/user/user.service';
 
 const USER_ID = '507f1f77bcf86cd799439011';
 
@@ -119,11 +120,15 @@ describe('Garage inventory (e2e)', () => {
     seedEquippedItems: jest.fn().mockResolvedValue({ message: 'seeded' }),
   };
 
+  /** AdminGuard dependency for the @AdminOnly seed routes; the stub user is not an admin. */
+  const userService = { isAdmin: jest.fn().mockResolvedValue(false) };
+
   beforeAll(async () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       controllers: [PlayerInventoryController],
       providers: [
         { provide: PlayerInventoryService, useValue: inventoryService },
+        { provide: UserService, useValue: userService },
         { provide: APP_GUARD, useClass: StubAuthGuard },
       ],
     }).compile();
@@ -162,6 +167,16 @@ describe('Garage inventory (e2e)', () => {
     ];
     return { userId, dto: defined(dto) };
   };
+
+  describe('admin-only seed routes', () => {
+    it('GET /inventory/seed is 403 for a non-admin', async () => {
+      const res = await http().get('/inventory/seed');
+
+      expect(res.status).toBe(403);
+      expect(userService.isAdmin).toHaveBeenCalledWith(USER_ID);
+      expect(inventoryService.seed).not.toHaveBeenCalled();
+    });
+  });
 
   describe('GET /inventory/user', () => {
     it('returns the whole garage in one call', async () => {
