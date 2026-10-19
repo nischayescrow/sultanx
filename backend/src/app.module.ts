@@ -71,6 +71,9 @@ import { ScoringModule } from './modules/scoring/scoring.module';
 import { AdminAuditModule } from './modules/admin-audit/admin-audit.module';
 import { RemoteConfigModule } from './modules/config/config.module';
 import { PlaySessionModule } from './modules/play-session/play-session.module';
+import { MatchModule } from './modules/match/match.module';
+import { TelemetryModule } from './modules/telemetry/telemetry.module';
+import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
 
 @Module({
   imports: [
@@ -193,6 +196,9 @@ import { PlaySessionModule } from './modules/play-session/play-session.module';
     AdminAuditModule,
     RemoteConfigModule,
     PlaySessionModule,
+    MatchModule,
+    TelemetryModule,
+    AntiCheatModule,
   ],
   controllers: [AppController],
   providers: [

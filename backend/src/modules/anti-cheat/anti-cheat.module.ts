@@ -1,0 +1,26 @@
+import { Module } from '@nestjs/common';
+import { MongooseModule } from '@nestjs/mongoose';
+import { MatchModule } from '@/modules/match/match.module';
+import { ScoringModule } from '@/modules/scoring/scoring.module';
+import { TelemetryModule } from '@/modules/telemetry/telemetry.module';
+import { AntiCheatValidationService } from './validation.service';
+import { AntiCheatFlagRepository } from './repositories/anti-cheat-flag.repository';
+import {
+  AntiCheatFlag,
+  AntiCheatFlagSchema,
+} from './schemas/anti-cheat-flag.schema';
+
+/** Match validation + verdicts (P1 T15). Called by settlement (T22). */
+@Module({
+  imports: [
+    MongooseModule.forFeature([
+      { name: AntiCheatFlag.name, schema: AntiCheatFlagSchema },
+    ]),
+    MatchModule,
+    TelemetryModule,
+    ScoringModule,
+  ],
+  providers: [AntiCheatValidationService, AntiCheatFlagRepository],
+  exports: [AntiCheatValidationService],
+})
+export class AntiCheatModule {}

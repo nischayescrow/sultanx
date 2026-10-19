@@ -10,6 +10,7 @@ import {
   SEASON_CALENDAR_DEFAULTS,
   seasonCalendarSchema,
 } from './season-calendar.schema';
+import { RANK_DEFAULTS, rankSchema } from './rank.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -68,6 +69,13 @@ export const CONFIG_REGISTRY = {
     defaults: SEASON_CALENDAR_DEFAULTS,
     editors: [],
     description: 'First season month (Asia/Riyadh); seasons are 2 months',
+  }),
+  rank: defineKey({
+    schema: rankSchema,
+    defaults: RANK_DEFAULTS,
+    editors: [UserRole.DESIGN],
+    description:
+      'Rank placeholders: RankXP streak scope (G-08), season soft reset (G-09)',
   }),
 } as const;
 

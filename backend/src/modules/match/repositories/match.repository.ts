@@ -1,0 +1,199 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import { MongoEntity } from '@/types/common.type';
+import { Match, MatchDocument } from '../schemas/match.schema';
+import { MatchStatus, ParticipantExit } from '../types/match.types';
+import type { MatchMode } from '../types/match.types';
+
+export type MatchRow = MongoEntity<Match>;
+
+/** Update operators the match service uses; `rev` is bumped by the repository. */
+export interface MatchUpdate {
+  $set?: Record<string, unknown>;
+  $unset?: Record<string, unknown>;
+  $push?: Record<string, unknown>;
+  $pull?: Record<string, unknown>;
+  $inc?: Record<string, number>;
+}
+
+@Injectable()
+export class MatchRepository {
+  constructor(
+    @InjectModel(Match.name)
+    private readonly model: Model<MatchDocument>,
+  ) {}
+
+  findById(id: string): Promise<MatchRow | null> {
+    if (!Types.ObjectId.isValid(id)) return Promise.resolve(null);
+    return this.model.findById(id).lean<MatchRow>();
+  }
+
+  findByFusionKey(fusionKey: string): Promise<MatchRow | null> {
+    return this.model.findOne({ fusionKey }).lean<MatchRow>();
+  }
+
+  /** The match holding this player's ticket request (idempotent retry). */
+  findByRequest(userId: string, requestId: string): Promise<MatchRow | null> {
+    return this.model
+      .findOne({
+        participants: {
+          $elemMatch: { userId: new Types.ObjectId(userId), requestId },
+        },
+      })
+      .lean<MatchRow>();
+  }
+
+  /** Inserts a match; null when another request took the same Fusion session. */
+  async insert(
+    doc: Omit<Match, 'rev'> & { _id: Types.ObjectId },
+  ): Promise<MatchRow | null> {
+    try {
+      const [created] = await this.model.create([{ ...doc, rev: 0 }]);
+      return created.toObject();
+    } catch (err) {
+      if ((err as { code?: number })?.code === 11000) return null;
+      throw err;
+    }
+  }
+
+  /**
+   * Compare-and-set on `rev`: applies `update` only if nobody wrote since
+   * `rev` was read. Returns the new document, or null on a lost race.
+   */
+  casUpdate(
+    id: Types.ObjectId,
+    rev: number,
+    update: MatchUpdate,
+    arrayFilters?: Record<string, unknown>[],
+  ): Promise<MatchRow | null> {
+    const { $inc, ...rest } = update;
+    return this.model
+      .findOneAndUpdate(
+        { _id: id, rev },
+        { ...rest, $inc: { ...$inc, rev: 1 } },
+        {
+          returnDocument: 'after',
+          ...(arrayFilters ? { arrayFilters } : {}),
+        },
+      )
+      .lean<MatchRow>();
+  }
+
+  /** Activity mark that needs no CAS (telemetry ack, rejoin check). */
+  async touchParticipant(
+    id: Types.ObjectId,
+    ticketId: string,
+    at: Date,
+  ): Promise<void> {
+    await this.model.updateOne(
+      { _id: id, 'participants.ticketId': ticketId },
+      { $max: { 'participants.$.lastSeenAt': at } },
+    );
+  }
+
+  async pushRejoin(
+    id: Types.ObjectId,
+    ticketId: string,
+    rejoin: { at: Date; tick: number },
+  ): Promise<void> {
+    await this.model.updateOne(
+      { _id: id, 'participants.ticketId': ticketId },
+      {
+        $push: { 'participants.$.rejoins': rejoin },
+        $max: { 'participants.$.lastSeenAt': rejoin.at },
+      },
+    );
+  }
+
+  /** Sets a server-decided exit unless the participant already has one. */
+  async setExitIfActive(
+    id: Types.ObjectId,
+    ticketId: string,
+    exit: ParticipantExit,
+    at: Date,
+  ): Promise<void> {
+    await this.model.updateOne(
+      { _id: id },
+      {
+        $set: {
+          'participants.$[p].exit': exit,
+          'participants.$[p].exitAt': at,
+        },
+      },
+      { arrayFilters: [{ 'p.ticketId': ticketId, 'p.exit': null }] },
+    );
+  }
+
+  /** Appends an ingest flag (kept to the last 50 per participant). */
+  async pushIngestFlag(
+    id: Types.ObjectId,
+    ticketId: string,
+    flag: { reason: string; seq: number | null; at: Date },
+  ): Promise<void> {
+    await this.model.updateOne(
+      { _id: id, 'participants.ticketId': ticketId },
+      {
+        $push: {
+          'participants.$.ingestFlags': { $each: [flag], $slice: -50 },
+        },
+      },
+    );
+  }
+
+  async setValidation(
+    id: Types.ObjectId,
+    ticketId: string,
+    validation: Match['participants'][number]['validation'],
+  ): Promise<void> {
+    await this.model.updateOne(
+      { _id: id, 'participants.ticketId': ticketId },
+      { $set: { 'participants.$.validation': validation } },
+    );
+  }
+
+  /** Drift points of a player's last validated matches in a mode, newest first. */
+  async recentValidatedPoints(
+    userId: string,
+    mode: MatchMode,
+    excludeMatchId: Types.ObjectId,
+    limit: number,
+  ): Promise<number[]> {
+    const uid = new Types.ObjectId(userId);
+    const rows = await this.model
+      .find(
+        {
+          _id: { $ne: excludeMatchId },
+          mode,
+          participants: {
+            $elemMatch: { userId: uid, validation: { $type: 'object' } },
+          },
+        },
+        { participants: 1, endedAt: 1 },
+      )
+      .sort({ endedAt: -1 })
+      .limit(limit)
+      .lean<MatchRow[]>();
+    return rows.flatMap((row) =>
+      row.participants
+        .filter((p) => p.userId.equals(uid) && p.validation)
+        .slice(0, 1)
+        .map((p) => p.validation!.drift_points),
+    );
+  }
+
+  /** Matches started on `dayKey` where both players took part. */
+  countSharedOnDay(
+    userA: string,
+    userB: string,
+    dayKey: string,
+  ): Promise<number> {
+    return this.model.countDocuments({
+      dayKey,
+      status: { $ne: MatchStatus.CANCELLED },
+      'participants.userId': {
+        $all: [new Types.ObjectId(userA), new Types.ObjectId(userB)],
+      },
+    });
+  }
+}

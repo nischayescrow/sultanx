@@ -66,6 +66,15 @@ const EnvSchema = z.object({
   // 'true' rejects requests whose X-Forwarded-Proto is not https (health probes exempt).
   HTTPS_ONLY: z.enum(['true', 'false']).optional().default('false'),
 
+  // #Match authority (P1). Ticket JWS + telemetry HMAC key; at least 32 chars.
+  // Unset = derived from ACCESS_TOKEN_SECRET (set a separate secret in production).
+  MATCH_TICKET_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional(),
+  ),
+  // 'true' retires the client-reported settle routes (T30/T31; flip with an MSV bump).
+  AUTHORITY_V2_ENFORCED: z.enum(['true', 'false']).optional().default('false'),
+
   // #HTTP API rate limiting (Nest Throttler)
   THROTTLE_SHORT_TTL_MS: z.string().min(1, 'Throttle short ttl is required!'),
   THROTTLE_SHORT_LIMIT: z.string().min(1, 'Throttle short limit is required!'),
