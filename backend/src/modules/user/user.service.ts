@@ -23,6 +23,7 @@ import {
   UserWithEqpInvDocType,
 } from './types/user.type';
 import { UserRepository } from './repositories/user.repository';
+import { UserNameHistoryRepository } from './repositories/user-name-history.repository';
 import {
   parseUserFieldQuery,
   pickUserFields,
@@ -105,6 +106,7 @@ export class UserService {
 
   constructor(
     private readonly userRepo: UserRepository,
+    private readonly nameHistoryRepo: UserNameHistoryRepository,
     @Inject(forwardRef(() => GameSettingService))
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => LeaderboardService))
@@ -829,6 +831,18 @@ export class UserService {
     }
   }
 
+  /**
+   * Username unavailable for a new account: someone has it now, or it is an
+   * old name kept in the name history (AU-R17, AU-R18).
+   */
+  async isUsernameTaken(name: string): Promise<boolean> {
+    const [current, reserved] = await Promise.all([
+      this.userRepo.existsByFirstName(name),
+      this.nameHistoryRepo.isReserved(name),
+    ]);
+    return current || reserved;
+  }
+
   /** Returns existing user's _id when playerId is already assigned. */
   async existsByPlayerId(playerId: string): Promise<{
     _id: Types.ObjectId;
@@ -1016,6 +1030,11 @@ export class UserService {
     return this.userRepo.hasAnyRole(userId, roles);
   }
 
+  /** Staff role of the user (ADMIN, LIVE_OPS, DESIGN), or null for players. */
+  async getStaffRole(userId: string): Promise<UserRole | null> {
+    return this.userRepo.findStaffRole(userId);
+  }
+
   /** RC/RG balances for wallet UI and internal debit/credit flows. */
   async getWalletBalances(userId: string): Promise<{
     totalRc: number;
@@ -1050,7 +1069,7 @@ export class UserService {
    */
   async adjustWalletCurrency(
     userId: string,
-    currency: 'RC' | 'RG',
+    currency: 'RC' | 'RG' | 'LXP',
     delta: number,
     session?: ClientSession,
   ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
@@ -1070,6 +1089,16 @@ export class UserService {
       await this.syncCanonicalUserCache(userId);
     }
     return result;
+  }
+
+  /**
+   * Level-ups after an LXP ledger grant has committed. Claims level and
+   * levelTarget only; totalXp was already moved by the ledger projection.
+   */
+  async applyLevelUpsAfterXpGrant(userId: string): Promise<void> {
+    const user = await this.userRepo.findById(userId);
+    if (!user || user.totalXp < user.levelTarget) return;
+    await this.levelProgressService.applyLevelUpsFromUser(user);
   }
 
   /** Re-reads the user and writes the canonical Redis copy (e.g. after a wallet transaction commits). */

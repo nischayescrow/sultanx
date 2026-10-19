@@ -9,10 +9,28 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
+import type { ClientSession } from 'mongoose';
 import { isMongoTransactionsEnabled } from '@/common/mongo/transaction.util';
+import type { MongoEntity } from '@/types/common.type';
 import { UserService } from '../user/user.service';
-import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
+import { ClockService } from '../clock/clock.service';
 import {
+  applyRate,
+  ProsperityRate,
+  ProsperityService,
+} from '../config/prosperity.service';
+import { toBp } from '../config/keys/prosperity.schema';
+import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
+import { DailyCounterRepository } from './repositories/daily-counter.repository';
+import type { WalletTransaction } from './schemas/wallet-transaction.schema';
+import {
+  LedgerAsset,
+  LedgerCappedGrantParams,
+  LedgerCappedGrantResult,
+  LedgerGrantParams,
+  LedgerGrantResult,
+  LedgerListItem,
+  PROSPERITY_SOURCE_BY_WALLET_SOURCE,
   WalletApplyParams,
   WalletApplyResult,
   WalletBalances,
@@ -21,7 +39,31 @@ import {
   WalletTransactionListItem,
   WalletTrxnDirection,
 } from './types/wallet.type';
-import { WalletTransactionsQueryDto } from './dto/wallet.dto';
+import { LedgerQueryDto, WalletTransactionsQueryDto } from './dto/wallet.dto';
+import { assertCreditAllowed } from './ledger-policy';
+
+/** Assets projected onto `users` (RXP is applied by the rank engine, BPXP per pass in P5). */
+const PROJECTED: ReadonlySet<LedgerAsset> = new Set([
+  LedgerAsset.RC,
+  LedgerAsset.RG,
+  LedgerAsset.LXP,
+]);
+const MAX_LXP_MULTIPLIER = 10;
+
+type GrantContext = {
+  dayKey: string;
+  rate: ProsperityRate | null;
+  multiplierBp: number;
+};
+
+type GrantOutcome = {
+  row: MongoEntity<WalletTransaction> | null;
+  base: number;
+  granted: number;
+  prosperityIndex: number | null;
+  today: number | null;
+  replay: boolean;
+};
 
 @Injectable()
 export class WalletService {
@@ -31,6 +73,9 @@ export class WalletService {
     @Inject(forwardRef(() => UserService))
     private readonly userService: UserService,
     private readonly walletTrxnRepo: WalletTransactionRepository,
+    private readonly counterRepo: DailyCounterRepository,
+    private readonly prosperity: ProsperityService,
+    private readonly clock: ClockService,
   ) {}
 
   async getBalances(userId: string): Promise<{ data: WalletBalances }> {
@@ -57,8 +102,8 @@ export class WalletService {
         currency: row.currency,
         direction: row.direction,
         amount: row.amount,
-        balanceBefore: row.balanceBefore,
-        balanceAfter: row.balanceAfter,
+        balanceBefore: row.balanceBefore ?? 0,
+        balanceAfter: row.balanceAfter ?? 0,
         source: row.source,
         referenceType: row.referenceType,
         referenceId: row.referenceId,
@@ -82,6 +127,15 @@ export class WalletService {
     direction: WalletTrxnDirection,
   ): Promise<WalletApplyResult> {
     this.assertValidAmount(params.amount);
+    if (direction === WalletTrxnDirection.CREDIT) {
+      assertCreditAllowed({
+        userId: params.userId,
+        asset: params.currency,
+        source: params.source,
+        amount: params.amount,
+        idempotencyKey: params.idempotencyKey,
+      });
+    }
 
     if (params.idempotencyKey) {
       const existing = await this.walletTrxnRepo.findByIdempotencyKey(
@@ -151,7 +205,7 @@ export class WalletService {
         }
       }
 
-      console.log(error);
+      this.logger.error(`Wallet transaction failed: ${String(error)}`);
       throw new InternalServerErrorException(
         'Wallet transaction could not be recorded!',
       );
@@ -262,22 +316,370 @@ export class WalletService {
   private toApplyResult(
     row: {
       _id: unknown;
-      currency: WalletCurrency;
+      currency: LedgerAsset;
       direction: WalletTrxnDirection;
       amount: number;
-      balanceBefore: number;
-      balanceAfter: number;
+      balanceBefore: number | null;
+      balanceAfter: number | null;
     },
     idempotentReplay: boolean,
   ): WalletApplyResult {
     return {
       transactionId: String(row._id),
-      currency: row.currency,
+      currency: row.currency as WalletCurrency,
       direction: row.direction,
       amount: row.amount,
-      balanceBefore: row.balanceBefore,
-      balanceAfter: row.balanceAfter,
+      balanceBefore: row.balanceBefore ?? 0,
+      balanceAfter: row.balanceAfter ?? 0,
       idempotentReplay,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Unified ledger grants (P1 T11, Handoff D4)
+  // ---------------------------------------------------------------------------
+
+  /**
+   * Credits RC, RG, LXP, RXP or BPXP through the ledger. Idempotent by key.
+   * RC from MATCH / MISSION / DAILY_BONUS / CLUB_CHALLENGE / MILESTONE is
+   * multiplied by the Prosperity Index: granted = floor(base × index) (H-#4, G-12).
+   *
+   * Pass `session` to join the caller's Mongo transaction (match settlement);
+   * the caller must then call `afterGrantCommit` once it commits.
+   */
+  async grant(
+    params: LedgerGrantParams,
+    session?: ClientSession,
+  ): Promise<LedgerGrantResult> {
+    const outcome = await this.runGrant(params, null, session);
+    return this.toGrantResult(params.asset, outcome);
+  }
+
+  /**
+   * Grant limited by a daily cap in base units per Riyadh day (Drift Club
+   * 30 RC, Training 150 LXP). The cap counts base RC, before the index (H-#4).
+   * Parallel grants never pass the cap (compare-and-set on `daily_counters`).
+   */
+  async grantCapped(
+    params: LedgerCappedGrantParams,
+    session?: ClientSession,
+  ): Promise<LedgerCappedGrantResult> {
+    if (!Number.isInteger(params.cap) || params.cap < 0) {
+      throw new BadRequestException('Cap must be a whole number ≥ 0!');
+    }
+    const outcome = await this.runGrant(
+      params,
+      { capKey: params.capKey, cap: params.cap },
+      session,
+    );
+    const today =
+      outcome.today ??
+      (await this.counterRepo.read(
+        params.capKey,
+        params.userId,
+        outcome.row?.dayKey ?? this.clock.dayKey(),
+      ));
+    return {
+      ...this.toGrantResult(params.asset, outcome),
+      cap: params.cap,
+      today,
+      capped: today >= params.cap,
+    };
+  }
+
+  /** Refreshes caches and applies level-ups after grants made in the caller's transaction. */
+  async afterGrantCommit(userId: string, assets: LedgerAsset[]): Promise<void> {
+    if (assets.some((a) => PROJECTED.has(a))) {
+      await this.userService.syncCanonicalUserCache(userId);
+    }
+    if (assets.includes(LedgerAsset.LXP)) {
+      await this.userService.applyLevelUpsAfterXpGrant(userId);
+    }
+  }
+
+  /** Player ledger, newest first (`GET /wallet/ledger`). */
+  async getLedger(
+    userId: string,
+    query: LedgerQueryDto,
+  ): Promise<{ data: LedgerListItem[]; nextCursor: string | null }> {
+    const limit = query.limit ?? 20;
+    const rows = await this.walletTrxnRepo.listLedger(userId, {
+      asset: query.asset,
+      cursor: query.cursor,
+      limit,
+    });
+    return {
+      data: rows.map((row) => ({
+        id: String(row._id),
+        asset: row.currency,
+        direction: row.direction,
+        amount: row.amount,
+        base: row.base ?? null,
+        prosperityIndex: row.prosperityIndex ?? null,
+        balanceAfter: row.balanceAfter ?? null,
+        source: row.source,
+        referenceType: row.referenceType,
+        referenceId: row.referenceId,
+        dayKey: row.dayKey ?? null,
+        createdAt: row.createdAt,
+      })),
+      nextCursor:
+        rows.length === limit ? String(rows[rows.length - 1]._id) : null,
+    };
+  }
+
+  private async runGrant(
+    params: LedgerGrantParams,
+    cap: { capKey: string; cap: number } | null,
+    session?: ClientSession,
+  ): Promise<GrantOutcome> {
+    if (!Number.isInteger(params.amount) || params.amount < 0) {
+      throw new BadRequestException('Grant amount must be a whole number ≥ 0!');
+    }
+    if (!params.idempotencyKey) {
+      throw new BadRequestException('Grant needs an idempotency key!');
+    }
+    assertCreditAllowed({
+      userId: params.userId,
+      asset: params.asset,
+      source: params.source,
+      amount: params.amount,
+      idempotencyKey: params.idempotencyKey,
+      multiplier: params.multiplier,
+    });
+    const multiplierBp = this.lxpMultiplierBp(params);
+
+    const existing = await this.walletTrxnRepo.findByIdempotencyKey(
+      params.idempotencyKey,
+      session,
+    );
+    if (existing) {
+      this.assertReplayOwner(existing, params.userId);
+      return this.replayOutcome(existing);
+    }
+
+    const at = this.clock.now();
+    const ctx = {
+      dayKey: this.clock.dayKey(at),
+      rate: await this.rcRate(params, at),
+      multiplierBp,
+    };
+
+    try {
+      if (session) return await this.writeGrant(params, cap, ctx, session);
+      if (isMongoTransactionsEnabled()) {
+        const outcome = await this.walletTrxnRepo.runInTransaction((s) =>
+          this.writeGrant(params, cap, ctx, s),
+        );
+        if (outcome.granted > 0) {
+          await this.afterGrantCommit(params.userId, [params.asset]);
+        }
+        return outcome;
+      }
+      const outcome = await this.writeWithoutTransaction(params, cap, ctx);
+      if (params.asset === LedgerAsset.LXP && outcome.granted > 0) {
+        await this.userService.applyLevelUpsAfterXpGrant(params.userId);
+      }
+      return outcome;
+    } catch (error) {
+      // In the caller's transaction a duplicate key aborts it: let the caller
+      // retry, and the retry replays the first row.
+      if (!session && this.isDuplicateIdempotencyError(error)) {
+        const row = await this.walletTrxnRepo.findByIdempotencyKey(
+          params.idempotencyKey,
+        );
+        if (row) {
+          this.assertReplayOwner(row, params.userId);
+          return this.replayOutcome(row);
+        }
+      }
+      throw error;
+    }
+  }
+
+  /** Cap → amount → projection → row, all on `session` (atomic in a transaction). */
+  private async writeGrant(
+    params: LedgerGrantParams,
+    cap: { capKey: string; cap: number } | null,
+    ctx: GrantContext,
+    session?: ClientSession,
+    preTaken?: { taken: number; total: number },
+  ): Promise<GrantOutcome> {
+    let base = params.amount;
+    let today: number | null = null;
+    if (cap) {
+      const taken =
+        preTaken ??
+        (await this.counterRepo.take(
+          cap.capKey,
+          params.userId,
+          ctx.dayKey,
+          base,
+          cap.cap,
+          session,
+        ));
+      base = taken.taken;
+      today = taken.total;
+    }
+
+    const granted = this.grantedAmount(params.asset, base, ctx);
+    const prosperityIndex = ctx.rate
+      ? (ctx.rate.index_bp * ctx.rate.fine_tune_bp) / 100_000_000
+      : null;
+    if (granted <= 0) {
+      return {
+        row: null,
+        base,
+        granted: 0,
+        prosperityIndex,
+        today,
+        replay: false,
+      };
+    }
+
+    let balanceBefore: number | null = null;
+    let balanceAfter: number | null = null;
+    if (PROJECTED.has(params.asset)) {
+      const change = await this.userService.adjustWalletCurrency(
+        params.userId,
+        params.asset as 'RC' | 'RG' | 'LXP',
+        granted,
+        session,
+      );
+      if (!change) throw new NotFoundException('User do not found!');
+      ({ balanceBefore, balanceAfter } = change);
+    }
+
+    try {
+      const row = await this.walletTrxnRepo.create(
+        {
+          userId: params.userId,
+          currency: params.asset,
+          direction: WalletTrxnDirection.CREDIT,
+          amount: granted,
+          balanceBefore,
+          balanceAfter,
+          source: params.source,
+          referenceType: params.referenceType,
+          referenceId: params.referenceId,
+          idempotencyKey: params.idempotencyKey,
+          meta: params.meta,
+          dayKey: ctx.dayKey,
+          seasonId: params.seasonId ?? undefined,
+          capKey: cap?.capKey,
+          base,
+          prosperityIndex: prosperityIndex ?? undefined,
+          passId: params.passId ?? undefined,
+        },
+        session,
+      );
+      return {
+        row: row.toObject(),
+        base,
+        granted,
+        prosperityIndex,
+        today,
+        replay: false,
+      };
+    } catch (error) {
+      // No transaction: put the projected balance back before giving up.
+      if (!session && PROJECTED.has(params.asset)) {
+        await this.userService.adjustWalletCurrency(
+          params.userId,
+          params.asset as 'RC' | 'RG' | 'LXP',
+          -granted,
+        );
+      }
+      throw error;
+    }
+  }
+
+  /**
+   * No replica set (local dev only): same steps; the cap take is given back
+   * if the ledger row cannot be written.
+   */
+  private async writeWithoutTransaction(
+    params: LedgerGrantParams,
+    cap: { capKey: string; cap: number } | null,
+    ctx: GrantContext,
+  ): Promise<GrantOutcome> {
+    if (!cap) return this.writeGrant(params, null, ctx);
+
+    const taken = await this.counterRepo.take(
+      cap.capKey,
+      params.userId,
+      ctx.dayKey,
+      params.amount,
+      cap.cap,
+    );
+    try {
+      return await this.writeGrant(params, cap, ctx, undefined, taken);
+    } catch (error) {
+      await this.counterRepo.giveBack(
+        cap.capKey,
+        params.userId,
+        ctx.dayKey,
+        taken.taken,
+      );
+      throw error;
+    }
+  }
+
+  private grantedAmount(
+    asset: LedgerAsset,
+    base: number,
+    ctx: GrantContext,
+  ): number {
+    if (asset === LedgerAsset.RC && ctx.rate) return applyRate(base, ctx.rate);
+    if (asset === LedgerAsset.LXP) {
+      return Math.floor((base * ctx.multiplierBp) / 10_000);
+    }
+    return base;
+  }
+
+  /** H-#15: one LXP boost, the highest that applies; 1–10×. */
+  private lxpMultiplierBp(params: LedgerGrantParams): number {
+    const m = params.multiplier ?? 1;
+    if (params.asset !== LedgerAsset.LXP && m !== 1) {
+      throw new BadRequestException(`No multiplier on ${params.asset} grants!`);
+    }
+    if (!Number.isFinite(m) || m < 1 || m > MAX_LXP_MULTIPLIER) {
+      throw new BadRequestException('LXP multiplier must be 1–10!');
+    }
+    return toBp(m);
+  }
+
+  private async rcRate(
+    params: LedgerGrantParams,
+    at: Date,
+  ): Promise<ProsperityRate | null> {
+    if (params.asset !== LedgerAsset.RC) return null;
+    const source = PROSPERITY_SOURCE_BY_WALLET_SOURCE[params.source];
+    return source ? this.prosperity.indexFor(source, at) : null;
+  }
+
+  private replayOutcome(row: MongoEntity<WalletTransaction>): GrantOutcome {
+    return {
+      row,
+      base: row.base ?? row.amount,
+      granted: row.amount,
+      prosperityIndex: row.prosperityIndex ?? null,
+      today: null,
+      replay: true,
+    };
+  }
+
+  private toGrantResult(
+    asset: LedgerAsset,
+    outcome: GrantOutcome,
+  ): LedgerGrantResult {
+    return {
+      transactionId: outcome.row ? String(outcome.row._id) : null,
+      asset,
+      base: outcome.base,
+      granted: outcome.granted,
+      prosperityIndex: outcome.prosperityIndex,
+      idempotentReplay: outcome.replay,
     };
   }
 }

@@ -14,6 +14,10 @@ import { ScoreConfigConstants } from './types/score-config.types';
 import { ChallengeService } from '../challenge/challenge.service';
 import { Challenge } from '../challenge/schemas/challenge.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from './defaults/default-scoreboard-labels';
+import { DEFAULT_REWARD_RULES } from './defaults/default-reward-rules';
+import { RewardRulesV2 } from './types/reward-rules.types';
+import { rewardRulesErrors } from './reward-rules.validation';
+import { GameModeCode } from '../gamemode/types/game-mode-code';
 
 @Injectable()
 export class ScoreConfigService implements OnModuleInit {
@@ -83,6 +87,7 @@ export class ScoreConfigService implements OnModuleInit {
       },
       labels: doc.labels ?? { ...DEFAULT_SCOREBOARD_LABELS },
       challenges: [] as MongoEntity<Challenge>[],
+      rules: doc.rules ?? null,
     };
   }
 
@@ -120,6 +125,35 @@ export class ScoreConfigService implements OnModuleInit {
         );
       }),
     );
+  }
+
+  /**
+   * Reward rules v2 for a mode: the active row's `rules` when present and
+   * valid, else the GDD defaults. `gameModeId` is the mode's Mongo id.
+   */
+  async getRewardRules(
+    code: GameModeCode,
+    gameModeId?: string,
+  ): Promise<RewardRulesV2> {
+    if (gameModeId) {
+      try {
+        const { rules } = await this.getActive(gameModeId);
+        if (rules && rules.mode === code) {
+          const errors = rewardRulesErrors(rules);
+          if (errors.length === 0) return rules;
+          this.logger.error(
+            `REWARD_RULES_INVALID gameMode=${gameModeId}: ${errors.join('; ')}`,
+          );
+        }
+      } catch (error) {
+        if (!(error instanceof NotFoundException)) throw error;
+      }
+    }
+    const fallback = DEFAULT_REWARD_RULES[code];
+    if (!fallback) {
+      throw new NotFoundException(`No reward rules for mode ${code}`);
+    }
+    return fallback;
   }
 
   /** Hot path for match settle: Redis first, else DB + cache write. */

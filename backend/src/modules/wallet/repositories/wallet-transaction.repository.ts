@@ -1,26 +1,32 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { ClientSession, Model } from 'mongoose';
+import { ClientSession, Model, Types } from 'mongoose';
 import {
   WalletTransaction,
   WalletTransactionDocument,
 } from '../schemas/wallet-transaction.schema';
 import { MongoEntity } from '@/types/common.type';
 import { runInMongoTransaction } from '@/common/mongo/transaction.util';
-import { WalletCurrency } from '../types/wallet.type';
+import { LedgerAsset } from '../types/wallet.type';
 
 export type CreateWalletTransactionInput = {
   userId: string;
-  currency: WalletCurrency;
+  currency: LedgerAsset;
   direction: string;
   amount: number;
-  balanceBefore: number;
-  balanceAfter: number;
+  balanceBefore: number | null;
+  balanceAfter: number | null;
   source: string;
   referenceType?: string;
   referenceId?: string;
   idempotencyKey?: string;
   meta?: Record<string, unknown>;
+  dayKey?: string;
+  seasonId?: string;
+  capKey?: string;
+  base?: number;
+  prosperityIndex?: number;
+  passId?: string;
 };
 
 @Injectable()
@@ -47,14 +53,18 @@ export class WalletTransactionRepository {
 
   async findByIdempotencyKey(
     idempotencyKey: string,
+    session?: ClientSession,
   ): Promise<MongoEntity<WalletTransaction> | null> {
-    return this.walletTrxnModel.findOne({ idempotencyKey }).lean();
+    return this.walletTrxnModel
+      .findOne({ idempotencyKey })
+      .session(session ?? null)
+      .lean();
   }
 
   async findByUserId(
     userId: string,
     options: {
-      currency?: WalletCurrency;
+      currency?: LedgerAsset;
       limit: number;
       page: number;
     },
@@ -77,5 +87,24 @@ export class WalletTransactionRepository {
     ]);
 
     return { data, total };
+  }
+
+  /** Newest first; `cursor` is the id of the last row of the previous page. */
+  async listLedger(
+    userId: string,
+    options: { asset?: LedgerAsset; cursor?: string; limit: number },
+  ): Promise<MongoEntity<WalletTransaction>[]> {
+    const filter: Record<string, unknown> = {
+      userId: new Types.ObjectId(userId),
+    };
+    if (options.asset) filter.currency = options.asset;
+    if (options.cursor)
+      filter._id = { $lt: new Types.ObjectId(options.cursor) };
+
+    return this.walletTrxnModel
+      .find(filter)
+      .sort({ _id: -1 })
+      .limit(options.limit)
+      .lean();
   }
 }

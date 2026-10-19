@@ -46,10 +46,7 @@ describe('AdminGuard role matrix', () => {
     isAdmin: jest.fn(
       async (userId: string) => roleOf[userId] === UserRole.ADMIN,
     ),
-    hasAnyRole: jest.fn(async (userId: string, roles: UserRole[]) => {
-      const role = roleOf[userId];
-      return role !== undefined && roles.includes(role);
-    }),
+    getStaffRole: jest.fn(async (userId: string) => roleOf[userId] ?? null),
   };
   const guard = new AdminGuard(userService as never, new Reflector());
 
@@ -79,10 +76,21 @@ describe('AdminGuard role matrix', () => {
 
   it('keeps the plain isAdmin check on ADMIN-only routes', async () => {
     userService.isAdmin.mockClear();
-    userService.hasAnyRole.mockClear();
+    userService.getStaffRole.mockClear();
     await guard.canActivate(contextFor('seed', 'admin'));
     expect(userService.isAdmin).toHaveBeenCalledWith('admin');
-    expect(userService.hasAnyRole).not.toHaveBeenCalled();
+    expect(userService.getStaffRole).not.toHaveBeenCalled();
+  });
+
+  it('puts the caller role on the request for the audit row', async () => {
+    const req: { user: string; staffRole?: UserRole } = { user: 'liveOps' };
+    const context = {
+      switchToHttp: () => ({ getRequest: () => req }),
+      getHandler: () => ProbeController.prototype.lobby,
+      getClass: () => ProbeController,
+    } as unknown as ExecutionContext;
+    await guard.canActivate(context);
+    expect(req.staffRole).toBe(UserRole.LIVE_OPS);
   });
 
   it('rejects a request with no authenticated user', async () => {

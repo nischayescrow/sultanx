@@ -1,9 +1,12 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
+import type { AdminAuditDraft } from '@/modules/admin-audit/types/admin-audit.types';
 
 export type RequestContextStore = {
   userId?: string;
   lang?: Language;
+  /** Audit row for the current `@AdminOnly` call (set by AdminAuditInterceptor). */
+  adminAudit?: AdminAuditDraft;
 };
 
 export const requestContext = new AsyncLocalStorage<RequestContextStore>();

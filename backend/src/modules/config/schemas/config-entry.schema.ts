@@ -1,0 +1,58 @@
+import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
+import { ConfigEntryStatus } from '../types/config.types';
+
+/**
+ * One immutable version of a remote config key. A new payload is a new
+ * version; only `status` and the activation fields ever change.
+ */
+@Schema({ collection: 'config_entries', timestamps: true })
+export class ConfigEntry {
+  @Prop({ type: String, required: true })
+  key: string;
+
+  @Prop({ type: Number, required: true, min: 1 })
+  version: number;
+
+  @Prop({ type: String, enum: ConfigEntryStatus, required: true })
+  status: ConfigEntryStatus;
+
+  @Prop({ type: SchemaTypes.Mixed, required: true })
+  payload: unknown;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  createdBy: Types.ObjectId | null;
+
+  @Prop({ type: SchemaTypes.ObjectId, ref: 'User', default: null })
+  activatedBy: Types.ObjectId | null;
+
+  @Prop({ type: Date, default: null })
+  activatedAt: Date | null;
+
+  @Prop({ type: Date, default: null })
+  retiredAt: Date | null;
+
+  @Prop({ type: String, default: null })
+  reason: string | null;
+
+  createdAt?: Date;
+  updatedAt?: Date;
+}
+
+export type ConfigEntryDocument = HydratedDocument<ConfigEntry>;
+
+export const ConfigEntrySchema = SchemaFactory.createForClass(ConfigEntry);
+
+ConfigEntrySchema.index(
+  { key: 1, version: 1 },
+  { unique: true, name: 'key_1_version_1_unique' },
+);
+/** At most one active version per key, even if two activations race. */
+ConfigEntrySchema.index(
+  { key: 1 },
+  {
+    unique: true,
+    name: 'key_1_active_unique',
+    partialFilterExpression: { status: ConfigEntryStatus.ACTIVE },
+  },
+);

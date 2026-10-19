@@ -1,6 +1,7 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserService } from './user.service';
 import { UserRepository } from './repositories/user.repository';
+import { UserNameHistoryRepository } from './repositories/user-name-history.repository';
 import { GameSettingService } from '../game-setting/game-setting.service';
 import { LeaderboardService } from '../leaderboard/leaderboard.service';
 import { FriendReqService } from '../friend-req/friend-req.service';
@@ -38,6 +39,7 @@ describe('UserService', () => {
       providers: [
         UserService,
         { provide: UserRepository, useValue: stub },
+        { provide: UserNameHistoryRepository, useValue: stub },
         { provide: GameSettingService, useValue: stub },
         { provide: LeaderboardService, useValue: stub },
         { provide: FriendReqService, useValue: stub },

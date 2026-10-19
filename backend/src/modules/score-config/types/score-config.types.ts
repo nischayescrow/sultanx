@@ -7,6 +7,7 @@ import {
 } from '../schemas/score-config.schema';
 import { Challenge } from '@/modules/challenge/schemas/challenge.schema';
 import { MongoEntity } from '@/types/common.type';
+import type { RewardRulesV2 } from './reward-rules.types';
 
 export type ScoreConfigConstants = {
   gameMode: string;
@@ -41,6 +42,8 @@ export type ScoreConfigConstants = {
   inputCaps: ScoreInputCaps;
   labels: ScoreBoardLabelCopy;
   challenges: MongoEntity<Challenge>[];
+  /** Reward rules v2 from the row, or null when the row predates v2. */
+  rules?: RewardRulesV2 | null;
 };
 
 /** Resolved (single-lang) scoreboard UI titles for the client. */

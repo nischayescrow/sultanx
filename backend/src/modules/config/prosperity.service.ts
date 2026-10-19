@@ -1,0 +1,241 @@
+import { BadRequestException, Injectable, OnModuleInit } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
+import { ClockService } from '@/modules/clock/clock.service';
+import { RemoteConfigService } from './config.service';
+import {
+  LAUNCH_INDEX,
+  ProsperityChange,
+  ProsperityConfig,
+  ProsperitySource,
+  toBp,
+} from './keys/prosperity.schema';
+import type { ConfigActor, ConfigVersion } from './types/config.types';
+
+/** Max step per change: ±5 % of the index in force before it (LC Prosperity sheet). */
+const MAX_STEP_PCT = 5;
+
+export interface ProsperityRate {
+  /** Index in force (1.00 at launch). */
+  index: number;
+  index_bp: number;
+  /** Per-source fine-tune in basis points (10000 = ×1). */
+  fine_tune_bp: number;
+}
+
+function reject(code: string, message: string): never {
+  throw new BadRequestException({ code, message });
+}
+
+/** Index in force at `at`: the last change effective by then, else 1.00. */
+export function indexAt(changes: ProsperityChange[], at: Date): number {
+  let index = LAUNCH_INDEX;
+  for (const change of changes) {
+    if (Date.parse(change.effective_from) <= at.getTime()) index = change.index;
+  }
+  return index;
+}
+
+/** Rate for an RC grant; sources outside `applies_to` get ×1. */
+export function rateOf(
+  config: ProsperityConfig,
+  source: ProsperitySource,
+  at: Date,
+): ProsperityRate {
+  if (!config.applies_to.includes(source)) {
+    return { index: LAUNCH_INDEX, index_bp: 10_000, fine_tune_bp: 10_000 };
+  }
+  const index = indexAt(config.changes, at);
+  return {
+    index,
+    index_bp: toBp(index),
+    fine_tune_bp: toBp(config.source_fine_tune[source]),
+  };
+}
+
+/** granted = floor(base × index × fine-tune), in integer basis points (gap G-12). */
+export function applyRate(base: number, rate: ProsperityRate): number {
+  return Math.floor((base * rate.index_bp * rate.fine_tune_bp) / 100_000_000);
+}
+
+/**
+ * Prosperity Index / Royal Treasury Rate (Handoff #4, Tycoon_Economy R13–R20).
+ * The only RC lever: it multiplies base RC at grant time, after floor(EXP ÷ 5).
+ *
+ * Every activation of the `prosperity` key must keep past changes as they
+ * were, and may add (or replace) one pending change that:
+ * - stays within 0.80–1.25 and ±5 % of the index in force before it;
+ * - carries a Treasury Statement (AR + EN);
+ * - starts at the next season boundary, or now when `emergency` with a disclosure.
+ */
+@Injectable()
+export class ProsperityService implements OnModuleInit {
+  constructor(
+    private readonly config: RemoteConfigService,
+    private readonly clock: ClockService,
+  ) {}
+
+  onModuleInit(): void {
+    this.config.registerGuard('prosperity', (next, current, at) =>
+      this.checkTransition(next, current, at),
+    );
+  }
+
+  async indexFor(
+    source: ProsperitySource,
+    at: Date = this.clock.now(),
+  ): Promise<ProsperityRate> {
+    return rateOf(await this.config.get('prosperity'), source, at);
+  }
+
+  /** Base RC → granted RC for `source` at `at`. */
+  async apply(
+    base: number,
+    source: ProsperitySource,
+    at: Date = this.clock.now(),
+  ): Promise<{ base: number; granted: number; rate: ProsperityRate }> {
+    const rate = await this.indexFor(source, at);
+    return { base, granted: applyRate(base, rate), rate };
+  }
+
+  /** Start of the season after the one containing `at`; null while Q-6 is open. */
+  async nextSeasonStart(at: Date): Promise<Date | null> {
+    const { first_month_key: first } = await this.config.get('season_calendar');
+    if (!first) return null;
+    const current = this.clock.seasonIndex(first, at);
+    return this.clock.seasonBounds(current + 1, first).start;
+  }
+
+  /**
+   * Drafts a new index: from the next season start, or immediately in an
+   * emergency. Replaces a change that is still pending. Activate it through
+   * `RemoteConfigService.activate('prosperity', version)`.
+   */
+  async proposeIndex(
+    input: {
+      index: number;
+      statement: { en: string; ar: string };
+      emergency?: boolean;
+      disclosure?: { en: string; ar: string } | null;
+    },
+    actor: ConfigActor = {},
+  ): Promise<ConfigVersion<'prosperity'>> {
+    const at = this.clock.now();
+    const current = (await this.config.getActive('prosperity', { fresh: true }))
+      .payload;
+    const emergency = input.emergency ?? false;
+    const start = emergency ? at : await this.nextSeasonStart(at);
+    if (!start) {
+      reject(
+        'SEASON_CALENDAR_UNSET',
+        'No season calendar yet (Q-6): only emergency changes are possible',
+      );
+    }
+    const history = current.changes.filter(
+      (c) => Date.parse(c.effective_from) <= at.getTime(),
+    );
+    const next: ProsperityConfig = {
+      ...current,
+      changes: [
+        ...history,
+        {
+          index: input.index,
+          effective_from: start.toISOString(),
+          emergency,
+          statement: input.statement,
+          disclosure: input.disclosure ?? null,
+        },
+      ],
+    };
+    return this.config.createDraft('prosperity', next, actor);
+  }
+
+  private async checkTransition(
+    next: ProsperityConfig,
+    current: ProsperityConfig,
+    at: Date,
+  ): Promise<void> {
+    const history = current.changes.filter(
+      (c) => Date.parse(c.effective_from) <= at.getTime(),
+    );
+    const keepsHistory =
+      next.changes.length >= history.length &&
+      history.every((c, i) => isDeepStrictEqual(c, next.changes[i]));
+    if (!keepsHistory) {
+      reject(
+        'PROSPERITY_HISTORY_IMMUTABLE',
+        'Changes already in effect cannot be edited or removed',
+      );
+    }
+
+    const added = next.changes.slice(history.length);
+    if (added.length > 1) {
+      reject(
+        'PROSPERITY_ONE_PENDING',
+        'Only one pending index change at a time',
+      );
+    }
+    if (added.length === 0) return;
+
+    const pending = current.changes[history.length];
+    if (pending && isDeepStrictEqual(pending, added[0])) return;
+
+    await this.checkChange(added[0], history, at);
+  }
+
+  private async checkChange(
+    change: ProsperityChange,
+    history: ProsperityChange[],
+    at: Date,
+  ): Promise<void> {
+    const previous = history.at(-1);
+    const prevBp = toBp(previous?.index ?? LAUNCH_INDEX);
+    const nextBp = toBp(change.index);
+    if (nextBp === prevBp) {
+      reject('PROSPERITY_NO_CHANGE', 'The index is already at this value');
+    }
+    if (Math.abs(nextBp - prevBp) * 100 > MAX_STEP_PCT * prevBp) {
+      reject(
+        'PROSPERITY_STEP_TOO_LARGE',
+        `A change may move the index by at most ±${MAX_STEP_PCT}%`,
+      );
+    }
+
+    const from = Date.parse(change.effective_from);
+    if (previous && from <= Date.parse(previous.effective_from)) {
+      reject(
+        'PROSPERITY_OUT_OF_ORDER',
+        'A change must start after the last one',
+      );
+    }
+
+    if (change.emergency) {
+      if (!change.disclosure) {
+        reject(
+          'PROSPERITY_DISCLOSURE_REQUIRED',
+          'An emergency change needs a disclosure',
+        );
+      }
+      if (from > at.getTime()) {
+        reject(
+          'PROSPERITY_EMERGENCY_NOT_NOW',
+          'An emergency change takes effect immediately',
+        );
+      }
+      return;
+    }
+
+    const start = await this.nextSeasonStart(at);
+    if (!start) {
+      reject(
+        'SEASON_CALENDAR_UNSET',
+        'No season calendar yet (Q-6): only emergency changes are possible',
+      );
+    }
+    if (from !== start.getTime()) {
+      reject(
+        'PROSPERITY_SEASON_BOUNDARY_ONLY',
+        `A change takes effect at the next season start (${start.toISOString()})`,
+      );
+    }
+  }
+}

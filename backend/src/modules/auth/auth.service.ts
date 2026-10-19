@@ -38,6 +38,7 @@ import {
   timingSafeEqual,
 } from 'crypto';
 import { customAlphabet } from 'nanoid';
+import { COLLISION_SUFFIX_DIGITS, firstProviderName } from './username.util';
 import { FindByIdFullUserType, UserDocType } from '../user/types/user.type';
 import { PlayerlevelService } from '../playerlevel/playerlevel.service';
 import {
@@ -191,17 +192,37 @@ export class AuthService {
   }
 
   /**
-   * Picks a unused display name (Guest#/Player# + digits), nanoid fallback on collisions.
+   * Username for a new account (AU-R17: set by the server, no username
+   * screen). Google/Apple use the provider name when there is one (gap G-19:
+   * 16 characters, `#` + 4 digits on a collision); guests and players with no
+   * provider name get `Guest#` / `Player#` + 7 digits. Names in use and old
+   * names in the name history (AU-R18) are never issued.
    */
-  async generateUniqueUserName(authType: AuthType): Promise<string> {
-    const prefix = authType === AuthType.GUEST ? 'Guest' : 'Player';
+  async generateUniqueUserName(
+    authType: AuthType,
+    providerName?: string | null,
+  ): Promise<string> {
     const MAX_ATTEMPTS = 10;
+    const base =
+      authType === AuthType.GUEST ? null : firstProviderName(providerName);
 
+    if (base) {
+      if (!(await this.userService.isUsernameTaken(base))) return base;
+      const max = 10 ** COLLISION_SUFFIX_DIGITS;
+      for (let i = 0; i < MAX_ATTEMPTS; i++) {
+        const suffix = randomInt(0, max)
+          .toString()
+          .padStart(COLLISION_SUFFIX_DIGITS, '0');
+        const name = `${base}#${suffix}`;
+        if (!(await this.userService.isUsernameTaken(name))) return name;
+      }
+    }
+
+    const prefix = authType === AuthType.GUEST ? 'Guest' : 'Player';
     for (let i = 0; i < MAX_ATTEMPTS; i++) {
       const digits = randomInt(0, 10_000_000).toString().padStart(7, '0');
       const name = `${prefix}#${digits}`;
-      const taken = await this.userService.existsByFirstName(name);
-      if (!taken) return name;
+      if (!(await this.userService.isUsernameTaken(name))) return name;
     }
 
     return `${prefix}#${nanoIdAlnum()}`;
@@ -246,6 +267,9 @@ export class AuthService {
 
       return {
         sub: playGamesRes.data?.playerId ?? payload.sub,
+        // Present when the auth code includes the `profile` scope.
+        given_name: payload.given_name,
+        name: payload.name,
       };
     } catch (error: any) {
       throw error;
@@ -432,7 +456,10 @@ export class AuthService {
       if (!findUserAuthProvider) {
         // Create new user and get player rank
         newUser = await this.userService.create({
-          firstName: await this.generateUniqueUserName(AuthType.GOOGLE),
+          firstName: await this.generateUniqueUserName(
+            AuthType.GOOGLE,
+            firstProviderName(userData.given_name, userData.name),
+          ),
           primaryPlatform: googleLoginDto.primaryPlatform,
         });
 
@@ -561,7 +588,10 @@ export class AuthService {
         // Apple never provides the name inside the token; the client sends it
         // on the first sign-in only.
         newUser = await this.userService.create({
-          firstName: await this.generateUniqueUserName(AuthType.APPLE),
+          firstName: await this.generateUniqueUserName(
+            AuthType.APPLE,
+            appleLoginDto.first_name,
+          ),
           primaryPlatform: appleLoginDto.primaryPlatform,
         });
 

@@ -38,14 +38,18 @@ export class AdminGuard implements CanActivate {
     const allowed = [...new Set([UserRole.ADMIN, ...extraRoles])];
 
     // ADMIN-only routes keep the original isAdmin check.
-    const permitted =
-      allowed.length === 1
-        ? await this.userService.isAdmin(req.user)
-        : await this.userService.hasAnyRole(req.user, allowed);
-    if (!permitted) {
+    let role: UserRole | null;
+    if (allowed.length === 1) {
+      role = (await this.userService.isAdmin(req.user)) ? UserRole.ADMIN : null;
+    } else {
+      role = await this.userService.getStaffRole(req.user);
+    }
+    if (role === null || !allowed.includes(role)) {
       throw new ForbiddenException('Admin access required!');
     }
 
+    // AdminAuditInterceptor records the caller's role on the audit row.
+    req.staffRole = role;
     return true;
   }
 }

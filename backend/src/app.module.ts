@@ -68,6 +68,9 @@ import { CrewModule } from './modules/crew/crew.module';
 import { CrewConfigModule } from './modules/crew-config/crew-config.module';
 import { ClockModule } from './modules/clock/clock.module';
 import { ScoringModule } from './modules/scoring/scoring.module';
+import { AdminAuditModule } from './modules/admin-audit/admin-audit.module';
+import { RemoteConfigModule } from './modules/config/config.module';
+import { PlaySessionModule } from './modules/play-session/play-session.module';
 
 @Module({
   imports: [
@@ -187,6 +190,9 @@ import { ScoringModule } from './modules/scoring/scoring.module';
     CrewConfigModule,
     ClockModule,
     ScoringModule,
+    AdminAuditModule,
+    RemoteConfigModule,
+    PlaySessionModule,
   ],
   controllers: [AppController],
   providers: [

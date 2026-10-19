@@ -4,6 +4,11 @@ import { UserController } from './user.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 import { User, UserSchema } from './schemas/user.schema';
 import { UserRepository } from './repositories/user.repository';
+import { UserNameHistoryRepository } from './repositories/user-name-history.repository';
+import {
+  UserNameHistory,
+  UserNameHistorySchema,
+} from './schemas/user-name-history.schema';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { FriendReqModule } from '../friend-req/friend-req.module';
 import { LeaderboardModule } from '../leaderboard/leaderboard.module';
@@ -35,7 +40,10 @@ import { MissionProgressModule } from '../mission-progress/mission-progress.modu
 
 @Module({
   imports: [
-    MongooseModule.forFeature([{ name: User.name, schema: UserSchema }]),
+    MongooseModule.forFeature([
+      { name: User.name, schema: UserSchema },
+      { name: UserNameHistory.name, schema: UserNameHistorySchema },
+    ]),
     forwardRef(() => GameSettingModule),
     forwardRef(() => FriendReqModule),
     forwardRef(() => LeaderboardModule),
@@ -64,7 +72,12 @@ import { MissionProgressModule } from '../mission-progress/mission-progress.modu
     LocalizationModule,
   ],
   controllers: [UserController],
-  providers: [UserService, UserRepository, AdminGuard],
+  providers: [
+    UserService,
+    UserRepository,
+    UserNameHistoryRepository,
+    AdminGuard,
+  ],
   exports: [UserService, AdminGuard],
 })
 export class UserModule {}

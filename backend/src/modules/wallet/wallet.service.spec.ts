@@ -3,6 +3,9 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import { WalletService } from './wallet.service';
 import { UserService } from '../user/user.service';
 import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
+import { DailyCounterRepository } from './repositories/daily-counter.repository';
+import { ProsperityService } from '../config/prosperity.service';
+import { ClockService } from '../clock/clock.service';
 import {
   WalletCurrency,
   WalletSource,
@@ -33,6 +36,9 @@ describe('WalletService', () => {
         WalletService,
         { provide: UserService, useValue: mockUserService },
         { provide: WalletTransactionRepository, useValue: mockWalletTrxnRepo },
+        { provide: DailyCounterRepository, useValue: {} },
+        { provide: ProsperityService, useValue: {} },
+        ClockService,
       ],
     }).compile();
 

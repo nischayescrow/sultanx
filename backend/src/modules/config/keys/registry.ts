@@ -1,0 +1,84 @@
+import * as z from 'zod';
+import { UserRole } from '@/modules/user/schemas/user.schema';
+import { SCORING_CONSTANTS_V1 } from '@/modules/scoring/constants.v1';
+import { scoringSchema } from './scoring.schema';
+import { flagsSchema } from './flags.schema';
+import { LOBBY_DEFAULTS, lobbySchema } from './lobby.schema';
+import { CAR_GRAB_DEFAULTS, carGrabSchema } from './club.schema';
+import { PROSPERITY_DEFAULTS, prosperitySchema } from './prosperity.schema';
+import {
+  SEASON_CALENDAR_DEFAULTS,
+  seasonCalendarSchema,
+} from './season-calendar.schema';
+
+export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
+  schema: S;
+  /** Seeded as version 1 when the key has no entry yet. */
+  defaults: z.infer<S>;
+  /** Staff roles besides ADMIN that may edit the key (admin API, T35). */
+  editors: readonly UserRole[];
+  description: string;
+}
+
+function defineKey<S extends z.ZodType>(def: ConfigKeyDef<S>): ConfigKeyDef<S> {
+  return def;
+}
+
+/**
+ * Every remote config key the server owns (Handoff D5). Payloads are
+ * validated with the key's zod schema on every write; strict objects reject
+ * unknown fields, which is how LC-R2 keeps scoring out of lobby payloads.
+ * Key names are snake_case (they are stored as Mongo values and map keys).
+ */
+export const CONFIG_REGISTRY = {
+  scoring: defineKey({
+    schema: scoringSchema,
+    defaults: SCORING_CONSTANTS_V1,
+    editors: [UserRole.DESIGN],
+    description: 'Drift scoring constants (HUD + server scorer)',
+  }),
+  flags: defineKey({
+    schema: flagsSchema,
+    defaults: {},
+    editors: [UserRole.LIVE_OPS],
+    description: 'Client feature flags',
+  }),
+  lobby: defineKey({
+    schema: lobbySchema,
+    defaults: LOBBY_DEFAULTS,
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Lobby Config: mode on/off, queue knobs, Drift Club rooms, bot-fill wait',
+  }),
+  club_car_grab: defineKey({
+    schema: carGrabSchema,
+    defaults: CAR_GRAB_DEFAULTS,
+    editors: [UserRole.LIVE_OPS],
+    description: 'Drift Club Car Grab & Swap',
+  }),
+  prosperity: defineKey({
+    schema: prosperitySchema,
+    defaults: PROSPERITY_DEFAULTS,
+    editors: [UserRole.DESIGN],
+    description:
+      'Prosperity Index (Royal Treasury Rate) and per-source fine-tune',
+  }),
+  season_calendar: defineKey({
+    schema: seasonCalendarSchema,
+    defaults: SEASON_CALENDAR_DEFAULTS,
+    editors: [],
+    description: 'First season month (Asia/Riyadh); seasons are 2 months',
+  }),
+} as const;
+
+export type ConfigRegistry = typeof CONFIG_REGISTRY;
+export type ConfigKey = keyof ConfigRegistry;
+export type ConfigPayload<K extends ConfigKey> = z.infer<
+  ConfigRegistry[K]['schema']
+>;
+
+export const CONFIG_KEYS = Object.keys(CONFIG_REGISTRY) as ConfigKey[];
+
+export function isConfigKey(value: string): value is ConfigKey {
+  return (CONFIG_KEYS as string[]).includes(value);
+}

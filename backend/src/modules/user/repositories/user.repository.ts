@@ -325,6 +325,19 @@ export class UserRepository {
     return doc !== null;
   }
 
+  /** Staff role of the user, or null for players and unknown ids. */
+  async findStaffRole(userId: string): Promise<UserRole | null> {
+    if (!isValidObjectId(userId)) {
+      return null;
+    }
+
+    const doc = await this.userModel
+      .findOne({ _id: userId, role: { $in: [...STAFF_ROLES] } }, { role: 1 })
+      .lean();
+
+    return doc?.role ?? null;
+  }
+
   /** Full-document update by _id; returns updated mongoose doc. */
   async update(id: string, data: UpdateUserDto): Promise<UserDocument | null> {
     return await this.userModel.findByIdAndUpdate(id, data, {
@@ -385,7 +398,11 @@ export class UserRepository {
   }
 
   /** Wallet currency field on the user document. */
-  static walletField(currency: 'RC' | 'RG'): 'totalRc' | 'totalRg' {
+  /** Users field projected from a ledger asset (RC, RG, LXP). */
+  static walletField(
+    currency: 'RC' | 'RG' | 'LXP',
+  ): 'totalRc' | 'totalRg' | 'totalXp' {
+    if (currency === 'LXP') return 'totalXp';
     return currency === 'RC' ? 'totalRc' : 'totalRg';
   }
 
@@ -395,7 +412,7 @@ export class UserRepository {
    */
   async adjustWalletBalance(
     id: string,
-    currency: 'RC' | 'RG',
+    currency: 'RC' | 'RG' | 'LXP',
     delta: number,
     session?: ClientSession,
   ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {

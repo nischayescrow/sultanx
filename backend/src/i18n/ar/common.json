@@ -105,5 +105,6 @@
   "CrewAlreadyOfficer": "هذا اللاعب ضابط بالفعل",
   "CrewCannotRemoveSelf": "لا يمكنك إزالة نفسك",
   "CrewLeaderMustTransferBeforeLeave": "سلّم القيادة قبل مغادرة الطاقم",
-  "CrewOfficerRemovesMembersOnly": "الضابط يمكنه إزالة عضو فقط"
+  "CrewOfficerRemovesMembersOnly": "الضابط يمكنه إزالة عضو فقط",
+  "ModeUnavailable": "هذا النمط غير متاح مؤقتًا. لم تتم مطابقتك."
 }

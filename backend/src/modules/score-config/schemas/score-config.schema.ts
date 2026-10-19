@@ -2,6 +2,8 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, SchemaTypes, Types } from 'mongoose';
 import { LocalizedText } from '@/modules/localization/schema/localizedText.schema';
 import { DEFAULT_SCOREBOARD_LABELS } from '../defaults/default-scoreboard-labels';
+import type { RewardRulesV2 } from '../types/reward-rules.types';
+import { rewardRulesErrors } from '../reward-rules.validation';
 
 export enum ScoreConfigStatus {
   ACTIVE = 'active',
@@ -271,6 +273,26 @@ export class ScoreConfig {
     default: () => ({ ...DEFAULT_SCOREBOARD_LABELS }),
   })
   labels: ScoreBoardLabelCopy;
+
+  /**
+   * Reward rules v2: the GDD reward tables as data (P1 T08). Absent on
+   * pre-v2 rows, where `DEFAULT_REWARD_RULES` applies. The legacy fields
+   * above stay until the client settle path is retired (T30).
+   */
+  @Prop({
+    type: SchemaTypes.Mixed,
+    required: false,
+    default: undefined,
+    validate: {
+      validator: (rules: RewardRulesV2 | undefined) =>
+        rules === undefined ||
+        rules === null ||
+        rewardRulesErrors(rules).length === 0,
+      message: (props: { value: RewardRulesV2 }) =>
+        `Invalid reward rules: ${rewardRulesErrors(props.value).join('; ')}`,
+    },
+  })
+  rules?: RewardRulesV2;
 
   createdAt?: Date;
   updatedAt?: Date;
