@@ -8,7 +8,7 @@ import { PlayerRankNo } from '../user/schemas/user.schema';
 import { RankSubTier } from './schemas/player-rank-state.schema';
 import { TEMP_SEASON_ID } from '../season/season.constants';
 import { RankConfigService } from '../rank-config/rank-config.service';
-import { buildDefaultRankConfigPayload } from '../rank-config/defaults/default-rank-config';
+import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
 import { PlayerRankService } from '../player-rank/player-rank.service';
 import { GameDataService } from '../gameData/gameData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';

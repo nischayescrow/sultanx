@@ -14,6 +14,7 @@ import {
   UserDocument,
   UserLiveStatus,
   UserRole,
+  isStaffRole,
 } from './schemas/user.schema';
 import {
   FindByIdFullUserType,
@@ -196,7 +197,7 @@ export class UserService {
     if (all) {
       return false;
     }
-    if (user.role === UserRole.ADMIN) {
+    if (isStaffRole(user.role)) {
       return true;
     }
     if (
@@ -946,7 +947,7 @@ export class UserService {
         updateUserDto.role !== undefined
       ) {
         const eligible =
-          updated.role !== UserRole.ADMIN &&
+          !isStaffRole(updated.role) &&
           updated.accStatus === UserAccStatus.ACTIVE;
         await this.leaderBoardService.setEligibleForUser(id, eligible);
       }
@@ -1008,6 +1009,11 @@ export class UserService {
   /** Whether the user is an admin account (`role: ADMIN`). */
   async isAdmin(userId: string): Promise<boolean> {
     return this.userRepo.isAdmin(userId);
+  }
+
+  /** Whether the user holds any of the given staff roles. */
+  async hasAnyRole(userId: string, roles: UserRole[]): Promise<boolean> {
+    return this.userRepo.hasAnyRole(userId, roles);
   }
 
   /** RC/RG balances for wallet UI and internal debit/credit flows. */

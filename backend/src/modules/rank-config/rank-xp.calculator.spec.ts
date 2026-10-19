@@ -76,13 +76,24 @@ describe('rank-xp.calculator', () => {
       expect(result.total_rank_xp).toBeGreaterThanOrEqual(25);
     });
 
-    it('loss base is -15', () => {
+    it('loss base is -15 from Fursan up, -8 in Salik/Saqr (cushion)', () => {
       const result = calculateDriftDuelRankXp(
-        { ...baseWin, outcome: RankMatchOutcome.LOSS },
+        {
+          ...baseWin,
+          outcome: RankMatchOutcome.LOSS,
+          playerRank: PlayerRankNo.FURSAN,
+          opponentRank: PlayerRankNo.FURSAN,
+        },
         config,
       );
       expect(result.base_result_xp).toBe(-15);
       expect(result.base_after_multiplier).toBe(-15);
+
+      const cushioned = calculateDriftDuelRankXp(
+        { ...baseWin, outcome: RankMatchOutcome.LOSS },
+        config,
+      );
+      expect(cushioned.base_result_xp).toBe(-8);
     });
 
     it('draw base is +5', () => {
@@ -94,7 +105,7 @@ describe('rank-xp.calculator', () => {
       expect(result.win_streak_xp).toBe(0);
     });
 
-    it('DP dominance adds +8', () => {
+    it('DP dominance adds +10', () => {
       const result = calculateDriftDuelRankXp(
         {
           ...baseWin,
@@ -103,19 +114,27 @@ describe('rank-xp.calculator', () => {
         },
         config,
       );
-      expect(result.dp_bonus_xp).toBe(8);
+      expect(result.dp_bonus_xp).toBe(10);
     });
 
-    it('DP dominated applies -8', () => {
+    it('DP dominated applies -8 from Fursan up, waived in Salik/Saqr', () => {
       const result = calculateDriftDuelRankXp(
         {
           ...baseWin,
+          playerRank: PlayerRankNo.FURSAN,
+          opponentRank: PlayerRankNo.FURSAN,
           playerDriftScore: 5000,
           opponentDriftScore: 10000,
         },
         config,
       );
       expect(result.dp_bonus_xp).toBe(-8);
+
+      const cushioned = calculateDriftDuelRankXp(
+        { ...baseWin, playerDriftScore: 5000, opponentDriftScore: 10000 },
+        config,
+      );
+      expect(cushioned.dp_bonus_xp).toBe(0);
     });
 
     it('elite single drift tier 1 (+8 at 8000)', () => {
@@ -236,10 +255,13 @@ describe('rank-xp.calculator', () => {
       expect(result.final3_survival_xp).toBe(5);
     });
 
-    it('6th place is -8; 7th/last uses lastPlaceXp', () => {
-      expect(calcEliminationPlacementXp(6, 6, config.elimination)).toBe(-8);
-      expect(calcEliminationPlacementXp(7, 8, config.elimination)).toBe(-15);
-      expect(calcEliminationPlacementXp(8, 8, config.elimination)).toBe(-15);
+    it('places 1st–5th pay 30/20/12/4/0 (5-player lobby)', () => {
+      expect(
+        [1, 2, 3, 4, 5].map((place) =>
+          calcEliminationPlacementXp(place, 5, config.elimination),
+        ),
+      ).toEqual([30, 20, 12, 4, 0]);
+      expect(calcEliminationPlacementXp(6, 6, config.elimination)).toBe(0);
     });
 
     it('outlast higher ranks stacks with cap', () => {

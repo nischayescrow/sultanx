@@ -7,6 +7,7 @@ import {
   GameModeStatus,
 } from '../schemas/gameMode.schema';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
+import { GameModeCode } from '../types/game-mode-code';
 
 @Injectable()
 export class GameModeRepository {
@@ -82,6 +83,23 @@ export class GameModeRepository {
     }
 
     return findDoc;
+  }
+
+  /** Finds a mode by canonical `code`; null when no document carries it. */
+  async findOneByCode(
+    code: GameModeCode,
+    all: boolean,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameMode> | null> {
+    const findQuery = all ? { code } : { code, status: GameModeStatus.ACTIVE };
+
+    const query = this.gameModeModel.findOne(findQuery);
+
+    if (projection) {
+      query.select(projection);
+    }
+
+    return query.lean();
   }
 
   /**

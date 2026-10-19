@@ -9,7 +9,7 @@ import { GameDataTrxnService } from '../game-data-transaction/game-data-transact
 import { QueueService } from '../queue/queue.service';
 import { PlayerRankNo } from '../user/schemas/user.schema';
 import { RankSubTier } from './schemas/player-rank-state.schema';
-import { buildDefaultRankConfigPayload } from '../rank-config/defaults/default-rank-config';
+import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
 import { RankProgressionEventType } from './rank-progression.engine';
 import { RankProgressReason } from '../rank-progress/schemas/rank-progress.schema';
 import { AssetType } from '../assetData/schemas/assetData.schema';

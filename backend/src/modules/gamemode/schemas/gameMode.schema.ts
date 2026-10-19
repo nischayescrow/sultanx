@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument } from 'mongoose';
 import { LocalizedText } from '../../localization/schema/localizedText.schema';
+import { GameModeCode } from '../types/game-mode-code';
 
 export enum GameModeStatus {
   NOTACTIVE = 0,
@@ -18,6 +19,10 @@ export class GameMode {
 
   @Prop({ type: String, required: true, trim: true })
   identity: string;
+
+  /** Canonical mode id (Handoff D8). Backfilled from `identity` by migration. */
+  @Prop({ type: String, enum: GameModeCode, required: false })
+  code?: GameModeCode;
 
   @Prop({ type: LocalizedText, required: true })
   purpose: LocalizedText;
@@ -50,4 +55,14 @@ export const GameModeSchema = SchemaFactory.createForClass(GameMode);
 GameModeSchema.index(
   { identity: 1 },
   { unique: true, name: 'identity_1_unique' },
+);
+
+/** One document per canonical code; rows without a code are ignored. */
+GameModeSchema.index(
+  { code: 1 },
+  {
+    unique: true,
+    name: 'code_1_unique',
+    partialFilterExpression: { code: { $type: 'string' } },
+  },
 );

@@ -4,9 +4,11 @@ import {
   EliminationRankXpConfig,
   RankEliteDriftTier,
   RankInputCaps,
+  RankLowRankCushion,
   RankSpeedBonusTier,
   RankWinStreakTier,
 } from './schemas/rank-config.schema';
+import { DEFAULT_LOW_RANK_CUSHION } from './defaults/default-rank-config';
 import { RankConfigConstants } from './types/rank-config.types';
 import {
   DriftDuelRankXpBreakdown,
@@ -30,11 +32,27 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
- * Rounds a RankXP component to the nearest integer.
- * Applied after base × rank-diff multiplier so totals stay whole XP.
+ * Rounds half up to whole RankXP (Handoff #14), e.g. 25 × 0.7 = 17.5 → 18,
+ * −8 × 1.2 = −9.6 → −10. Applied after base × rank-diff multiplier.
  */
-function roundXp(value: number): number {
-  return Math.round(value);
+export function roundXp(value: number): number {
+  return Math.floor(value + 0.5);
+}
+
+/** Cushion settings, falling back to Rank_Algorithm rule 5 on old documents. */
+function lowRankCushion(config: RankConfigConstants): RankLowRankCushion {
+  return config.lowRankCushion ?? DEFAULT_LOW_RANK_CUSHION;
+}
+
+/**
+ * Salik/Saqr cushion (Rank_Algorithm rule 5): a Duel loss base of −8 and no
+ * DP penalties.
+ */
+export function isCushionRank(
+  rank: PlayerRankNo,
+  config: RankConfigConstants,
+): boolean {
+  return lowRankCushion(config).ranks.includes(rank);
 }
 
 /**
@@ -87,9 +105,10 @@ export function fullRankDelta(
 }
 
 /**
- * Drift Duel multiplier on base win/loss/draw XP from rank difference.
+ * Drift Duel multiplier on base win/loss/draw XP from full-rank difference.
  * Wins vs higher ranks pay more; wins vs lower (farming) pay less; losses vs
- * lower ranks hurt more. Draws always use the same-rank multiplier.
+ * lower ranks hurt more. A loss to a higher rank uses `lossVs*HigherMult`
+ * (gap G-02, default 1.0). Draws always use the same-rank multiplier.
  */
 export function calcDriftDuelRankDiffMultiplier(
   outcome: RankMatchOutcome,
@@ -111,7 +130,8 @@ export function calcDriftDuelRankDiffMultiplier(
     if (delta === 0) return cfg.sameRankMult;
     if (delta === -1) return cfg.lossVs1LowerMult; // lost to 1 lower
     if (delta <= -2) return cfg.lossVs2PlusLowerMult;
-    return cfg.sameRankMult; // lost to higher — standard
+    if (delta === 1) return cfg.lossVs1HigherMult ?? cfg.sameRankMult;
+    return cfg.lossVs2PlusHigherMult ?? cfg.sameRankMult; // delta >= 2
   }
 
   return cfg.sameRankMult; // DRAW
@@ -212,13 +232,17 @@ export function calculateDriftDuelRankXp(
     config.inputCaps.maxDriftScore,
   );
 
+  const cushion = isCushionRank(raw.playerRank, config);
+
   let base_result_xp = 0;
   switch (raw.outcome) {
     case RankMatchOutcome.WIN:
       base_result_xp = cfg.winBaseXp;
       break;
     case RankMatchOutcome.LOSS:
-      base_result_xp = cfg.lossBaseXp;
+      base_result_xp = cushion
+        ? lowRankCushion(config).duelLossBaseXp
+        : cfg.lossBaseXp;
       break;
     case RankMatchOutcome.DRAW:
       base_result_xp = cfg.drawBaseXp;
@@ -233,7 +257,9 @@ export function calculateDriftDuelRankXp(
   );
   const base_after_multiplier = roundXp(base_result_xp * rank_diff_multiplier);
 
-  const dp_bonus_xp = calcDriftPointsPerformanceXp(driftScore, opponentDp, cfg);
+  const dpXp = calcDriftPointsPerformanceXp(driftScore, opponentDp, cfg);
+  // Cushion: DP Behind / Dominated do not apply in Salik and Saqr.
+  const dp_bonus_xp = cushion ? Math.max(0, dpXp) : dpXp;
   const elite_single_drift_xp = pickEliteXp(
     highestSingle,
     cfg.eliteSingleDriftTiers,
@@ -291,26 +317,29 @@ export function calcEliminationPlacementXp(
 }
 
 /**
- * Elimination DP standing bonus from lobby DP percentile (not finish place).
- * Top 25% / top 50% / mid / bottom 25% of drift scores map to config XP.
- * Player is ranked among peers + self sorted by DP descending.
+ * Elimination DP standing bonus from the player's DP rank in the lobby (not
+ * finish place). DP rank r (1 = highest; ties share the better rank) of n:
+ * top 25 % when r/n ≤ 0.25, top 50 % when r/n ≤ 0.5, bottom 25 % when
+ * (n−r+1)/n ≤ 0.25, else bottom 50 %. For 5 players: [+8, +3, 0, 0, −5], so
+ * "Top 25 %" is 1st place only (Handoff #14). `dpPositionXpByRank` overrides
+ * the table when set (gap G-03).
  */
 export function calcEliminationDpPositionXp(
   playerDp: number,
   peers: EliminationLobbyPeer[],
   cfg: EliminationRankXpConfig,
 ): number {
-  const scores = peers.map((p) => p.driftScore);
-  const all = [...scores, playerDp].sort((a, b) => b - a);
-  const n = all.length;
-  if (n <= 0) return cfg.dpBottom50Xp;
+  const n = peers.length + 1;
+  const r = 1 + peers.filter((p) => p.driftScore > playerDp).length;
 
-  let rankIndex = all.findIndex((s) => s === playerDp);
-  if (rankIndex < 0) rankIndex = n - 1;
+  const byRank = cfg.dpPositionXpByRank;
+  if (byRank?.length) {
+    return byRank[Math.min(r, byRank.length) - 1];
+  }
 
-  if (rankIndex < n * 0.25) return cfg.dpTop25Xp;
-  if (rankIndex < n * 0.5) return cfg.dpTop50Xp;
-  if (rankIndex >= n * 0.75) return cfg.dpBottom25Xp;
+  if (r / n <= 0.25) return cfg.dpTop25Xp;
+  if (r / n <= 0.5) return cfg.dpTop50Xp;
+  if ((n - r + 1) / n <= 0.25) return cfg.dpBottom25Xp;
   return cfg.dpBottom50Xp;
 }
 
@@ -403,11 +432,11 @@ export function calculateEliminationRankXp(
     raw.lobbySize,
     cfg,
   );
-  const dp_position_xp = calcEliminationDpPositionXp(
-    driftScore,
-    raw.peers ?? [],
-    cfg,
-  );
+  const dpXp = calcEliminationDpPositionXp(driftScore, raw.peers ?? [], cfg);
+  // Cushion: Bottom 25 % does not apply in Salik and Saqr.
+  const dp_position_xp = isCushionRank(raw.playerRank, config)
+    ? Math.max(0, dpXp)
+    : dpXp;
   const elite_single_drift_xp = pickEliteXp(
     highestSingle,
     cfg.eliteSingleDriftTiers,

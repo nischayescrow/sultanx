@@ -66,6 +66,8 @@ import { MissionProgressTransactionModule } from './modules/mission-progress-tra
 import { AchievementProgressTrxnModule } from './modules/achievement-progress-trxn/achievement-progress-trxn.module';
 import { CrewModule } from './modules/crew/crew.module';
 import { CrewConfigModule } from './modules/crew-config/crew-config.module';
+import { ClockModule } from './modules/clock/clock.module';
+import { ScoringModule } from './modules/scoring/scoring.module';
 
 @Module({
   imports: [
@@ -183,6 +185,8 @@ import { CrewConfigModule } from './modules/crew-config/crew-config.module';
     AchievementProgressTrxnModule,
     CrewModule,
     CrewConfigModule,
+    ClockModule,
+    ScoringModule,
   ],
   controllers: [AppController],
   providers: [

@@ -5,7 +5,7 @@ import {
   RankLadderSnapshot,
   RankProgressionEventType,
 } from './rank-progression.engine';
-import { buildDefaultRankConfigPayload } from '../rank-config/defaults/default-rank-config';
+import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
 import { RankConfigConstants } from '../rank-config/types/rank-config.types';
 import { calculateRankXp } from '../rank-config/rank-xp.calculator';
 import {

@@ -1,4 +1,9 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { GameModeRepository } from './repository/gamemode.repository';
 import {
   GameModeFindAllResType,
@@ -12,6 +17,11 @@ import { GameMode } from './schemas/gameMode.schema';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { Types } from 'mongoose';
+import {
+  GameModeCode,
+  gameModeCodeForIdentity,
+  legacyIdentitiesForCode,
+} from './types/game-mode-code';
 
 const IDENTITY_MAP_KEY = 'gameModeData:identityMap';
 const DEFAULT_SESSION_TIME_MINUTES = 2;
@@ -207,6 +217,25 @@ export class GamemodeService implements OnModuleInit {
   }
 
   /**
+   * Finds a mode by canonical code. Falls back to the legacy identity for
+   * documents the code migration has not reached yet.
+   */
+  async findByCode(
+    code: GameModeCode,
+    all: boolean = false,
+    projection?: MongoProjection,
+  ): Promise<MongoEntity<GameMode>> {
+    const byCode = await this.gameModeRepo.findOneByCode(code, all, projection);
+    if (byCode) return byCode;
+
+    const [legacyIdentity] = legacyIdentitiesForCode(code);
+    if (!legacyIdentity) {
+      throw new NotFoundException('Game mode not found!');
+    }
+    return this.findByIdentity(legacyIdentity, all, projection);
+  }
+
+  /**
    * Localized full list of game modes for the client lobby.
    * Client path uses active-only (`all=false`) and caches the whole list per lang.
    */
@@ -233,6 +262,7 @@ export class GamemodeService implements OnModuleInit {
             ...cached,
             data: cached.data.map((row) => ({
               ...row,
+              code: row.code ?? gameModeCodeForIdentity(row.identity),
               sessionTime: row.sessionTime ?? DEFAULT_SESSION_TIME_MINUTES,
             })),
           };
@@ -253,6 +283,7 @@ export class GamemodeService implements OnModuleInit {
           id: String(md._id),
           name: this.localService.translate(md.name, userLang),
           identity: md.identity,
+          code: md.code ?? gameModeCodeForIdentity(md.identity),
           purpose: this.localService.translate(md.purpose, userLang),
           map: md.map,
           players: md.players,

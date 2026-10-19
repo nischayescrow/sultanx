@@ -1,5 +1,5 @@
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
-import { buildDefaultRankConfigPayload } from '@/modules/rank-config/defaults/default-rank-config';
+import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
 import { RankConfigConstants } from '@/modules/rank-config/types/rank-config.types';
 import { calculateRankXp } from '@/modules/rank-config/rank-xp.calculator';
 import {

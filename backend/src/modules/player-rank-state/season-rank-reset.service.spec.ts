@@ -4,7 +4,7 @@ import { SeasonRankResetService } from './season-rank-reset.service';
 import { RankConfigService } from '../rank-config/rank-config.service';
 import { PlayerRankNo } from '../user/schemas/user.schema';
 import { RankSubTier } from './schemas/player-rank-state.schema';
-import { buildDefaultRankConfigPayload } from '../rank-config/defaults/default-rank-config';
+import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
 
 describe('SeasonRankResetService', () => {
   let service: SeasonRankResetService;

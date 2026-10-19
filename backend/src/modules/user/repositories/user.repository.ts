@@ -7,13 +7,14 @@ import {
   UserDocument,
   UserLiveStatus,
   UserRole,
+  STAFF_ROLES,
 } from '../schemas/user.schema';
 import { FriendReqService } from '@/modules/friend-req/friend-req.service';
 import { CreateUserDto, UpdateUserDto } from '../dto/create-user.dto';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 
-/** Players omit `role`; admins have `role: ADMIN`. `$ne` matches missing field. */
-const NOT_ADMIN_FILTER = { role: { $ne: UserRole.ADMIN } };
+/** Players omit `role`; staff have a role. `$nin` matches a missing field. */
+const NOT_ADMIN_FILTER = { role: { $nin: [...STAFF_ROLES] } };
 
 @Injectable()
 export class UserRepository {
@@ -246,7 +247,7 @@ export class UserRepository {
             score: { $gt: 0 },
             _id: { $ne: new Types.ObjectId(user_id), $nin: ignoreUsers },
             accStatus: UserAccStatus.ACTIVE,
-            role: { $ne: UserRole.ADMIN },
+            role: { $nin: [...STAFF_ROLES] },
           },
         },
         {
@@ -306,6 +307,19 @@ export class UserRepository {
 
     const doc = await this.userModel
       .exists({ _id: userId, role: UserRole.ADMIN })
+      .lean();
+
+    return doc !== null;
+  }
+
+  /** Whether the user holds any of `roles`. */
+  async hasAnyRole(userId: string, roles: UserRole[]): Promise<boolean> {
+    if (!isValidObjectId(userId) || roles.length === 0) {
+      return false;
+    }
+
+    const doc = await this.userModel
+      .exists({ _id: userId, role: { $in: roles } })
       .lean();
 
     return doc !== null;

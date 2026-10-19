@@ -28,9 +28,27 @@ export enum DevicePlatform {
   IOS = 1,
 }
 
-/** Sparse: set only for admin accounts. Players omit this field. */
+/**
+ * Sparse: set only for staff accounts. Players omit this field.
+ * ADMIN can do everything. LIVE_OPS runs Lobby Config (Lobby_Config rule 8).
+ * DESIGN owns scoring, reward, rank and economy config, which Lobby Config
+ * may not change (Lobby_Config rule 2).
+ */
 export enum UserRole {
   ADMIN = 1,
+  LIVE_OPS = 2,
+  DESIGN = 3,
+}
+
+/** Every staff role; staff accounts are hidden from player-facing lists. */
+export const STAFF_ROLES: readonly UserRole[] = [
+  UserRole.ADMIN,
+  UserRole.LIVE_OPS,
+  UserRole.DESIGN,
+];
+
+export function isStaffRole(role: UserRole | null | undefined): boolean {
+  return role != null && STAFF_ROLES.includes(role);
 }
 
 @Schema({
@@ -43,7 +61,7 @@ export class User {
   @Prop({ type: String, trim: true, required: true, unique: true, index: true })
   playerId: string;
 
-  /** Present only for admin users created via the admin website. */
+  /** Present only for staff users created via the admin website. */
   @Prop({
     type: Number,
     enum: UserRole,
