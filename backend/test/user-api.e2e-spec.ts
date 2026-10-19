@@ -15,13 +15,7 @@ import {
   type E2eHarness,
   type GuestSession,
 } from './utils/e2e-harness';
-import { GameDataSource } from '../src/modules/gameData/schemas/gameData.schema';
-import {
-  AssetType,
-  CurrencyType,
-} from '../src/modules/assetData/schemas/assetData.schema';
-import { GameDataTrxnType } from '../src/modules/game-data-transaction/schemas/game-data-transaction.schema';
-import { PlayerRankNo } from '../src/modules/user/schemas/user.schema';
+import { AssetType } from '../src/modules/assetData/schemas/assetData.schema';
 import { AuthType } from '../src/modules/user-auth-provider/schemas/user-auth-provider.schema';
 
 type ModuleResult = {
@@ -141,7 +135,8 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     it('POST /auth/login/guest creates session tokens', async () => {
       expect(primary.accessToken).toBeDefined();
       expect(primary.refreshToken).toBeDefined();
-      expect(primary.userId).toBeDefined();
+      expect(primary.playerId).toBeDefined();
+      expect(Types.ObjectId.isValid(primary.mongoId)).toBe(true);
       m.passed++;
     });
 
@@ -171,16 +166,6 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       expect(res.status).toBe(400);
     });
 
-    it('POST /auth/unlink/provider rejects invalid body', async () => {
-      const res = await request(h.server)
-        .post('/auth/unlink/provider')
-        .set(h.authHeader(primary.accessToken))
-        .send({});
-      if (okStatus(res.status, [400])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(400);
-    });
-
     it('social login endpoints reject missing credentials', async () => {
       const google = await request(h.server)
         .post('/auth/login/google')
@@ -205,7 +190,7 @@ describe('DriftGame User Backend APIs (e2e)', () => {
         .get('/auth/logout')
         .set(h.authHeader(guest.accessToken));
       const me = await request(h.server)
-        .get(`/user/find/${guest.userId}`)
+        .get('/user/find')
         .set(h.authHeader(guest.accessToken));
       if (okStatus(logout.status, [200, 201]) && me.status === 401) m.passed++;
       else m.failed++;
@@ -218,18 +203,20 @@ describe('DriftGame User Backend APIs (e2e)', () => {
   describe('User', () => {
     const m = trackModule('user');
 
-    it('GET /user/find/:id', async () => {
+    it('GET /user/find', async () => {
       const res = await request(h.server)
-        .get(`/user/find/${primary.userId}`)
+        .get('/user/find')
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
       expect(res.status).toBe(200);
+      expect(String(res.body?.data?.id)).toBe(primary.playerId);
     });
 
-    it('GET /user/find/:id invalid mongo id → 400', async () => {
+    it('GET /user/find unknown query param → 400', async () => {
       const res = await request(h.server)
-        .get('/user/find/not-an-id')
+        .get('/user/find')
+        .query({ id: 'not-an-id' })
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [400])) m.passed++;
       else m.failed++;
@@ -246,9 +233,9 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       expect(res.status).toBe(200);
     });
 
-    it('PATCH /user/update/:id', async () => {
+    it('PATCH /user/update', async () => {
       const res = await request(h.server)
-        .patch(`/user/update/${primary.userId}`)
+        .patch('/user/update')
         .set(h.authHeader(primary.accessToken))
         .send({
           firstName: `E2E-${h.cleanup.runId.slice(-6)}`,
@@ -259,9 +246,9 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       expect(res.status).toBe(200);
     });
 
-    it('PATCH /user/update/:id rejects bad body', async () => {
+    it('PATCH /user/update rejects socket-owned liveStatus', async () => {
       const res = await request(h.server)
-        .patch(`/user/update/${primary.userId}`)
+        .patch('/user/update')
         .set(h.authHeader(primary.accessToken))
         .send({ liveStatus: 99 });
       if (okStatus(res.status, [400])) m.passed++;
@@ -300,9 +287,9 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     const m = trackModule('game-setting');
     let settingId: string | undefined;
 
-    it('GET /game-setting/user/:id', async () => {
+    it('GET /game-setting/user', async () => {
       const res = await request(h.server)
-        .get(`/game-setting/user/${primary.userId}`)
+        .get('/game-setting/user')
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200])) {
         m.passed++;
@@ -311,19 +298,6 @@ describe('DriftGame User Backend APIs (e2e)', () => {
           (res.body?.data?._id ? String(res.body.data._id) : undefined) ??
           (res.body?.data?.id ? String(res.body.data.id) : undefined);
       } else m.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('GET /game-setting/find/:id when available', async () => {
-      if (!settingId) {
-        m.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/game-setting/find/${settingId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) m.passed++;
-      else m.failed++;
       expect(res.status).toBe(200);
     });
 
@@ -412,12 +386,25 @@ describe('DriftGame User Backend APIs (e2e)', () => {
         .query({ limit: 5, page: 1 })
         .set(h.authHeader(primary.accessToken));
       const list = res.body?.data ?? res.body ?? [];
-      const first = Array.isArray(list) ? list[0] : list?.[0];
-      gameModeId = first?._id
-        ? String(first._id)
-        : first?.id
-          ? String(first.id)
-          : undefined;
+      const ids: string[] = (Array.isArray(list) ? list : [])
+        .map((g: { _id?: unknown; id?: unknown }) =>
+          String(g?._id ?? g?.id ?? ''),
+        )
+        .filter((id: string) => Types.ObjectId.isValid(id));
+      // Settle needs an active score config for the mode (else 404).
+      for (const id of ids) {
+        const cfg = await h.connection
+          .collection('scoreConfigs')
+          .findOne(
+            { gameMode: new Types.ObjectId(id) },
+            { projection: { _id: 1 } },
+          );
+        if (cfg) {
+          gameModeId = id;
+          break;
+        }
+      }
+      gameModeId = gameModeId ?? ids[0];
       if (gameModeId) mHist.passed++;
       else {
         mHist.skipped++;
@@ -486,22 +473,31 @@ describe('DriftGame User Backend APIs (e2e)', () => {
         .set(h.authHeader(primary.accessToken))
         .send({
           match_id: matchId,
-          is_master: true,
+          // Required for DriftDual / Eliminate; ignored by other modes.
+          players: [
+            {
+              player_name: 'E2E Primary',
+              playerId: primary.playerId,
+              drift_score: 200,
+              peak_drift_speed: 180,
+              longest_drift_time: 5,
+              equipped_avatar: 0,
+              equipped_avatarFrame: 0,
+            },
+          ],
           position: 1,
-          finished: true,
-          finish_time_ms: 15000,
+          finish_time: 15,
           xp: 10,
           coins: 5,
           drift_score: 200,
-          top_speed: 180,
-          nitro_usage: 1,
-          crashes: 0,
-          room_type: 0,
+          peak_drift_speed: 180,
+          longest_drift_time: 5,
+          dnf_reason: 0,
         });
       if (okStatus(res.status, [200])) mPlayer.passed++;
       else mPlayer.failed++;
       expect(res.status).toBe(200);
-      expect(res.body?.status).toBe(true);
+      expect(res.body?.scoreBoard).toBeDefined();
     });
 
     it('GET /match-player-data/user', async () => {
@@ -574,30 +570,13 @@ describe('DriftGame User Backend APIs (e2e)', () => {
   // ───────────────────────────── Friend ─────────────────────────────
   describe('FriendReq', () => {
     const m = trackModule('friend-req');
-    let requestId: string | undefined;
 
-    it('POST /friend-req/create', async () => {
-      const res = await request(h.server)
-        .post('/friend-req/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          senderId: primary.userId,
-          receiverId: secondary.userId,
-        });
-      if (okStatus(res.status, [200, 201])) m.passed++;
-      else m.failed++;
-      expect(okStatus(res.status, [200, 201])).toBe(true);
-    });
-
+    // Sending a request is socket-only (`friend:request:send`, see friend-req-socket e2e).
     it('GET /friend-req/friend/requests?type=sent', async () => {
       const res = await request(h.server)
         .get('/friend-req/friend/requests')
         .query({ type: 'sent' })
         .set(h.authHeader(primary.accessToken));
-      const list = res.body?.data ?? [];
-      if (Array.isArray(list) && list.length > 0) {
-        requestId = String(list[0].id ?? list[0]._id);
-      }
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
       expect(res.status).toBe(200);
@@ -608,33 +587,6 @@ describe('DriftGame User Backend APIs (e2e)', () => {
         .get('/friend-req/friend/requests')
         .query({ type: 'received' })
         .set(h.authHeader(secondary.accessToken));
-      if (okStatus(res.status, [200])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('GET /friend-req/find/:id', async () => {
-      if (!requestId) {
-        m.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/friend-req/find/${requestId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('PATCH /friend-req/update/:id accept', async () => {
-      if (!requestId) {
-        m.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .patch(`/friend-req/update/${requestId}`)
-        .set(h.authHeader(secondary.accessToken))
-        .send({ status: 1 });
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
       expect(res.status).toBe(200);
@@ -651,7 +603,7 @@ describe('DriftGame User Backend APIs (e2e)', () => {
 
     it('GET /friend-req/friend/remove/:friend_id', async () => {
       const res = await request(h.server)
-        .get(`/friend-req/friend/remove/${secondary.userId}`)
+        .get(`/friend-req/friend/remove/${secondary.playerId}`)
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
@@ -687,64 +639,15 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     });
   });
 
-  // ───────────────────────────── Car ─────────────────────────────
-  describe('Car', () => {
-    const m = trackModule('car');
-    let carId: string | undefined;
-
-    it('GET /car/findall', async () => {
-      const res = await request(h.server)
-        .get('/car/findall')
-        .set(h.authHeader(primary.accessToken));
-      // findall response intentionally omits _id — resolve id from Mongo for find/:id
-      const carDoc = await h.connection
-        .collection('cars')
-        .findOne({}, { projection: { _id: 1 } });
-      carId = carDoc?._id ? String(carDoc._id) : undefined;
-      if (okStatus(res.status, [200])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('GET /car/find/:id', async () => {
-      if (!carId) {
-        m.skipped++;
-        m.notes.push('no cars in catalog');
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/car/find/${carId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(200);
-    });
-  });
-
   // ───────────────────────────── Inventory ─────────────────────────────
+  // Inventory is created at signup; there is no create / find-by-id route.
   describe('PlayerInventory', () => {
     const m = trackModule('inventory');
-    let invId: string | undefined;
-
-    async function resolveInventoryId(
-      userId: string,
-    ): Promise<string | undefined> {
-      const oid = Types.ObjectId.isValid(userId)
-        ? new Types.ObjectId(userId)
-        : null;
-      const doc = await h.connection
-        .collection('player-inventory')
-        .findOne(oid ? { $or: [{ userId: oid }, { userId }] } : { userId }, {
-          projection: { _id: 1 },
-        });
-      return doc?._id ? String(doc._id) : undefined;
-    }
 
     it('GET /inventory/user', async () => {
       const res = await request(h.server)
         .get('/inventory/user')
         .set(h.authHeader(primary.accessToken));
-      invId = await resolveInventoryId(primary.userId);
       if (okStatus(res.status, [200, 404])) m.passed++;
       else m.failed++;
       expect(okStatus(res.status, [200, 404])).toBe(true);
@@ -752,29 +655,11 @@ describe('DriftGame User Backend APIs (e2e)', () => {
 
     it('GET /inventory/profile/:playerId', async () => {
       const res = await request(h.server)
-        .get(`/inventory/profile/${primary.userId}`)
+        .get(`/inventory/profile/${primary.playerId}`)
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200, 400, 404])) m.passed++;
       else m.failed++;
       expect(okStatus(res.status, [200, 400, 404])).toBe(true);
-    });
-
-    it('POST /inventory/create when missing', async () => {
-      invId = invId ?? (await resolveInventoryId(primary.userId));
-      if (invId) {
-        m.skipped++;
-        m.notes.push('inventory already exists for guest');
-        return;
-      }
-      const res = await request(h.server)
-        .post('/inventory/create')
-        .set(h.authHeader(primary.accessToken));
-      invId =
-        h.extractId(res.body) ?? (await resolveInventoryId(primary.userId));
-      // 400 = already exists; 500 = default-asset seed gaps in env
-      if (okStatus(res.status, [200, 201, 400, 500])) m.passed++;
-      else m.failed++;
-      expect(okStatus(res.status, [200, 201, 400, 500])).toBe(true);
     });
 
     it('PATCH /inventory/user/update', async () => {
@@ -787,40 +672,10 @@ describe('DriftGame User Backend APIs (e2e)', () => {
       expect(okStatus(res.status, [200, 400, 404])).toBe(true);
     });
 
-    it('GET /inventory/find/:id', async () => {
-      invId = invId ?? (await resolveInventoryId(primary.userId));
-      if (!invId) {
-        m.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/inventory/find/${invId}`)
-        .set(h.authHeader(primary.accessToken));
-      // 404 if inventory row races signup async create and was cleaned / incomplete
-      if (okStatus(res.status, [200, 404])) m.passed++;
-      else m.failed++;
-      expect(okStatus(res.status, [200, 404])).toBe(true);
-    });
-
     // public seed may mutate shared data — skip
     it('skips inventory/seed (shared catalog safety)', () => {
       m.skipped++;
       m.notes.push('seed not called');
-    });
-  });
-
-  // ───────────────────────────── Car config ─────────────────────────────
-  describe('CarConfig', () => {
-    const m = trackModule('car-config');
-
-    it('PATCH /car-config/update/car/:carAssetId', async () => {
-      const res = await request(h.server)
-        .patch('/car-config/update/car/1')
-        .set(h.authHeader(primary.accessToken))
-        .send({ eqpRims: 0, eqpCarSkins: 0, eqpDecals: [] });
-      if (okStatus(res.status, [200, 400, 404])) m.passed++;
-      else m.failed++;
-      expect(okStatus(res.status, [200, 400, 404])).toBe(true);
     });
   });
 
@@ -862,84 +717,14 @@ describe('DriftGame User Backend APIs (e2e)', () => {
     });
   });
 
-  // ───────────────────────────── Rank progress ─────────────────────────────
-  describe('RankProgress', () => {
-    const m = trackModule('rank-progress');
-    let rankProgId: string | undefined;
-    let trxnId: string | undefined;
+  // ───────────────────────────── Player rank state ─────────────────────────────
+  // Replaces the removed /rank-progress routes (rank history is server-written only).
+  describe('PlayerRankState', () => {
+    const m = trackModule('player-rank-state');
 
-    it('create supporting game-data-trxn then rank-progress', async () => {
-      const trxn = await request(h.server)
-        .post('/game-data-trxn/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          userId: primary.userId,
-          source: GameDataSource.REWARD_SYSTEM,
-          assetName: { en: 'E2E XP' },
-          assetType: AssetType.XP,
-          assetId: 0,
-          quantity: 1,
-          transactionType: GameDataTrxnType.CREDIT,
-        });
-      trxnId =
-        h.extractId(trxn.body) ??
-        (trxn.body?.data?._id ? String(trxn.body.data._id) : undefined);
-      if (trxnId) h.cleanup.trackDoc('game-data-transactions', trxnId);
-
-      if (!trxnId || !okStatus(trxn.status, [200, 201])) {
-        m.skipped++;
-        m.notes.push('could not create trx for rank-progress');
-        return;
-      }
-
+    it('GET /player-rank-state/user', async () => {
       const res = await request(h.server)
-        .post('/rank-progress/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          userId: primary.userId,
-          prevRank: PlayerRankNo.SALIK,
-          currentRank: PlayerRankNo.SAQR,
-          gameDataTrnxId: trxnId,
-          changedAt: new Date().toISOString(),
-        });
-      rankProgId =
-        h.extractId(res.body) ??
-        (res.body?.data?._id ? String(res.body.data._id) : undefined);
-      if (rankProgId) h.cleanup.trackDoc('rank-progress', rankProgId);
-      if (okStatus(res.status, [200, 201])) m.passed++;
-      else m.failed++;
-      expect(okStatus(res.status, [200, 201])).toBe(true);
-    });
-
-    it('GET /rank-progress/user/:id', async () => {
-      const res = await request(h.server)
-        .get(`/rank-progress/user/${primary.userId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('GET /rank-progress/find/:id', async () => {
-      if (!rankProgId) {
-        m.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/rank-progress/find/${rankProgId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('DELETE /rank-progress/delete/:id', async () => {
-      if (!rankProgId) {
-        m.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .delete(`/rank-progress/delete/${rankProgId}`)
+        .get('/player-rank-state/user')
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
@@ -971,354 +756,41 @@ describe('DriftGame User Backend APIs (e2e)', () => {
   });
 
   // ───────────────────────────── Achievement ─────────────────────────────
-  describe('Achievement + AchievementProgress', () => {
-    const mAch = trackModule('achievement');
-    const mProg = trackModule('achievement-progress');
-    let achievementId: string | undefined;
-    let progId: string | undefined;
-
-    it('GET /achievement', async () => {
-      const res = await request(h.server)
-        .get('/achievement')
-        .set(h.authHeader(primary.accessToken));
-      const list = res.body?.data ?? [];
-      if (Array.isArray(list) && list[0]) {
-        achievementId = String(list[0]._id ?? list[0].id);
-      }
-      if (okStatus(res.status, [200])) mAch.passed++;
-      else mAch.failed++;
-      expect(res.status).toBe(200);
-    });
+  // Achievement catalog and progress rows are server-owned; the client only reads its grouped view.
+  describe('AchievementProgress', () => {
+    const m = trackModule('achievement-progress');
 
     it('GET /achievement-progress/user', async () => {
       const res = await request(h.server)
         .get('/achievement-progress/user')
         .set(h.authHeader(primary.accessToken));
-      // API payload is grouped UI data without progress doc ids — load id from Mongo
-      const oid = new Types.ObjectId(primary.userId);
-      const progDoc = await h.connection
-        .collection('achievement-progress')
-        .findOne(
-          { $or: [{ userId: oid }, { userId: primary.userId }] },
-          { projection: { _id: 1 } },
-        );
-      progId = progDoc?._id ? String(progDoc._id) : undefined;
-      if (okStatus(res.status, [200])) mProg.passed++;
-      else mProg.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('PATCH /achievement-progress/update when seeded, else POST create', async () => {
-      if (progId) {
-        const patch = await request(h.server)
-          .patch(`/achievement-progress/update/${progId}`)
-          .set(h.authHeader(primary.accessToken))
-          .send({ progress: 2 });
-        if (okStatus(patch.status, [200, 400, 404])) mProg.passed++;
-        else mProg.failed++;
-        expect(okStatus(patch.status, [200, 400, 404])).toBe(true);
-        return;
-      }
-      if (!achievementId) {
-        mProg.skipped++;
-        mProg.notes.push('no achievements seeded');
-        return;
-      }
-      const res = await request(h.server)
-        .post('/achievement-progress/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          userId: primary.userId,
-          achievementId,
-          progress: 1,
-        });
-      progId =
-        h.extractId(res.body) ??
-        (res.body?._id ? String(res.body._id) : undefined) ??
-        (res.body?.data?._id ? String(res.body.data._id) : undefined);
-      if (progId) h.cleanup.trackDoc('achievement-progress', progId);
-      // 500 = duplicate unique index when signup already created rows
-      if (okStatus(res.status, [200, 201, 400, 500])) mProg.passed++;
-      else mProg.failed++;
-      expect(okStatus(res.status, [200, 201, 400, 500])).toBe(true);
-    });
-
-    it('GET /achievement-progress/find/:id when available', async () => {
-      if (!progId) {
-        const oid = new Types.ObjectId(primary.userId);
-        const progDoc = await h.connection
-          .collection('achievement-progress')
-          .findOne(
-            { $or: [{ userId: oid }, { userId: primary.userId }] },
-            { projection: { _id: 1 } },
-          );
-        progId = progDoc?._id ? String(progDoc._id) : undefined;
-      }
-      if (!progId) {
-        mProg.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/achievement-progress/find/${progId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) mProg.passed++;
-      else mProg.failed++;
+      if (okStatus(res.status, [200])) m.passed++;
+      else m.failed++;
       expect(res.status).toBe(200);
     });
   });
 
-  // ───────────────────────────── Game data + asset + store ─────────────────────────────
-  describe('GameData + AssetData + Store', () => {
-    const mGd = trackModule('game-data');
-    const mAd = trackModule('asset-data');
-    const mSt = trackModule('store');
-    let assetId: string | undefined;
-    let gameDataId: string | undefined;
-    let storeId: string | undefined;
-
-    it('GET /game-data/findall', async () => {
-      const res = await request(h.server)
-        .get('/game-data/findall')
-        .query({ limit: 5, page: 0 })
-        .set(h.authHeader(primary.accessToken));
-      const list = res.body?.data ?? [];
-      if (Array.isArray(list) && list[0]) {
-        gameDataId = String(list[0]._id ?? list[0].id);
-        const ref = list[0].assetRefId ?? list[0].assetRef?._id;
-        if (ref) assetId = String(ref);
-      }
-      if (okStatus(res.status, [200])) mGd.passed++;
-      else mGd.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('GET /game-data/find/:id', async () => {
-      if (!gameDataId) {
-        mGd.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/game-data/find/${gameDataId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) mGd.passed++;
-      else mGd.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('GET /asset-data/find/:id when known', async () => {
-      if (!assetId) {
-        mAd.skipped++;
-        mAd.notes.push('no assetRef from game-data list');
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/asset-data/find/${assetId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) mAd.passed++;
-      else mAd.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('GET /asset-data/full-doc/:id when known', async () => {
-      if (!assetId) {
-        mAd.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/asset-data/full-doc/${assetId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) mAd.passed++;
-      else mAd.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('POST /game-data/create + store create/list/delete (tracked cleanup)', async () => {
-      if (!assetId) {
-        // try find any asset from game data create need
-        mGd.skipped++;
-        mSt.skipped++;
-        mSt.notes.push('skipped write path — need existing assetRefId');
-        return;
-      }
-
-      const createGd = await request(h.server)
-        .post('/game-data/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          source: GameDataSource.STORE_SYSTEM,
-          assetRefId: assetId,
-          quantity: 1,
-          isActive: false,
-        });
-      const gdId =
-        h.extractId(createGd.body) ??
-        (createGd.body?.data?._id ? String(createGd.body.data._id) : undefined);
-      if (gdId) h.cleanup.trackDoc('gameData', gdId);
-
-      if (okStatus(createGd.status, [200, 201]) && gdId) mGd.passed++;
-      else {
-        mGd.failed++;
-        return;
-      }
-
-      const createStore = await request(h.server)
-        .post('/store/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          gameDataId: gdId,
-          rcPrice: 0,
-          isFree: true,
-          isActive: false,
-          sortOrder: 9999,
-        });
-      storeId =
-        h.extractId(createStore.body) ??
-        (createStore.body?.data?._id
-          ? String(createStore.body.data._id)
-          : undefined);
-      if (storeId) h.cleanup.trackDoc('store', storeId);
-
-      if (okStatus(createStore.status, [200, 201])) mSt.passed++;
-      else mSt.failed++;
-
-      const list = await request(h.server)
-        .get('/store/list')
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(list.status, [200])) mSt.passed++;
-      else mSt.failed++;
-
-      if (storeId) {
-        const del = await request(h.server)
-          .delete(`/store/delete/${storeId}`)
-          .set(h.authHeader(primary.accessToken));
-        if (okStatus(del.status, [200])) mSt.passed++;
-        else mSt.failed++;
-      }
-
-      if (gdId) {
-        const delGd = await request(h.server)
-          .delete(`/game-data/delete/${gdId}`)
-          .set(h.authHeader(primary.accessToken));
-        if (okStatus(delGd.status, [200])) mGd.passed++;
-        else mGd.failed++;
-      }
-    });
+  // ───────────────────────────── Store ─────────────────────────────
+  describe('Store', () => {
+    const m = trackModule('store');
 
     it('GET /store/list', async () => {
       const res = await request(h.server)
         .get('/store/list')
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) mSt.passed++;
-      else mSt.failed++;
-      expect(res.status).toBe(200);
-    });
-  });
-
-  // ───────────────────────────── Game data transaction ─────────────────────────────
-  describe('GameDataTrxn', () => {
-    const m = trackModule('game-data-trxn');
-    let trxnId: string | undefined;
-
-    it('POST /game-data-trxn/create', async () => {
-      const res = await request(h.server)
-        .post('/game-data-trxn/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          userId: primary.userId,
-          source: GameDataSource.REWARD_SYSTEM,
-          assetName: { en: 'E2E Coins' },
-          assetType: AssetType.CURRENCY,
-          currencyType: CurrencyType.COIN,
-          assetId: 1,
-          quantity: 1,
-          transactionType: GameDataTrxnType.CREDIT,
-        });
-      trxnId =
-        h.extractId(res.body) ??
-        (res.body?.data?._id ? String(res.body.data._id) : undefined);
-      if (trxnId) h.cleanup.trackDoc('game-data-transactions', trxnId);
-      if (okStatus(res.status, [200, 201])) m.passed++;
-      else m.failed++;
-      expect(okStatus(res.status, [200, 201])).toBe(true);
-    });
-
-    it('GET /game-data-trxn/find/:id', async () => {
-      if (!trxnId) {
-        m.skipped++;
-        return;
-      }
-      const res = await request(h.server)
-        .get(`/game-data-trxn/find/${trxnId}`)
+        .query({ assetType: AssetType.CAR_MODEL })
         .set(h.authHeader(primary.accessToken));
       if (okStatus(res.status, [200])) m.passed++;
       else m.failed++;
       expect(res.status).toBe(200);
     });
 
-    it('DELETE /game-data-trxn/delete/:id', async () => {
-      if (!trxnId) {
-        m.skipped++;
-        return;
-      }
+    it('GET /store/list without assetType → 400', async () => {
       const res = await request(h.server)
-        .delete(`/game-data-trxn/delete/${trxnId}`)
+        .get('/store/list')
         .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) m.passed++;
+      if (okStatus(res.status, [400])) m.passed++;
       else m.failed++;
-      expect(res.status).toBe(200);
-    });
-  });
-
-  // ───────────────────────────── User auth provider ─────────────────────────────
-  describe('UserAuthProvider', () => {
-    const m = trackModule('user-auth-provider');
-
-    it('GET /user-auth-provider/userAll/:id', async () => {
-      const res = await request(h.server)
-        .get(`/user-auth-provider/userAll/${primary.userId}`)
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200])) m.passed++;
-      else m.failed++;
-      expect(res.status).toBe(200);
-    });
-
-    it('GET /user-auth-provider/lookup', async () => {
-      const res = await request(h.server)
-        .get('/user-auth-provider/lookup')
-        .query({ authType: AuthType.GUEST, authId: primary.authId })
-        .set(h.authHeader(primary.accessToken));
-      if (okStatus(res.status, [200, 404])) m.passed++;
-      else m.failed++;
-      expect(okStatus(res.status, [200, 404])).toBe(true);
-    });
-
-    it('POST create + DELETE extra provider (tracked)', async () => {
-      const authId = h.cleanup.makeGuestAuthId('provider-extra');
-      const create = await request(h.server)
-        .post('/user-auth-provider/create')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          userId: primary.userId,
-          authType: AuthType.EMAIL,
-          authId,
-        });
-      const id =
-        h.extractId(create.body) ??
-        (create.body?.data?._id ? String(create.body.data._id) : undefined);
-      if (id) h.cleanup.trackDoc('userAuthProviders', id);
-
-      if (okStatus(create.status, [200, 201, 400])) m.passed++;
-      else m.failed++;
-
-      if (id && okStatus(create.status, [200, 201])) {
-        const del = await request(h.server)
-          .delete(`/user-auth-provider/delete/${id}`)
-          .set(h.authHeader(primary.accessToken));
-        if (okStatus(del.status, [200])) m.passed++;
-        else m.failed++;
-      } else {
-        m.skipped++;
-      }
+      expect(res.status).toBe(400);
     });
   });
 

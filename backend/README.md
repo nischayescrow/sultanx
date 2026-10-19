@@ -6,7 +6,7 @@ NestJS 11 + Fastify, MongoDB (Mongoose), Redis, Socket.IO, BullMQ. Conventions a
 
 - Node 24 and npm
 - MongoDB as a **replica set** (needed when `MONGO_TRANSACTIONS=true`) and Redis
-- Easiest local setup: `docker compose -f docker-compose.dev.yml up -d` (Mongo `rs0` on 27017, Redis on 6379 with password `devpass`)
+- No Docker: install MongoDB and Redis natively, or point `.env` at the shared dev instances (database `driftgame`, never `driftgame_prod`)
 
 ## Setup
 
@@ -17,7 +17,7 @@ npm run migrate:up
 npm run start:dev      # http://localhost:5000
 ```
 
-With the compose file use `MONGODB_URI=mongodb://localhost:27017/driftgame?replicaSet=rs0&directConnection=true` and `REDIS_PASSWORD=devpass`.
+For a local single-node replica set use `MONGODB_URI=mongodb://localhost:27017/driftgame?replicaSet=rs0&directConnection=true`.
 
 ## Tests
 
@@ -27,21 +27,21 @@ npm test               # unit specs (src/**/*.spec.ts), no DB needed
 npm run test:e2e       # needs Mongo + Redis from .env
 ```
 
-`test:e2e:live` (`prod-live-api.e2e-spec.ts`) targets a live host; CI skips it.
+`test:e2e:live` (`prod-live-api.e2e-spec.ts`) targets a live host; skip it with `--testPathIgnorePatterns=prod-live-api`.
 
 ## Health
 
 - `GET /health`: liveness, no dependencies checked
 - `GET /health/ready`: 200 when Mongo and Redis are reachable, else 503
 
-## Docker
+## Deploy
 
 ```bash
-docker build -t driftgame-api .
-docker run --env-file .env -p 5000:5000 driftgame-api
+npm ci
+npm run build
+npm run migrate:up     # review pending migrations first (npm run migrate:status)
+npm run start:prod     # node dist/main, e.g. under pm2
 ```
-
-The image runs `node dist/main` as the `node` user. Run migrations with `npx migrate-mongo up` against the same env before starting a new version.
 
 ## HTTPS
 
@@ -54,10 +54,6 @@ TLS terminates at the reverse proxy or load balancer; Fastify runs with `trustPr
 | `MONGO_TRANSACTIONS` | `false` | Wallet balance + ledger row commit in one Mongo transaction. Needs a replica set. |
 | `GUEST_LEGACY_LOGIN` | `true` | Allows guest login with `auth_id` only (pre-P0 clients). Set `false` once the minimum app version sends `guest_secret`. |
 | `HTTPS_ONLY` | `false` | See HTTPS above. |
-
-## CI
-
-`.github/workflows/backend-ci.yml`: lint, build, unit tests, migrations, e2e (Mongo replica set + Redis), Docker build.
 
 ## Dev/ops routes
 

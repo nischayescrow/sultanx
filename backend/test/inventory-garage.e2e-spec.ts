@@ -183,7 +183,11 @@ describe('Garage inventory (e2e)', () => {
       const res = await http().get('/inventory/user');
 
       expect(res.status).toBe(200);
-      expect(inventoryService.findByUserId).toHaveBeenCalledWith(USER_ID);
+      expect(inventoryService.findByUserId).toHaveBeenCalledWith(
+        USER_ID,
+        undefined,
+        undefined,
+      );
       expect(Object.keys(res.body.data)).toEqual(
         expect.arrayContaining([
           'owned_cars',

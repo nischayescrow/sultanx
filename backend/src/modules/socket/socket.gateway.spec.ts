@@ -163,6 +163,26 @@ describe('SocketGateway', () => {
     );
   });
 
+  it('handleConnection does not reject when register fails; disconnects the client', async () => {
+    const client = {
+      id: 'c1',
+      data: { user: 'u1' },
+      emit: jest.fn(),
+      disconnect: jest.fn(),
+    } as unknown as Socket;
+    mockSocketService.registerConnection.mockRejectedValueOnce(
+      new Error('redis down'),
+    );
+
+    await expect(gateway.handleConnection(client)).resolves.toBeUndefined();
+
+    expect(client.emit).toHaveBeenCalledWith(
+      'message',
+      expect.objectContaining({ status: 500 }),
+    );
+    expect(client.disconnect).toHaveBeenCalled();
+  });
+
   it('handleConnection skips register when user missing', async () => {
     const client = {
       id: 'c1',

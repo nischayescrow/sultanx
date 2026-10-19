@@ -184,6 +184,17 @@ describe('ScoreConfig room drift caps (e2e)', () => {
             peak_drift_speed: 100,
             longest_drift_time: 5,
             dnf_reason: 0,
+            players: [
+              {
+                player_name: 'You',
+                playerId: session.userId,
+                drift_score: ABSURD_DRIFT,
+                peak_drift_speed: 100,
+                longest_drift_time: 5,
+                equipped_avatar: 0,
+                equipped_avatarFrame: 0,
+              },
+            ],
           });
 
         const actual = settle.body?.scoreBoard?.drift_score as

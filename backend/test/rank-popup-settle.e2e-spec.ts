@@ -18,6 +18,7 @@ import {
   RoomType,
 } from '../src/modules/match-player-data/schemas/match-players-data.schema';
 import { RankedMode } from '../src/modules/rank-config/types/rank-xp.types';
+import { RankConfigService } from '../src/modules/rank-config/rank-config.service';
 
 function mongoIdFromToken(accessToken: string): string {
   const payload = JSON.parse(
@@ -127,9 +128,31 @@ async function createAndSettle(
   const settle = await request(h.server)
     .patch('/match-player-data/update')
     .set(h.authHeader(session.accessToken))
-    .send({ match_id: matchId, ...payload });
+    .send({
+      match_id: matchId,
+      players: [
+        {
+          player_name: 'You',
+          playerId: session.userId,
+          drift_score: payload.drift_score,
+          peak_drift_speed: payload.peak_drift_speed,
+          longest_drift_time: payload.longest_drift_time,
+          equipped_avatar: 0,
+          equipped_avatarFrame: 0,
+        },
+      ],
+      ...payload,
+    });
 
   return { matchId, create, settle };
+}
+
+/** RankXP one short of filling the current bar for `rank` (active rank config). */
+async function oneBelowBar(
+  h: E2eHarness,
+  rank: PlayerRankNo,
+): Promise<number> {
+  return (await h.app.get(RankConfigService).getXpPerSubTier(rank)) - 1;
 }
 
 describe('SavePlayerMatchData rankPopUp (e2e)', () => {
@@ -167,7 +190,6 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
       seed: {
         rank: PlayerRankNo;
         subTier: RankSubTier;
-        rankXp: number;
         peakRankThisSeason: PlayerRankNo;
       };
     }> = [
@@ -177,7 +199,6 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
         seed: {
           rank: PlayerRankNo.SALIK,
           subTier: RankSubTier.NONE,
-          rankXp: 299,
           peakRankThisSeason: PlayerRankNo.SALIK,
         },
       },
@@ -187,7 +208,6 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
         seed: {
           rank: PlayerRankNo.SAQR,
           subTier: RankSubTier.III,
-          rankXp: 199,
           peakRankThisSeason: PlayerRankNo.SAQR,
         },
       },
@@ -197,7 +217,6 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
         seed: {
           rank: PlayerRankNo.FURSAN,
           subTier: RankSubTier.III,
-          rankXp: 299,
           peakRankThisSeason: PlayerRankNo.FURSAN,
         },
       },
@@ -207,7 +226,6 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
         seed: {
           rank: PlayerRankNo.AMEER,
           subTier: RankSubTier.III,
-          rankXp: 399,
           peakRankThisSeason: PlayerRankNo.AMEER,
         },
       },
@@ -217,7 +235,6 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
         seed: {
           rank: PlayerRankNo.MALIK,
           subTier: RankSubTier.III,
-          rankXp: 499,
           peakRankThisSeason: PlayerRankNo.MALIK,
         },
       },
@@ -238,7 +255,10 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
         }
 
         const session = await h.auth(`rank-popup-${label.replace(/\s+/g, '-')}`);
-        await seedRankState(h, session, seed);
+        await seedRankState(h, session, {
+          ...seed,
+          rankXp: await oneBelowBar(h, seed.rank),
+        });
 
         const { settle } = await createAndSettle(
           h,
@@ -272,7 +292,7 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
       await seedRankState(h, session, {
         rank: PlayerRankNo.SALIK,
         subTier: RankSubTier.NONE,
-        rankXp: 299,
+        rankXp: await oneBelowBar(h, PlayerRankNo.SALIK),
         peakRankThisSeason: PlayerRankNo.SALIK,
       });
 
@@ -294,7 +314,7 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
       await seedRankState(h, session, {
         rank: PlayerRankNo.SALIK,
         subTier: RankSubTier.NONE,
-        rankXp: 299,
+        rankXp: await oneBelowBar(h, PlayerRankNo.SALIK),
         peakRankThisSeason: PlayerRankNo.SALIK,
       });
 
@@ -317,7 +337,7 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
       await seedRankState(h, session, {
         rank: PlayerRankNo.SAQR,
         subTier: RankSubTier.I,
-        rankXp: 199,
+        rankXp: await oneBelowBar(h, PlayerRankNo.SAQR),
         peakRankThisSeason: PlayerRankNo.SAQR,
       });
 
@@ -346,7 +366,7 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
       await seedRankState(h, session, {
         rank: PlayerRankNo.SALIK,
         subTier: RankSubTier.NONE,
-        rankXp: 299,
+        rankXp: await oneBelowBar(h, PlayerRankNo.SALIK),
         peakRankThisSeason: PlayerRankNo.SAQR,
       });
 
@@ -420,7 +440,7 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
       await seedRankState(h, session, {
         rank: PlayerRankNo.SALIK,
         subTier: RankSubTier.NONE,
-        rankXp: 299,
+        rankXp: await oneBelowBar(h, PlayerRankNo.SALIK),
         peakRankThisSeason: PlayerRankNo.SALIK,
       });
 

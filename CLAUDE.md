@@ -63,6 +63,7 @@ Scripts in `backend/scripts/` (load tests, smoke tests, seeds, benchmarks) run w
 
 ## Rules
 
+- **Local MongoDB and Redis only.** This rule covers this repo and DriftGameAdmin (backend and frontend). All development, tests, seeds and migrations use the local MongoDB (`127.0.0.1:27017`) and local Redis (`127.0.0.1:6379`, WSL). Use any other database or Redis (cloud dev, staging, prod) only when the user asks for it in the current request. Before anything connects, confirm that `.env` points at localhost, and stop if it doesn't. Never print the connection strings.
 - **Test locally by default.** All API, e2e, smoke and timing tests target `http://localhost:5000`. Never hit live, staging or prod hosts unless explicitly asked in the current request.
 - **Clean up after tests.** Stop any Node or Nest server you started and leave nothing on port 5000 (Windows: `netstat -ano | findstr ":5000"`, then `taskkill /PID <pid> /F`). Don't kill the user's own dev server.
 - **API response format for Unity.** When asked for an API response structure, give (1) a schema JSON using type tokens (`string`, `number`, `boolean`, `null`, nested objects/arrays) and (2) an example JSON with identical field names. Don't invent wrapper fields, and keep prose to a minimum.
