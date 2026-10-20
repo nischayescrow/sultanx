@@ -78,6 +78,7 @@ It reads and writes the **same MongoDB database and Redis** as the user backend 
 
 ## Rules
 
+- **Local MongoDB and Redis only.** This rule covers this repo (backend and frontend) and DriftGame. All development, tests, seeds and migrations use the local MongoDB (`127.0.0.1:27017`) and local Redis (`127.0.0.1:6379`, WSL). Use any other database or Redis (cloud dev, staging, prod) only when the user asks for it in the current request. Before anything connects, confirm that `.env` points at localhost, and stop if it doesn't. Never print the connection strings.
 - **Data is live.** Admin edits, seeds and migrations change what players see once they run against the production database. Don't run migrations, seeds or bulk writes unless explicitly asked.
 - **Secrets.** Never read, print or commit `.env` or `ecosystem.config.js` (gitignored; they hold production credentials).
 - **Test locally.** Never test against live hosts unless explicitly asked, and stop any server you start for testing.
