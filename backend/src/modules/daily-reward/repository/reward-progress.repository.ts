@@ -1,11 +1,10 @@
 import {
-  BadRequestException,
   Injectable,
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isObjectIdOrHexString, Model, Types } from 'mongoose';
+import { Model } from 'mongoose';
 import {
   CreateRewardProgressDto,
   UpdateRewardProgressDto,
