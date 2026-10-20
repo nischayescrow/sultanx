@@ -8,7 +8,6 @@ const EnvSchema = z.object({
   MONGODB_URI: z.string().min(1, 'MongoDb URL is required!'),
 
   // #Redis
-  REDIS_URI: z.string().min(1, 'Redis URL is required!'),
   REDIS_HOST: z.string().min(1, 'Redis host is required!'),
   REDIS_PORT: z.string().min(1, 'Redis port is required!'),
   REDIS_USERNAME: z.string().min(1, 'Redis user is required!'),

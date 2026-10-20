@@ -3,7 +3,7 @@ import {
   FastifyAdapter,
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
-import { ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe } from '@nestjs/common';
 import cookie from '@fastify/cookie';
 import { AppModule } from './app.module';
 import { RedisIoAdapter } from './modules/socket/redis-io.adapter';
@@ -13,6 +13,14 @@ import {
   hardenedServerOptions,
   registerSecurityHeaders,
 } from './common/fastify/http-hardening';
+
+// Safety net: a stray rejected promise (e.g. a Redis blip inside a socket hook
+// Nest does not await) must be logged, not stop the server for every player.
+process.on('unhandledRejection', (reason) => {
+  new Logger('Process').error(
+    `Unhandled promise rejection: ${reason instanceof Error ? (reason.stack ?? reason.message) : String(reason)}`,
+  );
+});
 
 /** Creates the Fastify app, wires WebSockets/validation, and listens on PORT. */
 async function bootstrap() {

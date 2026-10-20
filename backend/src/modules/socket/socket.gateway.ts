@@ -143,7 +143,12 @@ export class SocketGateway
     });
   }
 
-  /** Register Redis presence and friend snapshot after middleware auth. */
+  /**
+   * Register Redis presence and friend snapshot after middleware auth.
+   * Never rejects: Nest does not await this hook, so a thrown error would be an
+   * unhandled rejection that stops the process for every connected player.
+   * On failure the client is told and disconnected; it can reconnect.
+   */
   async handleConnection(client: Socket) {
     try {
       const userId = client.data.user as string | undefined;
@@ -156,7 +161,16 @@ export class SocketGateway
       await this.socketService.registerConnection(client, userId);
     } catch (error) {
       this.logger.error(`handleConnection failed: ${error}`);
-      throw error;
+      try {
+        await this.emitLocalizedMessage(
+          client,
+          500,
+          'common.SomethingWentWrong',
+        );
+      } catch {
+        // Redis may be the failure; the disconnect below is what matters.
+      }
+      client.disconnect();
     }
   }
 

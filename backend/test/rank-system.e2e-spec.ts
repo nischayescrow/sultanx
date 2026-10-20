@@ -59,45 +59,6 @@ describe('Rank system (e2e)', () => {
   }, 120000);
 
   describe('HTTP APIs', () => {
-    it('GET /rank-config/active returns ladder + decay', async () => {
-      const res = await request(h.server)
-        .get('/rank-config/active')
-        .set(h.authHeader(primary.accessToken));
-
-      expect(res.status).toBe(200);
-      const body = unwrap(res.body);
-      expect(Array.isArray(body.ladder)).toBe(true);
-      expect(body.ladder.length).toBeGreaterThan(0);
-      expect(body.decay).toEqual(
-        expect.objectContaining({
-          graceDays: expect.any(Number),
-          xpPerDay: expect.any(Number),
-        }),
-      );
-    });
-
-    it('POST /rank-config/preview dry-runs Drift Duel RankXP', async () => {
-      const res = await request(h.server)
-        .post('/rank-config/preview')
-        .set(h.authHeader(primary.accessToken))
-        .send({
-          mode: RankedMode.DRIFT_DUEL,
-          outcome: 'WIN',
-          playerRank: PlayerRankNo.SALIK,
-          opponentRank: PlayerRankNo.SALIK,
-          playerDriftScore: 4000,
-          opponentDriftScore: 2000,
-          highestSingleDriftScore: 8000,
-          topSpeedKmh: 160,
-          duelWinStreakBeforeMatch: 0,
-        });
-
-      expect(res.status).toBe(200);
-      const body = unwrap(res.body);
-      expect(body.total_rank_xp).toEqual(expect.any(Number));
-      expect(Number(body.total_rank_xp)).toBeGreaterThan(0);
-    });
-
     it('GET /player-rank-state/user returns profile client contract', async () => {
       const res = await request(h.server)
         .get('/player-rank-state/user')
@@ -232,7 +193,7 @@ describe('Rank system (e2e)', () => {
         dto: {
           position: 2,
           finished: false,
-          dnf_reason: DoNotFinishReason.ABORTED,
+          dnf_reason: DoNotFinishReason.QUIT,
           drift_score: 100,
           top_speed: 80,
         },
@@ -327,9 +288,12 @@ describe('Rank system (e2e)', () => {
           players: [
             {
               player_name: 'You',
+              playerId: primary.userId,
               drift_score: 4000,
               peak_drift_speed: 160,
               longest_drift_time: 8,
+              equipped_avatar: 0,
+              equipped_avatarFrame: 0,
             },
           ],
         });

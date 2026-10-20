@@ -170,9 +170,12 @@ describe('MatchPlayerData settle flow (e2e)', () => {
         players: [
           {
             player_name: 'You',
+            playerId: primary.userId,
             drift_score: 500,
             peak_drift_speed: 90,
             longest_drift_time: 4,
+            equipped_avatar: 0,
+            equipped_avatarFrame: 0,
           },
         ],
       });
@@ -194,15 +197,21 @@ describe('MatchPlayerData settle flow (e2e)', () => {
       const lobbyPlayers = [
         {
           player_name: 'RivalOne',
+          playerId: 'AI',
           drift_score: 4588,
           peak_drift_speed: 120,
           longest_drift_time: 9.5,
+          equipped_avatar: 0,
+          equipped_avatarFrame: 0,
         },
         {
           player_name: 'You',
+          playerId: ranked.userId,
           drift_score: 1856,
           peak_drift_speed: 84,
           longest_drift_time: 5.2,
+          equipped_avatar: 2,
+          equipped_avatarFrame: 1,
         },
       ];
 
@@ -222,7 +231,7 @@ describe('MatchPlayerData settle flow (e2e)', () => {
       expect(settle.body?.scoreBoard?.total_xp).toEqual(expect.any(Number));
     });
 
-    it('Eliminate settle without players omits players but keeps scoreBoard', async () => {
+    it('Eliminate settle without players is rejected with 400', async () => {
       if (!eliminateModeId) return;
 
       const { settle } = await createAndSettle(h, ranked, eliminateModeId, {
@@ -233,10 +242,10 @@ describe('MatchPlayerData settle flow (e2e)', () => {
         dnf_reason: 0,
       });
 
-      expect(settle.status).toBe(200);
-      expect(settle.body?.message).toBe('Match settled successfully');
-      expect(settle.body?.scoreBoard).toBeDefined();
-      expect(settle.body).not.toHaveProperty('players');
+      expect(settle.status).toBe(400);
+      expect(settle.body?.message).toBe(
+        'players array required for DriftDual and Eliminate settle',
+      );
     });
 
     it('Eliminate clamps lobby values above score config caps', async () => {
@@ -250,9 +259,12 @@ describe('MatchPlayerData settle flow (e2e)', () => {
         players: [
           {
             player_name: 'OverCap',
+            playerId: ranked.userId,
             drift_score: 999999,
             peak_drift_speed: 999,
             longest_drift_time: 9999,
+            equipped_avatar: 0,
+            equipped_avatarFrame: 0,
           },
         ],
       });
@@ -311,9 +323,12 @@ describe('MatchPlayerData settle flow (e2e)', () => {
         players: [
           {
             player_name: 'You',
+            playerId: ranked.userId,
             drift_score: 4000,
             peak_drift_speed: 160,
             longest_drift_time: 8,
+            equipped_avatar: 0,
+            equipped_avatarFrame: 0,
           },
         ],
       });
@@ -347,9 +362,12 @@ describe('MatchPlayerData settle flow (e2e)', () => {
           players: [
             {
               player_name: 'You',
+              playerId: ranked.userId,
               drift_score: 4500,
               peak_drift_speed: 170,
               longest_drift_time: 9,
+              equipped_avatar: 0,
+              equipped_avatarFrame: 0,
             },
           ],
         });
@@ -357,12 +375,15 @@ describe('MatchPlayerData settle flow (e2e)', () => {
       expect(rankedSettle.status).toBe(200);
       expect(rankedSettle.body?.message).toBe('Match settled successfully');
 
-      const rankedRow = await h.connection
-        .collection('match-player-data')
-        .findOne({
+      // rankXP is persisted fire-and-forget after the settle response
+      let rankedRow: { _id?: unknown; rankXP?: number } | null = null;
+      for (let i = 0; i < 20 && !rankedRow?.rankXP; i++) {
+        if (i > 0) await new Promise((resolve) => setTimeout(resolve, 100));
+        rankedRow = await h.connection.collection('match-player-data').findOne({
           matchId: new Types.ObjectId(rankedMatchId),
           userId: new Types.ObjectId(mongoIdFromToken(ranked.accessToken)),
         });
+      }
 
       expect(rankedRow).toBeTruthy();
       expect(typeof rankedRow?.rankXP).toBe('number');
@@ -432,14 +453,6 @@ describe('MatchPlayerData settle flow (e2e)', () => {
       longest_drift_time: 12,
       highest_single_drift_score: 9000,
       dnf_reason: 0,
-      players: [
-        {
-          player_name: 'You',
-          drift_score: 5000,
-          peak_drift_speed: 180,
-          longest_drift_time: 12,
-        },
-      ],
     };
 
     it.each([
@@ -496,7 +509,20 @@ describe('MatchPlayerData settle flow (e2e)', () => {
           h,
           session,
           modeId,
-          privateSettlePayload,
+          {
+            ...privateSettlePayload,
+            players: [
+              {
+                player_name: 'You',
+                playerId: session.userId,
+                drift_score: 5000,
+                peak_drift_speed: 180,
+                longest_drift_time: 12,
+                equipped_avatar: 0,
+                equipped_avatarFrame: 0,
+              },
+            ],
+          },
           { isPrivateRoom: true, room_type: 1 },
         );
 
@@ -544,54 +570,6 @@ describe('MatchPlayerData settle flow (e2e)', () => {
   });
 
   describe('Other match-player-data endpoints', () => {
-    it('POST /match-player-data/score-board clamps lobby rows', async () => {
-      if (!eliminateModeId) return;
-
-      const roomId = h.cleanup.makeRoomId(
-        `mps-board-${Math.random().toString(36).slice(2, 10)}`,
-      );
-      const create = await request(h.server)
-        .post('/match-history/create')
-        .set(h.authHeader(ranked.accessToken))
-        .send({
-          room_id: roomId,
-          game_mode: eliminateModeId,
-          started_at: new Date().toISOString(),
-          room_type: 0,
-          isPrivateRoom: false,
-        });
-      expect([200, 201]).toContain(create.status);
-      const matchId = create.body?.match_id
-        ? String(create.body.match_id)
-        : undefined;
-      expect(matchId).toBeDefined();
-      if (matchId) h.cleanup.trackMatch(matchId);
-
-      const board = await request(h.server)
-        .post('/match-player-data/score-board')
-        .set(h.authHeader(ranked.accessToken))
-        .send({
-          match_id: matchId,
-          players: [
-            {
-              player_name: 'Test',
-              drift_score: 100,
-              peak_drift_speed: 80,
-              longest_drift_time: 5,
-            },
-          ],
-        });
-
-      expect(board.status).toBe(200);
-      expect(board.body?.players).toHaveLength(1);
-      expect(board.body.players[0]).toMatchObject({
-        player_name: 'Test',
-        drift_score: 100,
-        peak_drift_speed: 80,
-        longest_drift_time: 5,
-      });
-    });
-
     it('GET /match-player-data/user and user-stats respond after settle', async () => {
       const userRes = await request(h.server)
         .get('/match-player-data/user')

@@ -1253,8 +1253,9 @@ export class SocketService {
       return;
     }
 
-    const server = this.socketGateway.server;
-    server.to(this.getPlateAuctionRoom(auctionId)).emit(event, payload);
-    server.to(this.getPlateAuctionLiveRoom()).emit(event, payload);
+    // One emit to both rooms: Socket.IO sends once to a socket in both rooms.
+    this.socketGateway.server
+      .to([this.getPlateAuctionRoom(auctionId), this.getPlateAuctionLiveRoom()])
+      .emit(event, payload);
   }
 }

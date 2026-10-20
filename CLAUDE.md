@@ -61,8 +61,30 @@ Scripts in `backend/scripts/` (load tests, smoke tests, seeds, benchmarks) run w
 - **Schema changes that affect existing data** need a migration in `migrations/` with an idempotent `up` and a matching `down` (see `20261008100000-matchPlayerHistoryIndex.js`).
 - **API changes that affect Unity** (added, removed or renamed request/response keys, socket payloads) get a note in `docs/` in the style of `docs/feature-invCarThemeFlow-client-changes.md`, ending with a Unity checklist.
 
+## Git workflow (team)
+
+Two developers share this repo. **Nischay** (backend) owns `main`: he merges, tests and deploys it. **Maulik** (Unity dev) works on `gdd-build`. These rules apply when working as Maulik on `gdd-build`.
+
+**Before starting any new work:**
+1. Check `git status`. If there are uncommitted changes, commit them first.
+2. Run `git checkout gdd-build`, then `git pull origin gdd-build`, then `git pull origin main`.
+3. If `git pull origin main` reports conflicts, resolve them keeping **both** sides' changes (main's fixes and gdd-build's features), then `git add .` and `git commit`. If unsure how to resolve a conflict, stop and ask the user.
+4. Run `npm run build` inside `backend/` to confirm it still compiles.
+
+**Before pushing to `gdd-build`:**
+1. Commit your changes.
+2. Run `git pull origin main` and resolve any conflicts as above.
+3. Run `npm run build` and `npm test` inside `backend/`.
+4. Run `git push origin gdd-build`.
+
+**Never:**
+- Push or commit to `main` from `gdd-build` work. Only Nischay merges into `main`.
+- Use `git push --force` or `git reset --hard` on `gdd-build`.
+- Change these files without care, since both developers edit them: `backend/src/config/env/env.validation.ts`, `backend/.env.example`, `backend/src/main.ts`, `backend/test/utils/e2e-harness.ts`. Take extra care with conflicts in them, and tell the user when you change them.
+
 ## Rules
 
+- **Local MongoDB and Redis only.** This rule covers this repo and DriftGameAdmin (backend and frontend). All development, tests, seeds and migrations use the local MongoDB (`127.0.0.1:27017`) and local Redis (`127.0.0.1:6379`, WSL). Use any other database or Redis (cloud dev, staging, prod) only when the user asks for it in the current request. Before anything connects, confirm that `.env` points at localhost, and stop if it doesn't. Never print the connection strings.
 - **Test locally by default.** All API, e2e, smoke and timing tests target `http://localhost:5000`. Never hit live, staging or prod hosts unless explicitly asked in the current request.
 - **Clean up after tests.** Stop any Node or Nest server you started and leave nothing on port 5000 (Windows: `netstat -ano | findstr ":5000"`, then `taskkill /PID <pid> /F`). Don't kill the user's own dev server.
 - **API response format for Unity.** When asked for an API response structure, give (1) a schema JSON using type tokens (`string`, `number`, `boolean`, `null`, nested objects/arrays) and (2) an example JSON with identical field names. Don't invent wrapper fields, and keep prose to a minimum.

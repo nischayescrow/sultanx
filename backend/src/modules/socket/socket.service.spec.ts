@@ -1144,4 +1144,17 @@ describe('SocketService', () => {
       );
     });
   });
+
+  describe('plate auction events', () => {
+    it('emits once to the auction and live rooms together (no duplicate delivery)', () => {
+      service.emitPlateAuctionBidUpdated({ auctionId: 'a1' } as never);
+
+      expect(mockGateway.server.to).toHaveBeenCalledTimes(1);
+      expect(mockGateway.server.to).toHaveBeenCalledWith([
+        'plate-auction:a1',
+        'plate-auction:live',
+      ]);
+      expect(mockGateway.server.emit).toHaveBeenCalledTimes(1);
+    });
+  });
 });

@@ -64,10 +64,13 @@ describe('DailyRewardService.getActiveCycle renew', () => {
 
   const localService = {
     translate: jest.fn((_t: unknown, _lang: Language) => 'translated'),
+    translateByI18: jest.fn((_key: string, _lang: Language) => 'translated'),
   };
 
   beforeEach(async () => {
-    jest.clearAllMocks();
+    // resetAllMocks also drains queued mockResolvedValueOnce values; in Jest 30
+    // it restores the implementations passed to jest.fn() above.
+    jest.resetAllMocks();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [

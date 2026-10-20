@@ -145,6 +145,7 @@ describe('Daily reward full cycle simulation (7-day weeks + rollover)', () => {
 
   const localService = {
     translate: jest.fn((t: any) => t?.en ?? String(t)),
+    translateByI18: jest.fn((key: string) => key),
   };
 
   async function claimDay(mask: number, day: number) {

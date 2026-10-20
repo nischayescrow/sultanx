@@ -5,7 +5,7 @@ import {
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { getConnectionToken } from '@nestjs/mongoose';
-import { Connection } from 'mongoose';
+import { Connection, Types } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { allowEmptyJsonBody } from '../../src/common/fastify/allow-empty-json-body';
@@ -18,7 +18,15 @@ import { RedisService } from '../../src/modules/redis/redis.service';
 import { E2eMongoCleanup } from './mongo-cleanup';
 
 export type GuestSession = {
+  /**
+   * Login `data.id`, i.e. the public 10-digit playerId (name kept for specs that
+   * already send it as a playerId). Prefer `playerId` / `mongoId`.
+   */
   userId: string;
+  /** Public 10-digit playerId (login `data.id`). */
+  playerId: string;
+  /** Mongo `users._id` (access token `user_id` claim). */
+  mongoId: string;
   accessToken: string;
   refreshToken: string;
   authId: string;
@@ -106,15 +114,18 @@ export async function createE2eHarness(): Promise<E2eHarness> {
     }
 
     const data = res.body?.data ?? {};
-    const userId = String(data.id ?? data._id ?? '');
-    if (!userId) {
+    const playerId = String(data.id ?? data._id ?? '');
+    if (!playerId) {
       throw new Error(`Guest login missing user id: ${JSON.stringify(res.body)}`);
     }
 
-    cleanup.trackUser(userId);
+    const mongoId = mongoIdFromAccessToken(res.body.access_token);
+    cleanup.trackUser(mongoId);
 
     return {
-      userId,
+      userId: playerId,
+      playerId,
+      mongoId,
       accessToken: res.body.access_token as string,
       refreshToken: res.body.refresh_token as string,
       authId,
@@ -132,6 +143,25 @@ export async function createE2eHarness(): Promise<E2eHarness> {
     authHeader: (token: string) => ({ Authorization: `Bearer ${token}` }),
     extractId,
   };
+}
+
+/** Mongo user `_id` from the access token `user_id` claim (login `data.id` is the playerId). */
+export function mongoIdFromAccessToken(token: unknown): string {
+  let userId: unknown;
+  try {
+    const payload = String(token).split('.')[1] ?? '';
+    userId = (
+      JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+        user_id?: unknown;
+      }
+    ).user_id;
+  } catch {
+    userId = undefined;
+  }
+  if (typeof userId !== 'string' || !Types.ObjectId.isValid(userId)) {
+    throw new Error('Access token is missing a valid user_id claim');
+  }
+  return userId;
 }
 
 export async function closeHarness(h: E2eHarness): Promise<void> {

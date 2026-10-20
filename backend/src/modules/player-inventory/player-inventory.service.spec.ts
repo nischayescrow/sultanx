@@ -515,7 +515,7 @@ describe('PlayerInventoryService', () => {
       );
       expect(data.level).toBe(2);
       expect(data.level_target).toBe(200);
-      expect(data.currentBase_XP).toBe(100);
+      expect(data.current_XP).toBe(150);
       expect(data.xpFillImage_Percentage).toBe(0.5);
       expect(data.equipped_character).toBe(1);
       expect(data.equipped_car).toBe(5);
@@ -1193,6 +1193,7 @@ describe('PlayerInventoryService', () => {
       const result = await service.findEquippedByUserIds([USER_ID]);
 
       expect(result.get(USER_ID)).toEqual({
+        eqpAvatar: 0,
         eqpAvatarFrame: 1,
         eqpNameFrame: 2,
         eqpTitle: { assetId: 2, assetName: 'Rookie' },
