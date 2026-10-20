@@ -63,24 +63,35 @@ Scripts in `backend/scripts/` (load tests, smoke tests, seeds, benchmarks) run w
 
 ## Git workflow (team)
 
-Two developers share this repo. **Nischay** (backend) owns `main`: he merges, tests and deploys it. **Maulik** (Unity dev) works on `gdd-build`. These rules apply when working as Maulik on `gdd-build`.
+Several developers share this repo. **Nischay** (backend) owns `main`: only he merges into it, tests it and deploys it. **Unity developers** each work on their own feature branches and never touch `main` directly. The rules below apply to any work on a branch other than `main`.
 
-**Before starting any new work:**
+**Branches:**
+- One branch per feature, created from the latest `main`, named `<dev-name>/<feature>` (for example `maulik/inbox-screen`).
+- Only push to branches you created. Never push to another developer's branch.
+- Existing branches (such as `gdd-build`) follow the same rules until they are merged; new features go on a new branch.
+- After Nischay merges a branch into `main`, start the next feature on a **new** branch from `main` instead of reusing the old one.
+
+**Starting a new feature:**
 1. Check `git status`. If there are uncommitted changes, commit them first.
-2. Run `git checkout gdd-build`, then `git pull origin gdd-build`, then `git pull origin main`.
-3. If `git pull origin main` reports conflicts, resolve them keeping **both** sides' changes (main's fixes and gdd-build's features), then `git add .` and `git commit`. If unsure how to resolve a conflict, stop and ask the user.
+2. Run `git checkout main`, then `git pull origin main`, then `git checkout -b <dev-name>/<feature>`.
+
+**Continuing work on an existing branch:**
+1. Check `git status`. If there are uncommitted changes, commit them first.
+2. Run `git checkout <branch>`, then `git pull origin <branch>`, then `git pull origin main`.
+3. If `git pull origin main` reports conflicts, resolve them keeping **both** sides' changes (main's fixes and the branch's features), then `git add .` and `git commit`. If unsure how to resolve a conflict, stop and ask the user.
 4. Run `npm run build` inside `backend/` to confirm it still compiles.
 
-**Before pushing to `gdd-build`:**
+**Before pushing:**
 1. Commit your changes.
 2. Run `git pull origin main` and resolve any conflicts as above.
 3. Run `npm run build` and `npm test` inside `backend/`.
-4. Run `git push origin gdd-build`.
+4. Run `git push -u origin <branch>`.
+5. Tell the user the branch is ready so Nischay can review and merge it (a GitHub Pull Request into `main` is preferred).
 
 **Never:**
-- Push or commit to `main` from `gdd-build` work. Only Nischay merges into `main`.
-- Use `git push --force` or `git reset --hard` on `gdd-build`.
-- Change these files without care, since both developers edit them: `backend/src/config/env/env.validation.ts`, `backend/.env.example`, `backend/src/main.ts`, `backend/test/utils/e2e-harness.ts`. Take extra care with conflicts in them, and tell the user when you change them.
+- Push or commit to `main`. Only Nischay merges into `main`.
+- Use `git push --force` or `git reset --hard` on a shared branch.
+- Change these files without care, since several developers edit them: `backend/src/config/env/env.validation.ts`, `backend/.env.example`, `backend/src/main.ts`, `backend/test/utils/e2e-harness.ts`. Take extra care with conflicts in them, and tell the user when you change them.
 
 ## Rules
 
