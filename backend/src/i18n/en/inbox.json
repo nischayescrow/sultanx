@@ -1,0 +1,64 @@
+{
+  "receipt": {
+    "rg_pack": {
+      "title": "Royal Gold pack credited",
+      "body": "Your purchase was validated and the Royal Gold is in your balance."
+    },
+    "battle_pass_premium": {
+      "title": "Battle Pass Premium unlocked",
+      "body": "Your Premium track is open. Every Premium reward you have already reached is now in your collection."
+    },
+    "member_car": {
+      "title": "Your member car has arrived",
+      "body": "{car_name} with its full {kit_count}-item kit is in your garage."
+    }
+  },
+  "subscription_renewal": {
+    "vault": {
+      "title": "{plan_name} renewed",
+      "body": "Your {plan_name} renewed. The instant grant is in your balance and your daily claims are ready."
+    }
+  },
+  "subscription_lapse": {
+    "default": {
+      "title": "{plan_name} lapsed",
+      "body": "Your membership ended. What you earned stays with you."
+    }
+  },
+  "auction_result": {
+    "won": {
+      "title": "You won {plate_no}",
+      "body": "The plate is in your Garage."
+    }
+  },
+  "auction_refund": {
+    "default": {
+      "title": "Bid refunded · {plate_no}",
+      "body": "Your bid was passed. Your Royal Gold is back in your balance."
+    }
+  },
+  "treasury_statement": {
+    "default": {
+      "title": "Treasury Statement · Season {season_no}",
+      "body": "{text}"
+    }
+  },
+  "support_reply": {
+    "default": {
+      "title": "Support replied · Ticket #{ticket_no}",
+      "body": "{text}"
+    }
+  },
+  "season_results": {
+    "default": {
+      "title": "Season {season_no} results",
+      "body": "Rewards you earned stay with you."
+    }
+  },
+  "admin_notice": {
+    "default": {
+      "title": "A note from the Sultan X team",
+      "body": "{text}"
+    }
+  }
+}

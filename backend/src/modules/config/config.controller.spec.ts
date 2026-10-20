@@ -10,6 +10,7 @@ import { SCORING_CONSTANTS_V1 } from '@/modules/scoring/constants.v1';
 import { RemoteConfigController } from './config.controller';
 import { ClientConfigViewService } from './client-config-view.service';
 import { RemoteConfigService } from './config.service';
+import { AbService } from './ab.service';
 import { CAR_GRAB_DEFAULTS } from './keys/club.schema';
 import {
   fakeRedis,
@@ -53,6 +54,7 @@ describe('GET /config/client', () => {
         ClientConfigViewService,
         { provide: RemoteConfigService, useValue: config },
         { provide: ClientConfigService, useValue: clientConfig },
+        { provide: AbService, useValue: {} },
         ClockService,
       ],
     }).compile();

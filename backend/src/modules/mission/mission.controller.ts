@@ -12,6 +12,7 @@ import type { FastifyRequest } from 'fastify';
 import { MissionService } from './mission.service';
 import { MissionBoardService } from './mission-board.service';
 import { AdminOnly } from '@/common/decorators/admin-only.decorator';
+import { ClaimMissionDto } from './dto/claim-mission.dto';
 
 @Controller('missions')
 export class MissionController {
@@ -33,7 +34,7 @@ export class MissionController {
   /** Fallback when auto-grant left a mission COMPLETED. */
   @Post('claim')
   @HttpCode(HttpStatus.OK)
-  claimReward(@Req() req: FastifyRequest, @Body() body: { missionId: number }) {
+  claimReward(@Req() req: FastifyRequest, @Body() body: ClaimMissionDto) {
     if (!req.user) {
       throw new UnauthorizedException();
     }

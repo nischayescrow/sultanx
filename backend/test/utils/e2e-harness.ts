@@ -9,6 +9,10 @@ import { Connection } from 'mongoose';
 import request from 'supertest';
 import type { App } from 'supertest/types';
 import { allowEmptyJsonBody } from '../../src/common/fastify/allow-empty-json-body';
+import {
+  hardenedServerOptions,
+  registerSecurityHeaders,
+} from '../../src/common/fastify/http-hardening';
 import { AppModule } from '../../src/app.module';
 import { RedisService } from '../../src/modules/redis/redis.service';
 import { E2eMongoCleanup } from './mongo-cleanup';
@@ -43,9 +47,13 @@ export async function createE2eHarness(): Promise<E2eHarness> {
     imports: [AppModule],
   }).compile();
 
+  // Same trustProxy / bodyLimit / headers as main.ts (P0.2.7).
   const app = moduleFixture.createNestApplication<NestFastifyApplication>(
-    new FastifyAdapter(),
+    new FastifyAdapter(hardenedServerOptions()),
   );
+  registerSecurityHeaders(app.getHttpAdapter().getInstance(), {
+    hsts: false,
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({

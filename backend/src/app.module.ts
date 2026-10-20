@@ -74,6 +74,7 @@ import { PlaySessionModule } from './modules/play-session/play-session.module';
 import { MatchModule } from './modules/match/match.module';
 import { TelemetryModule } from './modules/telemetry/telemetry.module';
 import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
+import { InboxModule } from './modules/inbox/inbox.module';
 
 @Module({
   imports: [
@@ -199,18 +200,20 @@ import { AntiCheatModule } from './modules/anti-cheat/anti-cheat.module';
     MatchModule,
     TelemetryModule,
     AntiCheatModule,
+    InboxModule,
   ],
   controllers: [AppController],
   providers: [
     AppService,
     RequestContextHook,
-    {
-      provide: APP_GUARD,
-      useClass: ThrottlerBehindProxyGuard,
-    },
+    // AuthGuard runs first so the throttler can key signed-in calls by user (P0.2.7.3).
     {
       provide: APP_GUARD,
       useClass: AuthGuard,
+    },
+    {
+      provide: APP_GUARD,
+      useClass: ThrottlerBehindProxyGuard,
     },
   ],
 })

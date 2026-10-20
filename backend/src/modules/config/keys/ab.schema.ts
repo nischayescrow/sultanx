@@ -1,0 +1,288 @@
+import * as z from 'zod';
+import {
+  LOBBY_DEFAULTS,
+  LOBBY_FORBIDDEN_KEYS,
+  lobbySchema,
+} from './lobby.schema';
+import { CAR_GRAB_DEFAULTS, carGrabSchema } from './club.schema';
+import { flagsSchema } from './flags.schema';
+
+/** P1 T37: a unit's bucket is hash(...) mod 10,000 (1 bucket = 0.01 %). */
+export const AB_BUCKETS = 10_000;
+
+/** A/B_Testing Layers sheet. */
+export const AB_LAYERS = [
+  'LY-01',
+  'LY-02',
+  'LY-03',
+  'LY-04',
+  'LY-05',
+  'LY-06',
+] as const;
+export type AbLayer = (typeof AB_LAYERS)[number];
+
+/** Salt rule: the hash input is `unit_id + prefix + exp_id` (Layers sheet). */
+export const AB_LAYER_SALT: Readonly<Record<AbLayer, string>> = {
+  'LY-01': 'ly01_',
+  'LY-02': 'ly02_',
+  'LY-03': 'ly03_',
+  'LY-04': 'ly04_',
+  'LY-05': 'ly05_',
+  'LY-06': 'ly06_',
+};
+
+/** Max traffic per experiment, in buckets (Layers sheet "Traffic %"). */
+export const AB_LAYER_MAX_TRAFFIC: Readonly<Record<AbLayer, number>> = {
+  'LY-01': AB_BUCKETS,
+  'LY-02': 4_000,
+  'LY-03': 5_000,
+  'LY-04': 8_000,
+  'LY-05': AB_BUCKETS,
+  'LY-06': 5_000,
+};
+
+/** Layers that run one experiment at a time (FTUE, economy, matchmaking). */
+export const AB_EXCLUSIVE_LAYERS: ReadonlySet<AbLayer> = new Set([
+  'LY-01',
+  'LY-02',
+  'LY-06',
+]);
+
+/** Store, offers & pricing: minor-flagged accounts never enter (Compliance). */
+export const AB_MINOR_EXCLUDED_LAYERS: ReadonlySet<AbLayer> = new Set([
+  'LY-03',
+]);
+
+/** Experiment registry states (Data Model); only running/paused assign units. */
+export const AB_STATES = [
+  'draft',
+  'review',
+  'approved',
+  'running',
+  'paused',
+  'concluded',
+  'rolled_out',
+] as const;
+export type AbState = (typeof AB_STATES)[number];
+export const AB_LIVE_STATES: ReadonlySet<AbState> = new Set([
+  'running',
+  'paused',
+]);
+
+/**
+ * Config keys a variant may override, as `<key>.<field path>`. Not listed
+ * (so never targetable): `scoring` (locked, A/B R4), `rank`, `prosperity`
+ * (index uniformity, A/B R4), `season_calendar` and `ab` itself. Reward and
+ * rate values are not config keys at all (LC-R2, plan T37).
+ */
+export const AB_TARGET_KEYS = {
+  lobby: { schema: lobbySchema, defaults: LOBBY_DEFAULTS },
+  club_car_grab: { schema: carGrabSchema, defaults: CAR_GRAB_DEFAULTS },
+  flags: { schema: flagsSchema, defaults: {} as Record<string, boolean> },
+} as const;
+
+/** Client-only display params (FTUE, UI copy): `client.<path>`. */
+export const AB_CLIENT_NAMESPACE = 'client';
+
+/**
+ * The one scoring-adjacent param (EL-R15, A/B R5): Elimination position
+ * multipliers in %, 1st..5th. Accepted and served only while
+ * SOFT_LAUNCH=true (checked by AbService); frozen at global launch.
+ */
+export const AB_ELIM_POSITION_MULT_PARAM =
+  'elimination.position_multiplier_pct';
+const elimPositionMult = z.array(z.number().int().min(0).max(100)).length(5);
+
+const SEGMENT = /^(?:[a-z][a-z0-9_]{0,63}|\d{1,3})$/;
+const CLIENT_VALUE_MAX_CHARS = 4_000;
+
+function setPath(root: unknown, segments: string[], value: unknown): unknown {
+  const copy = structuredClone(root) as Record<string, unknown>;
+  let node = copy;
+  for (const seg of segments.slice(0, -1)) {
+    const next = node[seg];
+    if (!next || typeof next !== 'object') return undefined;
+    node = next as Record<string, unknown>;
+  }
+  node[segments[segments.length - 1]] = value;
+  return copy;
+}
+
+/** Why a variant param is not allowed, or null when it is. */
+export function abParamError(path: string, value: unknown): string | null {
+  const segments = path.split('.');
+  if (segments.length < 2 || !segments.every((s) => SEGMENT.test(s))) {
+    return 'param path is `<key>.<field>` in snake_case';
+  }
+  const [ns, ...rest] = segments;
+
+  if (path === AB_ELIM_POSITION_MULT_PARAM) {
+    return elimPositionMult.safeParse(value).success
+      ? null
+      : 'needs 5 whole percentages 0-100 (1st..5th)';
+  }
+
+  if (ns === AB_CLIENT_NAMESPACE) {
+    // Client params are display-only; never scoring, XP, currency or prices.
+    const banned = rest.find((s) =>
+      s
+        .split('_')
+        .some(
+          (t) =>
+            LOBBY_FORBIDDEN_KEYS.has(t) ||
+            /^(price|prices|pricing|rg|coins?)$/.test(t),
+        ),
+    );
+    if (banned)
+      return `client param "${banned}" touches scoring/economy (LC-R2)`;
+    const size = JSON.stringify(value ?? null).length;
+    return size <= CLIENT_VALUE_MAX_CHARS
+      ? null
+      : 'client param value is too large';
+  }
+
+  const target = AB_TARGET_KEYS[ns as keyof typeof AB_TARGET_KEYS];
+  if (!target) {
+    return `config key "${ns}" cannot be targeted by an experiment`;
+  }
+  const next = setPath(target.defaults, rest, value);
+  if (next === undefined) return `no field "${rest.join('.')}" in ${ns}`;
+  const parsed = target.schema.safeParse(next);
+  if (parsed.success) return null;
+  return `invalid ${ns} override: ${parsed.error.issues[0]?.message ?? 'rejected'}`;
+}
+
+const variantSchema = z.strictObject({
+  id: z.string().regex(/^[A-Za-z0-9_-]{1,32}$/),
+  /** The control arm serves the live config (no params). */
+  control: z.boolean(),
+  weight_bp: z.number().int().min(0).max(AB_BUCKETS),
+  params: z.record(z.string(), z.json()),
+});
+
+const experimentSchema = z
+  .strictObject({
+    exp_id: z.string().regex(/^EX-\d{3}$/, 'exp_id is EX-###'),
+    name: z.string().trim().min(1).max(120),
+    layer: z.enum(AB_LAYERS),
+    /** Randomisation unit (A/B R14): room-level for Car Grab, else user. */
+    unit: z.enum(['user', 'room']),
+    state: z.enum(AB_STATES),
+    /** Share of eligible units in the test (ramp), in buckets. */
+    traffic_bp: z.number().int().min(0).max(AB_BUCKETS),
+    variants: z.array(variantSchema).min(2).max(8),
+  })
+  .superRefine((exp, ctx) => {
+    if (exp.traffic_bp > AB_LAYER_MAX_TRAFFIC[exp.layer]) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['traffic_bp'],
+        message: `${exp.layer} allows at most ${AB_LAYER_MAX_TRAFFIC[exp.layer]} buckets per test`,
+      });
+    }
+    const ids = exp.variants.map((v) => v.id);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['variants'],
+        message: 'variant ids must be unique',
+      });
+    }
+    const weights = exp.variants.reduce((sum, v) => sum + v.weight_bp, 0);
+    if (weights !== AB_BUCKETS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['variants'],
+        message: `variant weights must add up to ${AB_BUCKETS}`,
+      });
+    }
+    const controls = exp.variants.filter((v) => v.control);
+    if (controls.length !== 1) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['variants'],
+        message: 'exactly one control variant',
+      });
+    }
+    exp.variants.forEach((v, i) => {
+      const paths = Object.keys(v.params);
+      if (v.control && paths.length > 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['variants', i, 'params'],
+          message: 'the control serves the live config and has no params',
+        });
+      }
+      for (const path of paths) {
+        const err = abParamError(path, v.params[path]);
+        if (err) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['variants', i, 'params', path],
+            message: err,
+          });
+        }
+      }
+    });
+  });
+
+export type AbExperiment = z.infer<typeof experimentSchema>;
+export type AbVariant = AbExperiment['variants'][number];
+
+/** Every param an experiment can set (union over its variants). */
+export function abExperimentParams(exp: AbExperiment): string[] {
+  return [...new Set(exp.variants.flatMap((v) => Object.keys(v.params)))];
+}
+
+/**
+ * `ab` key: the experiment registry (P1 T37, A/B_Testing Layers + Data Model).
+ * Assignment is server-side and deterministic (AbService); variant params
+ * ride the config channel (SB-R7). Across live experiments a param is set
+ * by at most one test, and exclusive layers hold one live test at a time.
+ */
+export const abSchema = z
+  .strictObject({
+    experiments: z.array(experimentSchema).max(100),
+  })
+  .superRefine((ab, ctx) => {
+    const seen = new Set<string>();
+    const liveByLayer = new Map<AbLayer, string>();
+    const paramOwner = new Map<string, string>();
+    ab.experiments.forEach((exp, i) => {
+      if (seen.has(exp.exp_id)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['experiments', i, 'exp_id'],
+          message: 'duplicate exp_id',
+        });
+      }
+      seen.add(exp.exp_id);
+      if (!AB_LIVE_STATES.has(exp.state)) return;
+
+      const other = liveByLayer.get(exp.layer);
+      if (AB_EXCLUSIVE_LAYERS.has(exp.layer) && other) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['experiments', i, 'state'],
+          message: `${exp.layer} runs one test at a time (${other} is live)`,
+        });
+      }
+      liveByLayer.set(exp.layer, exp.exp_id);
+
+      for (const param of abExperimentParams(exp)) {
+        const owner = paramOwner.get(param);
+        if (owner) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['experiments', i, 'variants'],
+            message: `param ${param} is already tested by ${owner}`,
+          });
+        }
+        paramOwner.set(param, exp.exp_id);
+      }
+    });
+  });
+
+export type AbConfig = z.infer<typeof abSchema>;
+
+export const AB_DEFAULTS: AbConfig = { experiments: [] };

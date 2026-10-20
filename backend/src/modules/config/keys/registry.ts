@@ -11,6 +11,7 @@ import {
   seasonCalendarSchema,
 } from './season-calendar.schema';
 import { RANK_DEFAULTS, rankSchema } from './rank.schema';
+import { AB_DEFAULTS, abSchema } from './ab.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -76,6 +77,13 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.DESIGN],
     description:
       'Rank placeholders: RankXP streak scope (G-08), season soft reset (G-09)',
+  }),
+  ab: defineKey({
+    schema: abSchema,
+    defaults: AB_DEFAULTS,
+    editors: [],
+    description:
+      'A/B experiment registry: layers, traffic, variants (T37; ADMIN-only until T35)',
   }),
 } as const;
 

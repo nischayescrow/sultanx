@@ -160,3 +160,68 @@ describe('Username from the provider name (AU-R17, gap G-19)', () => {
     expect(userService.isUsernameTaken).not.toHaveBeenCalled();
   });
 });
+
+describe('verifySession expiry (P0.2.7.1)', () => {
+  const NOW = Date.parse('2026-10-19T10:00:00Z');
+
+  /** Redis hgetall returns every hash field as a string. */
+  function setupSession(expiresAt: string | undefined) {
+    const hash: Record<string, string> = {
+      session_id: 's1',
+      user_id: 'u1',
+      status: '1',
+    };
+    if (expiresAt !== undefined) hash.expiresAt = expiresAt;
+    const redisService = { hgetall: jest.fn(async () => hash) };
+    const none = {} as never;
+    const service = new AuthService(
+      none,
+      none,
+      none,
+      none,
+      none,
+      redisService as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+    );
+    const revoke = jest
+      .spyOn(service, 'revokeSession')
+      .mockResolvedValue(undefined);
+    return { service, revoke };
+  }
+
+  beforeEach(() => jest.spyOn(Date, 'now').mockReturnValue(NOW));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('rejects and revokes a session whose stored expiry has passed', async () => {
+    // Same string ioredis writes for a Date value (Date#toString).
+    const { service, revoke } = setupSession(String(new Date(NOW - 1000)));
+    await expect(service.verifySession('s1', 'u1')).resolves.toBeNull();
+    expect(revoke).toHaveBeenCalledWith('u1');
+  });
+
+  it('accepts a session that has not expired yet', async () => {
+    const { service, revoke } = setupSession(String(new Date(NOW + 60_000)));
+    await expect(service.verifySession('s1', 'u1')).resolves.toMatchObject({
+      session_id: 's1',
+    });
+    expect(revoke).not.toHaveBeenCalled();
+  });
+
+  it('also reads an ISO timestamp', async () => {
+    const { service } = setupSession(new Date(NOW - 1).toISOString());
+    await expect(service.verifySession('s1', 'u1')).resolves.toBeNull();
+  });
+
+  it('treats a missing or unreadable expiry as expired', async () => {
+    for (const bad of [undefined, '', 'not-a-date']) {
+      const { service, revoke } = setupSession(bad);
+      await expect(service.verifySession('s1', 'u1')).resolves.toBeNull();
+      expect(revoke).toHaveBeenCalled();
+    }
+  });
+});

@@ -37,6 +37,7 @@ import { AuthModule } from '../auth/auth.module';
 import { AdminGuard } from '@/common/guards/admin.guard';
 import { MissionModule } from '../mission/mission.module';
 import { MissionProgressModule } from '../mission-progress/mission-progress.module';
+import { InboxModule } from '../inbox/inbox.module';
 
 @Module({
   imports: [
@@ -67,6 +68,7 @@ import { MissionProgressModule } from '../mission-progress/mission-progress.modu
     forwardRef(() => SocketModule),
     forwardRef(() => AuthModule),
     forwardRef(() => MissionModule),
+    forwardRef(() => InboxModule),
     MissionProgressModule,
     RedisModule,
     LocalizationModule,

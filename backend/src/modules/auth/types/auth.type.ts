@@ -42,7 +42,8 @@ export interface SessionHash {
   hashedToken: string;
   status: number;
   createdAt: Date;
-  expiresAt: Date;
+  /** Written as a Date; read back from the Redis hash as a string. */
+  expiresAt: Date | string;
   lastSeen?: Date;
   lang?: Language | string;
 }

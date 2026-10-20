@@ -1,8 +1,10 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
   HttpStatus,
+  Post,
   Query,
   Req,
   UnauthorizedException,
@@ -10,6 +12,7 @@ import {
 import type { FastifyRequest } from 'fastify';
 import { UserDailyRewardService } from './userDailyRewardService.service';
 import { AdminOnly } from '@/common/decorators/admin-only.decorator';
+import { ClaimRewardDto } from './dto/claim-reward.dto';
 
 @Controller('reward')
 export class DailyRewardController {
@@ -39,17 +42,27 @@ export class DailyRewardController {
     return this.rewardService.getUserRewardProgress(req.user);
   }
 
-  /** Claims today's daily reward or bumper when eligible. */
-  @Get('claim')
+  /** Claims today's daily reward or bumper when eligible. Body: `{ isBumper? }`. */
+  @Post('claim')
   @HttpCode(HttpStatus.OK)
-  claimReward(
-    @Req() req: FastifyRequest,
-    @Query('isBumper') isBumper: boolean = false,
-  ) {
+  claimRewardPost(@Req() req: FastifyRequest, @Body() body: ClaimRewardDto) {
     if (!req.user) {
       throw new UnauthorizedException();
     }
-    return this.rewardService.claimReward(req.user, isBumper);
+    return this.rewardService.claimReward(req.user, body.isBumper ?? false);
+  }
+
+  /**
+   * Legacy GET form of the claim, kept for the shipped Unity client
+   * (P0.2.7.2). New clients use `POST /reward/claim`.
+   */
+  @Get('claim')
+  @HttpCode(HttpStatus.OK)
+  claimReward(@Req() req: FastifyRequest, @Query() query: ClaimRewardDto) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+    return this.rewardService.claimReward(req.user, query.isBumper ?? false);
   }
 
   // TODO: remove it on production
