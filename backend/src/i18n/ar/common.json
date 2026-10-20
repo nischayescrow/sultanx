@@ -106,5 +106,8 @@
   "CrewCannotRemoveSelf": "لا يمكنك إزالة نفسك",
   "CrewLeaderMustTransferBeforeLeave": "سلّم القيادة قبل مغادرة الطاقم",
   "CrewOfficerRemovesMembersOnly": "الضابط يمكنه إزالة عضو فقط",
-  "ModeUnavailable": "هذا النمط غير متاح مؤقتًا. لم تتم مطابقتك."
+  "ModeUnavailable": "هذا النمط غير متاح مؤقتًا. لم تتم مطابقتك.",
+  "DailyRewardLocked": "لا توجد مكافأة للمطالبة بها اليوم.",
+  "BumperRemoved": "المكافأة الإضافية لم تعد متاحة.",
+  "MaintenanceActive": "اللعبة قيد الصيانة. يرجى المحاولة لاحقًا."
 }

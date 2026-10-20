@@ -21,6 +21,8 @@ const USER_ID_COLLECTIONS = [
   'leaderboard',
   'account-deletion-requests',
   'inbox_messages',
+  'daily_reward_claims',
+  'lxp_boosts',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */

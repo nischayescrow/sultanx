@@ -2,7 +2,8 @@
  * Industry-style concurrency / double-grant tests for claim reserve.
  *
  * Verifies reserve-before-grant under simultaneous claims for:
- * - Daily reward: GET /reward/claim
+ * - Daily reward: GET/POST /reward/claim (T27: idempotent; parallel and
+ *   repeat claims return the same claim row and one RC ledger row)
  * - Mission reward: POST /missions/claim
  *
  * Scenarios (per claim type):
@@ -23,6 +24,7 @@ import {
   type GuestSession,
 } from './utils/e2e-harness';
 import { UserDailyRewardService } from '../src/modules/daily-reward/userDailyRewardService.service';
+import { ClockService } from '../src/modules/clock/clock.service';
 import { MissionProgressTransactionService } from '../src/modules/mission-progress-transactions/mission-progress-transaction.service';
 import {
   MissionProgressStatus,
@@ -250,14 +252,6 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
     return { day: currentDay, mongoUserId };
   }
 
-  async function countDailyRewardTrxns(userId: string): Promise<number> {
-    return h.connection.collection('game-data-transactions').countDocuments({
-      userId: new Types.ObjectId(userId),
-      source: GameDataSource.REWARD_SYSTEM,
-      transactionType: GameDataTrxnType.CREDIT,
-    });
-  }
-
   async function prepareMissionClaimable(
     session: GuestSession,
   ): Promise<string> {
@@ -359,15 +353,62 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
     });
   }
 
-  describe('Daily reward claim concurrency', () => {
-    it('2 parallel HTTP claims → exactly one success', async () => {
+  describe('Daily reward claim concurrency (T27: idempotent, one row)', () => {
+    // Pin the server clock to a Monday (50 RC day) for these cases only.
+    const MONDAY = new Date('2026-10-19T09:00:00.000Z');
+    let clockSpy: jest.SpyInstance | undefined;
+    const ledgerUsers: string[] = [];
+
+    afterAll(async () => {
+      // Ledger rows are not in the generic e2e cleanup list.
+      await h.connection
+        .collection('wallet_transactions')
+        .deleteMany({
+          userId: { $in: ledgerUsers.map((id) => new Types.ObjectId(id)) },
+          source: 'daily_bonus',
+        })
+        .catch(() => undefined);
+    });
+
+    beforeEach(() => {
+      clockSpy = jest
+        .spyOn(h.app.get(ClockService), 'now')
+        .mockReturnValue(MONDAY);
+    });
+
+    afterEach(() => {
+      clockSpy?.mockRestore();
+    });
+
+    async function countClaimRows(userId: string): Promise<number> {
+      ledgerUsers.push(userId);
+      return h.connection.collection('daily_reward_claims').countDocuments({
+        userId: new Types.ObjectId(userId),
+      });
+    }
+
+    async function countDailyBonusLedger(userId: string): Promise<number> {
+      return h.connection.collection('wallet_transactions').countDocuments({
+        userId: new Types.ObjectId(userId),
+        source: 'daily_bonus',
+      });
+    }
+
+    function expectOneClaim(settled: SettledClaims): string {
+      expect(settled.other).toEqual([]);
+      expect(settled.successes.length).toBeGreaterThanOrEqual(1);
+      const ids = new Set(
+        settled.successes.map(
+          (o) => (o.body.data as { claim_id?: string } | undefined)?.claim_id,
+        ),
+      );
+      expect(ids.size).toBe(1);
+      return [...ids][0] as string;
+    }
+
+    it('2 parallel HTTP claims → one claim row and one RC ledger row', async () => {
       if (!seedReady) return;
       const { day, mongoUserId } = await resetDailyClaimable(dailySession);
-      const beforeMask = (
-        await h.connection.collection('daily-reward-progress').findOne({
-          userId: new Types.ObjectId(mongoUserId),
-        })
-      )?.claimStateMask;
 
       const settled = await parallelHttp(2, async () => {
         const res = await request(h.server)
@@ -377,77 +418,68 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
         return { status: res.status, body: res.body };
       });
 
-      expectSingleWinner('daily-http-2', settled);
+      expectOneClaim(settled);
+      expect(await countClaimRows(mongoUserId)).toBe(1);
+      expect(await countDailyBonusLedger(mongoUserId)).toBe(1);
 
+      // The shipped client's bit-mask still shows the day as claimed.
       const progress = await h.connection
         .collection('daily-reward-progress')
         .findOne({ userId: new Types.ObjectId(mongoUserId) });
-      expect(progress).toBeTruthy();
       const bit = 1 << (day - 1);
       expect((progress!.claimStateMask as number) & bit).toBe(bit);
-      expect(progress!.claimStateMask).not.toBe(beforeMask);
     });
 
-    it('10 parallel HTTP claims → exactly one success (burst)', async () => {
+    it('10 parallel HTTP claims → one row; a repeat returns the same claim', async () => {
       if (!seedReady) return;
-      // Fresh user avoids "already claimed" from previous case on same day bit.
       const burstSession = await h.auth('claim-conc-daily-burst');
-      const { day, mongoUserId } = await resetDailyClaimable(burstSession);
+      const { mongoUserId } = await resetDailyClaimable(burstSession);
 
       const settled = await parallelHttp(10, async () => {
         const res = await request(h.server)
-          .get('/reward/claim')
-          .query({ isBumper: false })
+          .post('/reward/claim')
+          .send({})
           .set(h.authHeader(burstSession.accessToken));
         return { status: res.status, body: res.body };
       });
 
-      expectSingleWinner('daily-http-10', settled);
-      expect(settled.rejects.length).toBeGreaterThanOrEqual(1);
+      const claimId = expectOneClaim(settled);
+      expect(await countClaimRows(mongoUserId)).toBe(1);
+      expect(await countDailyBonusLedger(mongoUserId)).toBe(1);
 
-      const progress = await h.connection
-        .collection('daily-reward-progress')
-        .findOne({ userId: new Types.ObjectId(mongoUserId) });
-      const bit = 1 << (day - 1);
-      expect((progress!.claimStateMask as number) & bit).toBe(bit);
-
-      // Follow-up claim must reject (idempotent).
       const again = await request(h.server)
-        .get('/reward/claim')
-        .query({ isBumper: false })
+        .post('/reward/claim')
+        .send({})
         .set(h.authHeader(burstSession.accessToken));
-      expect(again.status).toBe(400);
+      expect(again.status).toBe(200);
+      expect(again.body.data.claim_id).toBe(claimId);
+      expect(again.body.data.idempotent_replay).toBe(true);
+      expect(await countDailyBonusLedger(mongoUserId)).toBe(1);
     });
 
-    it('50 parallel in-process claims → exactly one grant (no HTTP throttle)', async () => {
+    it('50 parallel in-process claims → one claim row and one ledger row', async () => {
       if (!seedReady) return;
       const svcSession = await h.auth('claim-conc-daily-svc');
       const { mongoUserId } = await resetDailyClaimable(svcSession);
 
       const dailySvc = h.app.get(UserDailyRewardService);
-      const beforeTrxns = await countDailyRewardTrxns(mongoUserId);
-
-      const result = await parallelService(50, () =>
-        dailySvc.claimReward(mongoUserId, false),
+      const settled = await Promise.allSettled(
+        Array.from({ length: 50 }, () =>
+          dailySvc.claimReward(mongoUserId, false),
+        ),
       );
 
-      expect(result.successes).toBe(1);
-      expect(result.failures).toBe(49);
-      expect(
-        result.errors.every((e) => /already claimed/i.test(e)),
-      ).toBe(true);
-
-      // Daily grants inventory sync; audit rows may be queued — mask is the source of truth.
-      const progress = await h.connection
-        .collection('daily-reward-progress')
-        .findOne({ userId: new Types.ObjectId(mongoUserId) });
-      expect(progress!.claimStateMask).toBeGreaterThan(0);
-
-      // Soft check: if audit rows flushed, still only one REWARD_SYSTEM credit batch increase.
-      const afterTrxns = await countDailyRewardTrxns(mongoUserId);
-      expect(afterTrxns - beforeTrxns).toBeLessThanOrEqual(20); // multi-asset rewards ok
-      // Critical: never 50x grant rows
-      expect(afterTrxns - beforeTrxns).toBeLessThan(50);
+      const ok = settled.filter(
+        (
+          s,
+        ): s is PromiseFulfilledResult<
+          Awaited<ReturnType<typeof dailySvc.claimReward>>
+        > => s.status === 'fulfilled',
+      );
+      expect(ok).toHaveLength(50);
+      expect(new Set(ok.map((s) => s.value.data?.claim_id)).size).toBe(1);
+      expect(await countClaimRows(mongoUserId)).toBe(1);
+      expect(await countDailyBonusLedger(mongoUserId)).toBe(1);
     });
   });
 

@@ -11,6 +11,8 @@ import { UserModule } from '../user/user.module';
 import { DeleteAccReqModule } from '../delete-acc-req/delete-acc-req.module';
 import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
 import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
+import { AppStatusModule } from '../app-status/app-status.module';
+import { AppStatusTaskService } from './jobs/app-status-task.service';
 @Module({
   imports: [
     ScheduleModule.forRoot(),
@@ -20,6 +22,7 @@ import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
     forwardRef(() => DeleteAccReqModule),
     forwardRef(() => PlayerRankStateModule),
     PlateLeaseModule,
+    AppStatusModule,
   ],
   providers: [
     TasksService,
@@ -27,6 +30,7 @@ import { PlateLeaseModule } from '../plate-lease/plate-lease.module';
     DailyRewardTaskService,
     UserTaskService,
     RankDecayTaskService,
+    AppStatusTaskService,
   ],
   exports: [TasksService],
 })

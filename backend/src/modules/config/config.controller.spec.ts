@@ -11,6 +11,7 @@ import { RemoteConfigController } from './config.controller';
 import { ClientConfigViewService } from './client-config-view.service';
 import { RemoteConfigService } from './config.service';
 import { AbService } from './ab.service';
+import { AppStatusService } from './app-status.service';
 import { CAR_GRAB_DEFAULTS } from './keys/club.schema';
 import {
   fakeRedis,
@@ -55,6 +56,7 @@ describe('GET /config/client', () => {
         { provide: RemoteConfigService, useValue: config },
         { provide: ClientConfigService, useValue: clientConfig },
         { provide: AbService, useValue: {} },
+        AppStatusService,
         ClockService,
       ],
     }).compile();
@@ -97,13 +99,29 @@ describe('GET /config/client', () => {
         lobby: 1,
         club_car_grab: 1,
         prosperity: 1,
+        version_policy: 1,
+        maintenance: 1,
       },
       client: {
         build: 42,
         update_required: false,
+        update_recommended: false,
         under_maintenance: false,
         upcoming_maintenance: true,
         message: 'Maintenance at 02:00',
+        msv: null,
+        recommended: null,
+        latest: null,
+        store_urls: { android: null, ios: null },
+      },
+      maintenance: {
+        phase: 'none',
+        kind: null,
+        id: null,
+        start_at: null,
+        eta: null,
+        message: null,
+        warning_s: 300,
       },
       club: { room_size: 8, challenge_s: 60, roam_s: 120 },
       car_grab: CAR_GRAB_DEFAULTS,
@@ -158,13 +176,84 @@ describe('GET /config/client', () => {
     });
   });
 
-  it('returns client null for an unknown build', async () => {
-    const res = await app.inject({
-      method: 'GET',
-      url: '/config/client?build=7',
-    });
+  it('returns client null when no build is sent', async () => {
+    const res = await app.inject({ method: 'GET', url: '/config/client' });
     expect(res.statusCode).toBe(200);
     expect(res.json<{ data: { client: unknown } }>().data.client).toBeNull();
+  });
+
+  it('evaluates the version policy for a build with no row (P8.2.3)', async () => {
+    await config.createDraft('version_policy', {
+      msv: 10,
+      recommended: 12,
+      latest: 12,
+      store_urls: {
+        android: 'https://play.google.com/store/apps/details?id=x',
+        ios: null,
+      },
+      releases: [],
+    });
+    await config.activate('version_policy', 2);
+
+    const get = async (build: number) =>
+      (
+        await app.inject({
+          method: 'GET',
+          url: `/config/client?build=${build}`,
+        })
+      ).json<{ data: { client: Record<string, unknown> } }>().data.client;
+
+    expect(await get(7)).toMatchObject({
+      build: 7,
+      update_required: true,
+      update_recommended: false,
+      msv: 10,
+      store_urls: {
+        android: 'https://play.google.com/store/apps/details?id=x',
+        ios: null,
+      },
+    });
+    expect(await get(11)).toMatchObject({
+      update_required: false,
+      update_recommended: true,
+    });
+    expect(await get(12)).toMatchObject({
+      update_required: false,
+      update_recommended: false,
+    });
+  });
+
+  it('serves a scheduled window in the requested language', async () => {
+    const start = new Date(Date.now() + 3_600_000).toISOString();
+    await config.createDraft('maintenance', {
+      scheduled: {
+        id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+        start_at: start,
+        eta: null,
+        message: { en: 'Back soon', ar: 'نعود قريبا' },
+      },
+      emergency: null,
+    });
+    await config.activate('maintenance', 2);
+
+    const res = await app.inject({
+      method: 'GET',
+      url: '/config/client?build=12&lang=ar',
+    });
+    const data = res.json<{
+      data: { maintenance: unknown; client: Record<string, unknown> };
+    }>().data;
+    expect(data.maintenance).toMatchObject({
+      phase: 'scheduled',
+      kind: 'scheduled',
+      start_at: start,
+      message: 'نعود قريبا',
+    });
+    expect(data.client).toMatchObject({
+      upcoming_maintenance: true,
+      under_maintenance: false,
+      message: 'نعود قريبا',
+    });
   });
 
   it('rejects unknown query fields', async () => {

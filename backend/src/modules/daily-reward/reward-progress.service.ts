@@ -20,6 +20,8 @@ import {
 } from './utils/daily-reward-date.util';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { LxpBoostService } from '../lxp-boost/lxp-boost.service';
+import { DailyClaimRepository } from './repository/daily-claim.repository';
 
 @Injectable()
 export class RewardProgressService {
@@ -29,6 +31,8 @@ export class RewardProgressService {
     private readonly redisService: RedisService,
     private readonly localService: LocalizationService,
     private readonly gameSettingService: GameSettingService,
+    private readonly dailyClaims: DailyClaimRepository,
+    private readonly lxpBoosts: LxpBoostService,
   ) {}
 
   /** Maps internal model shape to client or engine format. */
@@ -208,10 +212,7 @@ export class RewardProgressService {
   }
 
   /** Compensates a reserved claim when inventory grant fails. */
-  async releaseClaim(
-    id: string,
-    options: { isBumper: boolean; day: number },
-  ) {
+  async releaseClaim(id: string, options: { isBumper: boolean; day: number }) {
     const updated = options.isBumper
       ? await this.rewardProgressRepo.releaseBumperClaim(id)
       : await this.rewardProgressRepo.releaseDayClaim(id, options.day);
@@ -262,6 +263,11 @@ export class RewardProgressService {
       }
 
       await this.rewardProgressRepo.deleteByUserId(user_id);
+      // Account purge: calendar claims and boosts too (ledger rows stay).
+      await Promise.all([
+        this.dailyClaims.deleteByUserId(user_id),
+        this.lxpBoosts.deleteByUserId(user_id),
+      ]);
 
       if (progressId) {
         await this.deleteProgressCaches(progressId, user_id);
@@ -335,7 +341,7 @@ export class RewardProgressService {
       await Promise.all(
         getAllUserRewardProgress.map(async (doc) => {
           // Reset daily reward
-          let updatedData: UpdateRewardProgressDto = {
+          const updatedData: UpdateRewardProgressDto = {
             currentDay,
             claimStateMask: doc.claimStateMask,
             bumperRewardClaimed: doc.bumperRewardClaimed,

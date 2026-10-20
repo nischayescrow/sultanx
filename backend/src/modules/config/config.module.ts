@@ -9,6 +9,8 @@ import { ClientConfigViewService } from './client-config-view.service';
 import { ModeGateService } from './mode-gate.service';
 import { ProsperityService } from './prosperity.service';
 import { AbService } from './ab.service';
+import { AppStatusService } from './app-status.service';
+import { APP_STATUS } from './app-status.token';
 import { ConfigEntryRepository } from './repositories/config-entry.repository';
 import { ConfigSnapshotRepository } from './repositories/config-snapshot.repository';
 import { ConfigEntry, ConfigEntrySchema } from './schemas/config-entry.schema';
@@ -38,9 +40,18 @@ import {
     ModeGateService,
     ProsperityService,
     AbService,
+    AppStatusService,
+    { provide: APP_STATUS, useExisting: AppStatusService },
     ConfigEntryRepository,
     ConfigSnapshotRepository,
   ],
-  exports: [RemoteConfigService, ModeGateService, ProsperityService, AbService],
+  exports: [
+    RemoteConfigService,
+    ModeGateService,
+    ProsperityService,
+    AbService,
+    AppStatusService,
+    APP_STATUS,
+  ],
 })
 export class RemoteConfigModule {}

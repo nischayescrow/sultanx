@@ -38,6 +38,8 @@ import {
 } from './types/plate-auction-socket.type';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import type { AppStatusService } from '../config/app-status.service';
+import { APP_STATUS } from '../config/app-status.token';
 import {
   CrewMemberService,
   CrewMemberSocketRow,
@@ -83,6 +85,8 @@ export class SocketService {
     private readonly gameSettingService: GameSettingService,
     @Inject(forwardRef(() => CrewMemberService))
     private readonly crewMemberService: CrewMemberService,
+    @Inject(APP_STATUS)
+    private readonly appStatus: AppStatusService,
   ) {}
 
   /** Localized message for a known user id. */
@@ -1138,16 +1142,19 @@ export class SocketService {
         return;
       }
 
-      const findMaintainanceStatus =
-        await this.clientConfigService.findByVersion(version, client.data.user);
+      // Legacy row merged with the version policy and maintenance (P8.2).
+      const user = (client.data as { user?: unknown } | undefined)?.user;
+      const userId = typeof user === 'string' ? user : undefined;
+      const lang = userId
+        ? await this.gameSettingService.getUserLang(userId)
+        : Language.ENGLISH;
+      const status = await this.appStatus.legacySocketStatus(version, lang);
+      if (!status) {
+        throw new NotFoundException('Client config not found');
+      }
 
       if (client) {
-        client.emit('undermaintainance:status', {
-          updateRequired: findMaintainanceStatus.data.updateRequired,
-          underMaintenance:
-            findMaintainanceStatus.data.underMaintenance.currentStatus,
-          message: findMaintainanceStatus.data.underMaintenance.message,
-        });
+        client.emit('undermaintainance:status', status);
       }
     } catch (error: any) {
       const userId = client.data?.user ? String(client.data.user) : undefined;

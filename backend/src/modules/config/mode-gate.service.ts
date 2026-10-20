@@ -1,9 +1,14 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '@/modules/localization/localization.service';
 import { RemoteConfigService } from './config.service';
 import type { LobbyConfig } from './keys/lobby.schema';
+import { maintenanceStateAt } from './app-status';
 
 /** Room kinds from the match contract: auto (matchmade), custom (Room ID), solo (Training). */
 export type MatchRoomKind = 'auto' | 'custom' | 'solo';
@@ -21,6 +26,7 @@ export interface ModeAvailability {
 }
 
 export const MODE_UNAVAILABLE = 'MODE_UNAVAILABLE';
+export const MAINTENANCE = 'MAINTENANCE';
 
 /**
  * Lobby Config mode switches (LC-R3–R7). Checked only when a new match is
@@ -51,12 +57,29 @@ export class ModeGateService {
     return mode[kind];
   }
 
-  /** 409 MODE_UNAVAILABLE (no penalty, LC-R4) when the mode is off for this room kind. */
+  /**
+   * 503 MAINTENANCE while maintenance is on (MV-R1/R2: no new matches; a
+   * running match is never cut). 409 MODE_UNAVAILABLE (no penalty, LC-R4)
+   * when the mode is off for this room kind.
+   */
   async assertCanStart(
     code: GameModeCode,
     kind: MatchRoomKind,
     lang: Language = Language.ENGLISH,
   ): Promise<void> {
+    const maintenance = maintenanceStateAt(
+      await this.config.get('maintenance'),
+      new Date(),
+    );
+    if (maintenance.phase === 'active') {
+      throw new ServiceUnavailableException({
+        statusCode: 503,
+        code: MAINTENANCE,
+        message:
+          maintenance.message?.[lang] ??
+          this.localization.translateByI18('common.MaintenanceActive', lang),
+      });
+    }
     const mode = await this.availability(code);
     if (mode[kind]) return;
     throw new ConflictException({

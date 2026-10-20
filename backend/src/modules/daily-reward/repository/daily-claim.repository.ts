@@ -1,0 +1,104 @@
+import { Injectable } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model, Types } from 'mongoose';
+import type { MongoEntity } from '@/types/common.type';
+import {
+  DailyClaim,
+  DailyClaimDocument,
+  DailyClaimStatus,
+} from '../schemas/daily-claim.schema';
+
+type ClaimRow = MongoEntity<DailyClaim>;
+
+export type DailyClaimInsert = Omit<
+  DailyClaim,
+  'userId' | 'status' | 'createdAt' | 'updatedAt'
+> & { userId: string };
+
+export type DailyClaimResults = Pick<DailyClaim, 'rc' | 'lxpBoost' | 'item'>;
+
+@Injectable()
+export class DailyClaimRepository {
+  constructor(
+    @InjectModel(DailyClaim.name)
+    private readonly model: Model<DailyClaimDocument>,
+  ) {}
+
+  /**
+   * Writes the pending claim for (user, day). The unique index makes the
+   * first writer win; others get `inserted: false` and the winner's row.
+   */
+  async insertPending(
+    data: DailyClaimInsert,
+  ): Promise<{ row: ClaimRow; inserted: boolean }> {
+    try {
+      const doc = await this.model.create({
+        ...data,
+        userId: new Types.ObjectId(data.userId),
+        status: DailyClaimStatus.PENDING,
+      });
+      return { row: doc.toObject(), inserted: true };
+    } catch (error) {
+      if ((error as { code?: number })?.code === 11000) {
+        const row = await this.findByUserDay(data.userId, data.dayKey);
+        if (row) return { row, inserted: false };
+      }
+      throw error;
+    }
+  }
+
+  async findByUserDay(
+    userId: string,
+    dayKey: string,
+  ): Promise<ClaimRow | null> {
+    return this.model
+      .findOne({ userId: new Types.ObjectId(userId), dayKey })
+      .lean<ClaimRow>();
+  }
+
+  async findById(id: Types.ObjectId | string): Promise<ClaimRow | null> {
+    return this.model.findById(id).lean<ClaimRow>();
+  }
+
+  /** Claims with `fromKey ≤ dayKey ≤ toKey` (day keys sort as text). */
+  async findInRange(
+    userId: string,
+    fromKey: string,
+    toKey: string,
+  ): Promise<ClaimRow[]> {
+    return this.model
+      .find({
+        userId: new Types.ObjectId(userId),
+        dayKey: { $gte: fromKey, $lte: toKey },
+      })
+      .lean<ClaimRow[]>();
+  }
+
+  async existsForUser(userId: string): Promise<boolean> {
+    const row = await this.model.exists({
+      userId: new Types.ObjectId(userId),
+    });
+    return row !== null;
+  }
+
+  /** Pending → complete with the grant results. Null if another request completed it first. */
+  async complete(
+    id: Types.ObjectId,
+    results: DailyClaimResults,
+  ): Promise<ClaimRow | null> {
+    return this.model
+      .findOneAndUpdate(
+        { _id: id, status: DailyClaimStatus.PENDING },
+        { $set: { ...results, status: DailyClaimStatus.COMPLETE } },
+        { returnDocument: 'after' },
+      )
+      .lean<ClaimRow>();
+  }
+
+  async deleteByUserId(userId: string): Promise<number> {
+    const res = await this.model.deleteMany({
+      userId: new Types.ObjectId(userId),
+    });
+    return res.deletedCount ?? 0;
+  }
+}

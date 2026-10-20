@@ -12,6 +12,15 @@ import {
 } from './season-calendar.schema';
 import { RANK_DEFAULTS, rankSchema } from './rank.schema';
 import { AB_DEFAULTS, abSchema } from './ab.schema';
+import {
+  DAILY_REWARD_DEFAULTS,
+  dailyRewardSchema,
+} from './daily-reward.schema';
+import {
+  VERSION_POLICY_DEFAULTS,
+  versionPolicySchema,
+} from './version-policy.schema';
+import { MAINTENANCE_DEFAULTS, maintenanceSchema } from './maintenance.schema';
 
 export interface ConfigKeyDef<S extends z.ZodType = z.ZodType> {
   schema: S;
@@ -84,6 +93,27 @@ export const CONFIG_REGISTRY = {
     editors: [],
     description:
       'A/B experiment registry: layers, traffic, variants (T37; ADMIN-only until T35)',
+  }),
+  daily_reward: defineKey({
+    schema: dailyRewardSchema,
+    defaults: DAILY_REWARD_DEFAULTS,
+    editors: [UserRole.DESIGN],
+    description:
+      'Daily Reward calendar: fixed-day RC and LXP boosts, rotation weeks, legacy bumper switch (P5.7)',
+  }),
+  version_policy: defineKey({
+    schema: versionPolicySchema,
+    defaults: VERSION_POLICY_DEFAULTS,
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'App version gates: MSV, recommended, latest, store URLs, releases (P8.2.3)',
+  }),
+  maintenance: defineKey({
+    schema: maintenanceSchema,
+    defaults: MAINTENANCE_DEFAULTS,
+    editors: [UserRole.LIVE_OPS],
+    description:
+      'Whole-game maintenance: scheduled window or emergency (P8.2.5–6)',
   }),
 } as const;
 
