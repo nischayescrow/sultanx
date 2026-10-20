@@ -8,6 +8,8 @@ import { DailyRewardService } from './daily-reward.service';
 import { RedisService } from '../redis/redis.service';
 import { LocalizationService } from '../localization/localization.service';
 import { GameSettingService } from '../game-setting/game-setting.service';
+import { LxpBoostService } from '../lxp-boost/lxp-boost.service';
+import { DailyClaimRepository } from './repository/daily-claim.repository';
 import {
   DAILY_REWARD_TZ,
   getRiyadhCalendarDayUtc,
@@ -66,6 +68,8 @@ describe('RewardProgressService.resetAllUserDailyReward', () => {
         RewardProgressService,
         { provide: RewardProgressRepository, useValue: rewardProgressRepo },
         { provide: DailyRewardService, useValue: dailyRewardService },
+        { provide: DailyClaimRepository, useValue: {} },
+        { provide: LxpBoostService, useValue: {} },
         { provide: RedisService, useValue: redisService },
         {
           provide: LocalizationService,
@@ -192,6 +196,8 @@ describe('RewardProgressService claim reserve', () => {
         RewardProgressService,
         { provide: RewardProgressRepository, useValue: rewardProgressRepo },
         { provide: DailyRewardService, useValue: {} },
+        { provide: DailyClaimRepository, useValue: {} },
+        { provide: LxpBoostService, useValue: {} },
         { provide: RedisService, useValue: redisService },
         {
           provide: LocalizationService,

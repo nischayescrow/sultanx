@@ -13,6 +13,7 @@ import type { FastifyRequest } from 'fastify';
 import { UserDailyRewardService } from './userDailyRewardService.service';
 import { AdminOnly } from '@/common/decorators/admin-only.decorator';
 import { ClaimRewardDto } from './dto/claim-reward.dto';
+import { CalendarQueryDto } from './dto/calendar-query.dto';
 
 @Controller('reward')
 export class DailyRewardController {
@@ -31,6 +32,20 @@ export class DailyRewardController {
     return this.rewardService.getDailyReward(req.user);
   }
 
+  /**
+   * LOB-03 weekly calendar (P5.7.7): Mon–Sun rewards with CLAIMED / MISSED /
+   * AVAILABLE / TOMORROW / LOCKED, the active LXP boost and `?week=` (1–8 selector).
+   */
+  @Get('calendar')
+  @HttpCode(HttpStatus.OK)
+  getCalendar(@Req() req: FastifyRequest, @Query() query: CalendarQueryDto) {
+    if (!req.user) {
+      throw new UnauthorizedException();
+    }
+
+    return this.rewardService.getCalendar(req.user, query.week);
+  }
+
   /** Claim bitmask and per-day reward assets for the signed-in user. */
   @Get('reward-progress')
   @HttpCode(HttpStatus.OK)
@@ -42,7 +57,11 @@ export class DailyRewardController {
     return this.rewardService.getUserRewardProgress(req.user);
   }
 
-  /** Claims today's daily reward or bumper when eligible. Body: `{ isBumper? }`. */
+  /**
+   * Claims today's calendar reward (T27: RC through the ledger, idempotent;
+   * a repeat the same day returns the same claim). `isBumper: true` is the
+   * legacy bumper, only while `daily_reward.legacy_bumper` is on.
+   */
   @Post('claim')
   @HttpCode(HttpStatus.OK)
   claimRewardPost(@Req() req: FastifyRequest, @Body() body: ClaimRewardDto) {

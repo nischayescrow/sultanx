@@ -1,16 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { createHash } from 'node:crypto';
-import { ClientConfigService } from '@/modules/client-config/client-config.service';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { RemoteConfigService } from './config.service';
 import { availabilityOf } from './mode-gate.service';
 import { indexAt } from './prosperity.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
-import {
-  ClientConfigView,
-  ClientBuildStatus,
-} from './types/client-config-view.types';
+import { ClientConfigView } from './types/client-config-view.types';
+import { AppStatusService } from './app-status.service';
 
 /** Handoff #28: the client fetches config at boot, every 5 minutes and on resume. */
 export const CLIENT_CONFIG_FETCH_INTERVAL_S = 300;
@@ -20,7 +17,7 @@ export const CLIENT_CONFIG_FETCH_INTERVAL_S = 300;
 export class ClientConfigViewService {
   constructor(
     private readonly config: RemoteConfigService,
-    private readonly clientConfig: ClientConfigService,
+    private readonly appStatus: AppStatusService,
     private readonly clock: ClockService,
   ) {}
 
@@ -28,16 +25,30 @@ export class ClientConfigViewService {
     build: number | undefined,
     lang: Language,
   ): Promise<{ data: ClientConfigView; etag: string }> {
-    const [scoring, flags, lobby, carGrab, prosperity, client] =
-      await Promise.all([
-        this.config.getActive('scoring'),
-        this.config.getActive('flags'),
-        this.config.getActive('lobby'),
-        this.config.getActive('club_car_grab'),
-        this.config.getActive('prosperity'),
-        this.buildStatus(build, lang),
-      ]);
     const now = this.clock.now();
+    const [
+      scoring,
+      flags,
+      lobby,
+      carGrab,
+      prosperity,
+      versionPolicy,
+      maintenance,
+      client,
+      maintenanceState,
+    ] = await Promise.all([
+      this.config.getActive('scoring'),
+      this.config.getActive('flags'),
+      this.config.getActive('lobby'),
+      this.config.getActive('club_car_grab'),
+      this.config.getActive('prosperity'),
+      this.config.getActive('version_policy'),
+      this.config.getActive('maintenance'),
+      build === undefined
+        ? Promise.resolve(null)
+        : this.appStatus.buildStatus(build, lang, now),
+      this.appStatus.maintenance(now),
+    ]);
     const pending = prosperity.payload.changes.find(
       (c) => Date.parse(c.effective_from) > now.getTime(),
     );
@@ -50,8 +61,11 @@ export class ClientConfigViewService {
         lobby: lobby.version,
         club_car_grab: carGrab.version,
         prosperity: prosperity.version,
+        version_policy: versionPolicy.version,
+        maintenance: maintenance.version,
       },
       client,
+      maintenance: this.appStatus.maintenanceView(maintenanceState, lang),
       modes: Object.values(GameModeCode).map((code) => {
         const mode = availabilityOf(code, lobby.payload);
         return {
@@ -80,27 +94,6 @@ export class ClientConfigViewService {
       scoring: scoring.payload,
     };
     return { data, etag: etagFor(data) };
-  }
-
-  /** Maintenance and update-required for this build, read through client-config; null when the build has no row. */
-  private async buildStatus(
-    build: number | undefined,
-    lang: Language,
-  ): Promise<ClientBuildStatus | null> {
-    if (build === undefined) return null;
-    try {
-      const { data } = await this.clientConfig.findByVersion(build, '', lang);
-      return {
-        build,
-        update_required: data.updateRequired,
-        under_maintenance: data.underMaintenance.currentStatus,
-        upcoming_maintenance: data.underMaintenance.upcomingStatus,
-        message: data.underMaintenance.message ?? '',
-      };
-    } catch (err) {
-      if (err instanceof NotFoundException) return null;
-      throw err;
-    }
   }
 }
 

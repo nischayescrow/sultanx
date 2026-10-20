@@ -11,6 +11,7 @@ import { LocalizationModule } from '../localization/localization.module';
 import { GameSettingModule } from '../game-setting/game-setting.module';
 import { CrewMemberModule } from '../crew-member/crew-member.module';
 import { CrewJoinRequestModule } from '../crew-join-request/crew-join-request.module';
+import { RemoteConfigModule } from '../config/config.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { CrewJoinRequestModule } from '../crew-join-request/crew-join-request.mo
     forwardRef(() => GameSettingModule),
     forwardRef(() => CrewMemberModule),
     forwardRef(() => CrewJoinRequestModule),
+    forwardRef(() => RemoteConfigModule),
   ],
   providers: [SocketService, SocketGateway],
   exports: [SocketService, SocketGateway],

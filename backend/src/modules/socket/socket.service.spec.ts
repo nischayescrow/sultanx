@@ -15,6 +15,7 @@ import { GameSettingService } from '../game-setting/game-setting.service';
 import { CrewMemberService } from '../crew-member/crew-member.service';
 import { Language } from '../game-setting/schemas/game-setting.schema';
 import { PresenceState } from '../redis/presence.constants';
+import { APP_STATUS } from '../config/app-status.token';
 
 describe('SocketService', () => {
   let service: SocketService;
@@ -77,6 +78,10 @@ describe('SocketService', () => {
     groupUserIdsByLanguage: jest.fn(),
     getPresenceProfile: jest.fn(),
     emitPendingReceivedRequests: jest.fn().mockResolvedValue(undefined),
+  };
+
+  const mockAppStatus = {
+    legacySocketStatus: jest.fn(),
   };
 
   const mockClientConfigService = {
@@ -169,6 +174,7 @@ describe('SocketService', () => {
         { provide: LocalizationService, useValue: mockLocalService },
         { provide: GameSettingService, useValue: mockGameSetting },
         { provide: CrewMemberService, useValue: mockCrewMemberService },
+        { provide: APP_STATUS, useValue: mockAppStatus },
       ],
     }).compile();
 
@@ -1155,6 +1161,46 @@ describe('SocketService', () => {
         'plate-auction:live',
       ]);
       expect(mockGateway.server.emit).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('undermaintainance:get-status (legacy handshake, P8.2)', () => {
+    it('replies with the policy/maintenance merge for the build', async () => {
+      const client = mockClient();
+      client.data = { user: 'u1' };
+      mockAppStatus.legacySocketStatus.mockResolvedValueOnce({
+        updateRequired: true,
+        underMaintenance: false,
+        message: '',
+      });
+
+      await service.checkUnderMaintainanceStatus(client, { version: '7' });
+
+      expect(mockAppStatus.legacySocketStatus).toHaveBeenCalledWith(
+        7,
+        Language.ENGLISH,
+      );
+      expect(client.emit).toHaveBeenCalledWith('undermaintainance:status', {
+        updateRequired: true,
+        underMaintenance: false,
+        message: '',
+      });
+    });
+
+    it('keeps the 404 when no row exists and nothing applies', async () => {
+      const client = mockClient();
+      client.data = { user: 'u1' };
+      mockAppStatus.legacySocketStatus.mockResolvedValueOnce(null);
+
+      await service.checkUnderMaintainanceStatus(client, { version: '7' });
+
+      expect(client.emit).toHaveBeenCalledWith(
+        'message',
+        expect.objectContaining({
+          status: 404,
+          code: 'CLIENT_CONFIG_NOT_FOUND',
+        }),
+      );
     });
   });
 });

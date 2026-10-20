@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   forwardRef,
+  GoneException,
   Inject,
   Injectable,
 } from '@nestjs/common';
@@ -28,6 +29,11 @@ import { LevelProgressService } from '../level-progress/level-progress.service';
 import { LevelProgressPopUp } from '../level-progress/types/level-progress.type';
 import { QueueService } from '../queue/queue.service';
 import { JobName, QueueName } from '../queue/queue.constants';
+import { RemoteConfigService } from '../config/config.service';
+import { DailyCalendarService } from './daily-calendar.service';
+import type { DailyClaimView } from './types/daily-calendar.types';
+
+export const BUMPER_REMOVED = 'BUMPER_REMOVED';
 
 @Injectable()
 export class UserDailyRewardService {
@@ -44,6 +50,8 @@ export class UserDailyRewardService {
     @Inject(forwardRef(() => LevelProgressService))
     private readonly levelProgressService: LevelProgressService,
     private readonly queueService: QueueService,
+    private readonly dailyCalendar: DailyCalendarService,
+    private readonly config: RemoteConfigService,
   ) {}
 
   //<====================== Helper functions ======================>
@@ -176,9 +184,14 @@ export class UserDailyRewardService {
       const getDataFromRedis = await this.redisService.get(
         `getDailyReward:user:${user_id}:lang:${userLang}`,
       );
+      const { legacy_bumper } = await this.config.get('daily_reward');
 
       if (getDataFromRedis) {
-        return JSON.parse(getDataFromRedis);
+        const cached = JSON.parse(getDataFromRedis) as {
+          data: UserDailyRewardsType[];
+          bumper_rewards: UserDailyBmpRewardsType | null;
+        };
+        return legacy_bumper ? cached : { ...cached, bumper_rewards: null };
       }
 
       // Shared resolved cycle (assets batched) + user progress in parallel
@@ -216,7 +229,7 @@ export class UserDailyRewardService {
 
       return {
         data,
-        bumper_rewards,
+        bumper_rewards: legacy_bumper ? bumper_rewards : null,
       };
     } catch (error) {
       console.log(error);
@@ -224,8 +237,54 @@ export class UserDailyRewardService {
     }
   }
 
-  /** Marks reward claimed and grants inventory when eligible. */
-  async claimReward(user_id: string, isBumper: boolean = false) {
+  /** LOB-03 calendar (`GET /reward/calendar`). */
+  async getCalendar(user_id: string, week?: number) {
+    const lang = await this.gameSettService.getUserLang(user_id);
+    return { data: await this.dailyCalendar.calendar(user_id, lang, week) };
+  }
+
+  /**
+   * `POST|GET /reward/claim`. A day claim is the GDD calendar claim (T27);
+   * `isBumper` is the legacy bumper, kept for the shipped client while
+   * `daily_reward.legacy_bumper` is on (P5.7.5), else 410 BUMPER_REMOVED.
+   */
+  async claimReward(
+    user_id: string,
+    isBumper: boolean = false,
+  ): Promise<{
+    message: string;
+    data?: DailyClaimView;
+    levelPopUp?: Partial<LevelProgressPopUp>;
+  }> {
+    const lang = await this.gameSettService.getUserLang(user_id);
+    if (!isBumper) {
+      const data = await this.dailyCalendar.claim(user_id, lang);
+      return {
+        message: this.localeService.translateByI18(
+          'common.RewardClaimedSuccessfully',
+          lang,
+        ),
+        data,
+      };
+    }
+
+    const { legacy_bumper } = await this.config.get('daily_reward');
+    if (!legacy_bumper) {
+      throw new GoneException({
+        statusCode: 410,
+        code: BUMPER_REMOVED,
+        message: this.localeService.translateByI18(
+          'common.BumperRemoved',
+          lang,
+        ),
+      });
+    }
+    return this.claimLegacyBumper(user_id);
+  }
+
+  /** Legacy bumper (P5.7.5): reserves the bumper flag, then grants its items. */
+  private async claimLegacyBumper(user_id: string) {
+    const isBumper = true;
     const t0 = performance.now();
     const mark = (label: string, since: number) => {
       const now = performance.now();
@@ -243,36 +302,22 @@ export class UserDailyRewardService {
       ]);
       t = mark('1.loadProgress+activeCycle', t);
 
-      if (isBumper) {
-        if (userProgress.data.bumperRewardClaimed) {
-          throw new BadRequestException('User already claimed reward!');
-        }
-
-        const streak = this.countClaims(userProgress.data.claimStateMask);
-        if (streak < 5) {
-          throw new BadRequestException(
-            'User is not eligible for bumper reward!',
-          );
-        }
-      } else if (
-        this.isClaimed(
-          userProgress.data.claimStateMask,
-          userProgress.data.currentDay,
-        )
-      ) {
+      if (userProgress.data.bumperRewardClaimed) {
         throw new BadRequestException('User already claimed reward!');
       }
 
+      const streak = this.countClaims(userProgress.data.claimStateMask);
+      if (streak < 5) {
+        throw new BadRequestException(
+          'User is not eligible for bumper reward!',
+        );
+      }
+
       const cycleRewards = activeCycle.data.rewards;
-      const getRewardIds: string[] = isBumper
-        ? (
-            cycleRewards[cycleRewards.length - 1]?.bumper_reward
-              ?.bumper_reward_ids ?? []
-          ).map(String)
-        : (
-            cycleRewards[(userProgress.data.currentDay as number) - 1]
-              ?.reward_ids ?? []
-          ).map(String);
+      const getRewardIds: string[] = (
+        cycleRewards[cycleRewards.length - 1]?.bumper_reward
+          ?.bumper_reward_ids ?? []
+      ).map(String);
 
       if (!getRewardIds.length) {
         throw new BadRequestException('No rewards found to claim!');
@@ -316,7 +361,7 @@ export class UserDailyRewardService {
       t = mark('4.buildTrxnPayloads', t);
 
       const progressId = String(userProgress.data._id);
-      const currentDay = userProgress.data.currentDay as number;
+      const currentDay = userProgress.data.currentDay;
       const claimedAt = new Date();
 
       const reserved = await this.rewardProgressService.tryReserveClaim(

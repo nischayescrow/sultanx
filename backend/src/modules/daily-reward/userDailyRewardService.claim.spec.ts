@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, GoneException } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
 import { Types } from 'mongoose';
 import { UserDailyRewardService } from './userDailyRewardService.service';
@@ -14,8 +14,10 @@ import { LevelProgressService } from '../level-progress/level-progress.service';
 import { QueueService } from '../queue/queue.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
 import { Language } from '../game-setting/schemas/game-setting.schema';
+import { DailyCalendarService } from './daily-calendar.service';
+import { RemoteConfigService } from '../config/config.service';
 
-describe('UserDailyRewardService.claimReward concurrency', () => {
+describe('UserDailyRewardService.claimReward (legacy bumper) concurrency', () => {
   let service: UserDailyRewardService;
 
   const progressId = '507f1f77bcf86cd799439011';
@@ -50,6 +52,14 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
     addJob: jest.fn(),
   };
 
+  const dailyCalendar = {
+    claim: jest.fn(),
+  };
+
+  const remoteConfig = {
+    get: jest.fn(),
+  };
+
   beforeEach(async () => {
     jest.clearAllMocks();
 
@@ -70,6 +80,8 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
         { provide: RedisService, useValue: {} },
         { provide: LevelProgressService, useValue: levelProgressService },
         { provide: QueueService, useValue: queueService },
+        { provide: DailyCalendarService, useValue: dailyCalendar },
+        { provide: RemoteConfigService, useValue: remoteConfig },
       ],
     }).compile();
 
@@ -78,8 +90,9 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
     rewardProgressService.findByUserId.mockResolvedValue({
       data: {
         _id: progressId,
-        claimStateMask: 0,
-        currentDay: 1,
+        // Five days claimed: eligible for the legacy bumper.
+        claimStateMask: 0b11111,
+        currentDay: 6,
         bumperRewardClaimed: false,
       },
     });
@@ -88,8 +101,10 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
       data: {
         rewards: [
           {
-            reward_ids: [new Types.ObjectId(rewardId)],
-            bumper_reward: { bumper_reward_ids: [] },
+            reward_ids: [],
+            bumper_reward: {
+              bumper_reward_ids: [new Types.ObjectId(rewardId)],
+            },
           },
         ],
       },
@@ -113,20 +128,44 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
     ]);
 
     queueService.addJob.mockResolvedValue(undefined);
+    remoteConfig.get.mockResolvedValue({ legacy_bumper: true });
+  });
+
+  it('a day claim goes to the GDD calendar, not the legacy grant', async () => {
+    dailyCalendar.claim.mockResolvedValueOnce({ claim_id: 'c1' });
+
+    const res = await service.claimReward(userId, false);
+
+    expect(dailyCalendar.claim).toHaveBeenCalledWith(userId, Language.ENGLISH);
+    expect(res).toEqual({
+      message: 'Reward claimed successfully!',
+      data: { claim_id: 'c1' },
+    });
+    expect(rewardProgressService.tryReserveClaim).not.toHaveBeenCalled();
+    expect(gameDataTrxnService.grantInventoryCredits).not.toHaveBeenCalled();
+  });
+
+  it('the bumper is 410 BUMPER_REMOVED once legacy_bumper is off', async () => {
+    remoteConfig.get.mockResolvedValueOnce({ legacy_bumper: false });
+
+    await expect(service.claimReward(userId, true)).rejects.toBeInstanceOf(
+      GoneException,
+    );
+    expect(rewardProgressService.tryReserveClaim).not.toHaveBeenCalled();
   });
 
   it('reserves claim before granting inventory', async () => {
     rewardProgressService.tryReserveClaim.mockResolvedValueOnce({
       _id: progressId,
-      claimStateMask: 1,
+      bumperRewardClaimed: true,
     });
     gameDataTrxnService.grantInventoryCredits.mockResolvedValueOnce(undefined);
 
-    await service.claimReward(userId, false);
+    await service.claimReward(userId, true);
 
     expect(rewardProgressService.tryReserveClaim).toHaveBeenCalledWith(
       progressId,
-      expect.objectContaining({ isBumper: false, day: 1 }),
+      expect.objectContaining({ isBumper: true }),
     );
     expect(gameDataTrxnService.grantInventoryCredits).toHaveBeenCalled();
     const reserveOrder =
@@ -139,7 +178,7 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
   it('rejects when concurrent reserve loses the race', async () => {
     rewardProgressService.tryReserveClaim.mockResolvedValueOnce(null);
 
-    await expect(service.claimReward(userId, false)).rejects.toBeInstanceOf(
+    await expect(service.claimReward(userId, true)).rejects.toBeInstanceOf(
       BadRequestException,
     );
     expect(gameDataTrxnService.grantInventoryCredits).not.toHaveBeenCalled();
@@ -148,22 +187,22 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
   it('releases reserved claim when grant fails', async () => {
     rewardProgressService.tryReserveClaim.mockResolvedValueOnce({
       _id: progressId,
-      claimStateMask: 1,
+      bumperRewardClaimed: true,
     });
     gameDataTrxnService.grantInventoryCredits.mockRejectedValueOnce(
       new Error('inventory grant failed'),
     );
     rewardProgressService.releaseClaim.mockResolvedValueOnce({
       _id: progressId,
-      claimStateMask: 0,
+      bumperRewardClaimed: false,
     });
 
-    await expect(service.claimReward(userId, false)).rejects.toThrow(
+    await expect(service.claimReward(userId, true)).rejects.toThrow(
       'inventory grant failed',
     );
     expect(rewardProgressService.releaseClaim).toHaveBeenCalledWith(
       progressId,
-      { isBumper: false, day: 1 },
+      { isBumper: true, day: 6 },
     );
   });
 
@@ -172,13 +211,13 @@ describe('UserDailyRewardService.claimReward concurrency', () => {
     rewardProgressService.tryReserveClaim.mockImplementation(async () => {
       if (reserved) return null;
       reserved = true;
-      return { _id: progressId, claimStateMask: 1 };
+      return { _id: progressId, bumperRewardClaimed: true };
     });
     gameDataTrxnService.grantInventoryCredits.mockResolvedValue(undefined);
 
     const [a, b] = await Promise.allSettled([
-      service.claimReward(userId, false),
-      service.claimReward(userId, false),
+      service.claimReward(userId, true),
+      service.claimReward(userId, true),
     ]);
 
     const successes = [a, b].filter((r) => r.status === 'fulfilled');

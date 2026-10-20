@@ -20,12 +20,21 @@ import { AssetDataModule } from '../assetData/assetData.module';
 import { GameDataTrxnModule } from '../game-data-transaction/game-data-transaction.module';
 import { LevelProgressModule } from '../level-progress/level-progress.module';
 import { QueueModule } from '../queue/queue.module';
+import { ClockModule } from '../clock/clock.module';
+import { RemoteConfigModule } from '../config/config.module';
+import { WalletModule } from '../wallet/wallet.module';
+import { LxpBoostModule } from '../lxp-boost/lxp-boost.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
+import { DailyClaim, DailyClaimSchema } from './schemas/daily-claim.schema';
+import { DailyClaimRepository } from './repository/daily-claim.repository';
+import { DailyCalendarService } from './daily-calendar.service';
 
 @Module({
   imports: [
     MongooseModule.forFeature([
       { name: DailyReward.name, schema: DailyRewardSchema },
       { name: RewardProgress.name, schema: RewardProgressSchema },
+      { name: DailyClaim.name, schema: DailyClaimSchema },
     ]),
     forwardRef(() => UserModule),
     GameDataModule,
@@ -36,6 +45,11 @@ import { QueueModule } from '../queue/queue.module';
     RedisModule,
     forwardRef(() => LevelProgressModule),
     QueueModule,
+    ClockModule,
+    RemoteConfigModule,
+    forwardRef(() => WalletModule),
+    LxpBoostModule,
+    AnalyticsModule,
   ],
   controllers: [DailyRewardController],
   providers: [
@@ -44,7 +58,14 @@ import { QueueModule } from '../queue/queue.module';
     DailyRewardRepository,
     RewardProgressRepository,
     UserDailyRewardService,
+    DailyClaimRepository,
+    DailyCalendarService,
   ],
-  exports: [DailyRewardService, RewardProgressService, UserDailyRewardService],
+  exports: [
+    DailyRewardService,
+    RewardProgressService,
+    UserDailyRewardService,
+    DailyCalendarService,
+  ],
 })
 export class DailyRewardModule {}

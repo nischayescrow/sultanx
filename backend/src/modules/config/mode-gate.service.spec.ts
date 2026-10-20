@@ -1,4 +1,8 @@
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ClockService } from '@/modules/clock/clock.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
@@ -7,6 +11,7 @@ import { CAR_GRAB_DEFAULTS } from './keys/club.schema';
 import { LOBBY_DEFAULTS, LobbyConfig } from './keys/lobby.schema';
 import {
   availabilityOf,
+  MAINTENANCE,
   MODE_UNAVAILABLE,
   ModeGateService,
 } from './mode-gate.service';
@@ -139,6 +144,44 @@ describe('ModeGateService', () => {
     await expect(gate.canStart(GameModeCode.TRAINING, 'auto')).resolves.toBe(
       false,
     );
+  });
+
+  it('maintenance: new tickets get 503 MAINTENANCE; a scheduled window only once it starts (MV-R1)', async () => {
+    const { config, gate } = await setup();
+    const message = { en: 'Back at 02:00', ar: 'نعود 02:00' };
+    const soon = new Date(Date.now() + 3_600_000).toISOString();
+    let draft = await config.createDraft('maintenance', {
+      scheduled: {
+        id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+        start_at: soon,
+        eta: null,
+        message,
+      },
+      emergency: null,
+    });
+    await config.activate('maintenance', draft.version);
+    await expect(
+      gate.assertCanStart(GameModeCode.DRIFT_DUEL, 'auto'),
+    ).resolves.toBeUndefined();
+
+    draft = await config.createDraft('maintenance', {
+      scheduled: null,
+      emergency: {
+        id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+        started_at: new Date().toISOString(),
+        eta: null,
+        message,
+      },
+    });
+    await config.activate('maintenance', draft.version);
+    const err = await gate
+      .assertCanStart(GameModeCode.DRIFT_DUEL, 'auto', Language.ARABIC)
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ServiceUnavailableException);
+    expect((err as ServiceUnavailableException).getResponse()).toMatchObject({
+      code: MAINTENANCE,
+      message: 'نعود 02:00',
+    });
   });
 
   it('hides a disabled mode when the admin chooses hidden', () => {

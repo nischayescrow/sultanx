@@ -1,0 +1,85 @@
+import * as z from 'zod';
+import { BadRequestException } from '@nestjs/common';
+
+const build = z.number().int().min(1).max(2_000_000_000);
+const storeUrl = z
+  .string()
+  .max(500)
+  .regex(/^https:\/\/\S+$/, 'expected an https URL')
+  .nullable();
+const message = z.strictObject({
+  en: z.string().trim().min(1).max(500),
+  ar: z.string().trim().min(1).max(500),
+});
+/** Why the change was made; stored on the audit row (MV-R14). */
+const reason = z.string().trim().min(1).max(500).optional();
+
+/** `PATCH /config/admin/version-policy`: fields to change; MSV may jump at once (MV-R10). */
+export const versionPolicyPatchBody = z
+  .strictObject({
+    msv: build.nullable().optional(),
+    recommended: build.nullable().optional(),
+    latest: build.nullable().optional(),
+    store_urls: z
+      .strictObject({ android: storeUrl.optional(), ios: storeUrl.optional() })
+      .optional(),
+    reason,
+  })
+  .refine(
+    (b) =>
+      b.msv !== undefined ||
+      b.recommended !== undefined ||
+      b.latest !== undefined ||
+      b.store_urls !== undefined,
+    'nothing to change',
+  );
+
+/** `POST /config/admin/version-policy/releases`: a build went live in the stores. */
+export const releaseBody = z.strictObject({
+  build,
+  /** Defaults to now. */
+  released_at: z.iso.datetime().optional(),
+  reason,
+});
+
+/** `POST /config/admin/maintenance/schedule` (MV-R1, R3). */
+export const scheduleBody = z.strictObject({
+  start_at: z.iso.datetime(),
+  eta: z.iso.datetime().nullable().optional(),
+  message,
+  reason,
+});
+
+/** `POST /config/admin/maintenance/emergency` (MV-R2). */
+export const emergencyBody = z.strictObject({
+  eta: z.iso.datetime().nullable().optional(),
+  message,
+  reason,
+});
+
+/** `POST /config/admin/maintenance/end`, `DELETE /config/admin/maintenance/schedule`. */
+export const reasonBody = z.strictObject({ reason }).optional();
+
+export type VersionPolicyPatchBody = z.infer<typeof versionPolicyPatchBody>;
+export type ReleaseBody = z.infer<typeof releaseBody>;
+export type ScheduleBody = z.infer<typeof scheduleBody>;
+export type EmergencyBody = z.infer<typeof emergencyBody>;
+
+/** Parses a request body with a zod schema; 400 with the issues otherwise. */
+export function parseBody<S extends z.ZodType>(
+  schema: S,
+  body: unknown,
+): z.infer<S> {
+  const result = schema.safeParse(body);
+  if (!result.success) {
+    throw new BadRequestException({
+      message: 'Invalid request body',
+      code: 'INVALID_BODY',
+      issues: result.error.issues.map((issue) => ({
+        path: issue.path.join('.'),
+        message: issue.message,
+      })),
+    });
+  }
+  return result.data;
+}

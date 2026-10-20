@@ -106,5 +106,8 @@
   "CrewCannotRemoveSelf": "You cannot remove yourself",
   "CrewLeaderMustTransferBeforeLeave": "Hand over leadership before leaving the crew",
   "CrewOfficerRemovesMembersOnly": "An officer can only remove a member",
-  "ModeUnavailable": "This mode is temporarily unavailable. You have not been matched."
+  "ModeUnavailable": "This mode is temporarily unavailable. You have not been matched.",
+  "DailyRewardLocked": "There is no reward to claim today.",
+  "BumperRemoved": "The bonus reward is no longer available.",
+  "MaintenanceActive": "The game is under maintenance. Please try again later."
 }
