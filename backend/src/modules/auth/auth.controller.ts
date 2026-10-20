@@ -110,9 +110,19 @@ export class AuthController {
 
   @Public()
   @Throttle(AUTH_THROTTLE)
+  @Post('refresh')
+  @HttpCode(HttpStatus.OK)
+  /** Rotates access/refresh JWTs; send the refresh token as `Authorization: Bearer`. */
+  async refreshTokenPost(@Req() req: FastifyRequest) {
+    return this.refreshToken(req);
+  }
+
+  @Public()
+  @Throttle(AUTH_THROTTLE)
   @Get('refresh')
   @HttpCode(HttpStatus.OK)
-  /** Rotates access/refresh JWTs when the Bearer refresh token matches Redis session. */
+  /** Rotates access/refresh JWTs when the Bearer refresh token matches Redis session.
+   * Legacy GET form kept for the shipped Unity client (P0.2.7.2); new clients POST. */
   async refreshToken(@Req() req: FastifyRequest) {
     const authorization = req.headers.authorization;
     const refresh_token = authorization?.split(' ')[1];
@@ -134,9 +144,16 @@ export class AuthController {
     return refreshRes;
   }
 
-  @Get('logout')
+  @Post('logout')
   @HttpCode(HttpStatus.OK)
   /** Revokes Redis session, presence, and sets user offline. */
+  async logoutUserPost(@Req() req: FastifyRequest) {
+    return await this.authService.logout(req.user);
+  }
+
+  @Get('logout')
+  @HttpCode(HttpStatus.OK)
+  /** Legacy GET form of logout, kept for the shipped Unity client (P0.2.7.2); new clients POST. */
   async logoutUser(@Req() req: FastifyRequest) {
     return await this.authService.logout(req.user);
   }

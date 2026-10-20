@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { parseTrustProxy } from './trust-proxy';
 
 const EnvSchema = z.object({
   PORT: z.string().min(1, 'Port is required!'),
@@ -61,9 +62,43 @@ const EnvSchema = z.object({
   // #Mongo multi-document transactions (wallet ledger). Needs a replica set.
   MONGO_TRANSACTIONS: z.enum(['true', 'false']).optional().default('false'),
 
-  // #HTTPS: TLS terminates at the proxy/load balancer (trustProxy is on).
+  // #HTTPS: TLS terminates at the proxy/load balancer (needs TRUST_PROXY).
   // 'true' rejects requests whose X-Forwarded-Proto is not https (health probes exempt).
   HTTPS_ONLY: z.enum(['true', 'false']).optional().default('false'),
+  // #Reverse proxy in front of the API (P0.2.7.3): 'false' (default, direct),
+  // a hop count such as '1', or proxy IPs/CIDRs ('10.0.0.0/8,127.0.0.1').
+  // Only trusted proxies may set X-Forwarded-For/-Proto; 'true' is rejected.
+  TRUST_PROXY: z
+    .string()
+    .optional()
+    .default('false')
+    .superRefine((value, ctx) => {
+      try {
+        parseTrustProxy(value);
+      } catch (err) {
+        ctx.addIssue({ code: 'custom', message: (err as Error).message });
+      }
+    }),
+  // #Max request body in bytes (Fastify bodyLimit). Default 1 MiB = Fastify's own.
+  HTTP_BODY_LIMIT_BYTES: z
+    .string()
+    .optional()
+    .default('1048576')
+    .refine((v) => /^\d+$/.test(v) && Number(v) >= 1024, {
+      message: 'HTTP_BODY_LIMIT_BYTES must be a whole number >= 1024',
+    }),
+
+  // #Match authority (P1). Ticket JWS + telemetry HMAC key; at least 32 chars.
+  // Unset = derived from ACCESS_TOKEN_SECRET (set a separate secret in production).
+  MATCH_TICKET_SECRET: z.preprocess(
+    (value) => (value === '' ? undefined : value),
+    z.string().min(32).optional(),
+  ),
+  // 'true' retires the client-reported settle routes (T30/T31; flip with an MSV bump).
+  AUTHORITY_V2_ENFORCED: z.enum(['true', 'false']).optional().default('false'),
+  // #Soft launch (Dec 1-31): 'true' allows the Elimination position-multiplier
+  // A/B test (EL-R15). Set 'false' at global launch.
+  SOFT_LAUNCH: z.enum(['true', 'false']).optional().default('false'),
 
   // #HTTP API rate limiting (Nest Throttler)
   THROTTLE_SHORT_TTL_MS: z.string().min(1, 'Throttle short ttl is required!'),
@@ -72,11 +107,31 @@ const EnvSchema = z.object({
   THROTTLE_LIMIT: z.string().min(1, 'Throttle limit is required!'),
 });
 
+/** Cross-field rules; errors sit on a field path so `validate` reports them. */
+const CheckedEnvSchema = EnvSchema.superRefine((env, ctx) => {
+  // X-Forwarded-Proto is only read from a trusted proxy.
+  if (env.HTTPS_ONLY === 'true' && trustsNoProxy(env.TRUST_PROXY)) {
+    ctx.addIssue({
+      code: 'custom',
+      path: ['TRUST_PROXY'],
+      message: 'HTTPS_ONLY=true needs TRUST_PROXY (the TLS proxy hop or IPs)',
+    });
+  }
+});
+
+function trustsNoProxy(value: string): boolean {
+  try {
+    return parseTrustProxy(value) === false;
+  } catch {
+    return false; // the field check already reports a bad value
+  }
+}
+
 export type EnvSchemaType = z.infer<typeof EnvSchema>;
 
 /** Validates process env against the Zod schema; throws with field errors on failure. */
 export const validate = (config: Record<string, unknown>) => {
-  const result = EnvSchema.safeParse(config);
+  const result = CheckedEnvSchema.safeParse(config);
 
   if (!result.success) {
     const errors = z.treeifyError(result.error);

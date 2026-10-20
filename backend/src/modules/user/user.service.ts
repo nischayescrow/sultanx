@@ -67,6 +67,8 @@ import { AuthService } from '../auth/auth.service';
 import { MissionBoardService } from '../mission/mission-board.service';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
 import { randomInt } from 'node:crypto';
+import { userSearchPaging } from './user-search-paging';
+import { InboxService } from '../inbox/inbox.service';
 
 /** Named purge steps for resume-on-retry account deletion. */
 export const USER_PURGE_STEPS = [
@@ -86,6 +88,7 @@ export const USER_PURGE_STEPS = [
   'player-inventory',
   'car-config',
   'game-setting',
+  'inbox',
   'user-auth-provider',
   'user',
   'redis-cache',
@@ -156,6 +159,8 @@ export class UserService {
     @Inject(forwardRef(() => MissionBoardService))
     private readonly missionBoardService: MissionBoardService,
     private readonly missionProgressService: MissionProgressService,
+    @Inject(forwardRef(() => InboxService))
+    private readonly inboxService: InboxService,
   ) {}
 
   /** Normalizes mongoose docs to plain objects for Redis JSON storage. */
@@ -782,10 +787,7 @@ export class UserService {
     page: number = 1,
   ) {
     try {
-      if (!limit || !page || page < 1) {
-        limit = 100;
-        page = 1;
-      }
+      ({ limit, page } = userSearchPaging(limit, page));
 
       const searchText = String(text ?? '')
         .trim()
@@ -1459,6 +1461,10 @@ export class UserService {
       {
         id: 'game-setting',
         run: () => this.gameSettingService.deleteByUserId(user_id),
+      },
+      {
+        id: 'inbox',
+        run: () => this.inboxService.deleteByUserId(user_id),
       },
     ];
 

@@ -1,4 +1,11 @@
-import { Controller, Get, Query, Req, Res } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Query,
+  Req,
+  Res,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import { Public } from '@/common/decorators/public.decorator';
@@ -9,6 +16,7 @@ import {
   etagMatches,
 } from './client-config-view.service';
 import type { ClientConfigView } from './types/client-config-view.types';
+import { AbService, type AbUserAssignments } from './ab.service';
 
 /** Public, so limited per IP. Clients fetch at boot, on resume and every 5 minutes. */
 const CLIENT_CONFIG_THROTTLE = {
@@ -18,7 +26,10 @@ const CLIENT_CONFIG_THROTTLE = {
 
 @Controller('config')
 export class RemoteConfigController {
-  constructor(private readonly view: ClientConfigViewService) {}
+  constructor(
+    private readonly view: ClientConfigViewService,
+    private readonly ab: AbService,
+  ) {}
 
   /** Remote config for the game client (Handoff D5). Supports If-None-Match → 304. */
   @Public()
@@ -40,5 +51,18 @@ export class RemoteConfigController {
       return undefined;
     }
     return { data };
+  }
+
+  /**
+   * The signed-in user's A/B variants and params (P1 T37; A/B API
+   * `/v1/exp/config`). Assignment is server-side; nothing the client sends
+   * changes it. No age flag exists yet, so LY-03 tests exclude everyone.
+   */
+  @Get('experiments')
+  async getExperiments(
+    @Req() req: FastifyRequest,
+  ): Promise<{ data: AbUserAssignments }> {
+    if (!req.user) throw new UnauthorizedException();
+    return { data: await this.ab.assignmentsFor(req.user, { minor: null }) };
   }
 }

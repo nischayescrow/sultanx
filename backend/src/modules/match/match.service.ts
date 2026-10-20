@@ -1,0 +1,822 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  GoneException,
+  Injectable,
+  NotFoundException,
+  OnModuleInit,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { Types } from 'mongoose';
+import { ulid } from '@/common/ids/ulid';
+import { ClockService } from '@/modules/clock/clock.service';
+import {
+  ModeGateService,
+  availabilityOf,
+} from '@/modules/config/mode-gate.service';
+import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
+import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
+import { PlaySessionService } from '@/modules/play-session/play-session.service';
+import { TICK_HZ, TICK_MS } from '@/modules/scoring/scoring.types';
+import {
+  BATCH_MAX_TICKS,
+  DEADLINE_AFTER_END_MS,
+  ELIMINATION_WINDOWS,
+  FINISH_EARLY_SLACK_MS,
+  MODE_DURATION_S,
+  MODE_SIZE,
+  OBSERVE_HZ,
+  OPEN_ENDED_MAX_MS,
+  REJOIN_WINDOW_MS,
+  START_WINDOW_MS,
+  TICKET_AFTER_END_MS,
+} from './match.constants';
+import { MatchConfigService } from './match-config.service';
+import { MatchDeadlineScheduler } from './match-deadline.scheduler';
+import { MatchRosterService } from './match-roster.service';
+import { TicketService } from './ticket.service';
+import { MatchRepository, MatchRow } from './repositories/match.repository';
+import type { MatchParticipant } from './schemas/match.schema';
+import {
+  TicketRequestDto,
+  ticketRequestErrors,
+} from './dto/ticket-request.dto';
+import type { FinishMatchDto } from './dto/finish-match.dto';
+import {
+  FinishResponse,
+  MatchCancelReason,
+  MatchMode,
+  MatchParticipantView,
+  MatchResultView,
+  MatchStatus,
+  ParticipantExit,
+  RejoinResponse,
+  RosterEntry,
+  StartResponse,
+  TicketClaims,
+  TicketResponse,
+} from './types/match.types';
+
+const CAS_ATTEMPTS = 8;
+
+export const MATCH_ERRORS = {
+  FULL: 'MATCH_FULL',
+  STARTED: 'MATCH_STARTED',
+  MISMATCH: 'MATCH_MISMATCH',
+  LEFT: 'MATCH_LEFT',
+  ENDED: 'MATCH_ENDED',
+  CANCELLED: 'MATCH_CANCELLED',
+  BUSY: 'MATCH_BUSY',
+  NOT_FOUND: 'MATCH_NOT_FOUND',
+  TICKET_REVOKED: 'TICKET_REVOKED',
+  PLAY_SESSION_INVALID: 'PLAY_SESSION_INVALID',
+  REQUEST_INVALID: 'TICKET_REQUEST_INVALID',
+  AI_FILL_NOT_ALLOWED: 'AI_FILL_NOT_ALLOWED',
+  AI_FILL_TOO_EARLY: 'AI_FILL_TOO_EARLY',
+  AI_FILL_TOO_MANY: 'AI_FILL_TOO_MANY',
+  REJOIN_WINDOW_CLOSED: 'REJOIN_WINDOW_CLOSED',
+} as const;
+
+function err(statusCode: number, code: string, message: string) {
+  return { statusCode, code, message };
+}
+
+/** Match tick at `at` (tick 0 = start), clamped to the match length. */
+export function matchTick(match: MatchRow, at: Date): number {
+  if (!match.startedAt) return 0;
+  const tick = Math.floor((at.getTime() - match.startedAt.getTime()) / TICK_MS);
+  const max = match.durationS === null ? Infinity : match.durationS * TICK_HZ;
+  return Math.max(0, Math.min(tick, max));
+}
+
+/** Lowest slot no current participant or roster entry uses. */
+export function lowestFreeSlot(used: number[]): number {
+  let slot = 0;
+  while (used.includes(slot)) slot++;
+  return slot;
+}
+
+function participantView(p: MatchParticipant): MatchParticipantView {
+  return {
+    slot: p.slot,
+    userId: String(p.userId),
+    ticketId: p.ticketId,
+    joinTick: p.joinTick,
+    exit: p.exit,
+    lastSeq: p.lastSeq,
+    clientSummary: p.clientSummary,
+    rejoins: p.rejoins ?? [],
+    ingestFlags: p.ingestFlags ?? [],
+  };
+}
+
+/**
+ * Server-owned match lifecycle (P1 T13, Handoff D1/D2): ticket → start →
+ * telemetry → finish; the server decides the roster, start, end and every
+ * exit that is not the player's own. States:
+ * `open → live → ended → scoring → settled | cancelled`.
+ */
+@Injectable()
+export class MatchService implements OnModuleInit {
+  constructor(
+    private readonly repo: MatchRepository,
+    private readonly tickets: TicketService,
+    private readonly matchConfig: MatchConfigService,
+    private readonly modeGate: ModeGateService,
+    private readonly playSessions: PlaySessionService,
+    private readonly roster: MatchRosterService,
+    private readonly deadlines: MatchDeadlineScheduler,
+    private readonly clock: ClockService,
+  ) {}
+
+  onModuleInit(): void {
+    this.deadlines.setHandler((matchId) => this.processDeadline(matchId));
+  }
+
+  // ── Ticket ────────────────────────────────────────────────────────────
+
+  /**
+   * `POST /matches/tickets`. Same `request_id` → same ticket; same Fusion
+   * session → same match (slots in join order). The mode gate (LC-R4) and the
+   * play session are checked only for new tickets.
+   */
+  async issueTicket(
+    userId: string,
+    body: TicketRequestDto,
+    lang: Language = Language.ENGLISH,
+  ): Promise<TicketResponse> {
+    const errors = ticketRequestErrors(body);
+    if (errors.length > 0) {
+      throw new BadRequestException(
+        err(400, MATCH_ERRORS.REQUEST_INVALID, errors.join('; ')),
+      );
+    }
+
+    const replay = await this.repo.findByRequest(userId, body.request_id);
+    if (replay) {
+      const p = replay.participants.find(
+        (x) => String(x.userId) === userId && x.requestId === body.request_id,
+      );
+      if (p) return this.ticketResponse(p);
+    }
+
+    await this.modeGate.assertCanStart(body.mode, body.room_kind, lang);
+    if (!(await this.playSessions.touch(userId, body.play_session_id))) {
+      throw new ConflictException(
+        err(
+          409,
+          MATCH_ERRORS.PLAY_SESSION_INVALID,
+          'Play session is closed or not yours; open one with POST /play-sessions',
+        ),
+      );
+    }
+
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      const match =
+        body.room_kind === 'solo'
+          ? null
+          : await this.repo.findByFusionKey(body.fusion_session!);
+      if (!match) {
+        const created = await this.createMatch(userId, body);
+        if (created) return created;
+        continue; // another player created this Fusion session's match first
+      }
+      const joined = await this.join(match, userId, body);
+      if (joined) return joined;
+    }
+    throw new ConflictException(
+      err(
+        409,
+        MATCH_ERRORS.BUSY,
+        'Match is busy, retry with the same request_id',
+      ),
+    );
+  }
+
+  private async createMatch(
+    userId: string,
+    body: TicketRequestDto,
+  ): Promise<TicketResponse | null> {
+    const now = this.clock.now();
+    const at = now.getTime();
+    const mode = body.mode;
+    const { pinned, lobby } = await this.matchConfig.pin(mode);
+    const durationS = MODE_DURATION_S[mode];
+    const openEnded = durationS === null;
+    const modeSize = MODE_SIZE[mode] ?? null;
+    const capacity =
+      mode === GameModeCode.DRIFT_CLUB ? lobby.club.room_size : (modeSize ?? 1);
+    const startBy = new Date(at + START_WINDOW_MS);
+    const deadlineAt = openEnded ? new Date(at + OPEN_ENDED_MAX_MS) : null;
+    const expiresAt = new Date(
+      openEnded
+        ? deadlineAt!.getTime() + TICKET_AFTER_END_MS
+        : startBy.getTime() + durationS * 1000 + TICKET_AFTER_END_MS,
+    );
+    const id = new Types.ObjectId();
+    const base = {
+      _id: id,
+      mode,
+      roomKind: body.room_kind,
+      fusionSession: body.fusion_session ?? null,
+      roomCode: body.room_code ?? null,
+      ranked: body.room_kind === 'auto' && availabilityOf(mode, lobby).ranked,
+      progression: body.room_kind !== 'custom',
+      capacity,
+      modeSize,
+      durationS,
+      windows:
+        mode === GameModeCode.ELIMINATION ? [...ELIMINATION_WINDOWS] : [],
+      config: pinned,
+      botFillAt:
+        body.room_kind === 'auto' && modeSize !== null
+          ? new Date(at + lobby.bot_fill_wait_s * 1000)
+          : null,
+      startBy,
+      expiresAt,
+      // Club and Training run from the first ticket (no countdown, no start).
+      status: openEnded ? MatchStatus.LIVE : MatchStatus.OPEN,
+      startedAt: openEnded ? now : null,
+      endsAt: null,
+      deadlineAt,
+      endedAt: null,
+      dayKey: openEnded ? this.clock.dayKey(now) : null,
+      cancelReason: null,
+      startedBy: null,
+      aiFill: 0,
+      roster: [],
+    };
+    const participant = this.newParticipant(base, 0, userId, body, now);
+    const created = await this.repo.insert({
+      ...base,
+      ...(body.room_kind === 'solo' ? {} : { fusionKey: body.fusion_session }),
+      participants: [participant],
+    });
+    if (!created) return null;
+    await this.deadlines.schedule(
+      String(id),
+      openEnded ? deadlineAt! : startBy,
+      openEnded ? 'end' : 'start',
+    );
+    return this.ticketResponse(participant);
+  }
+
+  private async join(
+    match: MatchRow,
+    userId: string,
+    body: TicketRequestDto,
+  ): Promise<TicketResponse | null> {
+    if (
+      match.mode !== body.mode ||
+      match.roomKind !== body.room_kind ||
+      (match.roomKind === 'custom' && match.roomCode !== body.room_code)
+    ) {
+      throw new ConflictException(
+        err(
+          409,
+          MATCH_ERRORS.MISMATCH,
+          'Fusion session belongs to another mode or room',
+        ),
+      );
+    }
+    const now = this.clock.now();
+    if (match.status === MatchStatus.OPEN && now >= match.startBy) {
+      await this.processDeadline(String(match._id));
+      return null; // closed now; the retry creates a fresh match
+    }
+
+    const mine = match.participants.filter((p) => String(p.userId) === userId);
+    const active = mine.find((p) => p.exit === null);
+    if (active) return this.ticketResponse(active);
+
+    const lateJoin =
+      match.status === MatchStatus.LIVE && match.modeSize === null;
+    if (match.status !== MatchStatus.OPEN && !lateJoin) {
+      throw new ConflictException(
+        err(409, MATCH_ERRORS.STARTED, 'Match already started'),
+      );
+    }
+    if (mine.length > 0 && match.modeSize !== null) {
+      throw new ConflictException(
+        err(409, MATCH_ERRORS.LEFT, 'You already left this match'),
+      );
+    }
+    if (match.participants.length >= match.capacity) {
+      throw new ConflictException(err(409, MATCH_ERRORS.FULL, 'Match is full'));
+    }
+
+    const slot = lowestFreeSlot(match.participants.map((p) => p.slot));
+    const participant = this.newParticipant(match, slot, userId, body, now);
+    if (lateJoin) participant.joinTick = matchTick(match, now);
+    const updated = await this.repo.casUpdate(match._id, match.rev, {
+      $push: { participants: participant },
+    });
+    return updated ? this.ticketResponse(participant) : null;
+  }
+
+  private newParticipant(
+    match: Pick<
+      MatchRow,
+      | '_id'
+      | 'mode'
+      | 'roomKind'
+      | 'ranked'
+      | 'progression'
+      | 'botFillAt'
+      | 'expiresAt'
+      | 'durationS'
+      | 'windows'
+      | 'config'
+    >,
+    slot: number,
+    userId: string,
+    body: TicketRequestDto,
+    now: Date,
+  ): MatchParticipant {
+    const ticketId = ulid(now);
+    const claims: TicketClaims = {
+      v: 1,
+      ticket_id: ticketId,
+      match_id: String(match._id),
+      user_id: userId,
+      slot,
+      mode: match.mode,
+      room_kind: match.roomKind,
+      ranked: match.ranked,
+      progression: match.progression,
+      play_session_id: body.play_session_id,
+      issued_at: now.getTime(),
+      expires_at: match.expiresAt.getTime(),
+      server_time: now.getTime(),
+      bot_fill_at: match.botFillAt ? match.botFillAt.getTime() : null,
+      tick_hz: TICK_HZ,
+      batch_max_ticks: BATCH_MAX_TICKS,
+      observe_hz: match.mode === GameModeCode.TRAINING ? 0 : OBSERVE_HZ,
+      duration_s: match.durationS,
+      windows: match.windows,
+      config: match.config,
+    };
+    return {
+      slot,
+      userId: new Types.ObjectId(userId),
+      ticketId,
+      requestId: body.request_id,
+      playSessionId: body.play_session_id,
+      carInstanceId: body.car_instance_id ?? null,
+      clientBuild: body.client_build,
+      ticket: this.tickets.sign(claims),
+      claims,
+      issuedAt: now,
+      joinTick: 0,
+      exit: null,
+      exitAt: null,
+      lastSeq: null,
+      clientSummary: null,
+      lastSeenAt: now,
+      rejoins: [],
+      ingestFlags: [],
+      validation: null,
+    };
+  }
+
+  private ticketResponse(p: MatchParticipant): TicketResponse {
+    return {
+      ticket: p.ticket,
+      telemetry_key: this.tickets.telemetryKey(p.ticketId),
+      claims: p.claims,
+    };
+  }
+
+  // ── Start ─────────────────────────────────────────────────────────────
+
+  /**
+   * `POST /matches/:id/start` by the master at countdown end; the first call
+   * wins and later calls get the same roster. A roster below the mode size
+   * cancels the match (A-10: no opponent is never a win).
+   */
+  async start(claims: TicketClaims, aiFill: number): Promise<StartResponse> {
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      const match = await this.requireMatch(claims.match_id);
+      this.requireParticipant(match, claims);
+      if (match.status !== MatchStatus.OPEN) return this.startResponse(match);
+
+      const now = this.clock.now();
+      if (now >= match.startBy) {
+        await this.processDeadline(String(match._id));
+        continue;
+      }
+      if (aiFill > 0 && match.roomKind !== 'auto') {
+        throw new UnprocessableEntityException(
+          err(
+            422,
+            MATCH_ERRORS.AI_FILL_NOT_ALLOWED,
+            'AI fill is for auto rooms only',
+          ),
+        );
+      }
+      if (aiFill > 0 && match.botFillAt && now < match.botFillAt) {
+        throw new UnprocessableEntityException(
+          err(
+            422,
+            MATCH_ERRORS.AI_FILL_TOO_EARLY,
+            'AI fill is not allowed before bot_fill_at',
+          ),
+        );
+      }
+      const humans = match.participants
+        .filter((p) => p.exit === null)
+        .sort((a, b) => a.slot - b.slot);
+      if (humans.length + aiFill > match.capacity) {
+        throw new UnprocessableEntityException(
+          err(422, MATCH_ERRORS.AI_FILL_TOO_MANY, 'More AI than empty slots'),
+        );
+      }
+
+      const roster: RosterEntry[] = await Promise.all(
+        humans.map((p) => this.roster.human(String(p.userId), p.slot)),
+      );
+      const master = roster.find((r) => r.slot === claims.slot) ?? roster[0];
+      for (let i = 0; i < aiFill; i++) {
+        const slot = lowestFreeSlot(roster.map((r) => r.slot));
+        roster.push(this.roster.ai(slot, master.rank));
+      }
+      roster.sort((a, b) => a.slot - b.slot);
+
+      const common = {
+        roster,
+        aiFill,
+        startedBy: new Types.ObjectId(claims.user_id),
+        startedAt: now,
+        dayKey: this.clock.dayKey(now),
+      };
+      if (match.modeSize !== null && roster.length < match.modeSize) {
+        const cancelled = await this.repo.casUpdate(match._id, match.rev, {
+          $set: {
+            ...common,
+            status: MatchStatus.CANCELLED,
+            cancelReason: MatchCancelReason.SHORT_ROSTER,
+            endedAt: now,
+          },
+          $unset: { fusionKey: 1 },
+        });
+        if (cancelled) return this.startResponse(cancelled);
+        continue;
+      }
+
+      const endsAt = new Date(now.getTime() + match.durationS! * 1000);
+      const deadlineAt = new Date(endsAt.getTime() + DEADLINE_AFTER_END_MS);
+      const live = await this.repo.casUpdate(match._id, match.rev, {
+        $set: { ...common, status: MatchStatus.LIVE, endsAt, deadlineAt },
+      });
+      if (!live) continue;
+      await this.deadlines.schedule(String(match._id), deadlineAt, 'end');
+      return this.startResponse(live);
+    }
+    throw new ConflictException(
+      err(409, MATCH_ERRORS.BUSY, 'Match is busy, retry'),
+    );
+  }
+
+  private async startResponse(match: MatchRow): Promise<StartResponse> {
+    const roster =
+      match.roster.length > 0
+        ? match.roster
+        : await Promise.all(
+            match.participants
+              .filter((p) => p.exit === null)
+              .map((p) => this.roster.human(String(p.userId), p.slot)),
+          );
+    return {
+      match_id: String(match._id),
+      status: match.status === MatchStatus.CANCELLED ? 'cancelled' : 'live',
+      started_at: (match.startedAt ?? match.endedAt ?? new Date()).getTime(),
+      ends_at: match.endsAt ? match.endsAt.getTime() : null,
+      roster,
+    };
+  }
+
+  // ── Rejoin ────────────────────────────────────────────────────────────
+
+  /** `POST /matches/:id/rejoin`: same ticket and the tick to resume at, within 90 s (H-#5). */
+  async rejoin(claims: TicketClaims): Promise<RejoinResponse> {
+    const match = await this.requireMatch(claims.match_id);
+    const me = this.requireParticipant(match, claims);
+    const now = this.clock.now();
+    if (match.status === MatchStatus.CANCELLED) {
+      throw new GoneException(
+        err(410, MATCH_ERRORS.CANCELLED, 'Match was cancelled'),
+      );
+    }
+    if (me.exit !== null) {
+      throw new GoneException(
+        err(410, MATCH_ERRORS.LEFT, 'You already left this match'),
+      );
+    }
+    const base = { ...this.ticketResponse(me), server_time: now.getTime() };
+    if (match.status === MatchStatus.OPEN) {
+      return { ...base, status: match.status, resume_tick: 0 };
+    }
+    if (
+      match.status !== MatchStatus.LIVE ||
+      (match.deadlineAt && now >= match.deadlineAt)
+    ) {
+      throw new GoneException(err(410, MATCH_ERRORS.ENDED, 'Match has ended'));
+    }
+
+    const lastSeen = Math.max(
+      me.lastSeenAt.getTime(),
+      match.startedAt?.getTime() ?? 0,
+    );
+    if (now.getTime() - lastSeen > REJOIN_WINDOW_MS) {
+      await this.repo.setExitIfActive(
+        match._id,
+        me.ticketId,
+        ParticipantExit.DISCONNECTED,
+        now,
+      );
+      throw new GoneException(
+        err(
+          410,
+          MATCH_ERRORS.REJOIN_WINDOW_CLOSED,
+          'Rejoin window (90 s) has closed',
+        ),
+      );
+    }
+    const tick = matchTick(match, now);
+    await this.repo.pushRejoin(match._id, me.ticketId, { at: now, tick });
+    return { ...base, status: match.status, resume_tick: tick };
+  }
+
+  // ── Finish ────────────────────────────────────────────────────────────
+
+  /**
+   * `POST /matches/:id/finish` → 202. Leaving before the end is a quit
+   * (RA-R3); leaving an open lobby frees the slot. When every player has
+   * left, the match ends and waits for settlement (T22).
+   */
+  async finish(
+    claims: TicketClaims,
+    body: FinishMatchDto,
+  ): Promise<FinishResponse> {
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      const match = await this.requireMatch(claims.match_id);
+      const me = this.requireParticipant(match, claims);
+      const done = (exit: ParticipantExit): FinishResponse => ({
+        match_id: String(match._id),
+        status: 'pending',
+        exit,
+      });
+      if (me.exit !== null) return done(me.exit);
+      const now = this.clock.now();
+
+      if (match.status === MatchStatus.OPEN) {
+        const remaining = match.participants.filter(
+          (p) => p.ticketId !== me.ticketId,
+        );
+        const update =
+          remaining.length === 0
+            ? {
+                $pull: { participants: { ticketId: me.ticketId } },
+                $set: {
+                  status: MatchStatus.CANCELLED,
+                  cancelReason: MatchCancelReason.ABANDONED,
+                  endedAt: now,
+                },
+                $unset: { fusionKey: 1 },
+              }
+            : { $pull: { participants: { ticketId: me.ticketId } } };
+        if (await this.repo.casUpdate(match._id, match.rev, update)) {
+          return done(ParticipantExit.QUIT);
+        }
+        continue;
+      }
+      if (match.status === MatchStatus.CANCELLED)
+        return done(ParticipantExit.QUIT);
+
+      let exit =
+        body.exit === 'finished'
+          ? ParticipantExit.FINISHED
+          : ParticipantExit.QUIT;
+      if (
+        exit === ParticipantExit.FINISHED &&
+        match.endsAt &&
+        now.getTime() < match.endsAt.getTime() - FINISH_EARLY_SLACK_MS
+      ) {
+        exit = ParticipantExit.QUIT;
+      }
+      const othersActive = match.participants.some(
+        (p) => p.ticketId !== me.ticketId && p.exit === null,
+      );
+      const updated = await this.repo.casUpdate(
+        match._id,
+        match.rev,
+        {
+          $set: {
+            'participants.$[p].exit': exit,
+            'participants.$[p].exitAt': now,
+            'participants.$[p].lastSeq': body.last_seq,
+            'participants.$[p].clientSummary': body.client_summary,
+            ...(othersActive || match.status !== MatchStatus.LIVE
+              ? {}
+              : { status: MatchStatus.ENDED, endedAt: now }),
+          },
+          ...(othersActive ? {} : { $unset: { fusionKey: 1 } }),
+        },
+        [{ 'p.ticketId': me.ticketId }],
+      );
+      if (updated) return done(exit);
+    }
+    throw new ConflictException(
+      err(409, MATCH_ERRORS.BUSY, 'Match is busy, retry'),
+    );
+  }
+
+  // ── Deadline ──────────────────────────────────────────────────────────
+
+  /**
+   * BullMQ `match-deadline` (also called lazily): cancels an open match not
+   * started in time; at end + 60 s marks every player still in the match
+   * disconnected (open-ended Club/Training sessions: finished) and ends it.
+   */
+  async processDeadline(matchId: string): Promise<void> {
+    for (let attempt = 0; attempt < CAS_ATTEMPTS; attempt++) {
+      const match = await this.repo.findById(matchId);
+      if (!match) return;
+      const now = this.clock.now();
+
+      if (match.status === MatchStatus.OPEN) {
+        if (now < match.startBy) return;
+        const done = await this.repo.casUpdate(match._id, match.rev, {
+          $set: {
+            status: MatchStatus.CANCELLED,
+            cancelReason: MatchCancelReason.NOT_STARTED,
+            endedAt: now,
+          },
+          $unset: { fusionKey: 1 },
+        });
+        if (done) return;
+        continue;
+      }
+      if (
+        match.status !== MatchStatus.LIVE ||
+        !match.deadlineAt ||
+        now < match.deadlineAt
+      ) {
+        return;
+      }
+      const exit =
+        match.durationS === null
+          ? ParticipantExit.FINISHED
+          : ParticipantExit.DISCONNECTED;
+      const done = await this.repo.casUpdate(
+        match._id,
+        match.rev,
+        {
+          $set: {
+            'participants.$[p].exit': exit,
+            'participants.$[p].exitAt': now,
+            status: MatchStatus.ENDED,
+            endedAt: match.endsAt ?? now,
+          },
+          $unset: { fusionKey: 1 },
+        },
+        [{ 'p.exit': null }],
+      );
+      if (done) return;
+    }
+  }
+
+  // ── Result ────────────────────────────────────────────────────────────
+
+  /**
+   * `GET /matches/:id/result`. Settlement (T22) fills the breakdown; until
+   * then the result is `pending` (or `cancelled`) with zero rewards.
+   */
+  async result(userId: string, matchId: string): Promise<MatchResultView> {
+    const match = await this.repo.findById(matchId);
+    const mine = match?.participants.filter((p) => String(p.userId) === userId);
+    if (!match || !mine || mine.length === 0) {
+      throw new NotFoundException(
+        err(404, MATCH_ERRORS.NOT_FOUND, 'Match not found'),
+      );
+    }
+    const me = mine[mine.length - 1];
+    const status =
+      match.status === MatchStatus.CANCELLED ? 'cancelled' : 'pending';
+    return {
+      match_id: String(match._id),
+      mode: match.mode,
+      status,
+      notice: null,
+      outcome: null,
+      position: null,
+      exit: me.exit ?? ParticipantExit.FINISHED,
+      stats: {
+        drift_points: 0,
+        longest_drift_ms: 0,
+        peak_drift_speed_dkmh: 0,
+        best_single_drift: 0,
+        drift_count: 0,
+        drift_ms: 0,
+        active_ms: 0,
+      },
+      exp: { lines: [], base: 0, position_multiplier_pct: 100, final: 0 },
+      rc: { base: 0, prosperity_index: 1, granted: 0, cap: null, today: null },
+      lxp: { base: 0, multiplier: 1, granted: 0, cap: null, today: null },
+      rxp: null,
+      standings: match.roster.map((r) => ({
+        slot: r.slot,
+        player_id: r.player_id,
+        display_name: r.display_name,
+        drift_points: 0,
+        position: null,
+      })),
+    };
+  }
+
+  // ── For telemetry (T14) and anti-cheat (T15) ──────────────────────────
+
+  async requireMatch(matchId: string): Promise<MatchRow> {
+    const match = await this.repo.findById(matchId);
+    if (!match) {
+      throw new NotFoundException(
+        err(404, MATCH_ERRORS.NOT_FOUND, 'Match not found'),
+      );
+    }
+    return match;
+  }
+
+  /** The participant a ticket belongs to; 403 when it was revoked (left the lobby). */
+  requireParticipant(match: MatchRow, claims: TicketClaims): MatchParticipant {
+    const p = match.participants.find((x) => x.ticketId === claims.ticket_id);
+    if (!p || String(p.userId) !== claims.user_id) {
+      throw new ForbiddenException(
+        err(
+          403,
+          MATCH_ERRORS.TICKET_REVOKED,
+          'Ticket is no longer part of this match',
+        ),
+      );
+    }
+    return p;
+  }
+
+  participants(match: MatchRow): MatchParticipantView[] {
+    return match.participants.map(participantView);
+  }
+
+  telemetryKey(ticketId: string): string {
+    return this.tickets.telemetryKey(ticketId);
+  }
+
+  touchParticipant(match: MatchRow, ticketId: string, at: Date): Promise<void> {
+    return this.repo.touchParticipant(match._id, ticketId, at);
+  }
+
+  flagParticipant(
+    match: MatchRow,
+    ticketId: string,
+    reason: string,
+    seq: number | null,
+  ): Promise<void> {
+    return this.repo.pushIngestFlag(match._id, ticketId, {
+      reason,
+      seq,
+      at: this.clock.now(),
+    });
+  }
+
+  recordValidation(
+    match: MatchRow,
+    ticketId: string,
+    validation: { level: string; reasons: string[]; drift_points: number },
+  ): Promise<void> {
+    return this.repo.setValidation(match._id, ticketId, {
+      ...validation,
+      at: this.clock.now(),
+    });
+  }
+
+  recentValidatedPoints(
+    userId: string,
+    mode: MatchMode,
+    excludeMatch: MatchRow,
+    limit: number,
+  ): Promise<number[]> {
+    return this.repo.recentValidatedPoints(
+      userId,
+      mode,
+      excludeMatch._id,
+      limit,
+    );
+  }
+
+  countSharedOnDay(
+    userA: string,
+    userB: string,
+    dayKey: string,
+  ): Promise<number> {
+    return this.repo.countSharedOnDay(userA, userB, dayKey);
+  }
+}

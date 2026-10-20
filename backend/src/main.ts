@@ -9,6 +9,10 @@ import { AppModule } from './app.module';
 import { RedisIoAdapter } from './modules/socket/redis-io.adapter';
 import { isAllowedCorsOrigin } from './modules/redis/presence.constants';
 import { allowEmptyJsonBody } from './common/fastify/allow-empty-json-body';
+import {
+  hardenedServerOptions,
+  registerSecurityHeaders,
+} from './common/fastify/http-hardening';
 
 // Safety net: a stray rejected promise (e.g. a Redis blip inside a socket hook
 // Nest does not await) must be logged, not stop the server for every player.
@@ -20,9 +24,10 @@ process.on('unhandledRejection', (reason) => {
 
 /** Creates the Fastify app, wires WebSockets/validation, and listens on PORT. */
 async function bootstrap() {
+  // trustProxy + bodyLimit come from TRUST_PROXY / HTTP_BODY_LIMIT_BYTES (P0.2.7).
   const app = await NestFactory.create<NestFastifyApplication>(
     AppModule,
-    new FastifyAdapter({ trustProxy: true }),
+    new FastifyAdapter(hardenedServerOptions()),
   );
 
   const redisIoAdapter = new RedisIoAdapter(app);
@@ -38,7 +43,12 @@ async function bootstrap() {
     credentials: true,
   });
 
-  // HTTPS-only behind a TLS-terminating proxy (X-Forwarded-Proto via trustProxy).
+  // Security headers first, so early replies (426 below) carry them too.
+  registerSecurityHeaders(app.getHttpAdapter().getInstance(), {
+    hsts: process.env.HTTPS_ONLY === 'true',
+  });
+
+  // HTTPS-only behind a TLS-terminating proxy (X-Forwarded-Proto from TRUST_PROXY hops).
   if (process.env.HTTPS_ONLY === 'true') {
     app
       .getHttpAdapter()

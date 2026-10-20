@@ -28,6 +28,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { AuthService } from '../auth/auth.service';
 import { MissionBoardService } from '../mission/mission-board.service';
 import { MissionProgressService } from '../mission-progress/mission-progress.service';
+import { InboxService } from '../inbox/inbox.service';
 
 describe('UserService', () => {
   let service: UserService;
@@ -66,6 +67,7 @@ describe('UserService', () => {
         { provide: AuthService, useValue: stub },
         { provide: MissionBoardService, useValue: stub },
         { provide: MissionProgressService, useValue: stub },
+        { provide: InboxService, useValue: stub },
       ],
     }).compile();
 

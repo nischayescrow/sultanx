@@ -347,7 +347,10 @@ export class AuthService {
         return null;
       }
 
-      if (findSession.expiresAt < new Date(Date.now())) {
+      // Redis returns hash fields as strings: compare epoch ms, not string vs Date.
+      // A missing or unparseable expiresAt counts as expired.
+      const expiresAtMs = new Date(findSession.expiresAt).getTime();
+      if (!Number.isFinite(expiresAtMs) || expiresAtMs <= Date.now()) {
         await this.revokeSession(user_id);
         return null;
       }

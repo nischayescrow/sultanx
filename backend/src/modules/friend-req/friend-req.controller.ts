@@ -67,6 +67,19 @@ export class FriendReqController {
 
   // Unfriend request
   /** HTTP: removes an accepted friend identified by their public player id. */
+  @Post('friend/remove/:friend_playerId')
+  @HttpCode(HttpStatus.OK)
+  async removeFriendPost(
+    @Req() req: FastifyRequest,
+    @Param('friend_playerId') friend_playerId: string,
+  ) {
+    return this.removeFriend(req, friend_playerId);
+  }
+
+  /**
+   * Legacy GET form of the unfriend, kept for the shipped Unity client
+   * (P0.2.7.2). New clients use `POST /friend-req/friend/remove/:id`.
+   */
   @Get('friend/remove/:friend_playerId')
   @HttpCode(HttpStatus.OK)
   async removeFriend(

@@ -1,0 +1,423 @@
+import { BadRequestException } from '@nestjs/common';
+import { ClockService } from '@/modules/clock/clock.service';
+import { RemoteConfigService } from './config.service';
+import { RemoteConfigController } from './config.controller';
+import {
+  AB_GLOBAL_HOLDOUT_BUCKETS,
+  AbService,
+  abBuckets,
+  assignUnit,
+  assignUser,
+  inGlobalHoldout,
+} from './ab.service';
+import {
+  AB_BUCKETS,
+  AB_ELIM_POSITION_MULT_PARAM,
+  type AbConfig,
+  type AbExperiment,
+} from './keys/ab.schema';
+import {
+  fakeRedis,
+  InMemoryConfigEntries,
+  InMemoryConfigSnapshots,
+} from './testing/in-memory-config.repos';
+
+const N = 100_000;
+const ids = (n: number, prefix = 'u') =>
+  Array.from(
+    { length: n },
+    (_, i) => `${prefix}${i.toString(16).padStart(24, '0')}`,
+  );
+
+function exp(over: Partial<AbExperiment> = {}): AbExperiment {
+  return {
+    exp_id: 'EX-017',
+    name: 'Car Grab cadence',
+    layer: 'LY-04',
+    unit: 'user',
+    state: 'running',
+    traffic_bp: 8_000,
+    variants: [
+      { id: 'A', control: true, weight_bp: 5_000, params: {} },
+      {
+        id: 'B',
+        control: false,
+        weight_bp: 5_000,
+        params: { 'client.ftue_ladder': [7, 12, 18, 25] },
+      },
+    ],
+    ...over,
+  };
+}
+
+const ctx = { softLaunch: false };
+
+async function setup(softLaunch = false) {
+  const redis = fakeRedis();
+  const config = new RemoteConfigService(
+    new InMemoryConfigEntries() as never,
+    new InMemoryConfigSnapshots() as never,
+    redis.service as never,
+    redis.client as never,
+    { record: async () => undefined } as never,
+    new ClockService(),
+  );
+  await config.onModuleInit();
+  const env = { soft: softLaunch };
+  const ab = new AbService(config, {
+    get: () => (env.soft ? 'true' : 'false'),
+  } as never);
+  ab.onModuleInit();
+  const publish = async (payload: AbConfig) => {
+    const draft = await config.createDraft('ab', payload, { reason: 'test' });
+    await config.activate('ab', draft.version, { reason: 'test' });
+  };
+  return { config, ab, env, publish };
+}
+
+const issues = (fn: () => unknown): string[] => {
+  try {
+    fn();
+  } catch (err) {
+    const body = (err as BadRequestException).getResponse() as {
+      issues?: { path: string; message: string }[];
+    };
+    return (body.issues ?? []).map((i) => `${i.path}: ${i.message}`);
+  }
+  return [];
+};
+
+describe('A/B bucketing (P1 T37)', () => {
+  it('is deterministic per user and experiment', () => {
+    const e = exp();
+    for (const id of ids(200)) {
+      const first = assignUnit(e, id, ctx);
+      for (let i = 0; i < 5; i++) expect(assignUnit(e, id, ctx)).toEqual(first);
+    }
+    // Another experiment in the same layer hashes independently: among users
+    // in both 50/50 tests, about half get the same arm.
+    const other = exp({ exp_id: 'EX-024' });
+    const both = ids(4_000)
+      .map((id) => [assignUnit(e, id, ctx), assignUnit(other, id, ctx)])
+      .filter(([a, b]) => a && b);
+    const same = both.filter(([a, b]) => a!.variant === b!.variant).length;
+    expect(same / both.length).toBeGreaterThan(0.45);
+    expect(same / both.length).toBeLessThan(0.55);
+  });
+
+  it('keeps variant weights within ±1 % over 100k ids', () => {
+    const e = exp({
+      traffic_bp: 8_000,
+      variants: [
+        { id: 'A', control: true, weight_bp: 2_000, params: {} },
+        {
+          id: 'B',
+          control: false,
+          weight_bp: 3_000,
+          params: { 'client.a': 1 },
+        },
+        {
+          id: 'C',
+          control: false,
+          weight_bp: 5_000,
+          params: { 'client.a': 2 },
+        },
+      ],
+    });
+    const counts: Record<string, number> = { A: 0, B: 0, C: 0, out: 0 };
+    for (const id of ids(N)) {
+      const a = assignUnit(e, id, ctx);
+      counts[a ? a.variant : 'out']++;
+    }
+    const inTest = N - counts.out;
+    expect(inTest / N).toBeCloseTo(0.8, 1);
+    expect(Math.abs(inTest / N - 0.8)).toBeLessThan(0.01);
+    expect(Math.abs(counts.A / inTest - 0.2)).toBeLessThan(0.01);
+    expect(Math.abs(counts.B / inTest - 0.3)).toBeLessThan(0.01);
+    expect(Math.abs(counts.C / inTest - 0.5)).toBeLessThan(0.01);
+  });
+
+  it('ramping traffic adds users and never moves an assigned one', () => {
+    const at = (traffic_bp: number) => exp({ traffic_bp });
+    let kept = 0;
+    let added = 0;
+    for (const id of ids(20_000)) {
+      const before = assignUnit(at(2_000), id, ctx);
+      const after = assignUnit(at(5_000), id, ctx);
+      if (before) {
+        expect(after?.variant).toBe(before.variant);
+        kept++;
+      } else if (after) added++;
+    }
+    expect(kept / 20_000).toBeCloseTo(0.2, 1);
+    expect(added / 20_000).toBeCloseTo(0.3, 1);
+  });
+
+  it('holds out a sticky 5 % of users from every experiment', () => {
+    const all = ids(N);
+    const held = all.filter(inGlobalHoldout);
+    expect(
+      Math.abs(held.length / N - AB_GLOBAL_HOLDOUT_BUCKETS / AB_BUCKETS),
+    ).toBeLessThan(0.005);
+    const everyone = exp({ traffic_bp: 8_000 });
+    for (const id of held.slice(0, 500)) {
+      expect(assignUser({ experiments: [everyone] }, 3, id, ctx)).toEqual({
+        registry_version: 3,
+        holdout: true,
+        experiments: {},
+      });
+    }
+  });
+
+  it('serves control params while paused, but keeps the assignment', () => {
+    const live = exp();
+    const paused = exp({ state: 'paused' });
+    const id = ids(500).find((u) => assignUnit(live, u, ctx)?.variant === 'B')!;
+    expect(assignUnit(paused, id, ctx)).toEqual({
+      variant: 'B',
+      params: {},
+      paused: true,
+    });
+    expect(assignUnit(exp({ state: 'concluded' }), id, ctx)).toBeNull();
+    expect(assignUnit(exp({ state: 'draft' }), id, ctx)).toBeNull();
+  });
+
+  it('keeps unknown-age and minor accounts out of store/pricing tests (LY-03)', () => {
+    const store = exp({ layer: 'LY-03', traffic_bp: 5_000 });
+    const id = ids(500).find((u) =>
+      assignUnit(store, u, { ...ctx, minor: false }),
+    )!;
+    expect(assignUnit(store, id, { ...ctx, minor: null })).toBeNull();
+    expect(assignUnit(store, id, { ...ctx, minor: true })).toBeNull();
+  });
+
+  it('uses two independent buckets from one hash', () => {
+    const [a, b] = abBuckets('x');
+    expect(a).toBeGreaterThanOrEqual(0);
+    expect(b).toBeLessThan(AB_BUCKETS);
+    expect(abBuckets('x')).toEqual([a, b]);
+  });
+});
+
+describe('ab registry key validation (LC-R2, A/B R4)', () => {
+  it('accepts a lobby, Car Grab, flag or client override', async () => {
+    const { config } = await setup();
+    const payload = {
+      experiments: [
+        exp({
+          exp_id: 'EX-005',
+          layer: 'LY-06',
+          traffic_bp: 5_000,
+          variants: [
+            { id: 'A', control: true, weight_bp: 5_000, params: {} },
+            {
+              id: 'B',
+              control: false,
+              weight_bp: 5_000,
+              params: {
+                'lobby.modes.drift_duel.mmr_band': 150,
+                'club_car_grab.grab_slot_frequency': 3,
+                'flags.new_store_front': true,
+              },
+            },
+          ],
+        }),
+        exp(),
+      ],
+    };
+    expect(issues(() => config.validate('ab', payload))).toEqual([]);
+  });
+
+  it.each([
+    ['scoring.break_below_speed_dkmh', 300, /cannot be targeted/],
+    ['rank.streak_scope', 'session', /cannot be targeted/],
+    ['prosperity.rounding', 'floor', /cannot be targeted/],
+    ['season_calendar.first_month_key', '2027-01', /cannot be targeted/],
+    ['rewards.daily_bonus', [100, 100, 150], /cannot be targeted/],
+    ['lobby.modes.drift_duel.players', 4, /invalid lobby override/],
+    ['lobby.club.rc', 40, /invalid lobby override/],
+    ['club_car_grab.grab_slot_frequency', 2, /invalid club_car_grab/],
+    ['client.hud_score_scale', 2, /touches scoring/],
+    ['client.mission_rc_table', [10, 18, 28], /touches scoring/],
+    ['client.rental_price_curve', [5, 10, 18], /touches scoring/],
+    ['lobby', 1, /<key>\.<field>/],
+  ])('rejects %s', async (path, value, msg) => {
+    const { config } = await setup();
+    const bad = exp({
+      variants: [
+        { id: 'A', control: true, weight_bp: 5_000, params: {} },
+        {
+          id: 'B',
+          control: false,
+          weight_bp: 5_000,
+          params: { [path]: value },
+        },
+      ],
+    });
+    const found = issues(() => config.validate('ab', { experiments: [bad] }));
+    expect(found.join('\n')).toMatch(msg);
+  });
+
+  it('rejects bad weights, controls, traffic caps, layer and param clashes', async () => {
+    const { config } = await setup();
+    const check = (experiments: AbExperiment[]) =>
+      issues(() => config.validate('ab', { experiments })).join('\n');
+
+    expect(
+      check([
+        exp({
+          variants: [
+            { id: 'A', control: true, weight_bp: 5_000, params: {} },
+            { id: 'B', control: false, weight_bp: 4_000, params: {} },
+          ],
+        }),
+      ]),
+    ).toMatch(/add up to 10000/);
+    expect(
+      check([
+        exp({
+          variants: [
+            { id: 'A', control: true, weight_bp: 5_000, params: {} },
+            { id: 'B', control: true, weight_bp: 5_000, params: {} },
+          ],
+        }),
+      ]),
+    ).toMatch(/exactly one control/);
+    expect(
+      check([
+        exp({
+          variants: [
+            {
+              id: 'A',
+              control: true,
+              weight_bp: 5_000,
+              params: { 'client.x': 1 },
+            },
+            { id: 'B', control: false, weight_bp: 5_000, params: {} },
+          ],
+        }),
+      ]),
+    ).toMatch(/control serves the live config/);
+    expect(check([exp({ layer: 'LY-02', traffic_bp: 4_001 })])).toMatch(
+      /at most 4000/,
+    );
+    expect(
+      check([
+        exp({ exp_id: 'EX-006', layer: 'LY-02', traffic_bp: 2_000 }),
+        exp({
+          exp_id: 'EX-007',
+          layer: 'LY-02',
+          traffic_bp: 2_000,
+          variants: [
+            { id: 'A', control: true, weight_bp: 5_000, params: {} },
+            {
+              id: 'B',
+              control: false,
+              weight_bp: 5_000,
+              params: { 'client.y': 1 },
+            },
+          ],
+        }),
+      ]),
+    ).toMatch(/one test at a time \(EX-006 is live\)/);
+    expect(
+      check([exp({ exp_id: 'EX-012' }), exp({ exp_id: 'EX-015' })]),
+    ).toMatch(/already tested by EX-012/);
+    // A queued (approved) test in the same layer is fine.
+    expect(
+      check([
+        exp({ exp_id: 'EX-006', layer: 'LY-02', traffic_bp: 2_000 }),
+        exp({
+          exp_id: 'EX-007',
+          layer: 'LY-02',
+          traffic_bp: 2_000,
+          state: 'approved',
+        }),
+      ]),
+    ).toBe('');
+  });
+});
+
+describe('Elimination position multipliers (EL-R15, A/B R5)', () => {
+  const elim = exp({
+    exp_id: 'EX-004',
+    layer: 'LY-02',
+    traffic_bp: 4_000,
+    variants: [
+      { id: 'A', control: true, weight_bp: 5_000, params: {} },
+      {
+        id: 'B',
+        control: false,
+        weight_bp: 5_000,
+        params: { [AB_ELIM_POSITION_MULT_PARAM]: [100, 75, 55, 40, 35] },
+      },
+    ],
+  });
+
+  it('is rejected when SOFT_LAUNCH=false', async () => {
+    const { publish } = await setup(false);
+    await expect(publish({ experiments: [elim] })).rejects.toMatchObject({
+      response: { code: 'AB_SOFT_LAUNCH_ONLY' },
+    });
+  });
+
+  it('is accepted in soft launch and stops being served at global launch', async () => {
+    const { ab, env, publish } = await setup(true);
+    await publish({ experiments: [elim] });
+    const id = ids(2_000).find(
+      (u) => !inGlobalHoldout(u) && assignUnit(elim, u, ctx)?.variant === 'B',
+    )!;
+    const soft = await ab.assignmentsFor(id);
+    expect(soft.experiments['EX-004'].params).toEqual({
+      [AB_ELIM_POSITION_MULT_PARAM]: [100, 75, 55, 40, 35],
+    });
+
+    env.soft = false;
+    const global = await ab.assignmentsFor(id);
+    expect(global.experiments['EX-004']).toEqual({
+      variant: 'B',
+      params: {},
+      paused: false,
+    });
+  });
+
+  it('rejects a malformed multiplier list', async () => {
+    const { config } = await setup(true);
+    const bad = structuredClone(elim);
+    bad.variants[1].params[AB_ELIM_POSITION_MULT_PARAM] = [100, 75, 55, 40];
+    expect(
+      issues(() => config.validate('ab', { experiments: [bad] })).join('\n'),
+    ).toMatch(/5 whole percentages/);
+  });
+});
+
+describe('AbService + GET /config/experiments', () => {
+  it('returns the live registry version and this user’s variants', async () => {
+    const { ab, publish } = await setup();
+    await publish({ experiments: [exp()] });
+    const controller = new RemoteConfigController({} as never, ab);
+    const id = ids(500).find(
+      (u) => !inGlobalHoldout(u) && assignUnit(exp(), u, ctx),
+    )!;
+
+    const res = await controller.getExperiments({ user: id } as never);
+    expect(res.data.registry_version).toBe(2);
+    expect(res.data.holdout).toBe(false);
+    expect(res.data.experiments['EX-017']).toEqual(assignUnit(exp(), id, ctx));
+    await expect(controller.getExperiments({} as never)).rejects.toThrow();
+  });
+
+  it('assigns room-unit experiments by room id', async () => {
+    const { ab, publish } = await setup();
+    const room = exp({ exp_id: 'EX-018', unit: 'room' });
+    await publish({ experiments: [room] });
+    const roomId = ids(100, 'room').find((r) => assignUnit(room, r, ctx))!;
+    expect(await ab.assignmentForUnit('EX-018', roomId)).toEqual(
+      assignUnit(room, roomId, ctx),
+    );
+    expect(await ab.assignmentForUnit('EX-999', roomId)).toBeNull();
+    // Room tests are not part of a user's assignment list.
+    const userView = await ab.assignmentsFor(roomId);
+    expect(userView.experiments['EX-018']).toBeUndefined();
+  });
+});

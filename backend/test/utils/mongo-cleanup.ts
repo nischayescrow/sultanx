@@ -20,6 +20,7 @@ const USER_ID_COLLECTIONS = [
   'game-data-transactions',
   'leaderboard',
   'account-deletion-requests',
+  'inbox_messages',
 ] as const;
 
 /** Friend requests may store either party as sender/receiver. */
