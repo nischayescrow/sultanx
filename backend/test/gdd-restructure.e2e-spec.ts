@@ -1,0 +1,258 @@
+import type { INestApplication } from '@nestjs/common';
+import { getConnectionToken } from '@nestjs/mongoose';
+import * as bcrypt from 'bcrypt';
+import Redis from 'ioredis';
+import { Types, type Connection } from 'mongoose';
+import request from 'supertest';
+import { App } from 'supertest/types';
+import { UserRole } from '../src/modules/user/schemas/user.schema';
+import { closeE2eApp, createE2eApp } from './helpers/app.helper';
+
+/**
+ * GDD restructure Phase A against the local DB: staff permissions, the shared
+ * audit log, and DriftGame-compatible config writes. Creates its own staff
+ * accounts and removes everything it wrote.
+ */
+const PASSWORD = 'E2eStaffPass123!';
+const TAG = `e2e-gdd-${Date.now()}`;
+const ROLES = {
+  admin: UserRole.ADMIN,
+  liveOps: UserRole.LIVE_OPS,
+  design: UserRole.DESIGN,
+  support: UserRole.SUPPORT,
+} as const;
+type Who = keyof typeof ROLES;
+
+const redisClient = () =>
+  new Redis({
+    host: process.env.REDIS_HOST,
+    port: Number(process.env.REDIS_PORT),
+    username: process.env.REDIS_USERNAME,
+    password: process.env.REDIS_PASSWORD,
+  });
+
+describe('GDD restructure: access, audit, game config (e2e)', () => {
+  let app: INestApplication<App>;
+  let db: Connection;
+  const ids: Record<string, Types.ObjectId> = {};
+  const tokens: Partial<Record<Who, string>> = {};
+  let flagsActiveBefore: number | null = null;
+  const createdFlagVersions: number[] = [];
+
+  const as = (who: Who) => ({ Authorization: `Bearer ${tokens[who]}` });
+
+  beforeAll(async () => {
+    const uri = process.env.MONGODB_URI ?? '';
+    if (!/127\.0\.0\.1|localhost/.test(uri)) {
+      throw new Error('Refusing to run: MONGODB_URI is not local');
+    }
+    app = await createE2eApp();
+    db = app.get<Connection>(getConnectionToken());
+    const hash = await bcrypt.hash(PASSWORD, 10);
+
+    for (const [who, role] of Object.entries(ROLES)) {
+      const id = new Types.ObjectId();
+      ids[who] = id;
+      await db.collection('users').insertOne({
+        _id: id,
+        playerId: `${TAG}-${who}`.slice(0, 40),
+        role,
+        firstName: 'E2E',
+        lastName: who,
+        accStatus: 1,
+        liveStatus: 0,
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      });
+      await db.collection('userAuthProviders').insertOne({
+        userId: id,
+        authType: 4,
+        authId: `${TAG}-${who}@e2e.test`,
+        metaData: { password: hash },
+        status: 1,
+        linkedAt: new Date(),
+      });
+      const res = await request(app.getHttpServer())
+        .post('/admin/auth/login/email')
+        .send({ email: `${TAG}-${who}@e2e.test`, password: PASSWORD });
+      expect(res.status).toBe(200);
+      tokens[who as Who] = res.body.access_token as string;
+    }
+
+    const active = await db
+      .collection('config_entries')
+      .findOne({ key: 'flags', status: 'active' });
+    flagsActiveBefore = (active?.version as number | undefined) ?? null;
+  });
+
+  afterAll(async () => {
+    if (db) {
+      const userIds = Object.values(ids);
+      if (createdFlagVersions.length) {
+        await db.collection('config_entries').deleteMany({
+          key: 'flags',
+          version: { $in: createdFlagVersions },
+        });
+      }
+      if (flagsActiveBefore != null) {
+        await db
+          .collection('config_entries')
+          .updateOne(
+            { key: 'flags', version: flagsActiveBefore },
+            { $set: { status: 'active', retiredAt: null } },
+          );
+      }
+      // Test rows only; the log is append-only for the apps, not for cleanup.
+      await db
+        .collection('admin_audit_log')
+        .deleteMany({ actorId: { $in: userIds } });
+      await db.collection('userAuthProviders').deleteMany({ userId: { $in: userIds } });
+      await db.collection('users').deleteMany({ _id: { $in: userIds } });
+      const redis = redisClient();
+      await redis.del(
+        ...userIds.map((id) => `driftgame:sessions:${id.toHexString()}`),
+        'driftgame:config:active:flags',
+      );
+      redis.disconnect();
+    }
+    if (app) await closeE2eApp(app);
+  });
+
+  describe('permissions', () => {
+    it('lets Live-Ops open Live Ops pages but not edit design values', async () => {
+      const server = app.getHttpServer();
+      await request(server)
+        .get('/admin/gamemode/findall?limit=1&page=0')
+        .set(as('liveOps'))
+        .expect(200);
+      await request(server)
+        .get('/admin/rank-config/active')
+        .set(as('liveOps'))
+        .expect(200);
+      await request(server)
+        .patch(`/admin/rank-config/update/${new Types.ObjectId().toHexString()}`)
+        .set(as('liveOps'))
+        .send({})
+        .expect(403);
+    });
+
+    it('keeps Support away from Lobby Config pages (LC-R8)', async () => {
+      await request(app.getHttpServer())
+        .get('/admin/gamemode/findall?limit=1&page=0')
+        .set(as('support'))
+        .expect(403);
+      await request(app.getHttpServer())
+        .get('/admin/game-config/keys')
+        .set(as('support'))
+        .expect(403);
+    });
+
+    it('returns the role and its grants from verify/me', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/admin/auth/verify/me')
+        .set(as('design'))
+        .expect(200);
+      expect(res.body).toMatchObject({
+        role: UserRole.DESIGN,
+        grants: { design: 'write', liveops: 'read' },
+      });
+    });
+  });
+
+  describe('read-only records', () => {
+    it.each([
+      ['post', '/admin/match-history/create'],
+      ['post', '/admin/game-data-transaction/create'],
+      ['post', '/admin/leaderboard/create'],
+      ['get', '/admin/leaderboard/seed'],
+    ] as const)('%s %s is gone', async (method, path) => {
+      await request(app.getHttpServer())[method](path).set(as('admin')).expect(404);
+    });
+  });
+
+  describe('game config', () => {
+    it('drafts and activates like DriftGame, with audit and change signal', async () => {
+      const server = app.getHttpServer();
+      const raw = redisClient();
+      const sub = redisClient();
+      const messages: string[] = [];
+      await sub.subscribe('config:changed');
+      sub.on('message', (_channel, message: string) => messages.push(message));
+      await raw.set('driftgame:config:active:flags', '{"version":0}');
+
+      const draft = await request(server)
+        .post('/admin/game-config/flags/draft')
+        .set(as('liveOps'))
+        .set('X-Audit-Reason', encodeURIComponent('e2e flag check'))
+        .send({ payload: { e2e_check: true }, reason: 'e2e flag check' })
+        .expect(201);
+      const version = draft.body.data.version as number;
+      createdFlagVersions.push(version);
+
+      await request(server)
+        .post(`/admin/game-config/flags/${version}/activate`)
+        .set(as('liveOps'))
+        .send({ reason: 'e2e flag check' })
+        .expect(200);
+
+      const active = await db
+        .collection('config_entries')
+        .find({ key: 'flags', status: 'active' })
+        .toArray();
+      expect(active.map((row) => row.version)).toEqual([version]);
+      if (flagsActiveBefore != null) {
+        const prev = await db
+          .collection('config_entries')
+          .findOne({ key: 'flags', version: flagsActiveBefore });
+        expect(prev?.status).toBe('retired');
+      }
+      expect(await raw.exists('driftgame:config:active:flags')).toBe(0);
+
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect(messages).toContain(JSON.stringify({ key: 'flags', version }));
+
+      const audit = await db
+        .collection('admin_audit_log')
+        .find({ actorId: ids.liveOps, target: 'config:flags' })
+        .toArray();
+      expect(audit).toHaveLength(1);
+      expect(audit[0]).toMatchObject({
+        role: 'LIVE_OPS',
+        reason: 'e2e flag check',
+        outcome: 'ok',
+        after: { version, payload: { e2e_check: true } },
+      });
+
+      await sub.quit();
+      raw.disconnect();
+    });
+
+    it('enforces DriftGame editors and schemas', async () => {
+      const server = app.getHttpServer();
+      await request(server)
+        .post('/admin/game-config/flags/draft')
+        .set(as('design'))
+        .send({ payload: { x: true } })
+        .expect(403);
+      const bad = await request(server)
+        .post('/admin/game-config/flags/draft')
+        .set(as('liveOps'))
+        .send({ payload: { NotSnake: 'yes' } })
+        .expect(400);
+      expect(bad.body.code).toBe('CONFIG_INVALID');
+      await request(server)
+        .post('/admin/game-config/maintenance/draft')
+        .set(as('admin'))
+        .send({ payload: {} })
+        .expect(403);
+    });
+
+    it('records failed admin writes in the audit log', async () => {
+      const rows = await db
+        .collection('admin_audit_log')
+        .find({ actorId: ids.design, outcome: 'error' })
+        .toArray();
+      expect(rows.length).toBeGreaterThanOrEqual(1);
+    });
+  });
+});
