@@ -38,8 +38,9 @@ const EVENT_ONCE_TTL_MS = 14 * 86_400_000;
  * Whole-game maintenance (MV-R1–R5, P8.2.5–6). Admin changes go through the
  * audited config path (`maintenance` key, T06); every change is pushed to all
  * clients on `maintenance:status`. Nothing here touches progress, currency or
- * history (MV-R4), and no running match is cut: new tickets stop at the start
- * (ModeGate 503), the current match plays out (MV-R1).
+ * history (MV-R4), and no running match is cut: new tickets stop from the
+ * 5-minute warning (ModeGate 503, Training stays open), the current match
+ * plays out (MV-R1).
  */
 @Injectable()
 export class MaintenanceService {

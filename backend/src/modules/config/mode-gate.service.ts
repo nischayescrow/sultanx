@@ -8,7 +8,7 @@ import { Language } from '@/modules/game-setting/schemas/game-setting.schema';
 import { LocalizationService } from '@/modules/localization/localization.service';
 import { RemoteConfigService } from './config.service';
 import type { LobbyConfig } from './keys/lobby.schema';
-import { maintenanceStateAt } from './app-status';
+import { maintenanceStateAt, type MaintenancePhase } from './app-status';
 
 /** Room kinds from the match contract: auto (matchmade), custom (Room ID), solo (Training). */
 export type MatchRoomKind = 'auto' | 'custom' | 'solo';
@@ -58,9 +58,10 @@ export class ModeGateService {
   }
 
   /**
-   * 503 MAINTENANCE while maintenance is on (MV-R1/R2: no new matches; a
-   * running match is never cut). 409 MODE_UNAVAILABLE (no penalty, LC-R4)
-   * when the mode is off for this room kind.
+   * 503 MAINTENANCE from the 5-minute warning on (MV-R1/R2: new matches are
+   * paused; a running match is never cut). Training (`solo`) stays open in
+   * every phase. 409 MODE_UNAVAILABLE (no penalty, LC-R4) when the mode is
+   * off for this room kind.
    */
   async assertCanStart(
     code: GameModeCode,
@@ -71,7 +72,7 @@ export class ModeGateService {
       await this.config.get('maintenance'),
       new Date(),
     );
-    if (maintenance.phase === 'active') {
+    if (kind !== 'solo' && pausesNewMatches(maintenance.phase)) {
       throw new ServiceUnavailableException({
         statusCode: 503,
         code: MAINTENANCE,
@@ -91,6 +92,11 @@ export class ModeGateService {
         this.localization.translateByI18('common.ModeUnavailable', lang),
     });
   }
+}
+
+/** New (non-Training) matches are paused from the 5-minute warning (MV-R1). */
+export function pausesNewMatches(phase: MaintenancePhase): boolean {
+  return phase === 'warning' || phase === 'active';
 }
 
 /** Pure mapping from the `lobby` payload to one mode's availability. */

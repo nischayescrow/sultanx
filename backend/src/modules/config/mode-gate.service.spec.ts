@@ -12,8 +12,10 @@ import { LOBBY_DEFAULTS, LobbyConfig } from './keys/lobby.schema';
 import {
   availabilityOf,
   MAINTENANCE,
+  type MatchRoomKind,
   MODE_UNAVAILABLE,
   ModeGateService,
+  pausesNewMatches,
 } from './mode-gate.service';
 import {
   fakeRedis,
@@ -146,25 +148,59 @@ describe('ModeGateService', () => {
     );
   });
 
-  it('maintenance: new tickets get 503 MAINTENANCE; a scheduled window only once it starts (MV-R1)', async () => {
+  it('maintenance: new tickets get 503 MAINTENANCE from the 5-min warning; Training stays open (MV-R1)', async () => {
     const { config, gate } = await setup();
     const message = { en: 'Back at 02:00', ar: 'نعود 02:00' };
-    const soon = new Date(Date.now() + 3_600_000).toISOString();
-    let draft = await config.createDraft('maintenance', {
-      scheduled: {
-        id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
-        start_at: soon,
-        eta: null,
-        message,
-      },
-      emergency: null,
-    });
-    await config.activate('maintenance', draft.version);
+    const scheduleIn = async (ms: number) => {
+      const draft = await config.createDraft('maintenance', {
+        scheduled: {
+          id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+          start_at: new Date(Date.now() + ms).toISOString(),
+          eta: null,
+          message,
+        },
+        emergency: null,
+      });
+      await config.activate('maintenance', draft.version);
+    };
+    const blocked = async (code: GameModeCode, kind: MatchRoomKind) => {
+      const err = await gate
+        .assertCanStart(code, kind, Language.ARABIC)
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(ServiceUnavailableException);
+      expect((err as ServiceUnavailableException).getResponse()).toMatchObject({
+        statusCode: 503,
+        code: MAINTENANCE,
+        message: 'نعود 02:00',
+      });
+    };
+    const matchStarts: [GameModeCode, MatchRoomKind][] = [
+      [GameModeCode.DRIFT_DUEL, 'auto'],
+      [GameModeCode.ELIMINATION, 'auto'],
+      [GameModeCode.DRIFT_CLUB, 'auto'],
+      [GameModeCode.DRIFT_DUEL, 'custom'],
+      [GameModeCode.ELIMINATION, 'custom'],
+      [GameModeCode.DRIFT_CLUB, 'custom'],
+    ];
+
+    // scheduled (1 h out): everything is open.
+    await scheduleIn(3_600_000);
+    for (const [code, kind] of matchStarts) {
+      await expect(gate.assertCanStart(code, kind)).resolves.toBeUndefined();
+    }
     await expect(
-      gate.assertCanStart(GameModeCode.DRIFT_DUEL, 'auto'),
+      gate.assertCanStart(GameModeCode.TRAINING, 'solo'),
     ).resolves.toBeUndefined();
 
-    draft = await config.createDraft('maintenance', {
+    // warning (4 min out): Duel / Elimination / Club / Custom are paused.
+    await scheduleIn(240_000);
+    for (const [code, kind] of matchStarts) await blocked(code, kind);
+    await expect(
+      gate.assertCanStart(GameModeCode.TRAINING, 'solo'),
+    ).resolves.toBeUndefined();
+
+    // active (emergency): still no new matches; Training stays open.
+    const draft = await config.createDraft('maintenance', {
       scheduled: null,
       emergency: {
         id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
@@ -174,14 +210,17 @@ describe('ModeGateService', () => {
       },
     });
     await config.activate('maintenance', draft.version);
-    const err = await gate
-      .assertCanStart(GameModeCode.DRIFT_DUEL, 'auto', Language.ARABIC)
-      .catch((e: unknown) => e);
-    expect(err).toBeInstanceOf(ServiceUnavailableException);
-    expect((err as ServiceUnavailableException).getResponse()).toMatchObject({
-      code: MAINTENANCE,
-      message: 'نعود 02:00',
-    });
+    for (const [code, kind] of matchStarts) await blocked(code, kind);
+    await expect(
+      gate.assertCanStart(GameModeCode.TRAINING, 'solo'),
+    ).resolves.toBeUndefined();
+  });
+
+  it('pausesNewMatches: warning and active only', () => {
+    expect(pausesNewMatches('none')).toBe(false);
+    expect(pausesNewMatches('scheduled')).toBe(false);
+    expect(pausesNewMatches('warning')).toBe(true);
+    expect(pausesNewMatches('active')).toBe(true);
   });
 
   it('hides a disabled mode when the admin chooses hidden', () => {
