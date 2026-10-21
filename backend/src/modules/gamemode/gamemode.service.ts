@@ -184,21 +184,6 @@ export class GamemodeService {
       };
     }
 
-    if (updateGameModeDto.identity !== undefined) {
-      const identity = updateGameModeDto.identity.trim();
-      const gameModeWithIdentity =
-        await this.gameModeRepo.findByIdentity(identity);
-
-      if (
-        gameModeWithIdentity &&
-        String(gameModeWithIdentity._id) !== gameModeId
-      ) {
-        throw new BadRequestException('Game mode identity already exists!');
-      }
-
-      payload.identity = identity;
-    }
-
     if (updateGameModeDto.purpose !== undefined) {
       const purpose = updateGameModeDto.purpose.trim();
       payload.purpose = {
@@ -209,14 +194,6 @@ export class GamemodeService {
 
     if (updateGameModeDto.map !== undefined) {
       payload.map = updateGameModeDto.map.trim();
-    }
-
-    if (updateGameModeDto.players !== undefined) {
-      payload.players = updateGameModeDto.players;
-    }
-
-    if (updateGameModeDto.sessionTime !== undefined) {
-      payload.sessionTime = updateGameModeDto.sessionTime;
     }
 
     if (updateGameModeDto.status !== undefined) {
@@ -270,6 +247,7 @@ export class GamemodeService {
       id: String(gameMode._id),
       name: gameMode.name,
       identity: gameMode.identity,
+      code: gameMode.code ?? null,
       purpose: gameMode.purpose,
       map: gameMode.map,
       players: gameMode.players,
@@ -285,6 +263,7 @@ export class GamemodeService {
       id: String(gameMode._id),
       name: gameMode.name.en,
       identity: gameMode.identity,
+      code: gameMode.code ?? null,
       purpose: gameMode.purpose.en,
       map: gameMode.map,
       players: gameMode.players,

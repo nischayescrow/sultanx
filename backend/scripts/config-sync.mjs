@@ -39,6 +39,7 @@ const FILES = [
   'modules/scoring/scoring.types.ts',
   'modules/scoring/constants.v1.ts',
   'modules/clock/clock.util.ts',
+  'modules/gamemode/types/game-mode-code.ts',
 ];
 
 /** DriftGame path → admin copy path (under driftgame/). */

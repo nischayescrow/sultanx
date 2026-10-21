@@ -38,6 +38,7 @@ describe('GDD restructure: access, audit, game config (e2e)', () => {
   const tokens: Partial<Record<Who, string>> = {};
   let flagsActiveBefore: number | null = null;
   const createdFlagVersions: number[] = [];
+  const createdLobbyVersions: number[] = [];
 
   const as = (who: Who) => ({ Authorization: `Bearer ${tokens[who]}` });
 
@@ -92,6 +93,13 @@ describe('GDD restructure: access, audit, game config (e2e)', () => {
         await db.collection('config_entries').deleteMany({
           key: 'flags',
           version: { $in: createdFlagVersions },
+        });
+      }
+      if (createdLobbyVersions.length) {
+        await db.collection('config_entries').deleteMany({
+          key: 'lobby',
+          version: { $in: createdLobbyVersions },
+          status: 'draft',
         });
       }
       if (flagsActiveBefore != null) {
@@ -156,6 +164,62 @@ describe('GDD restructure: access, audit, game config (e2e)', () => {
         role: UserRole.DESIGN,
         grants: { design: 'write', liveops: 'read' },
       });
+    });
+  });
+
+  describe('game modes and rank config', () => {
+    it('keeps the 7-mode roster and design values fixed', async () => {
+      const server = app.getHttpServer();
+      await request(server).post('/admin/gamemode/create').set(as('admin')).expect(404);
+      await request(server)
+        .delete(`/admin/gamemode/delete/${new Types.ObjectId().toHexString()}`)
+        .set(as('admin'))
+        .expect(404);
+      const list = await request(server)
+        .get('/admin/gamemode/findall?limit=10&page=0')
+        .set(as('liveOps'))
+        .expect(200);
+      const duel = (list.body.data as { id: string; code: string | null }[]).find(
+        (mode) => mode.code === 'drift_duel',
+      );
+      expect(duel).toBeDefined();
+      await request(server)
+        .patch(`/admin/gamemode/update/${duel!.id}`)
+        .set(as('liveOps'))
+        .send({ players: 3 })
+        .expect(400);
+    });
+
+    it('keeps DriftGame-only rank fields when the form leaves them out', async () => {
+      const server = app.getHttpServer();
+      const active = await request(server)
+        .get('/admin/rank-config/active')
+        .set(as('design'))
+        .expect(200);
+      const doc = active.body.data as {
+        id: string;
+        driftDuel: Record<string, unknown>;
+      };
+      const stored = await db
+        .collection('rankConfigs')
+        .findOne({ _id: new Types.ObjectId(doc.id) });
+      if (stored?.driftDuel?.lossVs1HigherMult === undefined) {
+        // Old local document without the field: nothing to keep.
+        return;
+      }
+      const before = stored.driftDuel.lossVs1HigherMult as number;
+      const sent = { ...(stored.driftDuel as Record<string, unknown>) };
+      delete sent.lossVs1HigherMult;
+      delete sent.lossVs2PlusHigherMult;
+      await request(server)
+        .patch(`/admin/rank-config/update/${doc.id}`)
+        .set(as('design'))
+        .send({ driftDuel: sent })
+        .expect(200);
+      const after = await db
+        .collection('rankConfigs')
+        .findOne({ _id: new Types.ObjectId(doc.id) });
+      expect(after?.driftDuel?.lossVs1HigherMult).toBe(before);
     });
   });
 
@@ -245,6 +309,38 @@ describe('GDD restructure: access, audit, game config (e2e)', () => {
         .set(as('admin'))
         .send({ payload: {} })
         .expect(403);
+    });
+
+    it('accepts a Lobby Config draft and rejects scoring or player counts in it', async () => {
+      const server = app.getHttpServer();
+      const current = await request(server)
+        .get('/admin/game-config/lobby')
+        .set(as('liveOps'))
+        .expect(200);
+      const payload = current.body.data.active.payload as Record<string, unknown> & {
+        modes: { drift_duel: Record<string, unknown> };
+      };
+      const draft = await request(server)
+        .post('/admin/game-config/lobby/draft')
+        .set(as('liveOps'))
+        .send({ payload: { ...payload, bot_fill_wait_s: 45 }, reason: 'e2e lobby' })
+        .expect(201);
+      createdLobbyVersions.push(draft.body.data.version as number);
+
+      const forbidden = await request(server)
+        .post('/admin/game-config/lobby/draft')
+        .set(as('liveOps'))
+        .send({
+          payload: {
+            ...payload,
+            modes: {
+              ...payload.modes,
+              drift_duel: { ...payload.modes.drift_duel, players: 4 },
+            },
+          },
+        })
+        .expect(400);
+      expect(forbidden.body.code).toBe('CONFIG_INVALID');
     });
 
     it('records failed admin writes in the audit log', async () => {
