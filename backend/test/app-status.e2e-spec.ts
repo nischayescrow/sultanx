@@ -3,11 +3,14 @@
  * - public `GET /config/client?build=` evaluates the version policy for any
  *   build and serves the maintenance block (the policy is stubbed in memory,
  *   so the shared dev config never blocks real clients);
+ * - new match tickets are paused from the 5-minute warning (503
+ *   MAINTENANCE); Training (`solo`) stays open in every phase;
  * - the admin editor API is Live-Ops/Admin only, validates bodies, and a
  *   store-URL edit goes through the audited config path (restored after).
  *
  * Run: npm run test:e2e -- --runInBand --testPathPatterns=app-status
  */
+import { randomUUID } from 'crypto';
 import request from 'supertest';
 import { Types } from 'mongoose';
 import {
@@ -129,6 +132,97 @@ describe('App status: version policy + maintenance (e2e)', () => {
           message: 'متوقف',
         });
         expect(res.body.data.client.under_maintenance).toBe(true);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+
+  describe('POST /matches/tickets during maintenance (MV-R1)', () => {
+    const message = { en: 'Back at 02:00', ar: 'نعود 02:00' };
+    const scheduledIn = (ms: number) => ({
+      scheduled: {
+        id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+        start_at: new Date(Date.now() + ms).toISOString(),
+        eta: null,
+        message,
+      },
+      emergency: null,
+    });
+    const emergency = {
+      scheduled: null,
+      emergency: {
+        id: '01JAAAAAAAAAAAAAAAAAAAAAAA',
+        started_at: new Date().toISOString(),
+        eta: null,
+        message,
+      },
+    };
+    const matchStarts = [
+      { mode: 'drift_duel', room_kind: 'auto' },
+      { mode: 'elimination', room_kind: 'auto' },
+      { mode: 'drift_club', room_kind: 'auto' },
+      { mode: 'drift_duel', room_kind: 'custom', room_code: '4821' },
+    ];
+    const training = { mode: 'training', room_kind: 'solo' };
+
+    /**
+     * The gate runs before the play-session check, so an allowed ticket stops
+     * at 409 PLAY_SESSION_INVALID (unknown session): nothing is written.
+     */
+    const post = (over: Record<string, unknown>) =>
+      request(h.server)
+        .post('/matches/tickets')
+        .set(h.authHeader(player.accessToken))
+        .send({
+          request_id: randomUUID(),
+          play_session_id: '01JAB3P0000000000000000000',
+          client_build: 120,
+          ...(over.room_kind === 'solo'
+            ? {}
+            : { fusion_session: `e2e-${randomUUID()}` }),
+          ...over,
+        });
+
+    async function expectPaused(over: Record<string, unknown>) {
+      const res = await post(over);
+      expect(res.status).toBe(503);
+      expect(res.body).toMatchObject({
+        code: 'MAINTENANCE',
+        message: 'Back at 02:00',
+      });
+    }
+
+    async function expectOpen(over: Record<string, unknown>) {
+      const res = await post(over);
+      expect(res.status).toBe(409);
+      expect(res.body.code).toBe('PLAY_SESSION_INVALID');
+    }
+
+    it('scheduled (1 h out): every mode is open', async () => {
+      const spy = stubKey('maintenance', scheduledIn(3_600_000));
+      try {
+        for (const body of [...matchStarts, training]) await expectOpen(body);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('warning (4 min out): Duel / Elimination / Club / Custom get 503; Training is open', async () => {
+      const spy = stubKey('maintenance', scheduledIn(240_000));
+      try {
+        for (const body of matchStarts) await expectPaused(body);
+        await expectOpen(training);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+
+    it('active (emergency): matches get 503; Training is open', async () => {
+      const spy = stubKey('maintenance', emergency);
+      try {
+        for (const body of matchStarts) await expectPaused(body);
+        await expectOpen(training);
       } finally {
         spy.mockRestore();
       }

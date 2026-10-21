@@ -265,7 +265,7 @@ Client rules:
 - `update_recommended` → APP-04, dismissible, once per session (MV-R12).
 - `maintenance.phase`:
   - `scheduled`: banner and countdown to `start_at`.
-  - `warning`: within `warning_s` of the start; APP-06a in the lobby, APP-06b in a race.
+  - `warning`: within `warning_s` of the start; APP-06a in the lobby, APP-06b in a race. New matches are paused from here (§2.4): disable PLAY and the mode buttons with "New matches paused — maintenance at [TIME]"; Training stays enabled.
   - `active`: APP-05 with `message` and `eta`, after the current match ends.
   - `kind: "emergency"` → APP-07 first, then APP-05.
 - Server time for countdowns: the HTTP `Date` header. It is not in the body, because that would break the ETag.
@@ -308,8 +308,9 @@ Sent when an admin schedules, cancels, starts an emergency or ends maintenance, 
 
 ### 2.4 Running matches are never cut
 
-- New match tickets get **503** `{ "code": "MAINTENANCE" }` while maintenance is active.
-- A match that is already running finishes and settles normally.
+- New match tickets (`POST /matches/tickets`) get **503** `{ "code": "MAINTENANCE" }` from the 5-minute `warning` phase and while maintenance is `active`. **Changed:** this used to start only at `active`.
+- Training (`room_kind: "solo"`) is never blocked by maintenance, in any phase.
+- A match that is already running finishes and settles normally (APP-06b shows in the race).
 - Nothing touches progress, currency or history (MV-R4).
 
 ### 2.5 Admin editor API (Admin / Live-Ops only, P8.2.8)
@@ -353,5 +354,5 @@ Legacy push events:
 - [ ] AppShell (APP-02): call `GET /config/client?build=<VersionCode>&lang=` before sign-in. Use `client.update_required` → APP-03, `client.update_recommended` → APP-04 once per session, `maintenance.phase` → banner / APP-06a/b / APP-05 / APP-07.
 - [ ] Store button uses `client.store_urls` per platform. Remove the `idYOUR_APP_ID` placeholder (`UIController.cs`).
 - [ ] Subscribe to socket `maintenance:status` for live changes. Countdowns use the server time (`server_time` on the socket, the HTTP `Date` header on `/config/client`).
-- [ ] Handle 503 `MAINTENANCE` on a match ticket.
+- [ ] Handle 503 `MAINTENANCE` on a match ticket. Block PLAY and the mode buttons from `warning`; keep Training enabled.
 - [ ] EV-011: log from the claim response until the server transport exists (not on `idempotent_replay`).
