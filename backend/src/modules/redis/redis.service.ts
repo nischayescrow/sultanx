@@ -2,10 +2,12 @@ import {
   forwardRef,
   Inject,
   Injectable,
+  OnApplicationShutdown,
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
 import { REDIS_CLIENT } from './redis.constant';
+import { closeRedisClient } from './redis-close.util';
 import Redis from 'ioredis';
 import { SocketService } from '@/modules/socket/socket.service';
 import { ClientConfigBroadcastPayload } from './types/redis.type';
@@ -24,7 +26,9 @@ import {
 } from './presence.constants';
 
 @Injectable()
-export class RedisService implements OnModuleInit, OnModuleDestroy {
+export class RedisService
+  implements OnModuleInit, OnModuleDestroy, OnApplicationShutdown
+{
   private subscriber: Redis;
   private umInteralId?: NodeJS.Timeout;
   /** Default key TTL in seconds from CACHE_TTL (fallback 4h). */
@@ -89,6 +93,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   onModuleDestroy() {
     console.log('Redis subscriber desconnected!!');
     if (this.umInteralId) clearInterval(this.umInteralId);
+  }
+
+  /** Closes the dedicated pub/sub connection once every module is destroyed. */
+  async onApplicationShutdown() {
+    await closeRedisClient(this.subscriber);
   }
 
   /** Exposes the dedicated pub/sub Redis connection (keyPrefix driftgame:). */

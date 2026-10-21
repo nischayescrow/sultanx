@@ -1,7 +1,15 @@
-import { forwardRef, Global, Module, Provider } from '@nestjs/common';
+import {
+  forwardRef,
+  Global,
+  Inject,
+  Module,
+  OnApplicationShutdown,
+  Provider,
+} from '@nestjs/common';
 import { RedisService } from './redis.service';
 import Redis from 'ioredis';
 import { BULLMQ_REDIS, REDIS_CLIENT } from './redis.constant';
+import { closeRedisClient } from './redis-close.util';
 import { SocketModule } from '../socket/socket.module';
 
 const redisClientFactory: Provider<Redis> = {
@@ -48,4 +56,21 @@ const bullRedisProvider: Provider<Redis> = {
   providers: [redisClientFactory, bullRedisProvider, RedisService],
   exports: [REDIS_CLIENT, BULLMQ_REDIS, RedisService],
 })
-export class RedisModule {}
+export class RedisModule implements OnApplicationShutdown {
+  constructor(
+    @Inject(REDIS_CLIENT) private readonly redis: Redis,
+    @Inject(BULLMQ_REDIS) private readonly bullRedis: Redis,
+  ) {}
+
+  /**
+   * Quits the shared clients after every onModuleDestroy has run, so queues
+   * and workers (which treat BULLMQ_REDIS as shared and never close it) are
+   * done with them first.
+   */
+  async onApplicationShutdown() {
+    await Promise.all([
+      closeRedisClient(this.redis),
+      closeRedisClient(this.bullRedis),
+    ]);
+  }
+}

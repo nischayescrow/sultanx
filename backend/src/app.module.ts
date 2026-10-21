@@ -7,7 +7,6 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Connection } from 'mongoose';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
-import Redis from 'ioredis';
 import { AuthModule } from './modules/auth/auth.module';
 import { RedisModule } from './modules/redis/redis.module';
 import { JwtModule } from '@nestjs/jwt';
@@ -85,7 +84,9 @@ import { InboxModule } from './modules/inbox/inbox.module';
     ThrottlerModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const throttleRedis = new Redis({
+        // Options (not a client) so the storage owns the connection and
+        // disconnects it in its onModuleDestroy on app.close().
+        const throttleStorage = new ThrottlerStorageRedisService({
           host: config.getOrThrow<string>('REDIS_HOST'),
           port: parseInt(config.getOrThrow<string>('REDIS_PORT'), 10),
           username: config.get<string>('REDIS_USERNAME'),
@@ -93,7 +94,7 @@ import { InboxModule } from './modules/inbox/inbox.module';
           keyPrefix: 'driftgame:throttle:',
         });
 
-        throttleRedis.on('error', (err) =>
+        throttleStorage.redis.on('error', (err) =>
           console.log('Throttle Redis client error: ', err),
         );
 
@@ -116,7 +117,7 @@ import { InboxModule } from './modules/inbox/inbox.module';
               limit: parseInt(config.getOrThrow<string>('THROTTLE_LIMIT'), 10),
             },
           ],
-          storage: new ThrottlerStorageRedisService(throttleRedis),
+          storage: throttleStorage,
         };
       },
     }),

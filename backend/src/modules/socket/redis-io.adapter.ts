@@ -3,6 +3,7 @@ import { IoAdapter } from '@nestjs/platform-socket.io';
 import { createAdapter } from '@socket.io/redis-adapter';
 import Redis from 'ioredis';
 import { Server, ServerOptions } from 'socket.io';
+import { closeRedisClient } from '../redis/redis-close.util';
 
 export class RedisIoAdapter extends IoAdapter {
   private adapterConstructor?: ReturnType<typeof createAdapter>;
@@ -46,18 +47,23 @@ export class RedisIoAdapter extends IoAdapter {
     return server;
   }
 
-  /** Tear down Socket.IO and quit dedicated pub/sub connections. */
-  async close(server: Server): Promise<void> {
-    await super.close(server);
+  /**
+   * Quit the dedicated pub/sub connections. Nest calls close(server) once per
+   * gateway server and dispose() once after all of them, so quitting here
+   * (not in close) runs exactly once, after every namespace adapter closed.
+   */
+  async dispose(): Promise<void> {
+    // The Redis adapter's close() fires (p)unsubscribe without awaiting them.
+    // A QUIT right behind them rejects them as unhandled "Connection is
+    // closed"; a PING round trip lets their replies land first.
+    if (this.subClient?.status === 'ready') {
+      await this.subClient.ping().catch(() => undefined);
+    }
 
     const clients = [this.pubClient, this.subClient].filter(
       (client): client is Redis => Boolean(client),
     );
 
-    await Promise.all(
-      clients.map((client) =>
-        client.status === 'end' ? Promise.resolve() : client.quit(),
-      ),
-    );
+    await Promise.all(clients.map((client) => closeRedisClient(client)));
   }
 }

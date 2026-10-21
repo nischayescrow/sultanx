@@ -49,6 +49,12 @@ export class MatchDeadlineScheduler implements OnModuleInit, OnModuleDestroy {
     this.worker.on('failed', (job, error) => {
       this.logger.warn(`match-deadline job ${job?.id} failed: ${error}`);
     });
+    // Without a listener an 'error' event throws; ignore the expected
+    // "Connection is closed" once the worker is shutting down.
+    this.worker.on('error', (error) => {
+      if (this.worker?.closing) return;
+      this.logger.error(`match-deadline worker error: ${String(error)}`);
+    });
   }
 
   setHandler(handler: DeadlineHandler): void {

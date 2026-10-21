@@ -72,9 +72,16 @@ export async function createE2eHarness(): Promise<E2eHarness> {
     }),
   );
 
-  await app.init();
-  allowEmptyJsonBody(app.getHttpAdapter().getInstance());
-  await app.getHttpAdapter().getInstance().ready();
+  // A failed init returns no harness, so afterAll can't close it: close the
+  // half-built app here or its Redis/Mongo connections leak into later suites.
+  try {
+    await app.init();
+    allowEmptyJsonBody(app.getHttpAdapter().getInstance());
+    await app.getHttpAdapter().getInstance().ready();
+  } catch (err) {
+    await app.close().catch(() => undefined);
+    throw err;
+  }
 
   const server = app.getHttpServer() as App;
   const connection = app.get<Connection>(getConnectionToken());
