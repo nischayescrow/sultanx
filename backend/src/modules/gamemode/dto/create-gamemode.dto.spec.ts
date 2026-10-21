@@ -223,15 +223,28 @@ describe('UpdateGameModeDto', () => {
 
   it('accepts multiple partial fields', async () => {
     const result = await transformDto(UpdateGameModeDto, {
-      players: 2,
+      purpose: 'Updated purpose',
       status: GameModeStatus.NOTACTIVE,
     });
 
     expect(result).toEqual({
-      players: 2,
+      purpose: 'Updated purpose',
       status: GameModeStatus.NOTACTIVE,
     });
   });
+
+  it.each([
+    ['players', 2],
+    ['identity', 'DriftDual'],
+    ['sessionTime', 3],
+  ])(
+    'rejects %s: ids and design values are fixed (Lobby_Config R2)',
+    async (field, value) => {
+      await expect(
+        transformDto(UpdateGameModeDto, { [field]: value }),
+      ).rejects.toThrow();
+    },
+  );
 
   it('still validates provided fields', async () => {
     await expect(

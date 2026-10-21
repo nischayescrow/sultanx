@@ -18,3 +18,7 @@ These are cases where the GDD, DriftGame and the admin disagree. The admin follo
 | 12 | Peak Rank Badge | Plan cites Rank_Algorithm R21 | R21 does not exist |
 | 13 | Demotion and decay | Removed (Rank_Algorithm R11–15) | Kept in rank config with `enabled: false` |
 | 14 | Loss to a higher rank (G-02) | No value given | Multiplier 1.0 placeholder |
+| 15 | Player level LXP cost | 100 × level (Level_Rewards) | DriftGame computes it from env `LEVEL_BASE_XP` and `LEVEL_MUTIPLIER`; the admin's `xpToLevel` is unused |
+| 16 | Mission rewards | BPXP + RC per mission, owned by a pass | GameData item reward, owned by a season |
+| 17 | Season length | 2 calendar months, 2 monthly passes | `totalWeeks` (default 8) |
+| 18 | NT-018 cap exemption | Only "won" and "refund" are transactional (Guardrails) | The admin now exempts only those variants; the "ending" alert counts against the cap |

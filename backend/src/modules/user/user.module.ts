@@ -23,6 +23,9 @@ import { UserRepository } from './repositories/user.repository';
 import { User, UserSchema } from './schemas/user.schema';
 import { UserController } from './user.controller';
 import { UserService } from './user.service';
+import { InboxModule } from '../inbox/inbox.module';
+import { MissionProgressModule } from '../mission-progress/mission-progress.module';
+import { PlayerRankStateModule } from '../player-rank-state/player-rank-state.module';
 
 @Module({
   imports: [
@@ -46,6 +49,9 @@ import { UserService } from './user.service';
     CarConfigModule,
     PlayerRankModule,
     RedisModule,
+    InboxModule,
+    MissionProgressModule,
+    PlayerRankStateModule,
   ],
   controllers: [UserController],
   providers: [UserService, UserRepository],

@@ -45,6 +45,9 @@ import {
   UserFullDoc,
 } from './types/user.type';
 import { randomInt } from 'node:crypto';
+import { InboxService } from '../inbox/inbox.service';
+import { MissionProgressService } from '../mission-progress/mission-progress.service';
+import { PlayerRankStateService } from '../player-rank-state/player-rank-state.service';
 
 @Injectable()
 export class UserService {
@@ -80,6 +83,9 @@ export class UserService {
     private readonly redisService: RedisService,
     @Inject(forwardRef(() => PlateLeaseService))
     private readonly plateLeaseService: PlateLeaseService,
+    private readonly inboxService: InboxService,
+    private readonly missionProgressService: MissionProgressService,
+    private readonly playerRankStateService: PlayerRankStateService,
   ) {}
 
   private assertNotSelf(targetUserId: string, currentAdminId?: string) {
@@ -339,6 +345,10 @@ export class UserService {
       this.gameSettingService.deleteByUserId(userId),
       this.userAuthProviderService.deleteByUserId(userId),
       this.deleteAccReqService.deleteByUserId(userId),
+      // Also in DriftGame's account purge (UserService.deleteUserAllData).
+      this.inboxService.deleteByUserId(userId),
+      this.missionProgressService.deleteByUserId(userId),
+      this.playerRankStateService.deleteByUserId(userId),
     ]);
 
     await this.userRepo.deleteById(userId);
@@ -499,7 +509,14 @@ export class UserService {
     currency: 'RC' | 'RG',
     delta: number,
   ): Promise<{ balanceBefore: number; balanceAfter: number } | null> {
-    return this.userRepo.adjustWalletBalance(userId.trim(), currency, delta);
+    const result = await this.userRepo.adjustWalletBalance(
+      userId.trim(),
+      currency,
+      delta,
+    );
+    // DriftGame serves balances from these keys (syncCanonicalUserCache).
+    if (result) await this.invalidateCaches(userId.trim());
+    return result;
   }
 
   async getWalletBalances(userId: string): Promise<{

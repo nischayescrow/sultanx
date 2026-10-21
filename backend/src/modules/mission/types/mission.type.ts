@@ -15,7 +15,7 @@ export enum MissionTaskType {
 export enum MissionMode {
   DRIFT_DUEL = 'DRIFT_DUEL',
   ELIMINATION = 'ELIMINATION',
-  FREE_PLAY = 'FREE_PLAY',
+  DRIFT_CLUB = 'DRIFT_CLUB',
   TRAINING = 'TRAINING',
 }
 

@@ -4,7 +4,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { throwNotFoundException } from '@/utils/notFoundException';
-import { Types } from 'mongoose';
+import { isValidObjectId, Types } from 'mongoose';
 import { MongoEntity } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { MatchHistoryService } from '../match-history/match-history.service';
@@ -186,6 +186,12 @@ export class MatchPlayerDataService {
     );
 
     return { message: 'Match player data deleted successfully' };
+  }
+
+  /** Last matches of one player (newest first), for the player lookup. */
+  async findRecentByUserId(userId: string, limit = 50) {
+    if (!isValidObjectId(userId)) return [];
+    return this.matchPlayerDataRepo.findRecentByUserId(userId, limit);
   }
 
   async deleteByUserId(userId: string) {

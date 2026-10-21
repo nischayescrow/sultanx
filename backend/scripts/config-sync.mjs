@@ -40,6 +40,8 @@ const FILES = [
   'modules/scoring/constants.v1.ts',
   'modules/clock/clock.util.ts',
   'modules/gamemode/types/game-mode-code.ts',
+  'modules/inbox/types/inbox.types.ts',
+  'modules/inbox/schemas/inbox-message.schema.ts',
 ];
 
 /** DriftGame path → admin copy path (under driftgame/). */

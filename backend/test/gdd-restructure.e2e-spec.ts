@@ -114,6 +114,8 @@ describe('GDD restructure: access, audit, game config (e2e)', () => {
       await db
         .collection('admin_audit_log')
         .deleteMany({ actorId: { $in: userIds } });
+      await db.collection('inbox_messages').deleteMany({ userId: { $in: userIds } });
+      await db.collection('wallet_transactions').deleteMany({ userId: { $in: userIds } });
       await db.collection('userAuthProviders').deleteMany({ userId: { $in: userIds } });
       await db.collection('users').deleteMany({ _id: { $in: userIds } });
       const redis = redisClient();
@@ -220,6 +222,84 @@ describe('GDD restructure: access, audit, game config (e2e)', () => {
         .collection('rankConfigs')
         .findOne({ _id: new Types.ObjectId(doc.id) });
       expect(after?.driftDuel?.lossVs1HigherMult).toBe(before);
+    });
+  });
+
+  describe('players and support (Phase C)', () => {
+    it('sends an Inbox notice the way DriftGame stores admin_notice', async () => {
+      const res = await request(app.getHttpServer())
+        .post('/admin/inbox/notice')
+        .set(as('support'))
+        .send({
+          userIds: [ids.liveOps.toHexString()],
+          text: { en: 'Compensation for the outage', ar: 'تعويض عن الانقطاع' },
+          deeplink: 'sultanx://inbox',
+        })
+        .expect(201);
+      expect(res.body.data.sent).toBe(1);
+      const row = await db
+        .collection('inbox_messages')
+        .findOne({ userId: ids.liveOps });
+      expect(row).toMatchObject({
+        type: 'admin_notice',
+        template: 'default',
+        category: 'system',
+        nt: null,
+        retention: '90d',
+        readAt: null,
+        text: { en: 'Compensation for the outage', ar: 'تعويض عن الانقطاع' },
+      });
+      expect(String(row?.dedupeKey)).toMatch(/^admin_notice:notice:[0-9a-f]{24}$/);
+      const days =
+        ((row?.expiresAt as Date).getTime() - (row?.createdAt as Date).getTime()) /
+        86_400_000;
+      expect(Math.round(days)).toBe(90);
+    });
+
+    it('shows a player lookup to Support without sign-in secrets', async () => {
+      const res = await request(app.getHttpServer())
+        .get(`/admin/player-lookup/${ids.liveOps.toHexString()}`)
+        .set(as('support'))
+        .expect(200);
+      expect(res.body.data.profile.id).toBe(ids.liveOps.toHexString());
+      expect(res.body.data.signIns.data).toHaveLength(1);
+      expect(JSON.stringify(res.body)).not.toMatch(/\$2[aby]\$/);
+      expect(res.body.data.inbox.data.length).toBeGreaterThanOrEqual(1);
+    });
+
+    it('lists anti-cheat flags read-only', async () => {
+      const res = await request(app.getHttpServer())
+        .get('/admin/anti-cheat/flags?status=open&limit=5')
+        .set(as('liveOps'))
+        .expect(200);
+      expect(Array.isArray(res.body.data)).toBe(true);
+    });
+
+    it('never leaves the game without an active season', async () => {
+      const active = await db.collection('seasons').findOne({ isActive: true });
+      if (!active) return;
+      const server = app.getHttpServer();
+      await request(server)
+        .post(`/admin/season/deactivate/${String(active._id)}`)
+        .set(as('admin'))
+        .expect(400);
+      await request(server)
+        .delete(`/admin/season/delete/${String(active._id)}`)
+        .set(as('admin'))
+        .expect(400);
+    });
+
+    it('clears DriftGame user caches after a wallet credit', async () => {
+      const raw = redisClient();
+      const user = ids.support.toHexString();
+      await raw.set(`driftgame:userData:${user}:canonical`, '{"totalRc":0}');
+      await request(app.getHttpServer())
+        .post('/admin/wallet/credit')
+        .set(as('admin'))
+        .send({ userId: user, currency: 'RC', amount: 5, note: 'e2e credit' })
+        .expect(200);
+      expect(await raw.exists(`driftgame:userData:${user}:canonical`)).toBe(0);
+      raw.disconnect();
     });
   });
 

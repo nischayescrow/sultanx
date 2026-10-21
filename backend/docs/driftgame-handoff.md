@@ -18,6 +18,15 @@ The admin (`DriftGameAdmin`) shares MongoDB and Redis with DriftGame. As the adm
 | 12 | Anonymise instead of purge in `deleteUserAllData`: strip identity from match history and leaderboard rows, keep other players' history. | Legal & Privacy Rule 3. The admin's delete mirrors DriftGame's purge and will follow when DriftGame changes. | Player deletion (C3) |
 | 13 | Count `game-open` days on the Riyadh clock (`toUtcOpenDay` uses UTC). | Game Modes Rule 28: one server clock, Asia/Riyadh. The admin mirrors DriftGame. | — |
 | 14 | Confirm the admin should edit reward rules v2 (`scoreConfigs.rules`). | The GDD reward tables live there; the admin's legacy score-config fields (`softCurrencyRatio` 0.1, `matchDrawExp` 15) differ from the GDD (0.2, 18) but match DriftGame's legacy defaults. | Scoring editor (B5) |
+| 15 | Missions: add pass ownership and numeric `bpxp` + `rc` rewards (Mission Machine R1–R18). | Missions still pay a GameData item (`rewardId`), and there is no pass to attach them to. | Mission boards per pass (C1) |
+| 16 | Seasons as 2 calendar months on the Riyadh clock, with passes and a grace end (Rank_Algorithm KP3, BP R1). | `seasons` still has `totalWeeks` and an `isActive` flag; `season_calendar` is only read by the Prosperity Index. | Season editor (C1) |
+| 17 | Player level LXP cost: GDD Level_Rewards says 100 × level, capped at 50. | DriftGame ignores `playerLevels.xpToLevel` and uses `LEVEL_BASE_XP × LEVEL_MUTIPLIER^(level−1)` from env, so the admin field has no effect. | Player Level editor (C1) |
+| 18 | Push the `inbox:unread` socket count for rows the admin writes (for example on a Redis channel DriftGame listens to). | The admin writes `admin_notice` rows directly; players see them on their next Inbox fetch, but the badge does not update live. | Inbox notices (C3), optional |
+| 19 | Wire `AntiCheatValidationService.validateMatch` into settlement. | It is never called, so no flags are created yet; the admin's review queue stays empty. | Anti-cheat queue (C3) |
+
+## One-time database cleanup (admin side, needs a go-ahead)
+
+Before this restructure, the admin's leaderboard schema created three non-partial indexes on the shared `leaderboard` collection: `gameMode_1_dailyRankXp_-1__id_1`, `gameMode_1_weeklyRankXp_-1__id_1` and `gameMode_1_seasonRankXp_-1__id_1`. The admin now declares DriftGame's partial indexes instead, so those three are unused and can be dropped from each database where they exist.
 
 ## Remote config writes
 
