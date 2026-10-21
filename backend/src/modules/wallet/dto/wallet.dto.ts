@@ -3,9 +3,10 @@ import {
   IsEnum,
   IsMongoId,
   IsNumber,
-  IsOptional,
   IsString,
+  MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 import { WalletCurrency } from '../types/wallet.type';
 
@@ -21,7 +22,9 @@ export class AdminCreditWalletDto {
   @Min(1)
   amount: number;
 
-  @IsOptional()
+  /** Why the currency is granted; required and kept in the audit log. */
   @IsString()
-  note?: string;
+  @MinLength(3)
+  @MaxLength(500)
+  note: string;
 }

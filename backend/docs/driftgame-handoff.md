@@ -15,6 +15,9 @@ The admin (`DriftGameAdmin`) shares MongoDB and Redis with DriftGame. As the adm
 | 9 | T35 season rollover route, T36 anti-cheat release/void. | Settlement logic stays in DriftGame. | Rollover (C1), anti-cheat actions (C3) |
 | 10 | `MaintenanceService` and `VersionPolicyService` react to `config:changed` for `maintenance` / `version_policy` (`RemoteConfigService.onChange`) and push the same socket events (`maintenance:status`, legacy `undermaintainance:status`) they push for their own admin routes. | Those events are sent from DriftGame's process today, so an admin write of the key alone would reach players only at the next config fetch. The admin keeps both keys read-only until then. | Maintenance & Version page (B2) |
 | 11 | Keep `SOFT_LAUNCH` the same in both apps' env. | The A/B guard (Elimination R15) reads it on both sides. | A/B registry edits |
+| 12 | Anonymise instead of purge in `deleteUserAllData`: strip identity from match history and leaderboard rows, keep other players' history. | Legal & Privacy Rule 3. The admin's delete mirrors DriftGame's purge and will follow when DriftGame changes. | Player deletion (C3) |
+| 13 | Count `game-open` days on the Riyadh clock (`toUtcOpenDay` uses UTC). | Game Modes Rule 28: one server clock, Asia/Riyadh. The admin mirrors DriftGame. | — |
+| 14 | Confirm the admin should edit reward rules v2 (`scoreConfigs.rules`). | The GDD reward tables live there; the admin's legacy score-config fields (`softCurrencyRatio` 0.1, `matchDrawExp` 15) differ from the GDD (0.2, 18) but match DriftGame's legacy defaults. | Scoring editor (B5) |
 
 ## Remote config writes
 

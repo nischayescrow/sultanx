@@ -89,10 +89,4 @@ export class PlateAuctionController {
     }
     return this.plateAuctionService.cancel(id.trim());
   }
-
-  @Post('seed-demo-plate')
-  @HttpCode(HttpStatus.OK)
-  seedDemoPlate() {
-    return this.plateAuctionService.seedDemoPlate();
-  }
 }

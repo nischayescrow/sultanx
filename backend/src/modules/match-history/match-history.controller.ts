@@ -1,19 +1,12 @@
 import {
   Controller,
   Get,
-  Post,
   Body,
-  Patch,
   Param,
-  Delete,
   HttpCode,
   HttpStatus,
   Query,
 } from '@nestjs/common';
-import {
-  CreateMatchHistoryDto,
-  UpdateMatchHistoryDto,
-} from './dto/create-match-history.dto';
 import { MatchHistoryService } from './match-history.service';
 import { RequirePermission } from '@/common/access/access.decorators';
 
@@ -21,12 +14,6 @@ import { RequirePermission } from '@/common/access/access.decorators';
 @Controller('admin/match-history')
 export class MatchHistoryController {
   constructor(private readonly matchHistoryService: MatchHistoryService) {}
-
-  @Post('create')
-  @HttpCode(HttpStatus.CREATED)
-  createMatchHistory(@Body() dto: CreateMatchHistoryDto) {
-    return this.matchHistoryService.create(dto);
-  }
 
   @Get('findall')
   @HttpCode(HttpStatus.OK)
@@ -62,20 +49,5 @@ export class MatchHistoryController {
     }
 
     return this.matchHistoryService.search(text.trim(), limit, page);
-  }
-
-  @Patch('update/:id')
-  @HttpCode(HttpStatus.OK)
-  updateMatchHistory(
-    @Param('id') id: string,
-    @Body() dto: UpdateMatchHistoryDto,
-  ) {
-    return this.matchHistoryService.updateById(id.trim(), dto);
-  }
-
-  @Delete('delete/:id')
-  @HttpCode(HttpStatus.OK)
-  removeMatchHistory(@Param('id') id: string) {
-    return this.matchHistoryService.deleteById(id.trim());
   }
 }
