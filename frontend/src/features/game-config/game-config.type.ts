@@ -131,3 +131,28 @@ export type RankKeyConfig = {
 };
 
 export type SeasonCalendarConfig = { first_month_key: string | null };
+
+export type FixedDay = {
+  rc: number;
+  lxp_boost: { multiplier: number; duration_s: number } | null;
+};
+
+export type DailyRotationItem = {
+  item_id: string;
+  name: { en: string; ar: string | null };
+  asset_ref: { asset_type: string; asset_id: number } | null;
+};
+
+export type DailyRotationWeek = {
+  week: number;
+  day3: DailyRotationItem;
+  day5: DailyRotationItem;
+  day7: DailyRotationItem;
+};
+
+export type DailyRewardConfig = {
+  days: { day1: FixedDay; day2: FixedDay; day4: FixedDay; day6: FixedDay };
+  rotation_anchor: string | null;
+  rotation: DailyRotationWeek[];
+  legacy_bumper: boolean;
+};

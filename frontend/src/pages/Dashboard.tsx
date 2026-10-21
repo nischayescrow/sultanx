@@ -11,6 +11,7 @@ import {
 } from "../features/game-config/services/game-config.service";
 import { searchAudit } from "../features/audit/services/audit.service";
 import type { AuditRow } from "../features/audit/audit.type";
+import { fetchAntiCheatOpenCounts } from "../features/support/services/support.service";
 import { formatPushDate } from "../features/push-notification/push-notification.type";
 
 /** Ops summary: what is live in the game and the latest staff changes. */
@@ -19,6 +20,8 @@ const Dashboard = () => {
   const role = user?.role;
   const showConfig = canAccess(role, "liveops");
   const showAudit = canAccess(role, "audit");
+  const showReview = canAccess(role, "players");
+  const [openFlags, setOpenFlags] = useState<Record<string, number> | null>(null);
   const [keys, setKeys] = useState<GameConfigKeySummary[] | null>(null);
   const [recent, setRecent] = useState<AuditRow[] | null>(null);
 
@@ -33,7 +36,12 @@ const Dashboard = () => {
         .then((res) => setRecent(res.data.data ?? []))
         .catch(() => setRecent([]));
     }
-  }, [showConfig, showAudit]);
+    if (showReview) {
+      fetchAntiCheatOpenCounts()
+        .then((res) => setOpenFlags(res.data.data ?? {}))
+        .catch(() => setOpenFlags({}));
+    }
+  }, [showConfig, showAudit, showReview]);
 
   return (
     <div className="flex-1 flex flex-col p-6 gap-6">
@@ -49,6 +57,22 @@ const Dashboard = () => {
           {STAFF_ROLE_LABELS[role ?? -1] ?? "staff"}
         </p>
       </div>
+
+      {showReview && (
+        <Paper className="p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="font-bold">Anti-cheat review</p>
+            <p className="text-sm text-slate-600">Open flags by level</p>
+          </div>
+          <div className="flex gap-2">
+            {["hold", "review", "void"].map((level) => (
+              <Chip key={level} label={`${level}: ${openFlags?.[level] ?? 0}`}
+                color={level === "hold" && (openFlags?.hold ?? 0) > 0 ? "warning" : "default"} />
+            ))}
+            <Link to="/anti-cheat" className="text-sm text-primary font-semibold self-center">Open queue</Link>
+          </div>
+        </Paper>
+      )}
 
       {showConfig && (
         <Paper className="p-4">

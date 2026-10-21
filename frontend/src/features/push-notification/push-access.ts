@@ -16,13 +16,8 @@ export type PushPermission =
   | "emergency"
   | "guardrailWrite";
 
-const EDITOR: PushPermission[] = [
-  "read",
-  "writeCampaign",
-  "writeTemplate",
-  "groupWrite",
-  "test",
-];
+/** Group editing is ADMIN-only (custom groups are not in the GDD). */
+const EDITOR: PushPermission[] = ["read", "writeCampaign", "writeTemplate", "test"];
 
 const MATRIX: Record<number, PushPermission[]> = {
   [StaffRole.LIVE_OPS]: [...EDITOR, "reschedule", "pause"],

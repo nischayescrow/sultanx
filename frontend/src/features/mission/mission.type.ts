@@ -31,7 +31,7 @@ export const MissionTaskTypeLabels: Record<MissionTaskTypeValue, string> = {
 export const MissionMode = {
   DRIFT_DUEL: "DRIFT_DUEL",
   ELIMINATION: "ELIMINATION",
-  FREE_PLAY: "FREE_PLAY",
+  DRIFT_CLUB: "DRIFT_CLUB",
   TRAINING: "TRAINING",
 } as const;
 

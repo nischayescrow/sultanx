@@ -1,4 +1,6 @@
 export type CatalogCopy = {
+  /** GDD variant name when it is not a letter (e.g. "Won", "Refund"). */
+  label?: string;
   title: string;
   body: string;
   cta: string;

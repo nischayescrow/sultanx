@@ -24,7 +24,7 @@ export const MissionTaskTypeOptions = [
 export const MissionModeOptions = [
   { value: MissionMode.DRIFT_DUEL, label: "Drift Duel" },
   { value: MissionMode.ELIMINATION, label: "Elimination" },
-  { value: MissionMode.FREE_PLAY, label: "Free Play" },
+  { value: MissionMode.DRIFT_CLUB, label: "Drift Club" },
   { value: MissionMode.TRAINING, label: "Training" },
 ] as const;
 

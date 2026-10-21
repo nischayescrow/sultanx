@@ -50,6 +50,9 @@ import Prosperity from "../pages/Prosperity";
 import ScoringConstants from "../pages/ScoringConstants";
 import RankSeasonRules from "../pages/RankSeasonRules";
 import SeasonCalendar from "../pages/SeasonCalendar";
+import DailyRewardCalendar from "../pages/DailyRewardCalendar";
+import PlayerLookup from "../pages/PlayerLookup";
+import AntiCheatQueue from "../pages/AntiCheatQueue";
 import type { ReactNode } from "react";
 
 /** A page inside the dashboard shell. */
@@ -390,6 +393,9 @@ const AppRouter = createBrowserRouter([
       dashboardRoute("/scoring-constants", <ScoringConstants />),
       dashboardRoute("/rank-season-rules", <RankSeasonRules />),
       dashboardRoute("/season-calendar", <SeasonCalendar />),
+      dashboardRoute("/daily-reward-calendar", <DailyRewardCalendar />),
+      dashboardRoute("/player-lookup", <PlayerLookup />),
+      dashboardRoute("/anti-cheat", <AntiCheatQueue />),
       {
         path: "/audit",
         element: (

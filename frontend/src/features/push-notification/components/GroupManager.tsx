@@ -1,4 +1,7 @@
 import { useEffect, useState } from "react";
+import { useSelector } from "react-redux";
+import type { RootState } from "../../../store/store";
+import { canPush } from "../push-access";
 import Button from "@mui/material/Button";
 import CircularProgress from "@mui/material/CircularProgress";
 import { DataGrid, type GridColDef } from "@mui/x-data-grid";
@@ -47,6 +50,9 @@ const emptyAction = (): RowAction => ({
 });
 
 const GroupManager = () => {
+  // Custom groups are not in the GDD; only ADMIN creates or edits them.
+  const role = useSelector((state: RootState) => state.user.data?.role);
+  const canEdit = canPush(role, "groupWrite");
   const [groups, setGroups] = useState<NotificationGroup[]>([]);
   const [total, setTotal] = useState(0);
   const [paginationModel, setPaginationModel] = useState({
@@ -175,7 +181,7 @@ const GroupManager = () => {
       sortable: false,
       filterable: false,
       renderCell: (params) => (
-        <ActionButtons rowId={params.row.id} method={setAction} />
+        canEdit ? <ActionButtons rowId={params.row.id} method={setAction} /> : null
       ),
     },
   ];
@@ -352,14 +358,20 @@ const GroupManager = () => {
             <IoSearch className="text-lg" />
           </span>
         </div>
-        <button
-          type="button"
-          className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
-          onClick={openAdd}
-        >
-          <FiPlus />
-          <span>Add Group</span>
-        </button>
+        {canEdit ? (
+          <button
+            type="button"
+            className="bg-primary text-center cursor-pointer h-10 px-3 rounded-sm text-white flex items-center gap-1 shrink-0"
+            onClick={openAdd}
+          >
+            <FiPlus />
+            <span>Add Group</span>
+          </button>
+        ) : (
+          <p className="text-sm text-slate-600">
+            Groups are managed by an admin. Use GDD segments for targeting.
+          </p>
+        )}
       </div>
 
       <Paper sx={{ width: "100%" }}>
