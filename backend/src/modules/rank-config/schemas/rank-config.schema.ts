@@ -140,14 +140,13 @@ export class DriftDuelRankXpConfig {
   lossVs2PlusLowerMult: number;
 
   /**
-   * Loss to a higher rank. Handoff #14 says "softened"; Rank_Algorithm has no
-   * row for it and every Rank_Simulation loss uses ×1.0/×1.2/×1.4. Placeholder
-   * 1.0 until Ashish confirms (P1 plan gap G-02).
+   * Loss to a higher full rank: ×0.8 for one or more ranks higher
+   * (Rank_Algorithm Formulas #3, rule 24; P1 plan gap G-02 resolved).
    */
-  @Prop({ type: Number, required: true, default: 1.0 })
+  @Prop({ type: Number, required: true, default: 0.8 })
   lossVs1HigherMult: number;
 
-  @Prop({ type: Number, required: true, default: 1.0 })
+  @Prop({ type: Number, required: true, default: 0.8 })
   lossVs2PlusHigherMult: number;
 
   @Prop({ type: Number, required: true, default: 0.85 })
@@ -202,8 +201,9 @@ export class DriftDuelRankXpConfig {
   disconnectGraceSeconds: number;
 }
 
-export const DriftDuelRankXpConfigSchema =
-  SchemaFactory.createForClass(DriftDuelRankXpConfig);
+export const DriftDuelRankXpConfigSchema = SchemaFactory.createForClass(
+  DriftDuelRankXpConfig,
+);
 
 @Schema({ _id: false })
 export class EliminationPlacementXp {
@@ -214,8 +214,9 @@ export class EliminationPlacementXp {
   xp: number;
 }
 
-export const EliminationPlacementXpSchema =
-  SchemaFactory.createForClass(EliminationPlacementXp);
+export const EliminationPlacementXpSchema = SchemaFactory.createForClass(
+  EliminationPlacementXp,
+);
 
 @Schema({ _id: false })
 export class EliminationRankXpConfig {
@@ -281,8 +282,9 @@ export class EliminationRankXpConfig {
   disconnectGraceSeconds: number;
 }
 
-export const EliminationRankXpConfigSchema =
-  SchemaFactory.createForClass(EliminationRankXpConfig);
+export const EliminationRankXpConfigSchema = SchemaFactory.createForClass(
+  EliminationRankXpConfig,
+);
 
 @Schema({ _id: false })
 export class RankInputCaps {

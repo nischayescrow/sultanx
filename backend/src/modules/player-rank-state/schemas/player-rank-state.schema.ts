@@ -73,7 +73,7 @@ export class PlayerRankState {
 
   /**
    * Best (highest prestige) rank this season.
-   * Soft-reset and peak badges both read this field; do not reset it mid-season.
+   * The season soft reset reads this field; do not reset it mid-season.
    */
   @Prop({
     type: Number,

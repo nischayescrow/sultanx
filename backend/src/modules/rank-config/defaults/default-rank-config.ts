@@ -25,13 +25,17 @@ const speedBonusTiers = [
   { minKmh: 100, xp: 1 },
 ];
 
-/** Rank_Algorithm ladder: XP per sub-tier (Salik and Sultan X are single tier). */
+/**
+ * Rank_Algorithm Formulas #16 (GDD 2026-10-21): XP per sub-tier (Salik and
+ * Sultan X are single tier). Entries: Saqr I 200 · Fursan I 1,700 ·
+ * Ameer I 3,950 · Malik I 6,950 · Sultan X 12,950.
+ */
 export const DEFAULT_RANK_LADDER: RankLadderTierConfig[] = [
-  { rank: PlayerRankNo.SALIK, subTierCount: 0, xpPerSubTier: 300 },
+  { rank: PlayerRankNo.SALIK, subTierCount: 0, xpPerSubTier: 200 },
   { rank: PlayerRankNo.SAQR, subTierCount: 3, xpPerSubTier: 500 },
   { rank: PlayerRankNo.FURSAN, subTierCount: 3, xpPerSubTier: 750 },
   { rank: PlayerRankNo.AMEER, subTierCount: 3, xpPerSubTier: 1000 },
-  { rank: PlayerRankNo.MALIK, subTierCount: 3, xpPerSubTier: 1250 },
+  { rank: PlayerRankNo.MALIK, subTierCount: 3, xpPerSubTier: 2000 },
   { rank: PlayerRankNo.SULTAN_X, subTierCount: 0, xpPerSubTier: 5000 },
 ];
 
@@ -68,9 +72,9 @@ export const DEFAULT_DRIFT_DUEL_RANK_XP: DriftDuelRankXpConfig = {
   sameRankMult: 1.0,
   lossVs1LowerMult: 1.2,
   lossVs2PlusLowerMult: 1.4,
-  // Gap G-02: no GDD value for a loss to a higher rank yet.
-  lossVs1HigherMult: 1.0,
-  lossVs2PlusHigherMult: 1.0,
+  // Rank_Algorithm #3/#24: a loss to any higher full rank is ×0.8 (G-02).
+  lossVs1HigherMult: 0.8,
+  lossVs2PlusHigherMult: 0.8,
   winVs1LowerMult: 0.85,
   winVs2PlusLowerMult: 0.7,
   dpDominanceMinRatio: 1.3,

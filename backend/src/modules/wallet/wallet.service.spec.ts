@@ -6,6 +6,8 @@ import { WalletTransactionRepository } from './repositories/wallet-transaction.r
 import { DailyCounterRepository } from './repositories/daily-counter.repository';
 import { ProsperityService } from '../config/prosperity.service';
 import { ClockService } from '../clock/clock.service';
+import { RemoteConfigService } from '../config/config.service';
+import { ServerAnalyticsService } from '../analytics/server-analytics.service';
 import {
   WalletCurrency,
   WalletSource,
@@ -39,6 +41,8 @@ describe('WalletService', () => {
         { provide: DailyCounterRepository, useValue: {} },
         { provide: ProsperityService, useValue: {} },
         ClockService,
+        { provide: RemoteConfigService, useValue: {} },
+        { provide: ServerAnalyticsService, useValue: { emit: jest.fn() } },
       ],
     }).compile();
 

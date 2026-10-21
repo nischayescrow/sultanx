@@ -72,7 +72,7 @@ export const AB_LIVE_STATES: ReadonlySet<AbState> = new Set([
 /**
  * Config keys a variant may override, as `<key>.<field path>`. Not listed
  * (so never targetable): `scoring` (locked, A/B R4), `rank`, `prosperity`
- * (index uniformity, A/B R4), `season_calendar` and `ab` itself. Reward and
+ * (index uniformity, A/B R4), `season_calendar`, `economy` and `ab` itself. Reward and
  * rate values are not config keys at all (LC-R2, plan T37).
  */
 export const AB_TARGET_KEYS = {

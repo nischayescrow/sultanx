@@ -7,10 +7,9 @@ import { getLadderTier } from './rank-progression.engine';
  * PDF season system (v1 is temp seasonId=1 — none of this runs yet).
  *
  * After a real season ends:
- * 1. Persist peakRankThisSeason as the season badge (Salik gets none).
- * 2. Create the next-season `player-rank-state` row from {@link mapPeakRankToSoftReset}.
- * 3. Set placementRemaining = {@link DEFAULT_PLACEMENT_MATCH_COUNT} (14-day window).
- * 4. Invalidate `playerRankState:{userId}:*` and sync User.rank to the compressed rank.
+ * 1. Create the next-season `player-rank-state` row from {@link mapPeakRankToSoftReset}.
+ * 2. Set placementRemaining = {@link DEFAULT_PLACEMENT_MATCH_COUNT} (14-day window).
+ * 3. Invalidate `playerRankState:{userId}:*` and sync User.rank to the compressed rank.
  *
  * Placement (when remaining > 0), ranked Duel/Elimination only:
  * - Win RankXP is 2× normal (+50 base); loss is 0 (not −15).

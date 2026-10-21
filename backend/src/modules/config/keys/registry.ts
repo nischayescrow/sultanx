@@ -11,6 +11,7 @@ import {
   seasonCalendarSchema,
 } from './season-calendar.schema';
 import { RANK_DEFAULTS, rankSchema } from './rank.schema';
+import { ECONOMY_DEFAULTS, economySchema } from './economy.schema';
 import { AB_DEFAULTS, abSchema } from './ab.schema';
 import {
   DAILY_REWARD_DEFAULTS,
@@ -78,7 +79,8 @@ export const CONFIG_REGISTRY = {
     schema: seasonCalendarSchema,
     defaults: SEASON_CALENDAR_DEFAULTS,
     editors: [],
-    description: 'First season month (Asia/Riyadh); seasons are 2 months',
+    description:
+      'Season list (Asia/Riyadh): id, start month, months, Battle Passes (B8)',
   }),
   rank: defineKey({
     schema: rankSchema,
@@ -86,6 +88,13 @@ export const CONFIG_REGISTRY = {
     editors: [UserRole.DESIGN],
     description:
       'Rank placeholders: RankXP streak scope (G-08), season soft reset (G-09)',
+  }),
+  economy: defineKey({
+    schema: economySchema,
+    defaults: ECONOMY_DEFAULTS,
+    editors: [UserRole.DESIGN],
+    description:
+      'Economy amounts and alerts: level-up RC, Base pay RC, daily RC alert',
   }),
   ab: defineKey({
     schema: abSchema,

@@ -1,16 +1,17 @@
 import { DEFAULT_RANK_LADDER } from './default-rank-config';
 import { buildDefaultRankConfigPayload } from './default-rank-config';
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
+import { RANK_DEFAULTS } from '@/modules/config/keys/rank.schema';
 
 describe('default-rank-config', () => {
   it('includes all six ranks with Rank_Algorithm XP thresholds', () => {
     const byRank = new Map(DEFAULT_RANK_LADDER.map((t) => [t.rank, t]));
-    expect(byRank.get(PlayerRankNo.SALIK)?.xpPerSubTier).toBe(300);
+    expect(byRank.get(PlayerRankNo.SALIK)?.xpPerSubTier).toBe(200);
     expect(byRank.get(PlayerRankNo.SAQR)?.xpPerSubTier).toBe(500);
     expect(byRank.get(PlayerRankNo.SAQR)?.subTierCount).toBe(3);
     expect(byRank.get(PlayerRankNo.FURSAN)?.xpPerSubTier).toBe(750);
     expect(byRank.get(PlayerRankNo.AMEER)?.xpPerSubTier).toBe(1000);
-    expect(byRank.get(PlayerRankNo.MALIK)?.xpPerSubTier).toBe(1250);
+    expect(byRank.get(PlayerRankNo.MALIK)?.xpPerSubTier).toBe(2000);
     expect(byRank.get(PlayerRankNo.SULTAN_X)?.xpPerSubTier).toBe(5000);
     expect(byRank.get(PlayerRankNo.SULTAN_X)?.subTierCount).toBe(0);
   });
@@ -23,5 +24,34 @@ describe('default-rank-config', () => {
     expect(payload.elimination.placementXp[0]).toEqual({ place: 1, xp: 30 });
     expect(payload.demotion.salikLandingXp).toBe(250);
     expect(payload.decay.xpPerDay).toBe(20);
+  });
+
+  it('GDD 2026-10-21: loss to a higher rank ×0.8, cushion −8, no demotion or decay', () => {
+    const payload = buildDefaultRankConfigPayload();
+    expect(payload.driftDuel.lossVs1HigherMult).toBe(0.8);
+    expect(payload.driftDuel.lossVs2PlusHigherMult).toBe(0.8);
+    expect(payload.lowRankCushion).toEqual({
+      ranks: [PlayerRankNo.SALIK, PlayerRankNo.SAQR],
+      duelLossBaseXp: -8,
+    });
+    expect(payload.demotion.enabled).toBe(false);
+    expect(payload.decay.enabled).toBe(false);
+  });
+
+  it('soft-reset table = MROUND(sub-tier size × carry %, 5) on this ladder (RA #21–22)', () => {
+    const size = (rank: PlayerRankNo) =>
+      DEFAULT_RANK_LADDER.find((t) => t.rank === rank)!.xpPerSubTier;
+    const mround5 = (x: number) => Math.round(x / 5) * 5;
+    const reset = RANK_DEFAULTS.soft_reset;
+    expect(reset.sultan_x.xp).toBe(mround5(size(PlayerRankNo.AMEER) * 0.75));
+    // Malik → Fursan III: 750 × 75 % = 562.5 → 565.
+    expect(reset.malik).toEqual({ rank: 'fursan', sub_tier: 3, xp: 565 });
+    expect(reset.malik.xp).toBe(mround5(size(PlayerRankNo.FURSAN) * 0.75));
+    expect(reset.ameer.xp).toBe(mround5(size(PlayerRankNo.SAQR) * 0.75));
+    expect(reset.fursan.xp).toBe(mround5(size(PlayerRankNo.SAQR) * 0.5));
+    expect(reset.saqr.xp).toBe(mround5(size(PlayerRankNo.SAQR) * 0.25));
+    expect(Object.values(reset).map((target) => target.xp)).toEqual([
+      750, 565, 375, 250, 125, 0,
+    ]);
   });
 });

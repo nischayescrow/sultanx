@@ -73,6 +73,25 @@ export class DailyCounterRepository {
     throw new ConflictException('Daily cap counter is busy, retry');
   }
 
+  /** Adds `units` with no cap (e.g. the daily RC earned total); returns the day's total. */
+  async add(
+    key: string,
+    userId: string,
+    dayKey: string,
+    units: number,
+    session?: ClientSession,
+  ): Promise<number> {
+    const { total } = await this.take(
+      key,
+      userId,
+      dayKey,
+      units,
+      Number.POSITIVE_INFINITY,
+      session,
+    );
+    return total;
+  }
+
   /** Undo a take whose grant could not be written (no-transaction path only). */
   async giveBack(
     key: string,

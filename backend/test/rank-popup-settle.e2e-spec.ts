@@ -183,6 +183,17 @@ describe('SavePlayerMatchData rankPopUp (e2e)', () => {
     await closeHarness(h);
   }, 120000);
 
+  it('runs on the 2026-10-21 rank config (M03 migration applied)', async () => {
+    // The bars below come from the active config; an admin test value such
+    // as winBaseXp 350 makes one win cross several sub-tiers.
+    const config = await h.app.get(RankConfigService).getActive();
+    const ladder = [...config.ladder].sort((a, b) => b.rank - a.rank);
+    expect(ladder.map((t) => t.xpPerSubTier)).toEqual([
+      200, 500, 750, 1000, 2000, 5000,
+    ]);
+    expect(config.driftDuel.winBaseXp).toBe(25);
+  });
+
   describe('full rank promote → rankPopUp present', () => {
     const promotions: Array<{
       label: string;

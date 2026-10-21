@@ -20,6 +20,8 @@ import {
   ProsperityService,
 } from '../config/prosperity.service';
 import { toBp } from '../config/keys/prosperity.schema';
+import { RemoteConfigService } from '../config/config.service';
+import { ServerAnalyticsService } from '../analytics/server-analytics.service';
 import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
 import { DailyCounterRepository } from './repositories/daily-counter.repository';
 import type { WalletTransaction } from './schemas/wallet-transaction.schema';
@@ -49,6 +51,8 @@ const PROJECTED: ReadonlySet<LedgerAsset> = new Set([
   LedgerAsset.LXP,
 ]);
 const MAX_LXP_MULTIPLIER = 10;
+/** `daily_counters` key: RC credited per player per Riyadh day (B5). */
+export const RC_EARNED_COUNTER = 'rc_earned';
 
 type GrantContext = {
   dayKey: string;
@@ -63,6 +67,8 @@ type GrantOutcome = {
   prosperityIndex: number | null;
   today: number | null;
   replay: boolean;
+  /** RC credited today including this grant; set on new RC grants only. */
+  rcToday?: number;
 };
 
 @Injectable()
@@ -76,6 +82,8 @@ export class WalletService {
     private readonly counterRepo: DailyCounterRepository,
     private readonly prosperity: ProsperityService,
     private readonly clock: ClockService,
+    private readonly config: RemoteConfigService,
+    private readonly analytics: ServerAnalyticsService,
   ) {}
 
   async getBalances(userId: string): Promise<{ data: WalletBalances }> {
@@ -466,20 +474,23 @@ export class WalletService {
     };
 
     try {
-      if (session) return await this.writeGrant(params, cap, ctx, session);
-      if (isMongoTransactionsEnabled()) {
-        const outcome = await this.walletTrxnRepo.runInTransaction((s) =>
+      let outcome: GrantOutcome;
+      if (session) {
+        outcome = await this.writeGrant(params, cap, ctx, session);
+      } else if (isMongoTransactionsEnabled()) {
+        outcome = await this.walletTrxnRepo.runInTransaction((s) =>
           this.writeGrant(params, cap, ctx, s),
         );
         if (outcome.granted > 0) {
           await this.afterGrantCommit(params.userId, [params.asset]);
         }
-        return outcome;
+      } else {
+        outcome = await this.writeWithoutTransaction(params, cap, ctx);
+        if (params.asset === LedgerAsset.LXP && outcome.granted > 0) {
+          await this.userService.applyLevelUpsAfterXpGrant(params.userId);
+        }
       }
-      const outcome = await this.writeWithoutTransaction(params, cap, ctx);
-      if (params.asset === LedgerAsset.LXP && outcome.granted > 0) {
-        await this.userService.applyLevelUpsAfterXpGrant(params.userId);
-      }
+      await this.alertOnRcDaily(params, ctx.dayKey, outcome);
       return outcome;
     } catch (error) {
       // In the caller's transaction a duplicate key aborts it: let the caller
@@ -573,6 +584,10 @@ export class WalletService {
         },
         session,
       );
+      const rcToday =
+        params.asset === LedgerAsset.RC
+          ? await this.addRcEarned(params.userId, ctx.dayKey, granted, session)
+          : undefined;
       return {
         row: row.toObject(),
         base,
@@ -580,6 +595,7 @@ export class WalletService {
         prosperityIndex,
         today,
         replay: false,
+        rcToday,
       };
     } catch (error) {
       // No transaction: put the projected balance back before giving up.
@@ -656,6 +672,63 @@ export class WalletService {
     if (params.asset !== LedgerAsset.RC) return null;
     const source = PROSPERITY_SOURCE_BY_WALLET_SOURCE[params.source];
     return source ? this.prosperity.indexFor(source, at) : null;
+  }
+
+  /**
+   * Adds to the player's RC total for the Riyadh day (B5). In the caller's
+   * transaction a failure aborts the grant; without one the grant is already
+   * written, so a failure is only logged.
+   */
+  private async addRcEarned(
+    userId: string,
+    dayKey: string,
+    granted: number,
+    session?: ClientSession,
+  ): Promise<number | undefined> {
+    try {
+      return await this.counterRepo.add(
+        RC_EARNED_COUNTER,
+        userId,
+        dayKey,
+        granted,
+        session,
+      );
+    } catch (error) {
+      if (session) throw error;
+      this.logger.warn(`RC daily total not updated: ${String(error)}`);
+      return undefined;
+    }
+  }
+
+  /**
+   * `rc_daily_alert` when this grant takes the day's RC above
+   * `economy.rc_daily_alert` (Analytics › Alerts; once per player per day).
+   * Never throws into the grant.
+   */
+  private async alertOnRcDaily(
+    params: LedgerGrantParams,
+    dayKey: string,
+    outcome: GrantOutcome,
+  ): Promise<void> {
+    if (outcome.rcToday === undefined || outcome.granted <= 0) return;
+    try {
+      const { rc_daily_alert: threshold } = await this.config.get('economy');
+      const before = outcome.rcToday - outcome.granted;
+      if (outcome.rcToday > threshold && before <= threshold) {
+        this.analytics.emit({
+          name: 'rc_daily_alert',
+          userId: params.userId,
+          params: {
+            day_key: dayKey,
+            rc_today: outcome.rcToday,
+            threshold,
+            source: params.source,
+          },
+        });
+      }
+    } catch (error) {
+      this.logger.warn(`RC daily alert check failed: ${String(error)}`);
+    }
   }
 
   private replayOutcome(row: MongoEntity<WalletTransaction>): GrantOutcome {

@@ -71,21 +71,29 @@ const oldActive: Doc = {
 };
 
 describe('20261017130000-rankConfigGdd migration', () => {
-  it('activates a new version equal to the GDD defaults and keeps inputCaps', async () => {
+  it('activates a new version with the 2026-10-17 GDD values and keeps inputCaps', async () => {
     const { db, docs } = fakeDb([oldActive]);
     await migration.up(db);
 
     const active = docs.filter((d) => d.status === 'active');
     expect(active).toHaveLength(1);
     const gdd = active[0];
+    // The 2026-10-17 values; 20261021105956 later moves them to the 2026-10-21 GDD.
     const defaults = buildDefaultRankConfigPayload();
+    const ladder = [300, 500, 750, 1000, 1250, 5000];
 
     expect(gdd.version).toBe(4);
     expect(gdd.previousActiveId).toBe(1);
-    expect(gdd.ladder).toEqual(defaults.ladder);
+    expect(gdd.ladder).toEqual(
+      defaults.ladder.map((tier, i) => ({ ...tier, xpPerSubTier: ladder[i] })),
+    );
     expect(gdd.demotion).toEqual(defaults.demotion);
     expect(gdd.decay).toEqual(defaults.decay);
-    expect(gdd.driftDuel).toEqual(defaults.driftDuel);
+    expect(gdd.driftDuel).toEqual({
+      ...defaults.driftDuel,
+      lossVs1HigherMult: 1.0,
+      lossVs2PlusHigherMult: 1.0,
+    });
     expect(gdd.elimination).toEqual(defaults.elimination);
     expect(gdd.lowRankCushion).toEqual(defaults.lowRankCushion);
     expect(gdd.inputCaps).toEqual(oldActive.inputCaps);

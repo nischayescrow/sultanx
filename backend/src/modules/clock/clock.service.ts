@@ -1,7 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import type { SeasonDef } from '@/modules/config/keys/season-calendar.schema';
 import {
   riyadhDayKey,
   riyadhMonthKey,
+  riyadhSeasonAt,
   riyadhSeasonBounds,
   riyadhSeasonIndex,
   riyadhStartOfDay,
@@ -56,15 +58,23 @@ export class ClockService {
     return riyadhStartOfNextMonth(at);
   }
 
-  /** 1-based season number (2 calendar months each); 0 before season 1. */
-  seasonIndex(firstSeasonMonthKey: string, at: Date = this.now()): number {
-    return riyadhSeasonIndex(at, firstSeasonMonthKey);
+  /** 1-based season number on the `season_calendar` list; 0 before season 1. */
+  seasonIndex(seasons: readonly SeasonDef[], at: Date = this.now()): number {
+    return riyadhSeasonIndex(at, seasons);
+  }
+
+  /** The season containing `at` (id, start, months, passes); null before season 1. */
+  seasonAt(
+    seasons: readonly SeasonDef[],
+    at: Date = this.now(),
+  ): SeasonDef | null {
+    return riyadhSeasonAt(at, seasons);
   }
 
   seasonBounds(
     index: number,
-    firstSeasonMonthKey: string,
+    seasons: readonly SeasonDef[],
   ): { start: Date; end: Date } {
-    return riyadhSeasonBounds(index, firstSeasonMonthKey);
+    return riyadhSeasonBounds(index, seasons);
   }
 }

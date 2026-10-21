@@ -49,6 +49,19 @@ export interface ClientModeView {
   message: string | null;
 }
 
+/** One season of the `season_calendar` list (B8). */
+export interface ClientSeasonView {
+  id: number;
+  /** First month, `YYYY-MM` (Asia/Riyadh). */
+  start: string;
+  months: number;
+  /** Monthly Battle Passes in the season. */
+  passes: number;
+  /** [starts_at, ends_at) as UTC instants. */
+  starts_at: string;
+  ends_at: string;
+}
+
 /** `GET /config/client` → `data`. */
 export interface ClientConfigView {
   fetch_interval_s: number;
@@ -69,4 +82,7 @@ export interface ClientConfigView {
   };
   flags: ConfigPayload<'flags'>;
   scoring: ConfigPayload<'scoring'>;
+  /** Season list in order; `current_season_id` is 0 before season 1. */
+  seasons: { current_season_id: number; list: ClientSeasonView[] };
+  economy: ConfigPayload<'economy'>;
 }
