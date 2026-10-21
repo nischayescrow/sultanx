@@ -42,6 +42,7 @@ import PushNotification from "../pages/PushNotification";
 import Season from "../pages/Season";
 import PlateAuction from "../pages/PlateAuction";
 import PlateLease from "../pages/PlateLease";
+import AuditLog from "../pages/AuditLog";
 
 const AppRouter = createBrowserRouter([
   {
@@ -365,6 +366,14 @@ const AppRouter = createBrowserRouter([
         element: (
           <DashboardLayout>
             <PlateLease />
+          </DashboardLayout>
+        ),
+      },
+      {
+        path: "/audit",
+        element: (
+          <DashboardLayout>
+            <AuditLog />
           </DashboardLayout>
         ),
       },

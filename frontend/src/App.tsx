@@ -22,7 +22,10 @@ import {
   removeUser,
   setUser,
 } from "./features/user/user.slice";
-import { isPushOnlyRole } from "./features/push-notification/push-access";
+import {
+  canOpenPath,
+  firstPathFor,
+} from "./lib/navigation/nav.config";
 
 function App() {
   const isLoading = useSelector((state: RootState) => state.loader.isLoading);
@@ -97,16 +100,13 @@ function App() {
     }
 
     if (accessToken && onAuthPage) {
-      navigate(isPushOnlyRole(role) ? "/push-notifications" : "/dashboard", { replace: true });
+      navigate(firstPathFor(role), { replace: true });
       return;
     }
 
-    if (
-      accessToken &&
-      isPushOnlyRole(role) &&
-      !location.pathname.startsWith("/push-notifications")
-    ) {
-      navigate("/push-notifications", { replace: true });
+    // Pages the role cannot open send it to its first allowed page.
+    if (accessToken && !canOpenPath(role, location.pathname)) {
+      navigate(firstPathFor(role), { replace: true });
     }
   }, [
     isAuthReady,

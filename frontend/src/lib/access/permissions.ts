@@ -1,0 +1,84 @@
+/**
+ * Staff roles and page access. Mirrors the admin backend
+ * (backend/src/common/access/permissions.ts); keep both in step.
+ * The backend decides every request; this only shapes the menu and redirects.
+ */
+export const StaffRole = {
+  ADMIN: 1,
+  LIVE_OPS: 2,
+  DESIGN: 3,
+  MARKETING: 4,
+  VIEWER: 5,
+  LEAD: 6,
+  SUPPORT: 7,
+} as const;
+
+export type StaffRoleValue = (typeof StaffRole)[keyof typeof StaffRole];
+
+export const STAFF_ROLE_LABELS: Record<number, string> = {
+  [StaffRole.ADMIN]: "Admin",
+  [StaffRole.LIVE_OPS]: "Live Ops",
+  [StaffRole.DESIGN]: "Design",
+  [StaffRole.MARKETING]: "Marketing",
+  [StaffRole.VIEWER]: "Viewer",
+  [StaffRole.LEAD]: "Lead",
+  [StaffRole.SUPPORT]: "Support",
+};
+
+export type AdminArea =
+  | "dashboard"
+  | "liveops"
+  | "design"
+  | "progression"
+  | "catalog"
+  | "store"
+  | "players"
+  | "social"
+  | "notifications"
+  | "audit"
+  | "staff";
+
+export type AccessLevel = "read" | "write";
+
+type Grants = Partial<Record<AdminArea, AccessLevel>>;
+
+const MATRIX: Record<number, Grants> = {
+  [StaffRole.LIVE_OPS]: {
+    dashboard: "read",
+    liveops: "write",
+    design: "read",
+    progression: "read",
+    catalog: "read",
+    store: "write",
+    players: "read",
+    social: "read",
+    notifications: "write",
+    audit: "read",
+  },
+  [StaffRole.DESIGN]: {
+    dashboard: "read",
+    liveops: "read",
+    design: "write",
+    progression: "write",
+    catalog: "write",
+    store: "write",
+    players: "read",
+    social: "read",
+    audit: "read",
+  },
+  [StaffRole.MARKETING]: { dashboard: "read", notifications: "write" },
+  [StaffRole.VIEWER]: { dashboard: "read", notifications: "read" },
+  [StaffRole.LEAD]: { dashboard: "read", notifications: "write" },
+  [StaffRole.SUPPORT]: { dashboard: "read", players: "write", social: "write" },
+};
+
+export const canAccess = (
+  role: number | null | undefined,
+  area: AdminArea,
+  level: AccessLevel = "read",
+): boolean => {
+  if (role === StaffRole.ADMIN) return true;
+  const granted = MATRIX[role ?? -1]?.[area];
+  if (!granted) return false;
+  return level === "read" || granted === "write";
+};
