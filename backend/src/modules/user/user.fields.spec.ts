@@ -32,7 +32,8 @@ describe('user field query helpers', () => {
   it('lists every client user response key', () => {
     expect(USER_CLIENT_RES_KEYS).toContain('id');
     expect(USER_CLIENT_RES_KEYS).toContain('currentBase_XP');
-    expect(USER_CLIENT_RES_KEYS).toHaveLength(18);
+    expect(USER_CLIENT_RES_KEYS).toContain('showLinkPrompt');
+    expect(USER_CLIENT_RES_KEYS).toHaveLength(21);
   });
 
   it('parseUserFieldQuery returns null when fields omitted or blank', () => {

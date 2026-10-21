@@ -1219,6 +1219,9 @@ export class AuthService {
         );
       }
 
+      // accountLinked / showLinkPrompt on /user/find change with the providers.
+      await this.userService.invalidateProfileCaches(userId);
+
       const providers = await this.getUserProviderTypes(userId);
       const userLang = await this.gameSettingService.getUserLang(userId);
 
@@ -1275,6 +1278,7 @@ export class AuthService {
       await this.userAuthProviderService.deleteById(
         String(existingAuthProvider._id),
       );
+      await this.userService.invalidateProfileCaches(userId);
 
       const userLang = await this.gameSettingService.getUserLang(userId);
 

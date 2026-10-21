@@ -3,6 +3,7 @@ import {
   Get,
   Body,
   Patch,
+  Post,
   Delete,
   Query,
   Req,
@@ -50,6 +51,13 @@ export class UserController {
     @Req() req: FastifyRequest,
   ) {
     return this.userService.search(req.user, text, limit, page);
+  }
+
+  @Post('link-prompt/dismiss')
+  @HttpCode(HttpStatus.OK)
+  /** Marks the guest link prompt (APP-11) as shown so it shows once. Idempotent. */
+  dismissLinkPrompt(@Req() req: FastifyRequest) {
+    return this.userService.dismissLinkPrompt(req.user);
   }
 
   @Patch('update')

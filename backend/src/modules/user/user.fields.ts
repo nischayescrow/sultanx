@@ -20,6 +20,9 @@ export const USER_CLIENT_RES_KEYS = [
   'xpFillImage_Percentage',
   'tutorial_progress',
   'live_status',
+  'completedMatches',
+  'accountLinked',
+  'showLinkPrompt',
 ] as const;
 
 export type UserClientResKey = (typeof USER_CLIENT_RES_KEYS)[number];

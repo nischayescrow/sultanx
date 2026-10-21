@@ -130,6 +130,21 @@ export class User {
   @Prop({ type: Number, default: 0 })
   tutorialProgress: number;
 
+  /**
+   * Finished matches in any mode, counted once per matchId at server settle.
+   * Quits and disconnects do not count (Module_Plan M02 A1).
+   */
+  @Prop({ type: Number, default: 0, min: 0 })
+  completedMatches: number;
+
+  /** Last counted matchIds: the idempotency guard for `completedMatches`. */
+  @Prop({ type: [String], default: [], select: false })
+  recentCompletedMatchIds?: string[];
+
+  /** Set when the guest link prompt (APP-11) has been shown; it shows once. */
+  @Prop({ type: Date, default: null })
+  linkPromptDismissedAt: Date | null;
+
   createdAt?: Date;
   updatedAt?: Date;
 }

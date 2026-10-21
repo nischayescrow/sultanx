@@ -16,6 +16,9 @@ import { MongoEntity, MongoProjection } from '@/types/common.type';
 /** Players omit `role`; staff have a role. `$nin` matches a missing field. */
 const NOT_ADMIN_FILTER = { role: { $nin: [...STAFF_ROLES] } };
 
+/** Replays only hit recent matches; older matchIds are already settled. */
+const RECENT_COMPLETED_MATCH_IDS_CAP = 50;
+
 @Injectable()
 export class UserRepository {
   constructor(
@@ -155,7 +158,8 @@ export class UserRepository {
     const skip = (page - 1) * limit;
     const searchText = text.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-    let userAllFriendReqDoc = await this.friendReqService.findByUserId(user_id);
+    const userAllFriendReqDoc =
+      await this.friendReqService.findByUserId(user_id);
 
     const ignoreUsers: Types.ObjectId[] =
       userAllFriendReqDoc.data.length > 0
@@ -397,6 +401,45 @@ export class UserRepository {
     });
   }
 
+  /**
+   * +1 `completedMatches` once per matchId. The matchId goes into a capped
+   * recent list in the same write, so a replayed settle is a no-op (null).
+   */
+  async recordCompletedMatch(
+    id: string,
+    matchId: string,
+  ): Promise<UserDocument | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+
+    return this.userModel.findOneAndUpdate(
+      {
+        _id: new Types.ObjectId(id),
+        recentCompletedMatchIds: { $ne: matchId },
+      },
+      {
+        $inc: { completedMatches: 1 },
+        $push: {
+          recentCompletedMatchIds: {
+            $each: [matchId],
+            $slice: -RECENT_COMPLETED_MATCH_IDS_CAP,
+          },
+        },
+      },
+      { returnDocument: 'after' },
+    );
+  }
+
+  /** Marks the guest link prompt as shown. Null when it was already marked. */
+  async markLinkPromptDismissed(id: string): Promise<UserDocument | null> {
+    if (!Types.ObjectId.isValid(id)) return null;
+
+    return this.userModel.findOneAndUpdate(
+      { _id: new Types.ObjectId(id), linkPromptDismissedAt: null },
+      { $set: { linkPromptDismissedAt: new Date() } },
+      { returnDocument: 'after' },
+    );
+  }
+
   /** Wallet currency field on the user document. */
   /** Users field projected from a ledger asset (RC, RG, LXP). */
   static walletField(
@@ -433,7 +476,7 @@ export class UserRepository {
       return null;
     }
 
-    const balanceAfter = updated[field] as number;
+    const balanceAfter = updated[field];
     return { balanceBefore: balanceAfter - delta, balanceAfter };
   }
 
