@@ -15,7 +15,9 @@ import {
   CreateGameModeDto,
   UpdateGameModeDto,
 } from './dto/create-gamemode.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('liveops')
 @Controller('admin/gamemode')
 export class GamemodeController {
   constructor(private readonly gamemodeService: GamemodeService) {}

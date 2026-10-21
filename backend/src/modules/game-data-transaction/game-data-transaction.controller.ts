@@ -15,7 +15,9 @@ import {
   UpdateGameDataTrxnDto,
 } from './dto/create-game-data-transaction.dto';
 import { GameDataTrxnService } from './game-data-transaction.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/game-data-transaction')
 export class GameDataTrxnController {
   constructor(private readonly gameDataTrxnService: GameDataTrxnService) {}

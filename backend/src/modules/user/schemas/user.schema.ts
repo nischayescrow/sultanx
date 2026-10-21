@@ -28,22 +28,34 @@ export enum DevicePlatform {
   IOS = 1,
 }
 
-/** Sparse: set only for staff accounts. Players omit this field. */
+/**
+ * Sparse: set only for staff accounts. Players omit this field.
+ * Shared with DriftGame (same `users.role` field): values 1–3 are DriftGame's
+ * and must not change; 4–7 are admin-panel roles DriftGame must also accept.
+ */
 export enum UserRole {
   ADMIN = 1,
-  LIVEOPS = 2,
-  MARKETING = 3,
-  VIEWER = 4,
-  LEAD = 5,
+  LIVE_OPS = 2,
+  DESIGN = 3,
+  MARKETING = 4,
+  VIEWER = 5,
+  LEAD = 6,
+  SUPPORT = 7,
 }
 
 export const STAFF_ROLES = [
   UserRole.ADMIN,
-  UserRole.LIVEOPS,
+  UserRole.LIVE_OPS,
+  UserRole.DESIGN,
   UserRole.MARKETING,
   UserRole.VIEWER,
   UserRole.LEAD,
+  UserRole.SUPPORT,
 ] as const;
+
+/** Role name as written to DriftGame's `admin_audit_log.role`. */
+export const roleName = (role?: UserRole | null): string =>
+  role != null && UserRole[role] ? UserRole[role] : 'UNKNOWN';
 
 export const isStaffRole = (role?: UserRole | null) =>
   role != null && (STAFF_ROLES as readonly number[]).includes(role);

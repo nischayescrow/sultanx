@@ -17,7 +17,9 @@ import {
   CreateCarGrabConfigDto,
   UpdateCarGrabConfigDto,
 } from './dto/car-grab-config.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('liveops')
 @Controller('admin/car-grab-config')
 export class CarGrabConfigController {
   constructor(private readonly carGrabConfigService: CarGrabConfigService) {}

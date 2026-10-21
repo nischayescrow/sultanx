@@ -17,7 +17,9 @@ import {
   UpdatePlateAuctionDto,
 } from './dto/plate-auction.dto';
 import { PlateAuctionService } from './plate-auction.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('store')
 @Controller('admin/plate-auction')
 export class PlateAuctionController {
   constructor(private readonly plateAuctionService: PlateAuctionService) {}

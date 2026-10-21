@@ -18,7 +18,9 @@ import {
   UpdateFeedbackDto,
 } from './dto/create-feedback.dto';
 import type { Request } from 'express';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/feedback')
 export class FeedbackController {
   constructor(private readonly feedbackService: FeedbackService) {}

@@ -16,7 +16,9 @@ import {
 } from './dto/create-match-player-data.dto';
 import { SearchCustomRoomQueryDto } from './dto/search-custom-room.dto';
 import { MatchPlayerDataService } from './match-player-data.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/match-player-data')
 export class MatchPlayerDataController {
   constructor(

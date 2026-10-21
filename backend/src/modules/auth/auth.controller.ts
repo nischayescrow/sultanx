@@ -14,19 +14,25 @@ import { AuthService } from './auth.service';
 import type { CookieOptions, Request, Response } from 'express';
 import { EmailLoginDto } from './dto/emailLogin.dto';
 import { EmailSignupDto } from './dto/emailSignup.dto';
+import { AnyStaff, PublicRoute } from '@/common/access/access.decorators';
+import { grantsFor } from '@/common/access/permissions';
 
+@AnyStaff()
 @Controller('admin/auth')
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
   @Get('verify/me')
   @HttpCode(HttpStatus.OK)
-  async verifyMe() {
+  verifyMe(@Req() req: Request) {
     return {
       ok: true,
+      role: req.staffRole,
+      grants: grantsFor(req.staffRole),
     };
   }
 
+  @PublicRoute()
   @Post('signup/email')
   @HttpCode(HttpStatus.CREATED)
   async signupWithEmail(
@@ -37,6 +43,7 @@ export class AuthController {
     return this.authService.signupWithEmail(emailSignupDto);
   }
 
+  @PublicRoute()
   @Post('login/email')
   @HttpCode(HttpStatus.OK)
   async loginWithEmail(
@@ -58,6 +65,7 @@ export class AuthController {
     });
   }
 
+  @PublicRoute()
   @Get('refresh')
   @HttpCode(HttpStatus.OK)
   async refreshToken(@Req() req: Request, @Res() res: Response) {

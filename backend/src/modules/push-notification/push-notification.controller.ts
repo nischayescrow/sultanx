@@ -32,8 +32,10 @@ import {
 } from './dto/push-notification.dto';
 import { PushNotificationService } from './push-notification.service';
 import { PushAccessGuard } from './push-access.guard';
+import { RequirePermission } from '@/common/access/access.decorators';
 
 @UseGuards(PushAccessGuard)
+@RequirePermission('notifications')
 @Controller('admin/push-notification')
 export class PushNotificationController {
   constructor(private readonly pushService: PushNotificationService) {}

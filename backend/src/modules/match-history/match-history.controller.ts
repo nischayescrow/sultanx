@@ -15,7 +15,9 @@ import {
   UpdateMatchHistoryDto,
 } from './dto/create-match-history.dto';
 import { MatchHistoryService } from './match-history.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/match-history')
 export class MatchHistoryController {
   constructor(private readonly matchHistoryService: MatchHistoryService) {}

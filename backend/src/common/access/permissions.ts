@@ -1,0 +1,101 @@
+import { UserRole } from '@/modules/user/schemas/user.schema';
+
+/**
+ * Admin areas, grouped by GDD domain. Each admin controller declares one with
+ * `@RequirePermission(area)`. Routes without a declaration are ADMIN-only.
+ *
+ * - dashboard:     ops summary (every staff role)
+ * - liveops:       game modes, maintenance/version, car grab, feedback questions
+ *                  (Lobby Config R8 / Maintenance R14: Admin or Live-Ops)
+ * - design:        scoring, rank and challenge reward values (design changes)
+ * - progression:   season, missions, daily reward, levels, ranks, achievements,
+ *                  leaderboards
+ * - catalog:       asset data, game data, cars
+ * - store:         store, plate auctions and leases
+ * - players:       player accounts, wallets, history, deletion requests
+ * - social:        crews
+ * - notifications: push campaigns (PushAccessGuard narrows this further)
+ * - audit:         the shared admin audit log
+ */
+export type AdminArea =
+  | 'dashboard'
+  | 'liveops'
+  | 'design'
+  | 'progression'
+  | 'catalog'
+  | 'store'
+  | 'players'
+  | 'social'
+  | 'notifications'
+  | 'audit';
+
+export type AccessLevel = 'read' | 'write';
+
+type Grants = Partial<Record<AdminArea, AccessLevel>>;
+
+const MATRIX: Record<number, Grants> = {
+  [UserRole.LIVE_OPS]: {
+    dashboard: 'read',
+    liveops: 'write',
+    design: 'read',
+    progression: 'read',
+    catalog: 'read',
+    store: 'write',
+    players: 'read',
+    social: 'read',
+    notifications: 'write',
+    audit: 'read',
+  },
+  [UserRole.DESIGN]: {
+    dashboard: 'read',
+    liveops: 'read',
+    design: 'write',
+    progression: 'write',
+    catalog: 'write',
+    store: 'write',
+    players: 'read',
+    social: 'read',
+    audit: 'read',
+  },
+  [UserRole.MARKETING]: { dashboard: 'read', notifications: 'write' },
+  [UserRole.VIEWER]: { dashboard: 'read', notifications: 'read' },
+  [UserRole.LEAD]: { dashboard: 'read', notifications: 'write' },
+  [UserRole.SUPPORT]: { dashboard: 'read', players: 'write', social: 'write' },
+};
+
+export const levelForMethod = (method: string): AccessLevel =>
+  ['GET', 'HEAD', 'OPTIONS'].includes(method.toUpperCase()) ? 'read' : 'write';
+
+export const canAccess = (
+  role: UserRole | null | undefined,
+  area: AdminArea,
+  level: AccessLevel,
+): boolean => {
+  if (role === UserRole.ADMIN) return true;
+  const granted = MATRIX[role ?? -1]?.[area];
+  if (!granted) return false;
+  return level === 'read' || granted === 'write';
+};
+
+/** Areas a role can open, for the frontend menu. */
+export const grantsFor = (role: UserRole | null | undefined): Grants => {
+  if (role === UserRole.ADMIN) {
+    const all: Grants = {};
+    for (const area of [
+      'dashboard',
+      'liveops',
+      'design',
+      'progression',
+      'catalog',
+      'store',
+      'players',
+      'social',
+      'notifications',
+      'audit',
+    ] as AdminArea[]) {
+      all[area] = 'write';
+    }
+    return all;
+  }
+  return { ...(MATRIX[role ?? -1] ?? {}) };
+};

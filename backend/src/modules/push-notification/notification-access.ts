@@ -37,7 +37,7 @@ const EDITOR: PushPermission[] = [
 
 const MATRIX: Record<number, PushPermission[]> = {
   [UserRole.ADMIN]: ALL,
-  [UserRole.LIVEOPS]: [...EDITOR, 'reschedule', 'pause'],
+  [UserRole.LIVE_OPS]: [...EDITOR, 'reschedule', 'pause'],
   [UserRole.MARKETING]: EDITOR,
   [UserRole.VIEWER]: READ,
   [UserRole.LEAD]: [...READ, 'approve'],

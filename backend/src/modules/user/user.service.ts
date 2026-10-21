@@ -90,6 +90,15 @@ export class UserService {
     }
   }
 
+  /** Only ADMIN may create, change or delete staff accounts. */
+  private async assertCanManage(targetUserId: string, actorRole?: UserRole) {
+    if (actorRole === undefined || actorRole === UserRole.ADMIN) return;
+    const target = await this.userRepo.findById(targetUserId);
+    if (isStaffRole(target?.role)) {
+      throw new ForbiddenException('Only an admin can manage staff accounts!');
+    }
+  }
+
   async findById(id: string): Promise<{ data: UserFullDoc }> {
     const userId = id.trim();
 
@@ -183,7 +192,15 @@ export class UserService {
     return userIds.map((id) => String(id));
   }
 
-  async create(dto: CreateUserDto) {
+  async create(dto: CreateUserDto, actorRole?: UserRole) {
+    if (
+      dto.role != null &&
+      actorRole !== undefined &&
+      actorRole !== UserRole.ADMIN
+    ) {
+      throw new ForbiddenException('Only an admin can create staff accounts!');
+    }
+
     let created: Awaited<ReturnType<UserRepository['create']>> | null = null;
 
     for (let attempt = 0; attempt < 10; attempt++) {
@@ -248,10 +265,16 @@ export class UserService {
     return { message: 'User created successfully', userId };
   }
 
-  async updateById(id: string, dto: UpdateUserDto, currentAdminId?: string) {
+  async updateById(
+    id: string,
+    dto: UpdateUserDto,
+    currentAdminId?: string,
+    actorRole?: UserRole,
+  ) {
     const userId = id.trim();
     this.assertNotSelf(userId, currentAdminId);
     await this.userRepo.findById(userId);
+    await this.assertCanManage(userId, actorRole);
 
     const payload: UpdateUserDto = { ...dto };
     const isBlocking =
@@ -274,7 +297,7 @@ export class UserService {
     if (dto.accStatus !== undefined) {
       await this.leaderBoardService.setEligibleForUser(
         userId,
-        updated.role !== UserRole.ADMIN &&
+        !isStaffRole(updated.role) &&
           updated.accStatus === UserAccStatus.ACTIVE,
       );
     }
@@ -289,10 +312,11 @@ export class UserService {
    * Immediate hard delete (admin). Mirrors user-backend `deleteUserAllData`:
    * purge every user-owned collection, then the user document. Nothing left in DB.
    */
-  async deleteById(id: string, currentAdminId?: string) {
+  async deleteById(id: string, currentAdminId?: string, actorRole?: UserRole) {
     const userId = id.trim();
     this.assertNotSelf(userId, currentAdminId);
     await this.findById(userId);
+    await this.assertCanManage(userId, actorRole);
 
     // Free leased 1-of-1 plates first; revoke also needs the inventory row.
     await this.plateLeaseService.releaseAllForUser(userId);

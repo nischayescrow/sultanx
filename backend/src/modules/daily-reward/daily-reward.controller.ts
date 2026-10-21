@@ -16,7 +16,9 @@ import {
   CreateDailyRewardDto,
   UpdateDailyRewardDto,
 } from './dto/create-daily-reward.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('progression')
 @Controller('admin/reward')
 export class DailyRewardController {
   constructor(private readonly dailyRewardService: DailyRewardService) {}

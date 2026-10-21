@@ -22,7 +22,9 @@ import {
 import { LeaderboardSearchQueryDto } from './dto/searchQuery.dto';
 import { LeaderboardService } from './leaderboard.service';
 import { LeaderboardPeriod } from './schemas/leaderboard.schema';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('progression')
 @Controller('leaderboard')
 export class LeaderboardController {
   constructor(private readonly leaderboardService: LeaderboardService) {}
@@ -50,6 +52,7 @@ export class LeaderboardController {
   }
 }
 
+@RequirePermission('progression')
 @Controller('admin/leaderboard')
 export class AdminLeaderboardController {
   constructor(private readonly leaderboardService: LeaderboardService) {}

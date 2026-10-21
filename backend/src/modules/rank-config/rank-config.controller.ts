@@ -17,7 +17,9 @@ import {
   UpdateRankConfigDto,
 } from './dto/rank-config.dto';
 import { RankConfigService } from './rank-config.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('design')
 @Controller('admin/rank-config')
 export class RankConfigController {
   constructor(private readonly rankConfigService: RankConfigService) {}

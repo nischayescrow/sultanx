@@ -15,7 +15,9 @@ import {
   CreatePlayerlevelDto,
   UpdatePlayerlevelDto,
 } from './dto/create-playerlevel.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('progression')
 @Controller('admin/playerlevel')
 export class PlayerlevelController {
   constructor(private readonly playerlevelService: PlayerlevelService) {}

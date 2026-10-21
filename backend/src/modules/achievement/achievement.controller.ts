@@ -17,6 +17,7 @@ import {
   UpdateAchievementDto,
 } from './dto/achievement.dto';
 import { isObjectIdOrHexString } from 'mongoose';
+import { RequirePermission } from '@/common/access/access.decorators';
 
 const assertValidId = (id: string) => {
   if (!isObjectIdOrHexString(id.trim())) {
@@ -24,6 +25,7 @@ const assertValidId = (id: string) => {
   }
 };
 
+@RequirePermission('progression')
 @Controller('admin/achievement')
 export class AchievementController {
   constructor(private readonly achievementService: AchievementService) {}

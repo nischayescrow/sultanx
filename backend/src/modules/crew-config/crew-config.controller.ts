@@ -17,7 +17,9 @@ import {
   CreateCrewConfigDto,
   UpdateCrewConfigDto,
 } from './dto/crew-config.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('social')
 @Controller('admin/crew-config')
 export class CrewConfigController {
   constructor(private readonly crewConfigService: CrewConfigService) {}

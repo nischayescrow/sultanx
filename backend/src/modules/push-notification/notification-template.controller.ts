@@ -23,8 +23,10 @@ import {
 } from './dto/notification-template.dto';
 import { NotificationTemplateService } from './notification-template.service';
 import { PushAccessGuard } from './push-access.guard';
+import { RequirePermission } from '@/common/access/access.decorators';
 
 @UseGuards(PushAccessGuard)
+@RequirePermission('notifications')
 @Controller('admin/push-notification')
 export class NotificationTemplateController {
   constructor(private readonly templateService: NotificationTemplateService) {}

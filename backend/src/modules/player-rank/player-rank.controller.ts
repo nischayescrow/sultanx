@@ -15,7 +15,9 @@ import {
   CreatePlayerRankDto,
   UpdatePlayerRankDto,
 } from './dto/create-playerrank.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('progression')
 @Controller('admin/playerrank')
 export class PlayerRankController {
   constructor(private readonly playerRankService: PlayerRankService) {}

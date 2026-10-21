@@ -17,7 +17,9 @@ import {
   UpdateScoreConfigDto,
 } from './dto/score-config.dto';
 import { ScoreConfigService } from './score-config.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('design')
 @Controller('admin/score-config')
 export class ScoreConfigController {
   constructor(private readonly scoreConfigService: ScoreConfigService) {}

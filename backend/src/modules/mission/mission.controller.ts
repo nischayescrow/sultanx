@@ -15,7 +15,9 @@ import { isObjectIdOrHexString } from 'mongoose';
 import { CreateMissionDto, UpdateMissionDto } from './dto/mission.dto';
 import { SearchMissionQueryDto } from './dto/search-mission.dto';
 import { MissionService } from './mission.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('progression')
 @Controller('admin/mission')
 export class MissionController {
   constructor(private readonly missionService: MissionService) {}

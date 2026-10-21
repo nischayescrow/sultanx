@@ -14,7 +14,9 @@ import {
 import type { Request } from 'express';
 import { UserService } from './user.service';
 import { CreateUserDto, UpdateUserDto } from './dto/create-user.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/user')
 export class UserController {
   constructor(private readonly userService: UserService) {}
@@ -52,8 +54,8 @@ export class UserController {
 
   @Post('create')
   @HttpCode(HttpStatus.CREATED)
-  create(@Body() createUserDto: CreateUserDto) {
-    return this.userService.create(createUserDto);
+  create(@Req() req: Request, @Body() createUserDto: CreateUserDto) {
+    return this.userService.create(createUserDto, req.staffRole);
   }
 
   @Patch('update/:id')
@@ -63,12 +65,17 @@ export class UserController {
     @Param('id') id: string,
     @Body() updateUserDto: UpdateUserDto,
   ) {
-    return this.userService.updateById(id.trim(), updateUserDto, req.user);
+    return this.userService.updateById(
+      id.trim(),
+      updateUserDto,
+      req.user,
+      req.staffRole,
+    );
   }
 
   @Delete('delete/:id')
   @HttpCode(HttpStatus.OK)
   deleteById(@Req() req: Request, @Param('id') id: string) {
-    return this.userService.deleteById(id.trim(), req.user);
+    return this.userService.deleteById(id.trim(), req.user, req.staffRole);
   }
 }

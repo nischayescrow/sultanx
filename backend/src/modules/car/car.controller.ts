@@ -13,7 +13,9 @@ import {
 import { CarService } from './car.service';
 import { CreateCarDto } from './dto/create-car.dto';
 import { UpdateCarDto } from './dto/update-car.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('catalog')
 @Controller('admin/car')
 export class CarController {
   constructor(private readonly carService: CarService) {}

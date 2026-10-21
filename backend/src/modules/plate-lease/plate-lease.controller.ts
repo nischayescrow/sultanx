@@ -14,6 +14,7 @@ import { Type } from 'class-transformer';
 import { IsInt, Min } from 'class-validator';
 import { GrantPlateLeaseDto } from './dto/plate-lease.dto';
 import { PlateLeaseService } from './plate-lease.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
 class RevokePlateAssetParamDto {
   @Type(() => Number)
@@ -22,6 +23,7 @@ class RevokePlateAssetParamDto {
   plateAssetId: number;
 }
 
+@RequirePermission('store')
 @Controller('admin/plate-lease')
 export class PlateLeaseController {
   constructor(private readonly plateLeaseService: PlateLeaseService) {}

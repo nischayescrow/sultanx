@@ -14,7 +14,9 @@ import {
   UpdateAchievementProgressDto,
 } from './dto/achievement-progress.dto';
 import { AchievementProgressService } from './achievement-progress.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('achievement-progress')
 export class AchievementProgressController {
   constructor(

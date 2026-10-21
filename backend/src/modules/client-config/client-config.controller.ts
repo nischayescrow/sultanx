@@ -15,7 +15,9 @@ import { isObjectIdOrHexString } from 'mongoose';
 import { ClientConfigService } from './client-config.service';
 import { CreateClientConfigDto } from './dto/create-config.dto';
 import { UpdateClientConfigDto } from './dto/update-config.dto';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('liveops')
 @Controller('admin/client-config')
 export class ClientConfigController {
   constructor(private readonly clientConfigService: ClientConfigService) {}

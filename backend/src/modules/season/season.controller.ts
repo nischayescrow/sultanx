@@ -14,7 +14,9 @@ import {
 import { isObjectIdOrHexString } from 'mongoose';
 import { CreateSeasonDto, UpdateSeasonDto } from './dto/season.dto';
 import { SeasonService } from './season.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('progression')
 @Controller('admin/season')
 export class SeasonController {
   constructor(private readonly seasonService: SeasonService) {}

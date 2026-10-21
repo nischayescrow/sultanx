@@ -15,7 +15,9 @@ import {
   UpdateGameOpenDto,
 } from './dto/create-game-open.dto';
 import { GameOpenService } from './game-open.service';
+import { RequirePermission } from '@/common/access/access.decorators';
 
+@RequirePermission('players')
 @Controller('admin/game-open')
 export class GameOpenController {
   constructor(private readonly gameOpenService: GameOpenService) {}
