@@ -15,7 +15,13 @@ async function bootstrap() {
   app.enableCors({
     origin: process.env.ALLOWED_ORIGINS!.split(','),
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-    allowedHeaders: ['Content-Type', 'Accept', 'Authorization', 'Auth'],
+    allowedHeaders: [
+      'Content-Type',
+      'Accept',
+      'Authorization',
+      'Auth',
+      'X-Audit-Reason',
+    ],
     credentials: true,
   });
 

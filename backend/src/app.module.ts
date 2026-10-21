@@ -6,7 +6,9 @@ import {
 } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { AuditInterceptor } from './common/interceptors/audit.interceptor';
+import { AuditModule } from './modules/audit/audit.module';
 import { PermissionGuard } from './common/access/permission.guard';
 import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -116,9 +118,14 @@ import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module
     WalletModule,
     PlateLeaseModule,
     PlateAuctionModule,
+    AuditModule,
   ],
   controllers: [AppController],
-  providers: [AppService, { provide: APP_GUARD, useClass: PermissionGuard }],
+  providers: [
+    AppService,
+    { provide: APP_GUARD, useClass: PermissionGuard },
+    { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
