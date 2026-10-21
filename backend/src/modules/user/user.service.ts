@@ -58,6 +58,7 @@ import { LocalizationService } from '../localization/localization.service';
 import { MongoEntity, MongoProjection } from '@/types/common.type';
 import { removeUndefined } from '@/utils/helperFunctions';
 import { UpdateUserByClientDto } from './dto/updateUserByClient.dto';
+import { linkPromptState, LinkPromptState } from './link-prompt';
 import { UserAuthProviderService } from '../user-auth-provider/user-auth-provider.service';
 import { AssetDataService, assetRefKey } from '../assetData/assetData.service';
 import { AssetType } from '../assetData/schemas/assetData.schema';
@@ -376,9 +377,10 @@ export class UserService {
         return null;
       }
 
-      const currLevel = await this.playerLevelService.getPlayerLevelInfo(
-        findUser.level,
-      );
+      const [currLevel, providers] = await Promise.all([
+        this.playerLevelService.getPlayerLevelInfo(findUser.level),
+        this.authService.getUserProviderTypes(id),
+      ]);
 
       const xpFillImage_Percentage =
         (findUser.totalXp - currLevel.requiredXp) /
@@ -403,6 +405,11 @@ export class UserService {
         xpFillImage_Percentage: Math.round(xpFillImage_Percentage * 100) / 100,
         tutorial_progress: findUser.tutorialProgress,
         live_status: findUser.liveStatus,
+        ...linkPromptState(
+          providers,
+          findUser.completedMatches,
+          findUser.linkPromptDismissedAt,
+        ),
       };
 
       data = removeUndefined(data) as UserDocType;
@@ -1168,6 +1175,44 @@ export class UserService {
       await this.levelProgressService.applyLevelUpsFromUser(user);
 
     return levelResult?.levelPopUp;
+  }
+
+  /**
+   * Counts a finished match once per matchId (Module_Plan M02 A1).
+   * Returns false when this matchId was already counted.
+   */
+  async recordCompletedMatch(id: string, matchId: string): Promise<boolean> {
+    const updated = await this.userRepo.recordCompletedMatch(id, matchId);
+    if (!updated) return false;
+
+    await this.writeThroughCanonicalUser(id, updated);
+    return true;
+  }
+
+  /** Marks the guest link prompt (APP-11) as shown, so it shows once. Idempotent. */
+  async dismissLinkPrompt(id: string): Promise<{ data: LinkPromptState }> {
+    const updated = await this.userRepo.markLinkPromptDismissed(id);
+    if (updated) {
+      await this.writeThroughCanonicalUser(id, updated);
+    }
+
+    const [user, providers] = await Promise.all([
+      updated ?? this.userRepo.findById(id, false, { completedMatches: 1 }),
+      this.authService.getUserProviderTypes(id),
+    ]);
+    if (!user) {
+      throw new NotFoundException('User do not found!');
+    }
+
+    // Shown is final: the flag is set (or was already set) at this point.
+    return {
+      data: linkPromptState(providers, user.completedMatches, new Date()),
+    };
+  }
+
+  /** Drops cached profile payloads after a provider link/unlink changes `accountLinked`. */
+  async invalidateProfileCaches(id: string): Promise<void> {
+    await this.deleteUserCaches(id);
   }
 
   /** Monotonic level bump with cache write-through and friend snapshot notify. */

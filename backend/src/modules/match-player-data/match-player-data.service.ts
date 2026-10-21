@@ -553,6 +553,13 @@ export class MatchPlayerDataService {
         });
       }
 
+      // Before Phase B: the counter write-through must not race the wallet's.
+      await this.recordCompletedMatch(
+        userId,
+        matchId,
+        savedMatchData.dnfReason ?? dto.dnf_reason,
+      );
+
       if (clampedPlayers?.length) {
         await this.matchHistoryService.replaceLobbyScoreboard(
           matchId,
@@ -1028,6 +1035,26 @@ export class MatchPlayerDataService {
     await this.invalidateJoinCaches(matchId, playerRowId);
 
     return claimed;
+  }
+
+  /**
+   * Module_Plan M02 A1: a finished match in any mode counts once per matchId
+   * (Training attempts share one matchId). Quits and disconnects do not count.
+   * Best-effort: a failed count never fails the settle.
+   */
+  private async recordCompletedMatch(
+    userId: string,
+    matchId: string,
+    dnfReason: number | undefined,
+  ): Promise<void> {
+    if ((dnfReason ?? DoNotFinishReason.NONE) !== DoNotFinishReason.NONE) {
+      return;
+    }
+    try {
+      await this.userService.recordCompletedMatch(userId, matchId);
+    } catch (err) {
+      this.logger.error(err, 'recordCompletedMatch failed');
+    }
   }
 
   /** Writes per-match RankXP after a ranked settle (claim already stored 0). */

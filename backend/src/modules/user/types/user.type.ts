@@ -28,6 +28,12 @@ export interface UserDocType {
   live_status: UserLiveStatus;
   tutorial_progress: number;
   providers?: AuthType[];
+  /** Finished matches, any mode, once per matchId (server-counted). */
+  completedMatches?: number;
+  /** True once any non-guest provider (Google/Apple) is linked. Purchase gate. */
+  accountLinked?: boolean;
+  /** Show APP-11 now: guest, ≥ 10 completed matches, not yet dismissed. */
+  showLinkPrompt?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }

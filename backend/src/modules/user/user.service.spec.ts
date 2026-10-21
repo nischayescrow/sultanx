@@ -1,3 +1,4 @@
+import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserService } from './user.service';
 import { UserRepository } from './repositories/user.repository';
@@ -76,5 +77,80 @@ describe('UserService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  describe('guest link prompt (M02)', () => {
+    const USER_ID = '65f000000000000000000001';
+    const userRepo = {
+      recordCompletedMatch: jest.fn(),
+      markLinkPromptDismissed: jest.fn(),
+      findById: jest.fn(),
+    };
+    const redis = { set: jest.fn(), del: jest.fn(), delLangKeys: jest.fn() };
+    const auth = { getUserProviderTypes: jest.fn() };
+
+    beforeEach(() => {
+      jest.clearAllMocks();
+      auth.getUserProviderTypes.mockResolvedValue([AuthType.GUEST]);
+      Object.assign(service as unknown as Record<string, unknown>, {
+        userRepo,
+        redisService: redis,
+        authService: auth,
+      });
+    });
+
+    it('recordCompletedMatch writes through the cache when counted', async () => {
+      userRepo.recordCompletedMatch.mockResolvedValueOnce({
+        completedMatches: 3,
+      });
+
+      await expect(service.recordCompletedMatch(USER_ID, 'm1')).resolves.toBe(
+        true,
+      );
+      expect(userRepo.recordCompletedMatch).toHaveBeenCalledWith(USER_ID, 'm1');
+      expect(redis.set).toHaveBeenCalledWith(
+        `userData:${USER_ID}:canonical`,
+        expect.objectContaining({ completedMatches: 3 }),
+      );
+    });
+
+    it('recordCompletedMatch is a no-op for an already counted matchId', async () => {
+      userRepo.recordCompletedMatch.mockResolvedValueOnce(null);
+
+      await expect(service.recordCompletedMatch(USER_ID, 'm1')).resolves.toBe(
+        false,
+      );
+      expect(redis.set).not.toHaveBeenCalled();
+    });
+
+    it('dismissLinkPrompt marks it shown and returns showLinkPrompt false', async () => {
+      userRepo.markLinkPromptDismissed.mockResolvedValueOnce({
+        completedMatches: 10,
+        linkPromptDismissedAt: new Date(),
+      });
+
+      await expect(service.dismissLinkPrompt(USER_ID)).resolves.toEqual({
+        data: {
+          completedMatches: 10,
+          accountLinked: false,
+          showLinkPrompt: false,
+        },
+      });
+      expect(redis.set).toHaveBeenCalled();
+    });
+
+    it('dismissLinkPrompt twice is idempotent', async () => {
+      userRepo.markLinkPromptDismissed.mockResolvedValueOnce(null);
+      userRepo.findById.mockResolvedValueOnce({ completedMatches: 12 });
+
+      await expect(service.dismissLinkPrompt(USER_ID)).resolves.toEqual({
+        data: {
+          completedMatches: 12,
+          accountLinked: false,
+          showLinkPrompt: false,
+        },
+      });
+      expect(redis.set).not.toHaveBeenCalled();
+    });
   });
 });

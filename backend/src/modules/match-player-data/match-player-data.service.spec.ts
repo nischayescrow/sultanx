@@ -118,6 +118,7 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
   const userService = {
     getScoreboardLevelSnapshot: jest.fn().mockResolvedValue(PRE_MATCH_LEVEL),
     applyMatchWalletInc: jest.fn().mockResolvedValue(undefined),
+    recordCompletedMatch: jest.fn().mockResolvedValue(true),
     setLiveStatus: jest.fn().mockResolvedValue(undefined),
     findById: jest.fn().mockResolvedValue({
       data: { id: CALLER_PLAYER_ID, first_name: 'RealCallerName' },
@@ -1117,6 +1118,74 @@ describe('MatchPlayerDataService settlement flow (unit)', () => {
       message: 'Match already settled',
     });
     expect(achmProgressService.updateAchievement).not.toHaveBeenCalled();
+    expect(userService.recordCompletedMatch).not.toHaveBeenCalled();
+  });
+
+  describe('completedMatches (M02 A1)', () => {
+    it('counts a finished match once with its matchId', async () => {
+      await service.savePlayerMatchData(USER_ID, {
+        match_id: MATCH_ID,
+        dnf_reason: 0,
+      });
+
+      expect(userService.recordCompletedMatch).toHaveBeenCalledTimes(1);
+      expect(userService.recordCompletedMatch).toHaveBeenCalledWith(
+        USER_ID,
+        MATCH_ID,
+      );
+    });
+
+    it('counts a settle without dnf_reason as finished', async () => {
+      await service.savePlayerMatchData(USER_ID, { match_id: MATCH_ID });
+
+      expect(userService.recordCompletedMatch).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['disconnect', 1],
+      ['quit', 2],
+    ])('does not count a %s', async (_label, dnf) => {
+      matchPlayerDataRepo.claimSettle.mockResolvedValueOnce({
+        _id: PLAYER_ROW_ID,
+        settled: true,
+        roomType: 0,
+        dnfReason: dnf,
+      });
+
+      await service.savePlayerMatchData(USER_ID, {
+        match_id: MATCH_ID,
+        dnf_reason: dnf,
+      });
+
+      expect(userService.recordCompletedMatch).not.toHaveBeenCalled();
+    });
+
+    it('does not count an already settled replay', async () => {
+      matchPlayerDataRepo.findLatestUnsettledByUserAndMatch.mockResolvedValueOnce(
+        null,
+      );
+      matchPlayerDataRepo.findLatestByUserAndMatch.mockResolvedValueOnce({
+        _id: PLAYER_ROW_ID,
+        settled: true,
+      });
+
+      await service.savePlayerMatchData(USER_ID, { match_id: MATCH_ID });
+
+      expect(userService.recordCompletedMatch).not.toHaveBeenCalled();
+    });
+
+    it('still settles when the counter write fails', async () => {
+      userService.recordCompletedMatch.mockRejectedValueOnce(
+        new Error('mongo down'),
+      );
+
+      const res = await service.savePlayerMatchData(USER_ID, {
+        match_id: MATCH_ID,
+        dnf_reason: 0,
+      });
+
+      expect(res).toMatchObject({ message: 'Match settled successfully' });
+    });
   });
 
   it('throws when pre-match level snapshot is unavailable', async () => {
