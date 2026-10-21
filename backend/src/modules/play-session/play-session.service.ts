@@ -49,9 +49,11 @@ export class PlaySessionService {
 
     // A parallel call opened a session first: both callers share it.
     const winner = await this.repo.findOpen(userId);
+    
     if (!winner) {
       throw new Error(`Play session for ${userId} could not be opened`);
     }
+    
     return this.view(winner, false, at);
   }
 
