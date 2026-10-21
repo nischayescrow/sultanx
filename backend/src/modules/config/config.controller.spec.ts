@@ -13,6 +13,7 @@ import { RemoteConfigService } from './config.service';
 import { AbService } from './ab.service';
 import { AppStatusService } from './app-status.service';
 import { CAR_GRAB_DEFAULTS } from './keys/club.schema';
+import type { ClientConfigView } from './types/client-config-view.types';
 import {
   fakeRedis,
   InMemoryConfigEntries,
@@ -142,6 +143,36 @@ describe('GET /config/client', () => {
       expect.objectContaining({ code: 'royal_chase', state: 'locked' }),
     );
     expect(clientConfig.findByVersion).toHaveBeenCalledWith(42, '', 'ar');
+  });
+
+  it('publishes the season list and the economy keys (B8, M03)', async () => {
+    const res = await app.inject({ method: 'GET', url: '/config/client' });
+    const { data } = res.json<{ data: ClientConfigView }>();
+    expect(data.versions).toMatchObject({ season_calendar: 1, economy: 1 });
+    expect(data.seasons.list).toEqual([
+      {
+        id: 1,
+        start: '2026-12',
+        months: 1,
+        passes: 1,
+        starts_at: '2026-11-30T21:00:00.000Z',
+        ends_at: '2026-12-31T21:00:00.000Z',
+      },
+      {
+        id: 2,
+        start: '2027-01',
+        months: 2,
+        passes: 2,
+        starts_at: '2026-12-31T21:00:00.000Z',
+        ends_at: '2027-02-28T21:00:00.000Z',
+      },
+    ]);
+    expect(Number.isInteger(data.seasons.current_season_id)).toBe(true);
+    expect(data.economy).toEqual({
+      level_up_rc: 50,
+      base_pay_rc: 10,
+      rc_daily_alert: 360,
+    });
   });
 
   it('answers 304 with no body when If-None-Match matches', async () => {

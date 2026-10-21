@@ -107,214 +107,91 @@ export function nextFullRank(rank: PlayerRankNo): PlayerRankNo | null {
 }
 
 /**
- * Previous full rank toward Salik (higher PlayerRankNo enum).
- * Returns null when already at Salik — cannot demote below the floor.
+ * Rank_Algorithm Formulas #17 (gain): C + X ≥ E → C = E. The next sub-tier
+ * (or full rank) starts at 0 RXP and the excess is not carried, so one match
+ * promotes at most one step. Sultan X has no next step and keeps its RXP.
+ * Emits SUB_TIER_PROMOTE or FULL_RANK_PROMOTE.
  */
-export function previousFullRank(rank: PlayerRankNo): PlayerRankNo | null {
-  if (rank >= PlayerRankNo.SALIK) return null;
-  return (rank + 1) as PlayerRankNo;
-}
-
-/**
- * Soft-land RankXP after a full-rank demote onto the destination rank.
- * Uses destination xpPerSubTier × softLandingPercent (default 75%).
- * Example: demote to Saqr III → floor(200 × 0.75) = 150.
- */
-function softLandingXp(
-  config: RankConfigConstants,
-  rank: PlayerRankNo,
-): number {
-  const tier = getLadderTier(config, rank);
-  return Math.floor(tier.xpPerSubTier * config.demotion.softLandingPercent);
-}
-
-/**
- * Spends filled RankXP bars into sub-tier / full-rank promotes while XP ≥ threshold.
- * Handles Salik→Saqr, I→II→III, III→next rank, and stops at Sultan X (XP can overflow).
- * Emits SUB_TIER_PROMOTE / FULL_RANK_PROMOTE and turns demotion shield on for full promotes.
- */
-function promoteLoop(
+function promoteWithoutCarry(
   state: RankLadderSnapshot,
   config: RankConfigConstants,
   events: RankProgressionEvent[],
 ): void {
-  // Safety: avoid infinite loops on bad config
-  for (let i = 0; i < 32; i++) {
-    const tier = getLadderTier(config, state.rank);
-    const threshold = tier.xpPerSubTier;
+  const tier = getLadderTier(config, state.rank);
+  if (state.rank === PlayerRankNo.SULTAN_X) return;
+  if (state.rankXp < tier.xpPerSubTier) return;
 
-    if (state.rankXp < threshold) break;
-
-    // Sultan X: no further promote; keep XP for leaderboard (do not reset).
-    if (state.rank === PlayerRankNo.SULTAN_X) {
-      break;
-    }
-
-    // Salik single bar → full promote to Saqr I
-    if (state.rank === PlayerRankNo.SALIK) {
-      const overflow = state.rankXp - threshold;
-      const toRank = nextFullRank(state.rank)!;
-      events.push({
-        type: RankProgressionEventType.FULL_RANK_PROMOTE,
-        fromRank: state.rank,
-        toRank,
-        toSubTier: RankSubTier.I,
-      });
-      state.rank = toRank;
-      state.subTier = RankSubTier.I;
-      state.rankXp = overflow;
-      state.demotionShieldActive = true;
-      if (isHigherOrEqualPrestige(toRank, state.peakRankThisSeason)) {
-        state.peakRankThisSeason = toRank;
-      }
-      continue;
-    }
-
-    // Sub-tiered ranks Saqr–Malik
-    if (tier.subTierCount >= 3 && state.subTier < RankSubTier.III) {
-      const overflow = state.rankXp - threshold;
-      const from = state.subTier;
-      const to = (state.subTier + 1) as RankSubTier;
-      events.push({
-        type: RankProgressionEventType.SUB_TIER_PROMOTE,
-        rank: state.rank,
-        fromSubTier: from,
-        toSubTier: to,
-      });
-      state.subTier = to;
-      state.rankXp = overflow;
-      continue;
-    }
-
-    // III filled → next full rank (or Sultan X)
-    if (state.subTier === RankSubTier.III) {
-      const overflow = state.rankXp - threshold;
-      const toRank = nextFullRank(state.rank);
-      if (!toRank) break;
-
-      const toSubTier =
-        toRank === PlayerRankNo.SULTAN_X ? RankSubTier.NONE : RankSubTier.I;
-
-      events.push({
-        type: RankProgressionEventType.FULL_RANK_PROMOTE,
-        fromRank: state.rank,
-        toRank,
-        toSubTier,
-      });
-      state.rank = toRank;
-      state.subTier = toSubTier;
-      state.rankXp = overflow;
-      state.demotionShieldActive = true;
-      if (isHigherOrEqualPrestige(toRank, state.peakRankThisSeason)) {
-        state.peakRankThisSeason = toRank;
-      }
-      continue;
-    }
-
-    break;
-  }
-}
-
-/**
- * Resolves negative RankXP into demotion / shield absorb (mutates state + events).
- * Order: Salik floor → sub-tier demote → shield absorb → Saqr→Salik landing →
- * Sultan floor (no Malik demote) → Fursan–Malik soft-land on previous III.
- */
-function applyDemotion(
-  state: RankLadderSnapshot,
-  config: RankConfigConstants,
-  events: RankProgressionEvent[],
-): void {
-  // Salik floor
-  if (state.rank === PlayerRankNo.SALIK) {
+  // Saqr–Malik I → II → III
+  if (tier.subTierCount >= 3 && state.subTier < RankSubTier.III) {
+    const from = state.subTier;
+    const to = state.subTier + 1;
+    events.push({
+      type: RankProgressionEventType.SUB_TIER_PROMOTE,
+      rank: state.rank,
+      fromSubTier: from,
+      toSubTier: to,
+    });
+    state.subTier = to;
     state.rankXp = 0;
-    state.subTier = RankSubTier.NONE;
     return;
   }
 
-  // Intra-rank: II or III → previous sub-tier with overflow carry
-  if (state.subTier === RankSubTier.II || state.subTier === RankSubTier.III) {
-    const tier = getLadderTier(config, state.rank);
-    const overflow = state.rankXp; // negative
+  // Salik, or III filled → next full rank (sub-tier I, or Sultan X)
+  const toRank = nextFullRank(state.rank);
+  if (!toRank) return;
+  const toSubTier =
+    toRank === PlayerRankNo.SULTAN_X ? RankSubTier.NONE : RankSubTier.I;
+  events.push({
+    type: RankProgressionEventType.FULL_RANK_PROMOTE,
+    fromRank: state.rank,
+    toRank,
+    toSubTier,
+  });
+  state.rank = toRank;
+  state.subTier = toSubTier;
+  state.rankXp = 0;
+  if (isHigherOrEqualPrestige(toRank, state.peakRankThisSeason)) {
+    state.peakRankThisSeason = toRank;
+  }
+}
+
+/**
+ * Rank_Algorithm Formulas #18 (loss): C = MAX(C + X, F), F = entry of the
+ * current full rank (its sub-tier I at 0). Within the rank the sub-tier drops
+ * with the overflow carried (RA rule 10: Saqr II at 50, −80 → Saqr I at 470).
+ * No demotion between full ranks, no shield (RA rules 11–14).
+ * Emits SUB_TIER_DEMOTE per sub-tier dropped.
+ */
+function applyLossWithFloor(
+  state: RankLadderSnapshot,
+  config: RankConfigConstants,
+  events: RankProgressionEvent[],
+): void {
+  const tier = getLadderTier(config, state.rank);
+  while (
+    state.rankXp < 0 &&
+    (state.subTier === RankSubTier.II || state.subTier === RankSubTier.III)
+  ) {
     const from = state.subTier;
-    const to = (state.subTier - 1) as RankSubTier;
-    const newXp = tier.xpPerSubTier + overflow;
+    const to = state.subTier - 1;
     state.subTier = to;
-    state.rankXp = Math.max(0, newXp);
+    state.rankXp += tier.xpPerSubTier;
     events.push({
       type: RankProgressionEventType.SUB_TIER_DEMOTE,
       rank: state.rank,
       fromSubTier: from,
       toSubTier: to,
-      rankXp: state.rankXp,
+      rankXp: Math.max(0, state.rankXp),
     });
-    // If still negative after demote (huge loss), recurse
-    if (state.rankXp === 0 && newXp < 0) {
-      // carried past previous sub-tier floor — continue demotion with remaining debt
-      state.rankXp = newXp;
-      applyDemotion(state, config, events);
-    }
-    return;
   }
-
-  // Sub-tier I or NONE (Sultan X) with negative XP
-  if (state.demotionShieldActive) {
-    state.rankXp = 0;
-    state.demotionShieldActive = false;
-    events.push({
-      type: RankProgressionEventType.SHIELD_ABSORB,
-      rank: state.rank,
-      subTier: state.subTier,
-    });
-    return;
-  }
-
-  // Saqr I → Salik at salikLandingXp
-  if (state.rank === PlayerRankNo.SAQR) {
-    events.push({
-      type: RankProgressionEventType.FULL_RANK_DEMOTE,
-      fromRank: PlayerRankNo.SAQR,
-      toRank: PlayerRankNo.SALIK,
-      toSubTier: RankSubTier.NONE,
-      rankXp: config.demotion.salikLandingXp,
-    });
-    state.rank = PlayerRankNo.SALIK;
-    state.subTier = RankSubTier.NONE;
-    state.rankXp = config.demotion.salikLandingXp;
-    return;
-  }
-
-  // Sultan X with no shield: PDF says decay-only for inactivity, not classic demotion.
-  // Match losses that drive XP < 0 at Sultan X: floor at 0 (cannot demote to Malik from match XP alone).
-  if (state.rank === PlayerRankNo.SULTAN_X) {
-    state.rankXp = 0;
-    state.subTier = RankSubTier.NONE;
-    return;
-  }
-
-  // Fursan–Malik at I → previous rank III @ 75%
-  const toRank = previousFullRank(state.rank);
-  if (!toRank) {
-    state.rankXp = 0;
-    return;
-  }
-
-  const landing = softLandingXp(config, toRank);
-  events.push({
-    type: RankProgressionEventType.FULL_RANK_DEMOTE,
-    fromRank: state.rank,
-    toRank,
-    toSubTier: RankSubTier.III,
-    rankXp: landing,
-  });
-  state.rank = toRank;
-  state.subTier = RankSubTier.III;
-  state.rankXp = landing;
+  // Floor F: sub-tier I (or a single-tier rank) never goes below 0.
+  if (state.rankXp < 0) state.rankXp = 0;
 }
 
 /**
- * Apply a RankXP delta to ladder state (promote / demote / shield).
- * Pure — no DB. Positive XP runs promoteLoop; negative XP runs applyDemotion.
+ * Apply a RankXP delta to ladder state (Rank_Algorithm Formulas #17–19).
+ * Pure — no DB. A gain promotes at most one step without carry; a loss is
+ * floored at the current full rank's entry. No decay here (#19).
  * Also updates streak / lastRankedMatchAt options and normalizes Salik/Sultan subTier.
  */
 export function applyRankXpDelta(
@@ -339,9 +216,9 @@ export function applyRankXpDelta(
   state.rankXp = state.rankXp + rankXpDelta;
 
   if (state.rankXp >= 0) {
-    promoteLoop(state, config, events);
+    promoteWithoutCarry(state, config, events);
   } else {
-    applyDemotion(state, config, events);
+    applyLossWithFloor(state, config, events);
   }
 
   // Never persist negative XP
@@ -365,7 +242,7 @@ export function applyRankXpDelta(
 /**
  * RankXP to apply on daily/weekly/season boards after a ladder apply.
  * Match formula delta can be steeper than the bar when RankXP floors at 0
- * (Salik / Sultan / shield absorb). Demotions consume the full calculated loss.
+ * (the full-rank floor). Sub-tier demotions consume the full calculated loss.
  *
  * Example: bar 8 + calc −30 → board −8 (not −30).
  */
@@ -386,7 +263,7 @@ export function effectiveBoardRankXpDelta(params: {
   if (demoted) return calculatedDelta;
 
   const barDelta = currentRankXp - previousRankXp;
-  // Floored / shield: only subtract XP that actually left the bar.
+  // Floored: only subtract XP that actually left the bar.
   if (calculatedDelta < barDelta) return barDelta;
   return calculatedDelta;
 }

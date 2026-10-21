@@ -3,6 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { UserModule } from '../user/user.module';
 import { ClockModule } from '../clock/clock.module';
 import { RemoteConfigModule } from '../config/config.module';
+import { AnalyticsModule } from '../analytics/analytics.module';
 import { WalletService } from './wallet.service';
 import { WalletController } from './wallet.controller';
 import { WalletTransactionRepository } from './repositories/wallet-transaction.repository';
@@ -26,6 +27,7 @@ import {
     forwardRef(() => UserModule),
     ClockModule,
     RemoteConfigModule,
+    AnalyticsModule,
   ],
   controllers: [WalletController],
   providers: [

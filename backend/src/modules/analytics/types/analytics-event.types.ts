@@ -20,7 +20,26 @@ export interface DailyBonusClaimEvent {
   };
 }
 
-export type ServerAnalyticsEvent = DailyBonusClaimEvent;
+/**
+ * Analytics › Alerts "RC faucet spike" (B5): a player's RC earned in one
+ * Riyadh day passed `economy.rc_daily_alert`. Sent once per player per day,
+ * by the grant that crosses the threshold.
+ */
+export interface RcDailyAlertEvent {
+  name: 'rc_daily_alert';
+  userId: string;
+  params: {
+    /** Riyadh day, `YYYY-MM-DD`. */
+    day_key: string;
+    /** RC earned that day, after the Prosperity Index. */
+    rc_today: number;
+    threshold: number;
+    /** Ledger source of the grant that crossed the threshold. */
+    source: string;
+  };
+}
+
+export type ServerAnalyticsEvent = DailyBonusClaimEvent | RcDailyAlertEvent;
 
 export type ServerAnalyticsSink = (
   event: ServerAnalyticsEvent & { at: string },

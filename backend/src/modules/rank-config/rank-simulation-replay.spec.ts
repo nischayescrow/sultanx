@@ -192,30 +192,31 @@ describe('Rank_Algorithm rules (T05)', () => {
     ).toBe(5);
   });
 
-  it('uses the loss-vs-higher placeholder (gap G-02), default ×1.0', () => {
-    const vsHigher = { opponentRank: PlayerRankNo.AMEER };
-    expect(duel(vsHigher).total_rank_xp).toBe(-15);
-    const softened = {
-      ...config,
-      driftDuel: { ...config.driftDuel, lossVs1HigherMult: 0.8 },
-    } as RankConfigConstants;
+  it('softens a loss to a higher full rank ×0.8 (RA #3, #24; G-02)', () => {
+    // Fursan loses to Ameer (1 higher) and to Malik (2 higher): −15 × 0.8 = −12.
+    expect(duel({ opponentRank: PlayerRankNo.AMEER }).total_rank_xp).toBe(-12);
+    expect(duel({ opponentRank: PlayerRankNo.MALIK }).total_rank_xp).toBe(-12);
+  });
+
+  it('passes the RXP Calculator rounding cases (RA Formulas #20)', () => {
+    // Win vs 2+ ranks lower: 25 × 0.70 = 17.5 → 18.
     expect(
-      calculateDriftDuelRankXp(
-        {
-          ...duel({}),
-          mode: RankedMode.DRIFT_DUEL,
-          outcome: RankMatchOutcome.LOSS,
-          playerRank: PlayerRankNo.FURSAN,
-          opponentRank: PlayerRankNo.AMEER,
-          playerDriftScore: 10000,
-          opponentDriftScore: 10000,
-          highestSingleDriftScore: 0,
-          topSpeedKmh: 0,
-          duelWinStreakBeforeMatch: 0,
-        },
-        softened,
-      ).total_rank_xp,
-    ).toBe(-12);
+      duel({
+        outcome: RankMatchOutcome.WIN,
+        playerRank: PlayerRankNo.AMEER,
+        opponentRank: PlayerRankNo.SAQR,
+      }).base_after_multiplier,
+    ).toBe(18);
+    // Saqr loses to Salik (1 lower): −8 × 1.2 = −9.6 → −10.
+    expect(
+      duel({ playerRank: PlayerRankNo.SAQR, opponentRank: PlayerRankNo.SALIK })
+        .total_rank_xp,
+    ).toBe(-10);
+    // Saqr loses to Fursan (higher): −8 × 0.8 = −6.4 → −6.
+    expect(
+      duel({ playerRank: PlayerRankNo.SAQR, opponentRank: PlayerRankNo.FURSAN })
+        .total_rank_xp,
+    ).toBe(-6);
   });
 
   it('matches the ladder table (XP per sub-tier and cumulative entry XP)', () => {
@@ -225,10 +226,11 @@ describe('Rank_Algorithm rules (T05)', () => {
       entry.push(cum);
       cum += tier.xpPerSubTier * Math.max(1, tier.subTierCount);
     }
+    // RA Formulas #16 (GDD 2026-10-21).
     expect(config.ladder.map((t) => t.xpPerSubTier)).toEqual([
-      300, 500, 750, 1000, 1250, 5000,
+      200, 500, 750, 1000, 2000, 5000,
     ]);
-    expect(entry).toEqual([0, 300, 1800, 4050, 7050, 10800]);
+    expect(entry).toEqual([0, 200, 1700, 3950, 6950, 12950]);
     expect(config.demotion.enabled).toBe(false);
     expect(config.decay.enabled).toBe(false);
   });

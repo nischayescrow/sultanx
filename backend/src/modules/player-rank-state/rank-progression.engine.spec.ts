@@ -1,5 +1,5 @@
 import { PlayerRankNo } from '@/modules/user/schemas/user.schema';
-import { buildLegacyRankConfigPayload as buildDefaultRankConfigPayload } from './testing/legacy-rank-config.fixture';
+import { buildDefaultRankConfigPayload } from '@/modules/rank-config/defaults/default-rank-config';
 import { RankConfigConstants } from '@/modules/rank-config/types/rank-config.types';
 import { RankSubTier } from './schemas/player-rank-state.schema';
 import {
@@ -25,87 +25,91 @@ function snap(
 }
 
 describe('rank-progression.engine', () => {
-  describe('promotions', () => {
-    it('Salik ≥300 → Saqr I with shield and overflow', () => {
+  // GDD ladder (RA Formulas #16): Salik 200 · Saqr/Fursan/Ameer/Malik ×3 at
+  // 500/750/1,000/2,000 · Sultan X 5,000.
+  describe('gain without carry (RA Formulas #17)', () => {
+    it('Salik reaching 200 → Saqr I at 0; the excess is not carried', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.SALIK,
           subTier: RankSubTier.NONE,
-          rankXp: 280,
+          rankXp: 180,
         }),
         50,
         config,
       );
-      // 330 → Saqr I with 30
-      expect(result.state.rank).toBe(PlayerRankNo.SAQR);
-      expect(result.state.subTier).toBe(RankSubTier.I);
-      expect(result.state.rankXp).toBe(30);
-      expect(result.state.demotionShieldActive).toBe(true);
-      expect(result.events).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            type: RankProgressionEventType.FULL_RANK_PROMOTE,
-            fromRank: PlayerRankNo.SALIK,
-            toRank: PlayerRankNo.SAQR,
-          }),
-        ]),
-      );
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.I,
+        rankXp: 0,
+        peakRankThisSeason: PlayerRankNo.SAQR,
+        demotionShieldActive: false,
+      });
+      expect(result.events).toEqual([
+        {
+          type: RankProgressionEventType.FULL_RANK_PROMOTE,
+          fromRank: PlayerRankNo.SALIK,
+          toRank: PlayerRankNo.SAQR,
+          toSubTier: RankSubTier.I,
+        },
+      ]);
     });
 
-    it('silent sub-tier promote Saqr I → II', () => {
+    it('silent sub-tier promote Saqr I → II at 0', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.SAQR,
           subTier: RankSubTier.I,
-          rankXp: 180,
+          rankXp: 480,
         }),
         40,
         config,
       );
-      expect(result.state.subTier).toBe(RankSubTier.II);
-      expect(result.state.rankXp).toBe(20);
-      expect(result.state.rank).toBe(PlayerRankNo.SAQR);
-      expect(result.events[0].type).toBe(
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.II,
+        rankXp: 0,
+      });
+      expect(result.events.map((e) => e.type)).toEqual([
         RankProgressionEventType.SUB_TIER_PROMOTE,
-      );
+      ]);
     });
 
-    it('Saqr III filled → Fursan I with shield', () => {
+    it('Saqr III filled → Fursan I at 0', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.SAQR,
           subTier: RankSubTier.III,
-          rankXp: 190,
-          demotionShieldActive: false,
+          rankXp: 490,
         }),
         20,
         config,
       );
-      expect(result.state.rank).toBe(PlayerRankNo.FURSAN);
-      expect(result.state.subTier).toBe(RankSubTier.I);
-      expect(result.state.rankXp).toBe(10);
-      expect(result.state.demotionShieldActive).toBe(true);
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.FURSAN,
+        subTier: RankSubTier.I,
+        rankXp: 0,
+      });
     });
 
-    it('Malik III → Sultan X', () => {
+    it('Malik III reaching 2,000 → Sultan X at 0', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.MALIK,
           subTier: RankSubTier.III,
-          rankXp: 500,
+          rankXp: 1990,
         }),
-        0,
+        30,
         config,
-        { touchLastRankedMatchAt: false },
       );
-      // exactly at threshold with delta 0 still promotes if already >= 
-      // 500 >= 500 → promote
-      expect(result.state.rank).toBe(PlayerRankNo.SULTAN_X);
-      expect(result.state.subTier).toBe(RankSubTier.NONE);
-      expect(result.state.demotionShieldActive).toBe(true);
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.SULTAN_X,
+        subTier: RankSubTier.NONE,
+        rankXp: 0,
+      });
     });
 
-    it('multi-threshold overflow Salik +650 cascades into Saqr II', () => {
+    it('a huge gain still promotes one step only (Salik +650 → Saqr I at 0)', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.SALIK,
@@ -115,34 +119,50 @@ describe('rank-progression.engine', () => {
         650,
         config,
       );
-      // 650-300=350 into Saqr I; 350-200=150 into Saqr II
-      expect(result.state.rank).toBe(PlayerRankNo.SAQR);
-      expect(result.state.subTier).toBe(RankSubTier.II);
-      expect(result.state.rankXp).toBe(150);
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.I,
+        rankXp: 0,
+      });
+      expect(result.events).toHaveLength(1);
     });
 
-    it('Sultan X does not promote further when XP exceeds bar', () => {
+    it('below the bar the gain is added (C = C + X)', () => {
+      const result = applyRankXpDelta(
+        snap({
+          rank: PlayerRankNo.FURSAN,
+          subTier: RankSubTier.II,
+          rankXp: 100,
+        }),
+        43,
+        config,
+      );
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.FURSAN,
+        subTier: RankSubTier.II,
+        rankXp: 143,
+      });
+      expect(result.events).toEqual([]);
+    });
+
+    it('Sultan X has no next step and keeps its RXP above the bar', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.SULTAN_X,
           subTier: RankSubTier.NONE,
-          rankXp: 1900,
+          rankXp: 4900,
         }),
         200,
         config,
       );
       expect(result.state.rank).toBe(PlayerRankNo.SULTAN_X);
-      expect(result.state.rankXp).toBe(2100);
-      expect(
-        result.events.filter(
-          (e) => e.type === RankProgressionEventType.FULL_RANK_PROMOTE,
-        ),
-      ).toHaveLength(0);
+      expect(result.state.rankXp).toBe(5100);
+      expect(result.events).toEqual([]);
     });
   });
 
-  describe('demotions', () => {
-    it('sub-tier demote with overflow: Saqr II @50 lose 80 → Saqr I @170', () => {
+  describe('loss floored at the full rank entry (RA Formulas #18)', () => {
+    it('RA rule 10: Saqr II at 50, lose 80 → Saqr I at 470 (overflow carries)', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.SAQR,
@@ -152,64 +172,78 @@ describe('rank-progression.engine', () => {
         -80,
         config,
       );
-      expect(result.state.rank).toBe(PlayerRankNo.SAQR);
-      expect(result.state.subTier).toBe(RankSubTier.I);
-      expect(result.state.rankXp).toBe(170);
-      expect(result.events[0].type).toBe(
-        RankProgressionEventType.SUB_TIER_DEMOTE,
-      );
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.I,
+        rankXp: 470,
+      });
+      expect(result.events).toEqual([
+        {
+          type: RankProgressionEventType.SUB_TIER_DEMOTE,
+          rank: PlayerRankNo.SAQR,
+          fromSubTier: RankSubTier.II,
+          toSubTier: RankSubTier.I,
+          rankXp: 470,
+        },
+      ]);
     });
 
-    it('shield absorbs demotion at Rank I', () => {
-      const result = applyRankXpDelta(
-        snap({
-          rank: PlayerRankNo.FURSAN,
-          subTier: RankSubTier.I,
-          rankXp: 10,
-          demotionShieldActive: true,
-        }),
-        -40,
-        config,
-      );
-      expect(result.state.rank).toBe(PlayerRankNo.FURSAN);
-      expect(result.state.subTier).toBe(RankSubTier.I);
-      expect(result.state.rankXp).toBe(0);
-      expect(result.state.demotionShieldActive).toBe(false);
-      expect(result.events[0].type).toBe(
-        RankProgressionEventType.SHIELD_ABSORB,
-      );
-    });
-
-    it('Fursan I no shield → Saqr III at 75% (150)', () => {
-      const result = applyRankXpDelta(
-        snap({
-          rank: PlayerRankNo.FURSAN,
-          subTier: RankSubTier.I,
-          rankXp: 5,
-          demotionShieldActive: false,
-        }),
-        -20,
-        config,
-      );
-      expect(result.state.rank).toBe(PlayerRankNo.SAQR);
-      expect(result.state.subTier).toBe(RankSubTier.III);
-      expect(result.state.rankXp).toBe(150);
-    });
-
-    it('Saqr I → Salik at 250', () => {
+    it('Saqr I at 10, lose 18 → Saqr I at 0 (no drop to Salik)', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.SAQR,
           subTier: RankSubTier.I,
           rankXp: 10,
-          demotionShieldActive: false,
         }),
-        -50,
+        -18,
         config,
       );
-      expect(result.state.rank).toBe(PlayerRankNo.SALIK);
-      expect(result.state.subTier).toBe(RankSubTier.NONE);
-      expect(result.state.rankXp).toBe(250);
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.SAQR,
+        subTier: RankSubTier.I,
+        rankXp: 0,
+      });
+      expect(result.events).toEqual([]);
+    });
+
+    it('Fursan I at 0 + loss → Fursan I at 0 (no demotion between ranks)', () => {
+      const result = applyRankXpDelta(
+        snap({
+          rank: PlayerRankNo.FURSAN,
+          subTier: RankSubTier.I,
+          rankXp: 0,
+        }),
+        -30,
+        config,
+      );
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.FURSAN,
+        subTier: RankSubTier.I,
+        rankXp: 0,
+        demotionShieldActive: false,
+      });
+      expect(result.events).toEqual([]);
+    });
+
+    it('a big loss from III stops at the rank floor (Ameer III 100, −2,500 → Ameer I 0)', () => {
+      const result = applyRankXpDelta(
+        snap({
+          rank: PlayerRankNo.AMEER,
+          subTier: RankSubTier.III,
+          rankXp: 100,
+        }),
+        -2500,
+        config,
+      );
+      expect(result.state).toMatchObject({
+        rank: PlayerRankNo.AMEER,
+        subTier: RankSubTier.I,
+        rankXp: 0,
+      });
+      expect(result.events.map((e) => e.type)).toEqual([
+        RankProgressionEventType.SUB_TIER_DEMOTE,
+        RankProgressionEventType.SUB_TIER_DEMOTE,
+      ]);
     });
 
     it('Salik floors at 0', () => {
@@ -226,19 +260,38 @@ describe('rank-progression.engine', () => {
       expect(result.state.rankXp).toBe(0);
     });
 
-    it('Sultan X match loss floors at 0 without demoting to Malik', () => {
+    it('Sultan X floors at 0 without demoting to Malik', () => {
       const result = applyRankXpDelta(
         snap({
           rank: PlayerRankNo.SULTAN_X,
           subTier: RankSubTier.NONE,
           rankXp: 10,
-          demotionShieldActive: false,
         }),
         -40,
         config,
       );
       expect(result.state.rank).toBe(PlayerRankNo.SULTAN_X);
       expect(result.state.rankXp).toBe(0);
+    });
+
+    it('ignores a stale shield flag from an old row', () => {
+      const result = applyRankXpDelta(
+        snap({
+          rank: PlayerRankNo.FURSAN,
+          subTier: RankSubTier.II,
+          rankXp: 10,
+          demotionShieldActive: true,
+        }),
+        -40,
+        config,
+      );
+      expect(result.state).toMatchObject({
+        subTier: RankSubTier.I,
+        rankXp: 720,
+      });
+      expect(result.events.map((e) => e.type)).toEqual([
+        RankProgressionEventType.SUB_TIER_DEMOTE,
+      ]);
     });
   });
 

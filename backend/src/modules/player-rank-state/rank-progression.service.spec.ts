@@ -111,14 +111,16 @@ describe('RankProgressionService', () => {
     const result = await service.applyToUser('u1', 20);
 
     expect(result.state.rank).toBe(PlayerRankNo.SAQR);
-    expect(result.state.demotionShieldActive).toBe(true);
+    // RA Formulas #17: no carry and no demotion shield.
+    expect(result.state.rankXp).toBe(0);
+    expect(result.state.demotionShieldActive).toBe(false);
     expect(result.grantedRewardRanks).toEqual([PlayerRankNo.SAQR]);
     expect(mockState.updateState).toHaveBeenCalledWith(
       'u1',
       expect.objectContaining({
         rank: PlayerRankNo.SAQR,
         subTier: RankSubTier.I,
-        demotionShieldActive: true,
+        demotionShieldActive: false,
       }),
       1,
       expect.objectContaining({ rank: PlayerRankNo.SALIK }),
@@ -199,10 +201,10 @@ describe('RankProgressionService', () => {
     expect(docs[0].gameDataTrnxId).toBeUndefined();
   });
 
-  it('writes DEMOTE audit and does not grant on Saqr → Salik', async () => {
+  it('writes DEMOTE audit and does not grant on Saqr II → I (no drop to Salik)', async () => {
     mockState.ensureForUser.mockResolvedValueOnce({
       rank: PlayerRankNo.SAQR,
-      subTier: RankSubTier.I,
+      subTier: RankSubTier.II,
       rankXp: 10,
       demotionShieldActive: false,
       duelWinStreak: 0,
@@ -216,14 +218,21 @@ describe('RankProgressionService', () => {
 
     const result = await service.applyToUser('u1', -30);
 
-    expect(result.state.rank).toBe(PlayerRankNo.SALIK);
+    // Fixture ladder: Saqr 200 per sub-tier → 10 − 30 + 200 = 180.
+    expect(result.state).toMatchObject({
+      rank: PlayerRankNo.SAQR,
+      subTier: RankSubTier.I,
+      rankXp: 180,
+    });
     expect(result.grantedRewardRanks).toEqual([]);
     expect(mockTrxn.grantInventoryCredits).not.toHaveBeenCalled();
     expect(mockRankProgress.createMany).toHaveBeenCalledWith(
       expect.arrayContaining([
         expect.objectContaining({
           prevRank: PlayerRankNo.SAQR,
-          currentRank: PlayerRankNo.SALIK,
+          currentRank: PlayerRankNo.SAQR,
+          prevSubTier: RankSubTier.II,
+          currentSubTier: RankSubTier.I,
           reason: RankProgressReason.DEMOTE,
           rankXpDelta: -30,
         }),

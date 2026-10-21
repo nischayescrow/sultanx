@@ -40,11 +40,13 @@ const softResetTarget = z
 /**
  * `rank` key: rank rules that are config placeholders (P1 plan §5.1).
  *
- * - `streak_scope` (G-08): what the RankXP win streak counts across. RA says
- *   only "resets on loss or draw", so the default is `season`; the EXP
- *   MO-02 streak stays per play session (H-#3) and is not set here.
+ * - `streak_scope` (G-08): what the RankXP win streak counts across. RA
+ *   Formulas #7 (GDD 2026-10-21): it resets on loss, draw, quit or a new
+ *   session, so the default is `session`. The EXP MO-02 streak is per play
+ *   session too (H-#3) and is not set here.
  * - `soft_reset` (G-09): RA Season Reset sheet, keyed by last season's peak
- *   rank. Malik uses the table value 565 (75 % × 750 would be 562.5).
+ *   rank: RXP = MROUND(sub-tier size × carry %, 5) (RA Formulas #22), so
+ *   Malik → Fursan III is 565 (75 % × 750 = 562.5).
  *
  * Editable by ADMIN and DESIGN.
  */
@@ -77,7 +79,7 @@ export const rankSchema = z.strictObject({
 export type RankConfig = z.infer<typeof rankSchema>;
 
 export const RANK_DEFAULTS: RankConfig = {
-  streak_scope: 'season',
+  streak_scope: 'session',
   soft_reset: {
     sultan_x: { rank: 'ameer', sub_tier: 3, xp: 750 },
     malik: { rank: 'fursan', sub_tier: 3, xp: 565 },

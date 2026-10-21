@@ -97,12 +97,11 @@ export class ProsperityService implements OnModuleInit {
     return { base, granted: applyRate(base, rate), rate };
   }
 
-  /** Start of the season after the one containing `at`; null while Q-6 is open. */
-  async nextSeasonStart(at: Date): Promise<Date | null> {
-    const { first_month_key: first } = await this.config.get('season_calendar');
-    if (!first) return null;
-    const current = this.clock.seasonIndex(first, at);
-    return this.clock.seasonBounds(current + 1, first).start;
+  /** Start of the season after the one containing `at` (`season_calendar`). */
+  async nextSeasonStart(at: Date): Promise<Date> {
+    const { seasons } = await this.config.get('season_calendar');
+    const current = this.clock.seasonIndex(seasons, at);
+    return this.clock.seasonBounds(current + 1, seasons).start;
   }
 
   /**
@@ -124,12 +123,6 @@ export class ProsperityService implements OnModuleInit {
       .payload;
     const emergency = input.emergency ?? false;
     const start = emergency ? at : await this.nextSeasonStart(at);
-    if (!start) {
-      reject(
-        'SEASON_CALENDAR_UNSET',
-        'No season calendar yet (Q-6): only emergency changes are possible',
-      );
-    }
     const history = current.changes.filter(
       (c) => Date.parse(c.effective_from) <= at.getTime(),
     );
@@ -225,12 +218,6 @@ export class ProsperityService implements OnModuleInit {
     }
 
     const start = await this.nextSeasonStart(at);
-    if (!start) {
-      reject(
-        'SEASON_CALENDAR_UNSET',
-        'No season calendar yet (Q-6): only emergency changes are possible',
-      );
-    }
     if (from !== start.getTime()) {
       reject(
         'PROSPERITY_SEASON_BOUNDARY_ONLY',

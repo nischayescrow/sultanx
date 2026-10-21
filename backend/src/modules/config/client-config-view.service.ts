@@ -7,6 +7,7 @@ import { indexAt } from './prosperity.service';
 import { ClockService } from '@/modules/clock/clock.service';
 import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { ClientConfigView } from './types/client-config-view.types';
+import type { SeasonDef } from './keys/season-calendar.schema';
 import { AppStatusService } from './app-status.service';
 
 /** Handoff #28: the client fetches config at boot, every 5 minutes and on resume. */
@@ -34,6 +35,8 @@ export class ClientConfigViewService {
       prosperity,
       versionPolicy,
       maintenance,
+      seasonCalendar,
+      economy,
       client,
       maintenanceState,
     ] = await Promise.all([
@@ -44,6 +47,8 @@ export class ClientConfigViewService {
       this.config.getActive('prosperity'),
       this.config.getActive('version_policy'),
       this.config.getActive('maintenance'),
+      this.config.getActive('season_calendar'),
+      this.config.getActive('economy'),
       build === undefined
         ? Promise.resolve(null)
         : this.appStatus.buildStatus(build, lang, now),
@@ -63,6 +68,8 @@ export class ClientConfigViewService {
         prosperity: prosperity.version,
         version_policy: versionPolicy.version,
         maintenance: maintenance.version,
+        season_calendar: seasonCalendar.version,
+        economy: economy.version,
       },
       client,
       maintenance: this.appStatus.maintenanceView(maintenanceState, lang),
@@ -92,8 +99,27 @@ export class ClientConfigViewService {
       },
       flags: flags.payload,
       scoring: scoring.payload,
+      seasons: this.seasonsView(seasonCalendar.payload.seasons, now),
+      economy: economy.payload,
     };
     return { data, etag: etagFor(data) };
+  }
+
+  private seasonsView(
+    seasons: readonly SeasonDef[],
+    now: Date,
+  ): ClientConfigView['seasons'] {
+    return {
+      current_season_id: this.clock.seasonIndex(seasons, now),
+      list: seasons.map((season) => {
+        const { start, end } = this.clock.seasonBounds(season.id, seasons);
+        return {
+          ...season,
+          starts_at: start.toISOString(),
+          ends_at: end.toISOString(),
+        };
+      }),
+    };
   }
 }
 

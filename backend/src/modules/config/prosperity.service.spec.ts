@@ -11,10 +11,10 @@ import {
 
 const STATEMENT = { en: 'Treasury rate up 5%', ar: 'رفع سعر الخزينة 5%' };
 const DISCLOSURE = { en: 'Exploit hotfix', ar: 'إصلاح عاجل' };
-/** Season 1 = Nov–Dec 2026; season 2 starts 2027-01-01 00:00 Riyadh. */
+/** Default calendar: S1 = Dec 2026; the Ramadan season starts 2027-01-01 00:00 Riyadh. */
 const SEASON_2_START = '2026-12-31T21:00:00.000Z';
 
-async function setup(firstMonth: string | null = '2026-11') {
+async function setup() {
   const clock = new ClockService();
   const now = { value: new Date('2026-12-10T12:00:00Z') };
   jest.spyOn(clock, 'now').mockImplementation(() => now.value);
@@ -28,12 +28,6 @@ async function setup(firstMonth: string | null = '2026-11') {
     clock,
   );
   await config.onModuleInit();
-  if (firstMonth) {
-    const cal = await config.createDraft('season_calendar', {
-      first_month_key: firstMonth,
-    });
-    await config.activate('season_calendar', cal.version);
-  }
   const prosperity = new ProsperityService(config, clock);
   prosperity.onModuleInit();
 
@@ -179,12 +173,16 @@ describe('ProsperityService', () => {
     });
   });
 
-  it('only allows emergency changes while the season calendar is unset (Q-6)', async () => {
-    const { prosperity } = await setup(null);
-    const err = await prosperity
-      .proposeIndex({ index: 1.05, statement: STATEMENT })
-      .catch((e: unknown) => e);
-    expect(codeOf(err)).toBe('SEASON_CALENDAR_UNSET');
+  it('takes the next season start from the season calendar (B8)', async () => {
+    const { prosperity } = await setup();
+    // S1 is one month: the next start is the Ramadan season (Jan 1).
+    await expect(
+      prosperity.nextSeasonStart(new Date('2026-12-31T20:59:59.999Z')),
+    ).resolves.toEqual(new Date(SEASON_2_START));
+    // The Ramadan season is two months: the next start is Mar 1.
+    await expect(
+      prosperity.nextSeasonStart(new Date(SEASON_2_START)),
+    ).resolves.toEqual(new Date('2027-02-28T21:00:00.000Z'));
   });
 
   it('multiplies in integer basis points and floors (G-12)', async () => {

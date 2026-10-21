@@ -39,10 +39,10 @@ describe('rank config key (G-08, G-09)', () => {
     expect(rankSchema.parse(RANK_DEFAULTS)).toEqual(RANK_DEFAULTS);
   });
 
-  it('G-08: streak scope defaults to season (RA as written)', () => {
-    expect(RANK_DEFAULTS.streak_scope).toBe('season');
+  it('G-08: streak scope defaults to session (RA Formulas #7)', () => {
+    expect(RANK_DEFAULTS.streak_scope).toBe('session');
     expect(
-      rankSchema.safeParse({ ...RANK_DEFAULTS, streak_scope: 'session' })
+      rankSchema.safeParse({ ...RANK_DEFAULTS, streak_scope: 'season' })
         .success,
     ).toBe(true);
     expect(

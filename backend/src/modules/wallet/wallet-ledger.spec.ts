@@ -4,7 +4,8 @@ import { ClockService } from '../clock/clock.service';
 import type { ProsperityRate } from '../config/prosperity.service';
 import { DailyCounterRepository } from './repositories/daily-counter.repository';
 import { LedgerPolicyException } from './ledger-policy';
-import { WalletService } from './wallet.service';
+import { RC_EARNED_COUNTER, WalletService } from './wallet.service';
+import { ECONOMY_DEFAULTS } from '../config/keys/economy.schema';
 import {
   LedgerAsset,
   WalletCurrency,
@@ -150,7 +151,12 @@ function world() {
   const prosperity = { indexFor: jest.fn(async () => rate.value) };
 
   const clock = new ClockService();
-  jest.spyOn(clock, 'now').mockReturnValue(new Date('2026-10-19T09:00:00Z'));
+  const now = { value: new Date('2026-10-19T09:00:00Z') };
+  jest.spyOn(clock, 'now').mockImplementation(() => now.value);
+
+  const economy = { ...ECONOMY_DEFAULTS };
+  const config = { get: jest.fn(async () => economy) };
+  const analytics = { emit: jest.fn() };
 
   const service = new WalletService(
     userService as never,
@@ -158,8 +164,20 @@ function world() {
     counters,
     prosperity as never,
     clock,
+    config as never,
+    analytics as never,
   );
-  return { service, state, ledgerRepo, userService, prosperity, rate };
+  return {
+    service,
+    state,
+    ledgerRepo,
+    userService,
+    prosperity,
+    rate,
+    now,
+    economy,
+    analytics,
+  };
 }
 
 const grant = (over: Partial<Parameters<WalletService['grant']>[0]> = {}) => ({
@@ -353,7 +371,10 @@ describe('Unified ledger (WalletService.grant)', () => {
       expect(total).toBe(30);
       expect(state.balances.get(USER)!.RC).toBe(30);
       expect(state.rows.reduce((sum, r) => sum + r.amount, 0)).toBe(30);
-      expect([...state.counters.values()].map((c) => c.count)).toEqual([30]);
+      // The cap counter and the daily RC total (B5) both end at 30.
+      expect([...state.counters.values()].map((c) => c.count)).toEqual([
+        30, 30,
+      ]);
     },
   );
 
@@ -518,5 +539,88 @@ describe('Unified ledger (WalletService.grant)', () => {
       expect(state.balances.get(USER)!.RC).toBe(sum(LedgerAsset.RC));
       expect(state.balances.get(USER)!.LXP).toBe(sum(LedgerAsset.LXP));
     }
+  });
+});
+
+describe('Daily RC total and alert (B5)', () => {
+  const prevTx = process.env.MONGO_TRANSACTIONS;
+  afterEach(() => {
+    process.env.MONGO_TRANSACTIONS = prevTx;
+    jest.restoreAllMocks();
+  });
+
+  const rcToday = (
+    state: ReturnType<typeof world>['state'],
+    dayKey = '2026-10-19',
+  ) => state.counters.get(`${RC_EARNED_COUNTER}|${USER}|${dayKey}`)?.count ?? 0;
+
+  it('counts RC credited per Riyadh day, after the Prosperity Index', async () => {
+    const { service, state, rate } = world();
+    rate.value = { index: 1.1, index_bp: 11_000, fine_tune_bp: 10_000 };
+    await service.grant(grant({ amount: 20 }));
+    await service.grant(grant({ amount: 10, source: WalletSource.MISSION }));
+    // LXP and RG do not count.
+    await service.grant(
+      grant({ asset: LedgerAsset.LXP, source: WalletSource.MATCH }),
+    );
+    expect(rcToday(state)).toBe(22 + 11);
+  });
+
+  it('does not count an idempotent replay twice', async () => {
+    const { service, state } = world();
+    await service.grant(grant({ amount: 50, idempotencyKey: 'k:1' }));
+    await service.grant(grant({ amount: 50, idempotencyKey: 'k:1' }));
+    expect(rcToday(state)).toBe(50);
+  });
+
+  it('fires rc_daily_alert at 361 RC/day, not at 360', async () => {
+    const { service, analytics } = world();
+    await service.grant(grant({ amount: 300 }));
+    await service.grant(grant({ amount: 60 }));
+    expect(analytics.emit).not.toHaveBeenCalled();
+
+    await service.grant(grant({ amount: 1, source: WalletSource.MISSION }));
+    expect(analytics.emit).toHaveBeenCalledTimes(1);
+    expect(analytics.emit).toHaveBeenCalledWith({
+      name: 'rc_daily_alert',
+      userId: USER,
+      params: {
+        day_key: '2026-10-19',
+        rc_today: 361,
+        threshold: 360,
+        source: WalletSource.MISSION,
+      },
+    });
+  });
+
+  it('fires once per player per day and again on the next Riyadh day', async () => {
+    const { service, analytics, now, state } = world();
+    await service.grant(grant({ amount: 400 }));
+    await service.grant(grant({ amount: 50 }));
+    expect(analytics.emit).toHaveBeenCalledTimes(1);
+
+    // 21:00 UTC = 00:00 Riyadh on the 20th.
+    now.value = new Date('2026-10-19T21:00:00Z');
+    await service.grant(grant({ amount: 100 }));
+    expect(rcToday(state, '2026-10-20')).toBe(100);
+    expect(analytics.emit).toHaveBeenCalledTimes(1);
+    await service.grant(grant({ amount: 300 }));
+    expect(analytics.emit).toHaveBeenCalledTimes(2);
+  });
+
+  it('reads the threshold from economy.rc_daily_alert', async () => {
+    const { service, analytics, economy } = world();
+    economy.rc_daily_alert = 100;
+    await service.grant(grant({ amount: 101 }));
+    expect(analytics.emit).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls the daily total back with a failed transaction', async () => {
+    process.env.MONGO_TRANSACTIONS = 'true';
+    const { service, state, ledgerRepo } = world();
+    await service.grant(grant({ amount: 30 }));
+    ledgerRepo.failNextCreate = true;
+    await expect(service.grant(grant({ amount: 30 }))).rejects.toThrow();
+    expect(rcToday(state)).toBe(30);
   });
 });

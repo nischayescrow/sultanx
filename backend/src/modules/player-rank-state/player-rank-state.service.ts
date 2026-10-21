@@ -68,7 +68,7 @@ export type PlayerRankStateClientView = {
 
 /**
  * v1 vs future season/BP:
- * - v1: temp seasonId=1, placementRemaining=0, placementBadge=false.
+ * - v1: temp seasonId=1, placementRemaining=0.
  * - Future: SeasonRankResetService.softReset copies peakRankThisSeason through
  *   mapPeakRankToSoftReset, then 5 placement matches (14-day window).
  */

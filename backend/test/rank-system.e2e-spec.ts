@@ -21,6 +21,7 @@ import { PlayerRankStateService } from '../src/modules/player-rank-state/player-
 import { RankProgressionEventType } from '../src/modules/player-rank-state/rank-progression.engine';
 import { RoomType, DoNotFinishReason } from '../src/modules/match-player-data/schemas/match-players-data.schema';
 import { RankedMode } from '../src/modules/rank-config/types/rank-xp.types';
+import { RankConfigService } from '../src/modules/rank-config/rank-config.service';
 import { TEMP_SEASON_ID } from '../src/modules/season/season.constants';
 import { playerRankStateCacheKey } from '../src/modules/player-rank-state/rank-cache.keys';
 
@@ -117,7 +118,7 @@ describe('Rank system (e2e)', () => {
   });
 
   describe('Progression + settle wiring', () => {
-    it('promotes Salik → Saqr (or seeds shield) and GET reflects it', async () => {
+    it('promotes Salik → Saqr I at 0 without carry (RA #17) and GET reflects it', async () => {
       const catalog = await h.connection.collection('player-rank').findOne({
         rank: PlayerRankNo.SAQR,
         rewardId: { $exists: true, $ne: null },
@@ -127,7 +128,9 @@ describe('Rank system (e2e)', () => {
         const progression = h.app.get(RankProgressionService);
         const result = await progression.applyToUser(primaryMongoId, 300);
         expect(result.state.rank).toBe(PlayerRankNo.SAQR);
-        expect(result.state.demotionShieldActive).toBe(true);
+        expect(result.state.subTier).toBe(RankSubTier.I);
+        expect(result.state.rankXp).toBe(0);
+        expect(result.state.demotionShieldActive).toBe(false);
         expect(result.events.map((e) => e.type)).toContain(
           RankProgressionEventType.FULL_RANK_PROMOTE,
         );
@@ -137,7 +140,7 @@ describe('Rank system (e2e)', () => {
           rank: PlayerRankNo.SAQR,
           subTier: RankSubTier.I,
           rankXp: 0,
-          demotionShieldActive: true,
+          demotionShieldActive: false,
         });
       }
 
@@ -145,20 +148,23 @@ describe('Rank system (e2e)', () => {
         .get('/player-rank-state/user')
         .set(h.authHeader(primary.accessToken));
       const body = unwrap(res.body);
+      // Cumulative RXP = the Saqr I entry (the Salik bar) exactly.
+      const salikBar = await h.app
+        .get(RankConfigService)
+        .getXpPerSubTier(PlayerRankNo.SALIK);
       expect(body.player.rank).toBe(PlayerRankNo.SAQR);
-      expect(body.player.demotionShieldActive).toBe(true);
-      expect(body.player.cumulativeRankXp).toBeGreaterThanOrEqual(300);
+      expect(body.player.demotionShieldActive).toBe(false);
+      expect(body.player.cumulativeRankXp).toBe(salikBar);
     });
 
-    it('shield absorbs a loss without demoting', async () => {
+    it('a loss at Saqr I 0 stays at the rank floor (RA #18, no demotion)', async () => {
       const progression = h.app.get(RankProgressionService);
       const result = await progression.applyToUser(primaryMongoId, -50);
 
       expect(result.state.rank).toBe(PlayerRankNo.SAQR);
-      expect(result.state.demotionShieldActive).toBe(false);
-      expect(result.events.map((e) => e.type)).toContain(
-        RankProgressionEventType.SHIELD_ABSORB,
-      );
+      expect(result.state.subTier).toBe(RankSubTier.I);
+      expect(result.state.rankXp).toBe(0);
+      expect(result.events).toEqual([]);
     });
 
     it('ranked Drift Dual settle awards RankXP', async () => {

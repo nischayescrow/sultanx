@@ -11,9 +11,9 @@ import {
 
 /**
  * TEST-ONLY: the pre-GDD rank config (old "PDF3" ladder with demotion, shield
- * and decay, no low-rank cushion). The progression engine still implements
- * that model until P1 task T20 moves it to the Rank_Algorithm season floor;
- * the specs calibrated to it use this fixture until T20 rewrites them.
+ * and decay, no low-rank cushion). Since M03 (P1 T20) the engine ignores its
+ * demotion and shield fields and follows Rank_Algorithm #17–18; the RankXP
+ * calculator specs calibrated to its tables still use it.
  * Production defaults live in rank-config/defaults/default-rank-config.ts.
  */
 export function buildLegacyRankConfigPayload(
@@ -50,6 +50,8 @@ export function buildLegacyRankConfigPayload(
     },
     driftDuel: {
       ...DEFAULT_DRIFT_DUEL_RANK_XP,
+      lossVs1HigherMult: 1.0,
+      lossVs2PlusHigherMult: 1.0,
       dpDominanceXp: 8,
       eliteSingleDriftTiers,
     },
