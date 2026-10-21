@@ -134,4 +134,11 @@ export class RedisService {
 
     return await this.redis.publish(channel, arg);
   }
+
+  /** Publishes `message` exactly as given (e.g. a JSON string another app parses). */
+  async publishRaw(channel: string, message: string) {
+    if (!channel) return null;
+
+    return await this.redis.publish(channel, message);
+  }
 }

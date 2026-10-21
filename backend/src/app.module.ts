@@ -9,6 +9,7 @@ import { AppService } from './app.service';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { AuditInterceptor } from './common/interceptors/audit.interceptor';
 import { AuditModule } from './modules/audit/audit.module';
+import { GameConfigModule } from './modules/game-config/game-config.module';
 import { PermissionGuard } from './common/access/permission.guard';
 import { ConfigModule } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
@@ -119,6 +120,7 @@ import { PlateAuctionModule } from './modules/plate-auction/plate-auction.module
     PlateLeaseModule,
     PlateAuctionModule,
     AuditModule,
+    GameConfigModule,
   ],
   controllers: [AppController],
   providers: [

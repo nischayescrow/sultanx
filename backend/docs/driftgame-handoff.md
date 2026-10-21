@@ -13,6 +13,19 @@ The admin (`DriftGameAdmin`) shares MongoDB and Redis with DriftGame. As the adm
 | 7 | Reports/moderation and support-ticket collections. | Friend Rules 26–29, Customer Support Rules 3–15. | Moderation, appeals and tickets (D) |
 | 8 | Suspension reason and duration on `users`. | Customer Support Rule 11. | Suspension UI (C3) |
 | 9 | T35 season rollover route, T36 anti-cheat release/void. | Settlement logic stays in DriftGame. | Rollover (C1), anti-cheat actions (C3) |
+| 10 | `MaintenanceService` and `VersionPolicyService` react to `config:changed` for `maintenance` / `version_policy` (`RemoteConfigService.onChange`) and push the same socket events (`maintenance:status`, legacy `undermaintainance:status`) they push for their own admin routes. | Those events are sent from DriftGame's process today, so an admin write of the key alone would reach players only at the next config fetch. The admin keeps both keys read-only until then. | Maintenance & Version page (B2) |
+| 11 | Keep `SOFT_LAUNCH` the same in both apps' env. | The A/B guard (Elimination R15) reads it on both sides. | A/B registry edits |
+
+## Remote config writes
+
+The admin writes `config_entries` exactly as `RemoteConfigService` does:
+1. Validate with the same zod schemas (copied to `src/modules/game-config/driftgame/`; `npm run config:check-sync` fails on drift).
+2. Run the same Prosperity and A/B guards.
+3. Insert the draft, then retire the old version and activate the new one.
+4. Write an audit row.
+5. `DEL config:active:<key>`, then publish `config:changed` `{"key","version"}`.
+
+Editors come from DriftGame's registry: ADMIN plus the listed roles.
 
 ## Staff role values
 

@@ -1,0 +1,2 @@
+# Generated copies of DriftGame config schemas (npm run config:sync)
+src/modules/game-config/driftgame/
