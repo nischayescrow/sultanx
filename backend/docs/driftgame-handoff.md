@@ -23,6 +23,8 @@ The admin (`DriftGameAdmin`) shares MongoDB and Redis with DriftGame. As the adm
 | 17 | Player level LXP cost: GDD Level_Rewards says 100 × level, capped at 50. | DriftGame ignores `playerLevels.xpToLevel` and uses `LEVEL_BASE_XP × LEVEL_MUTIPLIER^(level−1)` from env, so the admin field has no effect. | Player Level editor (C1) |
 | 18 | Push the `inbox:unread` socket count for rows the admin writes (for example on a Redis channel DriftGame listens to). | The admin writes `admin_notice` rows directly; players see them on their next Inbox fetch, but the badge does not update live. | Inbox notices (C3), optional |
 | 19 | Wire `AntiCheatValidationService.validateMatch` into settlement. | It is never called, so no flags are created yet; the admin's review queue stays empty. | Anti-cheat queue (C3) |
+| 20 | Crew emblems as catalog ids CEM-001…010 plus seasonal emblems, and the Crew EXP unlock ladder (25k/100k/250k/500k/1M) in `crew-configs` (Crew R1–R16). | `crew-configs` still stores numeric `emblemIds` 1–8; both apps share the schema. | Crew Config (C5) |
+| 21 | Crew season score as the average RXP of current members, at least 3 members to rank (Crew R11). | `crew-season-scores` sums RankXP deltas today; the admin only displays it. | Crew leaderboard view (C5) |
 
 ## One-time database cleanup (admin side, needs a go-ahead)
 
