@@ -27,11 +27,14 @@ const ALL: PushPermission[] = [
 
 const READ: PushPermission[] = ['read'];
 
+/**
+ * Custom player groups are not in the GDD (segments change through analytics
+ * review), so only ADMIN may create or edit them; editors can still target one.
+ */
 const EDITOR: PushPermission[] = [
   'read',
   'writeCampaign',
   'writeTemplate',
-  'groupWrite',
   'test',
 ];
 

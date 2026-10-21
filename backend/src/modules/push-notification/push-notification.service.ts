@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -882,7 +883,10 @@ export class PushNotificationService {
       data: {
         ...segment,
         count: result.count,
-        players: result.players,
+        // Admin Panel › Segments: a sample of 20 pseudonymised players, no names or ids.
+        players: result.players.map((player) => ({
+          ref: `P-${createHash('sha256').update(player.id).digest('hex').slice(0, 8)}`,
+        })),
         note:
           segment.id === 'SG-05'
             ? 'Count uses the account update time, the same last-active signal as the campaign filter.'

@@ -137,15 +137,6 @@ export const NOTIFICATION_SEGMENTS: SegmentDefinition[] = [
     available: false,
   },
   {
-    id: 'SG-15',
-    name: 'Minor-flagged accounts',
-    rule: 'Age gate declared under 18',
-    source: 'Age',
-    refresh: 'Real-time',
-    example: 'Excluded from monetization messages',
-    available: false,
-  },
-  {
     id: 'SG-16',
     name: 'Notification-fatigued',
     rule: 'At most 1 open of the last 10 pushes, or a category opt-out in 30 days',

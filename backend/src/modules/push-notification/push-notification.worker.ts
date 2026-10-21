@@ -13,7 +13,7 @@ import { UserService } from '@/modules/user/user.service';
 import { PushRecipient } from '@/modules/user/types/user.type';
 import { FirebaseService } from '@/modules/firebase/firebase.service';
 import { decideSend, PolicySettings } from './notification-policy';
-import { findCatalogItem } from './notification-catalog';
+import { findCatalogItem, isCapExempt } from './notification-catalog';
 import { segmentMatch } from './notification-segments';
 import { guardrailCategory } from './notification-guardrails';
 import {
@@ -52,6 +52,20 @@ type Batch = {
   done: boolean;
   recipients: PushRecipient[];
   advanceTo: string | null;
+};
+
+/** Template variants a campaign sends (variant B only when it has its own copy). */
+const campaignVariants = (campaign: CampaignRecord): string[] =>
+  [campaign.templateVariant, campaign.templateVariantB].filter(
+    (variant): variant is string => !!variant,
+  );
+
+/** Transactional only when every variant it sends is (NT-018 win/refund). */
+const campaignCapExempt = (campaign: CampaignRecord): boolean => {
+  const variants = campaignVariants(campaign);
+  return variants.length
+    ? variants.every((variant) => isCapExempt(campaign.ntId ?? null, variant))
+    : isCapExempt(campaign.ntId ?? null);
 };
 
 @Injectable()
@@ -396,7 +410,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
         outcome: 'skipped' as const,
         skipReason: skip.reason,
         firebaseCode: null,
-        capExempt: catalog?.capExempt === true,
+        capExempt: campaignCapExempt(campaign),
         isTest: campaign.isTest === true,
         at: now,
       })),
@@ -410,7 +424,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
         outcome: row.outcome,
         skipReason: null,
         firebaseCode: row.firebaseCode,
-        capExempt: catalog?.capExempt === true,
+        capExempt: campaignCapExempt(campaign),
         isTest: campaign.isTest === true,
         at: now,
       })),
@@ -478,6 +492,7 @@ export class PushNotificationWorker implements OnModuleInit, OnModuleDestroy {
         campaign.ntId ?? null,
         byUser.get(recipient.id) ?? [],
         policy,
+        campaignVariants(campaign),
       );
       if (decision.usedFallbackZone) usedFallbackZone = true;
       if (decision.skipReason) skips.push({ recipient, reason: decision.skipReason });

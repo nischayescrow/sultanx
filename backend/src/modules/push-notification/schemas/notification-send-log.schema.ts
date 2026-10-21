@@ -66,3 +66,8 @@ NotificationSendLogSchema.index({ userId: 1, at: -1 });
 NotificationSendLogSchema.index({ userId: 1, ntId: 1, at: -1 });
 NotificationSendLogSchema.index({ campaignId: 1, outcome: 1 });
 NotificationSendLogSchema.index({ skipReason: 1, at: -1 });
+/** Notifications › Data Model: send_log is kept 180 days, then aggregated. */
+NotificationSendLogSchema.index(
+  { at: 1 },
+  { expireAfterSeconds: 180 * 24 * 60 * 60, name: 'at_ttl_180d' },
+);
