@@ -43,6 +43,13 @@ export class PresenceReaperWorker implements OnModuleInit, OnModuleDestroy {
         `Presence reaper job failed id=${job?.id} name=${job?.name}: ${error}`,
       );
     });
+
+    // Without a listener an 'error' event throws; ignore the expected
+    // "Connection is closed" once the worker is shutting down.
+    this.worker.on('error', (error) => {
+      if (this.worker?.closing) return;
+      this.logger.error(`Presence reaper worker error: ${error}`);
+    });
   }
 
   /** Dispatch BullMQ jobs to SocketService presence deadline handling. */
