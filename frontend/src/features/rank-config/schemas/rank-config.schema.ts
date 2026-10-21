@@ -16,13 +16,17 @@ const ladderTierSchema = z.object({
   xpPerSubTier: z.number().min(0),
 });
 
+/** Off per Rank_Algorithm rules 11–14; kept for old documents. */
 const demotionSchema = z.object({
+  enabled: z.boolean().optional(),
   softLandingPercent: z.number().min(0).max(1),
   salikLandingXp: z.number().min(0),
   shieldMatches: z.number().min(0),
 });
 
+/** Off per Rank_Algorithm rule 15. */
 const decaySchema = z.object({
+  enabled: z.boolean().optional(),
   graceDays: z.number().min(0),
   xpPerDay: z.number().min(0),
   floorXp: z.number().min(0),
@@ -53,6 +57,9 @@ const driftDuelSchema = z.object({
   sameRankMult: z.number(),
   lossVs1LowerMult: z.number(),
   lossVs2PlusLowerMult: z.number(),
+  /** Loss to a higher rank (gap G-02; 1.0 until design confirms). */
+  lossVs1HigherMult: z.number().optional(),
+  lossVs2PlusHigherMult: z.number().optional(),
   winVs1LowerMult: z.number(),
   winVs2PlusLowerMult: z.number(),
   dpDominanceMinRatio: z.number(),
@@ -86,6 +93,7 @@ const eliminationSchema = z.object({
   dpTop50Xp: z.number(),
   dpBottom50Xp: z.number(),
   dpBottom25Xp: z.number(),
+  dpPositionXpByRank: z.array(z.number()).optional(),
   eliteSingleDriftTiers: z.array(eliteDriftTierSchema).min(1),
   speedBonusTiers: z.array(speedBonusTierSchema).min(1),
   final3SurvivalXp: z.number(),
@@ -97,6 +105,12 @@ const eliminationSchema = z.object({
   quitPostFinal3Xp: z.number(),
   disconnectPenaltyXp: z.number(),
   disconnectGraceSeconds: z.number().min(0),
+});
+
+/** Rank_Algorithm rule 5: Salik/Saqr Duel loss base, no DP penalties. */
+const lowRankCushionSchema = z.object({
+  ranks: z.array(playerRankEnum),
+  duelLossBaseXp: z.number(),
 });
 
 const inputCapsSchema = z.object({
@@ -114,14 +128,15 @@ export const RankConfigFormSchema = z.object({
   driftDuel: driftDuelSchema,
   elimination: eliminationSchema,
   inputCaps: inputCapsSchema,
+  lowRankCushion: lowRankCushionSchema.optional(),
 });
 
 export type RankConfigFormType = z.infer<typeof RankConfigFormSchema>;
 
 const eliteSingleDriftTiers = [
-  { minScore: 8000, xp: 8 },
-  { minScore: 5000, xp: 5 },
-  { minScore: 2500, xp: 2 },
+  { minScore: 2000, xp: 8 },
+  { minScore: 1200, xp: 5 },
+  { minScore: 600, xp: 2 },
 ];
 
 const speedBonusTiers = [
@@ -130,24 +145,26 @@ const speedBonusTiers = [
   { minKmh: 100, xp: 1 },
 ];
 
-/** Matches backend default-rank-config payload. */
+/** Same values as DriftGame default-rank-config (backend rank-config/defaults). */
 export const rankConfigDefaultValues: RankConfigFormType = {
   version: 1,
   status: "inactive",
   ladder: [
     { rank: PlayerRankNo.SALIK, subTierCount: 0, xpPerSubTier: 300 },
-    { rank: PlayerRankNo.SAQR, subTierCount: 3, xpPerSubTier: 200 },
-    { rank: PlayerRankNo.FURSAN, subTierCount: 3, xpPerSubTier: 300 },
-    { rank: PlayerRankNo.AMEER, subTierCount: 3, xpPerSubTier: 400 },
-    { rank: PlayerRankNo.MALIK, subTierCount: 3, xpPerSubTier: 500 },
-    { rank: PlayerRankNo.SULTAN_X, subTierCount: 0, xpPerSubTier: 2000 },
+    { rank: PlayerRankNo.SAQR, subTierCount: 3, xpPerSubTier: 500 },
+    { rank: PlayerRankNo.FURSAN, subTierCount: 3, xpPerSubTier: 750 },
+    { rank: PlayerRankNo.AMEER, subTierCount: 3, xpPerSubTier: 1000 },
+    { rank: PlayerRankNo.MALIK, subTierCount: 3, xpPerSubTier: 1250 },
+    { rank: PlayerRankNo.SULTAN_X, subTierCount: 0, xpPerSubTier: 5000 },
   ],
   demotion: {
+    enabled: false,
     softLandingPercent: 0.75,
     salikLandingXp: 250,
     shieldMatches: 1,
   },
   decay: {
+    enabled: false,
     graceDays: 7,
     xpPerDay: 20,
     floorXp: 0,
@@ -162,10 +179,12 @@ export const rankConfigDefaultValues: RankConfigFormType = {
     sameRankMult: 1.0,
     lossVs1LowerMult: 1.2,
     lossVs2PlusLowerMult: 1.4,
+    lossVs1HigherMult: 1.0,
+    lossVs2PlusHigherMult: 1.0,
     winVs1LowerMult: 0.85,
     winVs2PlusLowerMult: 0.7,
     dpDominanceMinRatio: 1.3,
-    dpDominanceXp: 8,
+    dpDominanceXp: 10,
     dpEdgeMinRatio: 1.1,
     dpEdgeXp: 6,
     dpMatchedMinRatio: 0.9,
@@ -192,9 +211,8 @@ export const rankConfigDefaultValues: RankConfigFormType = {
       { place: 3, xp: 12 },
       { place: 4, xp: 4 },
       { place: 5, xp: 0 },
-      { place: 6, xp: -8 },
     ],
-    lastPlaceXp: -15,
+    lastPlaceXp: 0,
     dpTop25Xp: 8,
     dpTop50Xp: 3,
     dpBottom50Xp: 0,
@@ -216,6 +234,10 @@ export const rankConfigDefaultValues: RankConfigFormType = {
     maxHighestSingleDriftScore: 50000,
     maxSpeedKmh: 400,
   },
+  lowRankCushion: {
+    ranks: [PlayerRankNo.SALIK, PlayerRankNo.SAQR],
+    duelLossBaseXp: -8,
+  },
 };
 
 export const toRankConfigPayload = (data: RankConfigFormType) => ({
@@ -227,6 +249,7 @@ export const toRankConfigPayload = (data: RankConfigFormType) => ({
   driftDuel: data.driftDuel,
   elimination: data.elimination,
   inputCaps: data.inputCaps,
+  ...(data.lowRankCushion ? { lowRankCushion: data.lowRankCushion } : {}),
 });
 
 export const getFirstFormErrorMessage = (

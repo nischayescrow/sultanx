@@ -43,6 +43,20 @@ import Season from "../pages/Season";
 import PlateAuction from "../pages/PlateAuction";
 import PlateLease from "../pages/PlateLease";
 import AuditLog from "../pages/AuditLog";
+import LobbyConfig from "../pages/LobbyConfig";
+import MaintenanceVersion from "../pages/MaintenanceVersion";
+import FeatureFlags from "../pages/FeatureFlags";
+import Prosperity from "../pages/Prosperity";
+import ScoringConstants from "../pages/ScoringConstants";
+import RankSeasonRules from "../pages/RankSeasonRules";
+import SeasonCalendar from "../pages/SeasonCalendar";
+import type { ReactNode } from "react";
+
+/** A page inside the dashboard shell. */
+const dashboardRoute = (path: string, page: ReactNode) => ({
+  path,
+  element: <DashboardLayout>{page}</DashboardLayout>,
+});
 
 const AppRouter = createBrowserRouter([
   {
@@ -369,6 +383,13 @@ const AppRouter = createBrowserRouter([
           </DashboardLayout>
         ),
       },
+      dashboardRoute("/lobby-config", <LobbyConfig />),
+      dashboardRoute("/maintenance-version", <MaintenanceVersion />),
+      dashboardRoute("/feature-flags", <FeatureFlags />),
+      dashboardRoute("/prosperity", <Prosperity />),
+      dashboardRoute("/scoring-constants", <ScoringConstants />),
+      dashboardRoute("/rank-season-rules", <RankSeasonRules />),
+      dashboardRoute("/season-calendar", <SeasonCalendar />),
       {
         path: "/audit",
         element: (

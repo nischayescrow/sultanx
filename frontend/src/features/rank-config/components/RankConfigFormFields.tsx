@@ -274,61 +274,73 @@ const RankConfigFormFields = ({
         </Button>
       </Section>
 
-      <Section title="Demotion">
+      <Section title="Demotion (off: Rank_Algorithm rules 11–14, kept for old versions)">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <NumberField
             name="demotion.softLandingPercent"
+            disabled
             label="Soft Landing %"
             control={control}
-            disabled={disabled}
             error={errors.demotion?.softLandingPercent?.message}
           />
           <NumberField
             name="demotion.salikLandingXp"
+            disabled
             label="Salik Landing XP"
             control={control}
-            disabled={disabled}
             error={errors.demotion?.salikLandingXp?.message}
           />
           <NumberField
             name="demotion.shieldMatches"
+            disabled
             label="Shield Matches"
             control={control}
-            disabled={disabled}
             error={errors.demotion?.shieldMatches?.message}
           />
         </div>
       </Section>
 
-      <Section title="Decay">
+      <Section title="Decay (off: Rank_Algorithm rule 15, kept for old versions)">
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <NumberField
             name="decay.graceDays"
+            disabled
             label="Grace Days"
             control={control}
-            disabled={disabled}
             error={errors.decay?.graceDays?.message}
           />
           <NumberField
             name="decay.xpPerDay"
+            disabled
             label="XP / Day"
             control={control}
-            disabled={disabled}
             error={errors.decay?.xpPerDay?.message}
           />
           <NumberField
             name="decay.floorXp"
+            disabled
             label="Floor XP"
             control={control}
-            disabled={disabled}
             error={errors.decay?.floorXp?.message}
           />
           <RankSelect
             name="decay.appliesToRank"
+            disabled
             label="Applies To Rank"
             control={control}
-            disabled={disabled}
             error={errors.decay?.appliesToRank?.message}
+          />
+        </div>
+      </Section>
+
+      <Section title="Low-rank cushion (Salik and Saqr, Rank_Algorithm rule 5)">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <NumberField
+            name="lowRankCushion.duelLossBaseXp"
+            label="Drift Duel loss base XP"
+            control={control}
+            disabled={disabled}
+            error={errors.lowRankCushion?.duelLossBaseXp?.message}
           />
         </div>
       </Section>
@@ -345,6 +357,8 @@ const RankConfigFormFields = ({
               ["driftDuel.sameRankMult", "Same Rank Mult"],
               ["driftDuel.lossVs1LowerMult", "Loss vs 1 Lower Mult"],
               ["driftDuel.lossVs2PlusLowerMult", "Loss vs 2+ Lower Mult"],
+              ["driftDuel.lossVs1HigherMult", "Loss vs 1 Higher Mult"],
+              ["driftDuel.lossVs2PlusHigherMult", "Loss vs 2+ Higher Mult"],
               ["driftDuel.winVs1LowerMult", "Win vs 1 Lower Mult"],
               ["driftDuel.winVs2PlusLowerMult", "Win vs 2+ Lower Mult"],
               ["driftDuel.dpDominanceMinRatio", "DP Dominance Min Ratio"],

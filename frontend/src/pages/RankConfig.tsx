@@ -291,6 +291,7 @@ const RankConfig = () => {
           driftDuel: doc.driftDuel,
           elimination: doc.elimination,
           inputCaps: doc.inputCaps,
+          lowRankCushion: doc.lowRankCushion,
         });
         editLadder.replace(doc.ladder);
         editDuelElite.replace(doc.driftDuel.eliteSingleDriftTiers);

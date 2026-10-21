@@ -25,6 +25,17 @@ export const STAFF_ROLE_LABELS: Record<number, string> = {
   [StaffRole.SUPPORT]: "Support",
 };
 
+/** Role names as the backend sends them (e.g. config `editors`). */
+export const STAFF_ROLE_KEYS: Record<number, string> = {
+  [StaffRole.ADMIN]: "ADMIN",
+  [StaffRole.LIVE_OPS]: "LIVE_OPS",
+  [StaffRole.DESIGN]: "DESIGN",
+  [StaffRole.MARKETING]: "MARKETING",
+  [StaffRole.VIEWER]: "VIEWER",
+  [StaffRole.LEAD]: "LEAD",
+  [StaffRole.SUPPORT]: "SUPPORT",
+};
+
 export type AdminArea =
   | "dashboard"
   | "liveops"
