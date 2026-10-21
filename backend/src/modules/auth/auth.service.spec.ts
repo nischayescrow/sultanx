@@ -1,5 +1,10 @@
-import { BadRequestException, ImATeapotException } from '@nestjs/common';
-import { AuthService } from './auth.service';
+import {
+  BadRequestException,
+  ImATeapotException,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { createHash } from 'crypto';
+import { ACCOUNT_NOT_ACTIVE, AuthService } from './auth.service';
 import { cleanProviderName, firstProviderName } from './username.util';
 import { AuthType } from '../user-auth-provider/schemas/user-auth-provider.schema';
 import { UserAccStatus } from '../user/schemas/user.schema';
@@ -223,5 +228,109 @@ describe('verifySession expiry (P0.2.7.1)', () => {
       await expect(service.verifySession('s1', 'u1')).resolves.toBeNull();
       expect(revoke).toHaveBeenCalled();
     }
+  });
+});
+
+describe('refreshToken account status (APP-12)', () => {
+  const REFRESH = 'refresh.jwt';
+
+  function setupRefresh(accStatus: UserAccStatus | null) {
+    const hash: Record<string, string> = {
+      session_id: 's1',
+      user_id: 'u1',
+      status: '1',
+      hashedToken: createHash('sha256').update(REFRESH).digest('hex'),
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      lang: 'en',
+    };
+    const userService = {
+      findAccStatusById: jest.fn(async () => accStatus),
+    };
+    const tokenService = {
+      verifyRefreshToken: jest.fn(async () => ({
+        session_id: 's1',
+        user_id: 'u1',
+      })),
+      signAccessToken: jest.fn(async () => 'new.access'),
+      signRefreshToken: jest.fn(async () => 'new.refresh'),
+    };
+    const redisService = {
+      tryLock: jest.fn(async () => true),
+      unlock: jest.fn(async () => undefined),
+      hgetall: jest.fn(async () => hash),
+      hset: jest.fn(async () => undefined),
+      pexpire: jest.fn(async () => undefined),
+    };
+    const none = {} as never;
+    const service = new AuthService(
+      userService as never,
+      tokenService as never,
+      none,
+      none,
+      none,
+      redisService as never,
+      none,
+      none,
+      none,
+      none,
+      none,
+      none,
+    );
+    const revoke = jest
+      .spyOn(service, 'revokeSession')
+      .mockResolvedValue(undefined);
+    return { service, revoke, redisService, tokenService, userService };
+  }
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('ACTIVE account rotates tokens', async () => {
+    const { service, revoke, redisService } = setupRefresh(
+      UserAccStatus.ACTIVE,
+    );
+    await expect(service.refreshToken(REFRESH)).resolves.toEqual({
+      access_token: 'new.access',
+      refresh_token: 'new.refresh',
+    });
+    expect(revoke).not.toHaveBeenCalled();
+    expect(redisService.hset).toHaveBeenCalled();
+  });
+
+  it('BLOCKED account: 400 ACCOUNT_NOT_ACTIVE, session revoked, no new tokens', async () => {
+    const { service, revoke, redisService, tokenService } = setupRefresh(
+      UserAccStatus.BLOCKED,
+    );
+    const err = await service.refreshToken(REFRESH).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(BadRequestException);
+    const body = (err as BadRequestException).getResponse();
+    expect(body).toEqual({
+      statusCode: 400,
+      code: ACCOUNT_NOT_ACTIVE,
+      message: 'User account is not active',
+    });
+    expect(revoke).toHaveBeenCalledWith('u1');
+    expect(tokenService.signAccessToken).not.toHaveBeenCalled();
+    expect(redisService.hset).not.toHaveBeenCalled();
+    expect(redisService.unlock).toHaveBeenCalled();
+  });
+
+  it('deleted user (no status): 401 and session revoked', async () => {
+    const { service, revoke } = setupRefresh(null);
+    await expect(service.refreshToken(REFRESH)).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(revoke).toHaveBeenCalledWith('u1');
+  });
+
+  it('wrong refresh token never reads the account status', async () => {
+    const { service, revoke, userService } = setupRefresh(
+      UserAccStatus.BLOCKED,
+    );
+    jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(service.refreshToken('other.jwt')).rejects.toBeInstanceOf(
+      UnauthorizedException,
+    );
+    expect(userService.findAccStatusById).not.toHaveBeenCalled();
+    expect(revoke).not.toHaveBeenCalled();
   });
 });

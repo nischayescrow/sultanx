@@ -67,6 +67,9 @@ import {
   setContextLang,
 } from '@/common/request-context/request-context';
 
+/** Error code on a refresh refused because the account is blocked/suspended. */
+export const ACCOUNT_NOT_ACTIVE = 'ACCOUNT_NOT_ACTIVE';
+
 const nanoIdAlnum = customAlphabet(
   '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz',
   8,
@@ -731,6 +734,7 @@ export class AuthService {
 
   /**
    * Rotates tokens when refresh JWT matches stored hash; revokes on reuse.
+   * A non-ACTIVE account is refused (400 ACCOUNT_NOT_ACTIVE) and its session revoked.
    * Uses a per-user Redis lock so concurrent refresh calls cannot race-rotate.
    */
   async refreshToken(refresh_token: string): Promise<RefreshTokenRes> {
@@ -870,6 +874,23 @@ export class AuthService {
             `Refresh token mismatch for user: ${userId} (rejected, session kept)`,
           );
           throw new UnauthorizedException('Invalid refresh token!');
+        }
+
+        // A block written while the session is live (admin panel, DB edit)
+        // must end it: no new tokens, session revoked, same wording as sign-in.
+        const accStatus = await this.userService.findAccStatusById(userId);
+        if (accStatus !== UserAccStatus.ACTIVE) {
+          await this.revokeSession(userId);
+          if (accStatus === null) {
+            throw new UnauthorizedException(
+              'No active session, please login again!',
+            );
+          }
+          throw new BadRequestException({
+            statusCode: 400,
+            code: ACCOUNT_NOT_ACTIVE,
+            message: 'User account is not active',
+          });
         }
 
         const sessionLang = parseLanguage(findSession.lang);
