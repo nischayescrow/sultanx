@@ -26,11 +26,11 @@ import {
 
 const ROLES = Object.values(StaffRole);
 
-/** "What each role can do" (Admin canvas ADM-47). */
+/** "What each role can do" (Admin canvas ADM-47; Prosperity is Live Ops, Ashish 2026-10-22). */
 const ROLE_INFO: [number, string][] = [
   [StaffRole.ADMIN, "Everything, incl. staff, season calendar, kill switch and audit export"],
-  [StaffRole.LIVE_OPS, "Modes, popups, maintenance, versions, events, drops, deals, auctions, Battle Passes, campaigns"],
-  [StaffRole.DESIGN, "Economy values, rank rules, Daily Reward; proposes Prosperity and scoring changes"],
+  [StaffRole.LIVE_OPS, "Modes, popups, maintenance, versions, Prosperity Index, events, drops, deals, auctions, Battle Passes, campaigns"],
+  [StaffRole.DESIGN, "Economy values, rank rules, Daily Reward; proposes scoring changes"],
   [StaffRole.MARKETING, "Creates campaigns and templates; reads live ops"],
   [StaffRole.VIEWER, "Read-only"],
   [StaffRole.LEAD, "Approves campaigns, deals, rollouts and ranked activation; reads the audit log"],
