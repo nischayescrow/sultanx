@@ -13,6 +13,8 @@ export enum DailyClaimItemStatus {
   GRANTED = 'granted',
   /** No legacy catalog row for the item yet; granted by the P6.1 backfill. */
   PENDING_CATALOG = 'pending_catalog',
+  /** Earned on an earlier loop of the rotation; not granted again (M04). */
+  ALREADY_OWNED = 'already_owned',
 }
 
 @Schema({ _id: false })

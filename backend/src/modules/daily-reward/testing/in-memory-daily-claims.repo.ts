@@ -1,6 +1,10 @@
 import { Types } from 'mongoose';
 import type { MongoEntity } from '@/types/common.type';
-import { DailyClaim, DailyClaimStatus } from '../schemas/daily-claim.schema';
+import {
+  DailyClaim,
+  DailyClaimItemStatus,
+  DailyClaimStatus,
+} from '../schemas/daily-claim.schema';
 import type {
   DailyClaimInsert,
   DailyClaimResults,
@@ -59,6 +63,19 @@ export class InMemoryDailyClaims {
 
   existsForUser(userId: string): Promise<boolean> {
     return Promise.resolve(this.rows.some((r) => String(r.userId) === userId));
+  }
+
+  hasEarnedItem(userId: string, itemId: string): Promise<boolean> {
+    return Promise.resolve(
+      this.rows.some(
+        (r) =>
+          String(r.userId) === userId &&
+          r.status === DailyClaimStatus.COMPLETE &&
+          r.item?.itemId === itemId &&
+          (r.item.status === DailyClaimItemStatus.GRANTED ||
+            r.item.status === DailyClaimItemStatus.PENDING_CATALOG),
+      ),
+    );
   }
 
   complete(

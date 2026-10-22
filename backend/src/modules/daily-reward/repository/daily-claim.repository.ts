@@ -5,6 +5,7 @@ import type { MongoEntity } from '@/types/common.type';
 import {
   DailyClaim,
   DailyClaimDocument,
+  DailyClaimItemStatus,
   DailyClaimStatus,
 } from '../schemas/daily-claim.schema';
 
@@ -77,6 +78,22 @@ export class DailyClaimRepository {
   async existsForUser(userId: string): Promise<boolean> {
     const row = await this.model.exists({
       userId: new Types.ObjectId(userId),
+    });
+    return row !== null;
+  }
+
+  /** True when an earlier completed claim earned the rotation item `itemId`. */
+  async hasEarnedItem(userId: string, itemId: string): Promise<boolean> {
+    const row = await this.model.exists({
+      userId: new Types.ObjectId(userId),
+      status: DailyClaimStatus.COMPLETE,
+      'item.itemId': itemId,
+      'item.status': {
+        $in: [
+          DailyClaimItemStatus.GRANTED,
+          DailyClaimItemStatus.PENDING_CATALOG,
+        ],
+      },
     });
     return row !== null;
   }

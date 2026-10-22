@@ -58,28 +58,43 @@ export function calendarDayOf(dayKey: string, weekKey: string): CalendarDay {
 }
 
 /**
- * Rotation week of the calendar week `weekKey`: whole weeks since the anchor
- * Monday + 1. Null without an anchor or before it.
+ * Rotation week of the calendar week `weekKey` in a free-running loop of
+ * `weeks` weeks (DR R12): n = whole weeks since the anchor Monday + 1, then
+ * ((n - 1) % weeks) + 1, so week 8 is followed by week 1. Null without an
+ * anchor, before it, or with no rotation data.
  */
 export function rotationWeekFor(
   weekKey: string,
   anchor: string | null,
+  weeks: number,
 ): number | null {
-  if (!anchor) return null;
+  if (!anchor || weeks < 1) return null;
   const days = daysBetween(anchor, weekKey);
   if (days < 0) return null;
-  return Math.floor(days / 7) + 1;
+  const n = Math.floor(days / 7) + 1;
+  return ((n - 1) % weeks) + 1;
 }
 
-/** Monday of rotation week `week` (needs an anchor). */
-export function weekKeyOfRotation(anchor: string, week: number): string {
-  return addDays(anchor, (week - 1) * 7);
+/**
+ * Monday of rotation week `week` in the loop that holds `currentWeekKey`
+ * (the first loop while `currentWeekKey` is before the anchor).
+ */
+export function weekKeyOfRotation(
+  anchor: string,
+  week: number,
+  currentWeekKey: string,
+  weeks: number,
+): string {
+  const current = rotationWeekFor(currentWeekKey, anchor, weeks);
+  const loopStart =
+    current === null ? anchor : addDays(currentWeekKey, -(current - 1) * 7);
+  return addDays(loopStart, (week - 1) * 7);
 }
 
 /**
  * The reward of `day`. Rotating days take the item of `rotationWeek`; with
- * no such week in the data (no anchor, or past the last week) they are empty
- * and stay LOCKED; the rotation never wraps.
+ * no such week (no anchor, or no rotation data) they are empty and stay
+ * LOCKED.
  */
 export function rewardFor(
   config: DailyRewardConfig,

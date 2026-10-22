@@ -14,18 +14,21 @@ The calendar follows the Daily_Reward GDD:
   - Day 6: 200 RC and a 2× LXP boost for 4 h.
 - RC goes through the ledger (source `daily_bonus`) and is multiplied by the Prosperity Index.
 - Rotating days 3 and 5 give a cosmetic. Day 7 gives the week's exclusive cosmetic, which is never sold.
-- The rotation for weeks 1–8 is server data (config key `daily_reward`). Rotation week = whole weeks since an admin-set anchor Monday + 1.
+- **New (M04):** a rotation item the player already earned on an earlier loop is not granted again. The claim still counts (RC/boost days are unaffected); the item comes back with `status: "already_owned"`.
+- The rotation for weeks 1–8 is server data (config key `daily_reward`). It is a free-running loop on the server calendar, not tied to Battle Pass months (DR R12):
+  - n = whole weeks since an admin-set anchor Monday + 1; rotation week = `((n - 1) % weeks) + 1`, so week 8 is followed by week 1 (day 57 after the anchor = week 1).
   - While no anchor is set, Days 3/5/7 are **LOCKED** and grant nothing.
-  - After the last week in the data, Days 3/5/7 stay LOCKED until content adds more weeks. Nothing wraps.
-- An LXP boost starts when it is claimed. Only the highest active boost applies; boosts never stack.
+  - **Changed (M04, Delta B1):** this used to stop after the last week (Days 3/5/7 LOCKED, "nothing wraps").
+- An LXP boost starts when it is claimed. Only the highest active boost applies; boosts never stack, and a boost never stacks with an LXP Boost weekend: the higher multiplier applies (DR R6, Handoff #15).
 
 ### 1.1 `POST /reward/claim`
 
 Bearer access token. Body `{}` (or `{ "isBumper": false }`). Claims today's reward.
 
 - The first claim of the day writes one claim row and one RC ledger row.
-- A repeat claim the same day returns **200** with the same claim (`idempotent_replay: true`). It used to return 400 "already claimed".
-- A day with nothing to claim returns **400** `{ "code": "DAILY_REWARD_LOCKED" }`. Today that is Days 3/5/7 with no rotation anchor, or past the last rotation week.
+- **One claim per day (changed in M04):** a repeat claim the same day returns **400** `{ "code": "DAILY_REWARD_LOCKED" }` with "Today's reward is already claimed. Come back tomorrow." Of parallel requests exactly one gets 200; the rest get that 400. (Before M04 a repeat returned 200 with `idempotent_replay: true`.) A retry of a claim whose grants did not finish completes it and returns 200.
+- A day with nothing to claim also returns **400** `DAILY_REWARD_LOCKED` ("There is no reward to claim today."). Today that is Days 3/5/7 with no rotation anchor.
+- `idempotent_replay` is always `false` now; it stays in the schema for older clients.
 
 Schema:
 
@@ -80,14 +83,15 @@ Example (Saturday):
 - `item.status`:
   - `granted`: the item is in the inventory now (the rotation entry has a legacy catalog row).
   - `pending_catalog`: the claim is recorded and the item is granted when the PREFIX-### catalog lands (P6.1). Show it as earned.
+  - `already_owned`: earned on an earlier loop; nothing is granted. Show "Already owned".
 - RC balance: refresh the wallet after a claim (`GET /wallet/balances`). Never add the amounts locally.
 
 ### 1.2 `GET /reward/calendar?week=`
 
 Bearer access token. Returns the LOB-03 data.
 
-- `week` (optional, 1–n) is the week selector. Without it you get the current calendar week.
-- When an anchor is set, a selected week maps to its calendar dates:
+- `week` (optional, 1–`weeks_available`) is the week selector. Without it you get the current calendar week. The selector always wraps 1…`weeks_available`; there is no "end of rotation".
+- When an anchor is set, a selected week maps to its calendar dates in the **current** 8-week loop (the loop that holds this week):
   - past weeks show CLAIMED / MISSED;
   - future weeks show LOCKED.
 - Without an anchor, a selected week is a content preview: `preview: true`, every day `LOCKED`, `day_key: null`.
@@ -166,19 +170,21 @@ Example (Wednesday, no anchor yet; Monday claimed, Tuesday missed):
 
 A boost is stored at claim time (`lxp_boosts`). The server does not yet multiply match or Training LXP by it: those grants are gameplay code, which is paused. The pill and the claim data are correct; the multiplier takes effect once the LXP grant paths read it.
 
+No-stack guard (M04): `LxpBoostService.multiplierFor(userId, at, eventMultiplier)` returns the highest of the active boost and an LXP Boost weekend multiplier, never their product (2× weekend + 1.5× boost = 2×). The weekend multiplier is passed in when Live Events land (M24). The client shows the server values only; it never multiplies.
+
 ### 1.4 Analytics EV-011 `daily_bonus_claim`
 
 The server emits EV-011 once per claim (`day_index`, `reward_type`, `rc`), currently to the server log only: the GA4/BigQuery transport is still open (P8.5.3.1).
 
 - `reward_type` is `rc`, `cosmetic`, or `lxp_boost` for Day 2. The GDD enum lists only rc/cosmetic (open item).
-- Until the transport exists, the client may log EV-011 from the claim response: `day_index = data.day`, `rc = data.rc.granted` or 0. Do not send it on `idempotent_replay`.
+- Until the transport exists, the client may log EV-011 from the claim response: `day_index = data.day`, `rc = data.rc.granted` or 0. Only a 200 is a claim; a 400 is not logged.
 
 ### 1.5 Shipped client (legacy, P5.7.5)
 
 - `GET /reward/claim?isBumper=false` and `POST /reward/claim` both run the calendar claim above.
   - The response keeps `message` and adds `data`.
   - The reward now follows the GDD calendar, not the admin `daily-reward` cycle the old screen shows. Mon/Thu/Sat grant ledger RC (`totalRc`), not coins.
-  - Same-day repeats return 200 instead of 400.
+  - Same-day repeats return 400 `DAILY_REWARD_LOCKED`, as the old screen expects.
 - The legacy bit-mask (`GET /reward/reward-progress`, `GET /reward/daily-reward` `isClaimed`) is still updated for the old screen's current day.
 - The bumper (`isBumper=true`) keeps its legacy behaviour while config `daily_reward.legacy_bumper` is `true` (default). Set it to `false` at the client cutover:
   - the bumper claim then returns **410** `{ "code": "BUMPER_REMOVED" }`;
@@ -346,13 +352,13 @@ Legacy push events:
 ## Unity checklist
 
 - [ ] Daily Reward screen (LOB-03): read `GET /reward/calendar` and claim with `POST /reward/claim`. Stop using `/reward/daily-reward`, `/reward/reward-progress` and the bumper.
-- [ ] Map day `state` to the UI, including `AVAILABLE` for today's CLAIM hero. Week selector: `?week=1..weeks_available`; handle `preview: true`.
-- [ ] After a claim: show `rc.granted`, the boost, or the item (`status: pending_catalog` = earned, granted later). Refresh the wallet from the server.
+- [ ] Map day `state` to the UI, including `AVAILABLE` for today's CLAIM hero. Week selector: `?week=1..weeks_available`, wrapping (after the last week comes week 1; no "end of rotation" state); handle `preview: true`.
+- [ ] After a claim: show `rc.granted`, the boost, or the item (`status: pending_catalog` = earned, granted later; `already_owned` = nothing new). Refresh the wallet from the server.
 - [ ] `first_claim: true` → FTU-06 / NT-032 notification pre-prompt.
 - [ ] LOB-04 pill from `active_lxp_boost` (time left to `ends_at`).
-- [ ] Handle 400 `DAILY_REWARD_LOCKED` (show the day as locked) and a 200 replay (show "claimed").
+- [ ] Handle 400 `DAILY_REWARD_LOCKED`: reload `GET /reward/calendar`, which shows today as CLAIMED (repeat) or LOCKED (nothing to claim). Disable Claim after the first tap.
 - [ ] AppShell (APP-02): call `GET /config/client?build=<VersionCode>&lang=` before sign-in. Use `client.update_required` → APP-03, `client.update_recommended` → APP-04 once per session, `maintenance.phase` → banner / APP-06a/b / APP-05 / APP-07.
 - [ ] Store button uses `client.store_urls` per platform. Remove the `idYOUR_APP_ID` placeholder (`UIController.cs`).
 - [ ] Subscribe to socket `maintenance:status` for live changes. Countdowns use the server time (`server_time` on the socket, the HTTP `Date` header on `/config/client`).
 - [ ] Handle 503 `MAINTENANCE` on a match ticket. Block PLAY and the mode buttons from `warning`; keep Training enabled.
-- [ ] EV-011: log from the claim response until the server transport exists (not on `idempotent_replay`).
+- [ ] EV-011: log from the 200 claim response until the server transport exists.
