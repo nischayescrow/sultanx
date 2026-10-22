@@ -28,7 +28,11 @@ export const LOBBY_FORBIDDEN_KEYS: ReadonlySet<string> = new Set([
   'max_players',
 ]);
 
-function forbidKeys(value: unknown, ctx: z.RefinementCtx, path: PropertyKey[]) {
+export function forbidLobbyKeys(
+  value: unknown,
+  ctx: z.RefinementCtx,
+  path: PropertyKey[],
+) {
   if (!value || typeof value !== 'object') return;
   for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
     if (LOBBY_FORBIDDEN_KEYS.has(key.toLowerCase())) {
@@ -39,7 +43,7 @@ function forbidKeys(value: unknown, ctx: z.RefinementCtx, path: PropertyKey[]) {
           'LC-R2: Lobby Config cannot change scoring, rewards, economy or player counts',
       });
     }
-    forbidKeys(child, ctx, [...path, key]);
+    forbidLobbyKeys(child, ctx, [...path, key]);
   }
 }
 
@@ -123,7 +127,7 @@ export const lobbySchema = z
       max_shards: z.number().int().min(1).max(10_000).nullable(),
     }),
   })
-  .superRefine((value, ctx) => forbidKeys(value, ctx, []));
+  .superRefine((value, ctx) => forbidLobbyKeys(value, ctx, []));
 
 export type LobbyConfig = z.infer<typeof lobbySchema>;
 

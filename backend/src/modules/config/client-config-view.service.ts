@@ -10,6 +10,14 @@ import { GameModeCode } from '@/modules/gamemode/types/game-mode-code';
 import { ClientConfigView } from './types/client-config-view.types';
 import type { SeasonDef } from './keys/season-calendar.schema';
 import { AppStatusService } from './app-status.service';
+import {
+  byPopupPriority,
+  popupFitsClient,
+  popupLive,
+  type PopupItem,
+  type PopupPlatform,
+} from './keys/popups.schema';
+import type { ClientPopupView } from './types/client-config-view.types';
 
 /** Handoff #28: the client fetches config at boot, every 5 minutes and on resume. */
 export const CLIENT_CONFIG_FETCH_INTERVAL_S = 300;
@@ -26,6 +34,7 @@ export class ClientConfigViewService {
   async build(
     build: number | undefined,
     lang: Language,
+    platform?: PopupPlatform,
   ): Promise<{ data: ClientConfigView; etag: string }> {
     const now = this.clock.now();
     const [
@@ -38,6 +47,7 @@ export class ClientConfigViewService {
       maintenance,
       seasonCalendar,
       economy,
+      popups,
       client,
       maintenanceState,
     ] = await Promise.all([
@@ -50,6 +60,7 @@ export class ClientConfigViewService {
       this.config.getActive('maintenance'),
       this.config.getActive('season_calendar'),
       this.config.getActive('economy'),
+      this.config.getActive('popups'),
       build === undefined
         ? Promise.resolve(null)
         : this.appStatus.buildStatus(build, lang, now),
@@ -71,6 +82,7 @@ export class ClientConfigViewService {
         maintenance: maintenance.version,
         season_calendar: seasonCalendar.version,
         economy: economy.version,
+        popups: popups.version,
       },
       client,
       maintenance: this.appStatus.maintenanceView(maintenanceState, lang),
@@ -102,6 +114,17 @@ export class ClientConfigViewService {
       scoring: scoring.payload,
       seasons: this.seasonsView(seasonCalendar.payload.seasons, now),
       economy: economy.payload,
+      popups: {
+        max_per_session: popups.payload.max_per_session,
+        items: popups.payload.items
+          .filter(
+            (item) =>
+              popupLive(item, now) &&
+              popupFitsClient(item, { build, platform }),
+          )
+          .sort(byPopupPriority)
+          .map((item) => popupView(item, lang)),
+      },
     };
     return { data, etag: etagFor(data) };
   }
@@ -122,6 +145,24 @@ export class ClientConfigViewService {
       }),
     };
   }
+}
+
+/** A popup as the client sees it, text in `lang` (English while `ar` is empty). */
+export function popupView(item: PopupItem, lang: Language): ClientPopupView {
+  return {
+    id: item.id,
+    target: item.target,
+    title: pickText(item.title, lang),
+    body: pickText(item.body, lang),
+    cta: pickText(item.cta, lang),
+    art: item.art,
+    priority: item.priority,
+    per_session: item.per_session,
+    cooldown_h: item.cooldown_h,
+    per_day: item.per_day,
+    per_window: item.per_window,
+    ends_at: item.window.to,
+  };
 }
 
 /** Weak ETag over the response body. */
