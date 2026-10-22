@@ -51,7 +51,15 @@ Example:
 
 Optional: until the client listens, the 5-minute config refresh picks the change up.
 
-### 1.4 Not changed for the client
+### 1.4 Season names
+
+`seasons.list[]` may carry an optional `name: { "en": "string", "ar": "string | null" }` (e.g. "Ramadan season", set on ADM-41). Absent when no name is set. Show `en` while `ar` is empty.
+
+### 1.5 Win streak: a draw keeps it (decision 2026-10-22)
+
+Rank_Algorithm Formulas #7 + R28, Drift Duel R13, Mission Machine SR6: a draw keeps the win streak (no reset, no extension); only a loss, a quit or a new session resets it. The server rule is in place (`duelStreakAfterMatch`, SR6 evaluator). Today's settle has no draw outcome, so nothing changes until the match settle sends one (G01).
+
+### 1.6 Not changed for the client
 
 `GET /config/client` keeps every key. The bot-fill wait is not served to the client (the server sets `bot_fill_at` on the match ticket, as before).
 
@@ -141,6 +149,7 @@ Response: `{ "data": { "transactionId", "currency", "direction", "amount", "bala
 | `lobby` | `bot_fill_wait_s` moved into `modes.drift_duel / elimination / royal_chase / dhc_mini / dhc_long` (int 0…300, default 30). Top-level `bot_fill_wait_s` and every `queue_timeout_s` are removed (400 if sent). `modes.*.message.ar` optional. |
 | `prosperity` | `changes[].statement.ar` and `disclosure.ar` optional. Editors: LIVE_OPS. |
 | `ab` | `experiments[].risk_tier`: `low` / `medium` / `high` / null. |
+| `season_calendar` | `seasons[].name` optional: `{ en, ar \| null }`. |
 
 Missing or blank `ar` is stored as `null`.
 
