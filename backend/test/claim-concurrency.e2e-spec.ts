@@ -2,8 +2,9 @@
  * Industry-style concurrency / double-grant tests for claim reserve.
  *
  * Verifies reserve-before-grant under simultaneous claims for:
- * - Daily reward: GET/POST /reward/claim (T27: idempotent; parallel and
- *   repeat claims return the same claim row and one RC ledger row)
+ * - Daily reward: GET/POST /reward/claim (T27, M04: once per day; one
+ *   parallel claim wins, the rest and any repeat get 400
+ *   DAILY_REWARD_LOCKED; one claim row and one RC ledger row)
  * - Mission reward: POST /missions/claim
  *
  * Scenarios (per claim type):
@@ -353,7 +354,7 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
     });
   }
 
-  describe('Daily reward claim concurrency (T27: idempotent, one row)', () => {
+  describe('Daily reward claim concurrency (T27, M04: one claim per day)', () => {
     // Pin the server clock to a Monday (50 RC day) for these cases only.
     const MONDAY = new Date('2026-10-19T09:00:00.000Z');
     let clockSpy: jest.SpyInstance | undefined;
@@ -394,9 +395,11 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
       });
     }
 
-    function expectOneClaim(settled: SettledClaims): string {
-      expect(settled.other).toEqual([]);
-      expect(settled.successes.length).toBeGreaterThanOrEqual(1);
+    function expectOneClaim(label: string, settled: SettledClaims): string {
+      expectSingleWinner(label, settled);
+      for (const r of settled.rejects) {
+        expect(r.body.code).toBe('DAILY_REWARD_LOCKED');
+      }
       const ids = new Set(
         settled.successes.map(
           (o) => (o.body.data as { claim_id?: string } | undefined)?.claim_id,
@@ -418,7 +421,7 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
         return { status: res.status, body: res.body };
       });
 
-      expectOneClaim(settled);
+      expectOneClaim('daily-http-2', settled);
       expect(await countClaimRows(mongoUserId)).toBe(1);
       expect(await countDailyBonusLedger(mongoUserId)).toBe(1);
 
@@ -430,7 +433,7 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
       expect((progress!.claimStateMask as number) & bit).toBe(bit);
     });
 
-    it('10 parallel HTTP claims → one row; a repeat returns the same claim', async () => {
+    it('10 parallel HTTP claims → one row; a repeat is 400 DAILY_REWARD_LOCKED', async () => {
       if (!seedReady) return;
       const burstSession = await h.auth('claim-conc-daily-burst');
       const { mongoUserId } = await resetDailyClaimable(burstSession);
@@ -443,7 +446,7 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
         return { status: res.status, body: res.body };
       });
 
-      const claimId = expectOneClaim(settled);
+      expectOneClaim('daily-http-10', settled);
       expect(await countClaimRows(mongoUserId)).toBe(1);
       expect(await countDailyBonusLedger(mongoUserId)).toBe(1);
 
@@ -451,9 +454,8 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
         .post('/reward/claim')
         .send({})
         .set(h.authHeader(burstSession.accessToken));
-      expect(again.status).toBe(200);
-      expect(again.body.data.claim_id).toBe(claimId);
-      expect(again.body.data.idempotent_replay).toBe(true);
+      expect(again.status).toBe(400);
+      expect(again.body.code).toBe('DAILY_REWARD_LOCKED');
       expect(await countDailyBonusLedger(mongoUserId)).toBe(1);
     });
 
@@ -476,8 +478,15 @@ describe('Claim concurrency / reserve-before-grant (e2e)', () => {
           Awaited<ReturnType<typeof dailySvc.claimReward>>
         > => s.status === 'fulfilled',
       );
-      expect(ok).toHaveLength(50);
-      expect(new Set(ok.map((s) => s.value.data?.claim_id)).size).toBe(1);
+      expect(ok).toHaveLength(1);
+      expect(
+        settled.filter(
+          (s) =>
+            s.status === 'rejected' &&
+            (s.reason as { response?: { code?: string } })?.response?.code ===
+              'DAILY_REWARD_LOCKED',
+        ),
+      ).toHaveLength(49);
       expect(await countClaimRows(mongoUserId)).toBe(1);
       expect(await countDailyBonusLedger(mongoUserId)).toBe(1);
     });

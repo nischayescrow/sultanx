@@ -108,6 +108,7 @@
   "CrewOfficerRemovesMembersOnly": "An officer can only remove a member",
   "ModeUnavailable": "This mode is temporarily unavailable. You have not been matched.",
   "DailyRewardLocked": "There is no reward to claim today.",
+  "DailyRewardAlreadyClaimed": "Today's reward is already claimed. Come back tomorrow.",
   "BumperRemoved": "The bonus reward is no longer available.",
   "MaintenanceActive": "The game is under maintenance. Please try again later."
 }
