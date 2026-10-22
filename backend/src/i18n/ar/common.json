@@ -108,6 +108,7 @@
   "CrewOfficerRemovesMembersOnly": "الضابط يمكنه إزالة عضو فقط",
   "ModeUnavailable": "هذا النمط غير متاح مؤقتًا. لم تتم مطابقتك.",
   "DailyRewardLocked": "لا توجد مكافأة للمطالبة بها اليوم.",
+  "DailyRewardAlreadyClaimed": "لقد حصلت على مكافأة اليوم بالفعل. عُد غدًا.",
   "BumperRemoved": "المكافأة الإضافية لم تعد متاحة.",
   "MaintenanceActive": "اللعبة قيد الصيانة. يرجى المحاولة لاحقًا."
 }
