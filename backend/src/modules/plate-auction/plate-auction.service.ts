@@ -313,13 +313,7 @@ export class PlateAuctionService {
 
     await this.invalidateAuctionCaches(auctionId);
 
-    this.emitBidUpdated(
-      updated,
-      bidId,
-      userId,
-      dto.amount,
-      Boolean(antiSnipe),
-    );
+    this.emitBidUpdated(updated, bidId, userId, dto.amount, Boolean(antiSnipe));
 
     if (antiSnipe) {
       this.emitTimerExtended(updated, antiSnipe.endsAt);
@@ -447,13 +441,17 @@ export class PlateAuctionService {
     return locked.acquired && locked.value;
   }
 
-  private async closeSingleAuctionLocked(auctionId: string): Promise<boolean> {
+  private async closeSingleAuctionLocked(
+    auctionId: string,
+    opts: { early?: boolean } = {},
+  ): Promise<boolean> {
     const auction = await this.auctionRepo.findById(auctionId);
 
-    // Anti-snipe may have pushed endsAt after the cron query ran.
+    // Anti-snipe may have pushed endsAt after the cron query ran. An admin
+    // close (opts.early) ends a live auction now.
     if (
       auction.status !== PlateAuctionStatus.LIVE ||
-      new Date(auction.endsAt) > new Date()
+      (!opts.early && new Date(auction.endsAt) > new Date())
     ) {
       return false;
     }
@@ -462,7 +460,9 @@ export class PlateAuctionService {
       auction.currentHighestBid >= auction.reservePrice &&
       auction.currentLeadingBidId != null;
 
-    const winningBidId = reserveMet ? String(auction.currentLeadingBidId) : null;
+    const winningBidId = reserveMet
+      ? String(auction.currentLeadingBidId)
+      : null;
     const winnerUserId = reserveMet
       ? String(auction.currentHighestBidderId)
       : null;
@@ -527,6 +527,70 @@ export class PlateAuctionService {
     });
 
     return true;
+  }
+
+  /**
+   * Admin close (ADM-14, may be early): same steps as the timed close under
+   * the auction lock, so escrow and leases move only through this service
+   * and the ledger (M26 decision 1).
+   */
+  async adminClose(auctionId: string): Promise<MongoEntity<PlateAuction>> {
+    const locked = await this.withAuctionLock(
+      auctionId,
+      PLATE_AUCTION_LOCK.adminWaitMs,
+      async () => {
+        const auction = await this.auctionRepo.findById(auctionId);
+        if (auction.status !== PlateAuctionStatus.LIVE) {
+          throw new BadRequestException('Only live auctions can be closed!');
+        }
+        return this.closeSingleAuctionLocked(auctionId, { early: true });
+      },
+    );
+    if (!locked.acquired) {
+      throw new ConflictException(
+        'Auction is busy (a bid or close is in progress). Try again.',
+      );
+    }
+    return this.auctionRepo.findById(auctionId);
+  }
+
+  /**
+   * Admin cancel (ADM-14): every escrowed bid is refunded through the ledger
+   * (source refund, one key per bid) and no lease is granted.
+   */
+  async adminCancel(auctionId: string): Promise<MongoEntity<PlateAuction>> {
+    const locked = await this.withAuctionLock(
+      auctionId,
+      PLATE_AUCTION_LOCK.adminWaitMs,
+      async () => {
+        const auction = await this.auctionRepo.findById(auctionId);
+        if (
+          auction.status !== PlateAuctionStatus.SCHEDULED &&
+          auction.status !== PlateAuctionStatus.LIVE
+        ) {
+          throw new BadRequestException('Auction cannot be cancelled!');
+        }
+        await this.refundUnresolvedBids(auctionId, null, 'cancelled');
+        const cancelled = await this.auctionRepo.cancelAuction(auctionId);
+        if (!cancelled) {
+          throw new BadRequestException('Auction could not be cancelled!');
+        }
+        this.emitAuctionEnded(auction, {
+          reserveMet: false,
+          winnerUserId: null,
+          finalPrice: null,
+          closeReason: PlateAuctionCloseReason.CANCELLED,
+        });
+        return cancelled;
+      },
+    );
+    if (!locked.acquired) {
+      throw new ConflictException(
+        'Auction is busy (a bid or close is in progress). Try again.',
+      );
+    }
+    await this.invalidateAuctionCaches(auctionId);
+    return locked.value;
   }
 
   /**
